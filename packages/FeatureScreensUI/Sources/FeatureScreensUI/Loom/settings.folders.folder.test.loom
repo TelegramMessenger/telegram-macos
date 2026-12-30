@@ -313,7 +313,7 @@ test "a missing reply unlocks an existing folder after 30 seconds" {
     advance(1)
     expect(!saving && !doneBar.loading && doneBar.enabled && hasDraft())
     expect(element("name").text == "Team")
-    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     expectCall("ui.done", count: 0)
     handle("done")
     expectCall("folderEditor.save", count: 2)
@@ -341,4 +341,19 @@ test "Remove looks the same for included and excluded chats" {
     expectCall("ui.menu", args: ["peerMenuPicked", [["title": "Remove", "id": ["include", "101"], "icon": "menu_delete", "destructive": true]]], count: 1)
     handle("peerMenu", args: ["exclude", "201"])
     expectCall("ui.menu", args: ["peerMenuPicked", [["title": "Remove", "id": ["exclude", "201"], "icon": "menu_delete", "destructive": true]]], count: 1)
+}
+
+test "Create of a folder that gets no answer gives the button back after 30 seconds" {
+    scenario("slowReply")
+    set(data: [...data, "isNew": true, "changed": true], title: "Weekend")
+    handle("done")
+    advance(29999)
+    expect(saving && doneBar.loading)
+    advance(1)
+    expect(!saving && !doneBar.loading && doneBar.enabled && hasDraft() && title == "Weekend")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("done")
+    expectCall("folderEditor.save", count: 2)
+    advance(15000)
+    expectCall("ui.done", count: 0)
 }

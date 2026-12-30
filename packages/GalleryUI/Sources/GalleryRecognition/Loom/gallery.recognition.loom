@@ -57,7 +57,7 @@ func isSelected(block, s, area) {
 
 func blocks(value) = value == nil || value.blocks == nil ? [] : value.blocks
 
-func selectedBlocks(value, s, area) = s == nil ? [] : filter(blocks(value), b => isSelected(b, s, area))
+func selectedBlocks(value, s, area) = s == nil ? [] : filter(blocks(value), b => isSelected(b, s, s.finished ? (s.area ?? area) : area))
 
 func selectionText(value, s, area) {
     let picked = selectedBlocks(value, s, area)
@@ -98,7 +98,7 @@ func backdropPath(items) = join(map(items, item => rotatedRectPath([item.rect[0]
 
 func schemeLength(link) = startsWith(lower(link), "https://") ? 8 : (startsWith(lower(link), "http://") ? 7 : 0)
 
-func withoutSlash(value) = endsWith(value, "/") ? substring(value, 0, count(value) - 1) : value
+func withoutSlash(value) = endsWith(value, "/") && !contains(value, "?") && !contains(value, "#") ? substring(value, 0, count(value) - 1) : value
 
 func firstLine(payload) = regexExtract(payload, "[^\\n\\r]+")
 
@@ -185,10 +185,11 @@ func interactive() = recognition != nil && translation == nil
 on result(value, translated) {
     recognition = value
     translation = translated
+    if translated.texts != nil { selection = nil }
     if value != nil && value.progress != nil {
         progress = value.progress
         progressShown = true
-    } else if value != nil {
+    } else {
         progressShown = false
     }
     if value == nil || value.barcodes == nil || count(value.barcodes) == 0 { hover = nil }
@@ -203,7 +204,7 @@ func dragSelection(began, ended, px, py) {
             if recognition.progress != nil {
                 selection = nil
             } else if selection != nil {
-                selection = [...selection, "to": [px, py], "finished": true]
+                selection = [...selection, "to": [px, py], "finished": true, "area": size]
             }
         } else if selection != nil {
             selection = [...selection, "to": [px, py]]

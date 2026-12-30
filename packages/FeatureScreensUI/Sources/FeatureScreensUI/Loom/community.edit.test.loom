@@ -129,3 +129,8 @@ test "spaces added around the name of a community are not an unsaved change" {
     set(title: "  ")
     expect(hasDraft())
 }
+
+test "the community name is locked while it is being saved" {
+    set(saving: true)
+    expect(element("title").disabled)
+}

@@ -110,6 +110,10 @@ func statsChartOptions(kind, x, currency, rate, zoomable, zoomed) {
     ]
 }
 
+func overviewChart(charts, id) = charts == nil
+    ? ["id": id, "source": "loading-" + id, "state": "skeleton", "seriesCount": id == "growthGraph" ? 1 : 2]
+    : charts[id]
+
 component GrowthChart(chart, detail = nil) {
     let active = detail.source == chart.source && detail.source != nil ? detail.data : chart
     let chartType = active.kind == nil ? active.type : statsChartType(active.kind)

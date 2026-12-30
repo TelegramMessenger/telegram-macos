@@ -3303,11 +3303,11 @@ component ReactionsBar(barWidth, barHeight, barX, barY, bubble, tailRect, size) 
     }.frame(width: size[0], height: size[1]).shadow(color: "#000000", radius: 2, opacity: 0.2).accessibility(role: "none")
 }
 component SwapSuggestions(width, rows) {
-    ScrollView(.horizontal, wheel: "horizontal") {
+    ScrollView(.horizontal, wheel: "pass") {
         List(.horizontal, spacing: 0) {
             for item in rows key item.id {
                 ZStack {
-                    Media(item.media).frame(width: 30, height: 30)
+                    Media(item.media).tint(item.tint).frame(width: 30, height: 30)
                 }
                     .frame(width: 40, height: 40)
                     .cornerRadius(5)
@@ -4092,15 +4092,21 @@ component EmojiSuggestionCell(clue, selected) {
     ZStack {
         Rect().frame(width: 32, height: 32).background(selected ? "accent" : "clear").cornerRadius(5)
         if clue.media {
-            Media(clue.media).frame(width: 30, height: 30)
+            Media(clue.media).tint(clue.tint).frame(width: 30, height: 30)
         } else {
             Text(clue.text).font(size: 24).lineLimit(1).offset(x: 1, y: 1)
         }
     }.frame(width: 40, height: 40)
 }
 component StickerSuggestionCell(item, selected) {
+    let w = max(1, round(item.width - 8))
+    let h = max(1, round(item.height - 8))
     ZStack {
-        Media(item.media).frame(width: max(1, round(item.width - 8)), height: max(1, round(item.height - 8))).id(item.id + ".artwork")
+        if startsWith(item.media ?? "", "frames:") && !item.loaded {
+            ShimmerBlock(radius: 10).frame(width: w, height: h).hitThrough().accessibility(role: "none").id(item.id + ".shimmer")
+        }
+        Media(item.media).frame(width: w, height: h).id(item.id + ".artwork")
+            .onChange { emit("stickerReady", item.media, newValue.event) }
     }.pixelCenter("round").frame(width: max(0, item.width - 4), height: max(0, item.height - 4))
         .background(selected ? "accent" : "clear").cornerRadius(5)
 }

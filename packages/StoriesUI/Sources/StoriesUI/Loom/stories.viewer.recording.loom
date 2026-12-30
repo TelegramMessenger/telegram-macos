@@ -108,7 +108,7 @@ state rec = [
 
 func recordingHud(v) {
     let hint = v.hud.held == nil ? v.hud.hint ?? "" : l10n(v.hud.held ? "AudioRecord.Help.Fixed" : "AudioRecord.Help.Plain")
-    let wrap = max(1, v.w - 210)
+    let wrap = max(1, v.w - 180)
     let size = text.measure(hint, ["size": 13, "truncation": "middle"], wrap, 2)
     return [...v, "hud": [...v.hud, "hint": hint, "hintW": size[0], "hintWrap": wrap]]
 }

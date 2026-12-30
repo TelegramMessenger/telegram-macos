@@ -44,6 +44,11 @@ test "The outline shows only while the pointer is on the code or its chip" {
     expect(highlighted(1) && near(1) && !near(0))
 }
 
+test "QR chips keep slashes in query values" {
+    expect(codeDisplayText(["link": "https://example.org/?path=/docs/"]) == "example.org/?path=/docs/")
+    expect(codeDisplayText(["link": "https://example.org/#/guide/"]) == "example.org/#/guide/")
+}
+
 test "Links lose the web scheme and the trailing slash, payloads show their first line" {
     expect(codeDisplayText(["link": "https://t.me/durov/", "payload": ""]) == "t.me/durov")
     expect(codeDisplayText(["link": "HTTP://Example.com", "payload": ""]) == "Example.com")
@@ -68,6 +73,14 @@ test "Dragging selects the blocks whose centre the sweep covers and reports thei
     expectEvent("selection", args: [nil], count: 1)
 }
 
+test "Resizing a photo keeps the same selected lines" {
+    scenario("codes")
+    handle("selectionDrag", args: [true, false, 60, 40])
+    handle("selectionDrag", args: [false, true, 420, 140])
+    expect(selectedText == "Hello world\nSecond line here")
+    expect(selectionText(recognition, selection, ["width": size.width * 4, "height": size.height * 4]) == selectedText)
+}
+
 test "Translated labels use the largest fitting font or the minimum when none fits" {
     expect(fittedFontSize("Hello", 500) == 30)
     expect(fittedFontSize("Hello", 0) == 10)
@@ -84,6 +97,15 @@ test "Translation hides the codes' controls and draws one text per translated bl
     expect(element("translated-0").exists && !element("translated-1").exists)
 }
 
+test "A translated photo releases the original copy selection" {
+    scenario("codes")
+    handle("selectionDrag", args: [true, false, 60, 40])
+    handle("selectionDrag", args: [false, true, 420, 140])
+    expect(selectedText == "Hello world\nSecond line here")
+    handle("result", args: [recognition, ["blocks": recognition.blocks, "texts": ["Bonjour", "Deuxième", "Fin"]]])
+    expect(selectedText == nil && !element("selected-0").exists)
+}
+
 test "A translation leans with its line in either direction and stays level on a level line" {
     scenario("slant")
     expect(abs(translatedItems(state("translation"), size)[0].angle * 180 / 3.141592653589793 - 20) < 0.1)
@@ -98,6 +120,12 @@ test "The plate behind a leaning translation keeps the size of its line" {
     expect(abs(translatedItems(state("translation"), size)[2].rect[2] - 260) < 0.1 && abs(translatedItems(state("translation"), size)[2].rect[3] - 40) < 0.1)
     expect(abs(translatedItems(state("translation"), size)[2].rect[0] - 320) < 0.1 && abs(translatedItems(state("translation"), size)[2].rect[1] - 310) < 0.1)
     expect(abs(element("translated-4").frame.width - 300) < 0.1 && abs(element("translated-4").frame.height - 60) < 0.1)
+}
+
+test "Inactive recognition hides the progress bar" {
+    scenario("progress")
+    handle("result", args: [nil, nil])
+    expect(!state("progressShown"))
 }
 
 test "Recognition progress fills the bottom line and finishing hides it" {

@@ -369,6 +369,121 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual(self.run_tool()[0], 0)
             self.assertEqual([line.split()[0] for line in self.calls()], ["build", "build"])
 
+    def manifest_package(self, name, targets, products=(), depends=()):
+        package = self.root / "packages" / name
+        package.mkdir(exist_ok=True)
+        (package / "Package.swift").touch()
+        dependencies = []
+        for item in depends:
+            alias, path = item if isinstance(item, tuple) else (Path(item).name, item)
+            path = path if isinstance(path, Path) else self.root / "packages" / path
+            dependencies.append({"fileSystem": [{"identity": path.name.lower(), "nameForTargetDependencyResolutionOnly": alias, "path": str(path)}]})
+        self.write_manifest(name, {"targets": targets, "dependencies": dependencies,
+                                   "products": [{"name": item, "targets": [item]} for item in products]})
+
+    def target(self, name, *dependencies, kind="regular", **extra):
+        return {"name": name, "type": kind, "dependencies": list(dependencies), **extra}
+
+    def product(self, name, package="Loom", platforms=None):
+        return {"product": [name, package, None, {"platformNames": platforms} if platforms else None]}
+
+    def by_name(self, name):
+        return {"byName": [name, None]}
+
+    def loom_package(self):
+        link = [{"tool": "linker", "kind": {"linkedLibrary": {"_0": "loom_bridge"}}}]
+        self.manifest_package("Loom", [
+            self.target("CLoomBridge"),
+            self.target("LoomBridge", self.by_name("CLoomBridge")),
+            self.target("LoomCore", self.by_name("LoomBridge")),
+            self.target("LoomRustLibrary", kind="plugin"),
+            self.target("loom-plans", self.by_name("CLoomBridge"), self.by_name("LoomBridge"), kind="executable",
+                        settings=link, pluginUsages=[{"plugin": ["LoomRustLibrary", None]}]),
+            self.target("LoomPlans", self.by_name("loom-plans"), kind="plugin"),
+            self.target("LoomLayoutPlans", self.by_name("LoomCore"), pluginUsages=[{"plugin": ["LoomPlans", None]}]),
+            self.target("LoomUI", self.by_name("LoomCore"), self.by_name("LoomLayoutPlans")),
+        ], ["LoomCore", "LoomUI"])
+
+    def library(self, name, targets, *dependencies):
+        self.manifest_package(name, targets, [name], dependencies)
+        package = self.root / "packages" / name
+        (package / "describe.json").write_text(json.dumps({"products": [{"name": name, "type": {"library": ["automatic"]}}]}))
+
+    def assert_prepared(self, *names):
+        self.record(*names)
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", *["build"] * len(names)])
+
+    def assert_unprepared(self, name):
+        self.record(name)
+        with mock.patch.object(tool, "bridge_bash", side_effect=AssertionError):
+            code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("Could not inspect", output)
+        self.assertEqual([line.split()[0] for line in self.calls()], ["build"])
+
+    def neural_views(self, loom="Loom"):
+        self.loom_package()
+        self.manifest_package("TelegramRust", [self.target("TelegramRust")], ["TelegramRust"])
+        self.manifest_package("PlatformServices", [self.target("PlatformServices")], ["PlatformServices"])
+        views = [self.by_name("NeuralActivityMotion"), self.product("LoomCore"), self.product("LoomUI"), self.product("PlatformServices", "PlatformServices")]
+        self.library("NeuralActivityViews", [
+            self.target("NeuralActivityMotion", self.product("TelegramRust", "TelegramRust")),
+            self.target("NeuralActivityViews", *views),
+            self.target("NeuralActivityViewsTests", self.by_name("NeuralActivityViews"), kind="test"),
+        ], "TelegramRust", loom, "PlatformServices")
+
+    def test_an_automatic_library_prepares_the_bridge_for_a_build_tool(self):
+        self.neural_views()
+        self.bridge()
+        self.assert_prepared("NeuralActivityViews")
+
+    def test_two_libraries_that_use_loom_ui_prepare_the_bridge_once(self):
+        self.neural_views()
+        self.library("LoomWidgets", [self.target("LoomWidgets", self.product("LoomCore"), self.product("LoomUI"))], "Loom")
+        self.bridge()
+        self.assert_prepared("LoomWidgets", "NeuralActivityViews")
+
+    def test_failed_tool_bridge_is_not_retried_and_unrelated_libraries_still_build(self):
+        self.neural_views()
+        self.library("LoomWidgets", [self.target("LoomWidgets", self.product("LoomUI"))], "Loom")
+        self.library("Strings", [self.target("Strings", self.product("LoomCore"))], "Loom")
+        self.bridge(exit_code=1)
+        code, output = self.run_tool("LoomWidgets", "NeuralActivityViews", "Strings")
+        self.assertEqual(code, 1, output)
+        self.assertIn("Failed: LoomWidgets, NeuralActivityViews.", output)
+        self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", "build"])
+        dumps = (self.root / "dumps").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(dumps.count(f"dump {self.root / 'packages' / 'Loom'}"), 1)
+
+    def test_a_build_tool_behind_another_local_package_is_found(self):
+        self.loom_package()
+        self.manifest_package("Middle", [self.target("Middle", self.product("LoomUI"))], ["Middle"], ["Loom"])
+        self.library("First", [self.target("First", self.product("Middle", "Alias"))], ("Alias", "Middle"))
+        self.bridge()
+        self.assert_prepared("First")
+
+    def test_loom_core_alone_needs_no_bridge(self):
+        self.loom_package()
+        self.library("Strings", [
+            self.target("Strings"),
+            self.target("Colors", self.by_name("Strings"), self.product("LoomCore", platforms=["linux", "windows", "android"])),
+        ], "Loom")
+        self.assert_unprepared("Strings")
+
+    def test_loom_ui_of_another_path_needs_no_bridge(self):
+        self.neural_views(loom=self.root / "external/Loom")
+        self.assert_unprepared("NeuralActivityViews")
+
+    def test_loom_ui_of_tests_or_another_system_needs_no_bridge(self):
+        self.loom_package()
+        self.library("First", [
+            self.target("First", self.product("LoomCore"), self.product("LoomUI", platforms=["macos"])),
+            self.target("FirstTests", self.by_name("First"), self.product("LoomUI"), kind="test"),
+        ], "Loom")
+        self.assert_unprepared("First")
+
     def test_missing_loom_fails_only_the_linked_package(self):
         self.swift_product("First", {"executable": None}, "TelegramRust")
         errors = io.StringIO()
@@ -487,6 +602,48 @@ class ScriptTests(unittest.TestCase):
             for name in packages:
                 self.assertEqual(f"SKIPPED in {name}:" in output, not whole)
 
+    def test_reduced_engine_products_are_checked_in_the_prefix(self):
+        shutil.copyfile(TOOLS.parent / tool.LIST, self.root / tool.LIST)
+        names = ["ChatListUI", "HTMLBubbles", "ImageCanvasUI", "LottiePlayer", "GroupCallScreenUI", "CallVideoLayer"]
+        summary = self.root / "summary.md"
+        tool.os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+        for full in (False, True):
+            summary.write_text("")
+            for name in names:
+                package = self.root / "packages" / name
+                package.mkdir(exist_ok=True)
+                (package / "Package.swift").touch()
+                products = [{"name": name if full else "Rules", "type": {"library": ["automatic"]}}]
+                (package / "describe.json").write_text(json.dumps({"products": products, "targets": [{"name": name}]}))
+            code, output = self.run_tool(*names)
+            self.assertEqual(code, 0)
+            for report in (output, summary.read_text(encoding="utf-8")):
+                self.assertIn(f"{len(names) if full else 0} of {len(names)} packages build whole.", report)
+                for name in names:
+                    result = "built" if full else "built in part, the rest SKIPPED"
+                    self.assertRegex(report, rf"\| {name} \| \d+ \| {result} \|")
+            self.assertEqual(["--disable-build-manifest-caching" in line for line in self.calls()],
+                             [False, False, False, False, True, True])
+            (self.root / "calls").unlink()
+
+    def test_required_products_after_the_bridge_is_ready(self):
+        self.record("First", engine=["Second", "Crashing", "Broken"])
+        path = self.root / tool.LIST
+        listed = json.loads(path.read_text())
+        listed["requiredProducts"] = {"Second": "Product", "Crashing": "Missing", "Broken": "Missing"}
+        path.write_text(json.dumps(listed))
+        self.swift_product("First", {"executable": None}, "Loom")
+        self.swift_product("Second", {"library": ["automatic"]}, "Loom")
+        (self.root / "packages/Crashing/describe.json").write_text("not JSON")
+        self.bridge()
+        tool.os.environ["TELEGRAM_ENGINE"] = "/engine"
+        code, output = self.run_tool()
+        self.assertEqual(code, 1)
+        self.assertIn("2 of 4 packages build whole.", output)
+        self.assertIn("SKIPPED in Crashing:", output)
+        self.assertIn("Failed: Broken.", output)
+        self.assertNotIn("SKIPPED in Second:", output)
+
     def test_named_helpers_require_each_service_and_its_tests(self):
         shutil.copyfile(TOOLS.parent / tool.LIST, self.root / tool.LIST)
         captions = ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsCoreTests"]
@@ -572,6 +729,11 @@ class ListTests(unittest.TestCase):
         self.assertGreaterEqual(len(names), 15)
         self.assertEqual(names, sorted(set(names), key=str.lower))
         self.assertEqual(listed["engine"], sorted(listed["engine"], key=str.lower))
+        for name, product in listed["requiredProducts"].items():
+            self.assertIn(name, listed["engine"])
+            self.assertIsInstance(product, str)
+            self.assertTrue(product.strip(), name)
+        self.assertLessEqual(set(listed["refreshManifest"]), set(listed["requiredProducts"]))
         self.assertLessEqual(set(listed["only"]), set(tool.whole(listed)))
         self.assertLessEqual(set(listed["only"].values()), {"linux", "windows"})
         every = [*tool.whole(listed), *listed["blocked"]]

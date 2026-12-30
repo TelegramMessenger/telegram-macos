@@ -16,9 +16,7 @@ import TelegramCore
 
 extension TelegramLoomPlugins {
     static func activate(_ application: AuthorizedApplicationContext?, passcode: Signal<Bool, NoError>) {
-        LoomPluginPackage.isolatedAudioDecoder = { data, ext, _ in
-            try decodeAudioViaXPC(data: data, fileExtension: ext)
-        }
+        decodeSounds { try AudioDecodeClient.shared.decodeSync($0, fileExtension: $1) }
         activate(application?.context, passcode: passcode, host: TelegramLoomPluginHost(
             publisherKey: Bundle.main.object(forInfoDictionaryKey: "LoomPluginPublisherKey") as? String,
             repositoryURL: Bundle.main.object(forInfoDictionaryKey: "LoomPluginRepositoryURL") as? String,
@@ -107,16 +105,6 @@ extension TelegramLoomPlugins {
 
     static func loadStudio(for context: AccountContext, completion: @escaping (AssistantStudio?) -> Void) {
         load(for: context) { service in completion(service.flatMap { $0.runtime.available ? $0.studio : nil }) }
-    }
-
-    private static func decodeAudioViaXPC(data: Data, fileExtension: String) throws -> Data {
-        do {
-            return try AudioDecodeClient.shared.decodeSync(data, fileExtension: fileExtension)
-        } catch IsolatedServiceError.rejected, IsolatedServiceError.invalidRequest {
-            throw LoomPluginError.invalid("Sound could not be decoded")
-        } catch {
-            throw LoomPluginError.unavailable("Audio decode service failed")
-        }
     }
 
     static func installDeveloperHooks() {

@@ -498,14 +498,21 @@ def run(args):
     started = time.monotonic()
     end = started + 175
     results = []
+    startup_error = None
     print(f"Live checks · {out}", flush=True)
     try:
-        d.deadline = min(end, started + 100)
-        d.start(1 if "arrivals" in chosen else 0, history())
-        d.read(lambda p: p.messages(LAST) and p.find("editable-content") and p.find("tabs")
-               and not p.find("qr-airplane") and settled(p), 18)
-        d.wait(1)
-        d.read()
+        try:
+            d.deadline = min(end, started + 100)
+            d.start(1 if "arrivals" in chosen else 0, history())
+            def ready(p):
+                return (p.messages(LAST) and p.find("editable-content") and p.find("tabs")
+                        and not p.find("qr-airplane") and settled(p))
+            d.expect(ready, "startup not ready: missing settled history or chat controls", 18)
+            d.wait(1)
+            d.expect(ready, "startup not ready after settling: history or chat controls changed", 3)
+        except (Failure, ValueError, OSError, subprocess.SubprocessError) as error:
+            startup_error = " ".join(str(error).split())[:320] or type(error).__name__
+            raise
         print(f"Ready in {time.monotonic() - started:.1f}s", flush=True)
         reset = False
         for name, check in CASES.items():
@@ -548,6 +555,8 @@ def run(args):
         d.stop()
         elapsed = round(time.monotonic() - started, 2)
         report = dict(system=platform.system(), elapsed=elapsed, checks=results)
+        if startup_error is not None:
+            report["startupError"] = startup_error
         (out / "checks.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     passed = sum(not r["error"] for r in results)
     print(f"{passed}/{len(results)} passed in {elapsed}s")

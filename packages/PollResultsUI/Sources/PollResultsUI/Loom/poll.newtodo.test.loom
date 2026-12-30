@@ -387,6 +387,44 @@ test "a task moved in an edited checklist keeps its number and counts as unsaved
     expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Taxi", "entities": [], "taskId": 2], ["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [["type": "bold", "offset": 0, "length": 7]], "taskId": 4]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
 }
 
+test "saving a title keeps the order another device gave the tasks" {
+    set(original: ["title": "Trip", "tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]])
+    handle("reconcile", args: [[...original, "tasks": reverse(original.tasks)], [...original, "title": "Tomorrow"], original, false])
+    expect(result.title == "Tomorrow" && result.tasks == reverse(original.tasks))
+}
+
+test "an edit follows its task through a move and a new task on another device" {
+    handle("reconcile", args: [
+        ["tasks": [["taskId": 2, "text": "Train"], ["taskId": 3, "text": "Water"], ["taskId": 1, "text": "Pack"]]],
+        ["tasks": [["taskId": 1, "text": "Pack lunch"], ["taskId": 2, "text": "Taxi"]]],
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]], false])
+    expect(result.tasks == [["taskId": 2, "text": "Train"], ["taskId": 3, "text": "Water"], ["taskId": 1, "text": "Pack lunch"]])
+}
+
+test "adding tasks at the end keeps the latest order of the earlier tasks" {
+    set(original: ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]])
+    handle("reconcile", args: [
+        ["tasks": reverse(original.tasks)],
+        ["tasks": original.tasks + [["text": "Water"], ["text": "Tickets"]]], original, false])
+    expect(result.tasks == reverse(original.tasks) + [["text": "Water"], ["text": "Tickets"]])
+}
+
+test "deleting one task keeps the latest order and edits of the others" {
+    handle("reconcile", args: [
+        ["tasks": [["taskId": 3, "text": "Train"], ["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Water"]]],
+        ["tasks": [["taskId": 1, "text": "Pack lunch"], ["taskId": 3, "text": "Taxi"]]],
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Water"], ["taskId": 3, "text": "Taxi"]]], false])
+    expect(result.tasks == [["taskId": 3, "text": "Train"], ["taskId": 1, "text": "Pack lunch"]])
+}
+
+test "moving a new task between existing tasks keeps the chosen positions" {
+    set(original: ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]])
+    handle("reconcile", args: [
+        ["tasks": reverse(original.tasks)],
+        ["tasks": [original.tasks[0], ["text": "Water"], original.tasks[1]]], original, false])
+    expect(result.tasks == [original.tasks[0], ["text": "Water"], original.tasks[1]])
+}
+
 test "a moved task stays in its new place when the checklist changed meanwhile" {
     handle("reconcile", args: [
         ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": true, "tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"], ["taskId": 3, "text": "Friend"]]],

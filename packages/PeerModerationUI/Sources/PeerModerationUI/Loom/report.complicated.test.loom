@@ -159,3 +159,35 @@ test "each reason for a photo opens its comment and nothing is sent yet" {
     expectCall("ui.push", args: ["report.complicated", ["nested": true, "title": "Copyright", "heading": "Copyright", "info": nil, "page": ["kind": "comment", "title": "Copyright", "id": "copyright", "optional": true]], "finish"], count: 1)
     expectCall("ui.request", count: 0)
 }
+
+test "a report without an answer can be sent again after 30 seconds and keeps the comment" {
+    scenario("silent")
+    type("comment", "Spam everywhere")
+    tap("send")
+    advance(30000)
+    expect(choice == nil && comment == "Spam everywhere")
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
+test "a report without an answer can be sent again after 30 seconds" {
+    scenario("silent")
+    type("comment", "Spam everywhere")
+    tap("send")
+    advance(30000)
+    tap("send")
+    expectCall("ui.request", count: 2)
+}
+
+test "a late success of an older request does not close the page over a newer one" {
+    scenario("silent")
+    type("comment", "Spam everywhere")
+    tap("send")
+    advance(30000)
+    type("comment", "Fake account")
+    tap("send")
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(choice != nil)
+}

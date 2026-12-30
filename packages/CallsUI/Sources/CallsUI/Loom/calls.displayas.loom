@@ -64,7 +64,7 @@ func headerText() = isAlone()
     ? l10n("DisplayMeAs.Alone")
     : (ofGroup() ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
 
-func peerStatus(p) = p.subscribers == nil ? l10n("Chat.ChannelBadge")
+func peerStatus(p) = p.subscribers == nil ? (p.isGroup || p.isSupergroup ? l10n("Peer.Status.group") : l10n("Chat.ChannelBadge"))
     : p.isChannel ? counts.grouped(l10n("VoiceChat.JoinAs.Channel_other", p.subscribers), p.subscribers)
     : p.isGroup || p.isSupergroup ? counts.grouped(l10n("VoiceChat.JoinAs.Group_other", p.subscribers), p.subscribers) : ""
 

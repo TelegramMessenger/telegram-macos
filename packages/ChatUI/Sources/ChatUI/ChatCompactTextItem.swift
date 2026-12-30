@@ -20,6 +20,7 @@ import InputDataUI
 final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow, ChatLoomWebpageHost {
     enum Preview {
         case message
+        case sender
         case news
     }
 
@@ -141,8 +142,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard isList, ChatCompactTextEntry.newsPreviewEligible(message, contentSettings: context.contentSettings) else { return nil }
             chatKind = nil
         } else if isPreview {
-            guard ChatCompactTextEntry.previewEligible(entry, message: message, context: context) else { return nil }
-            if interaction.isMemberTagPreview {
+            guard ChatCompactTextEntry.previewEligible(entry, message: message, context: context, linkCard: preview == .sender) else { return nil }
+            if interaction.isMemberTagPreview || preview == .sender {
                 chatKind = .group
             } else if isList || message.peers[message.id.peerId] is TelegramUser {
                 chatKind = .user
@@ -228,7 +229,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 guard let comments = ChatCompactChrome.comments(message, isLoading: entry.additionalData.isThreadLoading, presentation: presentation) else { return nil }
                 chrome.comments = comments
             }
-            let markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation, isIncoming: isIncoming)
+            let markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation,
+                                                             isIncoming: isIncoming, isLogInteraction: interaction.isLogInteraction)
             guard markupSource.supported else { return nil }
             chrome.markup = markupSource.source
         }
@@ -732,17 +734,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                     return
                 }
                 host = built
-                if !rich, built.lines.count == 1, let line = built.lines.first {
-                    let range = line.stringRange
-                    if range.location == 0 && range.length == built.string.length {
-                        let typographic = line.width
-                        singleLineBodyMinWidth = ceil(max(built.size.width, typographic)) + 1
-                    } else {
-                        singleLineBodyMinWidth = nil
-                    }
-                } else {
-                    singleLineBodyMinWidth = nil
-                }
+                singleLineBodyMinWidth = rich ? nil : built.singleLineMinWidth(of: built.string.length)
             }
             content = .init(host)
         }
@@ -1691,5 +1683,14 @@ extension ChatCompactTextItem: HostedRowPreviewItem {
     func mountPreview(in frame: CGRect) -> (any HostedRowPreviewMount)? {
         guard mountsOrdinaryPreviewDirectly else { return nil }
         return ChatDirectPreviewMount(item: self, frame: frame)
+    }
+}
+
+extension LoomHostTextLayout {
+    func singleLineMinWidth(of length: Int) -> CGFloat? {
+        guard lines.count == 1, let line = lines.first else { return nil }
+        let range = line.stringRange
+        guard range.location == 0 && range.length == length else { return nil }
+        return ceil(max(size.width, line.width)) + 1
     }
 }

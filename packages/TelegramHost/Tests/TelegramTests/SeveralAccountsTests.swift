@@ -98,7 +98,7 @@ class OfflineAccountsTestCase: XCTestCase {
     func signIn(_ id: Int64, state: EnginePreferencesEntry? = nil) throws {
         let (account, others) = try XCTUnwrap(value(shared.openAccounts.signIns, { $0 != nil }) ?? nil)
         XCTAssertEqual(others.map { $0.1 }, shared.openAccounts.state?.accounts.map { $0.0 })
-        XCTAssertEqual(others.compactMap { $0.0 }, id == 3 ? ["15550100"] : [])
+        XCTAssertEqual(others.map { $0.0 }, (1 ..< id).map { $0 == 2 ? "15550100" : nil })
         XCTAssertTrue(others.allSatisfy { $0.2 })
         XCTAssertTrue(account.testingEnvironment)
         signIn(id, to: account, of: shared.accountManager, state: state)
@@ -210,6 +210,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         var page = try logOutPage()
         checkTheWarning(of: page)
         for id in 2 ... 3 {
+            shared.releaseDatabaseMemory(keepingPrimary: true)
             page.context.libraries.callAction("account.add", [], LoomCall(origin: page, send: { _, _ in }))
             try signIn(Int64(id))
         }
@@ -223,6 +224,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         XCTAssertTrue(wait { page.runtime.value(of: "canAddAccount") == .bool(true) })
         let primary = try XCTUnwrap(left.primary)
         XCTAssertEqual(primary.peerId, person(1))
+        shared.clearDatabaseMemoryCaches()
         XCTAssertEqual((value(TelegramEngine(account: primary).withStoredData { $0.peer(primary.peerId) }) ?? nil)?.debugDisplayTitle, "Person 1")
         try checkThatOnlyTheClosedAccountStops(primary, other: left.accounts[1].1)
     }

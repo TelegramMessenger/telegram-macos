@@ -18,7 +18,7 @@ component GiftBuilderRandomizeTip(chromeTone, playbackResize, playbackLabelDurat
         }.frame(minWidth: 36, height: 36).cornerRadius(18).clip()
             .animation(duration: playbackResize, curve: .easeInOut)
     }.frame(minWidth: 36, height: 36)
-        .background("#00000033|#00000048").hover(background: "#00000048|#0000005E").cornerRadius(18).ripple("#0000005A|#00000072")
+        .background("#00000033|#00000048").hoverColor("#00000048|#0000005E").cornerRadius(18).ripple("#0000005A|#00000072")
         .animation(duration: playbackResize, curve: .easeInOut).onTap { emit("toggleMode") }
         .accessibility(l10n(mode == "random" ? "VoiceOver.Common.Pause" : (showRandomizeTip ? "StarGift.ModelBuilder.RandomizeTraits" : "VoiceOver.Common.Play")), role: "button").id("toggleMode")
 }

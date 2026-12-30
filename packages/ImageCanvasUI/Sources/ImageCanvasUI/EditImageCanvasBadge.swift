@@ -58,12 +58,12 @@ final class EditImageCanvasBadgePlan {
         return document
     }
 
-    static func measure(_ handler: String, _ arguments: [Value], referenceSize: CGSize) -> EditImageCanvasBadgePlan {
-        let reference: Value = [.double(referenceSize.width), .double(referenceSize.height)]
-        let key = [.string(handler), reference] + arguments
+    static func measure(_ handler: String, _ arguments: [Value], referenceSize: CGSize? = nil) -> EditImageCanvasBadgePlan {
+        let inputs = arguments + (referenceSize.map { [Value.list([.double($0.width), .double($0.height)])] } ?? [])
+        let key = [.string(handler)] + inputs
         if let known = recent.with({ $0.first(where: { $0.key == key })?.plan }) { return known }
         let runtime = LoomRule(document: document, libraries: .standard, trust: .app)
-        guard case let .record(record)? = runtime.run(handler, arguments + [reference], reading: "plan") else { preconditionFailure("Missing badge plan") }
+        guard case let .record(record)? = runtime.run(handler, inputs, reading: "plan") else { preconditionFailure("Missing badge plan") }
         let plan = EditImageCanvasBadgePlan(record)
         _ = recent.modify { Array($0.suffix(15)) + [(key, plan)] }
         return plan

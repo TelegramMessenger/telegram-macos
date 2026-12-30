@@ -112,13 +112,21 @@ on loaded(key, text, from, request, found, next) {
         }
         done[key] = (done[key] ?? []) + [from]
         let following = next != "" && !contains(done[key], next) ? next : nil
+        let shown = filter(found, item => isGridEntry(item))
         if key == "search" {
             if search != nil && search.query == text {
-                search = ["query": text, "items": appendUnique(search.items, found), "next": following, "loading": false]
+                let items = appendUnique(search.items, shown)
+                search = ["query": text, "items": items, "next": following, "loading": count(items) == 0 && following != nil]
+                if count(items) == 0 && following != nil {
+                    emit("load", "search", text, following)
+                }
             }
         } else {
             let current = feeds[key] ?? ["items": [], "next": nil]
-            feeds[key] = ["items": appendUnique(current.items, found), "next": following]
+            feeds[key] = ["items": appendUnique(current.items, shown), "next": following]
+            if count(feeds[key].items) == 0 && following != nil {
+                emit("load", key, text, following)
+            }
         }
     }
 }

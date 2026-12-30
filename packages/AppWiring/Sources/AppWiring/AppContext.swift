@@ -75,7 +75,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         if !isExternal {
             subscriptions.add(CacheStorageEnforcement.enforce(folder: postbox.mediaBox.basePath, accountManager: sharedContext.accountManager) { [weak files = postbox.mediaBox] in files?.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) })
             observeFreeSpace()
-            subscriptions.add((postbox.timestampBasedMessageAttributesView(tag: 1) |> mapToSignal { _ in engine.resources.removeExpiredMedia() } |> delay(2.0, queue: .mainQueue())).start())
+            subscriptions.add((engine.resources.mediaExpiryScheduleUpdates |> mapToSignal { _ in engine.resources.removeExpiredMedia() } |> delay(2.0, queue: .mainQueue())).start())
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let bundled = CountriesConfiguration(countries: loadCountryCodes())
@@ -147,7 +147,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     override open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) {
-        DeliveredNotifications.clear(location.peerId, maxId: messageIndex.id, accountId: account.id)
+        DeliveredNotifications.clear(location.peerId, threadId: location.threadId, maxId: messageIndex.id, accountId: account.id)
         super.applyMaxReadIndex(for: location, contextHolder: contextHolder, messageIndex: messageIndex)
     }
 

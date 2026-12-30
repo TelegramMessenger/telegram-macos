@@ -51,17 +51,28 @@ test "language search keeps distinct saved packs first and prefers official pack
 
 test "the catalog lists every settings destination with its stored id and route" {
     handle("catalog", args: [["canAddAccount": true, "accountCount": 2, "proxyKinds": ["mtp", "socks5"], "languages": [["code": "de", "title": "German", "localized": "Deutsch"]]]])
-    expect(count(state("entries")) == 122)
+    expect(count(state("entries")) == 128)
     expect(state("entries")[0] == ["id": "4294967296", "icon": "profile", "title": ["key": "EditAccount.Title"], "alternate": [["key": "SettingsSearch.Synonyms.EditProfile.Title"]], "breadcrumbs": [], "route": ["kind": "account", "focus": ""]])
     expect(state("entries")[2].route == ["kind": "modal", "screen": "settings.phone.intro"])
     expect(state("entries")[4].route == ["kind": "addAccount"])
     expect(state("entries")[30] == ["id": "25769803836", "icon": "notifications", "title": ["key": "NotificationSettings.Stories"], "alternate": [], "breadcrumbs": [["key": "AccountSettings.Notifications"], ["key": "NotificationSettings.MessageNotifications"]], "route": ["kind": "category", "category": "stories", "focus": ""]])
-    expect(state("entries")[119] == ["id": "42949672961", "icon": "language", "title": ["text": "Deutsch"], "alternate": [["text": "German"]], "breadcrumbs": [["key": "AccountSettings.Language"]], "route": ["kind": "language", "code": "de"]])
-    expect(generalEntries()[0].id == "68719476741" && generalEntries()[0].route == page("settings.general") && generalEntries()[6].route == page("settings.shortcuts") && generalEntries()[7].route == page("calls.settings"))
-    expect(generalEntries()[8] == ["id": "68719476744", "icon": "filters", "title": ["key": "AccountSettings.Filters"], "alternate": [], "breadcrumbs": [], "route": ["kind": "screen", "screen": "settings.folders"]])
+    expect(state("entries")[125] == ["id": "42949672961", "icon": "language", "title": ["text": "Deutsch"], "alternate": [["text": "German"]], "breadcrumbs": [["key": "AccountSettings.Language"]], "route": ["kind": "language", "code": "de"]])
+    expect(generalEntries()[0].id == "68719476741" && generalEntries()[0].route == page("settings.general") && generalEntries()[10].route == page("settings.shortcuts") && generalEntries()[11].route == page("calls.settings"))
+    expect(generalEntries()[12] == ["id": "68719476744", "icon": "filters", "title": ["key": "AccountSettings.Filters"], "alternate": [], "breadcrumbs": [], "route": ["kind": "screen", "screen": "settings.folders"]])
     expect(last(state("entries")).id == "64424509440" && last(state("entries")).route == ["kind": "faq"])
     handle("catalog", args: [["canAddAccount": false, "accountCount": 3, "proxyKinds": ["mtp"], "languages": []]])
-    expect(count(state("entries")) == 119 && count(proxyEntries([])) == 2 && state("entries")[4].route == ["kind": "modal", "screen": "settings.logout"])
+    expect(count(state("entries")) == 125 && count(proxyEntries([])) == 2 && state("entries")[4].route == ["kind": "modal", "screen": "settings.logout"])
+}
+
+test "power saving keeps its own autoplay results alongside data and storage" {
+    expect(generalEntries()[2].title.key == "LiteMode.Key.video.Title" && generalEntries()[2].id == entryId("general", 22))
+    expect(generalEntries()[3].title.key == "LiteMode.Key.gif.Title" && generalEntries()[3].id == entryId("general", 23))
+    expect(generalEntries()[6].title.key == "LiteMode.Key.emoji_effects.Title" && generalEntries()[6].id == entryId("general", 24))
+    expect(generalEntries()[8].title.key == "LiteMode.Key.blur.Title" && generalEntries()[8].id == entryId("general", 25))
+    expect(generalEntries()[7].id == entryId("general", 1) && generalEntries()[9].id == entryId("general", 4))
+    expect(count(filterEq(slice(generalEntries(), 2, 10), "route", page("settings.litemode"))) == 8)
+    expect(filterEq(dataEntries(), "id", entryId("data", 8))[0].route == spot("settings.data_storage", "autoplayGifs"))
+    expect(filterEq(dataEntries(), "id", entryId("data", 9))[0].route == spot("settings.data_storage", "autoplayVideos"))
 }
 
 test "single rows of General, Data and Appearance are found and open at the row" {
@@ -71,6 +82,12 @@ test "single rows of General, Data and Appearance are found and open at the row"
     expect(filterEq(entries, "id", entryId("data", 10))[0].route == spot("settings.data_storage", "folder"))
     expect(filterEq(entries, "id", entryId("appearance", 9))[0].route == spot("settings.appearance", "theme_night_mode"))
     expect(filterEq(entries, "id", entryId("appearance", 10))[0].route == spot("settings.appearance", "scale"))
+    expect(filterEq(entries, "id", entryId("appearance", 11)) == [
+        entry("appearance", 11, "Appearance.Settings.Font", nil, ["AccountSettings.Theme"], spot("settings.appearance", "theme_font_family"))
+    ])
+    expect(filterEq(entries, "id", entryId("general", 26)) == [
+        [...entry("general", 26, "ChatList.Folder.Tags", nil, ["AccountSettings.Filters"], spot("settings.folders", "tags")), "icon": "filters"]
+    ])
 }
 
 test "the other rows of Privacy and Security lead to their page or row" {
@@ -105,7 +122,7 @@ test "a page is found by the other names it has and by what stands on it" {
     expect(contains(indexedText(privacyEntries()[9]), "devices"))
     expect(contains(indexedText(appearanceEntries()[0]), "Chat Settings"))
     expect(contains(indexedText(generalEntries()[1]), "Battery and Animations"))
-    expect(contains(indexedText(generalEntries()[7]), "Speakers and Camera") && contains(lower(indexedText(generalEntries()[7])), "microphone"))
+    expect(contains(indexedText(generalEntries()[11]), "Speakers and Camera") && contains(lower(indexedText(generalEntries()[11])), "microphone"))
 }
 
 test "the notifications of a category are found by the words of the Desktop skin" {

@@ -31,7 +31,6 @@ private final class QrStudioCodeInk {
 
 private final class QrStudioCodeSweep {
     let codeMask: LoomLayerHost
-    let fillMask: LoomLayerHost
     let overlays: [LoomLayerHost]
     let ash: LoomLayerHost
     let masks: [LoomLayerHost]
@@ -60,7 +59,6 @@ private final class QrStudioCodeSweep {
             return host
         }
         codeMask = surface("new")
-        fillMask = surface("new")
         overlays = [surface("hot", mask: new), surface("old", mask: old), surface("ember", mask: old), surface("line")]
         self.masks = masks
         var cells: [Value] = []
@@ -78,34 +76,16 @@ private final class QrStudioCodeSweep {
     }
 }
 
-private final class QrStudioCodeFill {
-    let colors: [QrStudioColor]
-    let layer = LoomEffects.gradientLayer(scale: System.backingScale)
-
-    init(colors: [QrStudioColor]) {
-        self.colors = colors
-        self.layer.colors = qrStudioCardGradientColors(colors).map(\.cgColor)
-        self.layer.startPoint = .zero
-        self.layer.endPoint = CGPoint(x: 1.0, y: 1.0)
-    }
-}
-
 final class QrStudioCodeView {
     static let size = CGSize(width: QrStudioCardMetrics.codeSide, height: QrStudioCardMetrics.codeSide)
 
     let layer = qrStudioMakeRootLayer(masksToBounds: false)
-    let fillHost = SimpleLayer()
 
     private let codeLayer = QrStudioCodeInk()
     private let logoBackgroundLayer = SimpleLayer()
     private let planeLayer = QrStudioPlaneLayer()
-    private let fillMask = SimpleLayer()
-    private let fillShapes = QrStudioCodeInk()
-    private let fillLogo = SimpleLayer()
 
     private var appliedLink: String?
-    private var fills: [QrStudioCodeFill] = []
-    private var isRemovingFill = false
     private(set) var code: QrStudioCode?
     private var ink: QrStudioColor?
     private var sweep: QrStudioCodeSweep?
@@ -114,12 +94,7 @@ final class QrStudioCodeView {
     var planeImage: LoomPixelImage? { self.planeLayer.sticker?.frames.first }
 
     init() {
-        self.fillLogo.backgroundColor = PlatformColor.black.cgColor
-        self.fillMask.addSublayer(self.fillShapes.layer)
-        self.fillMask.addSublayer(self.fillLogo)
-        self.fillHost.mask = self.fillMask
-        self.fillHost.isHidden = true
-        for sublayer in [self.codeLayer.layer, self.logoBackgroundLayer, self.fillHost, self.planeLayer] {
+        for sublayer in [self.codeLayer.layer, self.logoBackgroundLayer, self.planeLayer] {
             self.layer.addSublayer(sublayer)
         }
     }
@@ -127,7 +102,6 @@ final class QrStudioCodeView {
     private func endSweep() {
         guard let sweep else { return }
         codeLayer.layer.mask = nil
-        fillShapes.layer.mask = nil
         for host in sweep.overlays { host.layer.removeFromSuperlayer() }
         sweep.ash.layer.removeFromSuperlayer()
         self.sweep = nil
@@ -138,10 +112,9 @@ final class QrStudioCodeView {
         guard let sweep = QrStudioCodeSweep(old: old, new: new, ink: ink) else { return }
         self.sweep = sweep
         codeLayer.layer.mask = sweep.codeMask.layer
-        fillShapes.layer.mask = sweep.fillMask.layer
         for host in sweep.overlays.reversed() { layer.insertSublayer(host.layer, above: codeLayer.layer) }
         layer.addSublayer(sweep.ash.layer)
-        playsLogoDip?([logoBackgroundLayer, fillLogo, planeLayer])
+        playsLogoDip?([logoBackgroundLayer, planeLayer])
         DispatchQueue.main.asyncAfter(deadline: .now() + sweep.lifetime) { [weak self, weak sweep] in
             guard let self, self.sweep === sweep else { return }
             qrStudioNoActions { self.endSweep() }
@@ -154,57 +127,7 @@ final class QrStudioCodeView {
         return side > 0 ? side : nil
     }
 
-    private func layoutFills(cardSize: CGSize) {
-        let origin = QrStudioCardMetrics.codeOrigin
-        let frame = CGRect(origin: CGPoint(x: -origin.x, y: -origin.y), size: cardSize)
-        qrStudioNoActions { for fill in self.fills { fill.layer.frame = frame } }
-        self.fillHost.isHidden = self.fills.isEmpty
-    }
-
-    private func updateFill(colors: [QrStudioColor]?, cardSize: CGSize, animated: Bool) {
-        if let colors, !colors.isEmpty {
-            let wasRemoving = self.isRemovingFill
-            self.isRemovingFill = false
-            if self.fills.last?.colors != colors {
-                let fill = QrStudioCodeFill(colors: colors)
-                self.fillHost.addSublayer(fill.layer)
-                self.fills.append(fill)
-                self.layoutFills(cardSize: cardSize)
-                if animated { fill.layer.opacity = 0.0 }
-                self.fade(fill, to: 1.0, animated: animated) { [weak self, weak fill] in
-                    guard let self, let fill, let index = self.fills.firstIndex(where: { $0 === fill }) else { return }
-                    for previous in self.fills[..<index] { previous.layer.removeFromSuperlayer() }
-                    self.fills.removeFirst(index)
-                }
-            } else if wasRemoving, let fill = self.fills.last {
-                self.fade(fill, to: 1.0, animated: animated)
-            }
-        } else if !self.fills.isEmpty, !self.isRemovingFill {
-            self.isRemovingFill = true
-            for fill in self.fills {
-                self.fade(fill, to: 0.0, animated: animated, completion: fill === self.fills.last ? { [weak self] in
-                    if let self, self.isRemovingFill { self.removeFills() }
-                } : nil)
-            }
-        }
-        self.layoutFills(cardSize: cardSize)
-    }
-
-    private func fade(_ fill: QrStudioCodeFill, to opacity: Float, animated: Bool, completion: (() -> Void)? = nil) {
-        let shown = fill.layer.presentation()?.opacity ?? fill.layer.opacity
-        fill.layer.opacity = opacity
-        guard animated else { completion?(); return }
-        LoomHostedKeyframes.run(.record(qrStudioMotion("fill", .double(Double(shown)), .double(Double(opacity)))), on: fill.layer, key: "opacity", completion: completion)
-    }
-
-    private func removeFills() {
-        for fill in self.fills { fill.layer.removeFromSuperlayer() }
-        self.fills = []
-        self.isRemovingFill = false
-        self.fillHost.isHidden = true
-    }
-
-    func apply(link: String, ink: QrStudioColor, fillColors: [QrStudioColor]?, cardSize: CGSize, animates: Bool) {
+    func apply(link: String, ink: QrStudioColor, animates: Bool) {
         let animated = self.appliedLink != nil && animates
         let size = Self.size
         let previousCode = self.code
@@ -214,7 +137,6 @@ final class QrStudioCodeView {
                 self.code = QrStudioCode(matrix: matrix)
             }
         }
-        self.updateFill(colors: fillColors, cardSize: cardSize, animated: animated)
         let previousInk = self.ink
         self.ink = ink
         let hasCode = self.code != nil, isChanged = self.code?.matrix != previousCode?.matrix
@@ -230,16 +152,11 @@ final class QrStudioCodeView {
                 }
             }
             self.codeLayer.update(code: self.code, isChanged: isChanged, color: inkColor)
-            self.fillShapes.update(code: self.code, isChanged: isChanged, color: PlatformColor.black.cgColor)
-            self.fillHost.frame = CGRect(origin: .zero, size: size)
-            self.fillMask.frame = CGRect(origin: .zero, size: size)
 
-            for logoLayer in [self.logoBackgroundLayer, self.fillLogo] {
-                logoLayer.bounds = CGRect(x: 0.0, y: 0.0, width: logoDiameter, height: logoDiameter)
-                logoLayer.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-                logoLayer.cornerRadius = logoDiameter * 0.5
-                logoLayer.isHidden = !hasCode
-            }
+            self.logoBackgroundLayer.bounds = CGRect(x: 0.0, y: 0.0, width: logoDiameter, height: logoDiameter)
+            self.logoBackgroundLayer.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+            self.logoBackgroundLayer.cornerRadius = logoDiameter * 0.5
+            self.logoBackgroundLayer.isHidden = !hasCode
             self.logoBackgroundLayer.backgroundColor = inkColor
 
             if isChanged, let previousCode, let code {

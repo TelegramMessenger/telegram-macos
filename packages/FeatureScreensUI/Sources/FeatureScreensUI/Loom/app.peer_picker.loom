@@ -24,6 +24,7 @@ meta structuralAnimation = 0
 import ui
 import peers
 import usernames from "telegram:usernames"
+import "telegram:refusals"
 import "./feature.shared.loom"
 import "./select.peers.row.loom"
 import "./select.peers.call.loom"
@@ -47,6 +48,9 @@ state selectedMap = [:]
 state initialized = false
 state interacted = false
 state confirming = false
+state sendRun = 0
+state sentQuery = ""
+state asked = nil
 state offersChats = false
 state button = ["title": "", "enabled": false]
 
@@ -126,26 +130,33 @@ on change(name) {
             }
         }
     }
+    if name == "list" && list.more == true && query == "" && list.query == "" && (count(list.items) <= lastRecentCount || count(list.items) < 30) {
+        loadMore()
+    }
     if name == "initData" || name == "initialPeers" {
         emit("syncInit")
     }
 }
 
+func loadMore() {
+    lastRecentCount = count(list.items)
+    recentLimit += 100
+    emit("request", ["loadMore", recentLimit])
+}
+
 on scrollEnd() {
-    if query == "" && list.query == "" && count(list.items) > lastRecentCount {
-        lastRecentCount = count(list.items)
-        recentLimit += 100
-        emit("request", ["loadMore", recentLimit])
-    }
+    if query == "" && list.query == "" && count(list.items) > lastRecentCount { loadMore() }
 }
 
 on searchChanged(text) {
     highlighted = ""
+    lastRecentCount = 0
     query = text
     emit("request", ["search", usernames.searched(text)])
 }
 
 on togglePeer(peerId) {
+    if confirming { return }
     highlighted = ""
     if !initData.ready {
     } else if isSingle() {
@@ -169,6 +180,7 @@ on togglePeer(peerId) {
 }
 
 on removeToken(tokenId) {
+    if confirming { return }
     let next = removeTokenResult(selected, tokenId)
     if next.peerId != nil { selectedMap[next.peerId] = false }
     selected = next.selected
@@ -187,10 +199,23 @@ on tapActionButton(entryId, closes) {
 }
 
 on submit(ids) {
-    if !confirming && (count(ids) > 0 || !invitesToBot()) {
+    if !confirming && ids != asked && (count(ids) > 0 || !invitesToBot()) {
         if invitesToBot() {
             confirming = true
             button = buttonFor()
+            sendRun += 1
+            sentQuery = query
+            let run = sendRun
+            after(saveReplyTimeout / 1000) {
+                if sendRun == run && confirming {
+                    confirming = false
+                    button = buttonFor()
+                    ui.info(refusal("timeout"))
+                }
+            }
+        } else {
+            asked = ids
+            after(1) { asked = nil }
         }
         try { await peers.cache(ids) } catch _ {}
         emit("request", invitesToBot() ? ["inviteToBot", "invited", bot.id, ids] : ["confirm", "confirmDone", ids])
@@ -198,6 +223,8 @@ on submit(ids) {
 }
 
 on invited(refusal, ids) {
+    if !confirming && (refusal != "" || query != sentQuery) { return }
+    if !isSingle() && (count(ids) != count(selected) || any(ids, id => !isSelected(id))) { return }
     ui.toast(refusal == "" ? l10n("Bot.InvitePicker.InvitationSent") : inviteRefusal(refusal))
     if refusal == "" {
         ui.done(ids)

@@ -30,6 +30,7 @@
     }
   },
   "scenarios": {
+    "noAnswer": {"libraries": {"account.setBirthday": {"value": null, "delayMs": 45000}}},
     "saveTimeout": {"libraries": {"account.updateProfile": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
     "savingName": {"libraries": {"account.updateProfile": {"value": null, "delayMs": 500}}},
     "nameFails": {"libraries": {"account.updateProfile": {"error": "failed", "delayMs": 500}}},

@@ -554,7 +554,6 @@
   "ChannelSettingsUI -> InputTextView": "Puts the picked reactions into the rich field of the channel's reactions page.",
   "PremiumUI -> TelegramMedia": "Loads the start of the Premium videos ahead with the shared video preload.",
   "PremiumUI -> TelegramEngineBackend": "The Premium pages answer their own requests, with the types of the account backend (#3885)",
-  "QrStudioUI -> TelegramMedia": "Prepares a theme's wallpaper with the shared wallpaper cache.",
   "QrStudioUI -> UniqueGiftBackground": "Draws the backdrop and the pattern of a gift with the shared gift pictures.",
   "QrStudioUI -> TelegramEngineBackend": "Reads whom a code belongs to and the files of its stickers.",
   "TelegramScreenBackend -> HiddenChats": "Pictures that a page only names are looked up with the same rule for hidden chats on all systems",

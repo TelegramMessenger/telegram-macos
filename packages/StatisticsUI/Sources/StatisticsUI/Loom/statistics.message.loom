@@ -5,6 +5,8 @@ meta analytics = isStory ? "stories.stats" : "chat.message_stats"
 meta navigationTitleState = "barTitle"
 meta analyticsPeer = "peerId"
 
+import "./statistics.overview.loom"
+
 import app
 import format
 import navigate
@@ -14,9 +16,12 @@ state isStory = false
 state barTitle = ""
 state postId = ""
 state peerId = ""
-state data = ["ready": false, "charts": [], "forwards": []] from stats.post(postId)
+state data = ["ready": false, "charts": [], "forwards": []] from stats.post(statisticsActive ? postId : "0")
+state statisticsActive = true
+state statisticsFailed = false
+state statisticsDeadline = nil
 
-component OverviewTile(id, title = "", value = "", loading = false) {
+component PostOverviewTile(id, title = "", value = "", loading = false) {
     Surface(shape: .card) { VStack(spacing: loading ? 3 : 4, alignment: .leading) {
         if loading {
             SkeletonBlock(radius: 5, tone: .faint).frame(width: 84, height: 10).margin(top: 3, bottom: 3)
@@ -37,6 +42,13 @@ func uniqueForwards(items) {
 
 func chartTitleKey(id) = id == "interactions" ? "Stats.MessageInteractionsTitle" : "Stats.MessageReactionsTitle"
 func interactionsKind(delta) = delta == 3600 ? "twoAxisHourlyStep" : delta == 300 ? "twoAxis5MinStep" : "twoAxisStep"
+
+func postGraphs(stats) {
+    if stats.ready == false && stats.charts == nil {
+        return map(["interactions", "reactions"], id => ["id": id, "chart": ["id": id, "state": "skeleton", "source": "loading-" + id, "seriesCount": 2]])
+    }
+    return filter(stats.charts ?? [], item => item.chart.state != "empty")
+}
 
 component ChartSection(chart) {
     let base = chart.id == "interactions" && chart.delta != nil && chart.chart.kind != nil ? [...chart.chart, "kind": interactionsKind(chart.delta)] : chart.chart
@@ -91,29 +103,31 @@ component ForwardRow(item, separator) {
     }
 }
 
-FillScreen(bottom: data.ready ? 20 : 0) {
+if statisticsFailed && data.ready != true {
+    PageLayer { StatisticsLoadError().fillHeight() }.fillHeight()
+} else { FillScreen(bottom: data.ready ? 20 : 0) {
     VStack(spacing: 0) {
         VStack(spacing: 0, alignment: .leading) {
             Spacer().frame(height: sectionGap)
             Header(text: l10n("ChannelStats.Overview"))
             Grid(columns: 2) {
                 if data.ready {
-                    OverviewTile(id: "views", title: l10n("Channel.Stats.Overview.Views"), value: format.number(data.views))
+                    PostOverviewTile(id: "views", title: l10n("Channel.Stats.Overview.Views"), value: format.number(data.views))
                     if data.publicShares > 0 {
-                        OverviewTile(id: "publicShares", title: l10n("Stats.MessagePublicForwardsTitle"), value: format.number(data.publicShares))
+                        PostOverviewTile(id: "publicShares", title: l10n("Stats.MessagePublicForwardsTitle"), value: format.number(data.publicShares))
                     }
                     if data.reactions != nil {
-                        OverviewTile(id: "reactionCount", title: l10n("PeerInfo.Reactions"), value: format.number(data.reactions))
+                        PostOverviewTile(id: "reactionCount", title: l10n("PeerInfo.Reactions"), value: format.number(data.reactions))
                     }
-                    OverviewTile(id: "privateShares", title: l10n(privateSharesKey(isStory)), value: "≈" + format.number(privateShares(data.totalShares, data.publicShares)))
+                    PostOverviewTile(id: "privateShares", title: l10n(privateSharesKey(isStory)), value: "≈" + format.number(privateShares(data.totalShares, data.publicShares)))
                 } else {
                     for index in range(3) key index {
-                        OverviewTile(id: "overviewLoading-" + str(index), loading: true)
+                        PostOverviewTile(id: "overviewLoading-" + str(index), loading: true)
                     }
                 }
             }.padding(h: pageInset)
 
-            for chart in filter(data.charts, item => item.chart.state != "empty") key chart.id {
+            for chart in postGraphs(data) key chart.id {
                 ChartSection(chart: chart)
             }
             let forwards = uniqueForwards(data.forwards)
@@ -130,6 +144,22 @@ FillScreen(bottom: data.ready ? 20 : 0) {
             }
         }.frame(width: "infinity", maxWidth: 640)
     }.fillWidth().pixelCenter()
+} }
+
+func startStatisticsDeadline() {
+    if statisticsDeadline != nil || statisticsFailed || data.ready == true { return }
+    statisticsDeadline = after(20) {
+        statisticsDeadline = nil
+        statisticsFailed = data.ready != true
+    }
+}
+
+on retryStatistics() {
+    if !statisticsFailed { return }
+    statisticsFailed = false
+    statisticsActive = false
+    after(0.05) { statisticsActive = true }
+    startStatisticsDeadline()
 }
 
 func titleKey(story) = story ? "Stats.MessageStats.StoryTitle" : "Stats.MessageTitle"
@@ -137,6 +167,7 @@ func privateSharesKey(story) = story ? "Channel.Stats.Overview.Story.PrivateShar
 
 on appear() {
     barTitle = titleKey(isStory)
+    startStatisticsDeadline()
 }
 
 on loadMore(id) { stats.loadMoreForwards(postId) }

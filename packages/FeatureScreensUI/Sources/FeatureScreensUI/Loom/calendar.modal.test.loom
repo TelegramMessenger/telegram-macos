@@ -161,6 +161,12 @@ test "history shift click extends across months from the first click in either d
     expect(start == 1709294400 && end == start)
 }
 
+test "Choosing the checked year preserves the selected day across months" {
+    set(showHeader: true, month: 1743465600, displayYear: 2025, displayMonth: 4, selectedDay: 1747008000, selectedDayNumber: 12, now: 1770897600)
+    handle("yearPicked", args: [2025])
+    expect(selectedDay == 1747008000)
+}
+
 test "history selection follows the visible cell boundaries" {
     set(showHeader: false, selecting: true, now: 1712404800)
     handle("navigateDate", args: [1709208000])

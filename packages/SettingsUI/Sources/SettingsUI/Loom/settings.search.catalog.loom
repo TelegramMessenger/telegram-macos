@@ -156,7 +156,8 @@ func appearanceEntries() {
         entry("appearance", 8, "AppearanceSettings.ColorTheme.Header", "Appearance.ColorTheme", root, spot(screen, "theme_accent_list")),
         entry("appearance", 7, "AppearanceSettings.ChatView.Header", "Appearance.ChatMode", root, spot(screen, "theme_chat_mode")),
         entry("appearance", 9, "Appearance.Settings.DarkMode", nil, root, spot(screen, "theme_night_mode")),
-        entry("appearance", 10, "Appearance.Settings.InterfaceScale.Default", nil, root, spot(screen, "scale"))
+        entry("appearance", 10, "Appearance.Settings.InterfaceScale.Default", nil, root, spot(screen, "scale")),
+        entry("appearance", 11, "Appearance.Settings.Font", nil, root, spot(screen, "theme_font_family"))
     ]
 }
 
@@ -168,16 +169,22 @@ let generalRows = [
     ["largePhotos", "GeneralSettings.SendLargePhotos"], ["sendEnter", "GeneralSettings.SendByEnter"], ["profileId", "GeneralSettings.ShowProfileId.Text"]
 ]
 
+let powerSavingRows = [
+    [22, "video"], [23, "gif"], [2, "stickers"], [3, "emoji"],
+    [24, "emoji_effects"], [1, "animations"], [25, "blur"], [4, "menu_animations"]
+]
+
 func generalEntries() {
     let root = ["AccountSettings.General"]
     return [
         foundBy(entry("general", 5, "AccountSettings.General", nil, [], page("settings.general")), ["AccountSettings.Advanced"]),
         foundBy(entry("general", 0, "LiteMode.Title", "PowerSaving", root, page("settings.litemode")), ["AccountSettings.BatteryAndAnimations"])
-    ] + map(["animations", "stickers", "emoji", "menu_animations"], (name, i) =>
-        entry("general", i + 1, "LiteMode.Key." + name + ".Title", nil, root + ["LiteMode.Title"], page("settings.litemode"))) + [
+    ] + map(powerSavingRows, row =>
+        entry("general", row[0], "LiteMode.Key." + row[1] + ".Title", nil, root + ["LiteMode.Title"], page("settings.litemode"))) + [
         entry("general", 6, "GeneralSettings.Shortcuts", nil, root, page("settings.shortcuts")),
         foundBy(entry("general", 7, "GeneralSettings.CallSettings.Text", nil, root, page("calls.settings")), ["AccountSettings.SpeakersAndCamera", "CallSettings.Input.Title"]),
-        [...entry("general", 8, "AccountSettings.Filters", nil, [], page("settings.folders")), "icon": "filters"]
+        [...entry("general", 8, "AccountSettings.Filters", nil, [], page("settings.folders")), "icon": "filters"],
+        [...entry("general", 26, "ChatList.Folder.Tags", nil, ["AccountSettings.Filters"], spot("settings.folders", "tags")), "icon": "filters"]
     ] + map(generalRows, (row, i) => entry("general", 9 + i, row[1], nil, root, spot("settings.general", row[0])))
 }
 

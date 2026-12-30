@@ -27,6 +27,7 @@
     }
   },
   "scenarios": {
+    "silent": {"libraries": {"peers.setUsernameActive": {"value": null, "delayMs": 45000}, "peers.reorderUsernames": {"value": null, "delayMs": 45000}}},
     "single": {
       "libraries": {
         "peers.usernames": {

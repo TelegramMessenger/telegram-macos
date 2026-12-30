@@ -9,6 +9,8 @@ meta returnKey = "primary"
 meta analytics = "chat.saved_tag_name"
 
 import savedMessages
+import time
+import "telegram:refusals"
 import ui
 
 state reaction = nil
@@ -44,12 +46,16 @@ on primary() {
     let title = trim(label)
     button["loading"] = true
     try {
-        await savedMessages.setTagTitle(reaction, title == "" ? nil : title)
-        openedLabel = title
-        if trim(label) == title {
-            ui.success(0.5)
-            ui.done()
-            return
+        let late = await race(savedMessages.setTagTitle(reaction, title == "" ? nil : title), time.sleep(saveReplyTimeout))
+        if late == true {
+            ui.info(refusal("timeout"))
+        } else {
+            openedLabel = title
+            if trim(label) == title {
+                ui.success(0.5)
+                ui.done()
+                return
+            }
         }
     } catch err {
         if err != "cancelled" { ui.info(l10n("UnknownError")) }

@@ -6,6 +6,7 @@ test "request join renders supplied peer avatar state" {
 test "Request waits in the button, runs once and closes with the sent notice" {
     handle("primary")
     handle("primary")
+    advance(1)
     expectCall("peers.joinInvite", args: ["builders"], count: 1)
     expectCall("ui.done", count: 1)
     expectCall("ui.toast", args: ["Join request sent"], count: 1)
@@ -15,12 +16,14 @@ test "Request waits in the button, runs once and closes with the sent notice" {
 test "a joined request closes with the joined chat for the host" {
     scenario("joined")
     handle("primary")
+    advance(1)
     expectCall("ui.done", args: [["status": "joined", "peer": "42"]], count: 1)
 }
 
 test "a flood error closes with the same notice" {
     scenario("flood")
     handle("primary")
+    advance(1)
     expectCall("ui.done", count: 1)
     expectCall("ui.info", count: 1)
 }
@@ -42,4 +45,15 @@ test "the description calls a supergroup a group and a channel a channel" {
     expect(element("description").text == "This channel accepts new subscribers only after they are approved by its admins.")
     set(channel: false, broadcast: false)
     expect(element("description").text == "This group accepts new members only after they are approved by its admins.")
+}
+
+test "a join request with no answer can be sent again after 30 seconds" {
+    scenario("silent")
+    handle("primary")
+    advance(29999)
+    expect(state("phase") == "submitted")
+    advance(1)
+    expect(state("phase") == "preview" && button.loading == false)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
 }

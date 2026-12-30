@@ -9,6 +9,7 @@ import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
@@ -149,15 +150,14 @@ private final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
 
     private func renderGif(_ file: TelegramMediaFile, disposable: MetaDisposable, select: @escaping (EditImageCanvasStickerPick) -> Void) {
         let fileId = file.fileId.id
-        let fetch = freeMediaFileInteractiveFetched(context: context, fileReference: .standalone(media: file)).start()
-        let signal = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> deliverOn(resourcesQueue) |> map { data -> EditImageCanvasStickerPick? in
+        let disposableSet = DisposableSet()
+        disposableSet.add(freeMediaFileInteractiveFetched(context: context, fileReference: .standalone(media: file)).start())
+        let signal = context.engine.resources.completeData(EngineMediaResource(file.resource)) |> deliverOn(resourcesQueue) |> map { data -> EditImageCanvasStickerPick? in
             guard let image = editImageCanvasVideoPreview(path: data.storagePath) else {
                 return nil
             }
             return EditImageCanvasStickerPick(image: image, fileId: fileId, animation: EditImageCanvasStickerAnimation(kind: .video, path: data.storagePath))
         }
-        let disposableSet = DisposableSet()
-        disposableSet.add(fetch)
         disposableSet.add((signal |> deliverOnMainQueue).start(next: { pick in
             if let pick = pick {
                 select(pick)
@@ -173,7 +173,7 @@ private final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
         let image = imageCanvasStickerPreview(account: context.account, file: file)
         let animation: Signal<EditImageCanvasStickerAnimation?, NoError>
         if let animationKind = animationKind {
-            animation = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> map { data in
+            animation = context.engine.resources.completeData(EngineMediaResource(file.resource)) |> map { data in
                 return EditImageCanvasStickerAnimation(kind: animationKind, path: data.storagePath)
             }
         } else {

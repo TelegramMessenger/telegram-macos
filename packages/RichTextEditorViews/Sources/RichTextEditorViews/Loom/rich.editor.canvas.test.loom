@@ -1,0 +1,14 @@
+test "renders frame media and shimmer placeholder for canvas custom emojis" {
+    set(area: [0, 0, 320, 120], emojis: [
+        ["id": "first", "k": "k1", "m": "loop", "c": "#000000ff", "p": true, "x": 12, "y": 4, "w": 20, "h": 20],
+        ["id": "second", "k": "k2", "m": "still", "x": 40, "y": 4, "w": 18, "h": 18]
+    ])
+    expect(element("first").exists && element("first-p").exists)
+    expect(element("second").exists && !element("second-p").exists)
+    handle("frameEvent", args: ["k1", "progress"])
+    expect(element("first-p").exists)
+    handle("frameEvent", args: ["k1", "failed"])
+    expect(element("first").exists && !element("first-p").exists)
+    set(emojis: [])
+    expect(!element("first").exists && !element("second").exists)
+}

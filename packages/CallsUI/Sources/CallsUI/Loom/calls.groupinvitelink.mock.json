@@ -3,6 +3,9 @@
   "height": 520,
   "state": {"conference": "room", "link": "https://t.me/call/ABCdef123456789-long-invite-link-that-does-not-fit", "shareMode": false, "canRevoke": true},
   "scenarios": {
+    "silentBoth": {"libraries": {"ui.ask": {"value": {"ok": true}}, "calls.revokeConferenceLink": {"value": "https://t.me/call/new", "delayMs": 45000}, "calls.joinConference": {"value": null, "delayMs": 45000}}},
+    "silentRevoke": {"libraries": {"ui.ask": {"value": {"ok": true}}, "calls.revokeConferenceLink": {"value": "https://t.me/call/new", "delayMs": 45000}}},
+    "silentJoin": {"libraries": {"calls.joinConference": {"value": null, "delayMs": 45000}}},
     "replacement": {"libraries": {"ui.ask": {"value": {"ok": true}}, "calls.revokeConferenceLink": {"value": "https://t.me/call/new"}}},
     "slowReplacement": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 10}, "calls.revokeConferenceLink": {"value": "https://t.me/call/new", "delayMs": 500}}},
     "pending": {"state": {"pending": "revoke"}},

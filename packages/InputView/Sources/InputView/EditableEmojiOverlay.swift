@@ -4,108 +4,171 @@ import LoomCore
 import PlatformServices
 import LoomUI
 
-public protocol InputEmojiLayerAttachment: AnyObject {
-    var attachmentLayer: SimpleLayer { get }
-    var renderSize: CGSize { get }
+public struct InputEmojiFrame {
+    public let key: String
+    public let mode: String
+    public let tint: String?
+    public let dimensions: CGSize?
+    public let registration: FrameSourceRegistration?
 
-    func hosted(in view: LoomView?)
-    func setRenderFrame(_ frame: CGRect)
+    public init(key: String, mode: String, tint: String? = nil,
+                dimensions: CGSize? = nil, registration: FrameSourceRegistration? = nil) {
+        (self.key, self.mode, self.tint, self.dimensions, self.registration) = (key, mode, tint, dimensions, registration)
+    }
 }
 
 final class EditableEditorNativeMount: LoomHostedControl, LoomHostFramedControl {}
 
-private final class EditableEmojiMediaMount: LoomFixedLayer {
-    let nativeContent: LoomHostLayer = SimpleLayer()
-    let viewport = SimpleLayer()
-
-    init() {
-        viewport.anchorPoint = .zero
-        viewport.masksToBounds = true
-        layer.addSublayer(viewport)
-    }
-}
-
 final class EditableEmojiOverlay {
-    var emojiLayerProvider: ((TextInputTextCustomEmojiAttribute, NSSize, InputViewTheme) -> (any InputEmojiLayerAttachment)?)?
+    private struct Entry {
+        let fileId: Int64
+        let hasFile: Bool
+        let color: PlatformColor?
+        let theme: InputViewTheme
+        let emoji: InputEmojiFrame
+        var frame: CGRect
+        var mediaSize: CGSize
+        var sourceRect: CGRect
+
+        func matches(_ attribute: TextInputTextCustomEmojiAttribute, theme: InputViewTheme) -> Bool {
+            fileId == attribute.fileId && hasFile == (attribute.file != nil) && color == attribute.color && self.theme == theme
+        }
+    }
+
+    private static let document = EditableLoom.document("input.editable.emoji") ?? Document(nodes: [Node(kind: .spacer)])
+
+    var emojiFrameProvider: ((TextInputTextCustomEmojiAttribute, CGSize, InputViewTheme) -> InputEmojiFrame?)?
 
     let documentView: LoomView
-    private let viewport: SimpleLayer
-    private let presentation: EditableInputEmojiPresentation
-    private var attachments: [String: any InputEmojiLayerAttachment] = [:]
-    private var attachmentOrder: [String] = []
+    private var entries: [String: Entry] = [:]
+    private var entryOrder: [String] = []
+    private var opacities: [Float] = []
+    private var lastViewport: CGRect = .zero
+    private var lastEmojis: [Value] = []
 
-    var emojiAttachments: [any InputEmojiLayerAttachment] { attachmentOrder.compactMap { attachments[$0] } }
+    var emojiFrames: [(key: String, frame: CGRect, mode: String)] {
+        entryOrder.compactMap { entries[$0].map { ($0.emoji.key, $0.frame, $0.emoji.mode) } }
+    }
+    var emojiFileIds: [Int64] { entryOrder.compactMap { entries[$0]?.fileId } }
+
+    func setOpacities(_ values: [Float]) {
+        guard opacities != values else { return }
+        opacities = values
+        pushEmojis()
+    }
 
     init(editorMount: LoomHostFramedControl) {
-        let document = EditableInputEmojiPresentation.document ?? Document(nodes: [Node(kind: .spacer)])
-        let mediaMount = EditableEmojiMediaMount()
-        documentView = LoomView(document: document,
-                                layers: { element in element.style.image == "editableEmojiMedia" ? mediaMount : nil },
-                                trust: .app, rendersInitially: false)
-        documentView.hostedLayerFilter = { $0.style.image == "editableEmojiMedia" }
+        documentView = LoomView(document: Self.document, trust: .app, rendersInitially: false)
         documentView.acceptsFocus = false
         documentView.passesThroughUnpainted = true
         documentView.backgroundToken = "clear"
         documentView.contentLayer.zPosition = 1
         documentView.clipsEditor(true)
-        viewport = mediaMount.viewport
-        presentation = EditableInputEmojiPresentation(view: documentView)
         documentView.media = { element, _ in
             element.style.image == "editableTextKit" ? editorMount : nil
         }
     }
 
+    func invalidate() {
+        entryOrder.removeAll()
+        pushEmojis()
+        entries.removeAll()
+    }
+
     func place(at frame: CGRect, curve: LoomCurve? = nil) {
-        let oldFrame = viewport.frame
-        if oldFrame != frame {
-            documentView.set("textViewport", .list([.double(frame.minX), .double(frame.minY),
-                                                          .double(frame.width), .double(frame.height)]))
-            documentView.updateNow()
-        }
-        if oldFrame.size != frame.size {
-            viewport.frame = CGRect(origin: oldFrame.origin, size: frame.size)
-        }
-        guard oldFrame.origin != frame.origin else { return }
-        if let curve, curve.duration > 0 { viewport.apply(curve, keyPath: "position", to: frame.origin) } else { viewport.removeAnimation(forKey: "position") }
-        viewport.frame = frame
+        guard lastViewport != frame else { return }
+        lastViewport = frame
+        documentView.set("motion", Self.motionValue(curve))
+        documentView.set("textViewport", .list([.double(frame.minX), .double(frame.minY),
+                                                .double(frame.width), .double(frame.height)]))
+        documentView.updateNow()
     }
 
     func update(emojiRects: [(CGRect, TextInputTextCustomEmojiAttribute)], theme: InputViewTheme) {
-        let hadMedia = !attachments.isEmpty
-        let placements = emojiRects.isEmpty ? [] : presentation.placements(emojiRects)
-        var active = Set<String>()
-        for placement in placements {
-            let attribute = emojiRects[placement.sourceIndex].1
-            active.insert(placement.key)
-            if let attachment = attachments[placement.key] {
-                place(attachment, at: placement.frame)
-            } else if let attachment = emojiLayerProvider?(attribute, placement.mediaSize, theme) {
-                attachment.hosted(in: documentView)
-                place(attachment, at: placement.frame, isNew: true)
-                viewport.addSublayer(attachment.attachmentLayer)
-                attachments[placement.key] = attachment
-                attachmentOrder.append(placement.key)
+        if emojiRects.count == entryOrder.count && emojiRects.indices.allSatisfy({ index in
+            guard let entry = entries[entryOrder[index]] else { return false }
+            let (rect, attribute) = emojiRects[index]
+            return entry.sourceRect == rect && entry.matches(attribute, theme: theme)
+        }) { return }
+        var nextEntries: [String: Entry] = [:]
+        var nextOrder: [String] = []
+        if !emojiRects.isEmpty {
+            documentView.dispatch("reset")
+            for start in stride(from: 0, to: emojiRects.count, by: 64) {
+                let batch = emojiRects[start ..< min(start + 64, emojiRects.count)]
+                let input: [Value] = batch.map { rect, attr in
+                    .list([.string(String(attr.fileId)), .list([.double(rect.minX), .double(rect.minY), .double(rect.width), .double(rect.height)])])
+                }
+                documentView.dispatch("place", [.list(input)])
+                for (index, value) in (documentView.value(of: "placements")?.asList ?? []).enumerated() where index < batch.count {
+                    guard case let .record(placement) = value, let key = placement["key"]?.asString,
+                          let frame = Self.rect(placement["frame"]), let size = Self.size(placement["mediaSize"]) else { continue }
+                    let (sourceRect, attribute) = emojiRects[start + index]
+                    let entry: Entry
+                    if var existing = entries[key], existing.matches(attribute, theme: theme) {
+                        existing.sourceRect = sourceRect
+                        existing.frame = frame
+                        existing.mediaSize = size
+                        entry = existing
+                    } else if let created = emojiFrameProvider?(attribute, size, theme) {
+                        entry = Entry(fileId: attribute.fileId, hasFile: attribute.file != nil, color: attribute.color, theme: theme,
+                                      emoji: created, frame: frame, mediaSize: size, sourceRect: sourceRect)
+                    } else {
+                        continue
+                    }
+                    nextEntries[key] = entry
+                    nextOrder.append(key)
+                }
             }
         }
+        let oldEntries = entries
+        entries = nextEntries
+        entryOrder = nextOrder
+        pushEmojis()
+        withExtendedLifetime(oldEntries) {}
+    }
 
-        for key in attachmentOrder.filter({ !active.contains($0) }) {
-            let attachment = attachments.removeValue(forKey: key)
-            attachment?.hosted(in: nil)
-            attachment?.attachmentLayer.removeFromSuperlayer()
+    private func pushEmojis() {
+        var nextValues: [Value] = []
+        nextValues.reserveCapacity(entryOrder.count)
+        for (index, key) in entryOrder.enumerated() {
+            guard let entry = entries[key] else { continue }
+            var fields: [String: Value] = [
+                "id": .string(key), "k": .string(entry.emoji.key), "m": .string(entry.emoji.mode),
+                "x": .double(entry.frame.minX), "y": .double(entry.frame.minY),
+                "w": .double(entry.frame.width), "h": .double(entry.frame.height),
+                "s": .list([.double(entry.mediaSize.width), .double(entry.mediaSize.height)]),
+            ]
+            if let tint = entry.emoji.tint { fields["c"] = .string(tint) }
+            if let dims = entry.emoji.dimensions { fields["d"] = .list([.double(dims.width), .double(dims.height)]) }
+            if index < opacities.count, opacities[index] != 1 { fields["o"] = .double(Double(opacities[index])) }
+            nextValues.append(.record(fields))
         }
-        attachmentOrder.removeAll { !active.contains($0) }
-        let hasMedia = !attachments.isEmpty
-        if hadMedia != hasMedia {
-            documentView.set("hasMedia", .bool(hasMedia))
-            documentView.updateNow()
+        guard lastEmojis != nextValues else { return }
+        lastEmojis = nextValues
+        documentView.dispatch("sync", [.list(nextValues)])
+        documentView.updateNow()
+    }
+
+    private static func motionValue(_ curve: LoomCurve?) -> Value {
+        guard let curve, curve.duration > 0 else { return .double(0) }
+        switch curve.kind {
+        case let .timing(name):
+            return .record(["duration": .double(curve.duration), "delay": .double(curve.delay), "curve": .string(name)])
+        case let .bezier(a, b, c, d):
+            return .record(["duration": .double(curve.duration), "delay": .double(curve.delay), "curve": .list([.double(a), .double(b), .double(c), .double(d)])])
+        case let .spring(m, k, d, sd):
+            return .record(["duration": .double(curve.duration), "delay": .double(curve.delay), "mass": .double(m), "stiffness": .double(k), "damping": .double(d), "springDuration": .double(sd > 0 ? sd : curve.duration)])
         }
     }
 
-    private func place(_ attachment: any InputEmojiLayerAttachment, at frame: CGRect, isNew: Bool = false) {
-        let layer = attachment.attachmentLayer
-        if isNew || layer.frame.size != frame.size {
-            attachment.setRenderFrame(presentation.mediaFrame(in: frame.size, for: attachment.renderSize))
-        }
-        if layer.frame != frame { layer.frame = frame }
+    private static func rect(_ value: Value?) -> CGRect? {
+        guard let v = value?.asList, let x = v.finiteDouble(at: 0), let y = v.finiteDouble(at: 1), let w = v.finiteDouble(at: 2), let h = v.finiteDouble(at: 3) else { return nil }
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    private static func size(_ value: Value?) -> CGSize? {
+        guard let v = value?.asList, let w = v.finiteDouble(at: 0), let h = v.finiteDouble(at: 1) else { return nil }
+        return CGSize(width: w, height: h)
     }
 }

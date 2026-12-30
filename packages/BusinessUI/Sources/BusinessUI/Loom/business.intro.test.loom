@@ -88,6 +88,7 @@ test "editing or picking a sticker after a reset re-enables Done in doneState" {
     set(intro: ["enabled": true, "title": "Welcome", "text": "Original", "sticker": "sticker:1"])
     handle("change", args: ["intro"])
     handle("reset")
+    advance(0)
     expect(!saving.loading && !canSave && !saving.enabled)
     set(title: "New Welcome")
     handle("input", args: ["title", "New Welcome"])
@@ -143,4 +144,27 @@ test "reset clears unchanged padded fields after the server replies" {
     advance(400)
     expect(title == "" && message == "" && !canSave && !saving.enabled)
     expectCall("business.setIntro", args: ["", "", ""], count: 1)
+}
+
+test "a start page save without a reply gives the page back and keeps the text" {
+    scenario("noReply")
+    set(title: "Hi")
+    handle("input", args: ["title", "Hi"])
+    handle("done")
+    advance(29999)
+    expect(saving.loading)
+    advance(1)
+    expect(!saving.loading && canSave && saving.enabled && title == "Hi")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a start page reset without a reply gives the page back and keeps the fields" {
+    scenario("noReply")
+    set(title: "Hi", sticker: "sticker:3")
+    handle("reset")
+    advance(30000)
+    expect(!saving.loading && title == "Hi" && sticker == "sticker:3")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
 }

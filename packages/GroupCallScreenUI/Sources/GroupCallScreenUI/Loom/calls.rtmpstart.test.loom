@@ -30,3 +30,15 @@ test "while loading only the spinner row shows" {
     expect(element("loading").exists)
     expect(!element("server-url").exists)
 }
+
+test "the stream cannot start before the address and the key are there" {
+    scenario("loading")
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expect(button.enabled == false)
+}
+
+test "the start button works once the address and the key are there" {
+    advance(1)
+    expect(button.enabled == true)
+}

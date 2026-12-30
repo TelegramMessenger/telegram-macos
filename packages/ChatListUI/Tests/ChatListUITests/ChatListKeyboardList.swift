@@ -32,4 +32,17 @@ struct KeyboardList {
         let key = ChatListKeyboardSelection.move(rows: keys, selected: view.runtime.value(of: "selected")?.asString, direction: direction, wraps: wraps, in: view, topInset: topInset) { view.runtime.set("selected", .string($0)); return $0 }
         view.updateNow(); return try XCTUnwrap(key)
     }
+    func scrollTo(_ offset: CGFloat) {
+        view.scroll(scroll, toOffset: offset, animated: false)
+        view.updateNow()
+    }
+    func expectMove(_ direction: Int, wraps: Bool = true, to row: Int, offset: CGFloat, file: StaticString = #filePath, line: UInt = #line) throws {
+        XCTAssertEqual(try move(direction, wraps: wraps), "chat-\(row)", file: file, line: line)
+        XCTAssertEqual(scroll.scrollOffset.y, offset, file: file, line: line)
+    }
+    func expectReveal(_ row: Int, after previous: Int? = nil, offset: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
+        ChatListKeyboardSelection.reveal("chat-\(row)", in: view, topInset: topInset, highlightDirection: previous.map { row > $0 ? 1 : -1 }, previous: previous.map { "chat-\($0)" })
+        view.updateNow()
+        XCTAssertEqual(scroll.scrollOffset.y, offset, file: file, line: line)
+    }
 }

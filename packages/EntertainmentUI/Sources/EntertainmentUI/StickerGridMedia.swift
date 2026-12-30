@@ -257,14 +257,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
 
     public func write(_ request: LoomWriteRequest, call: LoomCall) {
         guard case .installSet(let key) = request.fields, let reference = packReference(key) else { return call.fail("pack") }
-        let engine = context.engine
-        let signal = engine.stickers.loadedStickerPack(reference: reference, forceActualized: false)
-            |> filter { if case .result = $0 { return true }; return false } |> take(1)
-            |> mapToSignal { result -> Signal<String, NoError> in
-                guard case let .result(info, items, _) = result else { return .complete() }
-                return engine.stickers.addStickerPackInteractively(info: info._parse(), items: items) |> map { _ in Self.key(info.id) }
-            }
-        call.complete(signal, value: Value.string)
+        call.complete(installStickerPack(reference, engine: context.engine), value: { .string(Self.key($0)) })
     }
 
     private func observeRelease(_ emit: @escaping (Value) -> Void) -> () -> Void {
@@ -678,7 +671,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             refs[pack.text] = reference
             guard let id = Self.collectionId(pack.text) else { continue }
             if preloaded.insert(id).inserted {
-                prefetch.add(preloadedFeaturedStickerSet(network: context.account.network, postbox: context.account.postbox, id: id).start())
+                prefetch.add(context.engine.stickers.preloadedFeaturedStickerSet(id: id).start())
             }
         }
         searchFiles = files

@@ -64,15 +64,12 @@ final class ChatTranslationContextTests: XCTestCase {
     }
 
     private func first<T>(_ signal: Signal<T, NoError>, _ what: String = "value", line: UInt = #line) throws -> T {
-        let received = expectation(description: "\(what), line \(line)")
-        var result: T?
-        let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: {
-            result = $0
-            received.fulfill()
-        })
-        defer { disposable.dispose() }
-        wait(for: [received], timeout: 10)
-        return try XCTUnwrap(result, line: line)
+        do {
+            return try OfflineAccount.first(signal, timeout: 10)
+        } catch {
+            XCTFail("Failed to receive \(what): \(error)", line: line)
+            throw error
+        }
     }
 
     @discardableResult private func state(_ context: ChatLiveTranslateContext, _ what: String, line: UInt = #line, where accepts: @escaping (State) -> Bool) throws -> State {
@@ -80,8 +77,7 @@ final class ChatTranslationContextTests: XCTestCase {
     }
 
     private func messages(_ ids: ClosedRange<Int32>) throws -> [EngineRawMessage] {
-        let ids = ids.map(id)
-        return try first(TelegramEngine(account: offline.account).withStoredData { data in ids.compactMap(data.message) })
+        try first(TelegramEngine(account: offline.account).withStoredData { data in ids.compactMap { data.message(self.id($0)) } })
     }
 
     private func settings(_ update: @escaping (BaseApplicationSettings) -> BaseApplicationSettings) throws {

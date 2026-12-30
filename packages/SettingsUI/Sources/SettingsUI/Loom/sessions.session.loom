@@ -22,6 +22,7 @@ import motion
 import session
 import time
 import ui
+import "telegram:refusals"
 
 let groupedDeviceInfo = accountInfoLayout == 1
 state sessionWidth = 440
@@ -37,6 +38,7 @@ state renamedHere = false
 state updating = ""
 state locating = false
 state terminating = false
+state terminations = 0
 state closed = false
 state titleState = shared.emptyTitleScramble
 state titleTimer = nil
@@ -76,14 +78,13 @@ on change(name) {
 on toggle(id) {
     if !closed && updating == "" && details != nil && (id == "secret" || id == "calls") {
         updating = id
-        try {
-            await session.setAcceptance(sessionId, id, id == "secret" ? !details.secret : !details.calls)
-            if !closed && updating != "" { updating = "" }
-        } catch err {
-            if !closed && updating != "" {
-                updating = ""
+        var reply = nil
+        try { reply = await race(session.setAcceptance(sessionId, id, id == "secret" ? !details.secret : !details.calls), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if !closed && updating != "" {
+            updating = ""
+            if reply != nil {
                 sessions.loadMore()
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
             }
         }
     }
@@ -121,18 +122,26 @@ on terminate() {
     if !closed && !current && !terminating {
         terminating = true
         primaryButton = primaryState()
-        try {
-            await session.terminate(sessionId)
-            if !closed && terminating {
-                terminating = false
-                emit("close")
-            }
-        } catch err {
-            if !closed && terminating {
+        terminations = terminations + 1
+        let own = terminations
+        let limit = after(saveReplyTimeout / 1000) {
+            if !closed && terminating && own == terminations {
                 terminating = false
                 primaryButton = primaryState()
-                if shared.sessionErrorKey(err) != "" { ui.info(l10n(shared.sessionErrorKey(err))) }
+                ui.info(refusal("timeout"))
             }
+        }
+        var failure = nil
+        try { await session.terminate(sessionId) } catch err { failure = err }
+        limit.cancel()
+        let waited = terminating && own == terminations
+        if !closed && failure == nil {
+            terminating = false
+            emit("close")
+        } else if !closed && waited {
+            terminating = false
+            primaryButton = primaryState()
+            if shared.sessionFailure(failure) != "" { ui.info(shared.sessionFailure(failure)) }
         }
     }
 }

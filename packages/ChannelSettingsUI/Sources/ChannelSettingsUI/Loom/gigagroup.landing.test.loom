@@ -1,0 +1,13 @@
+test "a conversion that gets no answer can be asked for again after 30 seconds" {
+    scenario("silent")
+    handle("confirmed")
+    advance(29999)
+    expect(phase == "converting" && button.loading)
+    advance(1)
+    expect(phase == "idle" && !button.loading)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("confirmed")
+    expectCall("chats.convertToBroadcastGroup", count: 2)
+    advance(15000)
+    expectCall("ui.done", count: 0)
+}

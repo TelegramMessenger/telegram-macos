@@ -164,9 +164,10 @@ enum ChatCompactTextEntry {
         return false
     }
 
-    static func previewEligible(_ entry: ChatHistoryEntry, message: EngineRawMessage, context: any AccountContextProtocol) -> Bool {
+    static func previewEligible(_ entry: ChatHistoryEntry, message: EngineRawMessage, context: any AccountContextProtocol, linkCard: Bool = false) -> Bool {
         guard entry.renderType == .bubble || entry.renderType == .list,
-              !message.text.isEmpty, message.media.isEmpty, message.forwardInfo == nil, message.groupingKey == nil,
+              !message.text.isEmpty, message.media.isEmpty || linkCard && message.media.allSatisfy({ $0 is TelegramMediaWebpage }),
+              message.forwardInfo == nil, message.groupingKey == nil,
               message.adAttribute == nil, message.activeEphemeralReplacementMessage == nil,
               message.timestamp != scheduleWhenOnlineTimestamp,
               message.flags.isDisjoint(with: [.Failed, .Unsent, .Sending]), !message.tags.contains(.pinned),

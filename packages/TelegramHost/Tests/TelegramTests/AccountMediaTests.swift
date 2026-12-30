@@ -34,10 +34,10 @@ import LoomUI
 import MediaRecorder
 import ModelPreviewGLTF
 import PlatformServices
-import SettingsUI
 import SwiftSignalKit
 import TelegramContext
 @_spi(Testing) import TelegramCore
+import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMedia
 import TelegramMediaImages
@@ -121,6 +121,12 @@ final class AccountMediaTests: XCTestCase {
 
     private var contexts: [StartContext] = []
     private var box: EngineRawMediaBox { Self.account.postbox.mediaBox }
+
+    func testQRStudioOpensWithTemporaryContactWhenPrivacyDoesNotArrive() {
+        let engine = TelegramEngine(account: Self.account)
+        let targets = [Signal<AccountPrivacySettings?, NoError>.never(), .single(nil)].map { LoomShareArtwork.target(engine, Self.account.peerId, $0) }
+        XCTAssertEqual(Self.outcome(combineLatest(targets) |> map { $0.map { $0?.1 ?? false } }, 8).value, [true, true])
+    }
 
     override class func setUp() {
         usual = Platform.current
@@ -1249,6 +1255,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAModelInAChatShowsItsPictureAndOpens() throws {
+        guard ProcessInfo.processInfo.environment["TELEGRAM_TEST_ALONE"] != nil else { return try runAlone("testAModelInAChatShowsItsPictureAndOpens") }
         useHelpers().handleChannels("ModelPreviewService", ModelPreviewGLTF.host)
         let pictures = LoomPictureBackends.current, missing = LoomScreenConfiguration.missingLibrary
         defer { (LoomPictureBackends.current, LoomScreenConfiguration.missingLibrary) = (pictures, missing) }
@@ -1285,7 +1292,6 @@ final class AccountMediaTests: XCTestCase {
         let middle = try XCTUnwrap(tile).convert(CGPoint(x: 160, y: 120), to: nil)
         for kind in [PlatformEventKind.mouseDown, .mouseUp] { window.sendEvent(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, location: middle)) }
         XCTAssertTrue(Self.wait { LoomModals.controllers(in: window).count == 1 })
-        LoomPopovers.closeAll(in: window)
         for modal in LoomModals.controllers(in: window) { modal.modal?.close() }
     }
 

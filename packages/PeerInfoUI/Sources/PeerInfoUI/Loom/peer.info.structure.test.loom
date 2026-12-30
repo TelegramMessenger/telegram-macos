@@ -2791,3 +2791,12 @@ test "Peer IDs show the same label and copy command for users, groups and channe
 test "the commission takes the decimal mark of the region" {
     expect(startsWith(affiliateTerms(["commission": 155]), "15" + substring(formatUnits(15, 1) ?? "1.5", 1, 2) + "5%, "))
 }
+
+test "A short welcome message is shown whole, not cut to something longer" {
+    handle("groupProfile", args: [["fieldLayout": 1, "editing": true, "creator": true, "hasWelcome": true, "welcomeText": "Hello all!"]])
+    expect(result.roles.welcomeMessages.detail == "Hello all!")
+    handle("groupProfile", args: [["fieldLayout": 1, "editing": true, "creator": true, "hasWelcome": true, "welcomeText": "Hi friends!"]])
+    expect(result.roles.welcomeMessages.detail == "Hi friends!")
+    handle("groupProfile", args: [["fieldLayout": 1, "editing": true, "creator": true, "hasWelcome": true, "welcomeText": "Welcome home"]])
+    expect(result.roles.welcomeMessages.detail == "Welcome ...")
+}

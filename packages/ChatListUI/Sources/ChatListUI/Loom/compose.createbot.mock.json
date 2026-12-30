@@ -9,6 +9,7 @@
   "width": 400,
   "height": 560,
   "scenarios": {
+    "silent": {"state": {"botName": "Weather Helper", "botUsername": "weather_helper", "username": {"text": "weather_helper", "premium": false, "available": true, "issue": {"kind": "hint"}, "error": false}}, "libraries": {"peers.createBot": {"value": "6001", "delayMs": 45000}}},
     "typed": {"state": {"botName": "Weather Helper", "botUsername": "weather_helper", "username": {"text": "weather_helper", "premium": false, "available": true, "issue": {"kind": "premiumHint", "freeEnding": "bot", "endings": ["ai", "agent", "app", "game"]}, "error": false}}},
     "hint": {"state": {"botUsername": "helper", "username": {"text": "helper", "premium": false, "available": true, "issue": {"kind": "hint"}, "error": false}}},
     "taken": {"state": {"botName": "Helper", "botUsername": "helper", "username": {"text": "helper", "premium": false, "available": false, "issue": {"kind": "taken"}, "error": true}}},

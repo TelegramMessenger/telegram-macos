@@ -2,6 +2,7 @@
   "height": 800,
   "state": {"ready": true, "intro": {"enabled": false, "title": "", "text": "", "sticker": ""}, "greeting": ""},
   "scenarios": {
+    "noReply": {"libraries": {"business.setIntro": {"value": null, "delayMs": 60000}}},
     "refused": {
       "libraries": {
         "business.setIntro": {

@@ -180,7 +180,8 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         let (host, _) = seeded()
         host.frame = NSMakeRect(0, 0, 200, 200)
         let child = TestHostView(frame: NSMakeRect(10, 10, 50, 50))
-        for overlay in [host.emojiOverlay, host.spoilerOverlay] { XCTAssertTrue(overlay.isFlipped); XCTAssertNil(overlay.hitTest(NSMakePoint(20, 20))) }
+        XCTAssertTrue(host.spoilerOverlay.isFlipped)
+        XCTAssertNil(host.spoilerOverlay.hitTest(NSMakePoint(20, 20)))
         let surface = host.ensureMediaSelectionSurface(); surface.addNative(child)
         XCTAssertEqual(surface.view.hitTest(NSMakePoint(20, 20)), child)
         XCTAssertNil(surface.view.hitTest(NSMakePoint(120, 120)))

@@ -138,6 +138,7 @@
   "notifications.uploadTone": {"value": "cloud.9", "delayMs": 500}
  },
  "scenarios": {
+    "noAnswer": {"libraries": {"notifications.removeTone": {"value": null, "delayMs": 45000}, "ui.ask": {"value": {"ok": true}}}},
   "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
   "cancelled": {"libraries": {"ui.ask": {"value": {"ok": false}}}},
   "cancelUpload": {"libraries": {"notifications.uploadTone": {"value": "", "delayMs": 500}}},

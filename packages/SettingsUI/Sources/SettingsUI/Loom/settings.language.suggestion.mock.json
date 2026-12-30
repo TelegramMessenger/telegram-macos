@@ -4,6 +4,7 @@
   "width": 280,
   "height": 198,
   "scenarios": {
+    "noAnswer": {"libraries": {"language.apply": {"value": null, "delayMs": 45000}}},
     "pending": {"state": {"applying": true, "button": {"loading": true}}},
     "applyFails": {"libraries": {"language.apply": {"error": "failed"}}}
   }

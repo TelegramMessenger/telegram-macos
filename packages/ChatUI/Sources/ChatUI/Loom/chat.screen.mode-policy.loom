@@ -30,6 +30,11 @@ func processingTooltip(raw) {
         : (raw.focus ? focusedRemovalTooltip(raw, removed) : removalTooltip(removed))
 }
 
+func pinnedTotal(raw) {
+    let partial = raw.earlier || raw.later || raw.holeEarlier || raw.holeLater
+    return partial && !raw.floored ? max(raw.loaded, raw.known ?? 0) : raw.loaded
+}
+
 func pinnedIndex(raw) {
     let pins = raw.pins
     let local = filter(range(count(pins)), i => !raw.thread || pins[i].sameThread || pins[i].accountThread)
@@ -87,6 +92,7 @@ on format(raw) {
         : raw.kind == "escape" ? escapeAction(raw)
         : raw.kind == "arrow" ? arrowAction(raw)
         : raw.kind == "pinnedIndex" ? pinnedIndex(raw)
+        : raw.kind == "pinnedTotal" ? pinnedTotal(raw)
         : raw.kind == "processingTooltip" ? processingTooltip(raw)
         : raw.kind == "switchInline" ? switchInlineReturns(raw)
         : raw.kind == "scheduledButton" ? l10n("Chat.Scheduled.InlineButton.Error") : nil

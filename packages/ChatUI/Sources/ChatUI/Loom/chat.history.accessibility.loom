@@ -88,7 +88,7 @@ func previewText(k) = l10n("VoiceOver.Chat.PagePreview")
 
 func kindParts(k) = k.type == "text" ? [k.text]
     : k.type == "video" || k.type == "voice" || k.type == "roundVideo" ? [durationLine(k.duration)]
-    : k.type == "music" ? [l10n("VoiceOver.Chat.MusicTitle", k.title ?? l10n("VoiceOver.Chat.Unknown"), k.performer ?? l10n("VoiceOver.Chat.Unknown")), durationLine(k.duration)]
+    : k.type == "music" ? [l10n("VoiceOver.Chat.MusicTitle", (k.title ?? "") == "" ? l10n("VoiceOver.Chat.Unknown") : k.title, (k.performer ?? "") == "" ? l10n("VoiceOver.Chat.Unknown") : k.performer), durationLine(k.duration)]
     : k.type == "file" ? [filled(k.name) ? k.name : nil, k.size != nil && k.size > 0 ? l10n("VoiceOver.Chat.Size", sizes.text(k.size)) : nil]
     : k.type == "sticker" || k.type == "animatedSticker" ? [filled(k.emoji) ? k.emoji : nil]
     : k.type == "contact" ? [filled(k.name) ? k.name : nil, phoneLine(k.phones ?? []), filled(k.organization) ? l10n("VoiceOver.Chat.ContactOrganization", k.organization) : nil]

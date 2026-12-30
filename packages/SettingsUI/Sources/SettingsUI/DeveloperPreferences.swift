@@ -177,7 +177,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         call.waiveTimeout()
         let action: DeveloperAppReset = includingCache ? .databaseAndCache : .database
         guard let backupStore = developerResetBackupStore(context: context) else { return call.fail(.string("loginNotPreserved")) }
-        resetDisposable.set((context.engine.developerAccountBackupData()
+        resetDisposable.set((context.engine.sealedAccountBackupData()
         |> mapToSignal { [context] in saveDeveloperAppResetBackup($0, store: backupStore, accountManager: context.sharedContext.accountManager) }
         |> deliverOnMainQueue).start(next: { [context] saved in
             guard saved else { return call.fail(.string("notSaved")) }
@@ -196,7 +196,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             return relaunchForDeveloperFreshLogin(on, call: call)
         }
         guard let backupStore = developerResetBackupStore(context: context) else { return call.fail(.string("notPreserved")) }
-        resetDisposable.set((context.engine.developerAccountBackupData()
+        resetDisposable.set((context.engine.sealedAccountBackupData()
         |> mapToSignal { [context] backupData in
             DeveloperFreshLogin.saveTemplate(backupData, store: backupStore, accountBasePath: context.account.basePath, accountManager: context.sharedContext.accountManager)
         }
@@ -243,8 +243,6 @@ private extension TelegramEngine {
             return EngineLocalMessage(peerId: servicePeerId, timestamp: now - Int32(texts.count - index), authorId: servicePeerId, flags: [.Incoming], text: text, attributes: attributes)
         }).start()
     }
-
-    func developerAccountBackupData() -> Signal<AccountBackupData?, NoError> { accountBackupData(postbox: account.postbox) }
 }
 
 private func windowContents() -> [LoomHost] {

@@ -26,6 +26,11 @@ test "Viewer names truncate without changing the target" {
     expect(state("items") == [["custom": "viewer", "index": 0, "title": "12345678901234567..."], ["custom": "viewer", "index": 1, "title": "Bob"]])
 }
 
+test "Viewer rows distinguish names sharing a prefix" {
+    handle("viewers", args: [["peers": [["index": 0, "name": "Alexandra Thompson East"], ["index": 1, "name": "Alexandra Thompson West"]]]])
+    expect(state("items")[1].title == "Alexandra Thompson West")
+}
+
 test "Media links show the URL as a disabled row" {
     handle("area", args: [["kind": "link", "url": "https://example.org"]])
     expect(state("items")[0].id == "open" && state("items")[1].separator)

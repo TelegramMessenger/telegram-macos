@@ -272,13 +272,10 @@ on birthdayPicked(timestamp) { emit("saveBirthday", "birthday", timestamp) }
 on saveBirthday(row, timestamp) {
     if savingBirthday == "" {
         savingBirthday = row
-        try {
-            await account.setBirthday(timestamp)
-            if timestamp != nil { ui.alert(l10n("Birthday.Alert.Added")) }
-        } catch err {
-            if err == "flood" { ui.alert(l10n("Login.FloodWait")) }
-            else if err != "cancelled" { ui.alert(l10n("UnknownError")) }
-        }
+        var reply = nil
+        try { reply = await race(account.setBirthday(timestamp), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if reply == nil && timestamp != nil { ui.alert(l10n("Birthday.Alert.Added")) }
+        if saveReplyMessage(reply) != "" { ui.alert(saveReplyMessage(reply)) }
         savingBirthday = ""
     }
 }

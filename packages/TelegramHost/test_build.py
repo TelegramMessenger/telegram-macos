@@ -278,6 +278,24 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "PhotoService").read_text(), before)
         self.assertFalse((self.output / stamp.NAME).exists())
 
+    def test_helpers_of_a_package_share_one_path_query_in_each_run(self):
+        asked = []
+
+        def run(*command, cwd=None, **options):
+            if "--show-bin-path" in command:
+                asked.append(cwd.name)
+            return self.run_command(*command, cwd=cwd, **options)
+
+        with patch.object(build, "run", run), patch.object(build, "HELPERS", {"Photos": ["PhotoService", "PhotoCore"], "Films": ["FilmService"]}):
+            self.assertEqual(self.helpers(), ["PhotoService", "PhotoCore", "FilmService"])
+            self.assertEqual(asked, ["Photos", "Films"])
+            asked.clear()
+            self.assertEqual(self.helpers(), [])
+            self.assertEqual(asked, [])
+            shutil.rmtree(self.ready)
+            self.assertEqual(self.helpers(), ["PhotoService", "PhotoCore", "FilmService"])
+            self.assertEqual(asked, ["Photos", "Films"])
+
     def test_unchanged_programs_stay_in_place_and_same_size_edits_are_repaired(self):
         self.shared_windows_build()
         film = self.output / "FilmService.exe"
@@ -1296,6 +1314,7 @@ class BuildTests(unittest.TestCase):
                 seen.append((step, (os.environ | options).get("LOOM_HOST_LIBRARY")))
                 if step == "build":
                     self.assertEqual(command.count("--disable-build-manifest-caching"), 1)
+                    self.assertFalse((self.root / "shared/bin/loom-app-host.exe").exists())
             return run(*command, **options)
 
         selected = self.ready.parent.as_posix()
@@ -1311,6 +1330,21 @@ class BuildTests(unittest.TestCase):
             os.environ["LOOM_HOST_LIBRARY"] = "other"
             self.assertEqual(self.build_program("--only-app"), ["cargo"])
             self.assertEqual(seen, [("describe", selected)])
+            archive = self.ready.parent / "loom_gpui.dll.lib"
+            previous = archive.stat()
+            archive.write_bytes(b"next")
+            os.utime(archive, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+            with patch.object(build, "window_library", return_value=self.ready.parent):
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library"):
+                    self.build_program("--only-app")
+                self.assertFalse(last.exists())
+                self.assertEqual(self.build_program(), ["cargo", name])
+                self.assertEqual(self.build_program(), [])
+                archive.write_bytes(b"late")
+                last.unlink()
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library"):
+                    self.build_program("--only-app")
+                self.assertEqual(self.build_program(), ["cargo", name])
             last.unlink()
             moved = self.root / "new target/release"
             self.write(moved / "loom_gpui.dll.lib", "gpui")

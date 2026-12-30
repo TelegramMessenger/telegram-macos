@@ -977,7 +977,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let isLiveUpdate = transition.state == .none(liveUpdate: true)
         let rowsAnimate = animatesRows && !instantRowGeometry && (transition.animated || isLiveUpdate)
         let previousChangeRows = changeCache.sync(list)
-        let changeViewport = HistoryChangeViewport(visible: visibleStableIds(in: visibleRange), following: followsLiveEdge, containsNewest: changeCache.containsNewest)
+        let visibleBefore = visibleStableIds(in: visibleRange)
+        let following = followsLiveEdge
+        let containedNewest = changeCache.containsNewest
 
         var fadingOut = Set<AnyHashable>()
         if rowsAnimate {
@@ -1114,8 +1116,11 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             intents.append(intent)
         }
         let cause: TransactionCause = remainder && !opensHistory ? .remainder : opensHistory || opening != nil ? .opening : .history
-        let historyChanges = changeCache.session.classify(previous: previousChangeRows, next: changeCache.sync(list), viewport: changeViewport)
-        let arrivalsAnimate = animatesRows && !instantRowGeometry && changeViewport.following && historyChanges.hasLiveEdgeArrivals
+        let session = changeCache.takeSession()
+        defer { changeCache.idleSession = session }
+        let arrivals = session.classify(previous: previousChangeRows, next: changeCache.sync(list), visible: visibleBefore,
+                                        following: following, containsNewest: containedNewest)
+        let arrivalsAnimate = animatesRows && !instantRowGeometry && following && arrivals
         let engineAnimates = rowsAnimate || arrivalsAnimate
         let changes = ChatHistoryPositionBridge.RowChanges(removed: removed.map { $0.stableId }, inserted: insertedItems, updated: replacements.map { $0.1 })
         let decision = bridge.transact(intents: intents, cause: cause, animated: engineAnimates, locations: locations, allowArrivals: !opensHistory && !remainder, snapshot: preSnapshot, changes: changes)
@@ -1129,10 +1134,14 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         } else {
             presentForEngine(decision, hold: bridge.hold(for: decision), anchored: bridge.holdsDisplayed(decision), inserted: navigates ? [] : insertSignal, morphing: morphable)
         }
-        let plan = changePlan(historyChanges, viewport: changeViewport, decision: decision, animatesRows: animatesRows, animatesChanges: rowsAnimate,
-                              navigates: navigates, follows: followHold != nil, bridge: bridge)
-        var motion = ChatHistoryChangeEvents.motion(plan, ghosts: fadingOut, maximumTravel: frame.height)
-        motion.resizes = motion.resizes && replacements.contains { $0.2 }
+        let instant = decision.instantReason != nil && decision.instantReason != .instantPlacement
+        let plan = session.motion(suppressed: !animatesRows || instantRowGeometry || navigates || instant, follows: followHold != nil,
+                                  animatesChanges: rowsAnimate, animatedReplacement: replacements.contains { $0.2 },
+                                  composerInset: Double(bridge.bottomSpacer?.composerInset ?? 0), maximumTravel: frame.height,
+                                  visible: visibleStableIds(in: visibleRows()), ghosts: fadingOut,
+                                  height: { id in self.listhash[id].map { Double(ChatLoomHistoryModel.rowHeight($0)) } ?? 0 })
+        var motion = ChatLoomHistoryMotion(slides: plan.slides, resizes: plan.resizes, fadeIn: plan.fadeIn, fadeOut: plan.fadeOut,
+                                           enterOffset: plan.enterOffset, follows: plan.follows)
 
         if !navigates {
             bridge.perform(decision)
@@ -1166,18 +1175,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     private func visibleStableIds(in range: NSRange) -> Set<AnyHashable> {
         Set(list.indices.clamped(to: range.min ..< range.max).map { list[$0].stableId })
-    }
-
-    private func changePlan(_ changes: HistoryChanges<AnyHashable>, viewport: HistoryChangeViewport<AnyHashable>, decision: Decision, animatesRows: Bool,
-                            animatesChanges: Bool, navigates: Bool, follows: Bool, bridge: ChatHistoryPositionBridge) -> HistoryMotionPlan<AnyHashable> {
-        let visibleAfter = visibleStableIds(in: visibleRows())
-        let suppression = ChatHistoryChangeEvents.suppression(animatesRows: animatesRows, instantGeometry: instantRowGeometry, navigates: navigates, decision: decision)
-        let composerGap = min(Double(bridge.bottomSpacer?.composerInset ?? 0), ChatHistoryChangeEvents.composerRise)
-        let items = listhash
-        let context = HistoryMotionContext<AnyHashable>(suppression: suppression, engineFollows: follows, animatesChanges: animatesChanges, composerGap: composerGap,
-                                                        visibleAfter: { visibleAfter.contains($0) },
-                                                        height: { id in items[id].map { Double(ChatLoomHistoryModel.rowHeight($0)) } ?? 0 })
-        return changeCache.session.plan(changes, viewport: viewport, context: context)
     }
 
     static func movesContent(_ decision: Decision) -> Bool {

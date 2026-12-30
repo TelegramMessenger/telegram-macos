@@ -147,6 +147,12 @@ class LoomCheckTests(unittest.TestCase):
                     self.assertEqual(result.stdout, "error: tools/loom/loom check gave a report of the wrong shape\n")
                     self.assertEqual(baseline.read_bytes(), before)
 
+    def test_a_root_that_is_not_a_folder_fails(self):
+        for name in ("absent", "tools/loom/loom"):
+            result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root / name, "--ci"], capture_output=True, encoding="utf-8", env=self.env)
+            self.assertEqual((result.returncode, result.stderr), (1, ""))
+            self.assertEqual(result.stdout, f"error: {os.path.abspath(self.root / name)} is not a folder\n")
+
 
 if __name__ == "__main__":
     unittest.main()

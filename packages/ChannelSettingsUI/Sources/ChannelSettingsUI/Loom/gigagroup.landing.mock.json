@@ -1,0 +1,6 @@
+{
+  "state": {"peerId": "100"},
+  "scenarios": {
+    "silent": {"libraries": {"chats.convertToBroadcastGroup": {"value": null, "delayMs": 45000}}}
+  }
+}

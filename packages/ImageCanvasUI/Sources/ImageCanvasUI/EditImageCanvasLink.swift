@@ -73,10 +73,8 @@ public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppea
     }
 
     public func previewImage(width: CGFloat, dark: Bool) -> LoomPixelImage? {
-        guard visiblePreview != nil, width.isFinite, width > 0, let space = LoomColorSpace(name: LoomColorSpace.sRGB) else { return nil }
-        var card = self
-        card.style = dark ? .black : .white
-        let layout = card.layout(referenceSize: CGSize(width: width * 1080 / 620, height: width * 1920 / 620))
-        return layout.image(card, icon: icon, scale: 2, colorSpace: space)
+        guard let preview = visiblePreview, width.isFinite, width > 0, let space = LoomColorSpace(name: LoomColorSpace.sRGB) else { return nil }
+        let layout = EditImageCanvasBadgePlan.measure("preview", [.string(displayTitle), preview.page, preview.pictureSize, .double(width), .bool(dark)])
+        return layout.image(self, icon: icon, scale: 2, colorSpace: space)
     }
 }

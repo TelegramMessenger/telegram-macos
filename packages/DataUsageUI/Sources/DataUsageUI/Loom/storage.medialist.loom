@@ -22,7 +22,7 @@ state paintSelected = false
 func tileTitle(item) = item.kind == "gif" ? l10n("Chat.List.GIF")
     : item.kind == "video" ? l10n("VoiceOver.Common.Video") : l10n("VoiceOver.Common.Photo")
 
-func rowTitle(item) = item.name ?? (item.kind == "photo" ? l10n("StorageUsage.Media.Photo")
+func rowTitle(item) = item.kind == "music" && trim(item.name ?? "") == "" ? l10n("Audio.UntitledSong") : item.name ?? (item.kind == "photo" ? l10n("StorageUsage.Media.Photo")
     : item.kind == "voice" ? l10n("StorageUsage.Media.Voice")
     : item.kind == "videoMessage" ? l10n("StorageUsage.Media.VideoMessage")
     : item.kind == "video" ? l10n("StorageUsage.Media.Video") : l10n("StorageUsage.Media.File"))

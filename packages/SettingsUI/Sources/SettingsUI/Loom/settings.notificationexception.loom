@@ -11,6 +11,8 @@ import tones from "./notification.tones.loom"
 import dates from "telegram:dates"
 import notifications
 import ui
+import time
+import "telegram:refusals"
 import "./settings.peer-title.shared.loom"
 
 state peer = ""
@@ -62,7 +64,11 @@ func selected() {
     let id = sound != "" ? sound : savedTone()
     return tones.missingCloud(id, settings.cloud, awaitingUpload) ? "default" : id
 }
-func hasDraft() = (mute != "" && mute != savedMute()) || (previews != "" && (previews == "on") != savedPreviewsOn()) ||
+func initialMute() {
+    let start = startMute()
+    return start != "" ? start : savedMute()
+}
+func hasDraft() = (mute != "" && mute != initialMute()) || (previews != "" && (previews == "on") != savedPreviewsOn()) ||
     (sound != "" && sound != savedTone())
 func canAdd() = count(settings.cloud) < settings.maxSaved
 func tonesFull() = settings.ready && settings.cloud != nil && settings.maxSaved != nil && !canAdd()
@@ -126,11 +132,9 @@ on toneMenu(value) {
     menuId = ""
     if value == "remove" && busy == "" && (await ui.ask(tones.removal())).ok && busy == "" && any(settings.cloud, file => file.id == target) {
         busy = target
-        try {
-            await notifications.removeTone(target)
-        } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
+        var reply = nil
+        try { reply = await race(notifications.removeTone(target), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
         busy = ""
     }
 }

@@ -305,3 +305,73 @@ test "statistics that arrive after the deadline replace the error" {
     expect(statisticsFailed == false)
     expect(displayedStatistics(statisticsFailed, data, lastStatistics).overview.followers.current == 123)
 }
+
+test "the channel supplies three placeholders until the first statistics arrive" {
+    scenario("loading")
+    set(data: ["ready": true, "loading": true])
+    expect(element("growthGraph").exists)
+    expect(element("followersGraph").exists)
+    expect(element("muteGraph").exists)
+    expect(!element("topHoursGraph").exists)
+    expect(overviewChart(nil, "growthGraph").seriesCount == 1)
+    expect(overviewChart(nil, "followersGraph").seriesCount == 2)
+    set(data: ["ready": true, "loading": false, "charts": [:], "posts": [], "overview": [:]])
+    expect(!element("growthGraph").exists)
+    expect(!element("followersGraph").exists)
+    expect(!element("muteGraph").exists)
+}
+
+test "only optional server failures are hidden, unreadable charts still show an error" {
+    set(data: ["ready": true, "loading": false, "posts": [], "overview": [:], "charts": [
+        "growthGraph": ["id": "growthGraph", "source": "a", "state": "error", "failed": true, "error": "Too early"],
+        "followersGraph": ["id": "followersGraph", "source": "b", "state": "error", "failed": true, "error": "Too early"],
+        "muteGraph": ["id": "muteGraph", "source": "c", "state": "error", "failed": true, "error": "Too early"],
+        "topHoursGraph": ["id": "topHoursGraph", "source": "d", "state": "error", "failed": true, "error": "Too early"],
+        "viewsBySourceGraph": ["state": "error", "failed": true, "error": "Too early"],
+        "newFollowersBySourceGraph": ["state": "empty"],
+        "languagesGraph": ["id": "languagesGraph", "source": "e", "state": "error", "error": "Bad columns"],
+        "interactionsGraph": ["id": "interactionsGraph", "source": "f", "state": "skeleton", "seriesCount": 2],
+        "reactionsByEmotionGraph": ["state": "error", "failed": true, "error": "Too early"],
+        "storyInteractionsGraph": ["state": "error", "failed": true, "error": "Too early"],
+        "storyReactionsByEmotionGraph": ["state": "error", "failed": true, "error": "Too early"]
+    ]])
+    expect(count(channelGraphs(data.charts, false)) == 6)
+    expect(element("growthGraph").exists && element("followersGraph").exists)
+    expect(element("muteGraph").exists && element("topHoursGraph").exists)
+    expect(element("interactionsGraph").exists)
+    expect(element("languagesGraph").exists)
+    expect(!element("viewsBySourceGraph").exists)
+    expect(channelGraphs(["growthGraph": ["state": "empty"]], false) == [])
+}
+
+test "a recent post and a live story each show the higher view count and open by id" {
+    set(data: ["ready": true, "loading": false, "overview": [:], "charts": [:], "posts": [
+        ["id": "message:-1001:0:7", "date": 1795262400, "title": "News", "views": 12, "statsViews": 37, "likes": 0, "shares": 0, "image": "", "live": false],
+        ["id": "story:-1001:7", "date": 1795176000, "title": nil, "views": 56, "statsViews": 23, "likes": 0, "shares": 0, "image": "icon.channelStatsShares", "live": true]
+    ]])
+    expect(element("title:message:-1001:0:7").text == "News")
+    expect(element("date:message:-1001:0:7").text == "Nov 20, 2026")
+    expect(element("views:message:-1001:0:7").text == "37 views")
+    expect(element("title:story:-1001:7").text == "Story")
+    expect(element("date:story:-1001:7").text == "Nov 20, 2026")
+    expect(element("views:story:-1001:7").text == "56 views")
+    tap("message:-1001:0:7")
+    expectCall("navigate.postStats", args: ["message:-1001:0:7"])
+    tap("story:-1001:7")
+    expectCall("navigate.postStats", args: ["story:-1001:7"])
+}
+
+test "zoom replies during a reload cannot update placeholders or show an error" {
+    scenario("failedZoom")
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795262400])
+    set(data: ["ready": true, "loading": true])
+    advance(100)
+    expectCall("ui.info", count: 0)
+    expect(pendingZoom["chart:interactionsGraph#3"] == nil)
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795262400])
+    advance(25)
+    expect(chartDetails.interactionsGraph == nil)
+    expect(pendingZoom["chart:interactionsGraph#3"] == nil)
+    handle("statsChartZoomOut", args: ["interactionsGraph"])
+    expect(element("growthGraph").exists)
+}

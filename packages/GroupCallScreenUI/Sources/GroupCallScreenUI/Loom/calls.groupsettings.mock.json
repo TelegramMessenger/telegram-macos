@@ -10,6 +10,9 @@
     "inputLevel": 0.5
   },
   "scenarios": {
+    "silentBoth": {"libraries": {"ui.ask": {"value": {"ok": true}}, "calls.resetGroupLink": {"value": true, "delayMs": 45000}, "calls.endGroup": {"value": null, "delayMs": 45000}}},
+    "silentReset": {"libraries": {"ui.ask": {"value": {"ok": true}}, "calls.resetGroupLink": {"value": true, "delayMs": 45000}}},
+    "silentEnd": {"libraries": {"calls.endGroup": {"value": null, "delayMs": 45000}}},
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}, "calls.resetGroupLink": {"value": true}}},
     "resetFailed": {"libraries": {"ui.ask": {"value": {"ok": true}}, "calls.resetGroupLink": {"error": "failed"}}},
     "pending": {"state": {"pending": "end"}},
