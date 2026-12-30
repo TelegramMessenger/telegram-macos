@@ -421,6 +421,10 @@ class Program:
                 merge_facts(self.facts, json.loads(mark[2]) | {"start": startup or ()})
                 startup = None
             elif mark[1] == "opens":
+                if pages and opened >= len(pages):
+                    sys.exit(f"The program opened unexpected page {mark[2]} after the last request.")
+                if pages and mark[2] != pages[opened]["id"]:
+                    sys.exit(f"The program opened the wrong page: expected page {pages[opened]['id']}, got {mark[2]}.")
                 deadline = time.monotonic() + self.limit
                 key = (mark[2], *pages[opened]["click"]) if pages and "click" in pages[opened] else mark[2]
                 if isinstance(key, tuple) and self.results.get(key, {}).get("end") in ("crashes", "hangs"):
