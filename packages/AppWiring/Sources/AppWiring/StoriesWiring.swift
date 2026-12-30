@@ -105,13 +105,7 @@ private func makeStoryCanvas(context: any AccountContextProtocol, image: LoomPix
     options.makeStoryReactionPicker = { reaction, select in (context as? any AppAccountContext).flatMap { makeStoryReactionPicker(context: $0, reaction: reaction, select: select) } }
     let reactionLimitKey = "stories_suggested_reactions_limit_" + (context.isPremium ? "premium" : "default")
     options.maximumStoryReactions = limit(reactionLimitKey, fallback: defaults.maxStoriesSuggestedReactions)
-    switch setup.tool {
-    case .draw: break
-    case .text: options.initialTool = .text
-    case .stickers: options.initialTool = .stickers
-    case .link: options.initialTool = .link
-    case let .preview(point): options.initialTool = .storyPreview(point)
-    }
+    (options.initialTool, options.storyPreviewPoint) = (setup.tool, setup.previewPoint)
     return makeImageCanvas(image, context: context, actions: previous?.paintings ?? [], entities: entities, options: options, closed: { onResult(.bool(applied)) }, onResult: onResult) { paintings, entities in
         applied = true
         setup.output.edits = paintings.isEmpty && entities.isEmpty ? nil : RetainedStoryCanvasEdits(paintings: paintings, entities: entities)

@@ -649,7 +649,7 @@ func collageLayoutItem(title, id) = ["title": title, "id": id, "checked": s.hasC
 component ToolbarIconButton(img, w, h, enabled = true, label = "", value = "", selected = false) {
     StoryAction(variant: .tool, image: img.name, width: w, height: h, enabled: enabled, selected: selected) {
         slot content() {
-            slot glyph { CreatorIcon(img: img, w: w, h: h).opacity(enabled ? 1 : 0.42) }
+            slot glyph { CreatorIcon(img: img, w: max(w, 30.0), h: h).opacity(enabled ? 1 : 0.42) }
         }
     }.accessibility(label, value: value != "" ? value : nil)
 }
@@ -1068,8 +1068,9 @@ ZStack(alignment: .topLeading) {
     let nextX = footerR - nextW - 3.0
     let toolsX = closeX + closeSize + 6.0
     let toolsW = max(1.0, nextX - toolsX - 7.0)
-    let toolCount = 6.0
-    let toolSlotW = max(editorFooterH, max(0.0, toolsW - 8.0) / toolCount)
+    let toolCount = 8.0
+    let toolSlotW = max(28.0, floor((toolsW - 8.0) / toolCount / 2.0) * 2.0)
+    let toolRowW = min(toolsW, toolSlotW * toolCount)
     let audioDoneX = footerR - editorFooterH - 3.0
     let audioSliderX = closeX + closeSize + 12.0
     let audioSliderW = max(1.0, audioDoneX - audioSliderX - 12.0)
@@ -1504,6 +1505,10 @@ ZStack(alignment: .topLeading) {
                         .id("toolStickers").onTap { ui.publish(["editTool", "stickers"]) }
                     ToolbarIconButton(img: creatorIcon("Icon_EditImageStoryLink", s.linkURL != nil ? "blue" : "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: s.linkURL != nil && s.linkURL != "" ? s.linkURL : l10n("StoryCreationController.Link"))
                         .id("toolLink").onTap { ui.publish(["editTool", "link"]) }
+                    ToolbarIconButton(img: creatorIcon("Icon_EditImageLocation", "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: l10n("Story.Location.Title"))
+                        .id("toolLocation").onTap { ui.publish(["editTool", "location"]) }
+                    ToolbarIconButton(img: creatorIcon("Icon_StoryLike", "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: l10n("GeneralSettings.ForceTouch.React"))
+                        .id("toolReaction").onTap { ui.publish(["editTool", "reaction"]) }
                     ToolbarIconButton(img: s.hasSoundtrack ? creatorIcon("Icon_StoryEditorWaveform", "white") : creatorIcon("Icon_Peer_Music_Waveform", "white"), w: toolSlotW, h: editorFooterH, enabled: canEdit, label: s.hasSoundtrack ? l10n("StoryCreationController.EditAudio") : l10n("StoryCreationController.AddAudio"))
                         .id("toolAudio").onTap {
                             if !s.hasSoundtrack {
@@ -1522,7 +1527,7 @@ ZStack(alignment: .topLeading) {
                             ui.publish(["openAdjustments"])
                         }
                 }
-            }.frame(width: max(0.0, toolsW - 8.0), height: editorFooterH).margin(leading: 4.0)
+            }.frame(width: toolRowW, height: editorFooterH).margin(leading: floor((toolsW - toolRowW) / 2.0))
         }.frame(width: toolsW, height: editorFooterH)
             .margin(leading: toolsX, top: editorFooterY)
             .id("toolsGlass")
