@@ -25,7 +25,7 @@ state supergroup = false
 state name = ""
 state linkPrefix = "t.me/"
 state options = ["ready": false, "requiresUsername": false, "prefix": "", "channels": []] from peers.publicChannels(requiresUsername)
-state suggestedMembers = nil from peers.names(count(peerIds) < 5 ? peerIds : [])
+state suggestedMembers = nil from peers.names(count(peerIds) < 5 || suggestedTitle != "" ? slice(peerIds, 0, 4) : [])
 state suggestedTitle = ""
 state privacy = nil from account.privacyTimer()
 state limits = nil from account.limits()
@@ -94,8 +94,9 @@ on done() {
             } catch err {
                 creating = false
                 bar = ["loading": false]
-                if err != "cancelled" {
-                    ui.info(err == "privacy" ? l10n("Privacy.GroupsAndChannels.InviteToChannelMultipleError") : err == "limit" ? l10n("Channel.ErrorAddTooMuch") : err.message ?? l10n("UnknownError"))
+                if err == "limit" { ui.publish("inactiveChannels") }
+                else if err != "cancelled" {
+                    ui.info(err == "privacy" ? l10n("Privacy.GroupsAndChannels.InviteToChannelMultipleError") : err.message ?? l10n("UnknownError"))
                 }
             }
         }
@@ -221,7 +222,7 @@ SettingsPage(ready: options.ready, sections: [
             Row(id: "forum", enabled: false) { RowIcon(name: "theme:Icon_Profile_Topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false) }
         } else {
             CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("CreateGroup.NameHolder"), limit: typedName.titleLimit()) {
-                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).id("name").fillWidth().onChange { if creating { name = submitted } else { ui.publish("change_title") } } }
+                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).id("name").fillWidth().accessibility(l10n("CreateGroup.NameHolder")).onChange { if creating { name = submitted } else { ui.publish("change_title") } } }
             }
         }
     }

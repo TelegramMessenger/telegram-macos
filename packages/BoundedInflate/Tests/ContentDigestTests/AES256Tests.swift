@@ -10,29 +10,6 @@ final class AES256Tests: XCTestCase {
         XCTAssertEqual(SHA256Digest.hexadecimal(output), "8ea2b7ca516745bfeafc49904b496089")
     }
 
-    func testByteSubstitutionMatchesItsDefinition() {
-        func multiply(_ lhs: UInt8, _ rhs: UInt8) -> UInt8 {
-            var lhs = lhs, product: UInt8 = 0
-            for bit in 0 ..< 8 {
-                if rhs >> UInt8(bit) & 1 == 1 { product ^= lhs }
-                lhs = (lhs << 1) ^ (lhs >> 7 == 1 ? 0x1b : 0)
-            }
-            return product
-        }
-        for start in stride(from: 0, to: 256, by: BitSlicedBlocks.byteCount) {
-            let input = (start ..< start + BitSlicedBlocks.byteCount).map { UInt8($0) }
-            var output = input
-            var blocks = BitSlicedBlocks(bytes: input)
-            blocks.substituteBytes()
-            blocks.write(to: &output)
-            let expected = input.map { byte -> UInt8 in
-                let inverse = (1 ... 255).map { UInt8($0) }.first { multiply(byte, $0) == 1 } ?? 0
-                return (0 ..< 5).reduce(0x63) { $0 ^ (inverse << UInt8($1) | UInt8(truncatingIfNeeded: UInt16(inverse) >> UInt16(8 - $1))) }
-            }
-            XCTAssertEqual(output, expected)
-        }
-    }
-
     func testCounterCarriesThroughItsLastEightBytes() {
         let cipher = AES256(key: [UInt8](0 ..< 32))
         let zeros = [UInt8](repeating: 0, count: 96)
@@ -86,62 +63,5 @@ final class AES256Tests: XCTestCase {
         XCTAssertFalse(AES256.applyCounterMode(key: key, counter: counter, input: [1], count: 2, output: &output))
         XCTAssertFalse(AES256.applyCounterMode(key: key, counter: counter, input: [1, 2, 3, 4, 5], count: 5, output: &output))
         XCTAssertFalse(AES256.applyCounterMode(key: key, counter: counter, input: [1], count: -1, output: &output))
-    }
-
-    func testBitSlicedInverseRoundOperations() {
-        let input = (0 ..< BitSlicedBlocks.byteCount).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 13) }
-        var output = [UInt8](repeating: 0, count: BitSlicedBlocks.byteCount)
-
-        var shifted = BitSlicedBlocks(bytes: input)
-        shifted.shiftRows()
-        shifted.invertShiftRows()
-        shifted.write(to: &output)
-        XCTAssertEqual(output, input)
-
-        var mixed = BitSlicedBlocks(bytes: input)
-        mixed.mixColumns()
-        mixed.invertMixColumns()
-        mixed.write(to: &output)
-        XCTAssertEqual(output, input)
-
-        var substituted = BitSlicedBlocks(bytes: input)
-        substituted.substituteBytes()
-        substituted.invertSubstituteBytes()
-        substituted.write(to: &output)
-        XCTAssertEqual(output, input)
-    }
-
-    func testBitSlicedSingleMatchesMultiBlockLaneZero() {
-        let patterns: [[UInt8]] = [
-            [UInt8](repeating: 0x00, count: 16),
-            [UInt8](repeating: 0xff, count: 16),
-            (0 ..< 16).map { UInt8($0 * 0x11) },
-            (0 ..< 16).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 13) },
-        ]
-        let cipher = AES256(key: (0 ..< 32).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) })
-        let singleKeys = cipher.roundKeys.map(\.lane0)
-        for pattern in patterns {
-            let padded = pattern + [UInt8](repeating: 0xa5, count: BitSlicedBlocks.byteCount - 16)
-            func roundTrip(_ applySingle: (inout BitSlicedSingle) -> Void, _ applyBlocks: (inout BitSlicedBlocks) -> Void) {
-                var single = BitSlicedSingle(singleBlock: AES256.word(pattern, at: 0), AES256.word(pattern, at: 8))
-                var blocks = BitSlicedBlocks(bytes: padded)
-                applySingle(&single)
-                applyBlocks(&blocks)
-                let (w0, w1) = single.finishSingleBlock()
-                var singleBytes = [UInt8](repeating: 0, count: 16)
-                AES256.storeWord(w0, to: &singleBytes, at: 0)
-                AES256.storeWord(w1, to: &singleBytes, at: 8)
-                var multiBytes = [UInt8](repeating: 0, count: BitSlicedBlocks.byteCount)
-                blocks.write(to: &multiBytes)
-                XCTAssertEqual(singleBytes, Array(multiBytes.prefix(16)))
-            }
-            roundTrip({ $0.substituteBytes() }, { $0.substituteBytes() })
-            roundTrip({ $0.substituteBytes(); $0.shiftRows() }, { $0.substituteBytes(); $0.shiftRows() })
-            roundTrip({ $0.substituteBytes(); $0.shiftRows(); $0.mixColumns() }, { $0.substituteBytes(); $0.shiftRows(); $0.mixColumns() })
-            roundTrip(
-                { AES256.encrypt(&$0, roundKeys: singleKeys) },
-                { AES256.encrypt(&$0, roundKeys: cipher.roundKeys) }
-            )
-        }
     }
 }

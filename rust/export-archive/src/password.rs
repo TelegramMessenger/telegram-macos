@@ -1,6 +1,6 @@
 use crate::error::Error;
 use crate::temporary::Random;
-use crate::wipe::wipe;
+use telegram_digests::wipe;
 
 pub const PASSWORD_LENGTH: usize = 10;
 const CLASSES: [&[u8]; 4] = [b"ABCDEFGHJKLMNPQRSTUVWXYZ", b"abcdefghijkmnpqrstuvwxyz", b"23456789", b"!%*+-=?"];

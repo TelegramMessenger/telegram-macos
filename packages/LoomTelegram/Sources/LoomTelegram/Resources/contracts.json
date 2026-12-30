@@ -10374,7 +10374,7 @@
     "StepControl": {
       "family": "control", "version": 1, "protected": false,
       "summary": "Discrete choices in a row, an inline control or a quota picker. Choosing a step emits select(id, index).",
-      "parameters": ["value", "steps", "markers = []", "variant = \"row\"", "id = \"\""],
+      "parameters": ["value", "steps", "markers = []", "variant = \"row\"", "id = \"\"", "label = \"\""],
       "allowedValues": {"variant": ["row", "inline", "quota", "accessible"]},
       "events": {"select": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "value: 1, steps: [\"A\", \"B\"]"

@@ -18,7 +18,6 @@ enum LoomEditorTools {
     private static let images = DispatchQueue(label: "loom-editor-images", qos: .userInitiated)
 
     static func install() {
-        LoomEditorView.decodeExternalImage = decodeImage
         TelegramLoomPlugins.installDeveloperHooks()
         #if !APP_STORE
         DeveloperLoomTools.showsInGeneralSettings = true
@@ -28,7 +27,7 @@ enum LoomEditorTools {
         LoomDeveloperHooks.fetchScreens = { done in fetchScreens(done) }
         LoomDeveloperHooks.previewConfiguration = { target in previewConfiguration(target) }
         LoomDemoBrowser.install()
-        DeveloperLoomTools.installPermissions(present: LoomEditorPermissions.review, recheck: LoomEditorView.recheckConsent)
+        DeveloperLoomTools.installPermissions(present: LoomEditorPermissions.review)
         #if DEBUG
         bundledSourcesQueue.async {
             let empty = LoomScreenCatalog.bundledSources.isEmpty
@@ -84,6 +83,12 @@ enum LoomEditorTools {
         switch target {
         case let .demo(page):
             return LoomDemoBrowser.previewConfiguration(page)
+        case let .file(name, source):
+            #if DEBUG
+            return LoomEditorConfiguration.chatFile(name: name, source: source, bundledScreens: [:], resolver: telegramLoomUI.resolver, context: telegramLoomUI.refresh(), completion: completion)
+            #else
+            return nil
+            #endif
         case let .screen(id, source):
             telegramLoomUI.refresh()
             let account = appDelegate?.activeContext(for: nil)

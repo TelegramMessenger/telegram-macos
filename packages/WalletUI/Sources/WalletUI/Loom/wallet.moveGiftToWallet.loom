@@ -28,6 +28,7 @@ state monochrome = false
 state sheetFill = "background"
 state width = 280
 state address = ""
+state answered = false
 
 func updateSheet() {
     monochrome = appearance.monochrome
@@ -38,8 +39,14 @@ on appear() {
     width = giftDepositModalWidth()
     updateSheet()
 }
-on primary() { ui.done(true) }
-on cancel() { ui.done(false) }
+func answer(moves) {
+    if !answered {
+        answered = true
+        ui.done(moves)
+    }
+}
+on primary() { answer(true) }
+on cancel() { answer(false) }
 on copy() {
     if address == "" { ui.toast(l10n("Wallet.Format.AddressCopied")) } else { ui.copy(address, l10n("Wallet.Format.AddressCopied")) }
 }

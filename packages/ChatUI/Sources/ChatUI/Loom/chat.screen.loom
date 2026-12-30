@@ -2741,11 +2741,11 @@ func composerHeight(h, shown, keyboard, limit, margin, inset) {
 on planHeight(f, keyboard) {
     let fit = composerFit(f, dictationHold)
     dictationHold = fit.hold
-    emit("composerResult", composerHeight(composerBase(f, fit.height).height, f.keyboardShown, keyboard, replyKeyboardMaxHeight(), 12, composerVerticalInset(stripMetrics, 12)))
+    emit("composerResult", composerHeight(composerBase(f, fit.height).height, f.keyboardShown, keyboard, replyKeyboardMaxHeight(replyKeyboardMetrics(stripMetrics)), 12, composerVerticalInset(stripMetrics, 12)))
 }
 
 on replyKeyboardAppearance(rows, persistent, message, closed, normal) {
-    emit("composerResult", replyKeyboardAppearance(rows, persistent, message, closed, normal))
+    emit("composerResult", replyKeyboardAppearance(rows, persistent, message, closed, normal, replyKeyboardMetrics(stripMetrics)))
 }
 
 func composerKeyboard(w) = max(0, w - 2 * (13 + 3))
@@ -3415,7 +3415,7 @@ component ChatInputDocumentPart(p) {
         }
         if p.kind == "keyboard" {
             RoundedScroll(width: p.w, height: p.h, radius: p.cr) {
-                ChatInputKeyboardPart(key: p.key, st: p.st).frame(height: p.vh)
+                ChatInputKeyboardPart(key: p.key, st: p.st, m: replyKeyboardMetrics(stripMetrics)).frame(height: p.vh)
             }
                 .clip()
                 .id(p.key + ".scroll")

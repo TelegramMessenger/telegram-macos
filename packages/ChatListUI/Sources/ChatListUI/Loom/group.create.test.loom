@@ -79,6 +79,16 @@ test "a refused group stays open and says why" {
     expect(!creating && !bar.loading)
 }
 
+test "a person in too many groups gets the list of inactive ones, and the page keeps the name" {
+    scenario("tooManyGroups")
+    handle("done")
+    expectCall("ui.publish", args: ["inactiveChannels"], count: 1)
+    expectCall("ui.info", count: 0)
+    expect(!creating && !created && !bar.loading && name == "Weekend trip")
+    handle("done")
+    expectCall("peers.createGroup", count: 2)
+}
+
 test "no members" {
     set(suggestedMembers: [["user": ["firstName": "Me"]]])
     handle("change", args: ["suggestedMembers"])
@@ -368,6 +378,29 @@ test "adding a member updates the suggestion and removing the last member clears
     set(suggestedMembers: [["title": "Me"]])
     handle("change", args: ["suggestedMembers"])
     expect(name == "")
+}
+
+test "a fifth member keeps the suggested name, also when somebody goes again" {
+    set(peerIds: ["100", "101", "102", "103"], initialPeers: ["100", "101", "102", "103"])
+    expectCall("peers.names", args: [["100", "101", "102", "103"]])
+    set(suggestedMembers: [["title": "Me"], ["title": "Lin"], ["title": "Bob"], ["title": "Zoe"], ["title": "Kim"]])
+    handle("change", args: ["suggestedMembers"])
+    handle("added", args: [["104"]])
+    expectCall("peers.names", args: [[]], count: 0)
+    handle("memberMenu", args: ["104"])
+    expectCall("peers.names", args: [[]], count: 0)
+    handle("added", args: [["104", "105"]])
+    handle("memberMenu", args: ["101"])
+    expectCall("peers.names", args: [["100", "102", "103", "104"]])
+    expect(name == "Me & Lin, Bob, Zoe, Kim")
+}
+
+test "a group opened with five people gets no suggested name" {
+    set(peerIds: ["100", "101", "102", "103", "104"], initialPeers: ["100", "101", "102", "103", "104"])
+    set(suggestedMembers: [["title": "Me"]])
+    handle("change", args: ["suggestedMembers"])
+    handle("added", args: [["105"]])
+    expect(name == "" && suggestedTitle == "")
 }
 
 test "a member change keeps an edited suggestion" {

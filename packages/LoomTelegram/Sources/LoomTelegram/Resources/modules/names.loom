@@ -67,6 +67,11 @@ export func matching(items, field, query) {
     return count(rows) > 1000 ? filter(rows, item => holds(lower(item[field] ?? ""), words)) : filter(rows, item => fits(item[field], words))
 }
 
+export func savedMessages(query) {
+    let text = lower(trim(query ?? ""))
+    return text != "" && any([l10n("Peer.SavedMessages"), "saved messages"], name => startsWith(lower(name), text))
+}
+
 let modifierSymbols = ["ctrl": "⌃", "opt": "⌥", "shift": "⇧", "cmd": "⌘"]
 
 let keySymbols = [

@@ -22,3 +22,16 @@ test "creation waits for the wallet tooltip reset" {
     handle("walletTooltipReset")
     expectCall("ui.done", args: ["created"], count: 1)
 }
+
+test "a second press of Import opens the import flow once" {
+    tap("import")
+    handle("open", args: ["import"])
+    expectCall("ui.done", args: ["import"], count: 1)
+}
+
+test "Create New after Import was chosen creates no wallet" {
+    tap("import")
+    handle("open", args: ["create"])
+    expectCall("payments.createWallet", count: 0)
+    expect(!creating)
+}

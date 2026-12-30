@@ -436,3 +436,16 @@ test "a missing save reply gives the inline bio editor back after 30 seconds" {
     advance(15000)
     expectCall("account.updateProfile", count: 2)
 }
+
+test "spaces after an unchanged bio send nothing on Done" {
+    set(about: "Mathematician  ")
+    handle("done")
+    expectCall("account.updateProfile", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a new bio is saved on Done without blank edges" {
+    set(about: "  Analyst \n")
+    handle("done")
+    expectCall("account.updateProfile", args: [nil, nil, "Analyst"], count: 1)
+}

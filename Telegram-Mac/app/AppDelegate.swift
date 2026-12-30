@@ -2,7 +2,6 @@ import AppWiring
 import ImageDecodeXPC
 import FFMpegBinding
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import Foundation
 import LoomAppKit; import PlatformMac
@@ -187,7 +186,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService, keychainScope: ApiEnvironment.keychainScope), privateAccessGroup: { ApiEnvironment.group })
         loomScreenUpdates.launch()
         LaunchTimeline.mark("app.skinRestored")
-        TempBox.initializeShared(basePath: self.containerUrl, processType: "app", launchSpecificId: arc4random64())
+        EngineTempBox.initializeShared(basePath: self.containerUrl, processType: "app", launchSpecificId: arc4random64())
         let v = FlippableView()
         v.flip = false
         window.contentView = v
@@ -337,7 +336,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             TelegramEngine.setEncryptsNewMediaByDefault(false)
         }
         if ApiEnvironment.isolatedTestProfile != nil, let delay = ProcessInfo.processInfo.environment["TG_MEDIA_MIGRATION_DELAY"].flatMap(Double.init) {
-            MediaBox.migrationDelay = delay
+            TelegramEngine.setMediaMigrationDelay(delay)
         }
         #endif
         let prepareColdStart = Signal<(ColdStartLaunchFlow, AppEncryptionStatus, AppPasscodeState, AccountManager<TelegramAccountManagerTypes>?), NoError> { subscriber in
@@ -649,7 +648,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         appEncryption: AppEncryptionParameters,
         rootPath: String,
         window: Window,
-        passcode: PostboxAccessChallengeData,
+        passcode: EnginePostboxAccessChallengeData,
         launchTheme: LaunchThemeSettings,
         localization: LaunchLocalization,
         preparedLocalization: PreparedUILocalization?,
@@ -1137,7 +1136,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         DatabaseKeyMigrationExitGuard.shared.applicationWillTerminate()
         DesktopSettingsBackend.flush()
-        holdDatabaseQueuesUntilExit()
+        if !TelegramEngine.holdDatabaseQueuesUntilExit(timeout: 2.0) { _exit(0) }
         if let sharedContext = self.sharedApplicationContextValue?.sharedContext, sharedContext.hasActiveCall {
             _exit(0)
         }
@@ -1155,23 +1154,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         databaseKeyRotationLockDisposable.dispose()
         NotificationCenter.default.removeObserver(self)
         if currentApplicationContext != nil { LocalAgentActionService.shared.stop() }
-    }
-
-    private func holdDatabaseQueuesUntilExit() {
-        let queues = [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue]
-        let held = DispatchSemaphore(value: 0)
-        for queue in queues {
-            queue.async {
-                held.signal()
-                DispatchSemaphore(value: 0).wait()
-            }
-        }
-        let deadline = DispatchTime.now() + 2.0
-        for _ in queues {
-            if held.wait(timeout: deadline) == .timedOut {
-                _exit(0)
-            }
-        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

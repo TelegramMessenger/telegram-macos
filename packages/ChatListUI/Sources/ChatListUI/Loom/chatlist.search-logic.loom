@@ -7,11 +7,6 @@ export func matchesListType(peer, listType) =
     listType == "channels" || listType == "globalPosts" ? (peer.isChannel ?? false) :
     listType == "bots" ? (peer.hasWebApp ?? false) : true
 
-export func isSavedMessagesQuery(query) {
-    let q = lower(query ?? "")
-    return q != "" && startsWith(lower(l10n("Peer.SavedMessages")), q)
-}
-
 func concatLists(a, b) = count(a) == 0 ? b : (count(b) == 0 ? a : a + b)
 
 func dedupPeers(peers) {
@@ -363,7 +358,7 @@ export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
 
 func buildCommonLocalRows(raw, query, listType, accountPeerId, addLabel, miniAppLabel) {
     let skip = startsWith(query, "#") ? true : (startsWith(query, "$") ? true : (!(raw.includeChats ?? true) ? true : (raw.hasTags ?? false)))
-    let savedRow = !skip && raw.accountPeer != nil && isSavedMessagesQuery(query) && matchesListType(raw.accountPeer, listType)
+    let savedRow = !skip && raw.accountPeer != nil && names.savedMessages(query) && matchesListType(raw.accountPeer, listType)
         ? [makeSavedMessagesRow(raw.accountPeer, accountPeerId)] : []
     let hasSaved = count(savedRow) > 0
     let linkRow = !skip && raw.inLinkPeer != nil && (!hasSaved || raw.inLinkPeer.id != accountPeerId) && matchesListType(raw.inLinkPeer, listType)
@@ -379,14 +374,14 @@ func buildCommonLocalRows(raw, query, listType, accountPeerId, addLabel, miniApp
     return hasSaved ? (hasLink ? savedRow + linkRow + localRows : savedRow + localRows) : (hasLink ? linkRow + localRows : localRows)
 }
 
-func buildDirectoryRows(raw, primaryPeers, primarySection, secondaryPeers, secondarySection, pluralKey, fallbackKey, emptyType, channelsRevealed, requireOverflow, secondaryGrossing, primaryRing, primaryRecentApp, appendDisclaimer) {
+func buildDirectoryRows(raw, primaryPeers, primarySection, secondaryPeers, secondarySection, pluralKey, fallbackKey, emptyType, channelsRevealed, secondaryGrossing, primaryRing, primaryRecentApp, appendDisclaimer) {
     let accountPeerId = raw.accountPeerId ?? ""
     let primaryAll = dedupPeers(primaryPeers ?? [])
     let hasOverflow = count(primaryAll) > 5
-    let shownPrimary = requireOverflow && !hasOverflow ? [] : (channelsRevealed ? primaryAll : slice(primaryAll, 0, 5))
+    let shownPrimary = channelsRevealed ? primaryAll : slice(primaryAll, 0, 5)
     let primaryRows = map(shownPrimary, p => makeRecentPeerRow(p, accountPeerId, directoryStatus(p, pluralKey, fallbackKey), "", false, false, primaryRing, primaryRecentApp))
     let primarySeen = map(shownPrimary, p => p.id)
-    let primaryPart = hasOverflow ? [makeSeparatorRow(primarySection, -1, channelsRevealed ? "all" : "short", "")] + primaryRows : primaryRows
+    let primaryPart = count(primaryRows) > 0 ? [makeSeparatorRow(primarySection, -1, !hasOverflow ? "" : channelsRevealed ? "all" : "short", "")] + primaryRows : []
     let recFiltered = filter(dedupPeers(secondaryPeers ?? []), p => !contains(primarySeen, p.id))
     let secondaryPart = count(recFiltered) > 0
         ? [makeSeparatorRow(secondarySection, count(primaryRows), "", "")] + map(recFiltered, p => makeRecentPeerRow(p, accountPeerId, directoryStatus(p, pluralKey, fallbackKey), "", false, secondaryGrossing, false, false))
@@ -397,16 +392,16 @@ func buildDirectoryRows(raw, primaryPeers, primarySection, secondaryPeers, secon
 }
 
 func buildDirectoryBotRows(raw, channelsRevealed) =
-    buildDirectoryRows(raw, raw.recentBots, "appsYouUse", raw.recommendedBots, "appsPopular", "Peer.Status.Users", "Presence.bot", "bots", channelsRevealed, true, true, false, true, true)
+    buildDirectoryRows(raw, raw.recentBots, "appsYouUse", raw.recommendedBots, "appsPopular", "Peer.Status.Users", "Presence.bot", "bots", channelsRevealed, true, false, true, true)
 
 func buildDirectoryChannelRows(raw, channelsRevealed) =
-    buildDirectoryRows(raw, raw.localChannels, "channelsJoined", raw.recommendedChannels, "recommended", "Peer.Status.Subscribers", "Peer.Status.channel", "channels", channelsRevealed, false, false, true, false, false)
+    buildDirectoryRows(raw, raw.localChannels, "channelsJoined", raw.recommendedChannels, "recommended", "Peer.Status.Subscribers", "Peer.Status.channel", "channels", channelsRevealed, false, true, false, false)
 
 func buildRecentRows(raw) {
     let accountPeerId = raw.accountPeerId ?? ""
     let pop = raw.accountPeer != nil ? [makePopularRow(raw.accountPeer, raw.topPeers)] : []
     let recents = filter(dedupPeers(raw.recentPeers ?? []), p => p.id != accountPeerId && (p.hasMainPeer ?? true))
-    let recentSection = count(raw.recentPeers ?? []) > 0
+    let recentSection = count(recents) > 0
         ? [makeSeparatorRow("recent", 0, "clear", "")] + map(recents, p => makeRecentPeerRow(p, accountPeerId, p.status ?? "", p.statusColor ?? "", true, false, true, false))
         : []
     return filterHiddenRows(pop + recentSection, raw.visibility, raw.query ?? "")

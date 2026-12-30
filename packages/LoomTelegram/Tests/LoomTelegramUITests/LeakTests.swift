@@ -448,26 +448,34 @@ final class LeakTests: XCTestCase {
     }
 
     func testEditorAndAgentHostAreFreed() throws {
-        weak var weakEditor: LoomEditorView?
+        weak var weakEditor: LoomCodeEditorView?
+        weak var weakPane: LoomPreviewPane?
         weak var weakPreview: LoomView?
         weak var weakIndex: LoomCompletionIndex?
         autoreleasepool {
             let config = LoomEditorConfiguration(title: "t", source: source, context: LoomUIContext(theme: .light, localize: { $0 }), completion: LoomCompletionData(colorTokens: ["accent"]), save: { _ in })
-            let editor = LoomEditorView(config)
-            let w = makeWindow(editor.frame.size, style: [.titled])
-            w.contentView = editor
-            editor.type(".col")
-            editor.setInspecting(true)
-            editor.select(NSRange(location: 40, length: 0))
+            let editor = LoomCodeEditorView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+            let pane = LoomPreviewPane(configuration: config, frame: NSRect(x: 300, y: 0, width: 300, height: 400))
+            let w = makeWindow(NSSize(width: 600, height: 400), style: [.titled])
+            w.contentView?.addSubview(editor)
+            w.contentView?.addSubview(pane)
+            editor.completion = config.completion
+            editor.setText(source, language: .loom)
+            editor.insert(".col")
+            pane.apply(Result { try EditorCompilation(source, configuration: config) })
             _ = LoomCompletion.complete("Tex", cursor: 3, data: config.completion)
             weakIndex = LoomCompletionIndex.cachedIndex
             XCTAssertNotNil(weakIndex)
-            weakEditor = editor; weakPreview = editor.preview
+            weakEditor = editor
+            weakPane = pane
+            weakPreview = pane.preview
+            XCTAssertNotNil(weakPreview)
             w.contentView = nil
             w.close()
         }
-        drain { weakEditor == nil && weakPreview == nil && weakIndex == nil && LoomCompletionIndex.cachedIndex == nil }
+        drain { weakEditor == nil && weakPane == nil && weakPreview == nil && weakIndex == nil && LoomCompletionIndex.cachedIndex == nil }
         XCTAssertNil(weakEditor)
+        XCTAssertNil(weakPane)
         XCTAssertNil(weakPreview)
         XCTAssertNil(weakIndex)
 

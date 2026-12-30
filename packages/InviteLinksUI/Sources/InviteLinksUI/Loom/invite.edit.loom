@@ -261,11 +261,11 @@ FormPage(sections: [
             FeeRow(value: $fee, enabled: !isEditing, amount: feeAmount(), usd: usdText(feeAmount()))
         } else if r.kind == "period" {
             let periods = periodSteps()
-            StepSliderRow(value: findIndex(periods, v => v == expires), steps: map(periods, v => periodTitle(v)), id: "period").id("period").accessibility(l10n("EditInvitation.LimitedByPeriod"))
+            StepSliderRow(value: findIndex(periods, v => v == expires), steps: map(periods, v => periodTitle(v)), id: "period", label: l10n("EditInvitation.LimitedByPeriod")).id("period")
             Row(id: "expiry") { RowTitle(text: l10n("EditInvitation.ExpiryDate")); Spacer(); ContextValue(text: expires == never() ? l10n("EditInvitation.Never") : expiryText()) }
         } else {
             let counts = countSteps()
-            StepSliderRow(value: findIndex(counts, v => v == uses), steps: map(counts, v => countTitle(v)), id: "uses").id("uses").accessibility(l10n("EditInvitation.LimitedByCount"))
+            StepSliderRow(value: findIndex(counts, v => v == uses), steps: map(counts, v => countTitle(v)), id: "uses", label: l10n("EditInvitation.LimitedByCount")).id("uses")
             Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: countText(uses)) }
         }
     }

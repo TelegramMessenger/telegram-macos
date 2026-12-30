@@ -371,7 +371,7 @@ Screen {
             HeaderWithCount(title: l10n(isStars ? "Giveaway.Star.Quantity.Header" : "Giveaway.Quantity.Header"),
                 detail: isStars ? "" : grouped("Giveaway.Quantity.Right_other", boosts()))
             Card(trailing: 0) {
-                StepSliderRow(value: findIndex(sizes, n => n == prizeCount()), steps: map(sizes, n => formatNumber(n)), id: isStars ? "star-winners" : "premium-quantity")
+                StepSliderRow(value: findIndex(sizes, n => n == prizeCount()), steps: map(sizes, n => formatNumber(n)), id: isStars ? "star-winners" : "premium-quantity", label: l10n(isStars ? "Giveaway.Star.Quantity.Header" : "Giveaway.Quantity.Header"))
             }
             Footer(text: l10n(isStars ? "Giveaway.Star.Quantity.Info" : "Giveaway.Quantity.Info"))
         }

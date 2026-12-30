@@ -114,7 +114,7 @@ The pipeline, renderer, native controls and safety model are in [engine/architec
 
 **In a running Debug build.**
 - `tools/tgdev/tgdev screens` prints the visible Loom screen ids; `tgdev tree` prints the element tree with ids, frames and text; `tgdev shot` saves a PNG ([tools/dev-inspector.md](loom/tools/dev-inspector.md)).
-- ⌘⌥L opens the front Loom screen in the editor (`Telegram-Mac/packages-integration/hooks/LoomDebugPreview.swift`). Its **Tree** tab lists the elements, and selecting a node outlines it and moves the caret to its source. Inspect (or ⌥-hover and ⌥-click) jumps from a pixel to its code ([tools/editor.md](loom/tools/editor.md)).
+- ⌘⌥L opens the front Loom screen in Loom Developer ([tools/loom-developer.md](loom/tools/loom-developer.md)). The **Tree** scope of its debug area lists the elements with their frames.
 - **Settings > Developer > Loom**: Loom Developer in every build ([tools/loom-developer.md](loom/tools/loom-developer.md)): add-on projects, Telegram's screens edited as overrides and applied live, the Loom demos (downloaded from GitHub on request) and the library, in one workspace; CI builds read the screens' sources from the `loom_macos` channel. Reset Loom Permissions is in every build too; Mockups and Reset Loom Overrides are Debug only. Code that uses the Telegram account runs only after a permission sheet ([tools/editor.md](loom/tools/editor.md)).
 
 **Embedded pieces.** Parts of big screens are documents too (`chat.header.title`, `chat.input.send`, `peer.info.rows`, `main.tabbar`). Native content in them comes from a `Media("<prefix>:…")` factory; grep the prefix (`grep -rn '"chatlist-activity:' packages`) to find the Swift that draws it.

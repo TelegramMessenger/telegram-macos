@@ -156,7 +156,7 @@ SettingsPage(ready: loaded(), sections: [
 ]) {
     slot row(r) {
         if groupedCharges { ChannelChargeSlider() }
-        else { PreciseSliderRow(value: stars() / maximumStars(), id: r.id, markers: ["0", format.number(maximumStars())], showValue: price()) }
+        else { PreciseSliderRow(value: stars() / maximumStars(), id: r.id, markers: ["0", format.number(maximumStars())], showValue: price(), label: l10n("ChannelMessages.PriceTitle")) }
     }
     slot section(s) {
         if s.id == "link" { DirectLink() }

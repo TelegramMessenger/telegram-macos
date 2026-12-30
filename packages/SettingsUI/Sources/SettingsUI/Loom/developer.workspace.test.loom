@@ -387,3 +387,20 @@ test "a skin has an editable source tree, Save and MCP setup without the add-on 
     tap("pairedTools")
     expect(element("aiToolsSheet").exists)
 }
+
+test "a file from a chat is edited and previewed without access, assistant or saving" {
+    set(assistantOpen: true, ws: [
+        "project": ["key": "file:main.tabbar.loom", "kind": "file", "id": "main.tabbar.loom", "name": "main.tabbar.loom", "file": "main.tabbar.loom", "paths": ["main.tabbar.loom"], "phase": "stopped", "dirty": false],
+        "preview": ["available": true, "error": "", "blocked": "", "state": [], "events": [], "tree": []],
+        "diagnostics": [], "log": [], "journal": [], "notice": ""
+    ])
+    expect(element("schemeName").text == "main.tabbar.loom")
+    expect(element("schemeLevel").text == "File")
+    expect(element("previewPanel").exists && !element("run").disabled)
+    expect(!element("assistantToggle").exists && !element("assistant").exists && !element("save").exists)
+    handle("shortcut", args: ["assistant"])
+    handle("tool", args: ["scheme"])
+    expectCall("ui.menu", count: 0)
+    tap("run")
+    expectCall("loomdev.run")
+}

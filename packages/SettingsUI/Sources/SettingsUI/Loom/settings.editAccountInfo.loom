@@ -187,13 +187,14 @@ on done() {
             ui.shake("first_name")
         } else {
             let namesChanged = name != typedName.person(data.firstName, data.lastName)
-            let aboutChanged = data.aboutKnown ? about != data.about : aboutEdited
+            let bio = trim(about)
+            let aboutChanged = data.aboutKnown ? bio != data.about : aboutEdited
             if namesChanged || aboutChanged {
                 submitted = ["firstName": firstName, "lastName": lastName, "about": about]
                 updateSaveButton()
                 var reply = nil
                 try {
-                    reply = await race(account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? about : nil), time.sleep(saveReplyTimeout))
+                    reply = await race(account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? bio : nil), time.sleep(saveReplyTimeout))
                 } catch err { reply = err }
                 let outcome = saveReplyOutcome(reply)
                 if outcome.saved {

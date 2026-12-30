@@ -135,7 +135,7 @@ final class Ed25519Tests: XCTestCase {
 
     func testAMessageReadInPieces() throws {
         let key = Ed25519.SigningKey(), message = Data((0 ..< 5000).map { UInt8(truncatingIfNeeded: $0 &* 13) }), signature = key.signature(for: message)
-        var verifier = try XCTUnwrap(Ed25519.Verifier(signature: signature, publicKey: key.publicKey))
+        let verifier = try XCTUnwrap(Ed25519.Verifier(signature: signature, publicKey: key.publicKey))
         for start in stride(from: 0, to: 4900, by: 100) { verifier.update([UInt8](message[start ..< start + 100])) }
         XCTAssertFalse(verifier.isValid)
         verifier.update([UInt8](message[4900...]))

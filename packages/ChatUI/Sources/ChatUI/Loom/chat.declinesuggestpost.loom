@@ -15,12 +15,13 @@ state unsaved = false from ui.unsaved(hasDraft())
 func hasDraft() = !finished && comment != ""
 
 on primary() {
+    let text = trim(comment)
     if !finished {
-        if utf16(comment) > 255 {
+        if utf16(text) > 255 {
             ui.shake("comment")
         } else {
             finished = true
-            ui.done(comment)
+            ui.done(text)
         }
     }
 }
