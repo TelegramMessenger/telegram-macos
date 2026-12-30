@@ -263,9 +263,14 @@ func linkDirectory(rows) {
 
 func pageAddress(url) {
     let page = split(url, "#")[0]
-    return regexExtract(page, "^([A-Za-z]+://)?(.*[^/])/?$", 2) ?? page
+    return regexExtract(page, contains(page, "?") ? "^([A-Za-z]+://)?(.*)$" : "^([A-Za-z]+://)?(.*[^/])/?$", 2) ?? page
 }
-func matchesPage(link, pageURL) = pageURL != nil && (link.webURL == pageURL || pageAddress(link.url) == pageAddress(pageURL))
+func comparablePage(url) {
+    let address = pageAddress(url)
+    let host = first(split(first(split(address, "/")), "?")) ?? ""
+    return lower(host) + substring(address, count(host))
+}
+func matchesPage(link, pageURL) = pageURL != nil && (link.webURL == pageURL || comparablePage(link.url) == comparablePage(pageURL))
 
 func leadsToMessage(row) = row.kind == "link" && first(row.links) == nil && !row.hasPage
 
