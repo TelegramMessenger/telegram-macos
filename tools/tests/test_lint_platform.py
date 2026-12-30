@@ -171,6 +171,27 @@ let fifth = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in }
         self.assertEqual(code, 1)
         self.assertIn("sounds 0 -> 1", output)
 
+    def test_sparse_sources_cannot_lower_platform_limits(self):
+        source = "packages/Feature/Sources/Feature/Feature.swift"
+        baseline = Path(self.root) / lint.BASELINE
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        original = baseline.read_bytes()
+        subprocess.run(["git", "add", source], cwd=self.root, check=True)
+        subprocess.run(["git", "update-index", "--skip-worktree", source], cwd=self.root, check=True)
+        (Path(self.root) / source).unlink()
+
+        for args in (("--update-baseline",), ("--update-baseline", "--accept-new"), ("--ci",)):
+            with self.subTest(args=args):
+                code, output = self.run_lint(*args)
+                self.assertEqual(code, 1, output)
+                self.assertIn("sparse checkout", output)
+                self.assertIn(source, output)
+                self.assertEqual(baseline.read_bytes(), original)
+
+        self.write(source, FEATURE)
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.assertEqual(baseline.read_bytes(), original)
+
     def test_path_filter_treats_brackets_literally(self):
         selected = "packages/Feature/Sources/Feature/Item[1].swift"
         self.write(selected, FEATURE)
