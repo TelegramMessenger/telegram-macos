@@ -1086,6 +1086,29 @@ test "a refused login that is answered after 30 seconds is carried through" {
     expectCall("ui.modal", count: 1)
 }
 
+test "a late success from the first login retry is ignored" {
+    scenario("lateLogin")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(30000)
+    tap("login-revoke")
+    advance(15000)
+    expect(reviewing)
+    expectCall("ui.modal", count: 0)
+    advance(30000)
+    expect(!reviewing)
+    expectCall("ui.modal", count: 1)
+}
+
+test "an immediate login answer confirms the current review" {
+    scenario("immediateLogin")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(0)
+    expect(!reviewing)
+    expectCall("ui.modal", count: 1)
+}
+
 test "a late answer to the first press leaves the second one waiting" {
     scenario("twoLogins")
     set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
