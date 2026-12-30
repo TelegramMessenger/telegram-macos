@@ -23,8 +23,14 @@ state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 component ReasonSwitch(title, on, id) {
-    PressRow(kind: "highlight") { HStack(spacing: 0) { ListRowTitle(text: title).lineLimit(2).padding(top: 6, trailing: 8, bottom: 6).fillWidth(); RowSwitch(on: on).accessibility(title, role: "switch", value: on).id(id + ".switch") }
-        .padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth() }.onTap { emit("toggle", id) }.id(id)
+    PressRow(kind: "highlight") {
+        HStack(spacing: 0) {
+            ListRowTitle(text: title).lineLimit(2).padding(top: 6, trailing: 8, bottom: 6).fillWidth()
+            RowSwitch(on: on, controlled: true).accessibility(title, role: "switch", value: on)
+                .id(id + ".switch").onTap { emit("toggle", id) }
+                .onAccessibilityPress { emit("toggle", id) }
+        }.padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth()
+    }.onTap { emit("toggle", id) }.id(id)
 }
 
 func reasonTags() = (video ? ["distorted_video", "pixelated_video"] : []) + ["echo", "noise", "interruptions", "distorted_speech", "silent_local", "silent_remote", "dropped"]
