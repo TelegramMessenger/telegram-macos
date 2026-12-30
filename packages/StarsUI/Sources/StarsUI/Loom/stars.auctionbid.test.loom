@@ -152,6 +152,16 @@ test "the time left of an auction is the shared clock with its sign" {
     expect(countdownText(604800) == "1 week" && countdownText(1209600) == "2 weeks" && countdownText(-5) == "-00:05" && countdownText(-65) == "-01:05")
 }
 
+test "new leaders update the rank of an unchanged bid" {
+    set(now: 100, data: ["round": 1, "minimum": 500, "myBid": 0, "dropSize": 2, "balance": 5000, "me": ["id": "7"], "top": [], "levels": [["amount": 700, "position": 1, "date": 50], ["amount": 600, "position": 2, "date": 45]]])
+    handle("change", args: ["data"])
+    handle("sliderWheel", args: [0.05])
+    expect(myRow().place == 1)
+    set(data: [...data, "levels": [["amount": 2000, "position": 1, "date": 99], ["amount": 700, "position": 2, "date": 50]]])
+    handle("change", args: ["data"])
+    expect(myRow().place == 2)
+}
+
 test "bid estimates use dates at a tie and respect gaps in published ranks" {
     set(data: ["me": ["id": "1"], "dropSize": 2, "bidDate": 50, "levels": [
         ["amount": 1000, "date": 25, "position": 1],

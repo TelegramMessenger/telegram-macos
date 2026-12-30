@@ -115,6 +115,7 @@ on change(name) {
                 sliderMaximum = maximum()
                 slider = floor(max(0, min(amount, sliderMaximum) - sliderMinimum - 1) * sliderMaximum / (sliderMaximum - sliderMinimum - 1))
             }
+            if estimate != nil { estimate = estimatedBid(amount) }
             round = data.round
             bidDate = data.bidDate
             emit("updateButton")
