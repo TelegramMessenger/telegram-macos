@@ -81,7 +81,7 @@ func settingsChanged() = !isAddOption() && (
     || (preset.isChannel && (restrictToSubscribers || limitByCountry))
     || (mode == "quiz" && hasSelectedQuizOption())
 )
-func hasDraft() = settingsChanged() || question != "" || description != "" || (mode == "quiz" && explanation != "")
+func hasDraft() = settingsChanged() || trim(question) != "" || trim(description) != "" || (mode == "quiz" && trim(explanation) != "")
     || any(options, o => o.text != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
 
 func canSubmit() = count(longFields()) == 0 && (isAddOption()
