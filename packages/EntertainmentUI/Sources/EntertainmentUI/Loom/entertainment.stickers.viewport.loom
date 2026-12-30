@@ -3,18 +3,22 @@ meta background = "clear"
 state tabPlacement = nil
 state scrollActivityMask = 0
 state analyticsScreen = nil
+state result = nil
 
 on resolveTabPlacement(measured) {
     tabPlacement = measured != nil ? ["kind": "measured", "offset": measured, "animated": true]
         : ["kind": "anchor", "offset": 0]
+    result = tabPlacement
 }
 
 on planAnalytics(mode) {
     analyticsScreen = mode == "common" || mode == "stories" ? "chat.input.stickers" : mode == "intro" ? "app.sticker_picker" : nil
+    result = ["value": analyticsScreen]
 }
 
 on planScrollActivity() {
     scrollActivityMask = sum(map(range(4), flags => flags >= 2 && flags % 2 == 0 ? pow(2, flags) : 0))
+    result = ["value": scrollActivityMask]
 }
 
 Spacer()

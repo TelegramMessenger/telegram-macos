@@ -14,6 +14,7 @@ state reveal = nil
 state revealRun = 0
 state closing = false
 state carries = []
+state result = nil
 
 func rect(x, y, width, height) = ["x": x, "y": y, "width": width, "height": height]
 func blend(a, b, t) = a + (b - a) * t
@@ -50,10 +51,12 @@ on configure(mode, ownPeer, glass, blur) {
         "analytics": pickerMode == "messageEffects" ? "chat.message_effect_picker" : (pickerMode == "reactions" || pickerMode == "defaultTags") ? "chat.reaction_picker" : "",
         "material": glass ? "glass" : blur ? "blur" : "plain"
     ]
+    result = configuration
 }
 
 on place(screen, anchorWidth, anchorHeight, rowY, moveTop, work, flipped) {
     placement = pickerPlacement(screen, anchorWidth, anchorHeight, rowY, moveTop, work, flipped)
+    result = placement
 }
 
 func revealMask(frames, end, radius) = [
@@ -71,6 +74,7 @@ on startReveal(start, end, keyframes, radius) {
         revealRun += 1
         reveal = revealMask(frames, end, radius)
     }
+    result = ["value": true]
 }
 
 func carryMotion(c) = [
@@ -91,11 +95,17 @@ on close() {
 
 on sample(elapsed) {
     frame = frameAt(elapsed, source, target)
+    result = frame
+}
+
+on readDuration() {
+    result = ["value": duration]
 }
 
 on parentPointer(pressed) {
     dismissFromParent = !pressed && parentInteracted
     parentInteracted = true
+    result = ["value": dismissFromParent]
 }
 
 ZStack {
