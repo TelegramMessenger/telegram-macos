@@ -681,20 +681,27 @@ final class LeakTests: XCTestCase {
             idle.install(in: w.contentView!); focused.install(in: w.contentView!)
             focused.onText = { [weak focused] _ in _ = focused }
             focused.change(state: .focus, animated: true); focused.setString("query"); focused.cancel(true)
-            let tStyle = LoomTokenizedView.Style(background: NSColor.white.cgColor, grayBackground: NSColor.lightGray.cgColor, textColor: NSColor.black.cgColor, grayTextColor: NSColor.gray.cgColor, underSelectColor: NSColor.white.cgColor, accentColor: NSColor.blue.cgColor, accentSelectColor: NSColor.systemBlue.cgColor, redColor: NSColor.red.cgColor, clearImage: image, placeholder: "Search")
-            let tok = LoomTokenizedView(frame: NSRect(x: 10, y: 90, width: 340, height: 30), style: tStyle)
-            tok.install(in: w.contentView!)
-            tok.onTokens = { [weak tok] _ in _ = tok }; tok.onText = { [weak tok] _ in _ = tok }; tok.onHeight = { [weak tok] _, _ in _ = tok }
-            tok.addTokens((0..<20).map { LoomInputToken(id: Int64($0), title: "Peer \($0)") }, animated: true)
-            tok.addTooltip(for: 3, text: "Can't be added"); tok.markAsFailed([3], animated: true)
-            w.makeFirstResponder(tok.responder); tok.setString("query")
-            tok.perform(command: #selector(NSResponder.deleteBackward(_:))); tok.removeTokens([1, 2], animated: true)
-            fieldRefs = [WeakBox(idle, "idleSearch"), WeakBox(focused, "focusedSearch"), WeakBox(focused.input, "searchInput"), WeakBox(tok, "tokenized"), WeakBox(tok.input, "tokenizedInput"), WeakBox(w, "win")]
+            fieldRefs = [WeakBox(idle, "idleSearch"), WeakBox(focused, "focusedSearch"), WeakBox(focused.input, "searchInput"), WeakBox(w, "win")]
             drainMainQueue()
             w.contentView = nil; w.close()
         }
         drain { fieldRefs.allSatisfy { $0.value == nil } }
         for box in fieldRefs { XCTAssertNil(box.value, "\(box.label) leaked") }
+
+        let people = (0..<20).map { Value.record(["id": .int($0), "title": .string("Peer \($0)")]) }
+        try assertViewFreed("""
+        state people = []
+        state query = ""
+        TokenField("Search", text: $query, tokens: people, failed: [3]).id("tokenized")
+        """, size: NSSize(width: 400, height: 200)) { v, w in
+            v.setAndUpdate("people", .list(people))
+            let tokenized = try XCTUnwrap(v.element(id: "tokenized")), input = try XCTUnwrap(v.nativeView(for: tokenized))
+            XCTAssertTrue(v.focusField(id: "tokenized"))
+            v.setAndUpdate("query", .string("query"))
+            v.setAndUpdate("people", .list([people[0]] + people.dropFirst(3)))
+            w.makeFirstResponder(nil)
+            return [WeakBox(tokenized, "tokenized"), WeakBox(input, "tokenizedInput")]
+        }
     }
 
     func testSearchControlCaptureMaskCardFlipAndPendingAwaitsAreFreed() throws {
