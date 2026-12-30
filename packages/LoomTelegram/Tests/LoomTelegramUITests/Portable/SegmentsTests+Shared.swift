@@ -1,7 +1,6 @@
 import XCTest
 @testable import LoomCore
 @testable import LoomUI
-import LoomTelegram
 
 final class SegmentsTests: XCTestCase {
     func view(_ source: String, width: CGFloat = 640) throws -> LoomView {
@@ -10,25 +9,23 @@ final class SegmentsTests: XCTestCase {
         return v
     }
 
-    private func widths(_ labels: [CGFloat]) -> [CGFloat] {
-        var layout = LoomSegmentsLayout()
-        layout.bounds = CGRect(x: 0, y: 0, width: 300, height: 40)
-        layout.labelSizes = labels.map { CGSize(width: $0, height: 0) }
-        return layout.slots(scrollOffset: 0).map(\.width)
+    private func segments(_ labels: [CGFloat]) -> LoomSegmentsState {
+        var state = LoomSegmentsState()
+        state.layout.bounds = CGRect(x: 0, y: 0, width: 300, height: 40)
+        state.layout.labelSizes = labels.map { CGSize(width: $0, height: 0) }
+        return state
     }
 
     func testSlotWidthsFollowFilledGlassSegmentView() {
-        XCTAssertEqual(widths([62, 62, 67]), [98, 97, 99])
-        XCTAssertEqual(widths([58, 58, 58]), [98, 98, 98])
-        XCTAssertEqual(widths([168, 8, 28]), [198, 38, 58])
-        XCTAssertEqual(widths([118, 8, 28]), [150, 72, 72])
-        XCTAssertEqual(widths([118, 68, 28]), [150, 100, 60], "too wide to fit: the slots keep their own widths and the row scrolls")
-        XCTAssertEqual(widths([]), [])
+        XCTAssertEqual(segments([62, 62, 67]).slots.map(\.width), [98, 97, 99])
+        XCTAssertEqual(segments([168, 8, 28]).slots.map(\.width), [198, 38, 58])
+        XCTAssertEqual(segments([118, 8, 28]).slots.map(\.width), [150, 72, 72])
+        XCTAssertEqual(segments([118, 68, 28]).slots.map(\.width), [150, 100, 60], "too wide to fit: the slots keep their own widths and the row scrolls")
+        XCTAssertEqual(segments([]).slots.map(\.width), [])
+        var state = segments([58, 58, 58])
+        XCTAssertEqual(state.slots.map(\.width), [98, 98, 98])
         let slots = [CGRect(x: 3, y: 3, width: 98, height: 34), CGRect(x: 101, y: 3, width: 98, height: 34), CGRect(x: 199, y: 3, width: 98, height: 34)]
         XCTAssertEqual(LoomSegmentsGeometry.selectionFrame(at: 1.5, slots: slots), CGRect(x: 150, y: 3, width: 98, height: 34))
-        var state = LoomSegmentsState()
-        state.layout.bounds = CGRect(x: 0, y: 0, width: 300, height: 40)
-        state.layout.labelSizes = [58, 58, 58].map { CGSize(width: $0, height: 0) }
         XCTAssertEqual(state.slots, slots)
         XCTAssertTrue(state.press(at: CGPoint(x: 150, y: 20)))
         XCTAssertEqual(state.drag(to: CGPoint(x: 101, y: 20)), .selection(0.5, animated: false))
