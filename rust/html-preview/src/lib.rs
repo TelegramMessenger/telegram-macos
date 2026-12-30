@@ -29,30 +29,24 @@ fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|window| window == needle)
 }
 
-struct ByteTag<'a> {
-    before: &'a [u8],
-    name: &'a [u8],
-    attributes: &'a [u8],
-    after: &'a [u8],
-}
-
-fn next_byte_tag(html: &[u8]) -> Option<ByteTag<'_>> {
+fn has_byte_tag(html: &[u8]) -> bool {
     let mut cursor = 0;
     'scan: while let Some(offset) = find_byte(&html[cursor..], b'<') {
         let start = cursor + offset;
-        let before = &html[..start];
         cursor = start + 1;
         let rest = &html[cursor..];
         if let Some(comment) = rest.strip_prefix(b"!--") {
-            let close = find_bytes(comment, b"-->")?;
-            return Some(ByteTag { before, name: b"!", attributes: &[], after: &comment[close + 3..] });
+            return find_bytes(comment, b"-->").is_some();
         }
-        let first = *rest.first()?;
+        let Some(&first) = rest.first() else { return false };
         if !first.is_ascii_alphabetic() && first != b'!' && first != b'/' {
             continue;
         }
-        let end = 1 + rest[1..].iter().position(|b| space(b) || matches!(b, b'/' | b'<' | b'>'))?;
-        let (name, tail) = rest.split_at(end);
+        let Some(offset) = rest[1..].iter().position(|b| space(b) || matches!(b, b'/' | b'<' | b'>')) else {
+            return false;
+        };
+        let end = 1 + offset;
+        let tail = &rest[end..];
         let mut quote = None;
         for (index, &byte) in tail.iter().enumerate() {
             if let Some(active) = quote {
@@ -62,14 +56,7 @@ fn next_byte_tag(html: &[u8]) -> Option<ByteTag<'_>> {
             } else {
                 match byte {
                     b'"' | b'\'' => quote = Some(byte),
-                    b'>' => {
-                        return Some(ByteTag {
-                            before,
-                            name,
-                            attributes: &tail[..index],
-                            after: &tail[index + 1..],
-                        });
-                    }
+                    b'>' => return true,
                     b'<' => {
                         cursor += end + index;
                         continue 'scan;
@@ -78,62 +65,16 @@ fn next_byte_tag(html: &[u8]) -> Option<ByteTag<'_>> {
                 }
             }
         }
-        return None;
+        return false;
     }
-    None
-}
-
-fn after_byte_block<'a>(mut html: &'a [u8], name: &[u8]) -> &'a [u8] {
-    while let Some(pos) = find_bytes(html, b"</") {
-        let rest = &html[pos + 2..];
-        html = rest;
-        if let Some(prefix) = rest.get(..name.len())
-            && prefix.eq_ignore_ascii_case(name)
-            && let Some(after) = trim(&rest[name.len()..]).strip_prefix(b">")
-        {
-            return after;
-        }
-    }
-    &[]
+    false
 }
 
 pub fn has_markup(bytes: &[u8]) -> bool {
     if bytes.len() < LIMIT {
-        return next_byte_tag(bytes).is_some();
+        return has_byte_tag(bytes);
     }
     next_tag(&bounded(bytes)).is_some()
-}
-
-pub fn is_widget(bytes: &[u8]) -> bool {
-    if bytes.len() < LIMIT {
-        let mut html = bytes;
-        while let Some(tag) = next_byte_tag(html) {
-            if !tag.before.iter().all(space) {
-                return false;
-            }
-            html = tag.after;
-            if tag.name.eq_ignore_ascii_case(b"script") || tag.name.eq_ignore_ascii_case(b"style") {
-                html = after_byte_block(html, tag.name);
-            } else if !tag.name.starts_with(b"!") {
-                return !tag.name.starts_with(b"/") && widget_class(tag.attributes);
-            }
-        }
-        return false;
-    }
-    let source = bounded(bytes);
-    let mut html = source.as_ref();
-    while let Some(tag) = next_tag(html) {
-        if !tag.before.as_bytes().iter().all(space) {
-            return false;
-        }
-        html = tag.after;
-        if tag.name.eq_ignore_ascii_case("script") || tag.name.eq_ignore_ascii_case("style") {
-            html = after_block(html, tag.name);
-        } else if !tag.name.starts_with('!') {
-            return !tag.name.starts_with('/') && widget_class(tag.attributes);
-        }
-    }
-    false
 }
 
 pub fn summarize(bytes: &[u8]) -> Summary {

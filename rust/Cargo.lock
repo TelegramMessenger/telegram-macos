@@ -1123,6 +1123,7 @@ dependencies = [
  "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
+ "telegram-html-widgets",
  "telegram-image-blur",
  "telegram-image-wire",
  "telegram-images",

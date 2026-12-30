@@ -4,21 +4,22 @@ import XCTest
 final class HTMLPreviewTests: XCTestCase {
     func testPreviewUsesBoundedMarkupHints() {
         let html = "<!--prelude--><style>.sample { display: none }</style><div CLASS='open widget' data-width=320 data-height='210' data-morph>First &amp; <b>second</b></div>"
-        XCTAssertTrue(HTMLPreview(html).isWidget)
-        XCTAssertEqual(HTMLPreview(html).plainText, "First & second")
+        let preview = HTMLPreview(html)
+        XCTAssertTrue(preview.isWidget)
+        XCTAssertEqual(preview.plainText, "First & second")
         XCTAssertTrue(HTMLPreview("<!DOCTYPE html><div class='widget'>").isWidget)
         XCTAssertTrue(HTMLPreview("<!doctype html><style>.x{}</style><div CLASS='open widget'>").isWidget)
         XCTAssertFalse(HTMLPreview("<div class=widget>").isWidget)
         XCTAssertFalse(HTMLPreview("<div title='class=widget'>").isWidget)
-        XCTAssertFalse(HTMLPreview("<!--unfinished").hasMarkup)
+        XCTAssertFalse(HTMLPreview.hasMarkup("<!--unfinished"))
     }
 
     func testMarkupIsFoundOnlyInCompleteTags() {
         for text in ["", "<", "plain", "a < b > c", "<3>", "<div", "<div class='widget'", "</p", "<!--", "<!-->", "&lt;b&gt;"] {
-            XCTAssertFalse(HTMLPreview(text).hasMarkup, text)
+            XCTAssertFalse(HTMLPreview.hasMarkup(text), text)
         }
         for text in ["<b>", "</b>", "<br/>", "<!doctype html>", "<!---->", "<!--a-->", "1 < 2 <i>", "<div <b>"] {
-            XCTAssertTrue(HTMLPreview(text).hasMarkup, text)
+            XCTAssertTrue(HTMLPreview.hasMarkup(text), text)
         }
     }
 
@@ -60,8 +61,12 @@ final class HTMLPreviewTests: XCTestCase {
 
     func testOnlyTheFirstFourMegabytesAreRead() {
         let limit = 4 * 1024 * 1024
-        XCTAssertTrue(HTMLPreview(String(repeating: "x", count: limit - 3) + "<b>").hasMarkup)
-        XCTAssertFalse(HTMLPreview(String(repeating: "x", count: limit - 2) + "<b>").hasMarkup)
+        XCTAssertTrue(HTMLPreview.hasMarkup(String(repeating: "x", count: limit - 3) + "<b>"))
+        XCTAssertFalse(HTMLPreview.hasMarkup(String(repeating: "x", count: limit - 2) + "<b>"))
+        let page = HTMLPreview(String(repeating: "x", count: limit - 1) + "🐈<BODY>")
+        XCTAssertTrue(page.containsBodyTag)
+        XCTAssertTrue(page.plainText.hasSuffix("�"))
+        XCTAssertFalse(page.isWidget)
         let comment = "<!--" + String(repeating: "x", count: limit - 11) + "-->"
         XCTAssertEqual(HTMLPreview(comment + "text and more").plainText, "text")
     }

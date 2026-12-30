@@ -43,20 +43,20 @@ public final class HTMLDemoWidgetFile {
     public let name: String
     public let html: String
     private let lock = NSLock()
-    private var cachedSummary: HTMLBubbleSummary?
+    private var cachedSummary: HTMLPreview?
 
     init(name: String, html: String) {
         self.name = name
         self.html = html
     }
 
-    var summary: HTMLBubbleSummary {
+    var summary: HTMLPreview {
         lock.lock()
         defer { lock.unlock() }
         if let summary = cachedSummary {
             return summary
         }
-        let summary = HTMLBubbleSummary(html)
+        let summary = HTMLPreview(html)
         cachedSummary = summary
         return summary
     }
