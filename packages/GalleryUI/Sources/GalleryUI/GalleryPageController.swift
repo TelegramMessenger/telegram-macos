@@ -322,9 +322,9 @@ public final class GalleryPageController: PageStripSource {
 
     private func ensureNavigation(context: (any AccountContextProtocol)?) -> LoomScreenController? {
         if let navigation { return navigation }
-        guard let context, let navigation = LoomScreens.controller("gallery.navigation", context: context, native: ["presentation": darkAppearance]) as? LoomScreenController else { return nil }
+        guard let context, let navigation = LoomScreens.controller("gallery.navigation", context: context) as? LoomScreenController else { return nil }
         avatars = LoomPeerAvatars.make(account: context.account, placeholderFont: { _ in .avatar(10) })
-        navigation.images = avatars
+        (navigation.images, navigation.presentationOverride) = (avatars, darkAppearance)
         navigation.onEvent = { [weak self] name, _ in self?.navigate(name) }
         navigation.loadViewIfNeeded(navigationFrame)
         if let root = navigation.view as? LoomHostView { (root.autoresizingMask, root.isEventLess) = ([.width, .height], true) }
