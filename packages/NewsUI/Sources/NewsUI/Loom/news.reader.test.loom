@@ -698,3 +698,16 @@ test "a failed reader search can be tried again" {
     handle("change", args: ["readerMatches"])
     expect(searchStatus == "empty")
 }
+
+test "clearing the reader search cancels a pending retry" {
+    type("readerSearch", "mars")
+    set(readerMatches: ["mars", nil])
+    handle("change", args: ["readerMatches"])
+    handle("retry")
+    set(query: "")
+    handle("readerQuery", args: [""])
+    advance(100)
+    expect(requestedQuery == "" && searchStatus == "idle")
+    expectCall("newsHome.readerMatches", args: ["mars"], count: 1)
+    expectCall("newsHome.search", args: [""], count: 1)
+}

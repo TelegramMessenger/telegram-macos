@@ -60,7 +60,7 @@ on readerQuery(text) {
     let term = trim(text)
     if term != "" && term == requestedQuery && searchStatus == "failed" {
         restartSearch()
-    } else if term != requestedQuery {
+    } else if term != requestedQuery || (term == "" && searchStatus == "loading") {
         requestedQuery = term
         searchStatus = term == "" ? "idle" : "loading"
         newsHome.search(term)
