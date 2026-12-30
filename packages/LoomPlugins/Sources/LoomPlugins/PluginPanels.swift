@@ -23,10 +23,10 @@ public struct LoomPluginPanelPlacement: Codable, Equatable {
         let minimumHeight = min(configuredMinHeight, screen.height)
         let maximumWidth = max(minimumWidth, min(configuredMaxWidth, screen.width))
         let maximumHeight = max(minimumHeight, min(configuredMaxHeight, screen.height))
-        let defaultWidth = CGFloat(configuration?.width ?? (frame.width.isFinite ? frame.width : 340))
-        let defaultHeight = CGFloat(configuration?.height ?? (frame.height.isFinite ? frame.height : 420))
-        let w = min(max(minimumWidth, defaultWidth), maximumWidth)
-        let h = min(max(minimumHeight, defaultHeight), maximumHeight)
+        let fixed = configuration?.resizable == false ? configuration : nil
+        let preferredWidth = fixed?.width.map { CGFloat($0) } ?? (frame.width.isFinite ? frame.width : CGFloat(configuration?.width ?? 340))
+        let preferredHeight = fixed?.height.map { CGFloat($0) } ?? (frame.height.isFinite ? frame.height : CGFloat(configuration?.height ?? 420))
+        let w = min(max(minimumWidth, preferredWidth), maximumWidth), h = min(max(minimumHeight, preferredHeight), maximumHeight)
         let x = frame.minX.isFinite ? min(max(screen.minX, frame.minX), screen.maxX - w) : screen.midX - w / 2
         let y = frame.minY.isFinite ? min(max(screen.minY, frame.minY), screen.maxY - h) : screen.midY - h / 2
         return CGRect(x: x.rounded(), y: y.rounded(), width: w.rounded(), height: h.rounded())
