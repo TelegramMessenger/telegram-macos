@@ -72,3 +72,22 @@ test "the dates of a message are written in the language of the app with the clo
     handle("fullDate", args: [["timestamp": 1763380800, "editDate": 1763380860]])
     expect(state("text") == "Nov " + str(dateParts(1763380800).day) + ", 2025 at " + formatDate(1763380800, "jms") + " (Nov " + str(dateParts(1763380860).day) + ", 2025 at " + formatDate(1763380860, "jms") + ")")
 }
+
+test "an imported message says so beside the time, with the original time when it differs" {
+    handle("edit", args: [["imported": true]])
+    expect(state("text") == "imported")
+    handle("edit", args: [["imported": true, "sent": 1500000000]])
+    expect(state("text") == importedTime(1500000000, 1800000000) + " imported")
+    expect(contains(importedTime(1500000000, 1500172800), "17") && !contains(importedTime(1500000000, 1500172800), "day at"))
+    expect(contains(importedLabel(["sent": 1500000000], 1500000000), "today at "))
+    expect(contains(importedLabel(["sent": 1500000000], 1500086400), "yesterday at "))
+    handle("edit", args: [["today": true]])
+    expect(state("text") == "edited")
+}
+
+test "the tooltip of an imported message warns before the date" {
+    handle("tooltip", args: [["timestamp": 1500086400, "forwardDate": 1500000000, "imported": true]])
+    expect(state("text") == "This message was imported from another app. We can't guarantee it's real.\n\n" + fullDateStamp(1500086400))
+    handle("tooltip", args: [["timestamp": 1500086400, "editDate": 1500090000, "edited": true, "imported": true]])
+    expect(state("text") == fullDateStamp(1500086400) + " (" + fullDateStamp(1500090000) + ")")
+}

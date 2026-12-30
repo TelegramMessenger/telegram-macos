@@ -1,4 +1,5 @@
 import ChatCore
+import ChatModeTypes
 import HostedRows
 import TelegramCore
 @testable import ChatUI
@@ -6,6 +7,13 @@ import TelegramCore
 final class ChatCompactForwardPhotoTests: ChatUITestCase {
     private let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
     private let authorId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+
+    func testAnImportedMessageHasItsAuthorAndNoForwardHeader() {
+        let info = EngineMessage.ForwardInfo(author: nil, source: nil, sourceMessageId: nil, date: 900, authorSignature: "Ada", psaType: nil, flags: [.isImported])
+        let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1, forwardInfo: info)
+        XCTAssertTrue(ChatCompactForward.supports(message) && ChatCompactChrome.showsForward(message, accountPeerId: authorId) == false)
+        XCTAssertEqual(message.chatPeer(authorId)?.displayTitle, "Ada")
+    }
 
     func testForwardHeaderPhotoSlotAttachmentAndCardChrome() throws {
         let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1,

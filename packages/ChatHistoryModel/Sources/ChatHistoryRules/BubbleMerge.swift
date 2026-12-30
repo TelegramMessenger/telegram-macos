@@ -88,9 +88,16 @@ private func resolvedAnonymousAdminSignature(_ channel: TelegramChannel?, author
     return signature
 }
 
+private func sameImportedSender(_ upper: EngineRawMessage, _ lower: EngineRawMessage) -> Bool? {
+    let (upper, lower) = (upper.forwardInfo, lower.forwardInfo)
+    let imported = [upper, lower].filter { $0?.flags.contains(.isImported) == true }.count
+    guard imported == 2 else { return imported == 0 ? nil : false }
+    return upper?.author?.id == lower?.author?.id && (upper?.author != nil || upper?.authorSignature == lower?.authorSignature)
+}
+
 public func isSameListAuthor(upper: EngineRawMessage, lower: EngineRawMessage, accountPeerId: EnginePeer.Id?) -> Bool {
     let authorId = upper.author?.id
-    guard authorId == lower.author?.id else { return false }
+    guard sameImportedSender(upper, lower) ?? (authorId == lower.author?.id) else { return false }
     let upperIncoming = accountPeerId.map(upper.effectivelyIncoming) ?? upper.flags.contains(.Incoming)
     let lowerIncoming = accountPeerId.map(lower.effectivelyIncoming) ?? lower.flags.contains(.Incoming)
     guard upperIncoming == lowerIncoming else { return false }
@@ -152,16 +159,7 @@ public func shouldMergeBubbles(upper: EngineRawMessage, lower: EngineRawMessage,
         sameAuthor = false
     }
 
-    if bothImported, let upperForward, let lowerForward {
-        if (upperForward.author != nil) == (lowerForward.author != nil), (upperForward.authorSignature != nil) == (lowerForward.authorSignature != nil) {
-            if let ua = upperForward.author, let la = lowerForward.author { sameAuthor = ua.id == la.id }
-            else if let us = upperForward.authorSignature, let ls = lowerForward.authorSignature { sameAuthor = us == ls }
-        } else {
-            sameAuthor = false
-        }
-    }
-
-    guard sameAuthor else { return false }
+    guard sameImportedSender(upper, lower) ?? sameAuthor else { return false }
     if upperAttrs.hasPaidStars && lowerAttrs.hasPaidStars && upperChannel?.flags.contains(.isMonoforum) != true { return false }
     if let upperChannel, case .group = upperChannel.info, upperAuthorId == upperChannel.id, !upperIncoming { return false }
     if upperAttrs.hasInlineMarkup { return false }

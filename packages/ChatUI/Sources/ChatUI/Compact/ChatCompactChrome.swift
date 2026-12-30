@@ -207,7 +207,7 @@ enum ChatCompactChrome {
     }
 
     static func showsForward(_ message: EngineRawMessage, accountPeerId: EnginePeer.Id) -> Bool? {
-        guard let info = message.forwardInfo else { return false }
+        guard let info = message.shownForward else { return false }
         let peerId = message.id.peerId
         guard authorChat(peerId, accountPeerId: accountPeerId) else { return true }
         guard peerId == repliesPeerId else { return false }
@@ -442,10 +442,7 @@ extension ChatCompactChrome {
     }
 
     static func savedPeer(_ message: EngineRawMessage, context: any AccountContextProtocol) -> EngineRawPeer? {
-        guard let info = message.forwardInfo, info.author == nil, let signature = info.authorSignature else { return message.chatPeer(context.peerId) }
-        return TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(0)), accessHash: nil, firstName: signature, lastName: nil,
-                            username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
-                            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        (message.forwardInfo?.author == nil ? message.forwardSender : nil) ?? message.chatPeer(context.peerId)
     }
 
     static func savedSource(_ message: EngineRawMessage, interaction: ChatInteraction) -> EngineMessage.Id? {

@@ -1472,7 +1472,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             chrome.regions.append((.psa, rect))
             chrome.families.insert(.psa)
         }
-        if isList, message?.forwardInfo != nil { families.insert(.headers) }
+        if isList, message?.shownForward != nil { families.insert(.headers) }
         if isList, let listHeader, let listAuthor {
             guard addListHeader(listHeader, author: listAuthor, content: content, to: &chrome) else { return nil }
         }
