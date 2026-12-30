@@ -6,7 +6,7 @@ test "suggested post publishing names the reward or says it is free" {
     expect(state("spec").acceptTitle == "Accept Terms")
     expect(state("spec").confirmOk == "Publish")
     handle("suggestPublish", args: [["currency": "stars", "stars": 50, "percent": "85%", "author": "Ann"]])
-    expect(state("spec").info == "You will receive 50 Stars (85%) for publishing this post.")
+    expect(state("spec").info == "You will receive " + formatUnits(425, 1) + " Stars (85%) for publishing this post.")
     handle("suggestPublish", args: [["author": "Ann", "percent": "85%"]])
     expect(state("spec").info == "Select date and time to publish this post.")
     expect(state("spec").confirmText == "Do you really want to publish this post from Ann?")
@@ -47,4 +47,16 @@ test "editing and links" {
     expect(state("spec") == "Video Chat no longer available")
     handle("linkCopied", args: [[:]])
     expect(state("spec") == "Copied to Clipboard")
+}
+
+test "an admin is promised the Stars that are left after the commission" {
+    handle("suggestPublish", args: [["currency": "stars", "stars": 100, "percent": "85%", "author": "Ann"]])
+    expect(state("spec").info == "You will receive 85 Stars (85%) for publishing this post.")
+    expect(contains(state("spec").confirmText, "You will receive 85 Stars (85%)"))
+    handle("suggestPublish", args: [["currency": "stars", "stars": 5, "percent": "85%", "author": "Ann"]])
+    expect(state("spec").info == "You will receive " + formatUnits(425, 2) + " Stars (85%) for publishing this post.")
+    handle("suggestPublish", args: [["currency": "stars", "stars": 10000, "percent": "82.5%", "author": "Ann"]])
+    expect(state("spec").info == "You will receive " + formatUnits(8250, 0) + " Stars (82.5%) for publishing this post.")
+    handle("suggestPublish", args: [["currency": "stars", "stars": 100, "percent": "100%", "author": "Ann"]])
+    expect(state("spec").info == "You will receive 100 Stars (100%) for publishing this post.")
 }

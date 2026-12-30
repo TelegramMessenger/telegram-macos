@@ -104,6 +104,13 @@ test "a waiting bought gifts link ignores another tap" {
     expectCall("navigate.giftAuction", count: 1)
 }
 
+test "a missing auction has an explanation and a dismiss button" {
+    set(data: ["ready": true, "hasGift": false])
+    handle("change", args: ["data"])
+    expect(button.title == "Modal.OK")
+    expect(element("unavailable").text == "Auction doesn't exist")
+}
+
 test "the variants of an auction that is gone say so" {
     scenario("gone")
     handle("link", args: ["variants"])
@@ -147,6 +154,10 @@ test "an auction that couldn't be opened isn't called gone" {
     scenario("unopened")
     handle("link", args: ["variants"])
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "auction extensions keep the seconds after a minute" {
+    expect(contains(roundDetail([["num": 1, "duration": 300, "extendWindow": 90, "extendTop": 3]], 1, 0).value, "1 minute, 30 seconds"))
 }
 
 test "a cancelled opening of the auction is no refusal" {

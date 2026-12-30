@@ -237,3 +237,13 @@ test "over-limit fields shake, empty icon pick keeps selection, unknown open ign
     expectCall("aiStyles.edit", count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "spaces added around the name or the instructions of a style are not an unsaved change" {
+    scenario("editing")
+    handle("appear")
+    set(name: " " + name + " ", instructions: instructions + "\n ")
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("aiStyles.edit", count: 0)
+    expectCall("ui.done", args: [], count: 1)
+}

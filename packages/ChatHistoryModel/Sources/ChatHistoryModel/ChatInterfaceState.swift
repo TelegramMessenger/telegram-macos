@@ -172,8 +172,9 @@ public final class ChatEditState: ValueEquatable {
     }
 
     public var canEditMedia: Bool {
-        !message.media.isEmpty && (message.media[0] is TelegramMediaImage || message.media[0] is TelegramMediaFile) && message.pendingProcessingAttribute == nil
+        message.pendingProcessingAttribute == nil && (message.media.first is TelegramMediaImage || (message.media.first as? TelegramMediaFile)?.isVoice == false)
     }
+    public var takesNewMedia: Bool { message.pendingProcessingAttribute == nil && message.media.allSatisfy { $0 is TelegramMediaWebpage } }
 
     private func copy(message: EngineRawMessage? = nil, originalMedia: EngineRawMedia?? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading? = nil, editMedia: RequestEditMessageMedia? = nil, editedData: OpaqueEditedImageData?? = nil, invertMedia: Bool? = nil, addedMedia: Bool? = nil, disableUrlPreview: String?? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool?? = nil) -> ChatEditState {
         ChatEditState(
@@ -196,15 +197,15 @@ public final class ChatEditState: ValueEquatable {
     public func withUpdatedMedia(_ media: EngineRawMedia, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
         if media === originalMedia, self.editedData == nil, editedData == nil { return self }
         return copy(
-            message: message.withUpdatedMedia([media]).withUpdatedStableVersion(stableVersion: message.stableVersion + 1),
+            message: message.withUpdatedMedia([media] + message.media.filter { $0 is TelegramMediaWebpage }).withUpdatedStableVersion(stableVersion: message.stableVersion + 1),
             originalMedia: editedData == nil ? media : originalMedia,
             editMedia: .update(AnyMediaReference.standalone(media: media)),
-            editedData: .some(editedData), addedMedia: message.media.isEmpty || addedMedia
+            editedData: .some(editedData), addedMedia: takesNewMedia || addedMedia
         )
     }
 
     public func withoutAddedMedia() -> ChatEditState {
-        ChatEditState(message: message.withUpdatedMedia([]), state: inputState, disableUrlPreview: disableUrlPreview, linkBelowMessage: linkBelowMessage, largeMedia: largeMedia)
+        ChatEditState(message: message.withUpdatedMedia(message.media.filter { $0 is TelegramMediaWebpage }), state: inputState, disableUrlPreview: disableUrlPreview, linkBelowMessage: linkBelowMessage, largeMedia: largeMedia)
     }
 
     public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState { copy(loadingState: loadingState) }

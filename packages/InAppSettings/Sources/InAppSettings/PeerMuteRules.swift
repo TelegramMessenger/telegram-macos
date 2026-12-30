@@ -66,12 +66,8 @@ public enum PeerMuteRules {
         isMuted(settings, byDefault: defaults.isMuted(peer), serverNow: serverNow)
     }
 
-    public static func isMuted(topic: State, chatMuted: Bool, serverNow: Int32) -> Bool {
-        isMuted(topic, inherited: chatMuted, serverNow: serverNow)
-    }
-
     public static func isMuted(topic: PeerMuteState?, chat: PeerMuteState?, byDefault: Bool, serverNow: Int32) -> Bool {
-        isMuted(topic: state(topic), chatMuted: isMuted(chat, byDefault: byDefault, serverNow: serverNow), serverNow: serverNow)
+        isMuted(state(topic), inherited: isMuted(chat, byDefault: byDefault, serverNow: serverNow), serverNow: serverNow)
     }
 
     public static func toggleChange(topic: PeerMuteState?, chat: PeerMuteState?, isTopic: Bool, byDefault: Bool, serverNow: Int32) -> Change? {

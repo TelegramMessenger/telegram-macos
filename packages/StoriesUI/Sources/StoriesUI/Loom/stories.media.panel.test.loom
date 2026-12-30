@@ -3,9 +3,22 @@ test "pin counts only stories newly added to the top" {
     handle("pinSelection")
     expect(pinCount == 1)
     expectCall("stories.mediaSetPinned", args: ["pinned", [1, 2], [1, 2]], count: 1)
-    set(panel: [...panel, "selection": [1]])
-    handle("pinSelection")
-    expectCall("stories.mediaSetPinned", count: 1)
+}
+
+test "stories that are all at the top are unpinned together" {
+    scenario("done")
+    set(data: [...data, "pinnedIds": [3, 1, 2], "pinLimit": 3], panel: ["selection": [1, 2], "onStage": true, "ink": "text", "archived": false])
+    tap("pin")
+    expectCall("stories.mediaSetPinned", args: ["unpinned", [3], [1, 2]], count: 1)
+    handle("unpinned")
+    expectCall("ui.toast", args: ["Stories Unpinned"], count: 1)
+}
+
+test "a selection with a story that is not at the top is still pinned" {
+    scenario("done")
+    set(data: [...data, "pinnedIds": [1], "pinLimit": 3], panel: ["selection": [1, 2], "onStage": true, "ink": "text", "archived": false])
+    tap("pin")
+    expectCall("stories.mediaSetPinned", args: ["pinned", [1, 2], [1, 2]], count: 1)
 }
 
 test "Busy archive button ignores a duplicate tap" {

@@ -1617,6 +1617,11 @@ test "fixtures fixtures 14" {
     expect(canInvite(["conferenceLimit": 2, "hasVerticalPeers": false, "isConference": false, "isStream": true, "memberCount": 0]) == false)
 }
 
+test "the scheduled call keeps hours beyond a full day" {
+    expect(timerText(169200) == "47:00:00")
+    expect(timerText(-169200) == "47:00:00")
+}
+
 test "fixtures fixtures 15" {
     expect(canInvite(["conferenceLimit": 7, "hasVerticalPeers": false, "isConference": true, "isStream": true, "memberCount": 0]) == false)
     expect(canInvite(["conferenceLimit": 12, "hasVerticalPeers": false, "isConference": false, "isStream": false, "memberCount": 6]) == true)

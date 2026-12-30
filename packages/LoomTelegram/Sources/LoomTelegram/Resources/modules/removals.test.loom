@@ -8,6 +8,7 @@ test "every removal is asked with a red button, a sentence and a way back" {
     expect(inviteLink(false, false).destructive && inviteLink(false, false).text != "" && inviteLink(false, false).ok != "" && inviteLink(false, false).cancel == "Cancel")
     expect(inviteLink(true, false).destructive && inviteLink(true, false).text != "" && inviteLink(true, false).ok != "" && inviteLink(true, false).cancel == "Cancel")
     expect(wallpaper().destructive && wallpaper().text != "" && wallpaper().ok != "" && wallpaper().cancel == "Cancel")
+    expect(recentReactions().destructive && recentReactions().text != "" && recentReactions().ok != "" && recentReactions().cancel == "Cancel")
     expect(session().destructive && session().text != "" && session().ok != "" && session().cancel == "Cancel")
 }
 

@@ -60,12 +60,12 @@ extension ChatCompactChrome {
 
         mutating func attach(_ message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, showsForward: Bool = true) -> Bool {
             leadingInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: incoming, isList: true)
-            if message.forwardInfo != nil, showsForward {
+            if message.shownForward != nil, showsForward {
                 guard let source = ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming) else { return false }
                 forward = source
                 forwardTrailing = ChatCompactForward.hasTrailingInset(entry)
             }
-            if message.forwardInfo == nil, showsForward, let story = ChatCompactForward.story(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming) {
+            if message.shownForward == nil, showsForward, let story = ChatCompactForward.story(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming) {
                 forward = story
             }
             if message.forwardInfo != nil {
@@ -135,7 +135,7 @@ extension ChatCompactChrome {
                 let titlePeer = chat == .channel ? message.peers[message.id.peerId] ?? peer : peer
                 if header == .normal, ChatCompactChrome.showsAuthor(message, title: titlePeer.displayTitle, interaction: interaction) {
                     let color = ChatCompactChrome.authorColor(titlePeer, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: false)
-                    let name = ChatTextSpans.Segment(titlePeer.displayTitle, link: inAppLink.peerInfo(link: "", peerId: titlePeer.id, action: nil,
+                    let name = ChatTextSpans.Segment(titlePeer.displayTitle, link: titlePeer.id.id._internalGetInt64Value() == 0 ? nil : inAppLink.peerInfo(link: "", peerId: titlePeer.id, action: nil,
                                                                                              openChat: titlePeer.isChannel, postId: nil, callback: interaction.openInfo))
                     let via = ChatCompactChrome.viaBot(message, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: true)
                     author = ChatTextSpans(segments: [name] + (via.map { [ChatTextSpans.Segment(" ", font: .normal(.text))] + $0 } ?? []), color: color, font: .medium(.text))

@@ -498,6 +498,54 @@ test "a choice with a secret chat can't be scheduled" {
     expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 2)
 }
 
+test "the menu of a chosen chat offers Deselect and takes the choice back" {
+    set(isForward: true, multipleSelection: false)
+    menu("peer:400")
+    handle("rowMenu", args: ["peer:400"])
+    menu("peer:400")
+    expectCall("ui.menu", args: ["rowMenu", [["title": "Deselect", "id": "peer:400", "icon": "menu_select_messages"]]], count: 1)
+    menu("peer:300")
+    expectCall("ui.menu", args: ["rowMenu", [["title": "Select", "id": "peer:300", "icon": "menu_select_messages"]]], count: 1)
+    handle("rowMenu", args: ["peer:400"])
+    expect(count(tokens) == 0)
+    menu("peer:400")
+    expectCall("ui.menu", args: ["rowMenu", [["title": "Select", "id": "peer:400", "icon": "menu_select_messages"]]], count: 2)
+}
+
+test "a community whose chat is chosen keeps Select, because the click opens it" {
+    set(selectTopics: true, multipleSelection: true, pickedIds: ["401": true], items: ["ready": true, "scope": "", "communityChildren": ["400": ["401"]], "rows": [
+        ["id": "400", "peerId": "400", "kind": "peer", "title": "Town", "tokenTitle": "Town", "isCommunity": true, "selectable": true, "countsTowardLimit": false]
+    ]])
+    handle("menu", args: ["400"])
+    expectCall("ui.menu", args: ["rowMenu", [["title": "Select", "id": "400", "icon": "menu_select_messages"]]], count: 1)
+}
+
+test "Saved Messages alone offers a reminder and no sending without sound" {
+    set(multipleSelection: true, items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "10", "peerId": "10", "kind": "peer", "title": "Me", "tokenTitle": "Me", "isSelf": true, "selectable": true, "countsTowardLimit": false],
+        ["id": "400", "peerId": "400", "kind": "peer", "title": "Bob", "tokenTitle": "Bob", "selectable": true, "countsTowardLimit": false]
+    ]])
+    handle("open", args: ["10"])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Set a Reminder", "id": "schedule", "icon": "menu_schedule_message"]]], count: 1)
+    handle("sendMenu", args: ["schedule"])
+    expectCall("share.pickScheduleDate", args: ["schedulePicked", "10"])
+    handle("open", args: ["400"])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 1)
+    handle("open", args: ["10"])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 2)
+}
+
+test "Saved Messages chosen from the start offers a reminder too" {
+    set(tokens: [], pickedIds: [:], defaultsApplied: false, defaultsData: ["ready": true, "selected": [["id": "10", "isSelf": true, "title": "Me", "countsTowardLimit": false]]])
+    handle("change", args: ["defaultsData"])
+    expect(count(tokens) == 1 && tokens[0].id == "10")
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Set a Reminder", "id": "schedule", "icon": "menu_schedule_message"]]], count: 1)
+}
+
 test "scheduling asks about the only recipient, and about no one when there are several" {
     set(multipleSelection: true, items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
         ["id": "400", "peerId": "400", "kind": "peer", "title": "Bob", "tokenTitle": "Bob", "selectable": true, "countsTowardLimit": false],
@@ -660,4 +708,62 @@ test "the line of a secret chat keeps the capital of a German noun" {
     expect(contains(element("500").text, "secret chat"))
     set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
     expect(contains(element("500").text, "Secret Chat"))
+}
+
+test "a number with Command sends to the chat in that place of the list" {
+    set(isForward: true, multipleSelection: false, comment: "Look")
+    handle("key", args: ["cmd4", ["cmd"], true])
+    handle("key", args: ["cmd5", ["cmd"], false])
+    expectCall("share.selectRecipient", count: 0)
+    handle("key", args: ["cmd4", ["cmd"], false])
+    handle("key", args: ["cmd4", ["cmd"], false])
+    expectCall("share.selectRecipient", args: ["recipientDone", "400", "", "Look", [], "numberShortcut"], count: 1)
+    expectCall("ui.pass", count: 0)
+}
+
+test "a number ticks and unticks a chat where several are chosen" {
+    handle("key", args: ["cmd3", ["cmd"], false])
+    focus("comment")
+    handle("key", args: ["cmd4", ["cmd"], false])
+    expect(count(tokens) == 2 && tokens[0].id == "300" && tokens[1].id == "400")
+    handle("key", args: ["cmd3", ["cmd"], false])
+    expect(count(tokens) == 1 && tokens[0].id == "400")
+    handle("key", args: ["cmd2", ["cmd"], false])
+    expect(count(destinations) == 1 && last(destinations).kind == "forum")
+    expectCall("share.selectRecipient", count: 0)
+}
+
+test "a number counts the found chats, not the headings, and waits for the answer to the search" {
+    set(isForward: true, multipleSelection: false, query: "li", items: ["ready": true, "query": "", "rows": [mergeRecord(items.rows[2], ["section": "recent"]), mergeRecord(items.rows[3], ["section": "recent"])], "communityChildren": [:], "scope": ""])
+    handle("key", args: ["cmd1", ["cmd"], false])
+    expectCall("share.selectRecipient", count: 0)
+    set(items: ["ready": true, "query": "li", "rows": items.rows, "communityChildren": [:], "scope": ""])
+    expect(keyboardRows()[0].kind == "separator")
+    handle("key", args: ["cmd2", ["cmd"], false])
+    expectCall("share.selectRecipient", args: ["recipientDone", "400", "", "", [], "numberShortcut"], count: 1)
+}
+
+test "Command 0 sends to Saved Messages, also from a search and with a comment" {
+    set(comment: "Later")
+    set(items: ["ready": true, "query": "", "rows": [mergeRecord(items.rows[2], ["id": "peer:1", "peerId": "1", "title": "Ada", "isSelf": true])] + items.rows, "communityChildren": [:], "scope": ""])
+    handle("change", args: ["items"])
+    handle("togglePeer", args: ["400", "Bob", true, ""])
+    set(query: "bob", items: ["ready": true, "query": "bob", "rows": [], "communityChildren": [:], "scope": ""])
+    handle("change", args: ["items"])
+    handle("key", args: ["cmd0", ["cmd"], true])
+    expectCall("share.selectRecipient", count: 0)
+    handle("key", args: ["cmd0", ["cmd"], false])
+    handle("key", args: ["cmd0", ["cmd"], false])
+    expectCall("share.selectRecipient", args: ["recipientDone", "1", "", "Later", [], "savedMessagesShortcut"], count: 1)
+}
+
+test "Command 0 ticks Saved Messages in a choice of chats and does nothing where they aren't offered" {
+    set(alwaysEnableDone: true)
+    handle("key", args: ["cmd0", ["cmd"], false])
+    expect(count(tokens) == 0)
+    set(items: ["ready": true, "query": "", "rows": [mergeRecord(items.rows[2], ["id": "peer:1", "peerId": "1", "title": "Ada", "isSelf": true])] + items.rows, "communityChildren": [:], "scope": ""])
+    handle("change", args: ["items"])
+    handle("key", args: ["cmd0", ["cmd"], false])
+    expect(count(tokens) == 1 && tokens[0].id == "1")
+    expectCall("share.selectRecipient", count: 0)
 }

@@ -124,6 +124,10 @@ on suggestedPhoto(f) {
         : f.byAccount ? l10n("Chat.Service.YouSuggestedPhoto") : l10n("Chat.Service.SuggestedPhoto", f.author)
 }
 
+on suggestedBirthday(f) {
+    output = f.byAccount ? l10n("Chat.Service.Birthday.SuggestedToOther", f.peer) : l10n("Chat.Service.Birthday.SuggestedToYou", f.author)
+}
+
 on wallpaper(f) { output = wallpaperText(f) }
 
 func copyRequestExpiry(f) = f.expired || f.timestamp + f.period < f.now ? l10n("ChatService.CopyProtection.RequestExpired") : nil

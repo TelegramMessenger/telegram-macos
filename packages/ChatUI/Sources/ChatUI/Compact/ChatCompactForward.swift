@@ -145,7 +145,7 @@ enum ChatCompactForward {
     }
 
     static func showsMusicForward(_ message: EngineRawMessage) -> Bool {
-        guard let info = message.forwardInfo, let source = info.source, source.isChannel else { return false }
+        guard let info = message.shownForward, let source = info.source, source.isChannel else { return false }
         return info.author?.id == source.id
     }
 
@@ -158,13 +158,13 @@ enum ChatCompactForward {
     }
 
     static func supports(_ message: EngineRawMessage, psa: Bool = false) -> Bool {
-        guard let forward = message.forwardInfo else { return true }
+        guard let forward = message.shownForward else { return true }
         let hasTitle = !forward.authorTitle.isEmpty || (forward.source?.isChannel == true && !forward.source!.displayTitle.isEmpty)
-        return !message.isImported && (psa || forward.psaType == nil) && hasTitle
+        return (psa || forward.psaType == nil) && hasTitle
     }
 
     static func supportsHiddenName(_ message: EngineRawMessage) -> Bool {
-        guard let forward = message.forwardInfo else { return true }
+        guard let forward = message.shownForward else { return true }
         if let channel = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = channel.info {
             return false
         }
@@ -176,7 +176,7 @@ enum ChatCompactForward {
     }
 
     static func source(_ message: EngineRawMessage, presentation: TelegramPresentationTheme, incoming: Bool, hasBubble: Bool = true) -> Source? {
-        guard let name = message.forwardInfo?.authorSignature, supportsHiddenName(message) else { return nil }
+        guard let name = message.shownForward?.authorSignature, supportsHiddenName(message) else { return nil }
         let color = !hasBubble ? presentation.colors.grayText : incoming ? presentation.chat.bubble(true, true).link : presentation.chat.bubble(false, true).grayText
         let accent = hasBubble && accentHeader
         return .init(text: ChatTextSpans(L.chat.bubblesForwardedFromNew(name), color: accent ? accentInk(presentation, incoming: incoming) : color,
@@ -194,7 +194,7 @@ enum ChatCompactForward {
         if let story = story(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming) {
             return story
         }
-        guard let forward = message.forwardInfo, supports(message, psa: true),
+        guard let forward = message.shownForward, supports(message, psa: true),
               case let .MessageEntry(_, _, _, renderType, itemType, forwardType, _) = entry else { return nil }
         let isList = renderType == .list
         if forward.psaType != nil, isList { return nil }
@@ -319,7 +319,7 @@ enum ChatCompactForward {
     }
 
     static func accessibility(_ message: EngineRawMessage, accountPeerId: EnginePeer.Id? = nil) -> ChatMessageAccessibility.Forward? {
-        guard let forward = message.forwardInfo else { return nil }
+        guard let forward = message.shownForward else { return nil }
         if let author = forward.author {
             return author.id == accountPeerId ? .you : .from(author.displayTitle)
         }

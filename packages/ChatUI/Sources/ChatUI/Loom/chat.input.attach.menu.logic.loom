@@ -10,12 +10,10 @@ func attachmentEditRows(e) {
     let gallery = attachmentEditPhotos("editGalleryMedia", "menu_shared_media")
     let audio = attachmentMenuItem("editAudio", l10n("InputAttach.Popover.Music"), "menu_music")
     let current = attachmentMenuItem("editCurrentPhoto", l10n("Edit.Message.EditCurrentPhoto"), "menu_edit")
-    let original = e.originalFile || e.originalImage
-    return e.processing ? []
-        : !original ? (e.empty ? replacement : [])
-        : !e.grouped ? (e.originalImage ? replacement + [current] : replacement)
+    return e.processing || e.voice ? []
+        : !e.file && !e.image ? (e.empty ? replacement : [])
+        : !e.grouped ? (e.image ? replacement + [current] : replacement)
         : e.image ? attachmentEditPhotos("editGalleryMedia", "menu_edit")
-        : !e.file ? []
         : (e.video ? gallery : []) + [e.music ? audio : attachmentEditFile()]
 }
 

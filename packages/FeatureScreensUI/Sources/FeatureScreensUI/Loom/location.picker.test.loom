@@ -120,6 +120,25 @@ test "other location pickers keep their original controls" {
     expect(!element("mapLayer").exists)
 }
 
+test "the accuracy under my location is that of the point that is sent, not of the first fix" {
+    set(searchReady: true, searchLocation: ["latitude": 55.75, "longitude": 37.61, "accuracy": 5000])
+    handle("mapEvent", args: [["event": "user", "latitude": 55.7512, "longitude": 37.6184, "accuracy": 20]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 55.7512, "longitude": 37.6184]])
+    expect(currentStatus() == accuracyText() && accuracyText() != "Locating...")
+    expectCall("app.formatDistance", args: [5000], count: 0)
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 55.7512, "longitude": 37.6184, "accuracy": 20], "venue": nil]], count: 1)
+}
+
+test "with the nearby list open the accuracy stays that of the point that would be sent" {
+    set(searchReady: true, searchLocation: ["latitude": 55.75, "longitude": 37.61, "accuracy": 5000], userLocation: ["latitude": 55.7512, "longitude": 37.6184, "accuracy": 5])
+    set(mode: "expanded", expandedLocation: ["latitude": 55.7511, "longitude": 37.6183, "accuracy": 20])
+    expect(currentStatus() == accuracyText() && selectedLocation().accuracy == 20)
+    expectCall("app.formatDistance", args: [5000], count: 0)
+    expectCall("app.formatDistance", args: [5], count: 0)
+}
+
 test "a send waiting for the first fix sends the real location" {
     tap("current")
     handle("confirmed", args: [nil])

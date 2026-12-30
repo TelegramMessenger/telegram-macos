@@ -102,7 +102,7 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
             chrome?.forward = ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming)
             guard chrome?.forward != nil else { return nil }
         }
-        bubbleForwardSource = overlay && message.forwardInfo != nil
+        bubbleForwardSource = overlay && message.shownForward != nil
             ? ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: true, hasBubble: false) : nil
         guard let look = ChatHistoryStatus.look(.init(incoming: incoming, overlay: overlay, media: file.isInteractiveMedia), presentation: presentation) else { return nil }
         let channel = chrome?.channel

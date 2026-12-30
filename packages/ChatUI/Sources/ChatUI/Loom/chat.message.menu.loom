@@ -9,7 +9,7 @@ on menu(m) {
 
 func keyed(title, icon, id, key) = ["title": title, "icon": icon, "id": id, "key": key]
 
-func note(title, icon) = ["title": title, "icon": icon]
+func note(title, icon) = ["title": title, "icon": icon, "inert": true]
 
 func service(m) = m.action || m.saved || m.preview || m.log || m.storyMention
 
@@ -108,7 +108,7 @@ func todoMenu(m, t) {
 func zeroBlock(m) {
     let task = m.todo == nil ? [] : todoMenu(m, m.todo)
     return present([
-        count(task) == 0 ? nil : [...note(m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "menu_more"), "items": task],
+        count(task) == 0 ? nil : ["title": m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "icon": "menu_more", "items": task],
         m.canViewAuthor ? ["custom": "author"] : nil
     ])
 }
@@ -261,7 +261,7 @@ func addedByTitle(a) = l10n("ChatMenu.AddedBy", a.you ? l10n("ChatMenu.AddedByYo
 func sevenBlock(m) = present([
     !service(m) && m.edited != nil
         ? note(m.edited.primary ? l10n("ChatMessageMenu.SentAt", dates.relativeTimestamp(m.edited.date, m.now)) : l10n("Chat.Context.EditedAt", dates.relativeTimestamp(m.edited.date, m.now)), "menu_edited") : nil,
-    m.processing ? ["title": l10n("Chat.VideoProccessing.Context"), "tail": false] : nil,
+    m.processing ? ["title": l10n("Chat.VideoProccessing.Context"), "tail": false, "inert": true] : nil,
     m.addedBy != nil ? ["custom": "addedBy", "title": addedByTitle(m.addedBy)] : nil
 ])
 

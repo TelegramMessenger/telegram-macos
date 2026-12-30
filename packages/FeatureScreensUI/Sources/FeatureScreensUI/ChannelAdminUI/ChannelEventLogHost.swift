@@ -123,7 +123,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
     private func page(_ events: [ChannelAdminEventLogEntry], more: Bool, complete: Bool) -> Value {
         entries = Dictionary(events.map { (String($0.event.id), $0) }, uniquingKeysWith: { first, _ in first })
         avatars?.replacePeers(events.compactMap { $0.peers[$0.event.peerId] })
-        return AdminLogPage(events: events.map { AdminLogFact(AdminLogItem($0), media: { $0.anyMedia.map(EngineMedia.init) }) }, more: more, complete: complete).loomValue
+        return AdminLogPage(events: events.map { AdminLogFact(AdminLogItem($0), media: { $0.anyMedia.map(EngineMedia.init) }, reactionId: { $0.loomReaction.id }) }, more: more, complete: complete).loomValue
     }
 
     private func messages(_ ids: [String], revealed: Set<String>, query: String, original: String) {

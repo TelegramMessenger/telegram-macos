@@ -21,6 +21,15 @@ test "the availability bar keeps the same inset on both sides" {
     expect(element("availability").frame.width == element("gifts").frame.width - element("availability").frame.x * 2)
 }
 
+test "a finished auction dismisses without launching a bid" {
+    set(auction: ["finished": true, "endDate": 100], now: 101, preview: ["ready": true, "limited": ["id": "gift"]])
+    handle("change", args: ["auction"])
+    expect(button.title == "Modal.OK")
+    handle("primary")
+    expectCall("navigate.giftAuction", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
 test "an auction that is gone says so" {
     scenario("gone")
     set(button: ["enabled": true])

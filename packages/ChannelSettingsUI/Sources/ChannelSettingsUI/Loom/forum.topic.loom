@@ -66,8 +66,8 @@ func flightPath(from, box) {
 func emojiId() = icon.kind == "emoji" ? icon.fileId : ""
 func fields() = ["name": name, "icon": emojiId(), "hidden": hidden]
 func creating() = saving && purpose == "create"
-func hasDraft() = saving || (titleKey != "" && (purpose == "create" ? name != originalName || emojiId() != originalIcon : edited()))
-func nameEdited() = purpose == "create" || name != originalName
+func hasDraft() = saving || (titleKey != "" && (purpose == "create" ? trim(name) != trim(originalName) || emojiId() != originalIcon : edited()))
+func nameEdited() = purpose == "create" || trim(name) != trim(originalName)
 func iconEdited() = !general && emojiId() != originalIcon
 func hiddenEdited() = purpose != "create" && hidden != originalHidden
 func edited() = nameEdited() || iconEdited() || hiddenEdited()

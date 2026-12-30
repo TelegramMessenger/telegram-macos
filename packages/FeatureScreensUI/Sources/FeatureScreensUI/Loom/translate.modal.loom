@@ -728,6 +728,9 @@ Screen {
                         Media("translate.rich:" + translatedRichKey()).selectable(data.canCopy).fillWidth().id("translated_rich")
                     } else {
                         RichLabel(spans: translatedSpans(), role: .text).selectable(data.canCopy).fillWidth().id("translated_text")
+                        if data.failed {
+                            TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("try_again").onTap { request() }
+                        }
                     }
                 }.padding(leading: rowInset, top: 12, bottom: showCopy ? 16 : 12, trailing: rowInset).fillWidth().id("translated")
 

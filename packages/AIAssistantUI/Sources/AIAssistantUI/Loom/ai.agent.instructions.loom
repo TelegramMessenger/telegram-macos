@@ -13,7 +13,7 @@ state submitted = nil
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = opened != nil && instructions != opened
+func hasDraft() = opened != nil && trim(instructions) != trim(opened)
 
 on appear() { if opened == nil { opened = instructions } }
 on submit(id) { emit("save") }

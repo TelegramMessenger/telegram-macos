@@ -888,6 +888,13 @@ test "a settings search follows every letter" {
     expect(state("resultRounds") == 2)
 }
 
+test "a found setting shows the way to it step by step" {
+    set(data: ["ready": true], searching: true, query: "gif", results: ["recentIds": nil, "faq": [], "items": [
+        ["id": "1", "title": ["key": "AppearanceSettings.TextSize.Header"], "icon": "appearance", "breadcrumbs": [["key": "AccountSettings.DataAndStorage"], ["key": "DataAndStorage.Autoplay.Header"]]]
+    ]])
+    expect(contains(element("1").text, "Text size") && contains(element("1").text, "Data and Storage > Autoplay media"))
+}
+
 test "a found power saving setting has the icon of General and one a section" {
     set(data: ["ready": true], searching: true, query: "sticker", results: ["recentIds": nil, "faq": [], "items": [
         ["id": "1", "title": ["text": "Archived Stickers"], "icon": "stickers", "breadcrumbs": []],

@@ -12,6 +12,7 @@ import navigate
 import app
 import colors from "telegram:colors"
 import format
+import timer from "telegram:timer"
 import leftText from "telegram:countdown"
 import markdown from "telegram:markdown"
 import text
@@ -42,7 +43,7 @@ on change(name) {
     if name == "data" || name == "now" {
         let up = upcoming()
         if isUpcoming != up { isUpcoming = up }
-        let title = ended() ? "Modal.OK" : earlyBid() ? "Star.Auction.Preview.PlaceEarlyBid" : "Star.Auction.Preview.Join"
+        let title = ended() || (data.ready && data.hasGift == false) ? "Modal.OK" : earlyBid() ? "Star.Auction.Preview.PlaceEarlyBid" : "Star.Auction.Preview.Join"
         let left = countdown()
         let subtitle = left != "" ? l10n(earlyBid() ? "Star.Auction.Preview.AuctionStartsIn" : "Star.Auction.Preview.Left", left) : ""
         if !joining && (button.title != title || button.subtitle != subtitle) { button = ["title": title, "subtitle": subtitle] }
@@ -160,6 +161,7 @@ func auctionSpans(text, color, gift, chevron) =
 
 func backdropColors(values, filter) = values == nil ? nil : map(values, value => colors.filteredHex(value, filter))
 func roundDuration(seconds) =
+    seconds >= 60 && seconds < 86400 && seconds % (seconds < 3600 ? 60 : 3600) != 0 ? timer.spelled(seconds) :
     seconds < 60 ? l10nPlural("Timer.Seconds", seconds) :
     seconds < 3600 ? l10nPlural("Timer.Minutes", floor(seconds / 60)) :
     seconds < 86400 ? l10nPlural("Timer.Hours", floor(seconds / 3600)) :
@@ -246,6 +248,8 @@ FillScreen(bottom: 0) {
                     Spacer().frame(height: sectionGap)
                 }
             }
+        } else if data.ready {
+            Label(text: l10n("Auction.Error.NotExists"), role: .primary).padding(h: infoInset, top: 20, bottom: 20).id("unavailable")
         }
     }.fillWidth()
 }

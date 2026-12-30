@@ -17,7 +17,7 @@ component PickerTabStrip(tabs, selected, position, floating = true, backing = "#
                             .lineLimit(1)
                             .padding(h: 3)
                             .frame(height: 6)
-                            .background("accent")
+                            .background("#40A7E3|#4A81BC")
                             .cornerRadius(2)
                             .margin(bottom: -3)
                             .matchedGeometry("pickerTabBar")

@@ -24,6 +24,11 @@ test "A speed slider keeps its focus while the reset row comes and goes below it
     expect(state("slide").value > 1.15)
 }
 
+test "An inert row is not a button under the pointer" {
+    set(items: [["title": "Reply", "pick": 0], ["title": "edited today at 5:38 AM", "pick": 1, "inert": true]])
+    expect(!element("menu.0").disabled && element("menu.1").disabled)
+}
+
 test "a submenu waits for its selected row before opening" {
     set(items: [["title": "Currency", "pick": -1, "items": [["title": "EUR", "pick": 0]]]])
     handle("menuPick", args: [0])

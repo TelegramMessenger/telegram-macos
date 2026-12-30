@@ -11,8 +11,8 @@ func phoneFailure(outgoing) = outgoing ? l10n("Chat.Service.Call.Cancelled") : l
 func durationLabel(seconds) = seconds < 60 ? l10nPlural("Call.ShortSeconds", seconds) : l10nPlural("Call.ShortMinutes", floor(seconds / 60))
 
 func groupTitle(a) = a.missed ? l10n("Chat.Service.DeclinedGroupCall")
-    : a.timestamp < a.now - a.missedTimeout ? l10n("Chat.Service.MissedGroupCall")
-    : a.duration != nil ? l10n("Chat.Service.CancelledGroupCall")
+    : (a.duration ?? 0) <= 0 && a.timestamp < a.now - a.missedTimeout ? l10n("Chat.Service.MissedGroupCall")
+    : a.duration != nil && a.duration <= 0 ? l10n("Chat.Service.CancelledGroupCall")
     : a.incoming ? l10n("Chat.Service.IncomingGroupCall") : l10n("Chat.Service.OutgoingGroupCall")
 
 func arrowStyle(outgoing, failed, bubbled, incoming) = [

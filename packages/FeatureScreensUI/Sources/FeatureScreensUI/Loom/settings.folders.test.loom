@@ -184,3 +184,42 @@ test "focus reveals after local folder data is ready" {
     handle("change", args: ["data"])
     expectCall("ui.reveal", args: ["tags"], count: 1)
 }
+
+test "the number of chats stays beside the color and the shared mark in a narrow window" {
+    scenario("tight")
+    set(data: [...data, "showTags": true, "filters": [
+        ["id": "1", "all": false, "title": "WWWWWWWWWWWW", "icon": "", "iconWidth": 24, "count": 12, "tagColor": "#409eff", "shared": false],
+        ["id": "2", "all": false, "title": "WWWWWWWWWWWW", "icon": "", "iconWidth": 24, "count": 128, "tagColor": "#409eff", "shared": false],
+        ["id": "3", "all": false, "title": "WWWWWWWWWWWW", "icon": "", "iconWidth": 24, "count": 12, "tagColor": "#ef6655", "shared": true],
+        ["id": "4", "all": false, "title": "WWWWWWWWWWWW", "icon": "", "iconWidth": 24, "count": 128, "tagColor": "#ef6655", "shared": true],
+        ["id": "5", "all": false, "title": "WWWWWWWWWWWW", "icon": "", "iconWidth": 24, "count": 128, "tagColor": "", "shared": true]
+    ]])
+    expect(contains(element("1").text, "12"))
+    expect(contains(element("2").text, "128"))
+    expect(contains(element("3").text, "12"))
+    expect(contains(element("4").text, "128"))
+    expect(contains(element("5").text, "128"))
+    expect(compactIntro() || element("title.1").frame.x + element("title.1").frame.width + 8 <= element("count.1").frame.x)
+    expect(compactIntro() || element("title.2").frame.x + element("title.2").frame.width + 8 <= element("count.2").frame.x)
+    expect(compactIntro() || element("title.3").frame.x + element("title.3").frame.width + 8 <= element("count.3").frame.x)
+    expect(compactIntro() || element("title.4").frame.x + element("title.4").frame.width + 8 <= element("count.4").frame.x)
+    expect(compactIntro() || element("title.5").frame.x + element("title.5").frame.width + 8 <= element("count.5").frame.x)
+    expect(compactIntro() || element("count.1").frame.x + element("count.1").frame.width + 6 <= element("tag.1").frame.x)
+    expect(compactIntro() || element("count.2").frame.x + element("count.2").frame.width + 6 <= element("tag.2").frame.x)
+    expect(compactIntro() || element("count.3").frame.x + element("count.3").frame.width + 6 <= element("shared.3").frame.x)
+    expect(compactIntro() || element("count.4").frame.x + element("count.4").frame.width + 6 <= element("shared.4").frame.x)
+    expect(compactIntro() || element("count.5").frame.x + element("count.5").frame.width + 6 <= element("shared.5").frame.x)
+    expect(compactIntro() || element("shared.4").frame.x + element("shared.4").frame.width <= element("tag.4").frame.x)
+    expect(compactIntro() || element("tag.4").frame.x + element("tag.4").frame.width < 280)
+    expect(compactIntro() || element("tag.1").frame.x == element("tag.4").frame.x)
+}
+
+test "an empty folder with a color shows no number" {
+    set(data: [...data, "filters": [["id": "1", "all": false, "title": "WWWWWWWWWWWW", "icon": "", "iconWidth": 24, "count": 0, "tagColor": "#409eff", "shared": false]]])
+    expect(element("tag.1").exists && !element("count.1").exists)
+}
+
+test "the list keeps the emoji of a name still when its animation is off" {
+    expect(folderRuns(["title": "🙂", "animated": false, "entities": [["offset": 0, "length": 2, "fileId": "7"]]])[0].emoji == "7:still")
+    expect(folderRuns(["title": "🙂", "animated": true, "entities": [["offset": 0, "length": 2, "fileId": "7"]]])[0].emoji == "7")
+}

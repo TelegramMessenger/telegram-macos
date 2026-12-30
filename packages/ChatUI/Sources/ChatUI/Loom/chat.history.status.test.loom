@@ -404,6 +404,21 @@ test "poll card size and answer hit frames share caption and media offsets" {
     expect(state("plan").wrap)
 }
 
+test "Add an Option is one line high whatever the first answer is" {
+    handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
+        "options": [[230, 44], [100, 44]], "bubbled": true, "add": 17, "metrics": ["padding": 10, "minimum": 44]]])
+    expect(state("plan").height == 177 && state("plan").add == 44)
+    handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
+        "options": [[230, 129], [100, 44]], "bubbled": true, "add": 17, "metrics": ["padding": 10, "minimum": 44]]])
+    expect(state("plan").height == 262 && state("plan").add == 44)
+    handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
+        "options": [[230, 129], [100, 44]], "bubbled": true, "add": 17, "metrics": ["padding": 20, "minimum": 36]]])
+    expect(state("plan").height == 255 && state("plan").add == 37)
+    handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
+        "options": [[230, 129], [100, 44]], "bubbled": true, "add": nil, "metrics": ["padding": 10, "minimum": 44]]])
+    expect(state("plan").height == 218 && state("plan").add == 0)
+}
+
 test "A timed multiple choice poll keeps its answers below the countdown" {
     handle("pollMeasure", args: [["width": 260, "spacing": 7, "title": [100, 17], "type": [50, 14],
         "options": [[180, 44], [150, 44]], "bubbled": true, "deadline": true, "action": true]])

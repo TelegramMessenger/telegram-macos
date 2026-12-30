@@ -27,19 +27,19 @@ func quadPath(points) =
 func framed(path, area) = "M0 0 L0 0 " + path + " M\(area.width) \(area.height)"
 
 func blockRect(block, area) {
-    let width = distance(block.tl, block.tr)
-    let height = distance(block.tl, block.bl)
-    let centerX = (block.tl[0] + block.tr[0] + block.bl[0] + block.br[0]) / 4
-    let centerY = (block.tl[1] + block.tr[1] + block.bl[1] + block.br[1]) / 4
-    let x = (centerX - width / 2) * area.width
-    let y = (centerY - height / 2) * area.height
-    let h = height * area.height
-    return [x, area.height - y - h, width * area.width, h]
+    let corners = codeCorners(block, area)
+    let width = distance(corners[0], corners[1])
+    let height = distance(corners[0], corners[3])
+    let centerX = (corners[0][0] + corners[1][0] + corners[2][0] + corners[3][0]) / 4
+    let centerY = (corners[0][1] + corners[1][1] + corners[2][1] + corners[3][1]) / 4
+    return [centerX - width / 2, centerY - height / 2, width, height]
 }
 
-func blockAngle(block) {
-    let rotation = atan2(block.tr[1] - block.tl[1], block.tr[0] - block.tl[0])
-    return rotation > 0.03 ? rotation : 0
+func blockAngle(block, area) {
+    let left = point(block.tl, area)
+    let right = point(block.tr, area)
+    let rotation = atan2(left[1] - right[1], right[0] - left[0])
+    return abs(rotation) > 0.03 ? rotation : 0
 }
 
 func blockQuad(block, area) = quadPath([point(block.tl, area), point(block.tr, area), point(block.br, area), point(block.bl, area)])
@@ -91,7 +91,7 @@ func translatedRect(label, rect, area) {
 func translatedItems(value, area) {
     let source = blocks(value)
     let total = min(count(source), count(value.texts))
-    return map(range(total), i => [...translatedRect(value.texts[i], blockRect(source[i], area), area), "angle": blockAngle(source[i])])
+    return map(range(total), i => [...translatedRect(value.texts[i], blockRect(source[i], area), area), "angle": blockAngle(source[i], area)])
 }
 
 func backdropPath(items) = join(map(items, item => rotatedRectPath([item.rect[0] - 4, item.rect[1] - 4, item.rect[2] + 8, item.rect[3] + 8], item.angle)), " ")
@@ -251,7 +251,7 @@ ZStack(alignment: .topLeading) {
             for block, i in slice(blocks(recognition), 0, 400) key i {
                 let rect = blockRect(block, area)
                 Spacer().frame(width: rect[2], height: rect[3]).offset(x: rect[0], y: rect[1])
-                    .rotation(-blockAngle(block) * 180 / 3.141592653589793)
+                    .rotation(-blockAngle(block, area) * 180 / 3.141592653589793)
                     .cursor("iBeam").id("block-\(i)")
             }
         }
@@ -327,7 +327,7 @@ ZStack(alignment: .topLeading) {
                     let rect = blockRect(block, area)
                     LiveTextShimmer(width: rect[2], height: rect[3])
                         .offset(x: rect[0], y: rect[1])
-                        .rotation(-blockAngle(block) * 180 / 3.141592653589793)
+                        .rotation(-blockAngle(block, area) * 180 / 3.141592653589793)
                         .transition("fade/0.2/easeOut|fade/0.2/easeOut")
                         .id("shimmer-\(i)")
                 }
@@ -338,9 +338,12 @@ ZStack(alignment: .topLeading) {
                     .transition("fade/0.2/easeOut|fade/0.2/easeOut")
                     .id("translationBackdrop")
                 for item, i in slice(items, 0, 400) key i {
-                    LiveTextTranslation(text: item.text, size: item.fontSize)
-                        .frame(width: item.width, height: item.height)
-                        .offset(x: item.rect[0], y: item.rect[1] + item.rect[3] - item.height)
+                    ZStack(alignment: .bottomLeading) {
+                        LiveTextTranslation(text: item.text, size: item.fontSize)
+                            .frame(width: item.width, height: item.height)
+                    }
+                        .frame(width: item.rect[2], height: item.rect[3])
+                        .offset(x: item.rect[0], y: item.rect[1])
                         .rotation(-item.angle * 180 / 3.141592653589793)
                         .transition("fade/0.2/easeOut|fade/0.2/easeOut")
                         .id("translated-\(i)")

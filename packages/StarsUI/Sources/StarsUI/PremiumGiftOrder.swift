@@ -16,7 +16,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
     private var products: [PremiumGiftProduct] = []
     private var users: [EnginePeer.Id] = []
     private var promo: PremiumPromoConfiguration?
-    private var feature: LoomScreenHost?
+    private let feature = LoomInnerPage()
     private var buying = false
     var onBack: (() -> Void)?
 
@@ -31,12 +31,12 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
         products = [product]
     }
 
-    deinit { retire() }
+    deinit { feature.close(animated: true) }
 
     public func bind(_ screen: inout LoomScreenConfiguration) { screen.media = { [weak self] in self?.media($0, $1) } }
     public func attach(_ screen: LoomScreenController) {
         onBack = { [weak screen] in _ = screen?.handle("perkClosed") }
-        screen.onPublish = { [weak self] _ in self?.retire() }
+        screen.onPublish = { [weak feature] _ in feature?.close(animated: true) }
     }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
@@ -163,15 +163,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
               let perk = PremiumValue(rawValue: String(element.image.dropFirst(prefix.count))),
               !perk.isBusiness, perk == .business || context.premiumOrder.premiumValues.contains(perk),
               let child = LoomScreens.controller("premium.features", context: context, state: ["feature": .string(perk.rawValue)], native: ["configuration": promo, "size": element.frame.size, "back": { [weak self] in self?.onBack?() } as () -> Void]) as? LoomScreenController else { return nil }
-        retire()
-        feature = child
-        DispatchQueue.main.async { [weak child] in child?.viewDidAppear(true) }
+        feature.open(child, animated: true)
         return LoomDocumentModalView.HostedControl(view: child.view)
-    }
-
-    func retire() {
-        feature?.viewWillDisappear(true)
-        if let feature { feature.window?.removeAllHandlers(for: feature) }
-        feature = nil
     }
 }

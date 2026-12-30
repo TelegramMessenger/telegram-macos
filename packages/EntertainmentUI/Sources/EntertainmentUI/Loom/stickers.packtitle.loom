@@ -19,7 +19,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 let titleLimit = 64
 
-func hasDraft() = openedName != nil && name != openedName
+func hasDraft() = openedName != nil && trim(name) != trim(openedName)
 
 on appear() { if openedName == nil { openedName = name } }
 
@@ -33,7 +33,7 @@ on primary() {
             ui.shake("title")
         } else if renaming == true && openedName != nil && value == trim(openedName) {
             ui.done()
-        } else if utf16(name) > titleLimit {
+        } else if utf16(value) > titleLimit {
             ui.shake("title")
         } else {
             saving = true

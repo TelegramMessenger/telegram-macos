@@ -66,6 +66,7 @@ func attributionDate(timestamp) = dates.sameDay(dateParts(timestamp), dateParts(
 func memberStatus(peer) = dates.userPresence(peerInfo.presence(peer, true), now, timeDifference) ?? l10n(peer.kind == "bot" ? "Presence.bot" : "Peer.Status.recently")
 func memberOnline(peer) = dates.userOnline(peerInfo.presence(peer, true), now, timeDifference)
 func duration(expiry) = expiry == forever ? l10n("Channel.BanForever") : timer.periodTitle(expiry - clock())
+func durationText() = editedUntil == until() && editedInterval == nil ? attributionDate(until()) : duration(until())
 
 func selectedInterval() = until() == forever ? forever : editedUntil != nil ? editedInterval
     : first([86400, 604800], seconds => seconds == timer.wholePeriod(until() - clock())) ?? until() - clock()
@@ -85,9 +86,12 @@ on disabled(id) {
     ui.toast(available() ? l10n(chat.isGroup ? "Channel.Exception.DisabledOption.Group" : "Channel.Exception.DisabledOption.Channel") : nil)
 }
 
+func pickUntil(start) { ui.pickDate("customUntil", start, l10n("GroupPermission.Duration"), l10n("Modal.Apply")) }
+
 on open(id) {
     if id == "timeout" {
-        ui.menu("durationPicked", map(intervals, seconds => ["id": seconds, "title": seconds == forever ? l10n("Channel.BanForever") : timer.periodTitle(seconds)]))
+        ui.menu("durationPicked", map(intervals, seconds => ["id": seconds, "title": seconds == forever ? l10n("Channel.BanForever") : timer.periodTitle(seconds)])
+            + [["id": "custom", "title": l10n("NewPoll.Custom")]])
     }
     if id == "delete" && !finished {
         emit("apply", ["flags": 0, "until": 0])
@@ -95,6 +99,7 @@ on open(id) {
 }
 
 on durationPicked(seconds) {
+    if seconds == "custom" { pickUntil(contains(intervals, selectedInterval()) ? clock() + 86400 : until()) }
     if contains(intervals, seconds) {
         editedUntil = seconds == forever ? forever : min(forever, clock() + seconds)
         editedInterval = seconds
@@ -144,7 +149,7 @@ FormPage(ready: available(), sections: [
     ["id": "rights", "header": l10n("GroupPermission.SectionTitle")],
     ["id": "duration", "hidden": !durationChoices, "header": l10n("GroupPermission.Duration")],
     ["hidden": durationChoices && attribution() == nil, "rows": [
-        ["kind": "value", "id": "timeout", "hidden": durationChoices, "title": l10n("GroupPermission.Duration"), "value": duration(until())],
+        ["kind": "value", "id": "timeout", "hidden": durationChoices, "title": l10n("GroupPermission.Duration"), "value": durationText()],
         ["kind": "action", "id": "delete", "title": l10n("GroupPermission.Delete"), "color": "red", "arrow": true, "hidden": attribution() == nil]]]
 ]) {
     slot section(s) {
@@ -176,7 +181,7 @@ FormPage(ready: available(), sections: [
                     Spacer().frame(width: 13)
                     FlatSettingsLabel(text: custom ? attributionDate(until()) : l10n("NewPoll.Custom"))
                     Spacer()
-                }.onTap { ui.pickDate("customUntil", custom ? until() : clock() + 86400, l10n("GroupPermission.Duration"), l10n("Modal.Apply")) }
+                }.onTap { pickUntil(custom ? until() : clock() + 86400) }
             }
         } else {
                 let rights = displayRights(groupRights(chat.isForum == true), durationChoices)

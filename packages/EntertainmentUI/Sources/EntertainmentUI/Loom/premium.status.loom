@@ -237,7 +237,7 @@ component PickerSection(section) {
                 if canClearRecent(section) {
                     ImageButton(image: "icon.recentDismiss", width: 20, height: 20, scale: 0.92)
                         .id("clearRecent").accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
-                        .onTap { stickers.clearReactions() }
+                        .onTap { if (await ui.ask(removals.recentReactions())).ok { stickers.clearReactions() } }
                 }
                 let locked = isSectionLocked(section, catalog.premium)
                 if section.pack && (locked || !section.installed) {

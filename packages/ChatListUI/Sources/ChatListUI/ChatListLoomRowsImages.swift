@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -174,7 +175,7 @@ extension ChatListLoomRows {
             let peer: EngineRawPeer
             if reference.hasPrefix(signatureAvatarPrefix) {
                 inset = 7
-                peer = ChatListMessageSender.importedPeer(String(reference.dropFirst(signatureAvatarPrefix.count)))
+                peer = TelegramUser.named(String(reference.dropFirst(signatureAvatarPrefix.count)))
             } else {
                 let parts = reference.split(separator: ".")
                 guard let last = parts.last, let id = Int64(last), let resolved = avatars?.peer(EnginePeer.Id(id)) else {

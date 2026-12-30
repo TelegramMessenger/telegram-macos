@@ -125,9 +125,9 @@ on removeConfirmed() {
 on joined(result) {
     ui.done()
     if folder.mode == "join" {
-        let title = replace(markdown.plain(l10n("SharedFolder.Tooltip.Added.Title", "{{name}}")), "{{name}}", result.name)
+        let title = replace(markdown.plain(l10n(folderExists() ? "SharedFolder.Tooltip.Updated.Title" : "SharedFolder.Tooltip.Added.Title", "{{name}}")), "{{name}}", result.name)
         if result.joinedCount > 0 {
-            ui.toast(l10n("SharedFolder.Tooltip.Added.Text_other", result.joinedCount), title)
+            ui.toast(l10n(folderExists() ? "SharedFolder.Tooltip.Updated.Text_other" : "SharedFolder.Tooltip.Added.Text_other", result.joinedCount), title)
         } else {
             ui.toast(title)
         }

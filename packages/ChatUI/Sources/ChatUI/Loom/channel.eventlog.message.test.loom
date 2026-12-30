@@ -98,6 +98,12 @@ test "a new volume names the person and the volume, a renewed subscription its e
     expect(plainText(summarySpans([["kind": "subscription", "actor": ["id": "5", "title": "Ana"], "until": 1796000000]], false, false, "99", "1")) == "Ana extended the subscription until " + formatDate(1796000000, "shortDateTime"))
 }
 
+test "custom emoji among the allowed reactions are drawn, and copied by name" {
+    expect(summarySpans([["kind": "reactions", "actor": ["id": "5", "title": "Ana"], "reactions": ["👍", "custom:7", "custom:8", "stars"]]], true, false, "99", "1") ==
+        [["text": "Ana", "link": "peer:5"], ["text": " updated the list of allowed reactions to: "], ["text": "👍"], ["text": ", "], ["text": "🤡", "emoji": "7"], ["text": ", "], ["text": "🤡", "emoji": "8"], ["text": ", "], ["text": "⭐️"]])
+    expect(plainText([["text": "👍"], ["text": ", "], ["text": "🤡", "emoji": "7"]]) == "👍, Custom Emoji")
+}
+
 test "every change of a topic has a line of its own" {
     expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevClosed": false, "closed": true]], true, false, "99", "1")) == "Ana closed the topic \"Plans\"")
     expect(plainText(summarySpans([["kind": "topicEdited", "actor": ["id": "5", "title": "Ana"], "old": "Plans", "value": "Plans", "prevClosed": true, "closed": false]], true, false, "99", "1")) == "Ana reopened the topic \"Plans\"")
@@ -108,4 +114,9 @@ test "every change of a topic has a line of its own" {
     expect(plainText(summarySpans([["kind": "topicDeleted", "actor": ["id": "5", "title": "Ana"], "value": "Plans"]], true, false, "99", "1")) == "Ana deleted the topic \"Plans\"")
     expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Ideas", "value": "Plans"]], true, false, "99", "1")) == "Ana pinned the topic \"Plans\"")
     expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Plans"]], true, false, "99", "1")) == "Ana unpinned the topic \"Plans\"")
+}
+
+test "the right to edit tags is named when it is given or taken" {
+    expect(rightsDiff(["flags": 262145, "prevFlags": 1], false) == "\n+ Edit Member Tags")
+    expect(rightsDiff(["flags": 1, "prevFlags": 262145], false) == "\n- Edit Member Tags")
 }

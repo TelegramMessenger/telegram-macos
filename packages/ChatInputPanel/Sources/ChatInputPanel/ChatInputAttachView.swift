@@ -20,7 +20,6 @@ import InputDataUI
 
 enum ChatInputAttachMenu {
     static let buttonSize: CGFloat = 40
-    static let collapsedHeight: CGFloat = buttonSize
 
     static func pollFacts(peer: EngineRawPeer, mainPeer: EngineRawPeer?, accountPeerId: EnginePeer.Id, cachedData: EngineCachedPeerData?) -> LoomRecord {
         LoomRecord([
@@ -35,10 +34,9 @@ enum ChatInputAttachMenu {
         let file = editState.message.anyMedia as? TelegramMediaFile
         return .record(LoomRecord([
             "processing": .bool(editState.message.pendingProcessingAttribute != nil),
-            "originalFile": .bool(editState.originalMedia is TelegramMediaFile), "originalImage": .bool(editState.originalMedia is TelegramMediaImage),
-            "empty": .bool(editState.message.media.isEmpty), "grouped": .bool(editState.message.groupingKey != nil),
+            "empty": .bool(editState.takesNewMedia), "grouped": .bool(editState.message.groupingKey != nil),
             "image": .bool(editState.message.anyMedia is TelegramMediaImage), "file": .bool(file != nil),
-            "video": .bool(file?.isVideoFile == true), "music": .bool(file?.isMusic == true),
+            "video": .bool(file?.isVideoFile == true), "music": .bool(file?.isMusic == true), "voice": .bool(file?.isVoice == true),
         ]))
     }
 
