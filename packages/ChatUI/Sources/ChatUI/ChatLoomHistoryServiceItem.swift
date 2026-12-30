@@ -301,18 +301,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         }
         guard let layout = LoomHostTextLayout(lines: shaped.lines, origins: shaped.origins, size: shaped.size, lineHeight: shaped.lineHeight,
                                               string: shapingText, paletteIdentity: 0, supported: true) else { return nil }
-        let singleLineMinWidth: CGFloat?
-        if layout.lines.count == 1, let line = layout.lines.first {
-            let lineRange = line.stringRange
-            if lineRange.location == 0 && lineRange.length == shapingText.length {
-                let typographic = line.width
-                singleLineMinWidth = ceil(max(layout.size.width, typographic)) + 1
-            } else {
-                singleLineMinWidth = nil
-            }
-        } else {
-            singleLineMinWidth = nil
-        }
+        let singleLineMinWidth = layout.singleLineMinWidth(of: shapingText.length)
         guard pill else { return PreparedText(layout: withStickers(layout), contours: .list([]), singleLineMinWidth: singleLineMinWidth) }
         let lines: Value = .list(layout.lines.enumerated().map { index, line in
             .record(["w": .double(ceil(line.trimmedWidth)), "h": .double(layout.lineHeight), "y": .double(layout.origins[index].y)])

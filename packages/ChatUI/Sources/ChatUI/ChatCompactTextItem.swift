@@ -733,17 +733,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                     return
                 }
                 host = built
-                if !rich, built.lines.count == 1, let line = built.lines.first {
-                    let range = line.stringRange
-                    if range.location == 0 && range.length == built.string.length {
-                        let typographic = line.width
-                        singleLineBodyMinWidth = ceil(max(built.size.width, typographic)) + 1
-                    } else {
-                        singleLineBodyMinWidth = nil
-                    }
-                } else {
-                    singleLineBodyMinWidth = nil
-                }
+                singleLineBodyMinWidth = rich ? nil : built.singleLineMinWidth(of: built.string.length)
             }
             content = .init(host)
         }
@@ -1692,5 +1682,14 @@ extension ChatCompactTextItem: HostedRowPreviewItem {
     func mountPreview(in frame: CGRect) -> (any HostedRowPreviewMount)? {
         guard mountsOrdinaryPreviewDirectly else { return nil }
         return ChatDirectPreviewMount(item: self, frame: frame)
+    }
+}
+
+extension LoomHostTextLayout {
+    func singleLineMinWidth(of length: Int) -> CGFloat? {
+        guard lines.count == 1, let line = lines.first else { return nil }
+        let range = line.stringRange
+        guard range.location == 0 && range.length == length else { return nil }
+        return ceil(max(size.width, line.width)) + 1
     }
 }
