@@ -381,6 +381,8 @@ def main():
     if options.jobs < 1 or options.limit <= 0:
         parser.error("--jobs and --limit must be positive")
     program = (options.program or default_program()).resolve()
+    if not program.is_file():
+        sys.exit(f"There is no Telegram program at {program}. Pass --program with the path printed by build.py.")
     pages = registry(program.parent)
     sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
     if options.only:

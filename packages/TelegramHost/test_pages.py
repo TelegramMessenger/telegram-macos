@@ -262,7 +262,9 @@ class PagesTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "pages.md"
-            arguments = ["pages.py", "--program", "Telegram", "--jobs", "1", "--output", str(output)]
+            program = Path(folder) / "Telegram"
+            program.touch()
+            arguments = ["pages.py", "--program", str(program), "--jobs", "1", "--output", str(output)]
             with patch.object(sys, "argv", arguments), patch.object(pages, "Code", Code), \
                     patch.object(pages, "registry", return_value={name: {"id": name} for name in "abc"}), \
                     patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
@@ -408,6 +410,17 @@ class ProgramLookupTests(unittest.TestCase):
         self.executable(".build/debug")
         self.executable(".build/x86_64-unknown-windows-msvc/debug")
         self.survey(program, program=program)
+
+    def test_an_explicit_program_that_is_missing_is_refused_before_launching_pages(self):
+        program = self.package / "custom build" / "Telegram.exe"
+        resources = program.parent / "Fixture.resources/Loom"
+        resources.mkdir(parents=True)
+        (resources / "screens.json").write_text('[{"id": "test.page"}]', encoding="utf-8")
+        with patch.object(sys, "argv", ["pages.py", "--program", str(program)]), \
+                patch.object(pages.subprocess, "Popen") as launch:
+            with self.assertRaisesRegex(SystemExit, "There is no Telegram program at .*Telegram\\.exe"):
+                pages.main()
+        launch.assert_not_called()
 
     def test_windows_does_not_guess_between_two_debug_builds(self):
         self.executable(".build/x86_64-unknown-windows-msvc/debug")
