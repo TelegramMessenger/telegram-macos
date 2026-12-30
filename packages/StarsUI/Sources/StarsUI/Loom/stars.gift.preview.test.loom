@@ -290,3 +290,31 @@ test "a gift message of only spaces and empty lines is not sent with the gift" {
     handle("primary")
     expectCall("gifts.send", args: [hideName(), includeUpgrade, count, "", []], count: 1)
 }
+
+test "an auction drops a blank wish and its formatting" {
+    set(live: ["kind": "starGift", "isAuction": true, "giftStars": 100, "peerTitle": "Alex"], starFunds: ["available": true, "balance": 500, "nanos": 0])
+    set(messageText: "  \n ", messageEntities: [["type": "bold", "offset": 0, "length": 2]])
+    handle("primary")
+    expectCall("navigate.giftAuctionBid", args: [false, "", []], count: 1)
+}
+
+test "a Premium gift drops a blank wish and its formatting" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000], starFunds: ["available": true, "balance": 500, "nanos": 0])
+    set(messageText: "  \n ", messageEntities: [["type": "bold", "offset": 0, "length": 2]])
+    handle("primary")
+    expectCall("gifts.buyPremium", args: [3, "", []], count: 1)
+}
+
+test "a Premium gift paid with Stars drops a blank wish and its formatting on confirmation" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumStarAmount": 100], payWithStars: true)
+    set(messageText: "  \n ", messageEntities: [["type": "bold", "offset": 0, "length": 2]])
+    handle("confirmPremStars")
+    expectCall("gifts.buyPremiumWithStars", args: ["", []], count: 1)
+}
+
+test "a Premium gift paid with Stars preserves spaces and formatting around real text" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumStarAmount": 100], payWithStars: true)
+    set(messageText: " Hi ", messageEntities: [["type": "bold", "offset": 1, "length": 2]])
+    handle("confirmPremStars")
+    expectCall("gifts.buyPremiumWithStars", args: [" Hi ", [["type": "bold", "offset": 1, "length": 2]]], count: 1)
+}
