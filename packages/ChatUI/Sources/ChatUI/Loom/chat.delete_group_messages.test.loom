@@ -222,3 +222,53 @@ test "the switch of Send Media says its name and how many kinds are allowed" {
     expect(element("permission.media.switch").exists)
     expect(mediaSwitchName("Send Media", "9/10") == "Send Media, 9/10")
 }
+
+test "Restricting starts with what the member may not do already" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0, "bans": ["90": 167248380]])
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(mediaCount() == "0/10" && permissionOn(["bit": 33554432]))
+    handle("changePermission", args: [["bit": 524288]])
+    expect(mediaCount() == "1/10")
+    handle("primary")
+    expectCall("messages.moderate", args: [[
+        "delete": true, "spam": false, "history": [], "reactions": [], "ban": ["90"], "banFully": false,
+        "bans": 233997816, "community": false, "creatorIds": []
+    ]])
+}
+
+test "A ban of stickers alone counts as the ban of stickers and GIFs" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0, "bans": ["90": 8]])
+    expect(!permissionOn(["bit": 16]) && mediaCount() == "9/10")
+}
+
+test "Several members share only what each of them may do" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90", "91"], "bannable": ["90", "91"], "defaultBanMask": 0, "bans": ["90": 524288, "91": 8388608]])
+    expect(mediaCount() == "8/10")
+}
+
+test "A member who has exactly these restrictions already is left as they are" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90", "91"], "bannable": ["90", "91"], "defaultBanMask": 0, "bans": ["90": 67798016]])
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(newlyBanned() == ["91"])
+    handle("link", args: ["full"])
+    expect(newlyBanned() == ["90", "91"])
+}
+
+test "Restricting is offered once the restrictions of the members are known" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0], pageLayout: "checklist")
+    tap("ban")
+    expect(!element("restrictMode").exists)
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0, "bans": [:]])
+    expect(element("restrictMode").exists)
+}
+
+test "A member who is banned already stays banned until a switch is turned on" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0, "bans": ["90": 1]], deleteSelected: false)
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(mediaCount() == "0/10" && newlyBanned() == [] && !button.enabled)
+    handle("changePermission", args: [["bit": 33554432]])
+    expect(newlyBanned() == ["90"] && button.enabled)
+}
