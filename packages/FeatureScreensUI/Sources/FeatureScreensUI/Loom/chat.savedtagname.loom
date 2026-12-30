@@ -20,7 +20,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 let labelLimit = 12
 
-func hasDraft() = openedLabel != nil && label != openedLabel
+func hasDraft() = openedLabel != nil && trim(label) != trim(openedLabel)
 
 on appear() { if openedLabel == nil { openedLabel = label } }
 
@@ -30,21 +30,21 @@ on submit(id) {
 
 on primary() {
     if submitted { return }
-    if label != openedLabel && utf16(label) > labelLimit {
+    let title = trim(label)
+    if title != trim(openedLabel) && utf16(title) > labelLimit {
         ui.shake("label")
         return
     }
     submitted = true
-    if openedLabel == label {
+    if title == trim(openedLabel) {
         ui.done()
         return
     }
-    let title = label
     button["loading"] = true
     try {
         await savedMessages.setTagTitle(reaction, title == "" ? nil : title)
         openedLabel = title
-        if label == title {
+        if trim(label) == title {
             ui.success(0.5)
             ui.done()
             return
