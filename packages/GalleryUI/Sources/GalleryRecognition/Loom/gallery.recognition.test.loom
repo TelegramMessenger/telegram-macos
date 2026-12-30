@@ -44,6 +44,11 @@ test "The outline shows only while the pointer is on the code or its chip" {
     expect(highlighted(1) && near(1) && !near(0))
 }
 
+test "QR chips keep slashes in query values" {
+    expect(codeDisplayText(["link": "https://example.org/?path=/docs/"]) == "example.org/?path=/docs/")
+    expect(codeDisplayText(["link": "https://example.org/#/guide/"]) == "example.org/#/guide/")
+}
+
 test "Links lose the web scheme and the trailing slash, payloads show their first line" {
     expect(codeDisplayText(["link": "https://t.me/durov/", "payload": ""]) == "t.me/durov")
     expect(codeDisplayText(["link": "HTTP://Example.com", "payload": ""]) == "Example.com")
