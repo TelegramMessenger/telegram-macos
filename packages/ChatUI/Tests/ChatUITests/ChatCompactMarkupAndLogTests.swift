@@ -180,6 +180,17 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testTheBoostCountBesideAnAuthorOpensTheBoosts() throws {
+        try cardContext { context, alice, _ in
+            let group = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_009)), title: "Group", info: .group(.init(flags: [])))
+            let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history); var opened = 0; interaction.boostToUnrestrict = { XCTAssertEqual($0, .basic); opened += 1 }
+            let message = cardMessage(chat: group, media: [], peers: [alice]).withUpdatedAuthor(alice).withUpdatedFlags([.Incoming]).withUpdatedText("Hello").withUpdatedAttributes([BoostCountMessageAttribute(count: 3)])
+            let item = try XCTUnwrap(prepareRows([.MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: interaction).first as? ChatCompactTextItem)
+            let regions = try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0)).extras.regions, boost = try XCTUnwrap(regions.first { $0.region == .boost }?.frame), point = CGPoint(x: boost.midX, y: boost.midY), target = ChatLoomDrawnRowTarget(key: 1, item: item, actions: .compactMessage(item, message: message), row: .zero, dx: 0, bubble: .zero, time: nil, texts: [], body: nil, selectables: [], regions: regions, anchors: [])
+            XCTAssertTrue(target.isPressable(at: point, host: nil) && ChatLoomDrawnRegionActions.perform(.boost, target: target, local: point, root: LoomView()) && opened == 1)
+        }
+    }
+
     func testAPostShowsItsAuthorOnce() throws {
         try cardContext { context, alice, _ in
             let photo = localTestPhoto(77), file = localTestFile(79, mime: "application/zip", attributes: [.FileName(fileName: "Notes.zip")])

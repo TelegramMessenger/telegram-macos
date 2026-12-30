@@ -1588,6 +1588,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard ChatCompactChrome.placeBoost(boost, labelOrigin: label.origin, iconFrame: ink.boostIcon,
                                                marks: &boostMarks, add: { chrome.add("lbb", $0, at: $1) }) else { return false }
             chrome.marks += boostMarks
+            chrome.regions.append((.boost, ink.boostIcon.map { label.union($0) } ?? label))
         }
         if let badge = header.badge, let frame = ink.badge {
             if let color = header.badgeBox {
