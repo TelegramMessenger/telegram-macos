@@ -1,0 +1,50 @@
+name: Rust tests on Linux
+
+# No workflow ran `cargo test` (#7791), so the Rust ports were only tested when
+# someone ran them by hand. Runs after merges into loom and by hand: hosted
+# runner, no secrets, read-only token, no persisted credentials (owner
+# 2026-12-24: pull requests start no CI).
+#
+# The recorded Swift answers are libm-bound and were made on Ubuntu 24.04
+# (glibc 2.39), where the whole suite is green. Keep the runner on that system:
+# on newer or other libm builds, only the bit-exact recorded digests drift.
+on:
+  push:
+    branches: [loom]
+    paths-ignore: ['**/*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', '.github/BLOCKED_CONTRIBUTORS']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Loom and Dictator sources
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          for try in 1 2 3 4; do
+            git submodule update --init --depth 1 -- packages/Loom tools/agent-harness && break
+            [ $try = 4 ] && exit 1
+            sleep $((try * 10))
+          done
+      - name: Rust toolchain from rust/rust-toolchain.toml
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)"
+          rustup toolchain install --profile minimal "$channel"
+          rustup default "$channel"
+      - name: Cargo test
+        working-directory: rust
+        run: cargo test --workspace --no-fail-fast
