@@ -447,7 +447,11 @@ def stage_lock(cache):
     lock = extended(cache / "stage.lock")
     if lock.is_symlink():
         sys.exit(f"{lock} is a symbolic link: choose another folder")
-    with lock.open("a+b") as handle:
+    try:
+        handle = lock.open("a+b")
+    except OSError as error:
+        sys.exit(f"cannot open {lock}: {error.strerror}")
+    with handle:
         handle.seek(0)
         try:
             if sys.platform == "win32":
