@@ -147,3 +147,17 @@ test "right to left the frame stays on its part of the video" {
     scenario("rtl")
     expect(element("tl-v").frame.x - element("crop-box").frame.x == element("crop-box").frame.width * 0.1)
 }
+
+test "Command R turns the picture like the button and every other key passes" {
+    handle("key", args: ["cmdR", ["cmd"], false])
+    expect(state("degrees") == 90)
+    handle("key", args: ["cmdR", ["cmd"], true])
+    expect(state("degrees") == 180)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["tab", [], false])
+    handle("key", args: ["left", [], false])
+    handle("key", args: ["cmdT", ["cmd"], false])
+    handle("key", args: ["delete", [], false])
+    expectCall("ui.pass", count: 4)
+    expect(state("degrees") == 180)
+}
