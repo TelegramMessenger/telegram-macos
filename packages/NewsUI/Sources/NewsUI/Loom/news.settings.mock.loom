@@ -35,3 +35,8 @@ scenario "retryLoadsTopics" {
     library("newsSettings.refreshInterests", ["sequence": [["delayMs": 45000, "value": nil], ["delayMs": 1000, "value": nil]]])
     library("newsSettings.interests", ["value": nil, "publish": [["delayMs": 11000, "value": ["selectedIds": [7], "categories": [["id": 7, "title": "Science"]]]]]])
 }
+
+scenario "silent" {
+    library("newsSettings.setArchive", ["delayMs": 45000, "value": nil])
+    library("newsSettings.setTranslation", ["delayMs": 45000, "value": nil])
+}
