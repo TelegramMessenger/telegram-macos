@@ -260,6 +260,8 @@ FillScreen(bottom: 0) {
                 }
                 Spacer().frame(height: sectionGap)
             }.frame(width: "infinity", maxWidth: 640)
+        } else if source != nil {
+            EmptyState(text: l10n("UnknownError")).id("boost-error")
         } else {
             VStack(spacing: 0, alignment: .leading) {
                 SectionGap()
