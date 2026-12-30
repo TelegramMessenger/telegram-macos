@@ -47,6 +47,7 @@ final class ChatInterfaceInputContextTests: XCTestCase {
             ("hi :", 4 ..< 4, true, "", .emoji, nil),
             ("hi :smile", 9 ..< 9, true, "smile", .emoji, nil),
             ("hi :a ", 4 ..< 4, true, "", .emoji, nil),
+            ("hi @j😀 ok", 5 ..< 10, false, "j", .mention, nil),
             ("x😀a", 1 ..< 3, false, "😀", [.swapEmoji], nil),
             ("x😀a", 3 ..< 3, false, "😀", [.swapEmoji], nil),
             (String(repeating: "中", count: 400) + "😀a", 400 ..< 402, false, "😀", [.swapEmoji], nil),

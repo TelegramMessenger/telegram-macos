@@ -47,11 +47,12 @@ private func runQuery(
         let end = inputText.utf8.index(base, offsetBy: Int(result.range_end) - pad)
         if !selection.isEmpty, kinds.contains(.swapEmoji) {
             guard id != fallbackId, result.needs_single_emoji != 0 else { return nil }
-            if !String(inputText[start ..< end]).isSingleEmoji {
+            let emoji = String(inputText[start ..< end])
+            if !emoji.isSingleEmoji {
                 id = fallbackId
                 continue
             }
-            guard inputText.utf16.distance(from: inputText.startIndex, to: end) == selection.upperBound else { return nil }
+            guard emoji.utf16.count == selection.count else { return nil }
         }
         let query: Range<String.Index>? = result.has_query != 0
             ? inputText.utf8.index(base, offsetBy: Int(result.query_start) - pad) ..< inputText.utf8.index(base, offsetBy: Int(result.query_end) - pad)
@@ -84,12 +85,9 @@ public func textInputContextQueryRangeAndType(
             return (found.0, .contextRequest, queryStart ..< inputText.endIndex)
         }
     }
-    let lowerIndex: String.Index
-    let upperIndex: String.Index
-    if selection.lowerBound >= utf8Count {
-        lowerIndex = inputText.endIndex
-        upperIndex = inputText.endIndex
-    } else {
+    var lowerIndex = inputText.endIndex
+    var upperIndex = inputText.endIndex
+    if selection.lowerBound < utf8Count {
         let utf16 = inputText.utf16, utf16Count = utf16.count
         let lower = min(max(0, selection.lowerBound), utf16Count), upper = min(max(0, selection.upperBound), utf16Count)
         guard let resolved = utf16.index(utf16.startIndex, offsetBy: lower).samePosition(in: inputText), resolved != inputText.startIndex else {
