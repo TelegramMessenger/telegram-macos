@@ -209,17 +209,16 @@ func summaryForKind(events, group, expanded, account, id, kind) {
 
 func mentionStep(text, a, token) {
     let pos = indexOf(text, token, a.end)
-    let end = pos + count(token)
-    let keycap = regexMatches(token, "@[a-zA-Z0-9_]*[0-9]$") && startsWith(substring(text, end), "️⃣")
+    let keycap = startsWith(token, "@") && regexMatches(token, "[0-9]️?⃣$")
     let mention = keycap ? substring(token, 0, count(token) - 1) : token
     let mentionEnd = pos + count(mention)
-    let gap = substring(text, a.end, pos) + (keycap ? substring(text, mentionEnd, end) : "")
+    let gap = substring(text, a.end, pos)
     let link = pos == 0 || !regexMatches(substring(text, pos - 1, pos), "[\\p{L}\\p{N}_]")
-    return ["end": keycap ? mentionEnd : end, "runs": a.runs + (gap == "" ? [] : [plainSpan(gap)]) + [link ? ["text": mention, "link": mention] : plainSpan(mention)]]
+    return mention == "@" ? a : ["end": mentionEnd, "runs": a.runs + (gap == "" ? [] : [plainSpan(gap)]) + [link ? ["text": mention, "link": mention] : plainSpan(mention)]]
 }
 
 func infoSpans(text) {
-    let matches = regexFindAll(text, "(@[a-zA-Z0-9_]+|#[\\p{M}\\p{N}_]*\\p{L}[\\p{L}\\p{M}\\p{N}_]*)", 128) ?? []
+    let matches = regexFindAll(text, "(@[a-zA-Z0-9_]*[0-9]️?⃣|@[a-zA-Z0-9_]+|#[\\p{M}\\p{N}_]*\\p{L}[\\p{L}\\p{M}\\p{N}_]*)", 128) ?? []
     let result = reduce(matches, ["end": 0, "runs": []], (a, token) => mentionStep(text, a, token))
     return result.runs + (result.end < count(text) ? [plainSpan(substring(text, result.end))] : [])
 }

@@ -56,6 +56,8 @@ test "description mentions and hashtags after emoji keep separate targets" {
 
 test "a keycap after a mention keeps its digit out of the target" {
     expect(infoSpans("@maya1️⃣ @next") == [["text": "@maya", "link": "@maya"], ["text": "1️⃣ "], ["text": "@next", "link": "@next"]])
+    expect(infoSpans("@maya12⃣") == [["text": "@maya1", "link": "@maya1"], ["text": "2⃣"]])
+    expect(infoSpans("@1️⃣ @next2") == [["text": "@1️⃣ "], ["text": "@next2", "link": "@next2"]])
 }
 
 test "a number after # in a description is not a hashtag" {
