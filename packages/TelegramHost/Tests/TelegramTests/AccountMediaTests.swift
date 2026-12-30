@@ -1424,9 +1424,10 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testPluginsPauseBehindAPasscodeInLockdownModeAndInTheHiddenSpace() throws {
-        let context = pluginContext().context, chats = HiddenChatsContext.context(for: Self.account), isLocked = Promise<Bool>()
+        let (context, pages) = pluginContext(), chats = HiddenChatsContext.context(for: Self.account), isLocked = Promise<Bool>()
         TelegramLoomPlugins.activate(context, passcode: isLocked.get(), host: TelegramLoomPluginHost(publisherKey: nil, repositoryURL: nil))
-        let runtime = try plugins(of: context).runtime
+        let account = try plugins(of: context), runtime = account.runtime
+        var notes: [Int] = []
         XCTAssertTrue(Self.wait { chats.isLoaded })
         NotificationCenter.default.post(name: LockdownMode.changed, object: nil)
         XCTAssertFalse(runtime.available)
@@ -1439,11 +1440,17 @@ final class AccountMediaTests: XCTestCase {
             ({ chats.enterPrivate(slot: HiddenSpace()) }, { chats.leavePrivate() }),
         ]
         for (index, change) in changes.enumerated() {
+            account.interface.showToast = { _ in notes.append(index) }
             change.pause()
             XCTAssertTrue(Self.wait { !runtime.available }, "\(index)")
+            LockdownMode.isEnabled = true
+            TelegramLoomPlugins.openSettings(context)
+            LockdownMode.isEnabled = false
             change.resume()
             XCTAssertTrue(Self.wait { runtime.available }, "\(index)")
         }
+        XCTAssertEqual(notes, [1])
+        XCTAssertNotEqual((pages.controller as? LoomScreenController)?.screenId, "plugin.settings")
     }
 
     func testAPluginHearsNothingOfProtectedMessages() throws {
