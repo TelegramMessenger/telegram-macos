@@ -144,8 +144,8 @@ final class InstantPageTableSpanTests: XCTestCase {
         XCTAssertEqual(try plan(0).kept, [])
         XCTAssertNil(try plan(1).kept, "A table that is shown in part needs a new drawing")
         XCTAssertEqual(try plan(map.total).kept, [0])
-        let partial = map.revealedContentSize(revealedCount: 1, layout: layout)
+        let partial = try plan(1).size
         XCTAssertGreaterThan(partial.height, 0)
-        XCTAssertLessThan(partial.height, map.revealedContentSize(revealedCount: map.total, layout: layout).height)
+        XCTAssertLessThan(partial.height, try plan(map.total).size.height)
     }
 }

@@ -1064,7 +1064,7 @@ extension ChatLoomDrawnRichText {
     }
 }
 
-struct RichDraftRevealProgress {
+struct RichDraftRevealProgress: Equatable {
     var cursor: Int = 0
     var draftCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int] = [:]
 }
