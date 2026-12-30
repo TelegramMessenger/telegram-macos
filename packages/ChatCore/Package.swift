@@ -12,7 +12,7 @@ let albumTargets: [Target] = [
 let messageRules: [Target.Dependency] = [
     "SharedCore", "TelegramContext", "TelegramLinks",
     .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "MessageTypes", package: "ChatModeTypes"),
-    .product(name: "LoomCore", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "TelegramRust", package: "TelegramRust"),
+    .product(name: "LoomApp", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "TelegramRust", package: "TelegramRust"),
 ]
 
 #if os(macOS)
@@ -55,7 +55,7 @@ package = Package(
             "TelegramLinks", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground",
             "DraftSaves",
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"), .product(name: "LockdownDialogs", package: "LockdownMode"),
-            .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"),
+            .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor"),
             .product(name: "ChatInputText", package: "InputView"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             "TelegramRust",

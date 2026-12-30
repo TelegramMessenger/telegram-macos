@@ -50,6 +50,7 @@
   "CallsUI -> FeatureNavigation": "Registers the group call avatar menu action after PrivateCallScreen stopped importing FeatureNavigation (#4387)",
   "CallsUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "DataUsageUI -> TelegramEngineBackend": "Answers the Data and Storage pages as the page of the account backend, with its rule for hidden chats",
+  "ChatMessageRules -> LoomApp": "The spoken message and its full date are records and values of LoomApp (#9004)",
   "ChatUI -> TelegramEngineBackend": "Reads its account data itself instead of through a copy of the same closures in every app",
   "ChatCore -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "ChatListUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
