@@ -135,11 +135,10 @@ final class LoomStoreIsolationTests: XCTestCase {
 
     func testStoreFunctionsTakeNoNamespaceAndAreDocumented() {
         let library = LoomTelegramLibraries.store
-        XCTAssertEqual(Set(library.functions.map { $0.name }), ["store.get", "store.keys", "store.usage", "store.set", "store.remove", "store.clear", "store.flush", "store.watch"])
+        XCTAssertEqual(library.functions.map { "\($0.name)(\($0.parameters.joined(separator: ",")))" }.sorted(), ["store.clear(review)", "store.flush()", "store.get(key)", "store.keys(prefix)", "store.remove(key,review)", "store.set(key,value,review)", "store.usage()", "store.watch(key,default)"])
         for f in library.functions {
             XCTAssertEqual(f.access, .public, f.name)
             XCTAssertFalse(f.parameters.contains { $0.lowercased().contains("namespace") }, f.name)
-            XCTAssertLessThanOrEqual(f.parameters.count, 2, f.name)
         }
     }
 
