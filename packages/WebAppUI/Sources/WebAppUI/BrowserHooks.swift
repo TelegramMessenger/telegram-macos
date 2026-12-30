@@ -4,7 +4,6 @@ import AppAnalytics
 import ChatModeTypes
 import InputDataUI
 import LoomSignalBridge
-import LoomCore
 import LoomUI
 import TelegramCore
 import SwiftSignalKit
@@ -107,27 +106,7 @@ public protocol BrowserSharePreviewHost: AnyObject {
     func frame(for rect: CGRect) -> CGRect
 }
 
-public typealias BrowserPageData = (
-    key: String, close: () -> Void,
-    biometry: (EnginePeer.Id) -> Signal<TelegramBotBiometricsState?, NoError>,
-    setBiometry: (EnginePeer.Id, TelegramBotBiometricsState) -> Void,
-    attached: (EnginePeer.Id?) -> Signal<Bool, NoError>,
-    button: (EnginePeer.Id, String) -> Signal<ReplyMarkupButton, GetRequestedWebViewButtonError>,
-    read: (EnginePeer.Id, String) -> Signal<String?, NoError>,
-    write: (EnginePeer.Id, String, String?) -> Signal<Never, BotStorageError>,
-    clear: (EnginePeer.Id) -> Signal<Never, BotStorageError>,
-    canSend: (EnginePeer.Id) -> Signal<Bool, NoError>,
-    allow: (EnginePeer.Id) -> Signal<Never, NoError>,
-    blocked: (EnginePeer.Id) -> Signal<Bool, NoError>,
-    share: (EnginePeer.Id, Bool) -> Signal<Bool, NoError>,
-    invoke: (EnginePeer.Id, String, String) -> Signal<String, InvokeBotCustomMethodError>,
-    send: (EnginePeer.Id, String, String) -> Signal<Never, SendWebViewDataError>, enableSensitive: () -> Void
-)
-
 public enum BrowserHooks {
-    public static var webPage: ((any AccountContextProtocol, @escaping (@escaping (Value) -> Void) -> () -> Void, @escaping (String, String) -> Void) -> BrowserPageData?)?
     public static var makeSharePreviewMessage: (NSSize, any AccountContextProtocol, EngineMessage, @escaping () -> Void) -> any BrowserSharePreviewMessage = { _, _, _, _ in preconditionFailure("BrowserHooks not installed") }
     public static var makeInstantViewSession: (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)? = { _, _, _, _ in nil }
-    public static var browser: ((any AccountContextProtocol, Signal<Value, NoError>, Signal<Value, NoError>, @escaping () -> Void) -> (String, () -> Void)?)?
-    public static var prepareWebApp: ((any AccountContextProtocol, BrowserTabData.Data, Bool, [String: Any]) -> (String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>)?)?
 }

@@ -155,12 +155,6 @@ test "a bot tab is titled with the bot's name and other tabs keep their own titl
     expect(originTitle(["kind": "instantView"]) == nil)
 }
 
-test "Mini App launch requests skip existing pages" {
-    set(data: ["tabs": [["id": "t1", "pageReady": true], ["id": "t2", "request": "launch"]]])
-    handle("change", args: ["data"])
-    expectCall("webApps.launch", args: ["launch"])
-}
-
 test "a narrow 281-point window with one tab gives the title the room in the header" {
     set(width: 281, data: ["fullscreen": false, "tabs": [
         ["id": "t1", "selected": true, "origin": ["kind": "straight", "title": "Mini App"], "subtitle": "mini app", "pageReady": true]

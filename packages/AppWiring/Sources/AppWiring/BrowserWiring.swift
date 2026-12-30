@@ -9,7 +9,6 @@ import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
-import TelegramEngineBackend
 import TelegramTheme
 import WebAppUI
 
@@ -176,22 +175,4 @@ func connectBrowser() {
         return AppBrowserSharePreviewMessage(item, text: message.text)
     }
     BrowserHooks.makeInstantViewSession = { InstantViewBrowserSession(context: $0, webPage: $1, url: $2, anchor: $3) }
-    BrowserHooks.browser = { context, tabs, find, start in
-        (context as? any AppAccountContext)?.loomAppData.browser(tabs: tabs, find: find, start: start)
-    }
-    BrowserHooks.webPage = { context, state, dispatch in
-        (context as? any AppAccountContext)?.loomAppData.webPage(state: state, dispatch: dispatch)
-    }
-    BrowserHooks.prepareWebApp = { context, tab, attach, theme in
-        guard let context = context as? any AppAccountContext, let id = tab.peer?.id else { return nil }
-        let app: LoomAppDataAccountBackend.WebApp
-        switch tab {
-        case let .mainapp(_, source): app = .main(context.peerId, source)
-        case let .simple(_, url, _, source): app = .simple(url, source)
-        case let .webapp(_, peer, _, url, payload, thread, reply, menu): app = .menu(peer, url, payload, menu, reply, thread)
-        case let .straight(_, _, _, result): app = .resolved(result)
-        default: return nil
-        }
-        return context.loomAppData.prepareWebApp(app, bot: id, attach: attach, theme: theme)
-    }
 }
