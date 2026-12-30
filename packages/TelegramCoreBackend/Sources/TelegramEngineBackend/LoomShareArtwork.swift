@@ -11,8 +11,6 @@ public enum LoomShareArtwork {
     }
 
     private static let preloads = LoomMediaCache<[EnginePeer.Id], Preload>(capacity: 2)
-    private static let backdrops = MetaDisposable()
-    private static var backdropOwner: EnginePeer.Id?
 
     private static func editable(_ peer: EnginePeer, _ owner: EnginePeer.Id) -> Bool {
         if peer.id == owner { return true }
@@ -39,10 +37,6 @@ public enum LoomShareArtwork {
                 if let entry { preloads.remove(key, if: { $0 === entry }) }
             }
         }
-        if backdropOwner != owner {
-            backdropOwner = owner
-            backdrops.set(engine.peers.shareThemeBackdrops().start())
-        }
     }
 
     public static func stickerData(_ engine: TelegramEngine, _ file: TelegramMediaFile) -> Signal<EngineMediaResource.ResourceData?, NoError> {
@@ -64,9 +58,9 @@ public enum LoomShareArtwork {
         return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
         |> mapToSignal { peer -> Signal<(EnginePeer, Bool, Bool)?, NoError> in
             guard let peer else { return .single(nil) }
-            let access = editable(peer, owner)
-            guard id == owner, (peer.addressName ?? "").isEmpty else { return .single((peer, false, access)) }
-            return privacy |> filter { $0 != nil } |> take(1) |> timeout(3, queue: .mainQueue(), alternate: .single(nil)) |> map { (peer, $0?.phoneDiscoveryEnabled != true, access) }
+            guard id == owner, (peer.addressName ?? "").isEmpty else { return .single((peer, false, editable(peer, owner))) }
+            let settings = privacy |> filter { $0 != nil } |> timeout(3, queue: .mainQueue(), alternate: .single(nil)) |> then(.single(nil))
+            return settings |> take(1) |> map { (peer, $0?.phoneDiscoveryEnabled != true, true) }
         }
     }
 

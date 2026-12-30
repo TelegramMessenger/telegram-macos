@@ -11,6 +11,7 @@ import ChatModeTypes
 import ColorPalette
 @testable import FeatureNavigation
 @testable import FeatureScreensUI
+import Foundation
 import HiddenChats
 import ImageDecodeXPC
 import InAppSettings
@@ -122,8 +123,9 @@ final class AccountMediaTests: XCTestCase {
     private var box: EngineRawMediaBox { Self.account.postbox.mediaBox }
 
     func testQRStudioOpensWithTemporaryContactWhenPrivacyDoesNotArrive() {
-        let target = LoomShareArtwork.target(TelegramEngine(account: Self.account), Self.account.peerId, .never())
-        XCTAssertEqual(Self.outcome(target |> map { $0?.1 ?? false }, 8).value, true)
+        let engine = TelegramEngine(account: Self.account)
+        let targets = [Signal<AccountPrivacySettings?, NoError>.never(), .single(nil)].map { LoomShareArtwork.target(engine, Self.account.peerId, $0) }
+        XCTAssertEqual(Self.outcome(combineLatest(targets) |> map { $0.map { $0?.1 ?? false } }, 8).value, [true, true])
     }
 
     override class func setUp() {
