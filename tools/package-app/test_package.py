@@ -1981,6 +1981,8 @@ int main(int argc, char **argv) {
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_the_menu_migrates_an_unmarked_entry_after_the_old_release_is_gone(self):
         old = self.root / "Old Telegram" / "Telegram"
+        self.put("Old Telegram/add-to-menu", "#!/bin/sh\n")
+        self.put("Old Telegram/uninstall", "#!/bin/sh\n")
         foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={old}\nExec=\"{old}\" %u\n")
         self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
         self.assertNotEqual(foreign.read_text().find("X-Telegram-Managed=true"), -1)
