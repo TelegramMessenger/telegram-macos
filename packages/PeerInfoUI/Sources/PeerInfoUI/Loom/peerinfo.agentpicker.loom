@@ -122,7 +122,8 @@ on primary() {
             }
         } catch err {
             if picker.active {
-                picker = [...picker, "saving": false, "saveError": err]
+                let replaced = picker.draft != choice && (err == "invalidModel" || err == "invalidEffort")
+                picker = [...picker, "saving": false, "saveError": replaced ? nil : err]
                 button = pickerButton(picker)
                 if err == "invalidModel" {
                     consumedOffsets = []
