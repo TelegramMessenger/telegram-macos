@@ -189,7 +189,7 @@ on result(value, translated) {
     if value != nil && value.progress != nil {
         progress = value.progress
         progressShown = true
-    } else if value != nil {
+    } else {
         progressShown = false
     }
     if value == nil || value.barcodes == nil || count(value.barcodes) == 0 { hover = nil }
