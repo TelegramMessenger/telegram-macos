@@ -1,5 +1,3 @@
-import ChatCore
-import Foundation
 import SwiftSignalKit
 import TelegramCore
 import PlatformServices; import FoundationUtils; import TelegramTheme
@@ -8,9 +6,7 @@ import ChatModeTypes
 import FeatureNavigation
 import TelegramMedia
 import InputDataUI
-import TelegramContext
 import TelegramEngineBackend
-import TelegramMediaImages
 import TelegramUtils
 import LoomCore
 import LoomTelegram

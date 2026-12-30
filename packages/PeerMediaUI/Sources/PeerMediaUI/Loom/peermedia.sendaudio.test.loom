@@ -62,7 +62,8 @@ test "The music ceiling explains a refused selection" {
 }
 
 test "the music caption belongs to the current selection" {
-    scenario("browse")
+    scenario("discardMusic")
+    set(browse: ["saved": [["id": "saved_0_1_1", "resource": "r"]], "shared": [], "savedLoading": false])
     handle("toggleMusic", args: ["saved_0_1_1"])
     expect(headed || element("caption").exists)
     expect(headed || element("caption").frame.height == 36)
@@ -72,8 +73,37 @@ test "the music caption belongs to the current selection" {
     handle("toggleMusic", args: ["second"])
     handle("toggleMusic", args: ["saved_0_1_1"])
     expect(comment != "")
+    expectCall("ui.confirm", count: 0)
     handle("toggleMusic", args: ["second"])
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.publish", args: [[]], count: 1)
     expect(comment == "" && !element("caption").exists)
+}
+
+test "declining the last deselection keeps the original song and caption across search" {
+    scenario("keepMusic")
+    set(browse: ["saved": [], "shared": [["id": "original", "resource": "r"]], "savedLoading": false])
+    handle("toggleMusic", args: ["original"])
+    set(comment: "  my mix\n")
+    handle("toggleMusic", args: ["original"])
+    expect(picks == ["original"] && comment == "  my mix\n" && chosen(browse.shared[0]))
+    set(query: "mix", results: ["query": "mix", "tracks": [["id": "other", "resource": "r"]]])
+    handle("toggleMusic", args: ["other"])
+    expect(picks == ["original"] && comment == "  my mix\n" && chosen(results.tracks[0]))
+    expectCall("ui.confirm", count: 2)
+    expectCall("ui.focus", args: ["caption"], count: 3)
+    expectCall("ui.publish", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "blank music captions clear without asking" {
+    scenario("keepMusic")
+    handle("toggleMusic", args: ["one"])
+    set(comment: "  \n ")
+    handle("toggleMusic", args: ["one"])
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.publish", args: [[]], count: 1)
+    expect(!hasDraft() && comment == "" && picks == [])
 }
 
 test "the music caption limit follows the account" {
