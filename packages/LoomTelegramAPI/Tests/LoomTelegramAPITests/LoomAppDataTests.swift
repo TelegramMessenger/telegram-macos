@@ -415,7 +415,7 @@ final class LoomAppDataTests: XCTestCase {
     func testVisibleTransfersAndPlayback() throws {
         try exercise([(.transferStatus, #""slot", ["track"]"#, ["track": ["kind": "remote", "progress": 0, "changedAt": .null]])],
                      actions: [#"app.playMedia("slot", "track")"#, #"media.fetch("slot", "track")"#, #"media.cancel("slot", "track", false)"#])
-        XCTAssertNotNil(LoomAppDataRead.transferStatus.normalized(["", .list(["track"])]))
+        for session in ["", "slot"] { XCTAssertNotNil(LoomAppDataRead.transferStatus.normalized([.string(session), .list(["track"])])) }
         XCTAssertNil(LoomAppDataRead.transferStatus.normalized(["slot", .list(["a", "a"])]))
         XCTAssertNil(LoomAppDataRead.transferStatus.normalized(["slot", .list([1])]))
         XCTAssertNil(LoomAppDataRead.transferStatus.normalized(["slot", .list((0...256).map { .string(String($0)) })]))
