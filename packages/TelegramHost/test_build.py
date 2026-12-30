@@ -3243,10 +3243,10 @@ class SwiftTempDirectoryTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout="ok")
             with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
                 self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
-        self.assertEqual(used, ["/tmp", "/var/tmp"])
-        self.assertTrue(Path(captured[0]).name.startswith("telegram-swift-"))
-        self.assertEqual(Path(captured[0]).parent, Path(fallback))
-        self.assertFalse(Path(captured[0]).exists())
+            self.assertEqual(used, ["/tmp", "/var/tmp"])
+            self.assertTrue(Path(captured[0]).name.startswith("telegram-swift-"))
+            self.assertEqual(Path(captured[0]).parent, Path(fallback))
+            self.assertFalse(Path(captured[0]).exists())
 
     def test_no_ascii_directory_reports_failure(self):
         with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=PermissionError), patch.object(build.subprocess, "run") as run:
