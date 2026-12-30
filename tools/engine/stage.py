@@ -206,7 +206,8 @@ def generated_api(cache, *, jobs=None):
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
 
     def runnable():
-        return not program.is_symlink() and program.is_file() and (sys.platform == "win32" or os.access(program, os.X_OK))
+        return (not program.is_symlink() and program.is_file() and program.stat().st_size > 0
+                and (sys.platform == "win32" or os.access(program, os.X_OK)))
 
     ready = runnable()
     if changed or not ready:

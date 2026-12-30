@@ -1,7 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import Colors; import FoundationUtils; import LoomUI; import PlatformServices
+import Colors; import FoundationUtils; import PlatformServices
 #if !SHARE
 import AppWiring
 import FeatureScreensUI

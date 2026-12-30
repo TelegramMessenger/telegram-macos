@@ -130,10 +130,9 @@ let txSourceTitleKeys = [
 
 func filteredOptions() {
     let options = data.options ?? []
-    if data.source != "purchase" || count(options) == 0 { return options }
     let missing = max(0, (data.requested ?? 0) - (data.balance ?? 0))
-    let enough = filter(options, o => o.amount >= missing)
-    return count(enough) > 0 ? enough : slice(sortBy(options, "amount"), count(options) - 1)
+    let enough = filter(options, o => data.source != "purchase" || o.amount >= missing)
+    return count(enough) > 0 ? enough : slice(sortBy(options, "amount"), max(0, count(options) - 1))
 }
 func isOptionsRevealed(list) = count(list) < count(alwaysShowAmountsList) || revealed
 func visibleOptions(list) {

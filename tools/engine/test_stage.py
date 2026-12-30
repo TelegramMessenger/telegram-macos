@@ -944,14 +944,14 @@ class SchemeTests(FolderTests):
         self.program = self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
         self.program.chmod(0o755)
 
-    def generate(self, emit=True, jobs=None, executable=True):
+    def generate(self, emit=True, jobs=None, executable=True, empty=False):
         def run(*command, **options):
             if command[:2] == ("swift", "build"):
                 self.commands.append(command)
             if "--show-bin-path" in command:
                 return subprocess.CompletedProcess(command, 0, stdout=f"{self.root}\n")
             if command[:2] == ("swift", "build") and not os.path.lexists(self.program):
-                self.program.write_bytes(b"fixture")
+                self.program.write_bytes(b"" if empty else b"fixture")
                 if executable:
                     self.program.chmod(0o755)
             if command[0] != "swift":
@@ -991,6 +991,36 @@ class SchemeTests(FolderTests):
         for command in self.commands:
             self.assertIn("--jobs", command)
             self.assertEqual(command[command.index("--jobs") + 1], 2)
+
+    def test_empty_build_keeps_the_previous_api(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        output = self.generate()
+        stamp = self.root / "cache/api.stamp"
+        saved = stamp.read_bytes()
+        self.program.unlink()
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        with self.assertRaisesRegex(SystemExit, "SwiftTL did not build its program"):
+            self.generate(empty=True)
+        self.assertEqual(self.seen, [b"a = A;\n"])
+        self.assertEqual(stamp.read_bytes(), saved)
+        self.assertEqual((output / "Api.swift").read_bytes(), b"api")
+        self.assertFalse((self.root / "cache/generator/revision.stamp").exists())
+
+    def test_empty_restored_swifttl_is_rebuilt_only_when_needed(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        self.program.write_bytes(b"")
+        self.commands.clear()
+        self.generate()
+        self.assertEqual(self.commands, [])
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        self.generate()
+        self.assertEqual(len(self.commands), 2)
+        self.assertGreater(self.program.stat().st_size, 0)
+        self.assertEqual(self.seen, [b"a = A;\n", b"b = B;\n"])
+        self.commands.clear()
+        self.generate()
+        self.assertEqual(self.commands, [])
 
     @unittest.skipIf(sys.platform == "win32", "needs POSIX execute bits")
     def test_restored_swifttl_is_rebuilt_only_when_the_scheme_changes(self):

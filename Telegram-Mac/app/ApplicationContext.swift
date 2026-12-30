@@ -100,6 +100,8 @@ final class AuthorizedApplicationContext: NSObject {
         appearance.applyTheme()
     }
 
+    func setContentHidden(_ hidden: Bool) { split.isHidden = hidden }
+
     init(window: Window, context: AccountContext, launchSettings: LaunchSettings, folders: ChatListFolders?) {
         self.context = context
         RemoteAnimations.shared.attach(account: context.account)
