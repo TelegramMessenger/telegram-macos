@@ -376,7 +376,7 @@ on openTile(t) {
 on slideStep(key, n, step, wrap) {
     let p = slidePages[key] ?? 0
     let t = p + step
-    if t >= 0 || wrap {
+    if n > 0 && (wrap || (t >= 0 && t < n)) {
         slideDirs[key] = step > 0 ? "pushFromRight" : "pushFromLeft"
         slidePages[key] = ((t % n) + n) % n
         slideReset += 1

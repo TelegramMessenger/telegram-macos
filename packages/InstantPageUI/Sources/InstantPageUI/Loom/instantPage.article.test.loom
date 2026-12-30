@@ -388,6 +388,14 @@ test "a list item that goes on keeps its bottom space for its last block" {
     expect(rowEdges(["kind": "item", "item": 1, "items": 2], ["top": 18, "bottom": 25]) == ["top": 18, "bottom": 25])
 }
 
+test "Manual swipes stop at the last slide" {
+    handle("page", args: ["slides", 2])
+    handle("slideStep", args: ["slides", 3, 1, false])
+    expect(slidePages["slides"] == 2)
+    handle("slideStep", args: ["slides", 3, 1, true])
+    expect(slidePages["slides"] == 0)
+}
+
 test "nested blocks take their place from the lists, posts and details around them" {
     set(doc: ["blocks": [
         ["kind": "text", "style": "paragraph", "block": "paragraph", "upper": "", "index": 0, "count": 2, "path": []],
