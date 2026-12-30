@@ -24,7 +24,7 @@ public final class DesktopPasteboard: PlatformPasteboard {
 
         var isEmpty: Bool { data.isEmpty && files.isEmpty }
         var links: DesktopClipboardLinks {
-            DesktopClipboardLinks(files: files, web: data[.url].flatMap { String(data: $0, encoding: .utf8) }.flatMap(URL.init(string:)).map { [$0] } ?? [])
+            DesktopClipboardLinks(files: files, web: data[.url].flatMap { String(data: $0, encoding: .utf8) }.flatMap(URL.init(string:)).map { [$0.absoluteString] } ?? [])
         }
         var contents: [DesktopClipboardContent] {
             links.contents + declared.filter { $0 != .url }.flatMap { type in
@@ -241,8 +241,8 @@ public final class DesktopPasteboard: PlatformPasteboard {
         let (owner, turn) = lock.withLock { (self.owner, count) }
         if type == .url || type == .fileURL {
             guard let links = links(for: owner, turn: turn) else { return nil }
-            if let url = type == .url ? links.web.first : links.files.first {
-                return link(url.absoluteString)
+            if let url = type == .url ? links.web.first : links.files.first?.absoluteString {
+                return link(url)
             }
         }
         switch owner {
