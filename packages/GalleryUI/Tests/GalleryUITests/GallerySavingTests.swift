@@ -288,6 +288,16 @@ final class GallerySavingTests: XCTestCase {
         }
     }
 
+    func testCancellingAFilmDownloadEndsTheRequest() throws {
+        let viewer = try open("plan.png", isLoaded: false)
+        let item = try XCTUnwrap(viewer.pager.selectedItem)
+        var ended = 0
+        try downloadToShow(XCTUnwrap(item.entry.file), from: XCTUnwrap(item.entry.message), context: item.context, in: { viewer.window }, ended: { ended += 1 }) { _, _, _ in }
+        XCTAssertTrue(waits { running == 1 && press != nil })
+        press?("button")
+        XCTAssertTrue(waits { running == 0 && ended == 1 })
+    }
+
     func testSavingAFilmEndsWithoutTheNoticeWhenItCannotBeCopiedOrTheChatForbidsIt() throws {
         for isForbidden in [false, true] {
             let viewer = try open("plan.png", isLoaded: true)

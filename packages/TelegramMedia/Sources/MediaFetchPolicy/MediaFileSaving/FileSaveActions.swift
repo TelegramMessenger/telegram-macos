@@ -211,10 +211,10 @@ public func downloadToShow(_ file: TelegramMediaFile, from message: EngineRawMes
             return SignalTakeAction(passthrough: status == .Local, complete: status == .Local)
         })
         let saved = loaded |> mapToSignal(export.unlessForbidden) |> mapToSignal { _ in copyToDownloads(file, engine: context.engine, saveAnyway: true) |> take(1) }
-        _ = (saved |> deliverOnMainQueue).startStandalone(next: { path in
+        _ = (saved |> deliverOnMainQueue |> afterDisposed(ended)).startStandalone(next: { path in
             guard path != nil else { return explainUnsavedFile(file, for: export.noticeWindow) }
             if first == .Local { notice(window, true) { showInFinder(file, account: context.account) } }
-        }, completed: ended)
+        })
     })
 }
 
