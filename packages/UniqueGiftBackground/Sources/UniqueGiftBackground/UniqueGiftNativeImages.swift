@@ -98,22 +98,16 @@ public struct UniqueGiftBackgroundKey: Hashable {
 
 public typealias UniqueGiftBackgroundCache = MemoryCache<UniqueGiftBackgroundKey, LoomPixelImage>
 
-extension MemoryCache where Key == UniqueGiftBackgroundKey {
-    func background(for key: Key, byteCost: (Value) -> Int, render: () -> Value?) -> Value? {
+extension MemoryCache where Key == UniqueGiftBackgroundKey, Value == LoomPixelImage {
+    public static let shared = UniqueGiftBackgroundCache(maximumCost: 16 * 1024 * 1024, idleTimeout: 5.0 * 60.0, unusedTimeout: 60.0, isHeld: isHeldElsewhere, expiresOnUse: false, keepsOversized: true, sweepInterval: 30.0, sweepLeeway: .seconds(3), sweepQueue: DispatchQueue(label: "org.telegram.uniqueGiftBackgroundCache.sweep", qos: .utility), clock: { Date.timeIntervalSinceReferenceDate })
+
+    func image(for key: Key, render: () -> Value?) -> Value? {
         if let image = value(forKey: key) { return image }
         guard let image = render() else { return nil }
         var plain = key
         plain.glyphId = nil
-        insert(image, forKey: key, cost: byteCost(image), replacing: plain)
+        insert(image, forKey: key, cost: image.bytesPerRow * image.height, replacing: plain)
         return image
-    }
-}
-
-extension MemoryCache where Key == UniqueGiftBackgroundKey, Value == LoomPixelImage {
-    public static let shared = UniqueGiftBackgroundCache(maximumCost: 16 * 1024 * 1024, idleTimeout: 5.0 * 60.0, unusedTimeout: 60.0, isHeld: isHeldElsewhere, expiresOnUse: false, keepsOversized: true, sweepInterval: 30.0, sweepLeeway: .seconds(3), sweepQueue: DispatchQueue(label: "org.telegram.uniqueGiftBackgroundCache.sweep", qos: .utility), clock: { Date.timeIntervalSinceReferenceDate })
-
-    func image(for key: UniqueGiftBackgroundKey, glyph: UniqueGiftGlyph?) -> LoomPixelImage? {
-        background(for: key, byteCost: { $0.bytesPerRow * $0.height }) { key.render(glyph: glyph) }
     }
 }
 

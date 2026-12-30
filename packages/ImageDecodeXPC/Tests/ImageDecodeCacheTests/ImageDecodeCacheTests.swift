@@ -139,6 +139,118 @@ final class ImageDecodeCacheTests: XCTestCase {
         XCTAssertLessThanOrEqual(concurrent.count, 8); XCTAssertLessThanOrEqual(concurrent.totalCost, 100)
     }
 
+    private func expect(_ cache: MemoryCache<Int, Value>, kept: [Int] = [], gone: [Int] = [], count: Int? = nil, cost: Int? = nil, sweeping: Bool? = nil, line: UInt = #line) {
+        for key in kept { XCTAssertNotNil(cache.value(forKey: key), "\(key)", line: line) }
+        for key in gone { XCTAssertNil(cache.value(forKey: key), "\(key)", line: line) }
+        if let count { XCTAssertEqual(cache.count, count, line: line) }
+        if let cost { XCTAssertEqual(cache.totalCost, cost, line: line) }
+        if let sweeping { XCTAssertEqual(cache.isSweeping, sweeping, line: line) }
+    }
+
+    func testCountLimitFollowsUseWithAConstantClockAndZeroKeepsNothing() {
+        let cache = MemoryCache<Int, Value>(maximumCount: 2, expiresOnUse: false, clock: { 0 })
+        let first = Value(), replacement = Value()
+        cache.insert(first, forKey: 1)
+        cache.insert(Value(), forKey: 2)
+        XCTAssertTrue(cache.value(forKey: 1) === first)
+        cache.insert(Value(), forKey: 3)
+        expect(cache, gone: [2])
+        cache.insert(replacement, forKey: 1)
+        cache.insert(Value(), forKey: 4)
+        expect(cache, gone: [3])
+        XCTAssertTrue(cache.value(forKey: 1) === replacement)
+        expect(cache, count: 2, sweeping: false)
+
+        let empty = MemoryCache<Int, Value>(maximumCount: 0, idleTimeout: 1, expiresOnUse: false, sweepInterval: 60)
+        empty.insert(Value(), forKey: 1)
+        expect(empty, gone: [1], sweeping: false)
+    }
+
+    func testSweepEndsWithTheLastEntryAndRunsOnItsQueue() {
+        var now: TimeInterval = 1000
+        let idle = MemoryCache<Int, Value>(maximumCount: 64, idleTimeout: 600, expiresOnUse: false, sweepInterval: 60, clock: { now })
+        idle.insert(Value(), forKey: 1)
+        idle.insert(Value(), forKey: 2)
+        expect(idle, sweeping: true)
+        now += 400
+        expect(idle, kept: [2])
+        now += 300
+        idle.removeExpired()
+        expect(idle, kept: [2], gone: [1], sweeping: true)
+        now += 600
+        idle.removeExpired()
+        expect(idle, count: 0, sweeping: false)
+        idle.insert(Value(), forKey: 3)
+        expect(idle, sweeping: true)
+        idle.removeAll()
+        expect(idle, count: 0, sweeping: false)
+
+        let queue = DispatchQueue(label: "memory-cache-test"), key = DispatchSpecificKey<Int>(), tick = expectation(description: "idle sweep")
+        queue.setSpecific(key: key, value: 1)
+        now = 0
+        let swept = MemoryCache<Int, Value>(maximumCount: 8, idleTimeout: 1, expiresOnUse: false, sweepInterval: 0.05, sweepQueue: queue, clock: {
+            XCTAssertEqual(DispatchQueue.getSpecific(key: key), 1)
+            if now > 0 { tick.fulfill() }
+            return now
+        })
+        queue.sync {
+            swept.insert(Value(), forKey: 1)
+            now = 5
+        }
+        wait(for: [tick], timeout: 2)
+        queue.sync { expect(swept, count: 0, sweeping: false) }
+    }
+
+    func testOversizedReplacedUnusedAndConcurrentEntriesKeepTheCostRight() {
+        let oversized = MemoryCache<Int, Value>(maximumCost: 10, expiresOnUse: false, keepsOversized: true)
+        for key in 1 ... 3 { oversized.insert(Value(), forKey: key, cost: key + 1) }
+        expect(oversized, kept: [1])
+        oversized.insert(Value(), forKey: 4, cost: 8)
+        expect(oversized, gone: [2, 3], cost: 10)
+        oversized.insert(Value(), forKey: 5, cost: .max)
+        expect(oversized, kept: [5], cost: .max)
+        oversized.insert(Value(), forKey: 6, cost: 2)
+        expect(oversized, gone: [5], cost: 2)
+
+        let replaced = MemoryCache<Int, Value>(maximumCost: 10, expiresOnUse: false, keepsOversized: true)
+        replaced.insert(Value(), forKey: 1, cost: 2)
+        replaced.insert(Value(), forKey: 2, cost: 3)
+        replaced.insert(Value(), forKey: 3, cost: 4, replacing: 1)
+        expect(replaced, gone: [1], cost: 7)
+        let newest = Value()
+        replaced.insert(newest, forKey: 3, cost: 1)
+        expect(replaced, kept: [2], cost: 4)
+        XCTAssertTrue(replaced.value(forKey: 3) === newest)
+        replaced.removeAll()
+        expect(replaced, cost: 0)
+
+        var held: Value? = Value()
+        let unused = MemoryCache<Int, Value>(maximumCost: 10, idleTimeout: 300, unusedTimeout: 60, isHeld: { $0 === held }, expiresOnUse: false, keepsOversized: true, sweepInterval: 30, clock: { 0 })
+        unused.insert(held!, forKey: 1, cost: 3)
+        unused.insert(Value(), forKey: 2, cost: 4)
+        unused.removeExpired(now: 59)
+        expect(unused, cost: 7)
+        unused.removeExpired(now: 60)
+        expect(unused, gone: [2], cost: 3)
+        unused.removeExpired(now: 299)
+        XCTAssertTrue(unused.value(forKey: 1) === held)
+        unused.insert(Value(), forKey: 3, cost: 4)
+        held = nil
+        unused.removeExpired(now: 60)
+        expect(unused, cost: 0)
+        held = Value()
+        unused.insert(held!, forKey: 4, cost: 3)
+        unused.removeExpired(now: 300)
+        expect(unused, cost: 0, sweeping: false)
+
+        let concurrent = MemoryCache<Int, Value>(maximumCost: 64, expiresOnUse: false, keepsOversized: true)
+        DispatchQueue.concurrentPerform(iterations: 512) { index in
+            concurrent.insert(Value(), forKey: index % 32, cost: 2)
+            _ = concurrent.value(forKey: index % 32)
+        }
+        expect(concurrent, kept: Array(0 ..< 32), cost: 64)
+    }
+
     func testNestedLookupPropagatesMissAndRestoresOuterScope() {
         let outer = ImageDecodeCacheLookup.perform {
             XCTAssertTrue(ImageDecodeCacheLookup.isActive)

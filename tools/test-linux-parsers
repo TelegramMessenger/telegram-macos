@@ -189,6 +189,7 @@ SUITES = [
     {"package": "FoundationUtils", "suite": "FastBlurTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "UpdateDeltaTests", "rust_bridge": True, "submodules": []},
     {"package": "BoundedInflate", "suite": "WalletBackupEnvelopesTests", "rust_bridge": True, "submodules": []},
+    {"crate": "gift-background", "suite": "telegram-gift-background", "submodules": ["packages/Loom"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -449,7 +450,20 @@ def build_rust_library(project):
     subprocess.run([bash, str(ROOT / project / "build.sh")], check=True)
 
 
+def run_crate(crate):
+    bash = bridge_bash()
+    if not bash:
+        return [crate], 0, "failed: " + missing_bash()
+    command = ". ../../core-xprojects/windows-msvc-path.sh && PATH=$PATH:$HOME/.cargo/bin && cargo test --release --locked --offline"
+    tests = subprocess.run([bash, "-c", command], cwd=ROOT / "rust" / crate, stdout=subprocess.PIPE)
+    sys.stdout.buffer.write(tests.stdout)
+    count = sum(int(passed) + int(failed) for passed, failed in re.findall(rb"^test result: .+?\. (\d+) passed; (\d+) failed;", tests.stdout, re.M))
+    return [crate], count, "failed" if tests.returncode else "passed" if count else "failed: no tests ran"
+
+
 def run(entry, scratch, prefix):
+    if "crate" in entry:
+        return run_crate(entry["crate"])
     os.environ.pop("LOOM_PORTABLE_WEBP", None)
     if entry.get("webp"):
         os.environ["LOOM_PORTABLE_WEBP"] = "1"

@@ -9,8 +9,6 @@
  "packages/EntertainmentUI:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/TelegramContext:tests": "Maintainer task 2026-12-24 (#3303): the test of the account order moves here from the deleted portable client. The pending purchase tests use the existing TelegramContextTests target (#8091).",
  "packages/TelegramContext:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions. Shared payment coordination belongs with InAppPurchaseManagerProtocol for both StarsUI and FeatureScreensUI (#8091).",
- "packages/UniqueGiftBackground:sources": "#4493: takes the colors, the cache key and the call to the crate gift-background from the deleted package UniqueGiftRenderer, which held 519 lines",
- "packages/UniqueGiftBackground:tests": "#4493: UniqueGiftCacheTests moved here whole with the cache key from the deleted package UniqueGiftRenderer, whose tests held 683 lines; the new test compares the packed input with three recorded pictures",
  "packages/StatisticsUI:sources": "Community PR #1592: statistics chart records are read with Foundation and LoomCore instead of GraphCore, with portable tests",
  "packages/StatisticsUI:tests": "Community PR #1592: statistics chart records are read with Foundation and LoomCore instead of GraphCore, with portable tests",
  "packages/LoomWidgets:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
