@@ -606,6 +606,11 @@ test "a settings search calls a section by the name of its row in the list" {
     expect(contains(element("5").text, element("directory-scroll").exists ? "Chat Settings" : "Appearance"))
 }
 
+test "a long name and username take the room of the header up to its edge" {
+    set(data: ["ready": true, "modal": true, "header": ["user": ["phone": "456"], "username": "a_username_that_is_longer_than_the_window_of_the_settings_is_wide_enough_for"]])
+    expect(!element("info-username").exists || element("info-username").frame.x + element("info-username").frame.width > element("account-qr-code").frame.x + element("account-qr-code").frame.width - 10)
+}
+
 test "a settings search names what was not found" {
     set(data: ["ready": true, "modal": true], searching: true, query: "harbour", results: nil)
     expect(!element("search_empty").exists)
