@@ -263,14 +263,34 @@ class Graph:
             raise ValueError(f"{ALLOW}: no module {', '.join(sorted(gone))}")
         return confirmed
 
-    def add(self, folder, manifest):
+    def targets(self, folder, manifest):
         for record in manifest["targets"]:
             if record["type"] in MODULE_TYPES:
                 module = Module(self.label(folder), folder, record, manifest)
                 module.mac = module.mac or f"{module.package}/{module.name}" in self.mac
-                self.modules[folder, module.name] = module
+                yield module
+
+    def add(self, folder, manifest):
+        for module in self.targets(folder, manifest):
+            self.modules[folder, module.name] = module
         for product in manifest["products"]:
             self.products[folder, product["name"]] = [(folder, name) for name in product["targets"]]
+
+    def keep_engine_targets(self, cache, recorded, modules, totals):
+        engine_template = os.path.join(self.root, "tools", "engine")
+        for package, folder in self.packages.items():
+            if os.path.relpath(folder, self.root) not in HOST_VIEW:
+                continue
+            missing = set(recorded.get(package, ())).difference(modules.get(package, ()))
+            whole = package in totals and modules.get(package) == totals[package]
+            if not missing and not whole:
+                continue
+            manifest = self.read(folder, cache, engine_template)
+            for module in self.targets(folder, manifest):
+                if self.recordable(module) and not module.mac:
+                    totals.setdefault(package, set()).add(module.name)
+                    if module.name in missing:
+                        modules.setdefault(package, set()).add(module.name)
 
     def connect(self, folder, manifest):
         links = manifest["links"]
@@ -682,6 +702,12 @@ def main(argv):
             modules.setdefault(package, set()).add(name)
         for package, names in passed.items():
             modules.setdefault(package, set()).update(names)
+        if not args.engine:
+            try:
+                graph.keep_engine_targets(args.cache, recorded, modules, totals)
+            except (RuntimeError, ValueError, OSError) as error:
+                print(f"error: {error}")
+                return 2
         write_baseline(root, modules, [package for package, names in totals.items() if modules.get(package) == names])
         kept = [(package, name) for package, names in modules.items() for name in names]
     if args.json:
