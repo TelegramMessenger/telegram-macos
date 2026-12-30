@@ -1,4 +1,4 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import ChatModeTypes
 import ColorPalette
 import Colors
@@ -21,8 +21,8 @@ extension XCTestCase {
         return isDone()
     }
 
-    func image(_ id: Int64) -> TelegramMediaImage {
-        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1, size: 4), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    func image(_ id: Int64, reference: TelegramMediaImageReference? = nil) -> TelegramMediaImage {
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1, size: 4), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: reference, partialReference: nil, flags: [])
     }
 }
 
@@ -206,11 +206,16 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(windows.map { LoomModals.has(in: $0) }, [false, true])
     }
 
-    func testTheFullListOpensTheChosenPhotoButLeavesTheOneThatWasPagedTo() {
+    private func viewer(_ server: PhotoServer = PhotoServer()) -> (GalleryViewer, GalleryAdReportTests.Context) {
         TestTheme.install()
         let context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600)))
+        context.server = server
+        return (GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil), context)
+    }
+
+    func testTheFullListOpensTheChosenPhotoButLeavesTheOneThatWasPagedTo() {
+        let (gallery, context) = viewer()
         let photos = (0 ..< 3).map { MGalleryPhotoItem(context, .media(image(Int64($0)), $0, message(1)), CGSize(width: 900, height: 600)) }
-        let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
         func shown(_ list: [Int], selected: Int) -> Int? {
             gallery.showPhotos(list.map { photos[$0] }, selected: selected)
             return photos.firstIndex { $0 === gallery.pager.selectedItem }
@@ -232,10 +237,7 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testALateListKeepsWhatWasChangedInTheViewer() {
-        TestTheme.install()
-        let context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600)))
-        context.server = PhotoServer()
-        let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
+        let (gallery, context) = viewer()
         func shown(_ list: [Int], reference: UInt8 = 2) -> [Int] {
             gallery.showPhotos(list.enumerated().map { page($0, $1, reference: reference, in: context) }, selected: 0)
             return gallery.pager.items.compactMap { $0.stableId.base as? Int }
@@ -256,15 +258,40 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(shown([5, 4, 0], reference: 3), [0])
     }
 
+    func testADeletedPublicPhotoLeavesTheStoredProfile() throws {
+        let history = [5, 4].enumerated().map { TelegramPeerPhoto(image: image(Int64($1)), reference: nil, date: 0, index: $0, totalCount: 2, messageId: nil) }
+        for photos in [[], history] {
+            let server = PhotoServer(), (gallery, context) = viewer(server), me = OfflineAccount.ownId
+            let photo = image(7, reference: .cloud(imageId: 7, accessHash: 0, fileReference: Data([1])))
+            let profile = CachedUserData().withUpdatedFallbackPhoto(.known(photo))
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { OfflineAccount.removeAccountDirectory(root) }
+            context.offline = try OfflineAccount.open(at: root.path, server: server) { $0.updatePeerCachedData(peerIds: [me]) { _, _ in profile } }.account
+            let stored = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PublicPhoto(id: me))
+            let list = buildPeerPhotoGalleryEntries(photos: photos, peer: user.withUpdatedPhoto(image(5).representations), cachedData: profile, peerId: me, firstStableId: 0, isLoading: false, opened: photos.isEmpty ? nil : 4)
+            let pages = list.entries.map { MGalleryPeerPhotoItem(context, $0, CGSize(width: 900, height: 600)) }
+            gallery.showPhotos(pages, selected: list.selected, fallbackId: list.publicPhoto?.imageId)
+            XCTAssertEqual(list.selected, photos.isEmpty ? 0 : 1)
+            XCTAssertEqual(list.entries.allSatisfy { $0.publicPhoto == nil }, !photos.isEmpty)
+            gallery.pager.next()
+            XCTAssertTrue(gallery.pager.selectedItem === pages.last)
+            gallery.deletePhoto(gallery.pager.selectedItem)
+            if photos.isEmpty { XCTAssertTrue(pages[0].isPublicPhotoDeleted) }
+            XCTAssertTrue(waits { !server.requests.with(\.isEmpty) })
+            XCTAssertEqual(try XCTUnwrap(OfflineAccount.first(stored, timeout: 5).knownValue)?.imageId.id, 7)
+            let request = try XCTUnwrap(server.requests.with { $0.first })
+            let deleted = Data([0x15, 0xC4, 0xB5, 0x1C, 1, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0])
+            request.completed(.success(.init(result: try XCTUnwrap(request.parse(deleted)), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+            XCTAssertEqual(try OfflineAccount.first(stored |> filter { $0 == .known(nil) }, timeout: 5), .known(nil))
+        }
+    }
+
     func testAPhotoThatTheServerKeepsGoesBackToItsPlace() {
-        TestTheme.install()
-        let server = PhotoServer(), context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600))), ask = LoomAsk.presentProvider
-        context.server = server
+        let server = PhotoServer(), (gallery, context) = viewer(server), ask = LoomAsk.presentProvider
         var notices: [PlatformWindow] = []
         LoomAsk.presentProvider = { window, _, _, _, _, _, _, _ in notices.append(window) }
         defer { LoomAsk.presentProvider = ask }
         let photos = (0 ..< 4).map { page($0, $0, in: context) }
-        let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
         gallery.showPhotos(photos, selected: 3)
         func order(after request: Int) -> [Int] {
             let count = notices.count

@@ -592,3 +592,8 @@ test "the group tab still works when its last sticker moves to Recent" {
     expectCall("stickerPanel.openStickerSet", args: ["1_42"])
     expectCall("stickerPanel.scrollMedia", count: 0)
 }
+
+test "removing a sticker pack is a dangerous row of its menu" {
+    handle("tabMenu", args: ["1_7"])
+    expectCall("ui.menu", args: ["tabMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_archive", "destructive": true]]], count: 1)
+}

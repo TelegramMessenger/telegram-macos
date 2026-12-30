@@ -9,7 +9,6 @@ import plistlib
 import re
 import shutil
 import stat
-import string
 import subprocess
 import sys
 import tempfile
@@ -844,30 +843,16 @@ def products(configuration, *flags, **options):
     return Path(run("swift", "build", "--configuration", configuration, *flags, "--show-bin-path", output=subprocess.PIPE, **options).strip())
 
 
-def forget_modules_of_another_path(folder, drive):
-    cache, built_on = folder / "out/ModuleCache.noindex", folder / "module-cache-drive"
-    if built_on.is_file() and built_on.read_text() == drive:
-        return
-    if cache.exists():
-        shutil.rmtree(cache)
-    built_on.write_text(drive)
-
-
 @contextmanager
 def short_folder(folder):
     if SYSTEM != "Windows":
         yield ["--scratch-path", folder]
         return
+    from short_drive import short_drive
+    folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    free = (f"{letter}:" for letter in reversed(string.ascii_uppercase) if not os.path.exists(f"{letter}:/"))
-    drive = next((drive for drive in free if subprocess.run(["subst", drive, str(folder)]).returncode == 0), None)
-    if not drive:
-        sys.exit("Free one drive letter: the command that links the app is too long for Windows without it")
-    try:
-        forget_modules_of_another_path(Path(f"{drive}/"), drive)
+    with short_drive(folder) as drive:
         yield ["--scratch-path", f"{drive}\\"]
-    finally:
-        subprocess.run(["subst", drive, "/d"])
 
 
 OPTIONAL_RESOURCE_GLOBS = {

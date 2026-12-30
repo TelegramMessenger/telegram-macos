@@ -7,6 +7,7 @@ meta structuralAnimation = 0
 meta keepsTimers = true
 
 state caption = ["sections": [], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""]
+state protected = false
 state box = ["top": 0, "bottom": 0]
 state offset = 0
 
@@ -105,8 +106,12 @@ ZStack(alignment: .topLeading) {
                             .offset(x: header.x, y: header.y)
                             .cursor("pointingHand")
                             .onTap {
-                                emit("captionCopyCode", section.index, header.index)
-                                ui.toast(l10n("Share.Link.Copied"))
+                                if protected {
+                                    emit("captionCopyRefused")
+                                } else {
+                                    emit("captionCopyCode", section.index, header.index)
+                                    ui.toast(l10n("Share.Link.Copied"))
+                                }
                             }
                             .id("\(section.id).code.\(header.index)")
                     }

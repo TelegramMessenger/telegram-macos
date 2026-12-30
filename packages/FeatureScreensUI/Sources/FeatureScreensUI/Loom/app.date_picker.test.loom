@@ -54,3 +54,8 @@ test "out-of-range period, nil day, and repeat dismissals are ignored" {
     handle("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "the time field has a name beside the date" {
+    expect(element("day").exists && element("time.picker").exists)
+    expect(timeFieldName() == "Time")
+}

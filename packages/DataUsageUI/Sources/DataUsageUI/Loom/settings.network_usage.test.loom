@@ -50,5 +50,7 @@ test "calls, voice messages and stickers have their own names, colours and rows"
 
 test "Reset Statistics is offered after calls alone" {
     set(data: ["ready": true, "since": 0, "items": [["id": "messages", "incoming": 0, "outgoing": 0], ["id": "calls", "incoming": 700, "outgoing": 300]]])
+    expect(element("calls.title").text == "Calls")
+    expect(element("calls.size").text == "1 KB")
     expect(!element("reset").disabled && element("calls").text == "Calls " + sizeLabel(1000))
 }

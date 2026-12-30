@@ -226,3 +226,9 @@ test "deleting a revoked link refuses the primary link and re-checks state after
     expect(busy == "")
     expectCall("peers.deleteInviteLink", count: 0)
 }
+
+test "deleting a revoked link is a dangerous row of its menu" {
+    set(data: [...data, "revoked": [["url": "https://t.me/+Older", "revoked": true, "permanent": false, "joined": 0]]])
+    handle("linkMenu", args: ["https://t.me/+Older"])
+    expectCall("ui.menu", args: ["linkAction", [["id": ["url": "https://t.me/+Older", "action": "delete"], "title": "Delete", "icon": "menu_delete", "destructive": true]]], count: 1)
+}

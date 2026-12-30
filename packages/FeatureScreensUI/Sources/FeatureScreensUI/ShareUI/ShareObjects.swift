@@ -326,9 +326,9 @@ public final class ShareImageObject: ShareDeliveryObject {
         return photo |> deliverOnMainQueue |> castError(String.self) |> mapToSignal { picture -> Signal<[ShareRecipientDelivery], String> in
             guard !needsImage || picture != nil else { return .fail(L.unscoped.unknownError) }
             return self.deliverStoredPeers(to: peerIds, threadId: threadId, sendPaidMessageStars: sendPaidMessageStars, origin: origin) { peerId, resolvedThreadId, replyId, stars in
-                lazy var outgoing = self.sendText(caption, count: textCount, to: peerId, threadId: resolvedThreadId, replyId: replyId, stars: stars)
-                guard let picture else { return outgoing |> map { ShareRecipientDelivery(peerId: peerId, comment: nil, content: $0) } }
-                let text: Signal<ShareDeliveryPart?, NoError> = textCount > 0 ? outgoing |> map(Optional.some) : .single(nil)
+                let sendText = { self.sendText(caption, count: textCount, to: peerId, threadId: resolvedThreadId, replyId: replyId, stars: stars) }
+                guard let picture else { return sendText() |> map { ShareRecipientDelivery(peerId: peerId, comment: nil, content: $0) } }
+                let text: Signal<ShareDeliveryPart?, NoError> = textCount > 0 ? sendText() |> map(Optional.some) : .single(nil)
                 return text |> mapToSignal { part in
                     shareEnqueuePart(Sender.enqueue(media: [picture.store(in: context.engine)], caption: mediaCaption, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars))
                         |> map { ShareRecipientDelivery(peerId: peerId, comment: part, content: $0) }

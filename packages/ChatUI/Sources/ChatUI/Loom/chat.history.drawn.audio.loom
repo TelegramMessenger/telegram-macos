@@ -121,6 +121,7 @@ component AudioMusic(a, live) {
 component AudioFile(a, live) {
     let v = audioFilePresentation(a, live)
     DocumentFile(a: a, v: v)
+        .onTap { emit("chatAudio", a.id, "thumb") }.id("document.\(a.id)")
 }
 
 component AudioRound(a, live, ins = 0, m = null) {

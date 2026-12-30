@@ -160,12 +160,9 @@ final class GalleryHistoryTests: XCTestCase {
     }
 
     func testMoreIsLoadedWithinTenPagesOfTheEndThatIsApproached() {
-        XCTAssertEqual(galleryLoadsAtStart(from: 10, to: 9, count: 100), true)
-        XCTAssertNil(galleryLoadsAtStart(from: 11, to: 10, count: 100))
-        XCTAssertEqual(galleryLoadsAtStart(from: 89, to: 90, count: 100), false)
-        XCTAssertNil(galleryLoadsAtStart(from: 88, to: 89, count: 100))
-        XCTAssertNil(galleryLoadsAtStart(from: 5, to: 5, count: 100))
-        XCTAssertNil(galleryLoadsAtStart(from: 95, to: 95, count: 100))
+        for (from, to, edge) in [(10, 9, true), (11, 10, nil), (89, 90, false), (88, 89, nil), (5, 5, nil), (95, 95, nil)] as [(Int, Int, Bool?)] {
+            XCTAssertEqual(galleryLoadsAtStart(from: from, to: to, count: 100), edge, "\(from) to \(to)")
+        }
     }
 
     func testAShortListLoadsInTheDirectionOfTheStep() {
@@ -173,12 +170,9 @@ final class GalleryHistoryTests: XCTestCase {
         XCTAssertEqual(galleryLoadsAtStart(from: 2, to: 3, count: 5), false)
     }
 
-    private struct Page {
-        let id: Int?
-        let index: Int
-    }
+    private typealias Page = (id: Int?, index: Int)
 
-    private func pages(_ indexes: [Int]) -> [Page] { indexes.map { Page(id: $0, index: $0) } }
+    private func pages(_ indexes: [Int]) -> [Page] { indexes.map { (id: $0, index: $0) } }
 
     private func assertSelection(_ pages: [Page], shown: Int, wasSelected: Bool = true, current: Int? = nil, reversed: Bool = false, is index: Int?, isKept: Bool = true, line: UInt = #line) {
         let result = gallerySelection(in: pages, shown: (shown, shown), wasSelected: wasSelected, current: current, reversed: reversed, id: { $0.id }, index: { $0.index })
@@ -188,7 +182,7 @@ final class GalleryHistoryTests: XCTestCase {
 
     func testTheSelectionFollowsTheShownMessage() {
         for wasSelected in [true, false] {
-            assertSelection([Page(id: nil, index: 20)] + pages([5, 10, 20, 30]), shown: 20, wasSelected: wasSelected, current: 0, is: 3)
+            assertSelection([(id: nil, index: 20)] + pages([5, 10, 20, 30]), shown: 20, wasSelected: wasSelected, current: 0, is: 3)
         }
     }
 
@@ -198,7 +192,7 @@ final class GalleryHistoryTests: XCTestCase {
         assertSelection(pages([10, 20, 30, 40]), shown: 50, current: 0, is: 3)
         assertSelection(pages([40, 30, 20, 10]), shown: 5, current: 0, reversed: true, is: 3)
 
-        let replaced = [Page(id: 1, index: 10), Page(id: 2, index: 25), Page(id: 3, index: 40)]
+        let replaced: [Page] = [(id: 1, index: 10), (id: 2, index: 25), (id: 3, index: 40)]
         assertSelection(replaced, shown: 25, current: 0, is: 1)
         assertSelection(replaced.reversed(), shown: 25, current: 0, reversed: true, is: 1)
     }

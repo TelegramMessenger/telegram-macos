@@ -70,35 +70,27 @@ final class HLSAbrTests: XCTestCase {
     func testFindBestLevelMatchesHLSJSGoldens() {
         let cases = HLSAbrTests.findBestLevelCases.filter(\.detailsLoaded)
         XCTAssertGreaterThan(cases.count, 200)
-        var mismatches = 0
-        for c in cases {
+        checkGoldens(cases, \.expected) { c in
             let context = HLSAbrTests.context(levels: HLSAbrTests.goldenLevels(c.levelSet), maxAutoLevel: c.maxAutoLevel, lastLoadedLevel: c.lastLoaded < 0 ? nil : c.lastLoaded, currentSegmentDuration: HLSJSGoldens.segmentDuration)
-            let result = HLSAbr.findBestLevel(context, bandwidth: c.bandwidth, minAutoLevel: 0, maxAutoLevel: c.maxAutoLevel, bufferStarvationDelay: c.bufferStarvationDelay, maxStarvationDelay: c.maxStarvationDelay, bandwidthFactor: c.bandwidthFactor, upFactor: c.upFactor) ?? -1
-            if result != c.expected {
-                mismatches += 1
-                if mismatches <= 10 {
-                    XCTFail("\(c): got \(result)")
-                }
-            }
+            return HLSAbr.findBestLevel(context, bandwidth: c.bandwidth, minAutoLevel: 0, maxAutoLevel: c.maxAutoLevel, bufferStarvationDelay: c.bufferStarvationDelay, maxStarvationDelay: c.maxStarvationDelay, bandwidthFactor: c.bandwidthFactor, upFactor: c.upFactor) ?? -1
         }
-        XCTAssertEqual(mismatches, 0)
     }
     
+    private func checkGoldens<Case>(_ cases: [Case], _ expected: KeyPath<Case, Int>, _ answer: (Case) -> Int) {
+        let mismatches = cases.map { ($0, answer($0)) }.filter { $0.0[keyPath: expected] != $0.1 }
+        for (c, result) in mismatches.prefix(10) {
+            XCTFail("\(c): got \(result)")
+        }
+        XCTAssertEqual(mismatches.count, 0)
+    }
+
     func testNextAutoLevelMatchesHLSJSGoldens() {
         let cases = HLSAbrTests.nextAutoLevelCases.filter(\.detailsLoaded)
         XCTAssertGreaterThan(cases.count, 40)
-        var mismatches = 0
-        for c in cases {
+        checkGoldens(cases, \.expected) { c in
             let context = HLSAbrTests.context(levels: HLSAbrTests.goldenLevels(c.levelSet), maxAutoLevel: c.maxAutoLevel, lastLoadedLevel: c.lastLoaded, currentSegmentDuration: HLSJSGoldens.segmentDuration, bufferStarvationDelay: c.bufferStarvationDelay)
-            let result = HLSAbr.nextAutoLevel(context, estimate: c.bandwidth, currentLoadLevel: c.lastLoaded)
-            if result != c.expected {
-                mismatches += 1
-                if mismatches <= 10 {
-                    XCTFail("\(c): got \(result)")
-                }
-            }
+            return HLSAbr.nextAutoLevel(context, estimate: c.bandwidth, currentLoadLevel: c.lastLoaded)
         }
-        XCTAssertEqual(mismatches, 0)
     }
     
     private static func variedContext(_ r: [Double], bufferStarvationDelay: Double) -> HLSAbrContext {

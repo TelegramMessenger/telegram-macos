@@ -11,7 +11,7 @@ struct DesktopClipboardLinks: Equatable {
     private static let mozilla = "text/x-moz-url"
     private static let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
     static let formats = [uri, uri + ";charset=utf-8", gnome, mozilla]
-    var files: [URL] = [], web: [URL] = []
+    var files: [URL] = [], web: [String] = []
 }
 
 extension DesktopClipboardLinks {
@@ -22,7 +22,7 @@ extension DesktopClipboardLinks {
         for item in result.split(separator: 0xff) {
             let text = String(decoding: item.dropFirst(), as: UTF8.self)
             if item.first == 2 {
-                if let url = URL(string: text) { web.append(url) }
+                web.append(text)
             } else {
                 files.append(URL(fileURLWithPath: text, isDirectory: item.first == 1))
             }
@@ -32,20 +32,20 @@ extension DesktopClipboardLinks {
     var contents: [DesktopClipboardContent] {
         let fileURIs = files.map(\.absoluteString)
         let webURLs = files.isEmpty ? web : web.filter(Self.isWebURL)
-        let uris = fileURIs + webURLs.map(\.absoluteString)
+        let uris = fileURIs + webURLs
         guard !uris.isEmpty else { return [] }
         var result = [DesktopClipboardContent(format: Self.uri, data: Data(uris.map { $0 + "\r\n" }.joined().utf8))]
         if !fileURIs.isEmpty {
             result.append(DesktopClipboardContent(format: Self.gnome, data: Data((["copy"] + fileURIs).joined(separator: "\n").utf8)))
         }
-        if let url = webURLs.first, Self.isWebURL(url), let data = (url.absoluteString + "\n").data(using: .utf16LittleEndian) {
+        if let url = webURLs.first, Self.isWebURL(url), let data = (url + "\n").data(using: .utf16LittleEndian) {
             result.append(DesktopClipboardContent(format: Self.mozilla, data: data))
         }
         return result
     }
 
-    private static func isWebURL(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased() else { return false }
+    private static func isWebURL(_ text: String) -> Bool {
+        guard let url = URL(string: text), let scheme = url.scheme?.lowercased() else { return false }
         return ["http", "https"].contains(scheme) && url.host?.isEmpty == false
     }
 }

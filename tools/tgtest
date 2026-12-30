@@ -297,11 +297,11 @@ def serial_skips_only(selected, log_path, swift_report):
 
 def report_coverage(filters, listing, results):
     discovered = set(listing.splitlines())
-    discovered.update(SOURCE_SUFFIX.sub("", specifier) for specifier in listing.splitlines())
+    discovered.update(re.sub(r"(?<=\))/(?:[^/]+/)?[^/]+:\d+:\d+$", "", specifier) for specifier in listing.splitlines())
+    selected = {specifier for specifier in discovered if any(re.search(pattern, specifier) for pattern in filters.values())}
+    selected_xctest = {specifier for specifier in selected if re.fullmatch(r"[^./\s]+(?:\.[^./\s]+)+/[^/().\s]+", specifier)}
+    selected_swift = {specifier for specifier in selected if re.fullmatch(r"[^./\s]+\.[^()]+\([^()]*\)", specifier)}
     covered, executed, reported = set(), set(), set()
-    selected_xctest = {specifier for specifier in listing.splitlines()
-                       if re.fullmatch(r"[^./\s]+(?:\.[^./\s]+)+/[^/().\s]+", specifier)
-                       and any(re.search(pattern, specifier) for pattern in filters.values())}
     for case_class, case_name, _, skipped in results:
         if not case_class or not case_name:
             continue
@@ -313,7 +313,7 @@ def report_coverage(filters, listing, results):
                 covered.add(selection)
                 if not skipped:
                     executed.add(selection)
-    return covered, executed, sorted(selected_xctest - reported)
+    return covered, executed, sorted(selected_xctest - reported), sorted(selected_swift - reported)
 
 
 def passes_alone(package, case_class, case_name, swift, retry_path):
@@ -407,13 +407,15 @@ def run_package(package, classes, workers, serial, retry, scratch):
     if filters:
         if ambiguous:
             return False
-        covered, executed, missing_xctest = report_coverage(filters, listing, results)
+        covered, executed, missing_xctest, missing_swift = report_coverage(filters, listing, results)
         missing = [selection for selection in filters if selection not in covered]
         if missing:
             print("%s: no reported tests for %s" % (name, ", ".join(missing)))
-            return False
-        if missing_xctest:
+        elif missing_xctest:
             print("%s: no reported XCTest results for %s" % (name, ", ".join(missing_xctest)))
+        if missing_swift:
+            print("%s: no reported Swift Testing results for %s" % (name, ", ".join(missing_swift)))
+        if missing or missing_xctest or missing_swift:
             return False
         skipped_only = [selection for selection in filters if selection not in executed]
         if skipped_only:
@@ -496,6 +498,10 @@ def main(arguments):
             names.extend(part for part in argument.split("|") if part)
         index += 1
     if package is not None:
+        manifest = os.path.join(package, "Package.swift")
+        if not os.path.isfile(manifest):
+            print(f"tgtest: --package requires a directory with a Package.swift file: {manifest}", file=sys.stderr)
+            return 2
         plan = {package: names}
     elif names:
         plan, missing = locate(names)

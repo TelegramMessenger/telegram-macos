@@ -93,7 +93,7 @@ on slide(id, title, value) {
         tools[id] = value
         renderPreview()
     }
-    hud = dragging == id ? title + "  " + "\(value)" : ""
+    hud = dragging == id ? title + "  " + (value == 0 ? "0" : toolValueText(value)) : ""
 }
 
 on scrub(id, phase) {
@@ -268,7 +268,7 @@ ZStack(alignment: .top) {
 
     if hud != "" {
         MediaPlate(kind: "solid", radius: 6) {
-            Label(text: hud, role: .title, tone: .onColor)
+            Label(text: hud, role: .title, tone: .onColor).id("hud.text")
                 .lineLimit(1)
                 .textAlign(.center)
                 .padding(h: 12)

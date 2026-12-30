@@ -1,11 +1,11 @@
-test "English auction countdown matches the Swift output" {
+test "English auction countdown shows the final seconds" {
     set(now: 1000)
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1001, "auctionStart": 0])
     handle("change", args: ["data"])
-    expect(button.subtitle == "0m left")
+    expect(button.subtitle == "00:01 left")
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1059, "auctionStart": 0])
     handle("change", args: ["data"])
-    expect(button.subtitle == "0m left")
+    expect(button.subtitle == "00:59 left")
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1060, "auctionStart": 0])
     handle("change", args: ["data"])
     expect(button.subtitle == "1m left")
@@ -41,15 +41,15 @@ test "English auction countdown matches the Swift output" {
     expect(button.subtitle == "14d 0h 0m left")
 }
 
-test "Japanese auction countdown matches the Swift output" {
+test "Japanese auction countdown shows the final seconds" {
     fixture("japanese")
     set(now: 1000)
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1001, "auctionStart": 0])
     handle("change", args: ["data"])
-    expect(button.subtitle == "0分 left")
+    expect(button.subtitle == "00:01 left")
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1059, "auctionStart": 0])
     handle("change", args: ["data"])
-    expect(button.subtitle == "0分 left")
+    expect(button.subtitle == "00:59 left")
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1060, "auctionStart": 0])
     handle("change", args: ["data"])
     expect(button.subtitle == "1分 left")
@@ -138,6 +138,12 @@ test "The document builds the link spans with the gift emoji and the first chevr
     expect(auctionSpans("[View 🤡 12 variants >](variants)", "accent", "auctionGift.1", "auctionChevronAccent") == [["color": "accent", "weight": "medium", "link": "variants", "text": "View "], ["color": "accent", "weight": "medium", "link": "variants", "text": "🤡", "emoji": "auctionGift.1"], ["color": "accent", "weight": "medium", "link": "variants", "text": " 12 variants "], ["color": "accent", "weight": "medium", "link": "variants", "text": "🤡", "emoji": "auctionChevronAccent"]])
     expect(auctionSpans("Two [first >](a) and [second >](b) links", "accent", "auctionGift.1", "auctionChevronAccent") == [["color": "accent", "text": "Two "], ["color": "accent", "weight": "medium", "link": "a", "text": "first "], ["color": "accent", "weight": "medium", "link": "a", "text": "🤡", "emoji": "auctionChevronAccent"], ["color": "accent", "text": " and "], ["color": "accent", "weight": "medium", "link": "b", "text": "second >"], ["color": "accent", "text": " links"]])
     expect(auctionSpans("Plain > text 🤡", "accent", nil, nil) == [["color": "accent", "text": "Plain > text 🤡"]])
+}
+
+test "The Join button counts the last seconds" {
+    set(now: 1000, data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1045, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "00:45 left")
 }
 
 test "Bold words of a translated introduction are drawn bold, without their marks" {

@@ -10,8 +10,7 @@ import XCTest
 
 extension ChatHistoryMediaModeTests {
     func testDeletingAMessageOfAQuickReplyOrWelcomeMessageAsksFirst() throws {
-        let shared = try sharedCardAccount()
-        let context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
+        let context = try makeLoomContext()
         let window = UITestBootstrap.window(size: CGSize(width: 600, height: 420), deferred: false)
         context.playbackWindow = window
         defer { window.close() }

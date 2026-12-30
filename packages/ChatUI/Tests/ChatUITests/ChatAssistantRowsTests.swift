@@ -70,8 +70,7 @@ private final class TestAssistantCard: ChatEmbeddedCard {
 
 extension ChatHistoryMediaModeTests {
     func testComposerOffersFilesAndPicturesBeforePastingATextToken() throws {
-        let shared = try sharedCardAccount()
-        let context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
+        let context = try makeLoomContext()
         let frame = CGRect(x: 0, y: 0, width: 600, height: 420)
         let window = UITestBootstrap.window(size: frame.size, deferred: false)
         context.playbackWindow = window

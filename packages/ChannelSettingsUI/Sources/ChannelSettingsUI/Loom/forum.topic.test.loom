@@ -375,7 +375,7 @@ test "a refused new topic says so in plain words" {
     type("name", "Design")
     handle("done")
     advance(500)
-    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
 test "a refused edit of a topic says so in plain words" {
@@ -385,5 +385,5 @@ test "a refused edit of a topic says so in plain words" {
     type("name", "News")
     handle("done")
     advance(500)
-    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }

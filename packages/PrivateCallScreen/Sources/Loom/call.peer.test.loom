@@ -1191,3 +1191,10 @@ test "reduced motion keeps the heartbeat, camera swaps and control changes still
     expect(videosSwapped && videoMove == 0 && chromeMove == 0)
     expect(actionTransition(0) == "none" && videoTransition() == "none" && chromeTransition() == "none")
 }
+
+test "the red button declines a call that comes in and ends every other" {
+    set(data: ["callStateKnown": true, "callStatus": ["canBeRemoved": false, "phase": "ringing"], "isMuted": false, "isScreenCapture": false, "videoActive": false, "videoAvailable": false])
+    expect(contains(element("action_end").text, "Decline") && contains(element("action_accept").text, "Accept"))
+    set(data: ["callStateKnown": true, "callStatus": ["canBeRemoved": false, "phase": "active"], "isMuted": false, "isScreenCapture": false, "videoActive": false, "videoAvailable": false])
+    expect(contains(element("action_end").text, "End") && !element("action_accept").exists)
+}

@@ -331,3 +331,12 @@ test "reverting edits after a refused save disables Done in doneState" {
     handle("daySwitch", args: [0])
     expect(!changed && saving.enabled == false)
 }
+
+test "the switch of a day says which day it opens and closes" {
+    set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [["open": true, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
+    expect(element("day.0.switch").exists && element("day.6.switch").exists)
+    expect(daySwitchName(dayTitle(0), opening(state("hours").days[0])) == "Monday, 24 hours")
+    expect(daySwitchName(dayTitle(6), opening(state("hours").days[6])) == "Sunday, Closed")
+    tap("day.6.switch")
+    expect(state("hours").days[6].open)
+}

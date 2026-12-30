@@ -162,6 +162,19 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
                 for linux, name in ((False, "Mac"), (True, "Portable")):
                     self.assertEqual(self.originals[1](os.path.join(self.root, folder), linux, self.cache)["name"], name, folder)
 
+    @unittest.skipUnless(shutil.which("swift"), "reads the CLI manifest with a real Swift toolchain")
+    def test_telegram_cli_uses_the_portable_loom_tools(self):
+        graph = lint.Graph(self.root, self.cache)
+        package = "packages/LoomTelegramCLI"
+        source = (TOOLS.parent / package / "Package.swift").read_text()
+        folder = os.path.dirname(self.write(package + "/Package.swift", source))
+        with unittest.mock.patch.object(lint, "dump", self.originals[1]):
+            manifest = graph.read(folder, self.cache)
+        cli = next(target for target in manifest["targets"] if target["name"] == "loomc-telegram")
+        products = {item["product"][0] for item in cli["dependencies"] if "product" in item}
+        self.assertIn("LoomTools", products)
+        self.assertNotIn("LoomCommandLine", products)
+
     def test_records_the_modules_that_compile_and_fails_when_one_stops(self):
         self.two_packages()
         code, _ = self.run_lint("--update-baseline")
@@ -172,6 +185,40 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         code, output = self.run_lint("--ci")
         self.assertEqual(code, 1)
         self.assertIn("packages/Feature/Sources/Feature/File.swift:1: no such module 'AppKit'", output)
+
+    def test_creates_the_baseline_in_a_root_without_tools(self):
+        os.rmdir(os.path.join(self.root, "tools"))
+        self.package("Base", [target("Base")])
+        self.assertEqual(self.run_lint("Base", "--update-baseline")[0], 0)
+        self.assertEqual(self.recorded(), {"total": 1, "packages": ["Base"], "modules": {"Base": ["Base"]}})
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
+    def test_a_failed_baseline_replacement_preserves_the_previous_file(self):
+        self.package("Base", [target("Base")])
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        baseline = Path(self.root) / lint.BASELINE
+        previous = baseline.read_bytes()
+        self.package("Feature", [target("Feature")])
+        with unittest.mock.patch.object(lint.os, "replace", side_effect=OSError("cannot replace file")):
+            code, output = self.run_lint("--update-baseline")
+        self.assertEqual(code, 2)
+        self.assertIn(f"cannot write {lint.BASELINE}", output)
+        self.assertEqual(baseline.read_bytes(), previous)
+        self.assertEqual(list(baseline.parent.iterdir()), [baseline])
+
+    def test_explicit_selection_fails_for_an_unrecorded_module(self):
+        self.package("Probe", [target("Working"), target("Broken")], sources={"Broken": "import AppKit\n"})
+        self.assertEqual(self.run_lint("Working", "--update-baseline")[0], 0)
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        for selection in ("Broken", "Probe"):
+            with self.subTest(selection=selection):
+                code, text = self.run_lint(selection)
+                self.assertEqual(code, 1)
+                self.assertIn("Selected modules that do not compile for Linux", text)
+                self.assertNotIn("linux ok", text)
+                code, text = self.run_lint(selection, "--json")
+                self.assertEqual(code, 1)
+                self.assertEqual(json.loads(text)["failed"], ["Broken"])
 
     def git(self, *args):
         subprocess.run(["git", "-C", self.root, *args], check=True, capture_output=True)

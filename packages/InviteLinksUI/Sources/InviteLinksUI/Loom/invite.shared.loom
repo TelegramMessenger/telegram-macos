@@ -20,6 +20,7 @@ func exhausted(used, limit) = (limit ?? 0) > 0 && (used ?? 0) >= limit
 func ended(link, now) = exhausted(link.joined, link.limit) || ((link.expires ?? 0) > 0 && link.expires <= floor(now))
 
 func shortCount(text, n) = n < 1000 ? text : replace(text, str(n), formatCompactNumber(n))
+func linkExpiry(seconds) = seconds > 604800 && seconds % 604800 != 0 ? l10nPlural("Timer.Days", ceil(seconds / 86400)) : countdown.expiry(seconds)
 func usage(link, now) {
     let joined = link.joined ?? 0
     let requests = link.requested ?? 0
@@ -31,5 +32,5 @@ func usage(link, now) {
         : requests > 0 ? (joined > 0 ? countText + ", " : "") + shortCount(l10n("InviteLink.Requested_other", requests), requests) : countText
     let approval = link.approval == true ? " • " + l10n("InviteLink.ApprovalRequired") : ""
     return link.revoked ? countText : over ? countText + " " + trim(l10n("InviteLink.Sticker.Expired"))
-        : ((link.expires ?? 0) > floor(now) ? summary + " • " + l10n("InviteLink.Sticker.TimeLeft", countdown.expiry(link.expires - floor(now))) : summary) + approval
+        : ((link.expires ?? 0) > floor(now) ? summary + " • " + l10n("InviteLink.Sticker.TimeLeft", linkExpiry(link.expires - floor(now))) : summary) + approval
 }

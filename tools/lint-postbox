@@ -3,15 +3,18 @@
 
   tools/lint-postbox                    files that still import Postbox, by unit
   tools/lint-postbox <unit>             the files of one unit, such as packages/ChatListUI
-  tools/lint-postbox --ci               fails when a unit has more of them than tools/lint-postbox.baseline.json records
+  tools/lint-postbox --ci [<unit>]      fails when an audited unit exceeds tools/lint-postbox.baseline.json
   tools/lint-postbox --update-baseline  lowers the recorded numbers, never raises one
 """
 import argparse
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -80,7 +83,19 @@ def importing(root, unresolved=None, missing_submodules=None, sparse_units=None)
                 if incomplete is not None:
                     incomplete.add(path)
                 continue
-        if file.is_file() and imports_postbox(file.read_text(encoding="utf-8", errors="replace")):
+        try:
+            if not stat.S_ISREG(file.stat().st_mode):
+                if unresolved is not None:
+                    unresolved.add(path)
+                continue
+            source = file.read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            continue
+        except OSError:
+            if unresolved is not None:
+                unresolved.add(path)
+            continue
+        if imports_postbox(source):
             found[unit(path)].append(path)
     return found
 
@@ -91,6 +106,15 @@ def grown(found, recorded):
 
 def lowered(found, recorded):
     return {name: min(len(found[name]), count) for name, count in sorted(recorded.items()) if found.get(name)}
+
+
+def write_baseline(path, updated):
+    target = path.resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix=".lint-postbox-", dir=target.parent) as scratch:
+        replacement = Path(scratch) / target.name
+        replacement.write_text(json.dumps(updated, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        shutil.copymode(target, replacement)
+        replacement.replace(target)
 
 
 def main(arguments=None, root=ROOT):
@@ -109,20 +133,27 @@ def main(arguments=None, root=ROOT):
         missing_submodules = {path for path in missing_submodules if unit(path) in wanted}
         print("\n".join(found.get(options.unit, []) + found.get(options.unit + ":tests", [])))
     if unresolved:
-        print("Incomplete Postbox import audit; could not resolve source links: " + ", ".join(sorted(unresolved)), file=sys.stderr)
+        print("Incomplete Postbox import audit; could not read or resolve Swift sources: " + ", ".join(sorted(unresolved)), file=sys.stderr)
     if missing_submodules:
         print("Partial Postbox import audit; unavailable submodule sources: " + ", ".join(sorted(missing_submodules)) + ". Their units' baselines will not be lowered.", file=sys.stderr)
     if sparse_units:
         affected = ", ".join(sorted(sparse_units)) if len(sparse_units) <= 2 else f"{len(sparse_units)} units"
         print(f"Partial Postbox import audit; sparse checkout omits files in {affected}. Their baselines will not be lowered.", file=sys.stderr)
     keep = sparse_units | {unit(path) for path in missing_submodules}
-    if options.unit or (options.update_baseline and unresolved):
+    if (options.unit and not options.ci) or (options.update_baseline and unresolved):
         return 1 if unresolved or keep else 0
     recorded = json.loads(baseline.read_text())
-    if options.update_baseline:
+    if options.unit:
+        found = {name: files for name, files in found.items() if name in wanted}
+        recorded = {name: count for name, count in recorded.items() if name in wanted}
+    elif options.update_baseline:
         updated = lowered(found, recorded) | {name: recorded[name] for name in keep if name in recorded}
         if updated != recorded or not keep:
-            baseline.write_text(json.dumps(dict(sorted(updated.items())), indent=1) + "\n")
+            try:
+                write_baseline(baseline, updated)
+            except OSError as error:
+                print(f"error: cannot update {baseline} ({error})", file=sys.stderr)
+                return 1
         recorded = updated
     more = grown(found, recorded)
     for name, (now, before) in sorted(more.items()):
@@ -131,7 +162,7 @@ def main(arguments=None, root=ROOT):
         for name, files in sorted(found.items(), key=lambda item: (-len(item[1]), item[0])):
             print(f"{len(files):5} {name}")
     print(f"{sum(map(len, found.values()))} {'known ' if unresolved or keep else ''}files import Postbox, {sum(recorded.values())} are recorded")
-    return 1 if more or unresolved else 0
+    return 1 if more or unresolved or (options.unit and keep) else 0
 
 
 if __name__ == "__main__":

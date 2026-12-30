@@ -45,3 +45,9 @@ test "an offer in grams keeps the groups of a copied amount" {
     handle("input", args: ["amount", "1,250.75 TON"])
     expect(amountText == "1250.75" && offerAmount(amountText) == 1250750000000)
 }
+
+test "the duration menu marks the hours that are chosen" {
+    expect(count(where(durationMenu(), "checked", true)) == 1 && where(durationMenu(), "checked", true)[0].id == 86400)
+    handle("durationPicked", args: [172800])
+    expect(count(where(durationMenu(), "checked", true)) == 1 && where(durationMenu(), "checked", true)[0].id == 172800)
+}

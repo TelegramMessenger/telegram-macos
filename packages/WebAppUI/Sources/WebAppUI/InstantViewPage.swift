@@ -27,12 +27,8 @@ final class InstantViewPage: BrowserPage {
     }
 
     func menuItems() -> Value {
-        let serif = screen.currentState["serif"]?.isTruthy == true
-        return .list([("San Francisco", false), ("Georgia", true)].map { title, isSerif in
-            var record: [String: Value] = ["title": .string(title), "id": .string(isSerif ? "serif" : "sans")]
-            if serif == isSerif { record["icon"] = .string("menu_check_selected") }
-            return .record(record)
-        })
+        _ = screen.handle("menuRequested")
+        return screen.currentState["menu"] ?? .list([])
     }
 
     func menuPick(_ id: Value) {

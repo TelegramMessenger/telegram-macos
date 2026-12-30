@@ -15,8 +15,7 @@ extension ChatHistoryMediaModeTests {
     @available(macOS 12, *)
     func testAIComposePreviewKeepsItsMeasuredContentWhenReused() throws {
         UITestBootstrap.install()
-        let fixture = try sharedCardAccount()
-        let context = LoomMediaTestContext(account: fixture.account, accountManager: fixture.accountManager)
+        let context = try makeLoomContext()
         ChatLoomScreens.register()
         let modal = try XCTUnwrap(LoomScreens.modal("chat.rich_editor.ai_compose", context: context, native: ["draft": RichMessageDraft(context, nil)]))
         let media = try XCTUnwrap(modal.screen.media)

@@ -67,7 +67,7 @@ test "preserves the phone fallback and zero add-account count" {
     expectCall("settingsRoot.open", args: ["addAccount"])
 }
 
-test "preserves the space between empty names and a fractional zero balance" {
+test "preserves the space between empty names and a fractional balance" {
     set(expandedPreferences: true)
     set(data: [
         "ready": true, "g": 1, "premiumBlocked": false,
@@ -82,7 +82,7 @@ test "preserves the space between empty names and a fractional zero balance" {
     expect(element("account:9007199254740993").text == "123")
     expect(!element("addAccount").exists)
     scroll(460)
-    expect(element("stars").text == "My Stars")
+    expect(element("stars").text == "My Stars 0.12")
 }
 
 test "preserves the single-space fallback and a whole Stars balance" {
@@ -640,6 +640,11 @@ test "Escape leaves focused empty search alone unless its editor owns the key" {
     expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
 }
 
+test "A half Star is still a balance" {
+    expect(starsText(["units": 0, "nanos": 500000000]) == "0.50")
+    expect(starsText(["units": 0, "nanos": 0]) == "")
+}
+
 test "The Settings search editor clears a query before dismissing" {
     handle("searchEscape", args: [true, true, true])
     expect(state("searchEscapeHandled"))
@@ -892,7 +897,10 @@ test "a found setting shows the way to it step by step" {
     set(data: ["ready": true], searching: true, query: "gif", results: ["recentIds": nil, "faq": [], "items": [
         ["id": "1", "title": ["key": "AppearanceSettings.TextSize.Header"], "icon": "appearance", "breadcrumbs": [["key": "AccountSettings.DataAndStorage"], ["key": "DataAndStorage.Autoplay.Header"]]]
     ]])
-    expect(contains(element("1").text, "Text size") && contains(element("1").text, "Data and Storage > Autoplay media"))
+    expect(element("1-title").text == "Text size")
+    expect(element("1-path").text == "Data and Storage > Autoplay media")
+    expect(element("1").frame.y <= element("1-title").frame.y && element("1-title").frame.y < element("1-path").frame.y)
+    expect(element("1-path").frame.y + element("1-path").frame.height <= element("1").frame.y + element("1").frame.height)
 }
 
 test "a found power saving setting has the icon of General and one a section" {

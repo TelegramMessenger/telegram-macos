@@ -436,7 +436,7 @@ else:
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                     self.assertRegex(result.stdout, rf"\| ContentDigestTests \| .* \| \d+ \| \d+ \| {verdict} \|")
 
-    def test_malformed_xunit_report_fails_only_its_suite(self):
+    def test_manifest_and_report_failures_fail_only_their_suite(self):
         with tempfile.TemporaryDirectory(prefix="parser malformed report ") as folder:
             root = Path(folder)
             runner = root / "tools/test-linux-parsers"
@@ -456,6 +456,10 @@ args = sys.argv[2:]
 if args == ["--version"]:
     print("fixture tools")
 elif "dump-package" in args:
+    marker = Path(__file__).with_name("manifest.failed")
+    if os.environ["REPORT_KIND"] == "manifest" and not marker.exists():
+        marker.touch()
+        sys.exit(1)
     print(json.dumps({"targets": [{"name": name, "type": "test", "dependencies": []}
                                  for name in ("ContentDigestTests", "BoundedMemoryTests")]}))
 elif args[0] == "test":
@@ -479,16 +483,21 @@ else:
                        "ContentDigestTests", "BoundedMemoryTests"]
             env = os.environ.copy()
             summary = root / "summary.md"
-            for kind, code in (("xctest", "1"), ("xctest", "0"), ("swift", "0")):
+            for kind, code in (("xctest", "1"), ("xctest", "0"), ("swift", "0"), ("manifest", "0")):
                 with self.subTest(kind=kind, code=code):
                     summary.unlink(missing_ok=True)
                     result = subprocess.run(command, env=env | {"GITHUB_STEP_SUMMARY": str(summary),
                                            "REPORT_KIND": kind, "CHILD_CODE": code}, capture_output=True,
                                             text=True, timeout=15)
                     self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                    self.assertIn("cannot read ContentDigestTests test report", result.stderr)
+                    if kind == "manifest":
+                        self.assertIn("ContentDigestTests: cannot read", result.stderr)
+                        self.assertIn("Package.swift", result.stderr)
+                    else:
+                        self.assertIn("cannot read ContentDigestTests test report", result.stderr)
                     self.assertNotIn("Traceback", result.stderr)
-                    self.assertRegex(result.stdout, r"\| ContentDigestTests \| .* \| 0 \| \d+ \| failed \|")
+                    verdict = "failed: manifest" if kind == "manifest" else "failed"
+                    self.assertRegex(result.stdout, rf"\| ContentDigestTests \| .* \| 0 \| \d+ \| {verdict} \|")
                     self.assertRegex(result.stdout, r"\| BoundedMemoryTests \| .* \| 1 \| \d+ \| passed \|")
                     self.assertIn("| BoundedMemoryTests |", summary.read_text(encoding="utf-8"))
 

@@ -82,6 +82,8 @@ func projectNotice() = kindOf() == "screen" ? (ws.project.refusal ?? "") : (ws.p
 func projectName() = kindOf() == "demo" ? (ws.project.name ?? ws.project.id) : ws.project.name
 func canRevertScreen() = ws.project.refusal == nil && ((ws.project.overridden ?? false) || (ws.project.draft ?? false))
 func grantAllowed(grant) = !contains(ws.project.denied ?? [], grant.id)
+func toolsSwitchName() = l10n("LoomDeveloper.ToolSetup.Allow")
+func grantSwitchName(grant) = (grant.reason ?? "") == "" ? grant.id : "\(grant.id), \(grant.reason)"
 func availablePermissions() {
     let declared = map(ws.project.grants ?? [], "id")
     return filter(ws.project.catalog ?? [], permission => !contains(declared, permission.id))
@@ -372,6 +374,7 @@ component AIToolsSheet(tools) {
             Surface(role: .page, shape: .panel) { HStack(spacing: 10, alignment: .center) {
                 Label(text: l10n("LoomDeveloper.ToolSetup.Allow"), role: .textBold).lineLimit(1).grow(1)
                 Switch(on: ws.bridge.enabled ?? false).onTap { loomdev.setToolsEnabled(!(ws.bridge.enabled ?? false)) }.id("aiToolsEnabled")
+                    .accessibility(toolsSwitchName(), role: "switch", value: ws.bridge.enabled ?? false)
             }.padding(h: rowInset).frame(height: 44).fillWidth() }.fillWidth()
             if ws.bridge.startFailed ?? false {
                 Label(text: l10n("LoomDeveloper.ToolSetupStartFailed"), role: .small, tone: .destructive).padding(h: rowInset, top: 6).fillWidth().id("aiToolsProblem")
@@ -1223,6 +1226,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                     for grant in slice(ws.project.grants ?? [], 0, 48) key grant.id {
                                         HStack(spacing: 8) {
                                             Switch(on: grantAllowed(grant)).onTap { loomdev.setGrant(grant.id, !grantAllowed(grant), l10n("LoomDeveloper.UndoPermission", grant.id)) }.id("grant:\(grant.id)")
+                                                .accessibility(grantSwitchName(grant), role: "switch", value: grantAllowed(grant))
                                             CodeLabel(text: grant.id, size: 11, ink: "text")
                                             Label(text: grant.reason, role: .small, tone: .secondary).lineLimit(1)
                                         }

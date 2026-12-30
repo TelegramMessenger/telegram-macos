@@ -396,7 +396,7 @@ on movePack(from, to) {
 
 on tabMenu(packId) {
     pickedPack = packId
-    ui.menu("tabMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_archive"]])
+    ui.menu("tabMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_archive", "destructive": true]])
 }
 
 on tabMenuPicked(action) {

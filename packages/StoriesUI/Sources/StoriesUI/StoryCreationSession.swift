@@ -1224,7 +1224,7 @@ final class StoryCreationSession: LoomPageBackend {
             "editingCollageTile": .bool(tile != nil), "editingAudibleTile": .bool(tile?.hasAudio == true),
             "collageTilePlaying": .bool(collageTilePlaying), "collageTileVolume": .double(Double(tile?.playbackVolume ?? 1)),
             "collageClips": .list(collageTiles.map { tile in
-                let values = [Double(tile.playbackVolume), tile.range?.lowerBound ?? 0, tile.range?.upperBound ?? 0]
+                let values: [Double] = [Double(tile.playbackVolume), tile.range?.lowerBound ?? 0, tile.range?.upperBound ?? 0]
                 return .record(["file": .string(tile.file.url.path), "values": .list(values.map(Value.double) + tile.framing.values)])
             }),
             "isPlaying": .bool(isPlayingVideoOrAudio), "isMuted": .bool(adjustments.muted == true), "period": .int(storyPeriod),

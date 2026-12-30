@@ -366,7 +366,7 @@ component CompactTransport(bar, view, w) {
     let rate = boost ?? bar.rate ?? 1
     let rateText = str(round(rate * 10) / 10) + "X"
     let played = player.timeline.played
-    let time = player.timeline.fetching == true ? string(round(progress * 100)) + "%" : timer.clock(scrubbing || played == nil ? (bar.duration ?? 0) * progress : played)
+    let time = player.timeline.fetching == true ? string(progress < 1 ? min(99, round(progress * 100)) : 100) + "%" : timer.clock(scrubbing || played == nil ? (bar.duration ?? 0) * progress : played)
     let timeWidth = expanded && volumeX - nameX >= 100 ? text.measure(time, 13, 80, 1)[0] + 12 : 0
     let available = max(0, (expanded ? volumeX : w - 39) - nameX - 8 - timeWidth)
     ZStack(alignment: .topLeading) {

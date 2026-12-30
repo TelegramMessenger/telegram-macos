@@ -2309,7 +2309,7 @@
       "family": "chat", "version": 1, "protected": false,
       "summary": "The text of a bot ad in the pinned panel of the chat header.",
       "parameters": ["p", "ns", "panelBotAdTextY"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {}, "ids": [], "roles": ["none"], "sizes": {},
       "sample": "p: nil, ns: nil, panelBotAdTextY: nil"
     },
     "PinnedThumbnail": {

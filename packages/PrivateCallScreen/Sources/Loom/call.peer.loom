@@ -107,7 +107,8 @@ func callActionList(d) {
         + (redial ? [callAction("redial", false, false)] : [])
         + [callAction("end", false, false)]
 }
-func actionTitle(id) = id == "end" ? l10n("Call.End") : id == "redial" ? l10n("Call.Recall") : id == "accept" ? l10n("Call.Accept")
+func callOffered() = any(callActionList(data), action => action.id == "accept")
+func actionTitle(id) = id == "end" ? l10n(callOffered() ? "Call.Decline" : "Call.End") : id == "redial" ? l10n("Call.Recall") : id == "accept" ? l10n("Call.Accept")
     : id == "mute" ? l10n("Call.Mute") : id == "screencast" ? l10n("Call.Screen") : id == "video" ? l10n("Call.Video") : ""
 func callConnectedPhase(call) = call.phase == "active" || call.phase == "reconnecting"
 func callActionAllowed(id, call) =
@@ -191,7 +192,7 @@ func actionLabel(a) = a.id == "mute" ? l10n(a.active ? "VoiceOver.Common.Unmute"
     : a.id == "video" ? l10n("VoiceOver.Common.Camera")
     : a.id == "screencast" ? l10n("VoiceOver.Common.ShareScreen")
     : a.id == "accept" ? l10n("VoiceOver.Common.Accept")
-    : a.id == "end" ? l10n(any(callActionList(data), action => action.id == "accept") ? "VoiceOver.Common.Decline" : "VoiceOver.Common.EndCall")
+    : a.id == "end" ? l10n(callOffered() ? "VoiceOver.Common.Decline" : "VoiceOver.Common.EndCall")
     : actionTitle(a.id)
 func actionValue(a) = a.id == "video" || a.id == "screencast" ? l10n(a.active ? "VoiceOver.Common.On" : "VoiceOver.Common.Off") : ""
 func keySpan(text, medium) = medium ? ["text": text, "weight": "medium"] : ["text": text]

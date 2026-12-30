@@ -17,6 +17,7 @@ state locale = nil from app.locale()
 state speech = ["ready": false]
 
 func variantName(languageName, variant) = model.variantName(languageName, variant)
+func rowForLanguage(language) = model.rowOf(speech, language)
 
 on change(name) {
     if models.ready && me != nil && locale != nil {
@@ -30,7 +31,7 @@ on premiumAdd() { navigate.premium("settings") }
 on deleteConfirmed() { if speech.ready && speech.hasDownloads { transcription.deleteModels() } }
 
 on choose(language, selection) {
-    let row = model.rowOf(speech, language)
+    let row = rowForLanguage(language)
     if row == nil { return }
     let result = selection ?? ["autoDetect": speech.autoDetect, "languages": speech.enabledLanguages]
     if selection != nil {
@@ -42,7 +43,7 @@ on choose(language, selection) {
 }
 
 on tapLanguage(language, target) {
-    let row = model.rowOf(speech, language)
+    let row = rowForLanguage(language)
     if row == nil { return }
     let tap = model.rowTap(target, row)
     if tap == "pause" {
@@ -57,7 +58,7 @@ on tapLanguage(language, target) {
 }
 
 on variantPicked(selection) {
-    let row = model.rowOf(speech, selection.language)
+    let row = rowForLanguage(selection.language)
     if row == nil || model.variantNamed(row, selection.code) == nil { return }
     let inUse = model.variantInUse(row, speech.picked)
     transcription.setVariant(selection.language, selection.code)
@@ -74,7 +75,7 @@ on actionPicked(selection) {
 
 on menu(id) {
     if startsWith(id, "language.") {
-        let row = model.rowOf(speech, substring(id, 9))
+        let row = rowForLanguage(substring(id, 9))
         if count(model.rowActions(row)) > 0 {
             ui.menu("actionPicked", model.actionMenu(row, speech.picked))
         }
@@ -136,6 +137,16 @@ component ProgressLine(percent) {
 let languageRowHeight = 48
 let initialLanguages = 16
 
+func statusControl(row) {
+    let actions = model.statusAction(row)
+    let title = model.rowTitle(row, speech.picked)
+    if count(actions) == 0 {
+        return ["label": "\(title), \(model.statusText(row))", "interactive": false]
+    }
+    let detail = actions[0] == "update" ? model.sizeLabel(row.bytes) : model.statusText(row)
+    return ["label": "\(model.actionTitle(actions[0])), \(title), \(detail)", "interactive": true]
+}
+
 component LanguageRow(row, picked, checked) {
     RowSeparator()
     ZStack(alignment: .bottomLeading) {
@@ -145,10 +156,13 @@ component LanguageRow(row, picked, checked) {
                     Label(text: model.rowTitle(row, picked), role: .row).lineLimit(1)
                     if model.hasVariants(row) { TranscriptionGlyph(kind: .variants) }
                 }.id("name." + row.language).onTap { emit("tapLanguage", row.language, "name") }.focusable(model.rowTap("name", row) != "toggle")
+                let status = statusControl(row)
                 HStack(spacing: 4) {
                     StatusGlyph(glyph: model.statusGlyph(row))
                     Label(text: model.statusText(row), role: .secondary).lineLimit(1)
-                }.id("status." + row.language).onTap { emit("tapLanguage", row.language, "status") }.focusable(model.rowTap("status", row) != "toggle")
+                }.id("status." + row.language).onTap { emit("tapLanguage", row.language, "status") }
+                    .focusable(status.interactive)
+                    .accessibility(status.label, role: status.interactive ? "button" : "staticText")
             }
         }
         if row.state == "downloading" {

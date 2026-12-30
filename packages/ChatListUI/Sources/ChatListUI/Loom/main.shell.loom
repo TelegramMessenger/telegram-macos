@@ -144,9 +144,6 @@ on split(minimized, single, tabHeight) {
     compact = minimized
     tabHidden = minimized || tabHeight == 0
 }
-on sidebar(requested, available) {
-    emit("sidebar", max(240, min(requested, available - 380)))
-}
 on overlays(inset, footer, status, bar, listBottom, docked) {
     connectionDocked = docked == true
     let tabsTop = height - inset

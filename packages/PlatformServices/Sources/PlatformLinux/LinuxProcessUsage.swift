@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-#if os(Linux)
+#if canImport(Glibc)
 import Glibc
 #endif
 

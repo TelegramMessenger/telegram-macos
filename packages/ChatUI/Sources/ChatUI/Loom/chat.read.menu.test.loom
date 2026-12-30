@@ -65,6 +65,12 @@ test "Direct read dates respect cached privacy, incoming authors, expiry and bot
     expect(state("items") == [])
 }
 
+test "Two reactions by one reader count as one person" {
+    handle("menu", args: [["initial": 2, "hasReactions": true, "total": 2, "more": false, "packs": 0, "reactions": [["peer": 1, "index": 0], ["peer": 1, "index": 1]], "readers": [["peer": 1, "index": 2], ["peer": 2, "index": 3], ["peer": 3, "index": 4]]]])
+    expect(items[0].title == "1/3 Reacted")
+    expect(count(items[0].items) == 4)
+}
+
 test "A reaction in a private chat leaves the read date in the menu" {
     handle("visibility", args: [["user": true, "privateDates": false, "reactions": 1, "canView": false, "sent": 1, "now": 10]])
     expect(state("items") == [["custom": "read"]])

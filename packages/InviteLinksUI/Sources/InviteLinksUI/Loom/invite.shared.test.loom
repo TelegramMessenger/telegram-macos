@@ -9,7 +9,11 @@ test "the time left of a link, from a second to weeks" {
     expect(usage(["joined": 3, "expires": 91000], 1000) == "3 joined • expires in 2 days")
     expect(usage(["joined": 3, "expires": 605800], 1000) == "3 joined • expires in 1 week")
     expect(usage(["joined": 3, "expires": 1210600], 1000) == "3 joined • expires in 2 weeks")
-    expect(usage(["joined": 3, "expires": 1297000], 1000) == "3 joined • expires in 3 weeks")
+    expect(usage(["joined": 3, "expires": 1297000], 1000) == "3 joined • expires in 15 days")
+}
+
+test "Eight days of access are not two weeks" {
+    expect(usage(["joined": 3, "expires": 692200], 1000) == "3 joined • expires in 8 days")
 }
 
 test "a link ends with its time or its last place" {
