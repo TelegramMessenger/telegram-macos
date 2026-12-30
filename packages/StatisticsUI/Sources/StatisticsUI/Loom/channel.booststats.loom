@@ -128,7 +128,11 @@ component Overview(status) {
     VStack(spacing: 8) {
         HStack(spacing: 8) {
             OverviewTile(title: l10n("Stats.Boosts.Level"), value: str(status.level))
-            OverviewTile(title: l10n("Stats.Boosts.PremiumSubscribers"), value: "~" + str(floor(status.premiumValue ?? 0)), detail: amounts.percent(premiumFraction(status), 2))
+            if (status.premiumTotal ?? 0) > 0 {
+                OverviewTile(title: l10n("Stats.Boosts.PremiumSubscribers"), value: "~" + str(floor(status.premiumValue ?? 0)), detail: amounts.percent(premiumFraction(status), 2))
+            } else {
+                Spacer().grow()
+            }
         }
         HStack(spacing: 8) {
             OverviewTile(title: l10n("Stats.Boosts.ExistingBoosts"), value: format.number(status.boosts))
