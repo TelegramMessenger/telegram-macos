@@ -115,6 +115,31 @@ class LoomBindingsCodemodFileTests(unittest.TestCase):
                     self.assertEqual((self.root / "Good.swift").read_text(encoding="utf-8"), self.source)
                     self.assertEqual(self.catalog_path.read_text(encoding="utf-8"), self.catalog)
 
+    def test_a_broken_catalog_is_named_before_anything_is_written(self):
+        name = mod.CATALOG.relative_to(mod.ROOT).as_posix()
+        for content, reason in (
+            (None, os.strerror(errno.ENOENT)),
+            (b"\xff\xfe\xff", "not UTF-8"),
+            (b"[", "Expecting value"),
+            (b"{}", "not a list of libraries"),
+            (b"[5]", "not a list of libraries"),
+            (b'[{"name":"x"}]', "not a list of libraries"),
+            (b'[{"name":"x","functions":[{}]}]', "not a list of libraries"),
+        ):
+            for arguments in (("Good.swift",), ("--dry-run", "Good.swift")):
+                with self.subTest(content=content, arguments=arguments):
+                    if content is None:
+                        self.catalog_path.unlink(missing_ok=True)
+                    else:
+                        self.catalog_path.write_bytes(content)
+                    result = self.run_tool(*arguments)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr.count("\n"), 2)
+                    self.assertIn(f"loom-bindings-codemod: error: {name}: {reason}", result.stderr.splitlines()[-1])
+                    self.assertEqual((self.root / "Good.swift").read_text(encoding="utf-8"), self.source)
+                    self.assertEqual(self.catalog_path.read_bytes() if content is not None else None, content)
+
 
 if __name__ == "__main__":
     unittest.main()
