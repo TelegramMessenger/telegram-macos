@@ -115,3 +115,8 @@ test "every change of a topic has a line of its own" {
     expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Ideas", "value": "Plans"]], true, false, "99", "1")) == "Ana pinned the topic \"Plans\"")
     expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Plans"]], true, false, "99", "1")) == "Ana unpinned the topic \"Plans\"")
 }
+
+test "the right to edit tags is named when it is given or taken" {
+    expect(rightsDiff(["flags": 262145, "prevFlags": 1], false) == "\n+ Edit Member Tags")
+    expect(rightsDiff(["flags": 1, "prevFlags": 262145], false) == "\n- Edit Member Tags")
+}
