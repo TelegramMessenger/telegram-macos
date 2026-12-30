@@ -347,4 +347,14 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: downloads.map { ($0.id, GalleryEntry.media(image(1), 0, $0).isProtected(cachedData: nil)) }), [chats.open.id: false, chats.locked.id: true])
         XCTAssertNil(try chats.value(galleryCachedData(for: .message(chats.locked, type: .recentDownloaded), of: chats.locked.id.peerId, engine: chats.engine)))
     }
+
+    func testARemovedPhotoLeavesNothingBehindAfterTheViewer() throws {
+        let context = GalleryAdReportTests.Context(), files = context.engine.resources, resource = LocalFileMediaResource(fileId: 1, size: 4), id = EngineMediaResource.Id(resource.id)
+        files.storeResourceData(id: id, data: Data([1, 2, 3, 4]), synchronous: true)
+        let item = MGalleryItem(context, .media(image(1), 0, message(1)), .zero)
+        item.bindResourcePath(resource, extension: "jpg")
+        XCTAssertEqual(try OfflineAccount.first(item.path.get()).name, "telegram-local-file-1.jpg")
+        _ = try OfflineAccount.first(files.removeCachedResources(ids: [id]))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.mediaBasePath).filter { $0.hasPrefix("telegram-") }, [])
+    }
 }

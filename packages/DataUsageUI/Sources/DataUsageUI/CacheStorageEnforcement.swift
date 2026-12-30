@@ -38,6 +38,9 @@ public enum CacheStorageEnforcement {
     }
 
     public static func enforce(folder: String, accountManager: AccountManager<TelegramAccountManagerTypes>, interval: Double = rescanInterval, apply: @escaping (CacheStorageLimits) -> Void) -> Disposable {
+        Queue.concurrentBackgroundQueue().async {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where ["jpg", "mov", "mp4"].contains((name as NSString).pathExtension) { try? FileManager.default.removeItem(atPath: folder + "/" + name) }
+        }
         let settings = accountManager.sharedData(keys: [SharedDataKeys.cacheStorageSettings])
         |> map { sharedData -> CacheStorageSettings in
             sharedData.entries[SharedDataKeys.cacheStorageSettings]?.get(CacheStorageSettings.self) ?? CacheStorageSettings.defaultSettings

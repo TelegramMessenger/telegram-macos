@@ -20,10 +20,8 @@ final class CacheStorageFolderTests: XCTestCase {
 
     private func save(gigabytes: Int32, seconds: Int32 = .max) {
         let saved = expectation(description: "Settings saved")
-        _ = updateCacheStorageSettingsInteractively(accountManager: manager) { settings in
-            var settings = settings
-            (settings.defaultCacheStorageLimitGigabytes, settings.defaultCacheStorageTimeout) = (gigabytes, seconds)
-            return settings
+        _ = updateCacheStorageSettingsInteractively(accountManager: manager) {
+            CacheStorageSettings(defaultCacheStorageTimeout: seconds, defaultCacheStorageLimitGigabytes: gigabytes, categoryStorageTimeout: $0.categoryStorageTimeout)
         }.start(completed: { saved.fulfill() })
         wait(for: [saved], timeout: 10)
     }
@@ -52,13 +50,6 @@ final class CacheStorageFolderTests: XCTestCase {
         try ["", "/cache"].flatMap { folder in
             try FileManager.default.contentsOfDirectory(atPath: engine.resources.mediaBasePath + folder).filter { $0.hasPrefix("telegram-cloud-") || $0.hasPrefix("preview-") }.map { String($0.split(separator: "-").last!) + (folder.isEmpty ? "" : " preview") }
         }.sorted()
-    }
-
-    private func megabytes(_ engine: TelegramEngine) throws -> Int {
-        try FileManager.default.subpathsOfDirectory(atPath: engine.resources.mediaBasePath).reduce(0) { sum, path in
-            let attributes = try FileManager.default.attributesOfItem(atPath: engine.resources.mediaBasePath + "/" + path)
-            return attributes[.type] as? FileAttributeType == .typeRegular ? sum + ((attributes[.size] as? NSNumber)?.intValue ?? 0) : sum
-        } >> 20
     }
 
     private func wait(_ engine: TelegramEngine, for expected: [String]) throws {
@@ -90,13 +81,12 @@ final class CacheStorageFolderTests: XCTestCase {
 
     func testTheMediaFoldersFollowTheSettingWhileTheAppRuns() throws {
         let first = try media("first"), second = try media("second"), closed = try media("closed"), all = try files(closed)
+        try FileManager.default.linkItem(atPath: second.resources.mediaBasePath + "/telegram-cloud-document-2-2", toPath: second.resources.mediaBasePath + "/telegram-cloud-document-2-2.mp4")
         let enforcement = DisposableSet()
         for mediaBox in [first, second] { enforcement.add(enforce(mediaBox)) }
-        let before = try megabytes(first)
 
         save(gigabytes: 1)
         for mediaBox in [first, second] { try wait(mediaBox, for: ["1", "1 preview", "2", "3"]) }
-        print("media folder: \(before) MB before, \(try megabytes(first)) MB after the limit of 1024 MB")
 
         save(gigabytes: .max, seconds: 7 * 86400)
         try write("cache/preview-9", megabytes: 1, days: 9, to: first)

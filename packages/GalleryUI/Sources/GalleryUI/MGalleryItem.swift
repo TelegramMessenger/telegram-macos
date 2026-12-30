@@ -188,7 +188,7 @@ public class MGalleryItem {
     public let disposable = MetaDisposable()
     public let fetching = MetaDisposable()
     private let viewDisposable = MetaDisposable()
-    public let path = Promise<String>()
+    public let path = Promise<(file: String, name: String)>()
     public let entry: GalleryEntry
     public let context: any AccountContextProtocol
     var cachedPeerData: EngineCachedPeerData?
@@ -367,9 +367,8 @@ public class MGalleryItem {
     }
 
     func bindResourcePath(_ resource: TelegramMediaResource, extension pathExtension: String) {
-        path.set(context.engine.resources.data(resource: EngineMediaResource(resource), pathExtension: pathExtension)
-            |> filter { $0.isComplete }
-            |> map { $0.storagePath })
+        path.set(context.engine.resources.data(resource: EngineMediaResource(resource)) |> filter { $0.isComplete }
+            |> map { ($0.storagePath, "\(resource.id.stringRepresentation).\(pathExtension)") })
     }
 
     func releaseDisplayedImage() {
