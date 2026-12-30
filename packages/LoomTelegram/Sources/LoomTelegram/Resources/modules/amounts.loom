@@ -107,8 +107,18 @@ func wholeStars(entry) {
 
 func isFraction(entry) = entry != "" && wholeStars(entry) == nil
 
+func amountCharacters() = "[0-9.,٫٬．，،]"
+
+func latinAmount(raw) {
+    let entry = reduce([["٫", "."], ["．", "."], ["，", ","], ["،", ","], ["٬", ""]], latinDigits(raw), (text, mark) => replace(text, mark[0], mark[1]))
+    return regexMatches(entry, "^[0-9]{1,3}(,[0-9]{3})+[.][0-9]+$") == true ? replace(entry, ",", "")
+        : regexMatches(entry, "^[0-9]{1,3}([.][0-9]{3})+,[0-9]+$") == true ? replace(entry, ".", "") : entry
+}
+
+func writtenAmount(raw) = latinAmount(join(regexFindAll(latinDigits(raw), amountCharacters() + "+", 4096) ?? [], ""))
+
 func typedGrams(raw, decimals) {
-    let kept = join(regexFindAll(latinDigits(raw), "[0-9.,]+", 4096) ?? [], "")
+    let kept = writtenAmount(raw)
     let whole = regexExtract(kept, "^[0-9]*") ?? ""
     let fraction = join(regexFindAll(substring(kept, count(whole) + 1), "[0-9]+", 4096) ?? [], "")
     return count(whole) == count(kept) ? whole : whole + "." + substring(fraction, 0, min(decimals, count(fraction)))

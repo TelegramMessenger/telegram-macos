@@ -300,3 +300,9 @@ test "A letter in an emptied price field doesn't make a suggestion free" {
     expect(state("stars") == 5)
     expectCall("ui.done", count: 0)
 }
+
+test "A grouped decimal quote pastes back with its unit too" {
+    set(currency: "TON")
+    handle("input", args: ["1,250.75 TON"])
+    expect(nanotons == 1250750000000 && amountText == "1250.75")
+}

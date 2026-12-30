@@ -82,7 +82,7 @@ on appear() {
 on input(id, raw) {
     if id == "price" {
         if raw != accepted {
-            let corrected = correctedInput(raw)
+            let corrected = correctedInput(amounts.latinAmount(raw))
             if corrected != nil {
                 accepted = corrected.text
                 if corrected.clamped {
@@ -121,7 +121,7 @@ ScrollPage {
                 ZStack {
                     Picture(name: "theme:Wallet_TransactionGram").frame(width: 18, height: 18).accessibility(role: "none")
                 }.padding(trailing: 8)
-                PlainTextInput(text: $amountText, placeholder: l10n("FragmentGift.Price.PriceInTON")).limit(30).allow("[0-9.,]").id("price").fillWidth().onChange { emit("input", "price", amountText) }.onTap { emit("submit", "price") }
+                PlainTextInput(text: $amountText, placeholder: l10n("FragmentGift.Price.PriceInTON")).limit(30).allow(amounts.amountCharacters()).id("price").fillWidth().onChange { emit("input", "price", amountText) }.onTap { emit("submit", "price") }
             }.pixelCenter("round").padding(leading: 14, top: 11, bottom: 11, trailing: 14).fillWidth()
         }
         Footer(text: l10n("FragmentGift.Price.AllowedPrice", priceLabel(limits.min), priceLabel(limits.max)), bold: false).id("range")

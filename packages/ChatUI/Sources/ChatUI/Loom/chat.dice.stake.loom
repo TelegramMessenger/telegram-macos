@@ -176,7 +176,7 @@ FillScreen(bottom: 0) {
         Card(trailing: 0) {
             HStack(spacing: 10) {
                 TonGlyph().accessibility(role: "none")
-                AllowedInputField(placeholder: l10n("DiceRoll.EnterStakePlaceholder"), text: $stake, allow: "[0-9.,]", id: "stake").fillWidth()
+                AllowedInputField(placeholder: l10n("DiceRoll.EnterStakePlaceholder"), text: $stake, allow: amounts.amountCharacters(), id: "stake").fillWidth()
                     .onChange { emit("input", "stake", newValue) }.onTap { emit("primary") }
                 Label(text: usdLabel(stake), role: .callout, tone: .secondary).lineLimit(1).id("usd")
             }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth()
