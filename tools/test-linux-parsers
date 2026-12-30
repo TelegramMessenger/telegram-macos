@@ -260,7 +260,7 @@ def applies(condition, platform):
 def closure(manifest, suite, platform):
     targets = {target["name"]: target for target in manifest["targets"]}
     if targets.get(suite, {}).get("type") != "test":
-        raise SystemExit(f"{suite} is not a test target of {manifest['name']}")
+        raise ManifestError(f"not a test target of {manifest['name']}")
     return reachable(manifest, [suite], platform)
 
 
