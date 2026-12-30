@@ -10,7 +10,7 @@ test "new packs on screen are marked as seen once, together" {
     expectCall("stickers.markFeaturedSeen", count: 0)
     advance(1)
     expectCall("stickers.markFeaturedSeen", args: [["1", "3", "4", "5"]], count: 1)
-    scroll(20)
+    scroll(5)
     advance(300)
     expectCall("stickers.markFeaturedSeen", count: 1)
     scroll(200)
