@@ -24,6 +24,7 @@ state modalSize = nil
 state toolDragStartSize = -1
 state pickerSpectrumPos = nil
 state pickerHex = ""
+state pickerHexShown = ""
 state data = [
     "tool": "pen",
     "tools": [],
@@ -394,6 +395,7 @@ on selectPresetColor(hex) {
 
 on showColorPicker() {
     pickerHex = rgbHex(pickerRGBA())
+    pickerHexShown = pickerHex
     pickerSpectrumPos = nil
     ui.publish(["showColorPicker"])
 }
@@ -412,6 +414,7 @@ on pickerSegment(index) {
 on pickerColor(r, g, b, a, fromSpectrum) {
     ui.publish(["setColor", r, g, b, a])
     pickerHex = rgbHex([r, g, b])
+    pickerHexShown = pickerHex
     if !fromSpectrum {
         pickerSpectrumPos = nil
     }
@@ -465,9 +468,14 @@ on pickerHexEntered() {
     } else {
         pickerHex = rgbHex(pickerRGBA())
     }
+    pickerHexShown = pickerHex
 }
 
 on hideColorPicker() {
+    let typed = pickerHexInput(pickerHex)
+    if typed != nil && typed != pickerHexShown {
+        emit("pickerHexEntered")
+    }
     ui.publish(["hideColorPicker"])
 }
 
