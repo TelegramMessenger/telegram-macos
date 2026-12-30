@@ -5,8 +5,11 @@ meta barHeight = 0
 meta host = "ChatUI.ForumSidebarPage"
 requires account
 
+import app
+import casing from "telegram:casing"
 import ui
 
+state appLocale = nil from app.locale()
 state directory = false
 state compact = false
 state title = ""
@@ -79,7 +82,7 @@ SidebarPanel {
                     VStack(spacing: 0, alignment: .leading) {
                         Label(text: title == "" ? l10n("Peer.SavedMessages") : title, role: .headline).lineLimit(1).id("title")
                         let total = savedTotal ?? savedCount
-                        if total >= 0 { Label(text: lower(l10nPlural("Chat.Title.Chats", total)), role: .secondary).lineLimit(1).id("chatCount") }
+                        if total >= 0 { Label(text: casing.small(l10nPlural("Chat.Title.Chats", total), appLocale.language), role: .secondary).lineLimit(1).id("chatCount") }
                     }.grow()
                     if !directory { HeaderGlyph(variant: .action, id: "search", icon: "icon.search", width: 20, height: 20)
                         .onTap { emit("focusSearch") }.accessibility(l10n("SearchField.Search"), role: "button").id("openSearch") }

@@ -79,3 +79,10 @@ test "Saved directory closes independently of the sidebar" {
     expectEvent("closeDirectory", count: 2)
     expectEvent("dismiss", count: 0)
 }
+
+test "the number of saved chats keeps the capital of a German noun" {
+    set(directory: true, title: "Saved Messages", savedCount: 3)
+    expect(element("chatCount").text == "3 chats")
+    set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
+    expect(element("chatCount").text == "3 Chats")
+}

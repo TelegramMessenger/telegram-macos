@@ -652,3 +652,12 @@ test "the end of the whole list stops the asking" {
     handle("scrollEnd")
     expect(chatLimit == 100)
 }
+
+test "the line of a secret chat keeps the capital of a German noun" {
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "500", "peerId": "500", "kind": "secret", "title": "Ann", "tokenTitle": "Ann", "selectable": true, "countsTowardLimit": false]
+    ]])
+    expect(contains(element("500").text, "secret chat"))
+    set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
+    expect(contains(element("500").text, "Secret Chat"))
+}

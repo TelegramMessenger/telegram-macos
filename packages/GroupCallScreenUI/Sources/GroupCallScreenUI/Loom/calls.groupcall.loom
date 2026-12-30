@@ -9,6 +9,7 @@ meta keepsTimers = true
 meta barHeight = 0
 requires account
 
+import casing from "telegram:casing"
 import counts from "telegram:counts"
 import markdown from "telegram:markdown"
 import calls
@@ -104,6 +105,7 @@ state draggedVolume = nil
 state volumeSlide = ["value": 1, "held": false]
 state cameraTip = nil
 state cameraTipDismissed = false
+state appLocale = nil from app.locale()
 state raisedHands = []
 state handClock = nil from time.now(250, count(raisedHands) > 0)
 state shownHands = []
@@ -1465,7 +1467,7 @@ component CallActionButton(id, label, showLabel, icon = "", animatedIcon = "", k
             .id(id).morphRadius()
             .accessibility(accessibilityLabel ?? label, role: "button", value: accessibilityValue)
         if showLabel {
-            Label(lower(label), role: "note", tone: "onColor").lineLimit(1).textAlign(.center)
+            Label(casing.small(label, appLocale.language), role: "note", tone: "onColor").lineLimit(1).textAlign(.center)
                 .frame(width: labelWidth).offset(x: (buttonSize - labelWidth) / 2)
                 .id(id + "-label").accessibility(role: "none")
         }
