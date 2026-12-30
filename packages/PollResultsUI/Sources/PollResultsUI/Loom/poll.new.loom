@@ -572,7 +572,8 @@ component PollSettingRow(id, icon, title, desc, on) {
         RowIcon(name: icon)
         RowTitleDesc(title: title, desc: desc, descColor: "secondary").padding(trailing: 18)
         Spacer()
-        RowSwitch(on: on).accessibility(title, role: "switch", value: on).id(id + ".switch")
+        RowSwitch(on: on, controlled: true).onTap { emit("open", id) }
+            .accessibility(title, role: "switch", value: on).id(id + ".switch")
     }
 }
 
@@ -619,7 +620,8 @@ FormPage(sections: [
                 Spacer().frame(width: 34)
                 RowTitle(text: r.title)
                 Spacer()
-                RowSwitch(on: r.on).accessibility(r.title, role: "switch", value: r.on).id(r.id + ".switch")
+                RowSwitch(on: r.on, controlled: true).onTap { emit("open", r.id) }
+                    .accessibility(r.title, role: "switch", value: r.on).id(r.id + ".switch")
             }
         }
     }
