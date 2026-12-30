@@ -142,13 +142,13 @@ ZStack(alignment: .topTrailing) {
                     .onTap { emit("livePhoto") }
                     .keyframes(opacity: [0, 1], duration: 0.25, curve: "easeOut")
                     .accessibility(l10n("Gallery.PageController.Live"), role: "button", value: l10n(playing ? "VoiceOver.Common.On" : "VoiceOver.Common.Off"))
+                    .hidden(zoomed)
                     .id("livePhotoBadge")
                 }
                 .transition("|fade").animation(duration: 0.2, curve: "easeOut")
             }
         }
         .margin(leading: (media.x ?? 0) + 16, bottom: (media.y ?? 0) + (media.h ?? 0) - 40)
-        .hidden(zoomed)
     }
     .fillWidth().fillHeight()
     GalleryCloseButton()

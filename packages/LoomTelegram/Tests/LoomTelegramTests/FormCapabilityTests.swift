@@ -80,9 +80,6 @@ final class FormCapabilityTests: XCTestCase {
         XCTAssertNil(sliders[3].slider)
         XCTAssertNil(sliders[4].slider)
 
-        let token = LoomMenuEvents(.record(["open": .string("o"), "token": .int(7)]))
-        XCTAssertEqual(token.token, .int(7))
-
         XCTAssertEqual(LoomMenuEvents(.record(["open": .string("o"), "close": .string("c"), "slide": .string("r")])),
                        LoomMenuEvents(.record(["open": .string("o"), "close": .string("c"), "slide": .string("r"), "other": .string("x")])))
         let partial = LoomMenuEvents(.record(["open": .string("o"), "close": .string(""), "slide": .null]))

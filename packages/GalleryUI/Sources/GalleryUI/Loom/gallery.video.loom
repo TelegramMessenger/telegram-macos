@@ -49,15 +49,14 @@ state data = [
     "premiumIsBlocked": false,
 ]
 state menuOptions = ["rate": 1, "quality": nil]
-state menuAd = nil
 state lastVolume = 0.8 from store.watch("lastVolume", 0.8)
 
 state controlsHidden = true
 state idleTimer = nil
 state idleDeferredByMenu = false
 state optionsMenuOpened = false
-state adMenuOpened = false
-state adMenuActive = []
+state adMenus = []
+state adMenuNumber = 0
 state adGeneration = 0
 state adTimer = nil
 state adLimit = nil
@@ -67,7 +66,8 @@ func pointerHidesControls(pointer) {
     let fullscreenClick = data.isFullscreen && pointer.click == true && !pointer.insideControls
     return pointer.rootHidden != nil && !pointer.menu && ((pointer.leftDown ? data.isPip : outside) || fullscreenClick)
 }
-func idleHidesControls(pointer) = !optionsMenuOpened && !adMenuOpened && !pointer.insideControls && !pointer.menu
+func menuOpened() = optionsMenuOpened || count(adMenus) > 0
+func idleHidesControls(pointer) = !menuOpened() && !pointer.insideControls && !pointer.menu
 
 func setControlsHidden(hidden) {
     if hidden && !controlsHidden { ui.publish(["hidePreview"]) }
@@ -95,7 +95,7 @@ on controlsIdle(pointer) {
     if pointer.leftDown {
         restartIdle()
     } else {
-        idleDeferredByMenu = optionsMenuOpened || adMenuOpened
+        idleDeferredByMenu = menuOpened()
         setControlsHidden(idleHidesControls(pointer))
         if controlsHidden { ui.publish(["hideCursor"]) }
     }
@@ -105,7 +105,7 @@ on controlsSuspended() {
     idleTimer.cancel()
 }
 func resumeIdleAfterMenu() {
-    if idleDeferredByMenu && !optionsMenuOpened && !adMenuOpened { restartIdle() }
+    if idleDeferredByMenu && !menuOpened() { restartIdle() }
 }
 
 on playbackChanged(value) { data = [...data, ...value] }
@@ -221,12 +221,13 @@ on rewindForward() {
 
 on adMenu() {
     if hasAd() {
-        let generation = data.ad.generation
-        menuAd = generation
-        let options = generation == nil
-            ? ["open": "adMenuOpen", "close": "adMenuClose"]
-            : ["open": "adMenuOpenToken", "close": "adMenuCloseToken", "token": generation]
-        ui.menu("adMenuPick", adMenuItems(), "", options)
+        adMenuNumber = adMenuNumber + 1
+        let menu = adMenuNumber
+        let ad = data.ad.generation
+        emit("adMenuOpen", menu, ad, app.now())
+        let picked = await ui.menu(adMenuItems())
+        if picked != nil { emit("adMenuPick", picked, ad) }
+        emit("adMenuClose", menu, app.now())
     }
 }
 
@@ -256,49 +257,28 @@ on adChanged(ad, now, shortest, longest) {
     }
 }
 
-func openAdMenu(token) {
-    let generation = token ?? (hasAd() ? data.ad.generation : nil)
-    adMenuActive = adMenuActive + [generation]
-    if generation != nil { emit("adHeldFor", app.now(), generation) }
-    if count(adMenuActive) == 1 {
-        adMenuOpened = true
+func isCurrentAd(ad) = hasAd() && data.ad.generation == ad
+
+on adMenuOpen(menu, ad, now) {
+    if isCurrentAd(ad) && !contains(map(adMenus, "menu"), menu) {
+        adMenus = adMenus + [["menu": menu, "ad": ad]]
+        if data.adPausedAt == nil && data.adDeadline > now {
+            data = [...data, "adPausedAt": now]
+            emit("adTick", now)
+        }
     }
 }
 
-func closeAdMenu(token) {
-    let generation = token ?? first(adMenuActive)
-    let index = findIndex(adMenuActive, item => item == generation)
-    if index >= 0 { adMenuActive = slice(adMenuActive, 0, index) + slice(adMenuActive, index + 1, count(adMenuActive)) }
-    if count(adMenuActive) == 0 {
-        adMenuOpened = false
-        if generation != nil { emit("adReleasedFor", app.now(), generation) }
+on adMenuClose(menu, now) {
+    if contains(map(adMenus, "menu"), menu) {
+        adMenus = filter(adMenus, item => item.menu != menu)
+        if data.adPausedAt != nil && count(filter(adMenus, item => isCurrentAd(item.ad))) == 0 {
+            data = [...data, "adDeadline": data.adDeadline + max(0, now - data.adPausedAt), "adPausedAt": nil]
+            emit("adTick", now)
+        }
         resumeIdleAfterMenu()
     }
 }
-
-on adMenuOpen() { openAdMenu(nil) }
-on adMenuOpenToken(token) { openAdMenu(token) }
-on adMenuClose() { closeAdMenu(nil) }
-on adMenuCloseToken(token) { closeAdMenu(token) }
-
-func holdAd(now, generation) {
-    if hasAd() && data.ad.generation == generation && data.adPausedAt == nil && data.adDeadline > now {
-        data = [...data, "adPausedAt": now]
-        emit("adTick", now)
-    }
-}
-
-func releaseAd(now, generation) {
-    if hasAd() && data.ad.generation == generation && data.adPausedAt != nil {
-        data = [...data, "adDeadline": data.adDeadline + max(0, now - data.adPausedAt), "adPausedAt": nil]
-        emit("adTick", now)
-    }
-}
-
-on adHeld(now) { if hasAd() { holdAd(now, data.ad.generation) } }
-on adHeldFor(now, generation) { holdAd(now, generation) }
-on adReleased(now) { if hasAd() { releaseAd(now, data.ad.generation) } }
-on adReleasedFor(now, generation) { releaseAd(now, generation) }
 
 on optionsMenu(options) {
     if options != nil { menuOptions = options }
@@ -339,8 +319,8 @@ on optionPicked(id) {
     }
 }
 
-on adMenuPick(id) {
-    if data.ad != nil && menuAd == data.ad.generation {
+on adMenuPick(id, ad) {
+    if isCurrentAd(ad) {
         if id == "sponsorInfo" || id == "additionalInfo" {
             ui.copy(id == "sponsorInfo" ? data.ad.sponsorInfo ?? "" : data.ad.additionalInfo ?? "", l10n("Context.Alert.Copied"))
         } else if id == "about" {

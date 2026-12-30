@@ -6,7 +6,25 @@
   },
   "scenarios": {
     "slept": {
-      "libraries": {"app.now": {"sequence": [{"value": 108}, {"value": 109}, {"value": 130}]}}
+      "libraries": {"app.now": {"sequence": [{"value": 108}, {"value": 109}, {"value": 130}]}, "ui.menu": {"value": null, "delayMs": 5000}}
+    },
+    "unopenedMenu": {
+      "libraries": {
+        "app.now": {"sequence": [{"value": 105.5}, {"value": 106.5}, {"value": 112}, {"value": 116}]},
+        "ui.menu": {"sequence": [{"value": null}, {"value": null, "delayMs": 300}]}
+      }
+    },
+    "reversedMenus": {
+      "libraries": {
+        "app.now": {"sequence": [{"value": 105}, {"value": 112.5}, {"value": 116.5}, {"value": 118}]},
+        "ui.menu": {"sequence": [{"value": null, "delayMs": 500}, {"value": null, "delayMs": 300}]}
+      }
+    },
+    "staleMenu": {
+      "libraries": {
+        "app.now": {"sequence": [{"value": 105}, {"value": 112}, {"value": 114}, {"value": 116}]},
+        "ui.menu": {"sequence": [{"value": "remove", "delayMs": 300}, {"value": "about", "delayMs": 500}]}
+      }
     },
     "pending": {
       "state": {
@@ -78,7 +96,6 @@
     },
     "replaced": {
       "state": {
-        "menuAd": 1,
         "data": {
           "ad": {
             "generation": 2

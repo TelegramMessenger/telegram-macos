@@ -178,6 +178,10 @@ test "the live badge says whether the photo plays and hides while it is magnifie
     expect(state("playing") && element("livePhotoBadge").visible)
     handle("zoom", args: [true])
     expect(!element("livePhotoBadge").visible)
+    advance(100)
+    expect(!element("livePhotoBadge").visible)
+    advance(900)
+    expect(!element("livePhotoBadge").visible)
     handle("zoom", args: [false])
     expect(element("livePhotoBadge").visible)
 }
