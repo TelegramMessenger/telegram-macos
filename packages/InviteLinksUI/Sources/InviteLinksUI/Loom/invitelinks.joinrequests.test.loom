@@ -156,3 +156,14 @@ test "return starts at the first result after clearing and retyping the search" 
     handle("key", args: ["return"])
     expectCall("navigate.peer", args: ["10"], count: 1)
 }
+
+test "Dismiss All does nothing if all join requests are gone before confirmation" {
+    handle("pickAction", args: ["dismissAll"])
+    advance(100)
+    expectCall("peers.reviewAllJoinRequests", count: 0)
+    handle("pickAction", args: ["dismissAll"])
+    advance(25)
+    set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 0, "more": false, "requests": []])
+    advance(100)
+    expectCall("peers.reviewAllJoinRequests", count: 0)
+}

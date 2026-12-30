@@ -540,3 +540,12 @@ test "the monthly income follows the rate of the server" {
     set(withdrawRate: 1000)
     expect(monthlyRevenue(200, ["stars": "500", "nanos": 0]) == "~$" + formatNumber(1000))
 }
+
+test "revoke re-checks that the link is still active and not owned by a bot" {
+    set(details: [...details, "invite": [...details.invite, "revoked": true]])
+    handle("revoke")
+    expectCall("peers.revokeInviteLink", count: 0)
+    set(details: [...details, "invite": [...details.invite, "revoked": false], "admin": [...details.admin, "bot": true]])
+    handle("revoke")
+    expectCall("peers.revokeInviteLink", count: 0)
+}
