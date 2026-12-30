@@ -57,7 +57,7 @@ func isSelected(block, s, area) {
 
 func blocks(value) = value == nil || value.blocks == nil ? [] : value.blocks
 
-func selectedBlocks(value, s, area) = s == nil ? [] : filter(blocks(value), b => isSelected(b, s, area))
+func selectedBlocks(value, s, area) = s == nil ? [] : filter(blocks(value), b => isSelected(b, s, s.finished ? (s.area ?? area) : area))
 
 func selectionText(value, s, area) {
     let picked = selectedBlocks(value, s, area)
@@ -203,7 +203,7 @@ func dragSelection(began, ended, px, py) {
             if recognition.progress != nil {
                 selection = nil
             } else if selection != nil {
-                selection = [...selection, "to": [px, py], "finished": true]
+                selection = [...selection, "to": [px, py], "finished": true, "area": size]
             }
         } else if selection != nil {
             selection = [...selection, "to": [px, py]]
