@@ -11,8 +11,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "EmojiCatalog", dependencies: [
-            "SharedCore", "TelegramMediaImages", .product(name: "LoomCore", package: "Loom"),
+            "SharedCore", "TelegramMediaImages", .product(name: "LoomApp", package: "Loom"),
         ]),
-        .testTarget(name: "EmojiCatalogTests", dependencies: ["EmojiCatalog", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "EmojiCatalogTests", dependencies: ["EmojiCatalog", "SharedCore", .product(name: "LoomApp", package: "Loom")]),
     ]
 )

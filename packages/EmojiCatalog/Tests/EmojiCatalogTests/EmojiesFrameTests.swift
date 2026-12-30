@@ -1,6 +1,6 @@
 import EmojiCatalog
 import Foundation
-import LoomCore
+import LoomApp
 import Postbox
 import TelegramCore
 import XCTest
