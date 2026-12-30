@@ -84,7 +84,7 @@ pub fn decoder_configuration(stream: &[u8]) -> Option<Vec<u8>> {
 pub fn sample(stream: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     units(stream, |unit| {
-        if !matches!(kind(unit), 7 | 8 | 9) {
+        if !matches!(kind(unit), 7..=9) {
             out.extend_from_slice(&(unit.len() as u32).to_be_bytes());
             out.extend_from_slice(unit);
         }
