@@ -148,3 +148,17 @@ test "the page waits for the server and keeps a refused change" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "reverting edits after a refused save disables Done in doneState" {
+    scenario("refused")
+    set(loc: ["enabled": true, "address": "1 Infinite Loop", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    set(address: "Tashkent")
+    handle("input", args: ["address", "Tashkent"])
+    handle("done")
+    advance(400)
+    expect(!saving.loading && changed && saving.enabled == true)
+    set(address: "1 Infinite Loop")
+    handle("input", args: ["address", "1 Infinite Loop"])
+    expect(!changed && saving.enabled == false)
+}
