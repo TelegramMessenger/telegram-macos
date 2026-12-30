@@ -32,6 +32,35 @@ test "a new topic is created with the letter colour it shows" {
     expectCall("peers.createForumTopic", args: ["1", "Chess", "", 13338331], count: 1)
 }
 
+test "a click on the letter of a new topic takes the next colour" {
+    set(peer: "1")
+    handle("appear")
+    set(icon: ["kind": "letter", "fileId": "", "color": 16749490, "title": "A"])
+    handle("input", args: ["name", "Chess"])
+    expect(!element("nextColor").disabled)
+    tap("nextColor")
+    expect(state("icon").color == 16478047 && state("icon").title == "Chess")
+    expectCall("ui.request", args: [["syncPicker", "letter:16478047:Chess"]], count: 1)
+    expect(colorName() == "Red")
+    tap("nextColor")
+    expect(state("icon").color == 7322096)
+    expect(colorName() == "Blue")
+    handle("done")
+    expectCall("peers.createForumTopic", args: ["1", "Chess", "", 7322096], count: 1)
+}
+
+test "only the letter of a new topic changes its colour, and not while it is saved" {
+    set(purpose: "create", name: "Chess", icon: ["kind": "letter", "fileId": "", "color": 7322096, "title": "Chess"], saving: true, submitted: fields())
+    handle("nextColor")
+    expect(state("icon").color == 7322096 && element("nextColor").disabled)
+    set(saving: false, icon: ["kind": "emoji", "fileId": "88", "color": 0, "title": ""])
+    handle("nextColor")
+    expect(iconSpec() == "emoji:88" && element("nextColor").disabled)
+    set(purpose: "edit", icon: ["kind": "letter", "fileId": "", "color": 7322096, "title": "Chess"])
+    handle("nextColor")
+    expect(state("icon").color == 7322096 && element("nextColor").disabled)
+}
+
 test "a new topic with a custom emoji leaves the letter colour to the server call" {
     set(peer: "1")
     handle("appear")
