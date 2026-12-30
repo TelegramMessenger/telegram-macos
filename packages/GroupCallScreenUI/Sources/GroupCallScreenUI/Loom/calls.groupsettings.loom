@@ -128,7 +128,7 @@ on willAppear() { visible = true }
 on willDisappear() {
     visible = false
     if editingShortcut { emit("stopShortcut") }
-    if titleBase != nil && call.canManage && title != (call.title ?? "") { calls.setGroupTitle(title, true) }
+    if titleBase != nil && call.canManage && trim(title) != trim(call.title ?? "") { calls.setGroupTitle(trim(title), true) }
 }
 
 on primary() { ui.done() }
