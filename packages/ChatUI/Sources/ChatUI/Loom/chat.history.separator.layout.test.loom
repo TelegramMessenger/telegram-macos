@@ -245,3 +245,14 @@ test "Without a narrow column a service text stands under a full-width date" {
     handle("unread", args: [["w": 1123, "text": ["w": 107, "h": 19], "h": 25, "offset": 0], ["column": 0, "wideWidth": 880, "x": 0, "y": 0]])
     expect(state("layout").background == [0, 0, 1123, 25] && state("layout").text == [508, 3])
 }
+
+test "Similar channels stand under the line about joining and never leave the column" {
+    handle("service", args: [["w": 900, "text": ["w": 180, "h": 26], "measured": 26, "bubbled": true, "similar": 5, "reactions": ["w": 0, "h": 0]], ["serviceTextTop": 6]])
+    expect(state("layout").similar == [240, 32, 420, 146] && state("layout").height == 26 + 6 + 146 + 6)
+    handle("service", args: [["w": 459, "text": ["w": 180, "h": 26], "measured": 26, "bubbled": true, "similar": 12], ["serviceTextTop": 6]])
+    expect(state("layout").similar == [20, 32, 419, 146])
+    handle("service", args: [["w": 900, "text": ["w": 180, "h": 26], "measured": 26, "similar": 1], ["serviceTextTop": 9]])
+    expect(state("layout").similar == [350, 50, 200, 146] && state("layout").height == 44 + 158)
+    handle("service", args: [["w": 900, "text": ["w": 180, "h": 26], "measured": 26, "bubbled": true, "similar": 0], ["serviceTextTop": 6]])
+    expect(state("layout").similar == nil && state("layout").height == 26)
+}

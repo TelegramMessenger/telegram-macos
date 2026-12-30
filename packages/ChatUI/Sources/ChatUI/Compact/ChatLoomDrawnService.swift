@@ -37,6 +37,7 @@ struct ChatLoomDrawnService {
         case topic
         case commonGroups
         case updateApp
+        case similar
     }
 
     enum Asset: String {
@@ -62,6 +63,7 @@ struct ChatLoomDrawnService {
     let kind: Kind
     var layers: [Layer] = []
     var headerPlan: Value?
+    var similar: LoomRecord?
     var documentLayers: Value?
     var accessibilityLabel: String?
     var regions: [(region: Region, frame: CGRect)] = []
@@ -255,6 +257,10 @@ struct ChatLoomDrawnService {
             guard let values = convert(layers) else { return .imagesRejected }
             var row = LoomRecord(shape: Self.rowShape, values: [.string(kind.rawValue), accessibilityLabel.map(Value.string) ?? .null, documentLayers ?? .list(values), .bool(true)])
             if let headerPlan { row["header"] = headerPlan }
+            if let similar, let item = owner.rowItem?(key) as? ChatLoomHistoryServiceItem, let channels = item.similar?.channels {
+                owner.images.chrome.register(channels.map { $0.peer._asPeer() }, account: item.context.account)
+                row["similar"] = .record(similar)
+            }
             let value = Value.record(row)
             let registrations = admitted.registrations
             var registered = ChatLoomTextBubble.Registered(value: value, registrations: registrations,
