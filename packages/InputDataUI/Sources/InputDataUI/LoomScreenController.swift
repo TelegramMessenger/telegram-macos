@@ -138,12 +138,28 @@ public enum LoomScreenSource {
         defer { exportedDefaultsLock.unlock() }
         return body()
     }
-    private static var exportedDefaults = Set<ExportKey>(), imageNames: [String: [String]] = [:]
-    private static func claimDefaultExport(_ key: ExportKey) -> Bool {
-        withExportLock { exportedDefaults.insert(key).inserted }
+    private struct PendingExport {
+        let source: LoomScreenSource
+        let resolver: LoomScreenResolver
     }
-    private static func releaseDefaultExport(_ key: ExportKey) {
-        withExportLock { exportedDefaults.remove(key) }
+    private static var exportedDefaults = Set<ExportKey>(), imageNames: [String: [String]] = [:]
+    private static var pendingExports: [ExportKey: PendingExport] = [:]
+    private static func claimDefaultExport(_ key: ExportKey, source: LoomScreenSource, resolver: LoomScreenResolver) -> Bool {
+        withExportLock {
+            guard exportedDefaults.insert(key).inserted else {
+                if key.embedded { pendingExports[key] = PendingExport(source: source, resolver: resolver) }
+                return false
+            }
+            pendingExports[key] = PendingExport(source: source, resolver: resolver)
+            return true
+        }
+    }
+    private static func nextDefaultExport(_ key: ExportKey) -> PendingExport? {
+        withExportLock {
+            if let pending = pendingExports.removeValue(forKey: key) { return pending }
+            exportedDefaults.remove(key)
+            return nil
+        }
     }
     static func forgetImageNames(_ ids: Set<String>) { imageNames = imageNames.filter { !ids.contains($0.key) } }
     static func prefetchImages(_ id: String?, _ document: Document, asyncInDebug: Bool, prefetch: @escaping ([String]) -> Void) {
@@ -165,16 +181,12 @@ public enum LoomScreenSource {
         guard bundled.meta["sensitive"]?.isTruthy != true else { return (bundled, .bundled, nil) }
         if let directory = resolver.directory {
             let key = ExportKey(directory: directory.standardizedFileURL.path, id: id, embedded: refreshDefaultExport)
-            if Self.claimDefaultExport(key) {
-                let source = self
+            if Self.claimDefaultExport(key, source: self, resolver: resolver) {
                 (Self.exportQueueForTesting ?? Self.exportQueue).async {
-                    guard let text = source.bundledSource else {
-                        Self.releaseDefaultExport(key)
-                        return
-                    }
-                    resolver.exportDefault(id: id, source: text)
-                    if refreshDefaultExport {
-                        Self.releaseDefaultExport(key)
+                    while let pending = Self.nextDefaultExport(key) {
+                        guard let text = pending.source.bundledSource else { continue }
+                        pending.resolver.exportDefault(id: id, source: text)
+                        if !refreshDefaultExport { return }
                     }
                 }
             }

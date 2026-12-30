@@ -162,18 +162,27 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let id = "test.embedded.export-refresh-\(UUID().uuidString)"
         let firstSource = "Text(\"First\")"
         let secondSource = "Text(\"Second\")"
+        let thirdSource = "Text(\"Third\")"
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try withExportQueue("loom.embedded.export-refresh-test") { queue in
+            let gate = DispatchSemaphore(value: 0)
+            queue.async { gate.wait() }
+            var gateSignaled = false
+            defer { if !gateSignaled { gate.signal() } }
             let first = LoomScreenSource.screen(id: id, bundled: firstSource)
             _ = try XCTUnwrap(LoomEmbeddedScreen(first, environment: makeEnvironment(overrides: root), account: nil, frame: frame))
-            queue.sync {}
-            let exported = root.appendingPathComponent("\(id).default.loom")
-            XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), firstSource)
-
             let second = LoomScreenSource.screen(id: id, bundled: secondSource)
             _ = try XCTUnwrap(LoomEmbeddedScreen(second, environment: makeEnvironment(overrides: root), account: nil, frame: frame))
+            gate.signal()
+            gateSignaled = true
             queue.sync {}
+            let exported = root.appendingPathComponent("\(id).default.loom")
             XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), secondSource)
+
+            let third = LoomScreenSource.screen(id: id, bundled: thirdSource)
+            _ = try XCTUnwrap(LoomEmbeddedScreen(third, environment: makeEnvironment(overrides: root), account: nil, frame: frame))
+            queue.sync {}
+            XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), thirdSource)
         }
     }
 
