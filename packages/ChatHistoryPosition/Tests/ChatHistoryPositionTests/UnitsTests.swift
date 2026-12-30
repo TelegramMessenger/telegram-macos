@@ -93,7 +93,7 @@ final class UnitsTests: XCTestCase {
         XCTAssertEqual(try decoder.decode(Lines.self, from: encoder.encode(lines)), lines)
         XCTAssertEqual(try decoder.decode(PixelScale.self, from: encoder.encode(PixelScale(factor: 3))).factor, 3)
 
-        let spec = RowSpec(key: RowKey(7), heightPx: 77, flags: [.dateHeader], order: HistoryOrder(major: 9, minor: -1), isArrival: true)
+        let spec = RowSpec(key: RowKey(7), heightPx: 77, flags: [.dateHeader], order: HistoryOrder(major: 9, minor: -1), location: .at(17))
         XCTAssertEqual(try decoder.decode(RowSpec.self, from: encoder.encode(spec)), spec)
         func encoded(heightPx: Px) throws -> Data {
             var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(spec)) as? [String: Any])
@@ -111,7 +111,7 @@ final class UnitsTests: XCTestCase {
             XCTAssertEqual(decoded.key, spec.key)
             XCTAssertEqual(decoded.flags, spec.flags)
             XCTAssertEqual(decoded.order, spec.order)
-            XCTAssertEqual(decoded.isArrival, spec.isArrival)
+            XCTAssertEqual(decoded.location, spec.location)
         }
     }
 }

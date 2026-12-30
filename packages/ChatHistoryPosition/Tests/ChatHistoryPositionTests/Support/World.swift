@@ -1,4 +1,3 @@
-import Foundation
 import ChatHistoryPosition
 
 struct WorldRow: Hashable {
@@ -7,8 +6,8 @@ struct WorldRow: Hashable {
     var flags: RowFlags = []
     var order: HistoryOrder
 
-    func spec(scale: PixelScale, isArrival: Bool = false) -> RowSpec {
-        RowSpec(key: RowKey(key), heightPx: scale.heightPx(heightPt), flags: flags, order: order, isArrival: isArrival)
+    func spec(scale: PixelScale) -> RowSpec {
+        RowSpec(key: RowKey(key), heightPx: scale.heightPx(heightPt), flags: flags, order: order)
     }
 }
 

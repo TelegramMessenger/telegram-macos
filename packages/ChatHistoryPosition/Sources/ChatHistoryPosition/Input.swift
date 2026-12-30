@@ -7,8 +7,3 @@ public enum UserInputKind: UInt8, Hashable, Codable {
     case accessibility
     case selectionAutoscroll
 }
-
-public enum InputPhase: Hashable, Codable {
-    case idle
-    case tracking(UserInputKind)
-}

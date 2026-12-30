@@ -192,6 +192,11 @@ impl RowGeometry {
         Some(self.storage.top_of(loc))
     }
 
+    pub(crate) fn height_and_order(&self, key: RowKey) -> Option<(Px, HistoryOrder)> {
+        let loc = self.storage.locate(key)?;
+        Some((self.storage.height_at(loc), self.storage.order_at(loc)))
+    }
+
     #[inline]
     pub fn height_px(&self, key: RowKey) -> Option<Px> {
         let loc = self.storage.locate(key)?;
@@ -214,6 +219,11 @@ impl RowGeometry {
     pub fn row_at(&self, y: Px) -> Option<RowHit> {
         let (loc, top, index) = self.storage.loc_at_y(y)?;
         Some(self.make_hit(loc, top, index))
+    }
+
+    #[inline]
+    pub(crate) fn key_at_index(&self, index: usize) -> Option<RowKey> {
+        self.storage.key_at_index(index)
     }
 
     #[inline]
@@ -318,12 +328,24 @@ impl RowGeometry {
     }
 
     pub fn replace_height(&mut self, key: RowKey, height_px: Px) -> Option<(Px, Px)> {
+        self.update(key, height_px, None)
+    }
+
+    pub(crate) fn update_order_if_same_height(&mut self, key: RowKey, height_px: Px, order: HistoryOrder) -> bool {
+        let Some(loc) = self.storage.locate(key) else { return false };
+        if self.storage.height_at(loc) != height_px {
+            return false;
+        }
+        self.make_unique().update_at(loc, height_px, height_px, Some(order));
+        true
+    }
+
+    pub(crate) fn update(&mut self, key: RowKey, height_px: Px, order: Option<HistoryOrder>) -> Option<(Px, Px)> {
         let loc = self.storage.locate(key)?;
         let old = self.storage.height_at(loc);
         let new = RowSpec::storable_height(height_px);
-        if new != old {
-            let tree = self.make_unique();
-            tree.set_height_at(loc, old, new);
+        if new != old || order.is_some() {
+            self.make_unique().update_at(loc, old, new, order);
         }
         Some((old, new))
     }

@@ -45,15 +45,15 @@ public struct RowSpec: Hashable, Codable {
         }
     }
     public var flags: RowFlags
-    public var order: HistoryOrder
-    public var isArrival: Bool
+    public var order: HistoryOrder?
+    public var location: ChangeLocation
 
-    public init(key: RowKey, heightPx: Px, flags: RowFlags = [], order: HistoryOrder, isArrival: Bool = false) {
+    public init(key: RowKey, heightPx: Px, flags: RowFlags = [], order: HistoryOrder?, location: ChangeLocation = .end) {
         self.key = key
         self.heightPx = RowSpec.storableHeight(heightPx)
         self.flags = flags
         self.order = order
-        self.isArrival = isArrival
+        self.location = location
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -61,7 +61,7 @@ public struct RowSpec: Hashable, Codable {
         case heightPx
         case flags
         case order
-        case isArrival
+        case location
     }
 
     public init(from decoder: Decoder) throws {
@@ -73,8 +73,8 @@ public struct RowSpec: Hashable, Codable {
         key = try container.decode(RowKey.self, forKey: .key)
         heightPx = decodedHeight
         flags = try container.decode(RowFlags.self, forKey: .flags)
-        order = try container.decode(HistoryOrder.self, forKey: .order)
-        isArrival = try container.decode(Bool.self, forKey: .isArrival)
+        order = try container.decodeIfPresent(HistoryOrder.self, forKey: .order)
+        location = try container.decode(ChangeLocation.self, forKey: .location)
     }
 
     public static func storableHeight(_ heightPx: Px) -> Px {
