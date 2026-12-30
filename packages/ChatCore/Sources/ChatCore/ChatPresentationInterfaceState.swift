@@ -361,16 +361,7 @@ public final class ChatPresentationInterfaceState: Equatable {
 
     public private(set) var header = Header()
     public var peer: EngineRawPeer? { header.peer }
-    private var actionPeer: EnginePeer? {
-        switch peer {
-        case let user as TelegramUser: return .user(user)
-        case let channel as TelegramChannel: return .channel(channel)
-        case let group as TelegramGroup: return .legacyGroup(group)
-        case let secret as TelegramSecretChat: return .secretChat(secret)
-        case let community as TelegramCommunity: return .community(community)
-        default: return nil
-        }
-    }
+    private var actionPeer: EnginePeer? { peer.map(EnginePeer.init) }
     public var mainPeer: EngineRawPeer? { header.mainPeer }
     public var accountPeer: EngineRawPeer? { header.accountPeer }
     public var restrictionInfo: PeerAccessRestrictionInfo? { header.restrictionInfo }
@@ -517,6 +508,11 @@ public final class ChatPresentationInterfaceState: Equatable {
         return paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: chatLocation.peerId.namespace == Namespaces.Peer.SecretChat)
     }
     
+    public var canSendRichDraft: Bool {
+        state == .normal && textRestriction == nil && interfaceState.suggestPost.map { $0.amount != nil } != false
+            && slowMode?.hasLocked != true && !slowModeMultipleLocked
+    }
+
     public var paidTextMessageCount: Int {
         sendPaidMessageStars == nil ? 0 : Sender.textMessageCount(inputForSending)
     }

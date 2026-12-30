@@ -291,6 +291,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     public private(set) var messageActionsState = ChatInterfaceMessageActionsState()
     public private(set) var messageEffect: ChatInterfaceMessageEffect?
 
+    public var suggestsEdit: Bool { suggestPost.map { $0.mode != .new } == true }
     public var draftOffer: ChannelSuggestPost? { suggestPost?.mode == .new ? suggestPost : offerUnderEdit }
     public var historyScrollMessageIndex: EngineMessage.Index? { historyScrollState?.messageIndex }
     public var effectiveComposeDisableUrlPreview: String? { editState != nil ? editState?.disableUrlPreview : composeDisableUrlPreview }

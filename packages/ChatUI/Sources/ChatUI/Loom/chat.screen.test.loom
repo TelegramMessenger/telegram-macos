@@ -1741,6 +1741,37 @@ test "Paid send amount counts only allowed typed input plus the actual forwarded
     expect(composerSendState(["stars": 5, "text": true, "textCount": 1, "timeout": 60]).kind == "slow")
 }
 
+test "An article waiting in a paid chat shows the price of the one message it sends" {
+    set(composition: ["text": false, "textCount": 0, "draft": true, "article": true, "forwards": false, "forwardCount": 0, "stars": 10, "restricted": false, "edit": false, "editing": false, "suggestsEdit": false])
+    handle("sendUpdate", args: [composition, ["animated": false], 1])
+    expect(sendControl.active == "paid" && sendControl.c.paid.price == "10" && sendControl.c.paid.spoken == "10 Stars")
+    handle("sendUpdate", args: [[...composition, "forwards": true, "forwardCount": 3], ["animated": false], 2])
+    expect(sendControl.c.paid.price == "10")
+    handle("sendUpdate", args: [[...composition, "article": false, "restricted": true, "forwards": true, "forwardCount": 3], ["animated": false], 3])
+    expect(sendControl.c.paid.price == "30")
+    handle("sendUpdate", args: [[...composition, "article": false, "text": true, "textCount": 2, "edit": true, "editing": true, "suggestsEdit": true], ["animated": false], 4])
+    expect(sendControl.c.paid.price == "20")
+}
+
+test "Files waiting to be sent are not priced as an article" {
+    set(composition: ["text": true, "textCount": 2, "draft": true, "article": false, "forwards": false, "forwardCount": 0, "stars": 10])
+    handle("sendUpdate", args: [composition, ["animated": false], 1])
+    expect(sendControl.active == "paid" && sendControl.c.paid.price == "20")
+    handle("sendUpdate", args: [[...composition, "article": true], ["animated": false], 2])
+    expect(sendControl.c.paid.price == "10")
+}
+
+test "Saving an edit is free in a chat where messages cost Stars" {
+    set(composition: ["text": true, "textCount": 2, "forwards": false, "forwardCount": 0, "stars": 10, "edit": false, "editing": false, "suggestsEdit": false])
+    handle("sendUpdate", args: [composition, ["animated": false], 1])
+    expect(sendControl.active == "paid" && sendControl.c.paid.price == "20")
+    handle("sendUpdate", args: [[...composition, "edit": true, "editing": true], ["animated": false], 2])
+    expect(sendControl.active == "send" && sendControl.s.key == "done")
+    handle("sendUpdate", args: [[...composition, "edit": true, "editing": true, "suggestsEdit": true], ["animated": false], 3])
+    expect(sendControl.active == "paid" && sendControl.c.paid.price == "20")
+    expect(composerPlaceholder(["peer": true, "stars": 10, "edit": true]) == "Edit Message...")
+}
+
 test "The send-as avatar enters immediately and animates when returning from selection" {
     handle("attachments", args: [true, true, true, true, true])
     expectEvent("composerResult", args: [["updated": true, "show": true, "change": true, "animate": false, "motion": nil, "photo": 34, "hidden": false]])
