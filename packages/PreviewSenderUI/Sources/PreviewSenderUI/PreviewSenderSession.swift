@@ -1786,20 +1786,16 @@ private final class PreviewSenderSession {
         let childAction = AnalyticsDecision(context: analyticsContext, endOnResolve: false, isCurrent: capturePendingAction())
         let navigate = hostModal?.takeNavigationAfterDismissal()
         LoomAppUI.ask(text, title: title, ok: ok, for: context.window) { [weak self] answer in
-            if answer.ok {
-                childAction.resolve { call.send(event, []); navigate?() }
-            } else {
-                childAction.resolve { self?.analyticsMediaJourney?.step(.cancelConfirmation) }
+            childAction.resolve {
+                if answer.ok {
+                    call.send(event, [])
+                    navigate?()
+                } else {
+                    self?.analyticsMediaJourney?.step(.cancelConfirmation)
+                }
             }
             childAction.dismissed()
         }
-    }
-
-    func prepareClose() {
-        if !sent {
-            analyticsMediaJourney?.cancel()
-        }
-        cleanup()
     }
 
     private func removeEffectOverlay() {
@@ -2140,7 +2136,11 @@ private final class PreviewSenderSession {
         case let .openCaptionLimitPremium(length): openCaptionLimitPremium(length: length)
         case .boostToUnrestrict: boostToUnrestrict()
         case let .trackMediaStep(step): trackStep(step)
-        case .closeAttachmentDraft: prepareClose()
+        case .closeAttachmentDraft:
+            if !sent {
+                analyticsMediaJourney?.cancel()
+            }
+            cleanup()
         }
     }
 

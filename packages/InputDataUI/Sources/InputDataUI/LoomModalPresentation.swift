@@ -235,8 +235,9 @@ public enum LoomModals {
         var boxes = closable(in: window).compactMap { $0.content as? ModalPresentable }
         func next() {
             guard let box = boxes.popLast() else { return proceed() }
-            if let screen = box as? LoomScreenModal { screen.dismissForNavigation(then: next) }
-            else { box.modalBackgroundClick(); next() }
+            if let screen = box as? LoomScreenModal { return screen.dismissForNavigation(then: next) }
+            box.modalBackgroundClick()
+            next()
         }
         next()
     }

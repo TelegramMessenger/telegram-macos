@@ -364,7 +364,6 @@ open class LoomScreenModal: ModalPresentable {
     public var handleAllEvents = true
     open var canBecomeResponder: Bool { handleAllEvents }
     private var afterDismissal: (() -> Void)?
-    // A backdrop handler that asks for confirmation takes this continuation during the request.
     public func takeNavigationAfterDismissal() -> (() -> Void)? {
         defer { afterDismissal = nil }
         return afterDismissal
