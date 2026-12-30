@@ -2682,6 +2682,13 @@ test "Affiliate terms drop a whole percent's zero and name months, years or a li
     expect(affiliateTerms(["commission": 125, "programMonths": 24]) == replace("12.5%, 2 years", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
 }
 
+test "An affiliate program of 18 months is not called one year" {
+    expect(affiliateTerms(["commission": 100, "programMonths": 18]) == "10%, 18 months")
+    expect(affiliateTerms(["commission": 100, "programMonths": 30]) == "10%, 30 months")
+    expect(affiliateTerms(["commission": 100, "programMonths": 12]) == "10%, 1 year")
+    expect(affiliateTerms(["commission": 100, "programMonths": 36]) == "10%, 3 years")
+}
+
 test "A person's rows carry their labels, copy titles and warnings" {
     expect(userRowText("phone", [:]).title == "phone" && userRowText("phone", [:]).copy == "Copy Phone Number" && userRowText("phone", [:]).kind == nil)
     expect(userRowText("hiddenPhone", [:]).title == "phone" && userRowText("hiddenPhone", [:]).text == "Hidden")
