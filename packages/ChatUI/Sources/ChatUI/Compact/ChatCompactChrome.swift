@@ -544,13 +544,16 @@ extension ChatCompactChrome {
         chat == .group && (attribute is ParticipantRankMessageAttribute || attribute is BoostCountMessageAttribute)
     }
 
-    static func placeBoost(_ boost: Boost, labelOrigin: CGPoint, iconFrame: CGRect?, marks: inout [ChatLoomTextBubble.Check],
-                                  add: (ChatHostSelectableText, CGPoint) -> CGRect?) -> Bool {
-        guard add(boost.count, labelOrigin) != nil else { return false }
-        if let icon = boost.icon {
-            guard let iconFrame, ChatLoomTextBubble.valid(iconFrame) else { return false }
-            marks.append(ChatLoomTextBubble.Check(image: icon, frame: iconFrame))
+    static func placeBoost(_ boost: Boost?, label: CGRect?, icon: CGRect?, suffix: String, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
+        guard let boost else { return true }
+        guard let label, chrome.add(suffix, boost.count, at: label.origin) != nil else { return false }
+        var area = label
+        if let image = boost.icon {
+            guard let icon, ChatLoomTextBubble.valid(icon) else { return false }
+            chrome.marks.append(.init(image: image, frame: icon))
+            area = label.union(icon)
         }
+        chrome.regions.append((.boost, area))
         return true
     }
 
@@ -607,21 +610,11 @@ extension ChatCompactChrome {
         let name: CGRect?
         let verification: CGRect?
         let status: CGRect?
-        fileprivate let boostLabel: CGRect?
-        fileprivate let boostIcon: CGRect?
+        let boostLabel: CGRect?
+        let boostIcon: CGRect?
         let badge: CGRect?
         fileprivate let outline: CGRect?
         fileprivate let radius: CGFloat?
-
-        func addBoost(marks: inout [ChatLoomTextBubble.Check], add: (ChatHostSelectableText, CGPoint) -> CGRect?) -> Bool {
-            guard let boost = header.boost, let boostLabel else { return true }
-            guard add(boost.count, boostLabel.origin) != nil else { return false }
-            if let icon = boost.icon, let boostIcon {
-                guard ChatLoomTextBubble.valid(boostIcon) else { return false }
-                marks.append(ChatLoomTextBubble.Check(image: icon, frame: boostIcon))
-            }
-            return true
-        }
 
         func badgeBox(color: PlatformColor, validatingFrame: Bool = true) -> ChatLoomTextBubble.Box? {
             guard let outline, let radius, !validatingFrame || ChatLoomDrawnChrome.valid(outline) else { return nil }
@@ -765,9 +758,7 @@ extension ChatCompactChrome {
         if let name = ink.name {
             guard chrome.add("n", header.author, at: name.origin, region: .senderName) != nil else { return false }
         }
-        var boostMarks: [ChatLoomTextBubble.Check] = []
-        guard ink.addBoost(marks: &boostMarks, add: { chrome.add("bb", $0, at: $1) }) else { return false }
-        chrome.marks += boostMarks
+        guard placeBoost(header.boost, label: ink.boostLabel, icon: ink.boostIcon, suffix: "bb", to: &chrome) else { return false }
         if let badge = header.badge, let frame = ink.badge {
             if let color = header.badgeBox {
                 guard let box = ink.badgeBox(color: color) else { return false }

@@ -2181,6 +2181,59 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(encoding="utf-16"), '"a" = "source";')
             self.assertEqual(extra.read_text(), "keep")
 
+    def test_windows_official_skin_retirement_matches_fresh_staging(self):
+        source = self.root / "OfficialSkins"
+        source.mkdir()
+        target = self.output / source.name
+        fresh = self.root / "fresh"
+        fresh.mkdir()
+        for name in ("base.tgskin", "base.tgskin.sig", "old.tgskin", "old.tgskin.sig", "old.compiled", "base.compiled"):
+            (source / name).write_text(name)
+        with patch.multiple(build, SYSTEM="Windows", OFFICIAL_SKINS=source):
+            build.place(source, self.output)
+            (source / "old.tgskin").rename(source / "new.tgskin")
+            for name in ("base.tgskin.sig", "old.tgskin.sig", "old.compiled", "base.compiled"):
+                (source / name).unlink()
+            with patch.object(shutil, "copytree", side_effect=OSError("copy failed")), self.assertRaises(OSError):
+                build.place(source, self.output)
+            self.assertTrue((target / "old.tgskin").exists())
+            build.place(source, fresh)
+            for _ in range(2):
+                build.place(source, self.output)
+                self.assertEqual({p.name: p.read_bytes() for p in target.iterdir()},
+                                 {p.name: p.read_bytes() for p in (fresh / source.name).iterdir()})
+
+    def test_windows_official_skin_retirement_requires_an_unchanged_copy(self):
+        source = self.root / "OfficialSkins"
+        source.mkdir()
+        target = self.output / source.name
+        with patch.multiple(build, SYSTEM="Windows", OFFICIAL_SKINS=source):
+            for name in ("edited.tgskin", "linked.compiled", "missing.tgskin", "invalid.tgskin"):
+                (source / name).write_bytes(b"skin")
+            build.place(source, self.output)
+            edited = target / "edited.tgskin"
+            saved = edited.stat().st_mtime_ns
+            edited.write_bytes(b"edit")
+            os.utime(edited, ns=(saved, saved))
+            outside = self.root / "outside"
+            outside.hardlink_to(target / "linked.compiled")
+            (target / "local.tgskin").write_bytes(b"mine")
+            (source / "edited.tgskin").unlink()
+            (source / "linked.compiled").unlink()
+            build.place(source, self.output)
+            self.assertEqual(edited.read_bytes(), b"edit")
+            self.assertTrue(outside.samefile(target / "linked.compiled"))
+            self.assertEqual((target / "local.tgskin").read_bytes(), b"mine")
+            record = self.output / "host-skins.json"
+            record.unlink()
+            (source / "missing.tgskin").unlink()
+            build.place(source, self.output)
+            record.write_bytes(b"{")
+            (source / "invalid.tgskin").unlink()
+            build.place(source, self.output)
+            for name in ("missing.tgskin", "invalid.tgskin"):
+                self.assertEqual((target / name).read_bytes(), b"skin")
+
     def test_windows_official_skins_discard_only_missing_sidecars_of_copied_archives(self):
         source = self.root / "OfficialSkins"
         source.mkdir()
@@ -2196,6 +2249,7 @@ class ResourceStagingTests(unittest.TestCase):
             (source / "signed.tgskin.sig").write_text("new signature")
             (source / "retired.tgskin").unlink()
             (source / "retired.tgskin.sig").unlink()
+            (self.output / "host-skins.json").unlink()
             (source / "directory.tgskin").write_text("new")
             (target / "directory.tgskin.sig").mkdir()
             (target / "directory.tgskin.sig" / "keep").write_text("untouched")
@@ -2204,6 +2258,7 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual((target / "changed.tgskin").read_text(), "new")
             self.assertFalse((target / "changed.tgskin.sig").exists())
             self.assertEqual((target / "signed.tgskin.sig").read_text(), "new signature")
+            self.assertEqual((target / "retired.tgskin").read_text(), "old")
             self.assertEqual((target / "retired.tgskin.sig").read_text(), "old signature")
             self.assertEqual((target / "directory.tgskin.sig/keep").read_text(), "untouched")
             self.assertEqual((target / "custom.txt").read_text(), "keep")

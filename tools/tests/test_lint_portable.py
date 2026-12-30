@@ -367,6 +367,22 @@ class LintPortableTests(unittest.TestCase):
                 with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
                     self.assertEqual(handle.read(), text)
 
+    def test_a_count_that_is_not_a_number_reports_baseline_error(self):
+        self.run_lint("--update-baseline")
+        with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
+            good = json.load(handle)
+        for key, kind in (("objc", "package"), ("apple", "path")):
+            for value in ("a", [1], None, True, -1):
+                with self.subTest(key=key, value=value):
+                    text = json.dumps({**good, key: {"X": value}})
+                    self.write(lint.BASELINE, text)
+                    for args in (("--ci",), ("--update-baseline",)):
+                        code, output = self.run_lint(*args)
+                        self.assertEqual(code, 1)
+                        self.assertEqual(output, f"error: {lint.BASELINE}: \"{key}\" must map a {kind} to a non-negative integer count\n")
+                    with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
+                        self.assertEqual(handle.read(), text)
+
 
 if __name__ == "__main__":
     unittest.main()

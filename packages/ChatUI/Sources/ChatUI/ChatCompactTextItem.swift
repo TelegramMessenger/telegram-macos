@@ -1581,13 +1581,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         ), ink.name.map({ chrome.add("ln", author, at: $0.origin, region: .senderName) != nil }) ?? true else { return false }
         guard chrome.addAuthorBadges(verification: header.verification, verificationFrame: ink.verification, status: header.status, statusFrame: ink.status,
                                      message: message, incoming: isIncoming, bubbled: isBubbled, presentation: presentation) else { return false }
-        if let boost = header.boost {
-            guard let label = ink.boostLabel else { return false }
-            var boostMarks: [ChatLoomTextBubble.Check] = []
-            guard ChatCompactChrome.placeBoost(boost, labelOrigin: label.origin, iconFrame: ink.boostIcon,
-                                               marks: &boostMarks, add: { chrome.add("lbb", $0, at: $1) }) else { return false }
-            chrome.marks += boostMarks
-        }
+        guard ChatCompactChrome.placeBoost(header.boost, label: ink.boostLabel, icon: ink.boostIcon, suffix: "lbb", to: &chrome) else { return false }
         if let badge = header.badge, let frame = ink.badge {
             if let color = header.badgeBox {
                 guard let outline = ink.outline, let radius = ink.radius, ChatLoomTextBubble.valid(outline) else { return false }

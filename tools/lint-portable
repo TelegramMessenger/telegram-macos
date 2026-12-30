@@ -180,6 +180,9 @@ def load_baseline(root):
     frameworks = data.get("frameworks")
     if frameworks is not None and (not isinstance(frameworks, list) or any(set(names) - set(frameworks) for names in files.values())):
         raise ValueError(f"{BASELINE}: \"frameworks\" must list every framework in \"files\"; change it only with --update-baseline")
+    for key, kind in (("objc", "package"), ("apple", "path")):
+        if isinstance(data.get(key), dict) and not all(type(count) is int and count >= 0 for count in data[key].values()):
+            raise ValueError(f"{BASELINE}: \"{key}\" must map a {kind} to a non-negative integer count")
     objc = data.get("objc")
     if objc is not None and (not isinstance(objc, dict) or data.get("objc_total") != sum(objc.values())):
         raise ValueError(f"{BASELINE}: \"objc_total\" doesn't add up to \"objc\"; change it only with --update-baseline")
