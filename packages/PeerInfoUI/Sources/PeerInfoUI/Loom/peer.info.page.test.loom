@@ -1352,6 +1352,52 @@ test "Sidebar members follow the directory and open a profile without shifting o
     expectCall("ui.publish", args: [["sidebarMember", "4", "profile"]])
 }
 
+test "A right click on a member under a profile offers what the page of members offers" {
+    set(rows: [], memberKey: "members", memberFacts: ["accountId": "1", "removing": [:],
+        "channelRights": ["banMembers": true, "addAdmins": true, "manageRanks": true], "rows": [
+            ["id": "5", "role": "member", "title": "Other", "channelParticipant": true],
+            ["id": "7", "role": "owner", "title": "Owner", "channelParticipant": true]
+        ]])
+    handle("change", args: ["memberFacts"])
+    menu("sidebarMember:5")
+    expectCall("ui.menu", args: ["memberPicked", [
+        ["id": ["peer": "5", "action": "editTag"], "title": "Edit Tag", "icon": "menu_tag_rename", "destructive": false],
+        ["id": ["peer": "5", "action": "restrict"], "title": "Restrict", "icon": "menu_restrict", "destructive": false],
+        ["id": ["peer": "5", "action": "promote"], "title": "Promote", "icon": "menu_promote", "destructive": false],
+        ["separator": true],
+        ["id": ["peer": "5", "action": "remove"], "title": "Delete", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+    handle("memberPicked", args: [["peer": "5", "action": "promote"]])
+    expectCall("ui.publish", args: [["sidebarMember", "5", "promote"]], count: 1)
+    handle("memberPicked", args: [["peer": "7", "action": "restrict"]])
+    expectCall("ui.publish", count: 1)
+}
+
+test "Removing a member under a profile asks first and follows the rights of that moment" {
+    set(rows: [], memberKey: "members", memberFacts: ["basicGroup": true, "basicRole": "owner", "accountId": "1", "removing": [:], "rows": [
+        ["id": "5", "role": "member", "title": "Other", "presence": "recently"]
+    ]])
+    handle("change", args: ["memberFacts"])
+    menu("sidebarMember:5")
+    handle("memberPicked", args: [["peer": "5", "action": "remove"]])
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.removeMember", count: 0)
+    set(memberFacts: [...memberFacts, "basicRole": "member"])
+    handle("memberPicked", args: [["peer": "5", "action": "remove"]])
+    expectCall("ui.ask", count: 1)
+    menu("sidebarMember:5")
+    expectCall("ui.menu", count: 1)
+}
+
+test "A member under a profile that is being removed has no menu" {
+    set(rows: [], memberKey: "members", memberFacts: ["basicGroup": true, "basicRole": "owner", "accountId": "1", "removing": ["5": true], "rows": [
+        ["id": "5", "role": "member", "title": "Other", "presence": "recently"]
+    ]])
+    handle("change", args: ["memberFacts"])
+    menu("sidebarMember:5")
+    expectCall("ui.menu", count: 0)
+}
+
 test "A member under a profile keeps the mark of a third-party verification" {
     set(rows: [], memberKey: "members", memberFacts: ["highlightAdmins": true, "rows": [
         ["id": "4", "role": "admin", "title": "Bot", "botAccess": false, "verificationIcon": true],
