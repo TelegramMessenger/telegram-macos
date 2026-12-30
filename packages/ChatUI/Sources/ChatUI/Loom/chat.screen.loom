@@ -2967,7 +2967,7 @@ func sendClusterMetrics(state, scale, tint, star) {
     let paidWidth = price == nil ? 40 : sendClusterPaidWidth(star, price)
     let width = sendClusterDesiredWidth(active, state.kind, state.clock, paidWidth)
     let slow = state.kind == "slow" ? ["text": state.clock, "boost": state.boost, "tint": state.boost ? tint : []] : nil
-    let paid = price == nil ? nil : ["price": price, "pw": paidWidth, "scale": scale, "iconW": star, "iconH": star]
+    let paid = price == nil ? nil : ["price": price, "spoken": amounts.starsLabel(state.amount ?? 0), "pw": paidWidth, "scale": scale, "iconW": star, "iconH": star]
     return ["width": width, "slow": slow, "paid": paid]
 }
 

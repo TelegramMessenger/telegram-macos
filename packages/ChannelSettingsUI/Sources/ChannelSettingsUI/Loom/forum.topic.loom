@@ -52,6 +52,7 @@ let iconDuration = 0.2
 let flightSize = 26
 let samples = map(range(10), i => i / 9)
 let letterColors = [7322096, 16766590, 13338331, 9367192, 16749490, 16478047]
+let letterColorNames = ["VoiceOver.Color.Blue", "VoiceOver.Color.Yellow", "VoiceOver.Color.Violet", "VoiceOver.Color.Green", "VoiceOver.Color.Pink", "VoiceOver.Color.Red"]
 
 func canManage() = forumInfo?.channel?.canManageTopics == true
 func iconInk(kind) = kind == "general" ? "chatBadgeMuted" : kind == "emoji" ? "accent" : ""
@@ -154,6 +155,14 @@ on pick(p) {
     }
 }
 
+func choosesColor() = purpose == "create" && icon.kind == "letter" && !saving
+func colorIndex() = findIndex(letterColors, color => color == icon.color)
+func colorName() = choosesColor() ? l10n(letterColorNames[max(0, colorIndex())]) : ""
+
+on nextColor() {
+    if choosesColor() { emit("pick", [...icon, "color": letterColors[(colorIndex() + 1) % count(letterColors)]]) }
+}
+
 on premiumLink(url) { navigate.premium("premiumEmoji") }
 
 on toggle(id) {
@@ -198,7 +207,7 @@ on done() {
                 }
             } catch err {
                 setSaving(false)
-                if visible && err != "cancelled" { ui.info(l10n(purpose == "create" ? "ForumTopic.Error.Create" : "ForumTopic.Error.Edit", err)) }
+                if visible && err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
         } else if edited() {
             ui.shake("name")
@@ -231,15 +240,18 @@ ZStack(alignment: .topLeading) {
                             .keyframes(opacity: previousIcon != nil && flight == nil ? [0, 1] : [],
                                 scale: previousIcon != nil && flight == nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
                                 duration: iconDuration, opacityCurve: "easeOut", restart: iconAppearRun)
-                    }.padding(leading: 12)
+                    }.pressScale(1.03).pressOpacity(1).disabled(!choosesColor()).onTap { emit("nextColor") }
+                        .accessibility(choosesColor() ? l10n("VoiceOver.Common.Color") : "", role: choosesColor() ? "button" : "none", value: colorName())
+                        .id("nextColor").padding(leading: 12)
                 }.pixelCenter("round").fillWidth().id("nameRow")
             }
             SectionGap()
-            Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon"))
             if general {
                 Card { SwitchRow(title: l10n("ForumTopic.Edit.General.Show"), on: !hidden, id: "hidden", enabled: canManage()) }
                 Footer(text: l10n("ForumTopic.Edit.General.Info"))
                 SectionGap()
+            } else {
+                Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon")).id("iconHeading")
             }
         }
         if !general {

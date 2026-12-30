@@ -409,3 +409,49 @@ test "Inline custom emojis in text and folded quotes place Media elements and ho
     set(reducedMotion: true)
     expect(state("reducedMotion"))
 }
+
+test "The transcribe button of a voice message has a name and tells its state" {
+    expect(transcribeTitle(["state": "possible"]) == "Convert to Text" && transcribeValue(["state": "possible"]) == "")
+    expect(transcribeTitle(["state": "possiblePending", "pending": true]) == "Convert to Text")
+    expect(transcribeValue(["state": "possiblePending", "pending": true]) == "Loading")
+    expect(transcribeTitle(["state": "locked"]) == "Convert to Text" && transcribeValue(["state": "locked"]) == "Locked")
+    expect(transcribeTitle(["state": "collapsed"]) == "Show transcript")
+    expect(transcribeTitle(["state": "expanded"]) == "Collapse — Transcript" && transcribeValue(["state": "expanded"]) == "")
+    expect(namedTranscribe(["id": 7, "tc": ["state": "collapsed", "x": 4]]).tc == ["state": "collapsed", "x": 4, "label": "Show transcript", "value": ""])
+    expect(namedTranscribe(["id": 7]) == ["id": 7])
+}
+
+test "A screen reader can transcribe a voice message, open its text and read it" {
+    expect(transcriptActions(nil) == [] && transcriptActions(["id": 7]) == [])
+    expect(transcriptActions(["id": 7, "tc": ["state": "possible"]]) == [["title": "Convert to Text", "audio": 7, "part": "transcribe"]])
+    expect(transcriptActions(["id": 7, "tc": ["state": "locked"]])[0].title == "Convert to Text, Locked")
+    expect(transcriptActions(["id": 7, "tc": ["state": "possiblePending", "pending": true]]) == [])
+    expect(transcriptActions(["id": 7, "tc": ["state": "expanded"], "transcript": ["preview": true]]) == [
+        ["title": "Show transcript", "audio": 7, "part": "expandTranscript"],
+        ["title": "Collapse — Transcript", "audio": 7, "part": "transcribe"]
+    ])
+    expect(transcriptSpoken(["texts": [["k": "tr", "s": [["text": "See you "], ["text": "at five"]]], ["k": "c", "s": [["text": "Caption"]]]], "audio": ["tc": ["state": "expanded"]]]) == "See you at five")
+    expect(transcriptSpoken(["texts": [], "audio": ["tc": ["state": "possiblePending", "pending": true]]]) == "Convert to Text, Loading")
+    expect(transcriptSpoken(["texts": [["k": "tr", "s": [["text": "Text"]]]]]) == "")
+    expect(rowSpokenValue(["av": "Duration: 5 seconds"], "See you at five") == "Duration: 5 seconds\nSee you at five")
+    expect(rowSpokenValue(["av": "Duration: 5 seconds"], "") == "Duration: 5 seconds")
+}
+
+test "A screen reader can press the reactions of a message" {
+    expect(reactionActions(nil) == [])
+    expect(reactionActions([["id": "a", "alt": "👍", "total": 12], ["id": "b", "alt": "🔥", "total": 1, "peerNames": ["Anna"], "selected": true]]) == [
+        ["title": "Reactions — 👍, 12", "reaction": "a"],
+        ["title": "Reactions — 🔥, Anna, Selected", "reaction": "b"]
+    ])
+    expect(rowActionTitles(["aa": ["Open message menu", "Reply"]], reactionActions([["id": "a", "alt": "👍", "total": 12]])) == ["Open message menu", "Reply", "Reactions — 👍, 12"])
+    expect(rowActionTitles([:], []) == [])
+    expect(rowExtraAction(["aa": ["Reply"]], [["reaction": "a"], ["reaction": "b"]], 0) == nil)
+    expect(rowExtraAction(["aa": ["Reply"]], [["reaction": "a"], ["reaction": "b"]], 2).reaction == "b")
+}
+
+test "A voice message with a transcript and a reaction draws while a screen reader runs" {
+    scenario("voice")
+    expect(element("m1").exists && element("reaction-a").exists)
+    set(ix: ["1": ["al": "Voice message", "av": "Duration: 5 seconds", "ah": "", "aa": ["Reply"]]])
+    expect(element("m1").exists && element("reaction-a").exists)
+}

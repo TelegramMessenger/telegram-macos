@@ -75,6 +75,34 @@ test "in picture in picture only the volume slider remembers the level" {
     expectCall("store.set", args: ["lastVolume", 0.4])
 }
 
+test "in picture in picture the time follows the held knob while the film plays on" {
+    handle("playbackChanged", args: [["isPipMode": true]])
+    handle("playerSample", args: [["duration": 600, "timestamp": 60, "volume": 0.4], [:]])
+    expect(element("pipCurrentTime").text == "01:00")
+    handle("sliderScrub", args: ["pipProgress", "start", nil])
+    handle("sliderScrub", args: ["pipProgress", "move", 0.5])
+    expect(element("pipCurrentTime").text == "05:00")
+    handle("playerSample", args: [["timestamp": 61], [:]])
+    expect(element("pipCurrentTime").text == "05:00")
+    expectCall("ui.publish", count: 0)
+    expectCall("store.set", count: 0)
+    handle("sliderScrub", args: ["pipProgress", "end", nil])
+    expect(element("pipCurrentTime").text == "01:01")
+    handle("sliderChange", args: ["pipProgress", 0.5])
+    expect(element("pipCurrentTime").text == "05:00")
+    expectCall("ui.publish", args: [["seek", 300.0]], count: 1)
+}
+
+test "the time over the seek preview is the second that a click there shows" {
+    set(data: ["duration": 62.6, "previewFrame": ["sequence": 1, "width": 320, "height": 180]])
+    handle("sliderScrub", args: ["progress", "hover", 0.075])
+    expect(element("previewTime").text == "00:04")
+    handle("sliderScrub", args: ["progress", "hover", 1])
+    expect(element("previewTime").text == "01:02" && durationText() == "01:02")
+    handle("sliderChange", args: ["progress", 0.075])
+    expect(currentTimeText() == "00:04")
+}
+
 test "the options button opens the dark options menu under itself" {
     tap("options")
     expectCall("ui.publish", args: [["menu", "optionsMenu", "options"]])
@@ -365,6 +393,24 @@ test "settings gear keeps a fixed frame with independent speed and quality badge
     expect(!element("videoSpeedBadge").exists && element("videoQualityBadge").exists)
     set(data: ["videoRate": 1, "preferredQuality": nil])
     expect(!element("videoSpeedBadge").exists && !element("videoQualityBadge").exists)
+}
+
+test "the quality badge on the gear stands for the quality that the menu names" {
+    set(data: ["videoRate": 1, "preferredQuality": 534])
+    expect(videoQualityLabel(534) == "480p" && element("videoQualityBadge").text == "SD")
+    set(data: ["videoRate": 1, "preferredQuality": 800])
+    expect(videoQualityLabel(800) == "720p" && element("videoQualityBadge").text == "HD")
+    expect(videoQualityLabel(420) == "360p" && qualityBadge(420) == "L")
+    expect(videoQualityLabel(421) == "480p" && qualityBadge(421) == "SD")
+    expect(videoQualityLabel(600) == "480p" && qualityBadge(600) == "SD")
+    expect(videoQualityLabel(601) == "720p" && qualityBadge(601) == "HD")
+    expect(videoQualityLabel(900) == "720p" && qualityBadge(900) == "HD")
+    expect(videoQualityLabel(901) == "1080p" && qualityBadge(901) == "FHD")
+    expect(videoQualityLabel(1260) == "1080p" && qualityBadge(1260) == "FHD")
+    expect(videoQualityLabel(1261) == "1440p" && qualityBadge(1261) == "QHD")
+    expect(videoQualityLabel(2160) == "2160p" && qualityBadge(2160) == "QHD")
+    set(data: ["videoRate": 1, "preferredQuality": nil])
+    expect(qualityBadge(nil) == "" && !element("videoQualityBadge").exists)
 }
 
 test "A scrub preview follows the regular controls across hiding and picture in picture" {

@@ -20,6 +20,15 @@ test "A crop drag suppresses backdrop dismissal until release" {
     expectEvent("backdrop", count: 1)
 }
 
+test "A corner dragged past the smallest frame leaves the opposite corner in place" {
+    set(w: 400.0, h: 300.0, cw: 408.0, ch: 308.0, rx: 100.0, ry: 100.0, rw: 200.0, rh: 100.0, aspect: "none", initialized: true)
+    handle("cropDrag", args: [0, 0, false, 104, 104])
+    handle("cropDrag", args: [290, 190, false, 104, 104])
+    expect(state("rx") == 260 && state("ry") == 160 && state("rw") == 40 && state("rh") == 40)
+    handle("cropDrag", args: [290, 190, true, 104, 104])
+    expect(state("rx") == 260 && state("ry") == 160)
+}
+
 test "square circle crop survives corner drag, move drag, and double tap" {
     set(w: 600, h: 300, circle: true)
     handle("setRect", args: [180, 30, 200, 200, "square", true])

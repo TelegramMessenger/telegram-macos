@@ -272,7 +272,7 @@ if mediaSendDialog == 1 {
             TextFieldFrame(focused: focusedField == "caption", error: captionExcess() > 0, composer: true, placeholder: l10n("PreviewSender.Dialog.Caption"), filled: comment != "") {
                 slot input(fill, hint) {
                     TextInput(text: $comment, placeholder: hint, size: 14, fill: fill)
-                        .id("caption").lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5)
+                        .id("caption").lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5).accessibility(l10n("PreviewSender.Dialog.Caption"))
                         .onTap { emit("submitMusic", false) }
                 }
             }.margin(h: 7, v: 5)

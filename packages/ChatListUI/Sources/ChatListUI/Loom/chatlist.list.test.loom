@@ -679,6 +679,46 @@ test "the rows on the screen take the narrow form and the wide form again withou
     expect(chatSpoken(openedRow(rows.rest[0], false)) == "12:04")
 }
 
+test "the narrow list keeps the mark of an unread mention, reaction or poll vote" {
+    set(viewportWidth: 320, rows: ["head": [], "pinned": [], "rest": [
+        ["id": "mention", "kind": "chat", "title": "Mention", "avatar": "peer:1", "topicIcon": "", "badge": "", "mention": true, "online": true, "typing": "", "date": "12:04", "text": [["text": "Hello"]], "tags": []],
+        ["id": "both", "kind": "chat", "title": "Both", "avatar": "peer:2", "topicIcon": "", "badge": "7", "reaction": true, "typing": "", "date": "12:03", "text": [["text": "Hello"]], "tags": []],
+        ["id": "count", "kind": "chat", "title": "Count", "avatar": "peer:3", "topicIcon": "", "badge": "7", "typing": "", "date": "12:02", "text": [["text": "Hello"]], "tags": []],
+        ["id": "read", "kind": "chat", "title": "Read", "avatar": "peer:4", "topicIcon": "", "badge": "", "online": true, "typing": "", "date": "12:01", "text": [["text": "Hello"]], "tags": []]
+    ]])
+    expect(element("badges-mention").exists && !element("avatar-mark-mention").exists && !element("avatar-mark-both").exists)
+    set(minimised: true, viewportWidth: 90)
+    expect(element("avatar-mark-mention").visible && element("avatar-mark-both").visible)
+    expect(element("avatar-mark-mention").frame.x + 20 == element("avatar-mention").frame.x + 50 && element("avatar-mark-mention").frame.y + 20 == element("avatar-mention").frame.y + 50)
+    expect(element("avatar-mark-both").frame.x == element("avatar-mark-mention").frame.x - 20)
+    expect(contains(element("both").text, "7") && contains(element("count").text, "7"))
+    expect(!element("avatar-mark-count").exists && !element("avatar-mark-read").exists)
+    set(selected: "both")
+    expect(element("avatar-mark-both").visible && contains(element("both").text, "7"))
+    expect(element("avatar-mark-both").frame.x == element("avatar-mark-mention").frame.x - 20)
+}
+
+test "compact skin rows keep the mark in the narrow list" {
+    set(tokens: ["chatRowHeight": 62], minimised: true, viewportWidth: 66, rows: ["head": [], "pinned": [], "rest": [
+        ["id": "mention", "kind": "chat", "title": "Mention", "avatar": "peer:1", "topicIcon": "", "badge": "", "mention": true, "online": true, "typing": "", "date": "12:04", "text": [["text": "Hello"]], "tags": []],
+        ["id": "read", "kind": "chat", "title": "Read", "avatar": "peer:4", "topicIcon": "", "badge": "", "online": true, "typing": "", "date": "12:01", "text": [["text": "Hello"]], "tags": []]
+    ]])
+    expect(element("avatar-mark-mention").visible && !element("folder-drag-mark-online-mention").exists)
+    expect(!element("avatar-mark-read").exists && element("folder-drag-mark-online-read").exists)
+    set(tokens: ["chatRowHeight": 70])
+    expect(element("avatar-mark-mention").visible && !element("folder-drag-mark-online-mention").exists)
+    expect(!element("avatar-mark-read").exists && element("folder-drag-mark-online-read").exists)
+}
+
+test "a narrow row shows one mark, a mention before a reaction and a reaction before a poll vote" {
+    expect(avatarMark(["mention": true, "reaction": true, "poll": true]) == "mention")
+    expect(avatarMark(["reaction": true, "poll": true]) == "reaction")
+    expect(avatarMark(["poll": true, "assistant": true]) == "poll")
+    expect(avatarMark(["gram": true, "mention": true]) == "gram")
+    expect(avatarMark(["assistant": true]) == "assistant")
+    expect(avatarMark(["mention": false]) == "")
+}
+
 test "a card keeps its lines and gives up its height while the list folds" {
     set(rows: ["head": [["id": "crash", "kind": "banner", "data": ["kind": "crash", "title": "Telegram quit unexpectedly", "info": "Tap here to send a report to the developers."]],
         ["id": "frozen", "kind": "banner", "data": ["kind": "frozen", "title": "Frozen", "info": "Tap here"]]], "pinned": [], "rest": []], viewportWidth: 240)

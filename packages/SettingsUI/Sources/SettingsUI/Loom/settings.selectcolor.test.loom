@@ -651,3 +651,20 @@ test "the success text names what was changed" {
     set(data: [...data, "source": "channel"])
     expect(successText() == "Your channel appearance has been updated!")
 }
+
+test "Return on an untouched channel appearance saves nothing and stays" {
+    set(data: ["ready": true, "source": "channel", "boostLevel": 0, "boostReady": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "3"]])
+    expect(!bar.enabled)
+    handle("done")
+    expectCall("selectColor.apply", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(!saving)
+}
+
+test "Return on an untouched appearance without Premium shows no Premium alert" {
+    set(data: ["ready": true, "source": "account", "isPremium": false, "selection": ["nameColor": "5"], "saved": ["nameColor": "5"]])
+    expect(!bar.enabled)
+    handle("done")
+    expectCall("ui.alert", count: 0)
+}

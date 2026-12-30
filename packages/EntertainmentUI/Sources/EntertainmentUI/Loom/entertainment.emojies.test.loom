@@ -962,3 +962,36 @@ test "a yes clears the recent reactions once" {
     tap("clearRecentReactions")
     expectCall("stickers.clearReactions", count: 1)
 }
+
+test "a recent emoji offers to clear all of them, and a yes to the question does it once" {
+    scenario("confirmed")
+    set(data: ["mode": "emoji"])
+    handle("unicodeMenu", args: [["emoji": "🎈", "unmodified": "🎈", "source": "🎈"], true])
+    expectCall("ui.menu", args: ["unicodeMenuAction", [
+        ["id": "removeRecent", "title": "Remove From Recent", "destructive": true, "icon": "menu_delete"],
+        ["id": "clearRecent", "title": "Clear Recent Emoji", "destructive": true, "icon": "menu_delete"]
+    ]])
+    handle("unicodeMenuAction", args: ["clearRecent"])
+    expectCall("ui.ask", args: [["title": "Clear Recent Emoji", "text": "Are you sure you want to clear recent emoji?", "ok": "Clear", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("stickers.clearRecentEmoji", count: 1)
+    expectCall("stickers.forgetEmoji", count: 0)
+}
+
+test "Cancel keeps the recent emoji, and an emoji of a pack has no such item" {
+    scenario("cancelled")
+    set(data: ["mode": "emoji"])
+    handle("animatedMenu", args: ["", true, ["id": "c1", "customText": "🔥", "stickerText": nil, "isCustomEmoji": true, "isAnimatedSticker": false, "isBundle": false, "isPremium": false, "placeholder": false], "a.c1"])
+    expectCall("ui.menu", args: ["animatedMenuAction", [
+        ["id": "removeRecent", "title": "Remove From Recent", "destructive": true, "icon": "menu_delete"],
+        ["id": "clearRecent", "title": "Clear Recent Emoji", "destructive": true, "icon": "menu_delete"]
+    ]])
+    handle("animatedMenuAction", args: ["clearRecent"])
+    expectCall("ui.ask", count: 1)
+    expectCall("stickers.clearRecentEmoji", count: 0)
+    expectCall("stickers.forgetAnimatedEmoji", count: 0)
+    handle("animatedMenu", args: ["42", false, ["id": "c1", "customText": "🔥", "stickerText": nil, "isCustomEmoji": true, "isAnimatedSticker": false, "isBundle": false, "isPremium": false, "placeholder": false], "a.c1"])
+    expectCall("ui.menu", args: ["animatedMenuAction", [
+        ["id": "viewSet", "title": "View Emoji Set", "icon": "menu_view_sticker_set"],
+        ["id": "copy", "title": "Copy", "icon": "menu_copy"]
+    ]])
+}

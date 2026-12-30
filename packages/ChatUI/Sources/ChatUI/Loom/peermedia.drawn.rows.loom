@@ -34,7 +34,8 @@ component PeerMediaDrawnRow(row, ix, live, hover, retracting) {
             UnsupportedWarningRow(s: b, x: x, k: row.k ?? row % 4294967296, h: height)
         } else {
             let hovered = x && x.ck ? nil : hover == row.k
-            InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height) {
+            InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height,
+                more: x && x.al && !x.ck ? transcriptActions(b.audio) + reactionActions(b.reactions) : [], spoken: x && x.al ? transcriptSpoken(b) : "") {
                 if b.svc || b.vm {
                     if b.svc {
                         ServiceRow(s: b, x: x, ins: row.ins)

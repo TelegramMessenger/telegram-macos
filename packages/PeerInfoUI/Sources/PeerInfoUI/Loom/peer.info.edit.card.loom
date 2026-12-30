@@ -364,12 +364,13 @@ component EditField(field, text, data, colors, separatorId) {
 func editNameLine(text) = contains(text, "\n") ? join(map(split(text, "\n"), part => trim(part)), " ") : text
 
 component ManageTitle(field, text, id, saving) {
-    DesktopFormField(focused: focusedField == id, placeholder: l10n(field.peerKind == "channel" ? "PeerInfo.Manage.ChannelName" : "PeerInfo.Manage.GroupName"), filled: text != "") {
+    let name = l10n(field.peerKind == "channel" ? "PeerInfo.Manage.ChannelName" : "PeerInfo.Manage.GroupName")
+    DesktopFormField(focused: focusedField == id, placeholder: name, filled: text != "") {
         slot input(fill, hint) {
             HStack(spacing: 10, alignment: .top) {
                 PlainTextInput(text: text, placeholder: hint, fill: fill)
                     .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 24, maxHeight: 160).margin(bottom: -4)
-                    .limit(editTextLimit(field)).id(id).fillWidth().disabled(saving == true)
+                    .limit(editTextLimit(field)).id(id).fillWidth().disabled(saving == true).accessibility(name)
                     .onChange { text = editNameLine(text); emit("input", field.id, text) }.onTap { emit("submit", field.id) }
                 ZStack {
                     ComposerButtonGlyph(icon: "icon.chatEntertainment", hover: "icon.chatEntertainment.hover", width: 24, height: 24)

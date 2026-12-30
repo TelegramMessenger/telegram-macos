@@ -20,12 +20,12 @@ import XCTest
 
 extension ChatHistoryMediaModeTests {
     func makeLoomContext() throws -> LoomMediaTestContext {
+        UITestBootstrap.install()
         let account = try sharedCardAccount()
         return LoomMediaTestContext(account: account.account, accountManager: account.accountManager)
     }
 
     func testChatCoordinatorMountsTheStockScreenAndUnreadIndicators() throws {
-        UITestBootstrap.install()
         let context = try makeLoomContext()
         let frame = NSRect(x: 16, y: 20, width: 600, height: 420)
         let window = UITestBootstrap.window(size: CGSize(width: 640, height: 480)); defer { window.close() }
@@ -219,7 +219,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testPaidMessagesPanelFollowsTheOpenDirectMessagesTopic() throws {
-        UITestBootstrap.install()
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
         let window = UITestBootstrap.window(size: bounds.size)
         context.playbackWindow = window

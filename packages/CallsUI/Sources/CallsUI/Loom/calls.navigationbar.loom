@@ -78,6 +78,8 @@ func callBar(call, flat) {
     ]
 }
 
+func canMute(bar) = bar.enabled && (!bar.group || (bar.isConnected && bar.canUnmute))
+
 on call(call, flat, now) {
     callStatus = call.group ? groupStatus(call) : privateStatus(call)
     clockAt = now
@@ -145,10 +147,10 @@ component CallBar(bar, title, width, statusText) {
     let titleX = max(statusX + statusWidth + 10, min(round((width - effectiveTitleWidth) / 2), endX - 10 - effectiveTitleWidth))
     CallClip(shape: "bar") { ZStack(alignment: .topLeading) {
         Picture(name: bar.muted ? "icon.callBarMuted" : "icon.callBarUnmuted").frame(width: micWidth(), height: micHeight())
-            .pressScale(1.03).pressOpacity(1).opacity(bar.enabled ? 1 : 0.8)
+            .pressScale(1.03).pressOpacity(1).opacity(!bar.enabled ? 0.8 : canMute(bar) ? 1 : 0.5)
             .accessibility(bar.muted ? l10n("VoiceOver.Common.Unmute") : l10n("VoiceOver.Common.Mute"), role: "button")
-            .disabled(!bar.enabled)
-            .onTap { if bar.enabled { emit("mute") } }
+            .disabled(!canMute(bar))
+            .onTap { if canMute(bar) { emit("mute") } }
             .margin(leading: 10, top: round((height - micHeight()) / 2)).id("mute")
         HStack {
             Label(text: statusText, role: .text, tone: .onColor)

@@ -22,6 +22,35 @@ test "terminated calls disable mute and leave while the call window can still op
     expectEvent("leave", count: 0)
 }
 
+test "the microphone of a group call can be pressed only when it would change something" {
+    handle("resize", args: [380, 47])
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": true, "muted": true, "canUnmute": false], false, 0])
+    expect(element("mute").disabled && !element("leave").disabled)
+    tap("mute")
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": false, "muted": true, "canUnmute": true], false, 0])
+    expect(element("mute").disabled && !element("leave").disabled)
+    tap("mute")
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": false, "schedule": 50, "muted": true, "canUnmute": true], false, 0])
+    expect(element("mute").disabled && !element("leave").disabled)
+    tap("mute")
+    expectEvent("mute", count: 0)
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": true, "muted": true, "canUnmute": true], false, 0])
+    expect(!element("mute").disabled)
+    tap("mute")
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": true, "muted": false, "canUnmute": true], false, 0])
+    expect(!element("mute").disabled)
+    tap("mute")
+    expectEvent("mute", count: 2)
+}
+
+test "the microphone of a private call can be pressed before the call is connected" {
+    handle("resize", args: [380, 47])
+    handle("call", args: [["chatTitle": "Alex", "phase": "connecting", "muted": false], false, 0])
+    expect(!element("mute").disabled)
+    tap("mute")
+    expectEvent("mute")
+}
+
 test "duration and active speaker updates keep mute and leave geometry stable" {
     handle("resize", args: [380, 47])
     handle("call", args: [["chatTitle": "Design", "phase": "requesting", "reached": true, "muted": true], false, 0])

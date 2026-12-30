@@ -99,7 +99,7 @@ ContactEditor(title: l10n("PeerInfo.ContactActions.Edit"), avatar: user.avatar ?
                 .onChange { invalid = false }.onTap { emit("primary") }
         } else {
             PlainTextInput(text: $note, fill: "#00000000").rich(["entities": entities, "transforms": true, "counter": true, "emoji": true, "play": "loop"])
-                .limit(noteLimit).lineLimit(28).id("note").fillWidth().disabled(saving).onChange { entities = newValue.entities ?? [] }
+                .limit(noteLimit).lineLimit(28).id("note").fillWidth().accessibility(contactLabels().note).disabled(saving).onChange { entities = newValue.entities ?? [] }
         }
     }
 }

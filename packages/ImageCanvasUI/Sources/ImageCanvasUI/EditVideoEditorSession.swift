@@ -15,6 +15,8 @@ final class EditVideoEditorSurfaceView: LoomHostView {
         didSet { (playerLayer as? LoomPlatformLayer).map { layer?.addSublayer($0) } }
     }
     var onWindowChange: ((HandlerWindow?) -> Void)?
+    override func viewDidHide() { onWindowChange?(nil) }
+    override func viewDidUnhide() { onWindowChange?(window as? HandlerWindow) }
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -32,7 +34,7 @@ final class EditVideoEditorSurfaceView: LoomHostView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        onWindowChange?(window as? HandlerWindow)
+        onWindowChange?(isHiddenOrHasHiddenAncestor ? nil : window as? HandlerWindow)
     }
 }
 
@@ -46,13 +48,12 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     private var overlay: LoomPixelImage?
     private let completion: (URL, EditedVideoData?) -> Void
     private let onCancelled: (() -> Void)?
-    var analyticsContext: AnalyticsContext?
+    private let editorAnalytics: AnalyticsContext
     private let player: PlatformMediaPlayer?
     private var endObserver: PlatformObservation?
     let timeline = VideoTrimTimeline(id: "scrubber")
     private(set) lazy var trimBinding = VideoTrimLoomBinding(timelines: [timeline])
     private var playbackSync: VideoTrimPlaybackSync?
-    private var presentationActive = false
     private var isClosing = false
     private var resumeAfterSeek = false
     private var isSeeking = false
@@ -61,11 +62,12 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     private var videoSize: CGSize = .zero
     weak var modal: LoomScreenModal?
 
-    init(context: (any AccountContextProtocol)?, url: URL, edited: EditedVideoData?, onCancelled: (() -> Void)?, completion: @escaping (URL, EditedVideoData?) -> Void) {
+    init(context: (any AccountContextProtocol)?, url: URL, edited: EditedVideoData?, analytics: AnalyticsContext = Analytics.shared.unresolvedContext(), onCancelled: (() -> Void)?, completion: @escaping (URL, EditedVideoData?) -> Void) {
         let originalUrl = edited?.originalUrl ?? url
         let info = Platform.current.mediaEditing?.inspect(url: originalUrl)
         let duration = info?.duration ?? 0
         self.context = context
+        self.editorAnalytics = analytics
         self.duration = duration
         self.hasAudio = info?.hasAudio == true
         self.displaySize = EditVideoExport.displaySize(info)
@@ -104,7 +106,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         detach()
     }
 
-    private var isActive: Bool { presentationActive && !isClosing }
+    private var isActive: Bool { windowAttachment.window != nil && !isClosing }
 
     private var isGif: Bool {
         return data.isMuted && hasAudio
@@ -235,10 +237,6 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         publish()
     }
 
-    private var editorAnalytics: AnalyticsContext {
-        analyticsContext ?? Analytics.shared.unresolvedContext()
-    }
-
     private func open(_ id: String, context: (any AccountContextProtocol)? = nil, state: (CGSize) -> [String: Value], _ host: (LoomPixelImage) -> LoomScreenLibrary) {
         guard let window = windowAttachment.window, let still = EditVideoExport.still(data.originalUrl, at: currentTime) else { return }
         pause()
@@ -258,7 +256,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     func openPaint() {
-        open("media.image_canvas", context: context, state: { _ in ["alone": true, "overClosing": true] }) {
+        open("media.image_canvas", context: context, state: { _ in ["alone": true] }) {
             EditImageCanvasSession(image: $0, actions: data.paintings, entities: data.entities, context: context, updatedImage: { [weak self] paintings, entities in
                 self?.data.paintings = paintings
                 self?.data.entities = entities
@@ -392,7 +390,6 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         if windowAttachment.window === window { return }
         detach()
         guard let window else { return }
-        presentationActive = true
         windowAttachment.attach(window, modal: { [weak self] in self?.modal },
             onResize: { [weak self] in self?.updateThumbnailsIfNeeded() })
         window.set(.Space, nil, with: windowAttachment, priority: .modal) { [weak self, weak window] _ in
@@ -407,12 +404,11 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     func detach() {
-        presentationActive = false
+        windowAttachment.detach()
         isSeeking = false
         resumeAfterSeek = false
         timeline.cancelThumbnails()
         pauseSyncingTimeline()
-        windowAttachment.detach()
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
@@ -450,7 +446,6 @@ final class EditVideoEditorSession: LoomScreenLibrary {
 }
 
 public func makeVideoEditor(context: any AccountContextProtocol, url: URL, edited: EditedVideoData?, analytics: AnalyticsContext, onCancelled: @escaping () -> Void, completion: @escaping (URL, EditedVideoData?) -> Void) -> LoomScreenModal? {
-    let session = EditVideoEditorSession(context: context, url: url, edited: edited, onCancelled: onCancelled, completion: completion)
-    session.analyticsContext = analytics
+    let session = EditVideoEditorSession(context: context, url: url, edited: edited, analytics: analytics, onCancelled: onCancelled, completion: completion)
     return makeMediaEditor("media.video_editor", state: editorSize(EditVideoWindowAttachment.size(for: context.window) ?? NSMakeSize(720, 600)), host: session, analytics: analytics) as? LoomScreenModal
 }

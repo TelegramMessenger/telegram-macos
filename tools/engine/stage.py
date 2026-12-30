@@ -23,7 +23,9 @@ SUB = IOS / "submodules"
 SERVICES = REPO / "packages/PlatformServices"
 WALLET_ENGINE = REPO / "packages/WalletEngine" / ("wallet_engineFFI.xcframework" if sys.platform == "darwin" else "Sources/wallet_engineFFI")
 PATCH = HERE / "Patches/engine.patch"
-GENERATOR_REVISION = "52a7bbfe55^"
+GENERATOR_CHANGE = "52a7bbfe556a16a4d1f94b7f1f655c329ba38bf1"
+GENERATOR_REVISION = GENERATOR_CHANGE[:10] + "^"
+GENERATOR_FETCH = f"git -C submodules/telegram-ios fetch --depth=2 --filter=blob:none origin {GENERATOR_CHANGE}"
 GENERATOR_COMPANION = "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
 TOOLS = {"git": "install Git", "swift": "install Swift 6.2 or newer from swift.org"}
 
@@ -171,7 +173,7 @@ def generator_current(revision, companion):
     try:
         pinned = files.git(IOS, "cat-file", "blob", f"{GENERATOR_REVISION}:{GENERATOR_COMPANION}")
     except subprocess.CalledProcessError:
-        sys.exit(f"cannot restore {GENERATOR_COMPANION} from {GENERATOR_REVISION}: the telegram-ios history is missing")
+        sys.exit(f"cannot restore {GENERATOR_COMPANION} from {GENERATOR_REVISION}: the telegram-ios history is missing. From the repository root run:\n{GENERATOR_FETCH}")
     with tempfile.TemporaryDirectory(dir=revision.parent) as scratch:
         for path, old, data in ((companion, current, pinned), (revision, saved, generator_stamp(pinned))):
             if old == data:
@@ -204,7 +206,7 @@ def generated_api(cache, *, jobs=None):
         try:
             files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", GENERATOR_COMPANION)
         except subprocess.CalledProcessError:
-            sys.exit("the pure-Swift generator is missing from the telegram-ios history")
+            sys.exit(f"the pure-Swift generator is missing from the telegram-ios history. From the repository root run:\n{GENERATOR_FETCH}")
     build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
 
@@ -411,8 +413,16 @@ def manifest():
 def check_folder(output):
     package = extended(output / "Package.swift")
     taken = [name for name in ("Package.swift", *PARTS) if os.path.lexists(extended(output / name))]
-    if taken and not (package.is_file() and re.search(re.escape(SERVICES_PACKAGE) + '[^"]', read(package))):
-        sys.exit(f"{output} holds {taken[0]}, which is not from an earlier run: choose another folder")
+    if not taken:
+        return
+    if package.is_file():
+        try:
+            content = read(package)
+        except (OSError, UnicodeDecodeError) as error:
+            sys.exit(f"cannot read staged engine manifest {package}: {error}")
+        if re.search(re.escape(SERVICES_PACKAGE) + '[^"]', content):
+            return
+    sys.exit(f"{output} holds {taken[0]}, which is not from an earlier run: choose another folder")
 
 
 def check_tools():
@@ -447,7 +457,11 @@ def stage_lock(cache):
     lock = extended(cache / "stage.lock")
     if lock.is_symlink():
         sys.exit(f"{lock} is a symbolic link: choose another folder")
-    with lock.open("a+b") as handle:
+    try:
+        handle = lock.open("a+b")
+    except OSError as error:
+        sys.exit(f"cannot open {lock}: {error.strerror}")
+    with handle:
         handle.seek(0)
         try:
             if sys.platform == "win32":
@@ -494,6 +508,8 @@ def main():
             files.check_mirror_target(target)
     except ValueError as error:
         sys.exit(f"{error}: choose another folder")
+    if cache.exists() and not cache.is_dir():
+        sys.exit(f"{cache} is not a directory: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
     with stage_lock(cache):
         if options.save:

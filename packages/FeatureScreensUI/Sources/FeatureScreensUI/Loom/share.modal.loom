@@ -727,7 +727,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                         slot input(fill, hint) {
                             PlainTextInput(text: $comment, placeholder: hint, fill: fill)
                                 .rich(["entities": commentEntities, "transforms": true, "selectOnShake": false, "measurementWidth": "available"])
-                                .frame(minHeight: 50, maxHeight: layout.commentMax).fillWidth().id("comment")
+                                .frame(minHeight: 50, maxHeight: layout.commentMax).fillWidth().id("comment").accessibility(l10n("PreviewSender.CommentPlaceholder"))
                                 .onChange { emit("commentChanged", comment, newValue.entities ?? commentEntities) }
                                 .onTap { emit("returnPressed") }
                         }

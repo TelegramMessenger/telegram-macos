@@ -187,6 +187,7 @@ component BotAdMedia(p, status, width, ns) {
                 .margin(leading: width - 60, top: panelBotAdMediaY(p))
                 .pressOpacity(1)
                 .id(ns + "media").onPress {}
+                .accessibility(l10n(p.photoPlay == true ? "VoiceOver.Common.Video" : "VoiceOver.Common.Photo"), role: "button")
                 .onTap {
                     if kind == "remote" { media.fetch(p.transferSession, "photo") }
                     if kind == "fetching" { media.cancel(p.transferSession, "photo", false) }
