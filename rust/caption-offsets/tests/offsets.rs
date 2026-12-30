@@ -42,3 +42,25 @@ fn randomized_reference() {
         assert_eq!(offsets(len,&items).unwrap(),old(len,&items));
     }
 }
+
+#[test]
+fn descending_starts_with_arbitrary_ends() {
+    let len = 42;
+    let items = [
+        Item { start: 45, end: i64::MAX, emoji: true },
+        Item { start: 39, end: 42, emoji: true },
+        Item { start: 39, end: 42, emoji: true },
+        Item { start: 36, end: 40, emoji: false },
+        Item { start: 20, end: 40, emoji: false },
+        Item { start: 20, end: 23, emoji: true },
+        Item { start: 18, end: 21, emoji: false },
+        Item { start: 15, end: 19, emoji: true },
+        Item { start: 7, end: 39, emoji: false },
+        Item { start: 7, end: 15, emoji: true },
+        Item { start: 0, end: 7, emoji: true },
+        Item { start: i64::MIN, end: i64::MAX, emoji: false },
+    ];
+    assert_eq!(offsets(len, &items).unwrap(), old(len, &items));
+    let no_replacements: Vec<_> = items.iter().map(|item| Item { emoji: false, ..*item }).collect();
+    assert_eq!(offsets(len, &no_replacements).unwrap(), old(len, &no_replacements));
+}
