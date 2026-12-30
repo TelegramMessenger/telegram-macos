@@ -147,6 +147,13 @@ test "a tall frame keeps its middle when the top handle makes it as small as it 
     expect(box.r.x == 316 && box.r.y == 318 && box.r.w == 40 && box.r.h == 60)
 }
 
+test "Expanding a square from bottom left keeps its right edge" {
+    set(stillWidth: 16, stillHeight: 9, width: 720, height: 600)
+    handle("aspectPicked", args: ["square"])
+    handle("cropDrag", args: [-100, 0, false, 147, 377])
+    expect(box.r == rect(147, 0, 378, 378))
+}
+
 test "a corner of a tall frame leaves the opposite edges where they are" {
     set(stillWidth: 9, stillHeight: 16, width: 720, height: 600)
     handle("aspectPicked", args: ["2x3"])
@@ -160,4 +167,18 @@ test "a corner of a tall frame leaves the opposite edges where they are" {
 test "right to left the frame stays on its part of the video" {
     scenario("rtl")
     expect(element("tl-v").frame.x - element("crop-box").frame.x == element("crop-box").frame.width * 0.1)
+}
+
+test "Command R turns the picture like the button and every other key passes" {
+    handle("key", args: ["cmdR", ["cmd"], false])
+    expect(state("degrees") == 90)
+    handle("key", args: ["cmdR", ["cmd"], true])
+    expect(state("degrees") == 180)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["tab", [], false])
+    handle("key", args: ["left", [], false])
+    handle("key", args: ["cmdT", ["cmd"], false])
+    handle("key", args: ["delete", [], false])
+    expectCall("ui.pass", count: 4)
+    expect(state("degrees") == 180)
 }

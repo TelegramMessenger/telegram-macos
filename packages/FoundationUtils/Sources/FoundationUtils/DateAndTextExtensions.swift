@@ -2,14 +2,26 @@ import Foundation
 import TelegramRust
 
 public extension String {
+    var sortedMarks: String {
+        var run = 0
+        let hasLongRun = unicodeScalars.contains { scalar in
+            run = scalar.value < 0x300 || scalar.properties.canonicalCombiningClass.rawValue == 0 ? 0 : run + 1
+            return run == 5
+        }
+        return hasLongRun ? readable(hiding: []) : self
+    }
+
     func concealingSpoilers(_ ranges: [Range<Int>]) -> String {
         guard !ranges.isEmpty, !isEmpty else { return self }
+        return readable(hiding: ranges)
+    }
+
+    private func readable(hiding ranges: [Range<Int>]) -> String {
         var input: [UInt8] = []
         input.reserveCapacity(ranges.count * 16 + utf8.count)
         for range in ranges {
-            let lo = UInt64(bitPattern: Int64(range.lowerBound)), hi = UInt64(bitPattern: Int64(range.upperBound))
-            for s in stride(from: 0, to: 64, by: 8) { input.append(UInt8(truncatingIfNeeded: lo >> s)) }
-            for s in stride(from: 0, to: 64, by: 8) { input.append(UInt8(truncatingIfNeeded: hi >> s)) }
+            input.append(littleEndian: Int64(range.lowerBound))
+            input.append(littleEndian: Int64(range.upperBound))
         }
         input.append(contentsOf: utf8)
         var units = [UInt16](repeating: 0, count: utf16.count)

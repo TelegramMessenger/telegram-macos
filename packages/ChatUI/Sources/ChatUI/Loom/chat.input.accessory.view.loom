@@ -108,6 +108,8 @@ func accessoryProgress(value) = value == nil || value == "" ? nil
     : value == "loading" ? ["kind": "loading", "color": "text", "value": 0]
     : ["kind": "radial", "color": "accent", "value": value]
 
+func accessoryProgressDismissName() = l10n("VoiceOver.DiscardPreparedContent")
+
 component ChatInputAccessoryPart(key, st) {
     let idp = key == "" ? "" : key + "."
     let size = imageSize("icon.chatHeaderDismiss") ?? [20, 20]
@@ -153,6 +155,7 @@ component ChatInputAccessoryPart(key, st) {
         }
         if acc.progress {
             ComposerAccessoryProgress(p: acc.progress, idp: idp)
+                .accessibility(accessoryProgressDismissName(), role: "button")
                 .onTap { emit("partDismiss", key) }
                 .id(idp + "progress")
         }

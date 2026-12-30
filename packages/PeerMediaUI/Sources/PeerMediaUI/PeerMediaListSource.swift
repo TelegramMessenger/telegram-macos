@@ -1,10 +1,7 @@
 import FeatureNavigation
-import AppAnalytics
-import ChatCore
 import TelegramMedia
 import ChatHistoryModel
 import ChatModeTypes
-import Foundation
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -12,11 +9,9 @@ import LoomTelegramAPI
 import LoomUI
 import SharedMediaRows
 import SwiftSignalKit
-import FoundationUtils; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 

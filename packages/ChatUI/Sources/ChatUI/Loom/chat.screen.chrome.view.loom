@@ -5,6 +5,7 @@ let navSize = 64
 let panelPressScale = 1.03
 let settle = 0.2
 let toastTimeout = 3
+let toastLines = 12
 let noticeTimeout = 5
 
 func region(r) = [r.x, r.y, r.w, r.h]
@@ -22,7 +23,7 @@ func placed(panel, w, h, area, gap) =
 
 func toastPanel(t, area) {
     let width = max(80, area.w - 24)
-    let copy = [...overlayText(t.text, 13, "regular", "toastText", 3, max(40, width - 36)), "center": true]
+    let copy = [...overlayText(t.text, 13, "regular", "toastText", toastLines, max(40, width - 36)), "center": true]
     return placed(["id": t.id, "text": copy], min(width, copy.tw + 36), max(36, copy.th + 16), area, 8)
 }
 

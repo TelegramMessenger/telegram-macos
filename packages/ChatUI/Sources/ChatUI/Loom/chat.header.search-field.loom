@@ -28,7 +28,7 @@ func searchFieldPlan(w, h, f) {
         : [w - inset - (f.clearW ?? 0), searchCenter(f.clearH ?? 0, h), f.clearW ?? 0, f.clearH ?? 0]
     return ["icon": [holderX + searchCenter(f.iconW ?? 0, 20), y + searchCenter(20, holderHeight) - 1 + searchCenter(f.iconH ?? 0, 20), f.iconW ?? 0, f.iconH ?? 0],
             "placeholder": [holderX + textInset, y + searchCenter(f.placeholderH ?? 0, holderHeight) - 1, f.placeholderW ?? 0, f.placeholderH ?? 0],
-            "editor": [holderX + textInset - 2, y + 2, max(0, w - inset * 3 - (f.clearW ?? 0) * 2 - 5), holderHeight],
+            "editor": [holderX + textInset - 2, y + 2, max(0, w - inset * 3 - (f.clearW ?? 0) * 2 - 5 - (f.tokensWidth ?? 0)), holderHeight],
             "holderX": holderX, "clear": clear, "spinner": spinner, "trailing": trailing]
 }
 

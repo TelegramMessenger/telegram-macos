@@ -60,7 +60,6 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel", condition: nil),
-                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             ],
             path: "Tests/PeerMediaUITests"),
     ]

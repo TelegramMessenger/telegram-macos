@@ -34,10 +34,16 @@ final class DesktopLinkHandlerTests: XCTestCase {
         "[Desktop Entry]\nType=Application\nName=Telegram\nExec=/opt/Telegram/telegram %u\nTryExec=/opt/Telegram/telegram\n\(menu)\nMimeType=\(tg);\n"
     }
 
-    func testTheFirstRegistrationWritesTheEntryAndTheDefault() throws {
+    func testTheFirstRegistrationSetsTheDefaultAndLaterRegistrationsWriteOnlyWhatChanged() throws {
         handler().register(scheme: "tg")
         XCTAssertEqual(try read(entry), expectedEntry("NoDisplay=true"))
         XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=\(id);\n\n[Added Associations]\n\(tg)=\(id);\n")
+        let (oldEntry, oldList): (NSNumber, NSNumber) = try (attribute(.systemFileNumber, of: entry), attribute(.systemFileNumber, of: list))
+        handler().register(scheme: "tg")
+        XCTAssertEqual(try attribute(.systemFileNumber, of: entry), oldEntry)
+        handler("/home/me/telegram").register(scheme: "tg")
+        XCTAssertTrue(try read(entry).contains("\nExec=/home/me/telegram %u\nTryExec=/home/me/telegram\n"))
+        XCTAssertEqual(try attribute(.systemFileNumber, of: list), oldList)
     }
 
     func testAnIconPutsTheEntryInTheApplicationsMenu() throws {
@@ -50,16 +56,6 @@ final class DesktopLinkHandlerTests: XCTestCase {
             let hidden = try read(entry)
             XCTAssertTrue(hidden.contains("\nNoDisplay=true\n") && !hidden.contains("Icon="), path)
         }
-    }
-
-    func testLaterRegistrationsWriteOnlyWhatChanged() throws {
-        handler().register(scheme: "tg")
-        let (oldEntry, oldList): (NSNumber, NSNumber) = try (attribute(.systemFileNumber, of: entry), attribute(.systemFileNumber, of: list))
-        handler().register(scheme: "tg")
-        XCTAssertEqual(try attribute(.systemFileNumber, of: entry), oldEntry)
-        handler("/home/me/telegram").register(scheme: "tg")
-        XCTAssertTrue(try read(entry).contains("\nExec=/home/me/telegram %u\nTryExec=/home/me/telegram\n"))
-        XCTAssertEqual(try attribute(.systemFileNumber, of: list), oldList)
     }
 
     func testTheOldDefaultMovesBackAndForeignLinesKeepEveryByte() throws {
@@ -151,10 +147,9 @@ final class DesktopLinkHandlerTests: XCTestCase {
         try write("[Default Applications]\n\(tg)=uninstalled.desktop\n", to: list)
         start()
         XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=\(id);uninstalled.desktop;\n\n[Added Associations]\n\(tg)=\(id);\n")
-        let written: (NSNumber, NSNumber) = try (attribute(.systemFileNumber, of: entry), attribute(.systemFileNumber, of: list))
+        let written: [NSNumber] = try [entry, list].map { try attribute(.systemFileNumber, of: $0) }
         start()
-        XCTAssertEqual(try attribute(.systemFileNumber, of: entry), written.0)
-        XCTAssertEqual(try attribute(.systemFileNumber, of: list), written.1)
+        XCTAssertEqual(try [entry, list].map { try attribute(.systemFileNumber, of: $0) }, written)
     }
 
     func testAnotherProgramKeepsTheScheme() throws {
@@ -180,24 +175,20 @@ final class DesktopLinkHandlerTests: XCTestCase {
     }
 
     func testTheEntryOfAPackageIsNamedInsteadOfASecondOne() throws {
-        for exec in [#"Exec="/opt/Telegram/telegram" %u"#, "Exec=/opt/Telegram/telegram %u"] {
+        for (executable, exec) in [
+            ("/opt/Telegram/telegram", #"Exec="/opt/Telegram/telegram" %u"#),
+            ("/opt/Telegram/telegram", "Exec=/opt/Telegram/telegram %u"),
+            ("/opt/50% done/Telegram", #"Exec=/bin/sh "/opt/50%% done/Telegram" %u"#),
+        ] {
             try install("telegram.desktop", in: "data", exec)
-            start()
-            XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=telegram.desktop;\n\n[Added Associations]\n\(tg)=telegram.desktop;\n")
-            XCTAssertFalse(files.fileExists(atPath: entry))
+            start(executable)
+            XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=telegram.desktop;\n\n[Added Associations]\n\(tg)=telegram.desktop;\n", exec)
+            XCTAssertFalse(files.fileExists(atPath: entry), exec)
             try files.removeItem(atPath: list)
         }
         try install("telegram.desktop", in: "data", "Exec=/usr/bin/other %u")
         start()
         XCTAssertTrue(try read(list).contains("\(tg)=\(id);"))
-    }
-
-    func testAReservedPackagePathIsNamedInsteadOfASecondOne() throws {
-        let executable = "/opt/50% done/Telegram"
-        try install("telegram.desktop", in: "data", #"Exec=/bin/sh "/opt/50%% done/Telegram" %u"#)
-        start(executable)
-        XCTAssertEqual(try read(list), "[Default Applications]\n\(tg)=telegram.desktop;\n\n[Added Associations]\n\(tg)=telegram.desktop;\n")
-        XCTAssertFalse(files.fileExists(atPath: entry))
     }
 
     func testNothingIsWrittenInASandbox() throws {
@@ -207,6 +198,15 @@ final class DesktopLinkHandlerTests: XCTestCase {
         try write("", to: root + "/flatpak-info")
         handler().register(scheme: "tg")
         XCTAssertFalse(files.fileExists(atPath: root + "/data") || files.fileExists(atPath: list))
+    }
+
+    func testAnUnavailableListDoesNotLeaveAHandlerEntry() throws {
+        try files.createDirectory(atPath: list, withIntermediateDirectories: true)
+
+        handler().register(scheme: "tg")
+
+        XCTAssertFalse(files.fileExists(atPath: entry))
+        XCTAssertTrue(files.fileExists(atPath: list))
     }
 
     func testALinkedListIsUpdatedInPlaceAndAProtectedOneIsLeftAlone() throws {

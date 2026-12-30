@@ -50,8 +50,6 @@ struct ChatMenuItemsData {
     let resourceData: EngineMediaResource.ResourceData?
     let chatMode: ChatMode
     let chatLocation: ChatLocation
-    let disableSelectAbility: Bool
-    let isLogInteraction: Bool
     let pinnedMessage: ChatPinnedMessage?
     let peer: EngineRawPeer?
     let peerId: EnginePeer.Id
@@ -116,8 +114,6 @@ private func chatMenuItemsData(for message: EngineRawMessage, textLayout: (ChatD
     let account = context.account
     let chatMode = chatInteraction.presentation.chatMode
     let chatLocation = chatInteraction.presentation.chatLocation
-    let disableSelectAbility = chatInteraction.disableSelectAbility
-    let isLogInteraction = chatInteraction.isLogInteraction
     let pinnedMessage = chatInteraction.presentation.pinnedMessageId
     let peerId = chatInteraction.peerId
     let peer = chatInteraction.peer
@@ -206,7 +202,7 @@ private func chatMenuItemsData(for message: EngineRawMessage, textLayout: (ChatD
     |> take(1)
 
     return combined |> map { dialogs, recentUsedPeers, favoritePeers, accountPeer, resourceData, isStickerSaved, isGifSaved, updatingMessageMedia, availableReactions, notifications, cachedData, counts, groupedMessages, folders in
-        return .init(chatInteraction: chatInteraction, message: message, accountPeer: accountPeer, resourceData: resourceData, chatMode: chatMode, chatLocation: chatLocation, disableSelectAbility: disableSelectAbility, isLogInteraction: isLogInteraction, pinnedMessage: pinnedMessage, peer: peer, peerId: peerId, isStickerSaved: isStickerSaved, dialogs: dialogs, recentUsedPeers: recentUsedPeers, favoritePeers: favoritePeers, isGifSaved: isGifSaved, updatingMessageMedia: updatingMessageMedia, additionalData: additionalData, file: file, image: image, textLayout: textLayout, availableReactions: availableReactions, notifications: notifications, cachedData: cachedData, savedStickersCount: counts.stickers, savedGifsCount: counts.gifs, groupedMessages: groupedMessages, folders: folders, folderPeers: folderPeers, isMediaStory: isMediaStory, isRead: isRead, canViewAuthor: canViewAuthor)
+        return .init(chatInteraction: chatInteraction, message: message, accountPeer: accountPeer, resourceData: resourceData, chatMode: chatMode, chatLocation: chatLocation, pinnedMessage: pinnedMessage, peer: peer, peerId: peerId, isStickerSaved: isStickerSaved, dialogs: dialogs, recentUsedPeers: recentUsedPeers, favoritePeers: favoritePeers, isGifSaved: isGifSaved, updatingMessageMedia: updatingMessageMedia, additionalData: additionalData, file: file, image: image, textLayout: textLayout, availableReactions: availableReactions, notifications: notifications, cachedData: cachedData, savedStickersCount: counts.stickers, savedGifsCount: counts.gifs, groupedMessages: groupedMessages, folders: folders, folderPeers: folderPeers, isMediaStory: isMediaStory, isRead: isRead, canViewAuthor: canViewAuthor)
     }
 }
 
@@ -381,7 +377,7 @@ func buildChatMenuItems(
         "action": .bool(data.message.extendedMedia is TelegramMediaAction),
         "saved": .bool(mode.isSavedMode),
         "preview": .bool(mode == .preview),
-        "log": .bool(data.isLogInteraction),
+        "log": .bool(data.chatInteraction.isLogInteraction),
         "storyMention": .bool(storyMention),
         "mode": .string(ChatModePolicy.modeName(mode)),
         "chatMode": .string(ChatModePolicy.modeName(data.chatMode)),
@@ -402,6 +398,7 @@ func buildChatMenuItems(
         "ephemeral": .bool(isEphemeralNamespace),
         "ephemeralNoReply": .bool(isEphemeralNamespace && !canReplyToEphemeral),
         "canReply": .bool(canReplyMessage(data.message, peerId: data.peerId, chatLocation: data.chatLocation, mode: data.chatMode, threadData: chatInteraction.presentation.threadInfo)),
+        "outsideChat": .bool(data.chatInteraction.disableSelectAbility),
         "pollOption": .bool({ if case .pollOption = source { return true } else { return false } }()),
         "linkKind": copyLinkKind.map { Value.string("\($0)") } ?? .null,
         "canDelete": .bool(canDeleteMessage(data.message, account: account, chatLocation: data.chatLocation, mode: data.chatMode)),
@@ -476,7 +473,6 @@ func buildChatMenuItems(
         let ordered = selectedMessages.sorted { $0.index < $1.index }
         let photos = ChatPhotoSaveAction.items(from: selectedMessages, cachedData: data.cachedData)
         facts["selection"] = .record([
-            "disabled": .bool(data.disableSelectAbility),
             "copyText": .bool(canCopySelection() && ordered.contains(where: \.hasCopyableSelectionText)),
             "forward": .bool(canForwardSelection()), "delete": .bool(canDeleteSelection()),
             "count": .int(selectedIds.count), "sendNow": .bool(loadedSelection && chatInteraction.presentation.canSendSelectionNow),
@@ -738,7 +734,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
     }
 
-    if data.isLogInteraction, let adminLog = entry?.additionalData.eventLog,
+    if data.chatInteraction.isLogInteraction, let adminLog = entry?.additionalData.eventLog,
        (context.appConfiguration.data?["telegram_antispam_user_id"] as? String).flatMap(Int64.init).map({ EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)) }) == adminLog.peerId {
         facts["antiSpamEvent"] = .bool(true)
         actions["reportFalsePositive"] = {

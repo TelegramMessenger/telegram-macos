@@ -28,7 +28,6 @@ let deps: [(String, String)] = [
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
-    ("TelegramMedia", "../TelegramMedia"),
     ("ChatCore", "../ChatCore"),
     ("ChatInputPanel", "../ChatInputPanel"),
     ("ChatMessageContent", "../ChatMessageContent"),
@@ -48,17 +47,16 @@ package = Package(
     ],
     dependencies: loom + [
         .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(name: "InputView", path: "../InputView"), .package(path: "../TelegramCoreBackend"),
+        .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(path: "../TelegramCoreBackend"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: rules + [
         .target(
             name: "PreviewSenderUI",
             dependencies: [
                 "PreviewSenderRules",
-                .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/PreviewSenderUI",
             exclude: ["Loom"],

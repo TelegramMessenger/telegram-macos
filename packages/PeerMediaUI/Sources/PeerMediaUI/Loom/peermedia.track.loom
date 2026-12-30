@@ -10,6 +10,6 @@ func trackTitle(track) {
 func trackSubtitle(track) {
     let performer = trim(track.performer ?? "")
     return performer != ""
-        ? (track.duration == nil ? performer : timer.timerText(track.duration) + " • " + performer)
+        ? (track.duration == nil ? performer : timer.clock(track.duration) + " • " + performer)
         : (track.size == nil ? nil : sizes.text(track.size))
 }

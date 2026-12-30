@@ -1171,14 +1171,25 @@ public final class LoomPrivacyChanges {
     public typealias Rule = (path: WritableKeyPath<AccountPrivacySettings, SelectivePrivacySettings>, type: UpdateSelectiveAccountPrivacySettingsType)
     private let engine: TelegramEngine, item = EngineItem.Configuration.GlobalPrivacy()
     private let requests = DisposableDict<String>(), sending = ValuePromise<[String: Set<String>]>([:])
-    private var waiting: [String: Set<String>] = [:] { didSet { sending.set(waiting) } }
+    private weak var answer: Promise<AccountPrivacySettings?>?
+    private var waiting: [String: Set<String>] = [:] {
+        willSet { answer = nil }
+        didSet { sending.set(waiting) }
+    }
     private var edits: [Edit] = [], changes: [String: [Change]] = [:]
     static let archive: [String: WritableKeyPath<GlobalPrivacySettings, Bool>] = [
         "keepArchivedUnmuted": \.keepArchivedUnmuted, "keepArchivedFolders": \.keepArchivedFolders,
         "automaticallyArchiveAndMuteNonContacts": \.automaticallyArchiveAndMuteNonContacts]
     public var updates: Signal<Set<String>, NoError> { sending.get() |> map { Set($0.values.joined()) } }
     public var rows: Signal<Set<String>, NoError> { updates |> distinctUntilChanged }
-    public var asked: Signal<AccountPrivacySettings, NoError> { engine.privacy.requestAccountPrivacySettings() |> then(.complete() |> delay(5, queue: .mainQueue())) |> restart |> take(1) }
+    public var current: Signal<AccountPrivacySettings, NoError> {
+        deferred { [weak self, privacy = engine.privacy] in
+            let shared = self?.answer ?? Promise(initializeOnFirstAccess: privacy.requestAccountPrivacySettings() |> map(Optional.some) |> then(.single(nil)) |> take(1))
+            self?.answer = shared
+            return shared.get() |> take(1) |> mapToSignal { $0.map(Signal.single) ?? .complete() }
+        }
+    }
+    public var asked: Signal<AccountPrivacySettings, NoError> { current |> then(.complete() |> delay(5, queue: .mainQueue())) |> restart |> take(1) }
     private static var open: [Int64: Weak<LoomPrivacyChanges>] = [:]
     static func shared(_ engine: TelegramEngine) -> LoomPrivacyChanges {
         if let known = open[engine.account.id.int64]?.value, known.engine.account === engine.account { return known }

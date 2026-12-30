@@ -17,6 +17,18 @@ test "Pinning interpolates the title from huge to title size and pins at the nav
     expect(result.title.color == "text" && result.status.color == "secondary")
 }
 
+test "A pinned name measured narrower than the font on the page is not cut while there is room" {
+    handle("place", args: [["top": -300, "cx": 196, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 40, "inlineNameH": 22, "now": 100, "nav": ["y": 0, "w": 392, "h": 64], "availableWidth": 262,
+        "text": ["title": "Alice Cooper", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText", "nameSize": 16, "pinnedSize": 16],
+        "facts": ["accent": "#3390ecff", "profileLayout": true]]])
+    expect(result.pinned && result.title.width > 60 && result.title.width == ceil(result.record.name.w))
+    handle("place", args: [["top": -300, "cx": 196, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 40, "inlineNameH": 22, "now": 100, "nav": ["y": 0, "w": 392, "h": 64], "availableWidth": 60,
+        "text": ["title": "Alice Cooper", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText", "nameSize": 16, "pinnedSize": 16],
+        "facts": ["accent": "#3390ecff", "profileLayout": true]]])
+    expect(identityTitleRoom(["availableWidth": 60], 16) == 60)
+    expect(result.title.width == ceil(result.record.name.w) && result.title.width <= 60)
+}
+
 test "An empty navigation rect never pins" {
     handle("place", args: [[...["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 220.3, "inlineNameH": 22, "text": ["title": "Alice", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText"], "now": 100, "facts": ["accent": "#3390ecff", "profileLayout": true]], "nav": ["y": 0, "w": 0, "h": 52], "top": -300]])
     expect(result.pinned == false && result.title == nil && result.record.top == -300 && result.record.navH == 52)

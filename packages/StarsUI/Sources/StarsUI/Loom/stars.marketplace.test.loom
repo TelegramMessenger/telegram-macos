@@ -408,3 +408,12 @@ test "buying a gift without an answer can be closed after its own 30 seconds" {
     handle("close")
     expectCall("ui.done", count: 1)
 }
+
+test "the search icon in the gift market says its name and activates search" {
+    fixture("header")
+    set(data: [...data, "market": true])
+    expect(element("searchIcon").exists)
+    expect(searchIconName() == "Search collectibles")
+    tap("searchIcon")
+    expect(searchFocused)
+}

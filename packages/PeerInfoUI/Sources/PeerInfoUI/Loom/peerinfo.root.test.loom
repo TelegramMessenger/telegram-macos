@@ -50,6 +50,18 @@ test "the profile keeps its current insets through a window resize" {
     expect(element("profile-list").frame.width == 518 && element("profile-list").frame.height == 736)
 }
 
+test "the pinned title is told where the Back button ends unless the side panel has none" {
+    handle("placeIdentity", args: [196, 40, 54, 352, nil, false, 40])
+    expect(state("identity").titleX == 64)
+    handle("placeIdentity", args: [196, 40, 65, 352, nil, false, 40])
+    expect(state("identity").titleX == 75)
+    handle("placeIdentity", args: [196, 40, nil, 352, nil, false, 40])
+    expect(state("identity").titleX == nil)
+    set(sidePanel: true)
+    handle("placeIdentity", args: [196, 40, 54, 352, nil, false, 40])
+    expect(state("identity").titleX == nil)
+}
+
 test "navigation blur follows the header overflow and clears inside a profile card" {
     set(width: 500, height: 700)
     handle("layout", args: [0, 52, 12, 76, 64])

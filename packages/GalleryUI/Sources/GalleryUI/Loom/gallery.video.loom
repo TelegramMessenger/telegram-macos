@@ -324,12 +324,17 @@ func previewSize(frame) {
         : (frame.quarterTurn ? ["w": h, "h": w] : ["w": w, "h": h])
 }
 func previewX(trackX, trackWidth, width) = max(10, min(viewWidth - width - 10, panelX() + trackX + trackWidth * data.previewFraction - width / 2))
-func captionBottom() {
-    let bottom = viewHeight - 14 - (hasAd() ? adHeight() + 8 : 0)
-    let controls = controlsHidden ? bottom : min(bottom, (data.previewFrame != nil ? previewY(previewSize(data.previewFrame).h) : panelY()) - 2)
-    return min(controls, viewHeight - (data.captionInset ?? 0) - 2)
+func captionBottom(lineHeight) {
+    let bottom = min(viewHeight - 14 - (hasAd() ? adHeight() + 8 : 0), viewHeight - (data.captionInset ?? 0) - 2)
+    let panel = panelY()
+    let preview = controlsHidden || data.previewFrame == nil ? 0 : previewSize(data.previewFrame).h
+    let previewTop = preview > 0 ? previewY(preview) : panel
+    let above = min(bottom, min(panel, previewTop) - 2)
+    let below = max(panel + controlsHeight(), previewTop + preview)
+    return controlsHidden || (above < lineHeight + 6 && bottom >= below + lineHeight + 6) ? bottom : above
 }
-func previewY(height) = max(0, panelY() - height - 10)
+func previewY(height) = panelY() < height + 10 && panelY() + controlsHeight() + 10 + height <= viewHeight
+    ? panelY() + controlsHeight() + 10 : max(0, panelY() - height - 10)
 func speedBadge(rate) {
     let hundredths = round(rate * 100)
     return hundredths == 100 ? "" : (hundredths % 100 == 0 ? str(round(rate)) : hundredths % 10 == 0 ? fixed(rate, 1) : fixed(rate, 2)) + "x"
@@ -473,7 +478,7 @@ ZStack(alignment: .topLeading) {
             let cue = data.captionFrame
             let lineHeight = round(cue.size * 1.32)
             VideoCaptionLine(cue: cue, lineHeight: lineHeight, reduceMotion: reduceMotion)
-            .margin(leading: floor((viewWidth - cue.width - 2) / 2), top: max(0, captionBottom() - lineHeight - 6))
+            .margin(leading: floor((viewWidth - cue.width - 2) / 2), top: max(0, captionBottom(lineHeight) - lineHeight - 6))
             .keyframes(opacity: reduceMotion ? [] : [0, 1], duration: 0.15, restart: cue.text)
             .id("videoCaption")
         }

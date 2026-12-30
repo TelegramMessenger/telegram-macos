@@ -146,8 +146,24 @@ def translate(job):
     return {'translations': translations, 'failed': failed, 'warnings': warnings, 'hashes': translation_hashes(items)}, usage, None
 
 
+def read_job():
+    try:
+        job = json.loads(sys.stdin.buffer.read().decode('utf-8'))
+    except UnicodeDecodeError:
+        return 'the job on stdin is not UTF-8'
+    except ValueError:
+        return 'the job on stdin is not valid JSON'
+    keys = ('id', 'lang', 'language', 'pluralForms', 'items')
+    if not isinstance(job, dict) or any(key not in job for key in keys):
+        return 'the job on stdin must be an object with ' + ', '.join(keys)
+    return job
+
+
 def main():
-    job = json.load(sys.stdin.buffer)
+    job = read_job()
+    if isinstance(job, str):
+        sys.stderr.write('tl_worker.py: {}\n'.format(job))
+        return 2
     result, usage, problem = translate(job)
     if problem:
         sys.stdout.buffer.write(json.dumps({'job': job['id'], 'problem': problem, 'usage': usage}).encode('utf-8'))

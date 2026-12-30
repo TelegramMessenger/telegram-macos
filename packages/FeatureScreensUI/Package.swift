@@ -58,7 +58,7 @@ let screens: [Target] = [
         dependencies: [
             "AdminLogFacts", "AppRecovery", "NotificationsCore",
             .product(name: "LockdownDialogs", package: "LockdownMode"),
-            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),

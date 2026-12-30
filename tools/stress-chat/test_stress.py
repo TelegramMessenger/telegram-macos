@@ -68,6 +68,57 @@ class FixtureTests(unittest.TestCase):
             self.assertEqual(index.read_text(), '{"photo.jpg":3}')
             self.assertFalse(any(item.is_dir() for item in folder.iterdir()))
 
+    def check_plan_retry(self, previous, failure=None):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            for asset in MEDIA_NAMES:
+                (folder / asset).write_bytes(b"x")
+            (folder / "stress-v2").write_text(json.dumps({asset: 1 for asset in MEDIA_NAMES}))
+            expected = {item.name: item.stat().st_size for item in folder.iterdir()}
+            plan = folder / "stress.json"
+            rows = fixtures.history(300)
+            if previous:
+                fixtures.prepare(folder, fixtures.history(10))
+            original = plan.read_bytes() if previous else None
+            other = folder / "tmp-other-job"
+
+            def interrupt(data, stream):
+                stream.write("{")
+                raise failure("interrupted")
+
+            if failure:
+                other.write_bytes(b"keep")
+                before = set(folder.iterdir())
+                for _ in range(2):
+                    fault = (patch.object(fixtures.os, "replace", side_effect=failure("interrupted"))
+                             if failure is PermissionError else patch.object(json, "dump", interrupt))
+                    with fault, self.assertRaisesRegex(failure, "interrupted"):
+                        fixtures.prepare(folder, rows)
+                    self.assertEqual(set(folder.iterdir()), before)
+                    self.assertEqual(plan.read_bytes() if plan.exists() else None, original)
+                    self.assertEqual(other.read_bytes(), b"keep")
+            for _ in range(2):
+                fixtures.prepare(folder, rows)
+                self.assertEqual(json.loads(plan.read_bytes()),
+                                 {"rows": rows, "sizes": expected, "content": fixtures.CONTENT})
+                if failure:
+                    self.assertEqual(other.read_bytes(), b"keep")
+
+    def test_interrupted_plan_write(self):
+        self.check_plan_retry(False, OSError)
+        self.check_plan_retry(True, OSError)
+
+    def test_cancelled_plan_write(self):
+        self.check_plan_retry(False, KeyboardInterrupt)
+        self.check_plan_retry(True, KeyboardInterrupt)
+
+    def test_failed_plan_replacement_does_not_leave_a_file_in_the_next_seed(self):
+        self.check_plan_retry(False, PermissionError)
+        self.check_plan_retry(True, PermissionError)
+
+    def test_repeated_plan_only_includes_seed_inputs(self):
+        self.check_plan_retry(False)
+
     def test_history(self):
         first = fixtures.history(300)
         self.assertEqual(first, fixtures.history(300))

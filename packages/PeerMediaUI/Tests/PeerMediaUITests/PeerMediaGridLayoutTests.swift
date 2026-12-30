@@ -1,16 +1,26 @@
 import XCTest
 import TelegramMediaImages
 import TelegramCore
-import ChatModeTypes
 @testable import PeerMediaUI
 
+func mediaMessage(
+    id: Int32,
+    timestamp: Int32,
+    peerId: EnginePeer.Id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1)),
+    namespace: Int32 = Namespaces.Message.Cloud,
+    tags: EngineMessage.Tags = [.photoOrVideo],
+    attributes: [EngineMessage.Attribute] = [],
+    media: [EngineRawMedia] = []
+) -> EngineRawMessage {
+    return EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peerId, namespace: namespace, id: id),
+        globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp,
+        flags: [], tags: tags, globalTags: [], localTags: [], customTags: [],
+        forwardInfo: nil, author: nil, text: "", attributes: attributes, media: media,
+        peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [],
+        associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+}
+
 final class PeerMediaGridLayoutTests: XCTestCase {
-    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
-
-    private func message(id: Int32, timestamp: Int32, namespace: Int32 = Namespaces.Message.Cloud) -> EngineRawMessage {
-        return EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: self.peerId, namespace: namespace, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [.photoOrVideo], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-    }
-
     func testPhotoGridKeepsVisibleTilesWhileTheNextHistoryPageIsLoading() throws {
         func page(_ messages: [EngineRawMessage], loading: Bool) -> EngineRawMessageHistoryView {
             let entries = messages.map {
@@ -18,7 +28,7 @@ final class PeerMediaGridLayoutTests: XCTestCase {
             }
             return EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: loading, holeLater: loading, isLoading: loading)
         }
-        let messages = (1 ... 72).map { message(id: $0, timestamp: 100 + $0) }
+        let messages = (1 ... 72).map { mediaMessage(id: $0, timestamp: 100 + $0) }
         let current = page(messages, loading: false)
         let waiting = page([], loading: true)
         let empty = page([], loading: false)
@@ -32,10 +42,10 @@ final class PeerMediaGridLayoutTests: XCTestCase {
     }
 
     func testPhotoSelectionPublishesOnlyPageKeysForMatchingMessageIds() {
-        let messages = (1 ... 12).map { message(id: $0, timestamp: 100 + $0) }
+        let messages = (1 ... 12).map { mediaMessage(id: $0, timestamp: 100 + $0) }
         let indexed = Dictionary(uniqueKeysWithValues: messages.map { (LoomMediaImages.key($0.id), $0) })
-        let otherNamespace = message(id: messages[0].id.id, timestamp: messages[0].timestamp, namespace: Namespaces.Message.Local)
-        let outside = message(id: 50, timestamp: messages[0].timestamp)
+        let otherNamespace = mediaMessage(id: messages[0].id.id, timestamp: messages[0].timestamp, namespace: Namespaces.Message.Local)
+        let outside = mediaMessage(id: 50, timestamp: messages[0].timestamp)
         let missing = [otherNamespace.id, outside.id]
         for indices in [[], [1], [0, 7], Array(3 ..< 10), Array(messages.indices)] {
             let selection = Set(missing + indices.map { messages[$0].id })

@@ -1085,3 +1085,13 @@ test "buying a gift without an answer can be closed after its own 30 seconds" {
     handle("close")
     expectCall("ui.done", count: 1)
 }
+
+test "the sender avatar beside a gift message says whose photo it is and opens the sender" {
+    fixture("owned")
+    set(data: [...data, "header": [...data.header, "giftSender": "Alice", "giftMessage": ["text": "Happy Birthday!", "entities": [], "avatar": "peer:1"]]])
+    expect(element("messageAvatar").exists)
+    expect(messageAvatarName(["giftSender": "Alice"]) == "Photo of Alice")
+    expect(messageAvatarName([:]) == "Profile Photo")
+    tap("messageAvatar")
+    expectCall("navigate.giftSender", count: 1)
+}

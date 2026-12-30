@@ -72,8 +72,8 @@ func clamped(r, c, k, W, H) {
     return rect(clamp(x, 0, W - w), clamp(y, 0, H - h), w, h)
 }
 func lockedTo(r, c, w, h) = c == "tl" || c == "tr"
-    ? rect(r.x, r.y + (r.h - h), w, h)
-    : (c == "l" ? rect(r.x + (r.w - w), r.y + (r.h - h) / 2, w, h)
+    ? rect(c == "tl" ? r.x + r.w - w : r.x, r.y + (r.h - h), w, h)
+    : (c == "l" || c == "bl" ? rect(r.x + (r.w - w), c == "bl" ? r.y : r.y + (r.h - h) / 2, w, h)
     : (c == "r" ? rect(r.x, r.y + (r.h - h) / 2, w, h)
     : (c == "t" ? rect(r.x + (r.w - w) / 2, r.y + (r.h - h), w, h)
     : (c == "b" ? rect(r.x + (r.w - w) / 2, r.y, w, h)
@@ -155,6 +155,14 @@ on rotate() {
     degrees = wrapped(degrees + (mirrored ? -90 : 90))
     aspect = "none"
     emit("place", rotatedCrop(selectedCrop()))
+}
+
+on key(name) {
+    if name == "cmdR" {
+        emit("rotate")
+    } else {
+        ui.pass()
+    }
 }
 
 on mirror() {

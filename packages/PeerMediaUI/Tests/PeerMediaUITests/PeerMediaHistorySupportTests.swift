@@ -1,4 +1,3 @@
-import Foundation
 import LoomUI
 import XCTest
 import ColorPalette
@@ -45,29 +44,37 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         XCTAssertNotNil(row.style.onAccessibilityPress)
     }
 
+    private func nextLocation(
+        _ direction: PeerMediaHistoryDirection,
+        from location: ChatHistoryLocation,
+        at position: EngineMessageHistoryAnchorIndex = .upperBound,
+        earlier: EngineMessage.Index? = nil,
+        later: EngineMessage.Index? = nil,
+        hole: Bool = false,
+        visible: () -> EngineMessage.Index?
+    ) -> ChatHistoryLocation? {
+        PeerMediaHistorySupport.nextLocation(
+            direction: direction,
+            laterId: later,
+            earlierId: earlier,
+            holeLater: hole,
+            anchorIndex: position,
+            currentLocation: location,
+            anchorMessageIndex: visible
+        )
+    }
+
     func testNewerAtTopSnapsToUpperBoundUnlessHoleOrAlreadyAtTop() {
         let anchor = index(10)
         let current = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 100, side: .lower)
 
-        func newer(hole: Bool, at position: EngineMessageHistoryAnchorIndex, visible: () -> EngineMessage.Index?) -> ChatHistoryLocation? {
-            PeerMediaHistorySupport.nextLocation(
-                direction: .newer,
-                laterId: nil,
-                earlierId: index(1),
-                holeLater: hole,
-                anchorIndex: position,
-                currentLocation: current,
-                anchorMessageIndex: visible
-            )
-        }
-
-        let jumped = newer(hole: false, at: .message(anchor)) {
+        let jumped = nextLocation(.newer, from: current, at: .message(anchor), earlier: index(1)) {
             XCTFail("Should not inspect visible anchor when snapping to upperBound")
             return nil
         }
         XCTAssertEqual(jumped, ChatHistoryLocation.Navigation(index: .upperBound, anchorIndex: .upperBound, count: 100, side: .lower))
-        XCTAssertNil(newer(hole: true, at: .message(anchor)) { anchor })
-        XCTAssertNil(newer(hole: false, at: .upperBound) { anchor })
+        XCTAssertNil(nextLocation(.newer, from: current, at: .message(anchor), earlier: index(1), hole: true) { anchor })
+        XCTAssertNil(nextLocation(.newer, from: current, earlier: index(1)) { anchor })
     }
 
     func testOlderAndNewerAnchorPagingAndDuplicateLocationGuard() {
@@ -75,86 +82,60 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         let anchor = index(20)
         let initial = PeerMediaHistorySupport.latestLocation
 
-        func older(than boundary: EngineMessage.Index?, from location: ChatHistoryLocation, visible: EngineMessage.Index?) -> ChatHistoryLocation? {
-            PeerMediaHistorySupport.nextLocation(
-                direction: .older,
-                laterId: nil,
-                earlierId: boundary,
-                holeLater: false,
-                anchorIndex: .upperBound,
-                currentLocation: location,
-                anchorMessageIndex: { visible }
-            )
-        }
-
-        XCTAssertNil(older(than: nil, from: initial, visible: anchor))
+        XCTAssertNil(nextLocation(.older, from: initial) { anchor })
         let expected = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 100, side: .lower)
-        XCTAssertEqual(older(than: earlier, from: initial, visible: anchor), expected)
-        XCTAssertNil(older(than: earlier, from: expected, visible: anchor))
+        XCTAssertEqual(nextLocation(.older, from: initial, earlier: earlier) { anchor }, expected)
+        XCTAssertNil(nextLocation(.older, from: expected, earlier: earlier) { anchor })
 
-        let newerWithLater = PeerMediaHistorySupport.nextLocation(
-            direction: .newer,
-            laterId: index(30),
-            earlierId: nil,
-            holeLater: false,
-            anchorIndex: .message(earlier),
-            currentLocation: initial,
-            anchorMessageIndex: { anchor }
-        )
+        let newerWithLater = nextLocation(.newer, from: initial, at: .message(earlier), later: index(30)) { anchor }
         XCTAssertEqual(newerWithLater, expected)
 
-        XCTAssertNil(older(than: earlier, from: initial, visible: nil))
+        XCTAssertNil(nextLocation(.older, from: initial, earlier: earlier) { nil })
     }
 
     func testSelectedPollOptionsReturnsOnlySelectedIdentifiers() {
         let optA = Data([1])
         let optB = Data([2])
         let optC = Data([3])
-        let poll = TelegramMediaPoll(
-            pollId: EngineMedia.Id(namespace: 0, id: 7),
-            publicity: .anonymous,
-            kind: .poll(multipleAnswers: true),
-            text: "Question",
-            textEntities: [],
-            options: [
-                TelegramMediaPollOption(text: "A", entities: [], opaqueIdentifier: optA, date: nil, addedBy: nil),
-                TelegramMediaPollOption(text: "B", entities: [], opaqueIdentifier: optB, date: nil, addedBy: nil),
-                TelegramMediaPollOption(text: "C", entities: [], opaqueIdentifier: optC, date: nil, addedBy: nil),
-            ],
-            correctAnswers: nil,
-            results: TelegramMediaPollResults(
-                voters: [
-                    TelegramMediaPollOptionVoters(selected: true, opaqueIdentifier: optA, count: 1, isCorrect: false),
-                    TelegramMediaPollOptionVoters(selected: false, opaqueIdentifier: optB, count: 2, isCorrect: false),
-                    TelegramMediaPollOptionVoters(selected: true, opaqueIdentifier: optC, count: 3, isCorrect: false),
-                ],
-                totalVoters: 6,
-                recentVoters: [],
-                solution: nil,
-                hasUnseenVotes: nil,
-                canViewStats: false
-            ),
-            isClosed: false,
-            deadlineTimeout: nil,
-            deadlineDate: nil,
-            pollHash: 0
-        )
+
+        func makePoll(id: Int64, text: String, multipleAnswers: Bool,
+                      answers: [(text: String, identifier: Data, selected: Bool, count: Int32)],
+                      totalVoters: Int32?) -> TelegramMediaPoll {
+            TelegramMediaPoll(
+                pollId: EngineMedia.Id(namespace: 0, id: id),
+                publicity: .anonymous,
+                kind: .poll(multipleAnswers: multipleAnswers),
+                text: text,
+                textEntities: [],
+                options: answers.map { answer in
+                    TelegramMediaPollOption(text: answer.text, entities: [], opaqueIdentifier: answer.identifier, date: nil, addedBy: nil)
+                },
+                correctAnswers: nil,
+                results: TelegramMediaPollResults(
+                    voters: answers.isEmpty ? nil : answers.map { answer in
+                        TelegramMediaPollOptionVoters(selected: answer.selected, opaqueIdentifier: answer.identifier, count: answer.count, isCorrect: false)
+                    },
+                    totalVoters: totalVoters,
+                    recentVoters: [],
+                    solution: nil,
+                    hasUnseenVotes: nil,
+                    canViewStats: false
+                ),
+                isClosed: false,
+                deadlineTimeout: nil,
+                deadlineDate: nil,
+                pollHash: 0
+            )
+        }
+
+        let poll = makePoll(id: 7, text: "Question", multipleAnswers: true, answers: [
+            ("A", optA, true, 1),
+            ("B", optB, false, 2),
+            ("C", optC, true, 3),
+        ], totalVoters: 6)
         XCTAssertEqual(PeerMediaHistorySupport.selectedPollOptions(in: poll), Set([optA, optC]))
 
-        let emptyPoll = TelegramMediaPoll(
-            pollId: EngineMedia.Id(namespace: 0, id: 8),
-            publicity: .anonymous,
-            kind: .poll(multipleAnswers: false),
-            text: "Empty",
-            textEntities: [],
-            options: [],
-            correctAnswers: nil,
-            results: TelegramMediaPollResults(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
-            isClosed: false,
-            deadlineTimeout: nil,
-            deadlineDate: nil,
-            pollHash: 0
-        )
+        let emptyPoll = makePoll(id: 8, text: "Empty", multipleAnswers: false, answers: [], totalVoters: nil)
         XCTAssertEqual(PeerMediaHistorySupport.selectedPollOptions(in: emptyPoll), Set())
     }
 

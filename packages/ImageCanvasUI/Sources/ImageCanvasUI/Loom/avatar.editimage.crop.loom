@@ -232,7 +232,10 @@ on itemMovePress(id, pressed) {
 
 on itemMoveDrag(id, dx, dy) {
     if itemDrag != nil && itemDrag.id == id && itemDrag.dir == "" {
-        emit("itemDragged", rect(itemDrag.x + dx, itemDrag.y + dy, itemDrag.w, itemDrag.h))
+        let visible = min(smallestItemSide, min(min(itemDrag.w, itemDrag.h), min(w, h)))
+        let x = clamp(itemDrag.x + dx, visible - itemDrag.w, w - visible)
+        let y = clamp(itemDrag.y + dy, visible - itemDrag.h, h - visible)
+        emit("itemDragged", rect(x, y, itemDrag.w, itemDrag.h))
     }
 }
 
@@ -265,7 +268,7 @@ on resizeArea(newW, newH) {
     let my = newH / h
     w = newW
     h = newH
-    emit("setRect", round(rx * mx), round(ry * my), round(rw * mx), round(rh * my), aspect, false)
+    emit("setRect", round(rx * mx), round(ry * my), round(rw * mx), round(rh * my), aspect, true)
 }
 
 on exportRect(pw, ph) {
@@ -316,7 +319,9 @@ on cropDrag(dx, dy, ended, x, y) {
                 ? rect(drag.ox - (drag.px - ceil(x + dx - 2)), drag.oy - (drag.py - ceil(y + dy - 2)), rw, rh)
                 : crop.resized(drag.mode, prev, min(max(0, ceil(x + dx - 2)), w), min(max(0, ceil(y + dy - 2)), h), w, h)
             let corner = drag.mode == "move" ? "" : drag.mode
-            emit("commitRect", applyRect(target, corner, prev, w, h, aspect, false), false)
+            let next = corner == "" ? rect(clamp(target.x, 0, w - rw), clamp(target.y, 0, h - rh), rw, rh)
+                : applyRect(target, corner, prev, w, h, aspect, false)
+            emit("commitRect", next, false)
             emit("statusChanged", ["reframed": true])
         }
     }
@@ -324,7 +329,9 @@ on cropDrag(dx, dy, ended, x, y) {
 
 on cropDoubleTap(x, y) {
     if crop.inside(x - 2, y - 2, rx, ry, rw, rh) {
+        let before = rect(rx, ry, rw, rh)
         emit("setRect", 0, 0, w, h, aspect, true)
+        if before != rect(rx, ry, rw, rh) { emit("statusChanged", ["reframed": true]) }
     }
 }
 
@@ -431,6 +438,7 @@ on canvasCommand(command) {
             items = previous.items
             selectedItem = previous.selected
             revision = revision + 1
+            emit("statusChanged", ["reframed": true])
         }
     } else if command == "save" || command == "openCutout" || command == "openDraw" || command == "copy" {
         if savedCrop != nil {
@@ -469,7 +477,11 @@ on canvasCommand(command) {
         emit("statusChanged", status())
         emit("canvasOutput", command, currentEdit())
     } else if command.setDimensions != nil && fixedSize == nil {
-        emit("setRect", rx, ry, rw, rh, command.setDimensions, true)
+        if command.setDimensions == "none" {
+            aspect = "none"
+        } else {
+            emit("setRect", rx, ry, rw, rh, command.setDimensions, true)
+        }
         revision = revision + 1
         emit("statusChanged", status())
         emit("statusChanged", ["reframed": true])
