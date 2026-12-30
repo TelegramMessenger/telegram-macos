@@ -583,7 +583,7 @@ on prepare() {
 
 component StickerCell(section, item, column) {
     let media = cellMedia(section, item)
-    TintedMedia(name: app.rowContent(media, 0, cellSide()) ?? media, ink: "text")
+    TintedMedia(name: app.rowContent(media, packs.epoch ?? 0, cellSide()) ?? media, ink: "text")
         .frame(width: cellSide(), height: cellSide())
         .margin(leading: 5 + floor(max(width, 300) * column / gridColumns()) + (item.w >= 1 && item.w >= item.h ? 0 : floor((cellSide() - cellFitted(item).w) / 2)),
                 top: item.h >= 1 && item.h >= item.w ? 0 : floor((cellSide() - cellFitted(item).h) / 2))
@@ -625,7 +625,7 @@ component GridRow(row) {
 }
 
 component TabItem(tab, active) {
-    let source = tab.kind == "pack" ? app.rowContent(tab.media, 0, 26) : nil
+    let source = tab.kind == "pack" ? app.rowContent(tab.media, packs.epoch ?? 0, 26) : nil
     StickerPanelTab(tab: source == nil ? tab : [...tab, "media": source], active: active, selectionFill: selectionFill(), tabIcon: tabIcon(tab, active), tabLabel: tabLabel(tab))
 }
 

@@ -1,5 +1,5 @@
 import Foundation
-import enum LoomCore.Value
+import LoomApp
 import LoomUI
 import PlatformServices
 import RichTextEditorCore

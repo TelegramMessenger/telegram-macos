@@ -1,10 +1,10 @@
-import LoomCore
+import LoomApp
 
 package final class PanelCatalogLoading {
-    private let runtime: LoomRule?
+    private let run: (String, Value...) -> LoomRecord
 
-    package init(document: Document?) {
-        runtime = document.map { LoomRule(document: $0, trust: .app) }
+    package init(run: @escaping (String, Value...) -> LoomRecord) {
+        self.run = run
     }
 
     package struct Mode {
@@ -84,19 +84,14 @@ package final class PanelCatalogLoading {
     }
 
     package func mode(_ mode: String) -> Mode {
-        Mode(result("modeRules", after: "configure", [.string(mode)]))
+        Mode(run("configure", .string(mode)))
     }
 
     package func load(mode: String, defersFullSet: Bool, hasLists: Bool) -> Plan {
-        Plan(result("catalogLoading", after: "planCatalogLoading", [.string(mode), .bool(defersFullSet), .bool(hasLists)]))
+        Plan(run("planCatalogLoading", .string(mode), .bool(defersFullSet), .bool(hasLists)))
     }
 
     package func premium(status: Bool) -> Plan {
-        Plan(result("catalogLoading", after: "planPremiumCatalogLoading", [.bool(status)]))
-    }
-
-    private func result(_ name: String, after event: String, _ args: [Value]) -> LoomRecord? {
-        guard case let .record(record)? = runtime?.run(event, args, reading: name) else { return nil }
-        return record
+        Plan(run("planPremiumCatalogLoading", .bool(status)))
     }
 }

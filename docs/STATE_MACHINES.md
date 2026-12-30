@@ -795,7 +795,7 @@ Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadc
 
 ## Media playback and recording
 
-Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
+Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback` (a target of `packages/TelegramCallsCore`), `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
 
 **Confidence labels:**
 - **CONFIRMED**: every step was followed in the code.
@@ -1105,9 +1105,9 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 **Findings:** none here; [recording-send](https://github.com/TelegramMessenger/telegram-macos/tree/9a404110bc87975a38ad11dca176aff56005938f/tools/tests/recording-send) and [recording-resume](https://github.com/TelegramMessenger/telegram-macos/tree/a6ab30fdccb9dd88a64a322d0909c1e82b7c95bc/tools/tests/recording-resume) cover this machine. It forwards `stop()` to MEDIA-M6/M7, which is where MEDIA-B5 and MEDIA-B6 surface.
 
 #### MEDIA-M9. `BroadcastPlaybackController` (skimmed only; calls code uses it)
-**File:** `packages/BroadcastPlayback/Sources/BroadcastPlaybackController.swift`.
+**File:** `packages/TelegramCallsCore/Sources/BroadcastPlayback/BroadcastPlaybackController.swift`. When a part plays and when the sound stalls is decided in [`rust/broadcast-timeline`](../rust/broadcast-timeline/README.md).
 
-**States:** `State = .idle | .starting | .playing | .stalled | .stopped` (41-47). Sub-flags: `isRejoining` (190), `isAwaitingResyncEdge` (200), `pendingUnifiedPosition` (198), `isHoldingAfterStall` (199), `hasStartedPlaying` (192).
+**States:** `State = .idle | .starting | .playing | .stalled | .stopped` (41-47). Sub-flags: `isRejoining` (190), `isAwaitingResyncEdge` (200), `pendingUnified` (198), `isHoldingAfterStall` (199), `hasStartedPlaying` (192).
 
 **Transitions**
 - `start` (278-284): idle → starting.
@@ -1356,15 +1356,14 @@ Regression: `LinuxTimeZoneTests`.
 | Any | Memory pressure warning or critical | — | Release idle AI chat contents; purge every image cache, the clip, gift and 3D caches, `URLCache`, Postbox table caches; trim the allocator |
 | Any | Monitor deinit | — | Invalidate both timers; a pending trim log is skipped |
 
-Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its own). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftRenderer).
+Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its own). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `ImageDecodeCacheTests` (ImageDecodeXPC).
 
 ### 3D preview and gift glyph caches
 
-`ModelPreviewStore` keeps at most 32 decoded models within 256 MiB and at most 48 snapshots within 24 MiB, each snapshot charged its backing bytes (`bytesPerRow * height` of the rendered `CGImage`; a 300×200 bubble at 2× is 0.94 MiB). `purge()` empties both. `UniqueGiftGlyph` keeps only the 8-bit mask; the BGRA template is built from the mask on first access (under a lock, once) and kept with the glyph. `UniqueGiftGlyphCache` holds at most 64 glyphs, least recently used first out, and drops glyphs unused for 10 minutes with a 60-second sweep that runs only while the cache is populated.
+`ModelPreviewStore` keeps at most 32 decoded models within 256 MiB and at most 48 snapshots within 24 MiB, each snapshot charged its backing bytes (`bytesPerRow * height` of the rendered `CGImage`; a 300×200 bubble at 2× is 0.94 MiB). `purge()` empties both. `UniqueGiftGlyph` keeps the 8-bit mask and the BGRA template, both made from the picture when the glyph is created. `UniqueGiftPatternGlyphs` holds at most 64 glyphs, least recently used first out, and drops glyphs unused for 10 minutes with a 60-second sweep that runs only while the cache is populated.
 
 | State | Event | Transition |
 |---|---|---|
-| Glyph mask only | Live pattern or QR studio asks for `template` | Build the template from the mask once and keep it |
 | Glyph cached | Read | Refresh last use and LRU order |
 | Glyph cached | Unused 10 min / 65th glyph inserted / memory pressure or unused release | Drop the cache's reference; views keep theirs |
 | Snapshot cached | Snapshot bytes exceed 24 MiB | `NSCache` evicts older snapshots |

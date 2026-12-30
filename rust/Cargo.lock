@@ -1028,6 +1028,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-qr-placement"
 version = "0.1.0"
+dependencies = [
+ "telegram-particles",
+]
 
 [[package]]
 name = "telegram-qr-reader"
@@ -1083,6 +1086,7 @@ dependencies = [
  "telegram-app-manifest",
  "telegram-assistant-motion",
  "telegram-avatar-video",
+ "telegram-broadcast-timeline",
  "telegram-call-parts",
  "telegram-call-pixels",
  "telegram-canvas-strokes",
@@ -1129,6 +1133,7 @@ dependencies = [
  "telegram-images",
  "telegram-input-context",
  "telegram-installed-fonts",
+ "telegram-instant-page-source",
  "telegram-isolated-frame",
  "telegram-isolated-session",
  "telegram-jpeg-writer",
@@ -1171,6 +1176,7 @@ dependencies = [
  "telegram-png-writer",
  "telegram-poll-rules",
  "telegram-proxy-rules",
+ "telegram-qr-placement",
  "telegram-qr-reader",
  "telegram-qr-writer",
  "telegram-quote-slices",
@@ -1189,7 +1195,6 @@ dependencies = [
  "telegram-speech-features",
  "telegram-speech-routing",
  "telegram-sticker-colors",
- "telegram-sticker-frames",
  "telegram-sticker-outline",
  "telegram-storage-usage",
  "telegram-story-reveal",

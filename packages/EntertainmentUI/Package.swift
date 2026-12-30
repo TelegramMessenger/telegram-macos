@@ -5,7 +5,7 @@ import PackageDescription
 let pickerTargets: [Target] = [
     .target(name: "PickerHitTest"), .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
     .target(name: "GifPickerState"), .testTarget(name: "GifPickerStateTests", dependencies: ["GifPickerState"]),
-    .target(name: "PickerLifecycle", dependencies: [.product(name: "LoomCore", package: "Loom")]),
+    .target(name: "PickerLifecycle", dependencies: [.product(name: "LoomApp", package: "Loom")]),
     .testTarget(name: "PickerLifecycleTests", dependencies: ["PickerLifecycle", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
                 linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
 ]

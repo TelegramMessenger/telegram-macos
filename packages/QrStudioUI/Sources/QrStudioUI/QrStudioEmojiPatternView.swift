@@ -11,7 +11,6 @@ private final class QrStudioPatternNode {
 }
 
 final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
-    private static let lattice = QrStudioLattice(dx: 86.0, dy: 70.0, velocity: SIMD2(-3.5, -5.5), lag: 0.04 ... 0.26, orbit: 3.0 ... 10.0)
     private static let nodeSide: CGFloat = 38.0
 
     let layer = qrStudioMakeRootLayer(masksToBounds: false)
@@ -34,29 +33,6 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
     var templateTintColor: PlatformColor? {
         didSet {
             if qrStudioTintKey(self.templateTintColor) != qrStudioTintKey(oldValue) { self.retintTemplates() }
-        }
-    }
-
-    private static func pose(_ cell: QrStudioLattice.Cell, time: Double) -> (point: CGPoint, side: CGFloat, degrees: Double) {
-        let phase = cell.hash * 2.0 * .pi
-        return (
-            CGPoint(x: cell.point.x, y: cell.point.y + CGFloat(3.0 * sin(time * 0.45 + phase))),
-            CGFloat((cell.r.isMultiple(of: 2) ? 1.3 : 0.9) * (0.92 + 0.16 * cell.hash)),
-            (cell.hash - 0.5) * 26.0 + 4.0 * sin(time * 0.3 + phase)
-        )
-    }
-
-    static func canonicalExportItems(size: CGSize, fileCount: Int) -> [QrStudioExportPatternItem] {
-        let squeeze = QrStudioEdgeSqueeze(size: size)
-        return lattice.cells(in: size, at: 0.0, offset: .zero, margin: squeeze.margin, drift: QrStudioDrift(), tilt: SIMD2(0.0, 0.0)).map { cell in
-            let pose = pose(cell, time: 0.0)
-            return QrStudioExportPatternItem(
-                content: .sticker(qrStudioEmojiIndex(r: cell.r, c: cell.c, count: fileCount)),
-                point: pose.point,
-                side: pose.side * nodeSide,
-                degrees: pose.degrees,
-                hash: cell.hash
-            )
         }
     }
 
@@ -123,8 +99,8 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
         }
     }
 
-    func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {
-        if self.isVisible { self.meshView.tick(time: time, pan: pan, drift: drift, tilt: tilt) }
+    func tick(time: Double, page: QrStudioPage) {
+        if self.isVisible { self.meshView.tick(time: time, page: page) }
         guard self.isVisible, !self.files.isEmpty, self.size.width > 0.0, self.size.height > 0.0 else { return }
 
         if let last = self.chain.last, time - last.at > 1.0 {
@@ -137,40 +113,18 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
             self.phasedAnimations = self.phasedAnimations.filter { currentIds.contains($0.key) }
         }
 
-        let squeeze = QrStudioEdgeSqueeze(size: self.size)
-        let cells = Self.lattice.cells(in: self.size, at: time, offset: pan.offset(at: time), margin: squeeze.margin, drift: drift, tilt: tilt)
-        let since = time - self.bornAt
         let steps = self.chain.isEmpty ? [(files: self.files, at: -10.0)] : self.chain
+        guard let sprites = page.sprites(size: self.size, revealCenter: self.revealCenter, time: time, bornAt: self.bornAt, sets: steps.map { ($0.at, $0.files.map(\.fileId.id)) }) else { return }
 
         qrStudioNoActions {
             for node in self.nodes.values { node.isUsed = false }
 
-            for cell in cells {
-                let resting = Self.pose(cell, time: time)
-                let (point, k) = squeeze.apply(resting.point)
-                let alpha = squeeze.alpha(k), enter = QrStudioReveal.entrance(point, center: self.revealCenter, since: since)
-                guard alpha > 0.0, enter > 0.01 else { continue }
-
-                func pick(_ files: [TelegramMediaFile]) -> TelegramMediaFile? {
-                    files.isEmpty ? nil : files[qrStudioEmojiIndex(r: cell.r, c: cell.c, count: files.count)]
-                }
-                var shown = pick(steps[0].files), grow = 1.0
-                var shrinking: (file: TelegramMediaFile?, pop: Double)?
-                for step in steps.dropFirst() {
-                    let next = pick(step.files)
-                    guard next?.fileId != shown?.fileId else { continue }
-                    let local = QrStudioCurve.clamp01((time - step.at - cell.hash * 0.3) / 0.45)
-                    let shrink = grow * max(0.0, 1.0 - local / 0.4)
-                    shrinking = shrink > 0.01 ? (shown, shrink) : nil
-                    shown = next
-                    grow = local < 0.3 ? 0.0 : QrStudioCurve.backOut((local - 0.3) / 0.7)
-                }
-                let (file, pop) = grow <= 0.01 ? (shrinking.map { $0.file } ?? shown, shrinking?.pop ?? grow) : (shown, grow)
-
-                let node = self.nodes[cell.key] ?? {
+            for sprite in sprites {
+                let file = sprite.kind == 2 ? steps[Int(sprite.set)].files[Int(sprite.index)] : nil
+                let node = self.nodes[sprite.key] ?? {
                     let n = self.reusableNodes.popLast() ?? QrStudioPatternNode()
                     self.nodesLayer.addSublayer(n.layer)
-                    self.nodes[cell.key] = n
+                    self.nodes[sprite.key] = n
                     return n
                 }()
                 node.isUsed = true
@@ -179,15 +133,14 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
                     self.detach(node)
                     node.fileId = file?.fileId.id
                     if let file {
-                        node.group = qrStudioPhaseGroup(hash: cell.hash)
+                        node.group = Int(sprite.group)
                         node.isTemplate = file.isCustomTemplateEmoji
                         self.animation(for: file).attach(node.layer, group: node.group)
                     }
                 }
-                let scale = resting.side * CGFloat(Double(k) * enter * pop)
-                node.layer.position = point
-                node.layer.opacity = Float(alpha)
-                node.layer.setAffineTransform(qrStudioSpriteTransform(scale: scale, degrees: resting.degrees))
+                node.layer.position = CGPoint(x: sprite.x, y: sprite.y)
+                node.layer.opacity = sprite.opacity
+                node.layer.setAffineTransform(qrStudioSpriteTransform(scale: sprite.scale, degrees: sprite.degrees))
             }
 
             for (key, node) in self.nodes where !node.isUsed {

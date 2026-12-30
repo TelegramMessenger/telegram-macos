@@ -120,6 +120,9 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(rows[4]["path"]?.asList?.first?.asRecord?["item"], 2)
         XCTAssertEqual(rows[4]["path"]?.asList?.first?.asRecord?["kind"], "item")
         XCTAssertEqual(plain(rows[5]["runs"]), " ")
+        let numbered = self.source([.list(items: [.blocks([.paragraph(.plain("one"))], "7.", true)], ordered: true)])
+        XCTAssertEqual(numbered.lists, [.list(["7."])])
+        XCTAssertEqual(self.rows(numbered).map { $0["checked"] }, [true])
     }
 
     func testQuotesKeepTheirPartsAndCaption() {
@@ -137,6 +140,8 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(rows[3]["path"]?.asList?.first?.asRecord?["kind"], "quote")
         XCTAssertEqual(plain(rows[4]["runs"]), "pull")
         XCTAssertEqual(plain(rows[4]["caption"]), "who")
+        let open = self.source([.blockQuote(blocks: [.paragraph(.plain("open"))], caption: .empty, collapsed: false)])
+        XCTAssertEqual(self.rows(open).map { $0["collapsed"] }, [false])
         XCTAssertEqual(partial(source), true)
     }
 
@@ -158,6 +163,29 @@ final class InstantPageSourceTests: XCTestCase {
         let rows = rows(source([block]))
         XCTAssertEqual(rows.count, 41)
         XCTAssertEqual(rows.last?["path"]?.asList?.map { $0.asRecord?["details"] }, (0 ..< 40).map { .int($0) })
+    }
+
+    func testBlocksStopWhereRustStopsAndTheRestStays() {
+        let nestings: [(InstantPageBlock) -> InstantPageBlock] = [
+            { .cover($0) },
+            { .list(items: [.blocks([$0], nil, nil)], ordered: false) },
+            { .blockQuote(blocks: [$0, .divider], caption: .empty, collapsed: false) },
+            { .details(title: .empty, blocks: [$0], expanded: true) },
+            { .postEmbed(url: "", webpageId: nil, avatarId: nil, author: "", date: 0, blocks: [$0], caption: self.none) },
+            { .collage(items: [$0], caption: self.none) },
+            { .slideshow(items: [$0], caption: self.none) },
+        ]
+        func texts(_ depth: Int, _ block: InstantPageBlock, _ nest: (InstantPageBlock) -> InstantPageBlock) -> [String] {
+            let source = source([(0 ..< depth).reduce(block) { block, _ in nest(block) }, .paragraph(.bold(.plain("after")))])
+            if depth > 128 { XCTAssertEqual(partial(source), true) }
+            return rows(source).map { plain($0["runs"]) }.filter { ["deep", "after"].contains($0) }
+        }
+        for (index, nest) in nestings.enumerated() {
+            XCTAssertEqual(texts(128, .paragraph(.plain("deep")), nest), index < 5 ? ["deep", "after"] : ["after"])
+            for depth in [129, 1000] { XCTAssertEqual(texts(depth, .paragraph(.plain("deep")), nest), ["after"], "\(index)") }
+        }
+        XCTAssertEqual(texts(100, .paragraph((0 ..< 28).reduce(.plain("deep")) { text, _ in .bold(text) }), nestings[3]), ["deep", "after"])
+        XCTAssertEqual(texts(100, .paragraph((0 ..< 29).reduce(.plain("deep")) { text, _ in .bold(text) }), nestings[3]), ["after"])
     }
 
     func testImagesOpenTheGalleryAndMissingOnesLeaveThePagePartial() {
@@ -187,6 +215,7 @@ final class InstantPageSourceTests: XCTestCase {
         let single = source([video(sized.fileId), video(bare.fileId), video(missing)], files: [sized, bare])
         XCTAssertEqual(kinds(single), ["media"])
         XCTAssertEqual(rows(single)[0]["size"], .list([640.0, 360.0]))
+        XCTAssertEqual(single.gallery.map(\.caption), [.empty])
         XCTAssertEqual(partial(single), true)
         let collage = source([.collage(items: [video(sized.fileId), video(bare.fileId), video(missing), .divider], caption: none)], files: [sized, bare])
         XCTAssertEqual(rows(collage)[0]["tiles"]?.asList?.count, 2)
@@ -215,6 +244,7 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(rows.map { $0["performer"] }, ["Band", "", ""])
         XCTAssertEqual(rows.map { $0["music"] }, [true, true, false])
         XCTAssertEqual(source.audio["2:2"]?.index, 1)
+        XCTAssertEqual(source.gallery.map(\.caption), [nil, nil, nil])
         XCTAssertEqual(partial(source), true)
     }
 
@@ -223,6 +253,7 @@ final class InstantPageSourceTests: XCTestCase {
         let tile = try XCTUnwrap(rows(source)[0]["tile"]?.asRecord)
         XCTAssertEqual(tile["latitude"], 25.2)
         XCTAssertEqual(tile["longitude"], 55.3)
+        XCTAssertEqual(rows(source)[0]["size"], .list([600.0, 300.0]))
         let drawn = try XCTUnwrap(source.drawn["map_0"])
         XCTAssertEqual(drawn.role, .map)
         XCTAssertFalse(drawn.fetches || drawn.observesStatus || drawn.showsPlay)
@@ -243,6 +274,7 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(rows[0]["size"], .list([16.0, 9.0]))
         XCTAssertEqual(source.drawn["embed_0"]?.role, .cover)
         XCTAssertEqual(rows[1]["tile"], .record(["key": "embed_1", "kind": "web"]))
+        XCTAssertEqual(rows[1]["embed"], .record(["key": "embed_1", "stretch": false]))
         XCTAssertEqual(rows[1]["size"], .null)
         XCTAssertEqual(Array(source.embeds.keys), ["embed_1"])
         XCTAssertEqual(source.embeds["embed_1"]?.html, "<b></b>")
@@ -259,6 +291,7 @@ final class InstantPageSourceTests: XCTestCase {
         let rows = rows(source)
         XCTAssertEqual(kinds(source), ["post", "text", "text", "text", "post", "text", "post", "text"])
         XCTAssertEqual(rows[0]["avatar"]?.asRecord?["key"], "avatar_0")
+        XCTAssertEqual(rows[0]["date"], 5)
         XCTAssertEqual(rows[1]["path"]?.asList?.first?.asRecord?["kind"], "post")
         XCTAssertEqual(rows[2]["credited"], true)
         XCTAssertEqual(rows[3]["captioned"], true)
@@ -279,6 +312,7 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(rows.map { $0["article"] }, [nil, 0, 1, nil, 2])
         XCTAssertEqual(rows.map { $0["item"] }, [nil, 0, 1, nil, 0])
         XCTAssertEqual(rows[1]["webpageId"], "4:6")
+        XCTAssertEqual(["url", "title", "description", "author", "date"].map { rows[1][$0] }, ["https://example.com/a", "A", "About", "Author", 9])
         XCTAssertEqual(rows[1]["tile"]?.asRecord?["kind"], "cover")
         XCTAssertEqual(rows[2]["tile"], .null)
         XCTAssertEqual(rows[2]["author"], .null)
@@ -298,6 +332,9 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(source.tables["block_0"]?.rows.map(\.cells.count), [2, 1])
         XCTAssertEqual(source.tables["block_0"]?.bordered, true)
         XCTAssertEqual(source.tables["block_1"]?.striped, true)
+        XCTAssertEqual(source.tables["block_0"]?.striped, false)
+        XCTAssertEqual(source.tables["block_1"]?.bordered, false)
+        XCTAssertEqual(source.tables["block_0"]?.runs.map { plain($0) }, ["link", "", "x"])
         XCTAssertEqual(source.links["https://example.com/cell"], "1:2")
         XCTAssertEqual(source.anchors["cell"], .record(["block": "block_0", "empty": false]))
     }

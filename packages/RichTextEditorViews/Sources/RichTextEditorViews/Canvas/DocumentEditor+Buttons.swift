@@ -1,4 +1,4 @@
-import Foundation; import LoomCore
+import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -75,8 +75,7 @@ extension DocumentEditor {
 
         row.replaceButton(at: index, with: nil)
         recomputeSpans()
-        let remaining = max(1, row.buttons.count)
-        let landing = row.nodeStart + 1 + min(index, remaining - 1)
+        let landing = row.nodeStart + 1 + min(index, row.buttons.count - 1)
         anchor = landing; head = landing
     }
 

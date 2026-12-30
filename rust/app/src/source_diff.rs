@@ -1,10 +1,9 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
-use telegram_source_diff::{Kind, edits as diff_edits, hunks as diff_hunks, unified_ordered};
+use telegram_source_diff::{Kind, edits as diff_edits, unified_ordered};
 
 loom_bridge::border! {
     answer telegram_source_diff_unified = unified;
     answer telegram_source_diff_edits = edits;
-    answer telegram_source_diff_hunks = hunks;
 }
 
 fn read_u32(rest: &mut &[u8]) -> Option<usize> {
@@ -95,23 +94,6 @@ pub fn edits(_: u64, mut input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn hunks(_: u64, mut input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let old = read_lines(&mut input)?;
-        let new = read_lines(&mut input)?;
-        if !input.is_empty() {
-            return None;
-        }
-        let result = diff_hunks(&old, &new);
-        let mut out = Vec::new();
-        for line in result {
-            push_len(&mut out, line.len())?;
-            out.extend_from_slice(line.as_bytes());
-        }
-        Some(out)
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,11 +133,11 @@ mod tests {
         assert!(!is_done(unified(0, &bad_utf8)));
         assert!(!is_done(edits(0, &[])));
         assert!(!is_done(edits(0, &[0xFF, 0xFF, 0xFF, 0xFF])));
-        assert!(!is_done(hunks(0, &[0, 0, 0, 0, 0, 0, 0, 0, 99])));
+        assert!(!is_done(edits(0, &[0, 0, 0, 0, 0, 0, 0, 0, 99])));
     }
 
     #[test]
-    fn unified_edits_and_hunks_round_trip() {
+    fn unified_and_edits_round_trip() {
         let mut packet = 1u32.to_le_bytes().to_vec();
         pack_str(&mut packet, "documents/main.loom");
         packet.push(3);
@@ -173,7 +155,5 @@ mod tests {
         pack_str(&mut pair, "a");
         let edits_out = bytes_of(edits(0, &pair)).unwrap();
         assert_eq!(edits_out[0], 1);
-        let hunks_out = bytes_of(hunks(0, &pair)).unwrap();
-        assert!(!hunks_out.is_empty());
     }
 }

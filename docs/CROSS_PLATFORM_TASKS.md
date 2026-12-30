@@ -458,7 +458,7 @@ The QR renderer combines cutout size, marker locations and per-cell corner decis
 
 The gift renderer already consumes geometry and colors but assembles masks and gradient ellipses inside the CoreGraphics renderer. Other renderers need the same layer order and clipping.
 
-**Files** [`packages/UniqueGiftRenderer/Sources/UniqueGiftRenderer/UniqueGiftBackgroundRenderer.swift`](../packages/UniqueGiftRenderer/Sources/UniqueGiftRenderer/UniqueGiftBackgroundRenderer.swift)
+**Files** [`rust/gift-background/src/style.rs`](../rust/gift-background/src/style.rs)
 
 **Acceptance criteria**
 
@@ -4077,10 +4077,8 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | TelegramMediaResources | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 1 |
 | TelegramUtils | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 8 | 8 | 12 |
 | ThemeSettings | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 1 |
-| UniqueGiftRenderer | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 6 | 6 |
 | ApiCredentials | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AppAnalytics | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| BroadcastPlayback | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | CallsMediaIsolation | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | ChatHistoryPosition | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | CurrencyFormat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

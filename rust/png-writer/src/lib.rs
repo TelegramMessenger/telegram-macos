@@ -7,17 +7,6 @@ mod huffman;
 pub use deflate::compress;
 use telegram_zip_archive::crc32;
 
-pub fn code_lengths(frequencies: &[u32], limit: usize) -> Option<Vec<u8>> {
-    let mut counts = [0; 286];
-    counts.get_mut(..frequencies.len())?.copy_from_slice(frequencies);
-    let symbols = frequencies.iter().filter(|&&n| n > 0).count();
-    if !(1..=15).contains(&limit) || !(2..=1 << limit).contains(&symbols) {
-        return None;
-    }
-    frequencies.iter().copied().try_fold(0u32, u32::checked_add)?;
-    Some(huffman::lengths(&counts, limit)[..frequencies.len()].to_vec())
-}
-
 pub fn encode(width: i64, height: i64, premultiplied_rgba: &[u8], compressed: bool) -> Option<Vec<u8>> {
     let workers = if compressed && premultiplied_rgba.len() >= 1 << 20 {
         std::thread::available_parallelism().map_or(1, usize::from)

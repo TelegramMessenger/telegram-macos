@@ -1,7 +1,7 @@
 import ChatPermissions
 import EmojiCatalog
 import Foundation
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PeerDisplayName
 import SwiftSignalKit

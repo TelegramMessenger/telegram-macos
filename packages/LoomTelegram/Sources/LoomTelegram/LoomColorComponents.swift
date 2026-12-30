@@ -1,6 +1,6 @@
 import Foundation
 import Colors
-import LoomCore; import PlatformServices
+import LoomApp; import PlatformServices
 
 public enum LoomColorComponents {
     private static let rgbShape = LoomShape.builder(["blue", "green", "red"])

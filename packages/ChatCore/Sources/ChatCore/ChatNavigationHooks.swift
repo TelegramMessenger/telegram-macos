@@ -10,7 +10,7 @@ import ChatHistoryModel
 import ThemeSettings
 import InstantPageRendering
 import InputDataUI
-import LoomCore
+import LoomApp
 
 public extension AnalyticsContext {
     func restricting(messages: [EngineRawMessage]) -> AnalyticsContext {

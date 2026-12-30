@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the Swift of the app beside the crate on the same made-up cases and compares the answers bit for bit.
+"""Runs the Swift that the app had before beside the crate on the same made-up cases and compares the answers bit for bit.
 
 compare.py [CASES] [--record N] [--time]
 """
@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 CRATE = Path(__file__).resolve().parent
-SOURCES = CRATE.parent.parent / "packages/BroadcastPlayback/Sources"
+REFERENCE = "8e3719254821eb2414e453115af31a293d7729eb"
 
 DRIVER = r'''
 public enum BroadcastFormat: Equatable { case listener, unified }
@@ -119,7 +119,10 @@ def swift_program(folder):
     main = Path(folder) / "main.swift"
     main.write_text("import Foundation\n" + DRIVER)
     program = Path(folder) / "swift-broadcast"
-    sources = [str(SOURCES / f"Broadcast{name}.swift") for name in ["ListenerTimeline", "LivePosition", "StreamTimeline"]]
+    sources = [Path(folder) / f"Broadcast{name}.swift" for name in ["ListenerTimeline", "LivePosition", "StreamTimeline"]]
+    for source in sources:
+        path = f"{REFERENCE}:packages/BroadcastPlayback/Sources/{source.name}"
+        source.write_bytes(subprocess.check_output(["git", "show", path], cwd=CRATE))
     subprocess.run(["swiftc", "-O", "-package-name", "p", *sources, str(main), "-o", str(program)], check=True)
     return program
 

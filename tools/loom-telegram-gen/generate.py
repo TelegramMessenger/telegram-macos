@@ -226,7 +226,7 @@ def declarations(endpoints):
 
 
 def host(endpoints):
-    lines = ["import LoomCore", "import LoomTelegramAPI", "import SwiftSignalKit", "import TelegramCore",
+    lines = ["import LoomApp", "import LoomTelegramAPI", "import SwiftSignalKit", "import TelegramCore",
              "", "extension LoomTelegramEngineReadBackend {",
              "    func startEngine(_ source: TelegramReadSource, arguments: TelegramReadArguments, visibility: LoomTelegramReadVisibility,",
              "                     emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {",
@@ -256,7 +256,7 @@ def model_projections():
         return (f"projectOptional({access}) {{ {inner} }}" if optional else
                 f"projectList({access}, project)" if array else f"project({access})")
 
-    lines = ["import LoomCore", "import TelegramCore", ""]
+    lines = ["import LoomApp", "import TelegramCore", ""]
     for name, fields in MODELS.items():
         signature = f"func project(_ value: {name}) -> Value {{"
         rows = []

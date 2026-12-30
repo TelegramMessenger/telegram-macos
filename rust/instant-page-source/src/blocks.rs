@@ -1,6 +1,8 @@
 use super::*;
 use telegram_characters::canonical;
 
+const LEAST_PLACE_BYTES: usize = 64;
+
 impl<'a> Block<'a> {
     fn kind(&self) -> &'static str {
         match self {
@@ -40,35 +42,40 @@ pub(super) struct Place {
 }
 
 impl Place {
-    fn fields(self, kind: &str, mut fields: Fields) -> Fields {
-        fields.insert("kind", string(kind));
-        fields.insert("block", string(self.block));
-        fields.insert("upper", string(self.upper));
-        fields.insert("after", string(self.after));
-        fields.insert("index", Int(self.index as i64));
-        fields.insert("count", Int(self.count as i64));
-        fields
+    fn fields<'a>(self, kind: &'static str, fields: Fields<'a>) -> Fields<'a> {
+        let mut all = Vec::with_capacity(fields.0.len() + 9);
+        all.extend([
+            ("after", string(self.after)),
+            ("block", string(self.block)),
+            ("count", Int(self.count as i64)),
+            ("index", Int(self.index as i64)),
+            ("kind", string(kind)),
+            ("upper", string(self.upper)),
+        ]);
+        all.extend(fields.0);
+        Fields(all)
     }
 }
 
 impl<'a> Builder<'a> {
     fn register(&mut self, name: &'a str, id: usize, empty: bool) {
         if !name.is_empty() && self.anchor_keys.insert(canonical(name)) {
-            self.source.anchors.insert(name.to_owned(), (id, empty));
+            let block = string(format!("block_{id}"));
+            self.anchors.insert(name, Record(Fields::from([("block", block), ("empty", Bool(empty))])));
         }
     }
 
-    fn runs(&mut self, text: &Text<'a>, id: usize) -> Result<Value, Refusal> {
+    fn runs(&mut self, text: &Text<'a>, id: usize) -> Result<Value<'a>, TooDeep> {
         let r = runs(text)?;
-        self.source.partial |= r.partial;
+        self.partial |= r.partial;
         for (key, (name, page)) in r.links {
             if self.link_keys.insert(key) {
-                self.source.links.insert(name.to_owned(), page.to_owned());
+                self.links.insert(name, string(page));
             }
         }
         for (key, name) in r.misnamed {
             if self.misnamed_keys.insert(key) {
-                self.source.misnamed_links.insert(name.to_owned());
+                self.misnamed.insert(name);
             }
         }
         for (name, empty) in r.anchors {
@@ -83,15 +90,23 @@ impl<'a> Builder<'a> {
         id
     }
 
-    fn row(&mut self, kind: &str, id: usize, place: Place, fields: Fields) {
+    fn row(&mut self, kind: &'static str, id: usize, place: Place, fields: Fields<'a>) {
+        self.path_bytes += self.path.len() * LEAST_PLACE_BYTES;
+        let path = if self.path_bytes > MAXIMUM_BYTES { vec![] } else { self.path.clone() };
         let mut row = place.fields(kind, fields);
-        row.insert("id", string(format!("block_{id}")));
-        row.insert("path", List(self.path.clone()));
         row.insert("cover", Bool(place.cover));
-        self.source.blocks.push(Record(row));
+        row.insert("id", string(format!("block_{id}")));
+        row.insert("path", List(path));
+        self.blocks.push(Record(row));
     }
 
-    fn text(&mut self, text: &Text<'a>, style: &str, place: Place, mut fields: Fields) -> Result<bool, Refusal> {
+    fn text(
+        &mut self,
+        text: &'a Text<'a>,
+        style: &'static str,
+        place: Place,
+        mut fields: Fields<'a>,
+    ) -> Result<bool, TooDeep> {
         let id = self.id();
         let value = self.runs(text, id)?;
         let visible = !matches!(&value, List(v) if v.is_empty());
@@ -99,18 +114,18 @@ impl<'a> Builder<'a> {
         fields.insert("runs", value);
         self.row("text", id, place, fields);
         if visible {
-            self.previous = text.plain();
+            self.previous = Some(text);
         }
         Ok(visible)
     }
 
     pub(super) fn captioned(
         &mut self,
-        kind: &str,
+        kind: &'static str,
         caption: &Caption<'a>,
         place: Place,
-        mut fields: Fields,
-    ) -> Result<bool, Refusal> {
+        mut fields: Fields<'a>,
+    ) -> Result<bool, TooDeep> {
         let id = self.id();
         fields.insert("caption", self.runs(&caption.text, id)?);
         fields.insert("credit", self.runs(&caption.credit, id)?);
@@ -122,9 +137,9 @@ impl<'a> Builder<'a> {
         &mut self,
         blocks: &'a [Block<'a>],
         start: usize,
-        footer: Option<&Text<'a>>,
+        footer: Option<&'a Text<'a>>,
         depth: usize,
-    ) -> Result<(), Refusal> {
+    ) -> Result<(), TooDeep> {
         check_depth(depth)?;
         let count = blocks.len() + start + usize::from(footer.is_some());
         let mut upper = if start == 0 { "" } else { "paragraph" };
@@ -135,25 +150,25 @@ impl<'a> Builder<'a> {
             if self.append(block, place, depth)? {
                 upper = kind;
             } else if matches!(kind, "media" | "table") {
-                self.source.partial = true;
+                self.partial = true;
             }
             after = kind;
         }
         if let Some(text) = footer {
             let place = Place { block: "footer", upper, after, index: count - 1, count, cover: false };
-            self.text(text, "footer", place, Fields::new())?;
+            self.text(text, "footer", place, Fields::default())?;
         }
         Ok(())
     }
 
-    fn append(&mut self, block: &'a Block<'a>, place: Place, depth: usize) -> Result<bool, Refusal> {
+    fn append(&mut self, block: &'a Block<'a>, place: Place, depth: usize) -> Result<bool, TooDeep> {
         match block {
             Block::Cover(inner) => {
                 check_depth(depth + 1)?;
                 return self.append(inner, Place { cover: true, ..place }, depth + 1);
             }
             Block::Text(kind, text) => {
-                let mut fields = Fields::new();
+                let mut fields = Fields::default();
                 if let Paragraph::Heading(level) = kind {
                     fields.insert("level", Int(i64::from(*level)));
                 }
@@ -175,59 +190,56 @@ impl<'a> Builder<'a> {
                     Fields::from([
                         ("runs", value),
                         ("date", Int(i64::from(*date))),
-                        ("previous", string(self.previous)),
+                        ("previous", string(self.previous.map(Text::plain).unwrap_or_default())),
                     ]),
                 );
-                self.previous = text.plain();
+                self.previous = Some(text);
             }
             Block::Code { text, language, tokens } => {
                 let id = self.id();
-                let mut fields = Fields::from([("language", string(language)), ("runs", self.runs(text, id)?)]);
-                if !language.is_empty() && !text.plain().is_empty() {
-                    fields.insert("code", string(text.plain()));
+                let mut fields = Fields::from([("language", string(*language)), ("runs", self.runs(text, id)?)]);
+                let code = if language.is_empty() { String::new() } else { text.plain() };
+                if !code.is_empty() {
                     if tokens.is_none() {
-                        self.source.highlights.push((text.plain(), language));
+                        self.highlights.push(List(vec![string(code.clone()), string(*language)]));
                     }
-                    let syntax = tokens
-                        .unwrap_or_default()
-                        .iter()
-                        .map(|t| {
-                            Record(Fields::from([
-                                ("offset", Int(t.offset)),
-                                ("length", Int(t.length)),
-                                ("kind", string(t.kind)),
-                            ]))
-                        })
-                        .collect();
-                    fields.insert("syntax", List(syntax));
+                    fields.insert("code", string(code));
+                    let syntax = tokens.iter().flatten().map(|token| {
+                        Record(Fields::from([
+                            ("offset", Int(token.offset.into())),
+                            ("length", Int(token.length.into())),
+                            ("kind", string(token.kind)),
+                        ]))
+                    });
+                    fields.insert("syntax", List(syntax.collect()));
                 }
                 self.row("code", id, place, fields);
             }
             Block::Divider => {
                 let id = self.id();
-                self.row("divider", id, place, Fields::new());
+                self.row("divider", id, place, Fields::default());
             }
             Block::Anchor(name) => {
                 let id = self.id();
                 self.register(name, id, true);
-                self.row("anchor", id, place, Fields::new());
+                self.row("anchor", id, place, Fields::default());
                 return Ok(false);
             }
             Block::List { items, ordered } => return self.list(items, *ordered, place, depth),
             Block::Quote { children, caption, collapsed } => {
                 if children.iter().any(|child| child.quote_text().is_none()) {
-                    self.source.partial = true;
-                    let count = self.source.blocks.len();
-                    self.path.push(Record(place.fields("quote", Fields::new())));
+                    self.partial = true;
+                    let count = self.blocks.len();
+                    self.path.push(Record(place.fields("quote", Fields::default())));
                     let footer = (!matches!(caption, Text::Empty)).then_some(caption);
                     self.children(children, 0, footer, depth + 1)?;
                     self.path.pop();
-                    return Ok(self.source.blocks.len() > count);
+                    return Ok(self.blocks.len() > count);
                 }
                 let id = self.id();
                 let mut parts = Vec::with_capacity(children.len());
                 for child in children {
-                    self.source.partial |= !matches!(child, Block::Text(Paragraph::Body, _));
+                    self.partial |= !matches!(child, Block::Text(Paragraph::Body, _));
                     if let Some(text) = child.quote_text() {
                         parts.push(self.runs(text, id)?);
                     }
@@ -267,8 +279,8 @@ impl<'a> Builder<'a> {
                         ("item", Int(i as i64)),
                         ("items", Int(articles.len() as i64)),
                         ("tile", tile),
-                        ("title", string(article.title.unwrap_or_default())),
-                        ("description", string(article.description.unwrap_or_default())),
+                        ("title", string(article.title)),
+                        ("description", string(article.description)),
                         ("author", article.author.map_or(Null, string)),
                         ("date", article.date.map_or(Null, |v| Int(i64::from(v)))),
                         ("url", string(article.url)),
@@ -286,9 +298,9 @@ impl<'a> Builder<'a> {
                     "post",
                     id,
                     place,
-                    Fields::from([("author", string(author)), ("date", Int(i64::from(*date))), ("avatar", avatar)]),
+                    Fields::from([("author", string(*author)), ("date", Int(i64::from(*date))), ("avatar", avatar)]),
                 );
-                self.path.push(Record(place.fields("post", Fields::new())));
+                self.path.push(Record(place.fields("post", Fields::default())));
                 self.children(children, 0, None, depth + 1)?;
                 self.path.pop();
                 let has_caption = !matches!(caption.text, Text::Empty);
@@ -300,12 +312,10 @@ impl<'a> Builder<'a> {
                     self.text(&caption.credit, "credit", place, Fields::from([("captioned", Bool(has_caption))]))?;
                 }
             }
-            Block::Table { title, cells, .. } => {
+            Block::Table { table, title, cells } => {
                 let id = self.id();
-                for text in cells.iter().flatten().flatten() {
-                    self.runs(text, id)?;
-                }
-                self.source.tables.insert(id, block);
+                let cells = cells.iter().map(|text| self.runs(text, id)).collect::<Result<_, _>>()?;
+                self.tables.push(List(vec![string(format!("block_{id}")), Int((*table).into()), List(cells)]));
                 let runs = self.runs(title, id)?;
                 self.row("table", id, place, Fields::from([("runs", runs)]));
             }
@@ -314,17 +324,17 @@ impl<'a> Builder<'a> {
         Ok(true)
     }
 
-    fn list(&mut self, items: &'a [Item<'a>], ordered: bool, place: Place, depth: usize) -> Result<bool, Refusal> {
+    fn list(&mut self, items: &'a [Item<'a>], ordered: bool, place: Place, depth: usize) -> Result<bool, TooDeep> {
         if items.is_empty() {
             return Ok(false);
         }
-        let list = self.source.lists.len();
+        let list = self.lists.len();
         let numbers = if ordered {
-            items.iter().map(|item| item.number.filter(|s| !s.is_empty()).map_or(Null, string)).collect()
+            items.iter().map(|item| if item.number.is_empty() { Null } else { string(item.number) }).collect()
         } else {
             vec![]
         };
-        self.source.lists.push(List(numbers));
+        self.lists.push(List(numbers));
         for (i, item) in items.iter().enumerate() {
             let mut fields = Fields::from([
                 ("ordered", Bool(ordered)),
@@ -339,7 +349,7 @@ impl<'a> Builder<'a> {
                     _ => (&Text::Plain(" "), Some(children.as_slice())),
                 },
                 ItemBody::Unknown => {
-                    self.source.partial = true;
+                    self.partial = true;
                     continue;
                 }
             };

@@ -75,7 +75,6 @@ let systemDependencies: [Package.Dependency] = (linksLibrary ? [] : [.package(na
 let wholeDependencies: [Package.Dependency] = withoutEngine ? [] : systemDependencies + [
     .package(name: "SharedCore", path: "../SharedCore"),
     .package(name: "Loom", path: "../Loom"),
-    .package(name: "BroadcastPlayback", path: "../BroadcastPlayback"), .package(name: "HLSPlayback", path: "../HLSPlayback"),
     .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "MediaPlayerCore", path: "../MediaPlayerCore"),
     .package(name: "TelegramTheme", path: "../TelegramTheme"),
     .package(name: "TelegramContext", path: "../TelegramContext"),
@@ -86,16 +85,15 @@ let macSettings: [SwiftSetting] = linksLibrary ? [] : [.unsafeFlags(["-Xcc", "-D
 let wholeTargets: [Target] = withoutEngine ? [] : [
     .target(name: "CallSessions",
         dependencies: [
-            "CallEngine", "CallRules", .product(name: "CallParts", package: "CallsMediaIsolation"),
+            "BroadcastPlayback", "CallEngine", "CallRules", .product(name: "CallParts", package: "CallsMediaIsolation"),
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "BroadcastPlayback", package: "BroadcastPlayback"), .product(name: "HLSPlayback", package: "HLSPlayback"),
+            .product(name: "HLSPlayback", package: "HLSPlayback"),
             .product(name: "TelegramContext", package: "TelegramContext"),
         ]),
     .target(name: "TelegramCallsCore",
         dependencies: [
-            "CallDeviceRouting", "CallEngine", "CallRules", "CallSessions", .product(name: "CallParts", package: "CallsMediaIsolation"),
+            "BroadcastPlayback", "CallDeviceRouting", "CallEngine", "CallRules", "CallSessions", .product(name: "CallParts", package: "CallsMediaIsolation"),
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "BroadcastPlayback", package: "BroadcastPlayback"),
             .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
             .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
             .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
@@ -107,7 +105,7 @@ let wholeTargets: [Target] = withoutEngine ? [] : [
 let linkedTests: [Target] = portableOnly && (withoutEngine || callsLibrary.isEmpty) ? [] : [
     .testTarget(name: "CallSessionsTests",
         dependencies: [
-            "CallEngine", "CallRules", "CallSessions", .product(name: "BroadcastPlayback", package: "BroadcastPlayback"),
+            "BroadcastPlayback", "CallEngine", "CallRules", "CallSessions",
             .product(name: "SharedCore", package: "SharedCore"),
         ],
         linkerSettings: portableOnly ? [] : engineLinks),
@@ -137,13 +135,17 @@ let dependencies: [Package.Dependency] = [
     .package(name: "PlatformServices", path: "../PlatformServices"),
     .package(name: "BoundedInflate", path: "../BoundedInflate"),
     .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"),
+    .package(name: "HLSPlayback", path: "../HLSPlayback"),
+    .package(name: "TelegramRust", path: "../TelegramRust"),
 ]
 let targets: [Target] = [
     .target(name: "CallDeviceRouting"),
     .testTarget(name: "CallDeviceRoutingTests", dependencies: ["CallDeviceRouting"]),
+    .target(name: "BroadcastPlayback", dependencies: ["CallRules", .product(name: "HLSPlayback", package: "HLSPlayback")]),
+    .testTarget(name: "BroadcastPlaybackTests", dependencies: ["BroadcastPlayback", "CallRules"]),
     .target(
         name: "CallRules",
-        dependencies: [.product(name: "ContentDigest", package: "BoundedInflate")] + engineModules,
+        dependencies: [.product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")] + engineModules,
         exclude: withoutEngine ? [
             "CallRemoval.swift", "CallSessionTerminationReason.swift", "CallState.swift", "CallTermination.swift", "ConferenceInvitationFailureBatch.swift", "GroupCallConnection.swift",
             "GroupCallDredWeightsSettling.swift", "GroupCallSpeakers.swift", "GroupCallStateUpdates.swift", "GroupCallTypes.swift", "IncomingRinging.swift", "OpusDredWeightsLoader.swift",

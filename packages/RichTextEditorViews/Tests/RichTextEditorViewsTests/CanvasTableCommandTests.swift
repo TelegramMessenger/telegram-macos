@@ -1,6 +1,5 @@
 import XCTest
 import Foundation
-import LoomCore
 @testable import RichTextEditorViews
 import PlatformServices
 import RichTextEditorCore

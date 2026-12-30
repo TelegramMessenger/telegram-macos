@@ -132,7 +132,7 @@ public final class GiftCardsLoom: LoomPageBackend {
                 if case let .backdrop(_, _, _, outer, _, _, _) = attribute { return Int(UInt32(bitPattern: outer) & 0xffffff) }
                 return nil
             }.first
-            if let backdrop = UniqueGiftBackgroundContent(gift: gift) {
+            if let backdrop = UniqueGiftBackgroundContent(gift: unique) {
                 fields.backdropKey = backdrops.register(backdrop)
                 fields.glassTint = LoomColorHex.clampedSRGB(PlatformColor(rgb: backdrop.colors.center).blended(withFraction: 0.35, of: PlatformColor(rgb: backdrop.colors.edge)).withAlphaComponent(0.85))
             }

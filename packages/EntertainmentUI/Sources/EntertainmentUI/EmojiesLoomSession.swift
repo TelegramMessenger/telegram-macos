@@ -67,6 +67,12 @@ public final class EmojiesPanel {
     }
 }
 
+struct ReactionCarry {
+    let layer: SimpleLayer
+    let start: CGRect
+    let end: CGRect
+}
+
 extension EmojiesLoomSession {
     struct Options {
         var presentation: TelegramPresentationTheme?

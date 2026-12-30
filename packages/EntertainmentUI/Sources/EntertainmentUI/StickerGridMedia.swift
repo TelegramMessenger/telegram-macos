@@ -99,7 +99,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
 
     let context: any AccountContextProtocol
     let chat: StickersPanelChat
-    private var releaseData: (() -> Void)?, rebuildData: (() -> Void)?, isShown = false
+    private var releaseData: (() -> Void)?, rebuildData: (() -> Void)?, isShown = false, releases = 0
     let featuredPacks = PanelFeaturedPacks()
     let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     let peerId = ValuePromise<EnginePeer.Id>(EnginePeer.Id(0), ignoreRepeated: true)
@@ -192,10 +192,6 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         switch request.fields {
         case .stickerGrid(let inputLive):
             guard inputLive else {
-                loaded.reset()
-                installedPacks.removeAll()
-                files.removeAll()
-                searchFiles.removeAll()
                 return {}
             }
             return catalog(update)
@@ -356,6 +352,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     func release() {
+        releases += 1
         loaded.reset()
         installedPacks.removeAll()
         files.removeAll()
@@ -573,6 +570,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         let lists = engine.data.subscribe(
             TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers),
             TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: Namespaces.OrderedItemList.CloudRecentStickers))
+        let epoch = releases
         let stream = combineLatest(queue: prepareQueue, lists, installed(), group)
         |> map { [weak self] lists, packs, group -> (Value, () -> Void) in
             let (saved, recent) = lists
@@ -596,7 +594,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             }
             for pack in packs { remember(pack.info) }
             let value: Value = ["saved": saved.isEmpty ? .null : .list(favorites), "recent": recent.isEmpty ? .null : .list(recents),
-                                "group": specific, "installed": .list(packs.map(\.value)), "premiumBlocked": .bool(blocked)]
+                                "group": specific, "installed": .list(packs.map(\.value)), "premiumBlocked": .bool(blocked), "epoch": .int(epoch)]
             return (value, { [weak self] in
                 guard let self else { return }
                 self.installedPacks = Dictionary(packs.map { ("pack." + Self.key($0.id), $0) }, uniquingKeysWith: { _, last in last })
