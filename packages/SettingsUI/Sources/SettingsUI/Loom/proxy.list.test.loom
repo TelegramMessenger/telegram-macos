@@ -126,6 +126,13 @@ test "a proxy is deleted after a yes" {
     expectCall("proxy.remove", args: ["p2"], count: 1)
 }
 
+test "deleting a Web proxy names it by its address" {
+    scenario("confirmed")
+    handle("proxyAction", args: [["id": "p3", "edit": false]])
+    expectCall("ui.ask", args: [["title": "Office relay", "text": "This action can't be undone", "ok": "Delete", "cancel": "Cancel", "destructive": true]])
+    expectCall("proxy.remove", args: ["p3"], count: 1)
+}
+
 test "connection state takes precedence over a background probe only while active" {
     expect(proxyConnectionState(["active": true, "network": "connecting", "availability": "available"]) == "connecting")
     expect(proxyConnectionState(["active": true, "network": "waitingForNetwork"]) == "connecting")
