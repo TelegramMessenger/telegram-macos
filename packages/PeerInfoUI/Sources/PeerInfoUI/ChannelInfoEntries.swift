@@ -39,14 +39,12 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
             let value = role["on"] != .bool(true)
             if role["enabled"] == .bool(false) { openBoostInfo() }
             else if role["draft"] == .bool(true) { updateDraft { $0.autoTranslate = $0.autoTranslate == nil ? value : nil } }
-            else { toggleAutoTranslate(value: value) }
+            else { _ = context.sayIfRefused(autoTranslation(value)) }
         default: super.perform(key, role)
         }
     }
 
     override func shareAddress(_ link: String) { share() }
-
-    func toggleAutoTranslate(value: Bool) { _ = context.engine.peers.toggleAutoTranslation(peerId: peerId, enabled: value).start() }
 
     func openBoostInfo() { showBoostModal(infoOnly: true, autotranslationLevel: context.appConfiguration.channelAutotranslationLevel) }
 
