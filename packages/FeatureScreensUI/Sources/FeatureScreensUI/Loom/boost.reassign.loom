@@ -19,6 +19,7 @@ import dates from "telegram:dates"
 import time
 import ui
 import timer from "telegram:timer"
+import "telegram:refusals"
 
 state peer = ""
 state mine = nil from boosts.mine()
@@ -28,6 +29,9 @@ state data = ["ready": false, "title": "", "avatar": "", "boostsPerGift": 0, "ti
 state now = 0 from time.now(500, any(data.slots, slot => slot.peerId != nil && coolingDown(slot)))
 state selected = []
 state submitting = false
+state attempt = 0
+state run = 0
+state sent = []
 state canReassign = false
 
 func assignedSlots() = filter(data.slots, "peerId")
@@ -71,29 +75,46 @@ on primary() {
         if count(slots) > 0 {
             submitting = true
             canReassign = false
+            attempt += 1
+            let asked = attempt
+            run += 1
+            let tried = run
+            sent = map(slots, slot => slot.slot)
+            after(saveReplyTimeout / 1000) { emit("overdue", asked) }
             try {
-                reassigned(await boosts.apply(peer, map(slots, slot => slot.slot)), slots)
+                reassigned(await boosts.apply(peer, map(slots, slot => slot.slot)), slots, asked, tried)
             } catch err {
-                if err == "cancelled" {
+                if err != "cancelled" {
+                    reassigned(false, slots, asked, tried)
+                } else if asked == attempt {
                     submitting = false
                     refreshSelection()
-                } else {
-                    reassigned(false, slots)
                 }
             }
         }
     }
 }
 
-func reassigned(ok, slots) {
+on overdue(asked) {
+    if submitting && asked == attempt {
+        attempt += 1
+        submitting = false
+        refreshSelection()
+        ui.info(refusal("timeout"))
+    }
+}
+
+func reassigned(ok, slots, asked, tried) {
     if ok {
+        if tried != run && map(slots, slot => slot.slot) != sent { return }
+        attempt += 1
         let peers = reduce(slots, [], (ids, slot) => contains(ids, slot.peerId) ? ids : ids + [slot.peerId])
         ui.confetti()
         ui.toast(count(peers) == 1
             ? l10nPlural("BoostReassign.Success.OneChannel", count(slots))
             : l10nPlural("BoostReassign.Success", count(slots), count(peers)))
         ui.done()
-    } else {
+    } else if asked == attempt {
         submitting = false
         refreshSelection()
         ui.info(l10n("UnknownError"))

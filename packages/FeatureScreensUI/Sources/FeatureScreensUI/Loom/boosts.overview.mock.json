@@ -5,6 +5,12 @@
   "scenarios": {
     "boosted": {"state": {"status": {"level": 2, "count": 7, "floor": 5, "next": 10, "boosted": false, "slots": [{"id": 3}]}},
       "libraries": {"boosts.boost": {"value": {"level": 2, "count": 8, "floor": 5, "next": 10, "boosted": true, "slots": []}}}},
+    "silent": {"state": {"status": {"level": 2, "count": 7, "floor": 5, "next": 10, "boosted": false, "slots": [{"id": 3}]}},
+      "libraries": {"boosts.boost": {"value": {"level": 2, "count": 8, "floor": 5, "next": 10, "boosted": true, "slots": []}, "delayMs": 45000}}},
+    "silentRefused": {"state": {"status": {"level": 2, "count": 7, "floor": 5, "next": 10, "boosted": false, "slots": [{"id": 3}]}},
+      "libraries": {"boosts.boost": {"value": null, "delayMs": 45000}}},
+    "silentThenRefused": {"state": {"status": {"level": 2, "count": 7, "floor": 5, "next": 10, "boosted": false, "slots": [{"id": 3}]}},
+      "libraries": {"boosts.boost": {"sequence": [{"value": {"level": 2, "count": 8, "floor": 5, "next": 10, "boosted": true, "slots": []}, "delayMs": 45000}, {"value": null, "delayMs": 20000}]}}},
     "max": {"state": {"noAdsLevel": 10, "status": {"level": 10, "count": 64, "floor": 60, "next": null, "boosted": true, "slots": []}}}
   }
 }

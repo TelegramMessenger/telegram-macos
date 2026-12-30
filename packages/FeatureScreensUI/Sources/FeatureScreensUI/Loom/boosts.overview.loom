@@ -13,7 +13,9 @@ import "./boost.levels.loom"
 import boosts
 import navigate
 import text
+import time
 import ui
+import "telegram:refusals"
 import counts from "telegram:counts"
 import "telegram:boosts"
 
@@ -33,6 +35,7 @@ state emojiPackLevel = nil from account.config("group_emoji_stickers_level_min")
 state audioTranscriptionLevel = nil from account.config("group_transcribe_level_min")
 state heading = ""
 state applying = false
+state attempt = 0
 state thanked = false
 
 let adminTitles = [
@@ -138,9 +141,13 @@ on accept() {
             ui.done()
         } else if slot != nil {
             applying = true
+            attempt += 1
+            let asked = attempt
+            after(saveReplyTimeout / 1000) { emit("overdue", asked) }
             let updated = await boosts.boost(peerId(), slot)
-            applying = false
             if updated != nil {
+                attempt += 1
+                applying = false
                 status = [
                     "level": updated.level ?? status.level,
                     "count": updated.count ?? status.count,
@@ -151,7 +158,8 @@ on accept() {
                 ]
                 thanked = true
                 ui.confetti()
-            } else {
+            } else if asked == attempt {
+                applying = false
                 ui.info(l10n("UnknownError"))
             }
         } else if hasSlotsOnOtherPeers() {
@@ -162,6 +170,14 @@ on accept() {
         } else {
             navigate.premium("channelBoost:\(peerId())")
         }
+    }
+}
+
+on overdue(asked) {
+    if applying && asked == attempt {
+        attempt += 1
+        applying = false
+        ui.info(refusal("timeout"))
     }
 }
 
