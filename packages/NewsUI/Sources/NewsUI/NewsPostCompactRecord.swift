@@ -1,10 +1,8 @@
 import InlineStickerLayer
-import Foundation
 import TelegramTheme
 import LoomCore
 import LoomUI
 import NewsRules
-import TelegramUtils
 import TelegramCore
 
 struct NewsPostRowTimes: Equatable {

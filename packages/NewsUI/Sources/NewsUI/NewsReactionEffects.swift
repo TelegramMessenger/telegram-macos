@@ -1,4 +1,3 @@
-import Foundation
 import LoomUI
 import PlatformServices
 import InlineStickerLayer
@@ -9,8 +8,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
-import TelegramUtils
-import FoundationUtils
 
 enum NewsReactionEffects {
     static func play(context: any AccountContextProtocol, landing: NewsReactionLanding) {

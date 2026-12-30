@@ -1,5 +1,4 @@
 @_spi(Testing) import AccountTestSupport
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import NetworkPrimitives

@@ -5,7 +5,6 @@ import NewsRules
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramUtils
 
 struct NewsPost: Equatable {
     let identity: String

@@ -1,4 +1,5 @@
 title "News.Settings.HiddenChannels"
+meta host = "NewsUI.NewsSettingsPage"
 requires account
 
 import newsSettings

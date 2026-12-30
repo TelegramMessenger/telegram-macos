@@ -1,4 +1,3 @@
-import Foundation
 import LoomCore
 
 public enum TelegramAPIErrorCode: String, CaseIterable, Equatable, Hashable {

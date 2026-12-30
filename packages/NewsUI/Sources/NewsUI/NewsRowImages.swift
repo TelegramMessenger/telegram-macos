@@ -6,7 +6,6 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import FoundationUtils
 import PlatformServices
 
 final class NewsRowImages: LoomLayeredImageSource {
