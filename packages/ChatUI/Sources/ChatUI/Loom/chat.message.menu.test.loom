@@ -68,7 +68,7 @@ test "A task of a protected checklist offers no copy and no empty row" {
 }
 
 test "Selection mode offers reply, copy selected text, forward and done" {
-    handle("menu", args: [["action": false, "saved": false, "preview": false, "log": false, "storyMention": false, "mode": "history", "chatMode": "history", "threadMode": false, "textCopyAllowed": true, "failed": false, "unsent": false, "sending": false, "incoming": true, "protected": false, "scheduled": false, "scheduledCloud": false, "processing": false, "hasPeer": true, "peerAlive": true, "sameChat": true, "ephemeral": false, "ephemeralNoReply": false, "canReply": true, "pollOption": false, "canDelete": true, "canEdit": false, "textLayout": true, "premium": false, "premiumBlocked": false, "fromAdPromo": false, "assistantLayout": false, "canViewAuthor": false, "showsPinnedSource": false, "translating": false, "summarizing": false, "textSelected": false, "muteTranslate": false, "translateEnabled": true, "untranslated": ["en"], "rich": false, "isPoll": false, "knownPlainPeer": true, "selectedText": false, "translations": ["message": ["lang": "de"]], "mediaStory": false, "groupPhotos": 0, "editFiles": [], "pinned": false, "pinRule": "user", "forward": ["submenu": false], "threadRoot": false, "readStats": false, "isRead": true, "channelNotAdmin": false, "factCheck": false, "canReport": false, "updatingMedia": false, "selection": ["disabled": false, "copyText": true, "forward": true, "photos": 2]]])
+    handle("menu", args: [["action": false, "saved": false, "preview": false, "log": false, "storyMention": false, "mode": "history", "chatMode": "history", "threadMode": false, "textCopyAllowed": true, "failed": false, "unsent": false, "sending": false, "incoming": true, "protected": false, "scheduled": false, "scheduledCloud": false, "processing": false, "hasPeer": true, "peerAlive": true, "sameChat": true, "ephemeral": false, "ephemeralNoReply": false, "canReply": true, "pollOption": false, "canDelete": true, "canEdit": false, "textLayout": true, "premium": false, "premiumBlocked": false, "fromAdPromo": false, "assistantLayout": false, "canViewAuthor": false, "showsPinnedSource": false, "translating": false, "summarizing": false, "textSelected": false, "muteTranslate": false, "translateEnabled": true, "untranslated": ["en"], "rich": false, "isPoll": false, "knownPlainPeer": true, "selectedText": false, "translations": ["message": ["lang": "de"]], "mediaStory": false, "groupPhotos": 0, "editFiles": [], "pinned": false, "pinRule": "user", "forward": ["submenu": false], "threadRoot": false, "readStats": false, "isRead": true, "channelNotAdmin": false, "factCheck": false, "canReport": false, "updatingMedia": false, "selection": ["copyText": true, "forward": true, "photos": 2]]])
     expect(state("items") == [["title": "Reply", "icon": "menu_reply", "id": "selectionReply", "key": "⌘R"], ["title": "Copy Selected Text", "icon": "menu_copy", "id": "selectionCopy"], ["title": "Forward", "icon": "menu_forward", "id": "selectionForward"], ["title": "Save Selected Photos...", "icon": "menu_save_as", "id": "selectionSavePhotos"], ["title": "Done", "icon": "menu_check_selected", "id": "selectionDone"]])
 }
 
@@ -134,7 +134,7 @@ test "selected scheduled messages offer a batch confirmation and clear selection
     expect(items[2].id == "selectionDelete" && items[3].id == "selectionDone")
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "selection": ["count": 1, "sendNow": true, "photos": 0]]])
     expect(items[0].id == "selectionSendNow")
-    handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "selection": ["disabled": true]]])
+    handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "outsideChat": true, "selection": ["count": 1, "sendNow": true, "photos": 0]]])
     expect(items == [])
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "selection": ["count": 2, "sendNow": false, "delete": false, "copyText": true, "photos": 0]]])
     expect(count(items) == 2 && [items[0].id, items[1].id] == ["selectionCopy", "selectionDone"])
@@ -228,4 +228,11 @@ test "Only an unrated server transcript offers a rating" {
     expect(items[0].title == "Rate Transcription" && items[1].separator && items[2].id == "reply")
     handle("menu", args: [["mode": "history", "canReply": true]])
     expect(items[0].id == "reply")
+}
+
+test "A message shown outside its chat offers no reply, quote, pin or select" {
+    handle("menu", args: [["mode": "history", "chatMode": "history", "peerAlive": true, "sameChat": true, "pinRule": "self", "canReply": true, "textSelected": true, "canDelete": true, "forward": ["submenu": false]]])
+    expect([count(where(items, "id", "reply")), count(where(items, "id", "quote")), count(where(items, "id", "pin")), count(where(items, "id", "select")), count(where(items, "id", "forward")), count(where(items, "id", "delete"))] == [1, 1, 1, 1, 1, 1])
+    handle("menu", args: [["outsideChat": true, "mode": "history", "chatMode": "history", "peerAlive": true, "sameChat": true, "pinRule": "self", "canReply": true, "textSelected": true, "canDelete": true, "forward": ["submenu": false]]])
+    expect([count(where(items, "id", "reply")), count(where(items, "id", "quote")), count(where(items, "id", "pin")), count(where(items, "id", "select")), count(where(items, "id", "forward")), count(where(items, "id", "delete"))] == [0, 0, 0, 0, 1, 1])
 }
