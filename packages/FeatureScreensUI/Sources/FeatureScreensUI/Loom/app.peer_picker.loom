@@ -200,12 +200,12 @@ on tapActionButton(entryId, closes) {
 
 on submit(ids) {
     if !confirming && ids != asked && (count(ids) > 0 || !invitesToBot()) {
-        if invitesToBot() {
+        let botInvite = invitesToBot(), run = sendRun + (botInvite ? 1 : 0)
+        if botInvite {
             confirming = true
             button = buttonFor()
-            sendRun += 1
+            sendRun = run
             sentQuery = query
-            let run = sendRun
             after(saveReplyTimeout / 1000) {
                 if sendRun == run && confirming {
                     confirming = false
@@ -218,11 +218,12 @@ on submit(ids) {
             after(1) { asked = nil }
         }
         try { await peers.cache(ids) } catch _ {}
-        emit("request", invitesToBot() ? ["inviteToBot", "invited", bot.id, ids] : ["confirm", "confirmDone", ids])
+        emit("request", botInvite ? ["inviteToBot", "invited", bot.id, ids, run] : ["confirm", "confirmDone", ids])
     }
 }
 
-on invited(refusal, ids) {
+on invited(refusal, ids, run = nil) {
+    if run != nil && run != sendRun { return }
     if !confirming && (refusal != "" || query != sentQuery) { return }
     if !isSingle() && (count(ids) != count(selected) || any(ids, id => !isSelected(id))) { return }
     ui.toast(refusal == "" ? l10n("Bot.InvitePicker.InvitationSent") : inviteRefusal(refusal))
