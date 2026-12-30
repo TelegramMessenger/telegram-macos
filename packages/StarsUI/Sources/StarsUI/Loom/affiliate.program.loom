@@ -11,8 +11,10 @@ import amounts from "telegram:amounts"
 import format
 import navigate
 import peers
+import time
 import ui
 import "./affiliate.shared.loom"
+import "telegram:refusals"
 
 state peerId = ""
 state botId = ""
@@ -28,9 +30,13 @@ on join() {
     if preview != nil && !joining {
         joining = true
         try {
-            await peers.connectAffiliate(peerId, botId)
-            ui.toast(l10n("AffiliateProgram.Alert.Connected"))
-            ui.done(true)
+            if (await race(peers.connectAffiliate(peerId, botId), time.sleep(saveReplyTimeout))) == true {
+                joining = false
+                ui.info(refusal("timeout"))
+            } else {
+                ui.toast(l10n("AffiliateProgram.Alert.Connected"))
+                ui.done(true)
+            }
         } catch err {
             joining = false
             if err != "cancelled" { ui.info(l10n("UnknownError")) }

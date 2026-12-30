@@ -11,9 +11,11 @@ import amounts from "telegram:amounts"
 import navigate
 import peers
 import text
+import time
 import ui
 import counts from "telegram:counts"
 import "./affiliate.shared.loom"
+import "telegram:refusals"
 
 state bot = ""
 state commission = 0
@@ -54,9 +56,11 @@ on recipientPicked(id) {
     if !connecting && id != recipient().id && peer != nil {
         connecting = true
         try {
-            let joined = await peers.connectAffiliate(id, botId)
+            let joined = await race(peers.connectAffiliate(id, botId), time.sleep(saveReplyTimeout))
             connecting = false
-            if joined != nil && joined.url != "" {
+            if joined == true {
+                ui.info(refusal("timeout"))
+            } else if joined != nil && joined.url != "" {
                 commission = joined.commission ?? commission
                 months = joined.months ?? months
                 selected = peer

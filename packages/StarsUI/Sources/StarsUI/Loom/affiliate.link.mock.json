@@ -47,6 +47,7 @@
   "width": 340,
   "height": 520,
   "scenarios": {
+    "silent": {"libraries": {"peers.connectAffiliate": {"value": {"url": "https://t.me/weatherbot?start=_tgr_late", "participants": 7, "commission": 150, "months": 12}, "delayMs": 45000}}},
     "single": {
       "state": {
         "months": 2147483647,

@@ -59,3 +59,17 @@ test "the number of people who opened a link has its thousands separator" {
     expect(startsWith(element("opened").text, formatNumber(1234) + " users opened"))
     expect(contains(element("participants").text, formatNumber(1234)))
 }
+
+test "the link can be copied again 30 seconds after another recipient got no answer" {
+    scenario("silent")
+    handle("recipientPicked", args: ["2002"])
+    advance(29999)
+    expect(connecting)
+    advance(1)
+    expect(!connecting && recipient().id == "1001")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(20000)
+    expect(link.url == "https://t.me/weatherbot?start=_tgr_abcdef123456")
+    handle("copy")
+    expectCall("ui.copy", args: ["https://t.me/weatherbot?start=_tgr_abcdef123456", ""], count: 1)
+}
