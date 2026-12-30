@@ -4365,7 +4365,7 @@ test "empty chat: the profile card keeps its picture, business link and room abo
 
 test "empty chat: the greeting sticker and the intro take their taps" {
     set(s: ["w": 600, "h": 400])
-    handle("historyEmpty", args: ["profile", ["padding": 20, "minimumWidth": 300, "obstructionGap": 16, "background": "card",
+    handle("historyEmpty", args: ["profile", ["background": "card",
          "body": ["id": "empty-peer-text", "w": 180, "h": 48, "lines": 3, "spans": ["Welcome"]],
          "sticker": ["source": "emptyPeerSticker:greeting:sample", "w": 150, "h": 150],
          "intro": ["shape": ["contours": [["path": "M0 0L200 0L200 29L0 29Z", "x": 0, "y": 0, "w": 200, "h": 29]], "w": 212, "h": 31, "textX": 10, "textY": 2],
