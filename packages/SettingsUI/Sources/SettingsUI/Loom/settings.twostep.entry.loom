@@ -25,6 +25,7 @@ state valueLength = 0
 state last = ""
 state error = ""
 state updating = false
+state sent = ""
 state bar = ["title": "Navigation.Next", "enabled": false, "loading": false, "hidden": false]
 
 func secretStage() = stage == "entry" || stage == "reentry"
@@ -48,6 +49,10 @@ on appear() {
 }
 
 on input(id, raw) {
+    if updating {
+        value = sent
+        return
+    }
     if secretStage() {
         valueLength = raw
     }
@@ -98,6 +103,7 @@ on save() {
     if !updating {
         if stage == "email" && mode == "setupEmail" && emailValue() == "" { return }
         if stage == "code" && !complete() { return }
+        sent = value
         updating = true
         error = ""
         if stage == "code" { account.twoStepConfirmEmail("codeConfirmed", value) }

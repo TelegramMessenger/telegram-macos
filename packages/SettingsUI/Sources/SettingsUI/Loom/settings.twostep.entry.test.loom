@@ -50,3 +50,36 @@ test "whitespace-only optional email during setup still offers Skip" {
     expectCall("account.twoStepSetPassword", count: 0)
     expectCall("ui.confirm", count: 1)
 }
+
+test "the page of the code names the address that the code was sent to" {
+    set(mode: "setupEmail", stage: "email")
+    type("value", "alice@exmaple.com")
+    handle("done")
+    expectCall("account.twoStepSetEmail", args: ["saved", "alice@exmaple.com"], count: 1)
+    type("value", ".uk")
+    expect(value == "alice@exmaple.com")
+    handle("saved", args: [["error": "", "result": "password", "pendingEmail": ["codeLength": 6]]])
+    expectCall("ui.publish", args: [["settings.twostep.entry", ["mode": "enterCode", "stage": "code", "codeLength": 6, "pattern": "alice@exmaple.com", "hasSecureValues": false], false, true, titleOf("code")]], count: 1)
+}
+
+test "a hint and a code stay as they were sent until Telegram answers" {
+    set(mode: "change", stage: "hint")
+    type("value", "the old street")
+    handle("done")
+    type("value", " of ours")
+    expect(value == "the old street")
+    handle("saved", args: [["error": "generic"]])
+    type("value", " of ours")
+    expect(value == "the old street of ours")
+
+    set(mode: "enterCode", stage: "code", codeLength: 6, value: "")
+    type("value", "123456")
+    expectCall("account.twoStepConfirmEmail", args: ["codeConfirmed", "123456"], count: 1)
+    set(value: "12345")
+    handle("input", args: ["value", "12345"])
+    expect(value == "123456")
+    handle("codeConfirmed", args: ["invalidCode"])
+    set(value: "")
+    type("value", "654321")
+    expectCall("account.twoStepConfirmEmail", args: ["codeConfirmed", "654321"], count: 1)
+}
