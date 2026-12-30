@@ -121,3 +121,10 @@ scenario "voice" {
         "reactions": [["id": "a", "alt": "👍", "fallback": "👍", "total": 12, "text": "12", "count": true, "tw": 24, "x": 20, "y": 90, "w": 52, "h": 26, "iw": 16, "ix": 6, "bg": "#2481cc@0.1", "fg": "#2481cc"]]]])
     state(rows: [["k": 1, "h": 180, "r": 0]])
 }
+
+scenario "file" {
+    height(80)
+    library("app.rowData", ["value": ["texts": [], "boxes": [], "audio": ["kind": "file", "g": 1, "id": 7, "thumb": false, "cw": 220, "ch": 44, "cx": 10, "cy": 8, "top": 0, "bg": "#3390ec", "fg": "#ffffff", "cut": false,
+        "ic": "icon.menuCocoon", "ax": 50, "ay": 26, "ff": [["text": "Show", "size": 13, "color": "accent"]], "l": ["transfer": ["state": "local"]]]]])
+    state(rows: [["k": 1, "h": 60, "r": 0]])
+}

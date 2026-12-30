@@ -455,3 +455,9 @@ test "A voice message with a transcript and a reaction draws while a screen read
     set(ix: ["1": ["al": "Voice message", "av": "Duration: 5 seconds", "ah": "", "aa": ["Reply"]]])
     expect(element("m1").exists && element("reaction-a").exists)
 }
+
+test "A click beside the picture of a file, on its name, asks what the picture asks" {
+    scenario("file")
+    tap("document.7")
+    expectEvent("chatAudio", args: [7, "thumb"], count: 1)
+}
