@@ -117,6 +117,17 @@ test "Cancel asks before a chosen cover is dropped" {
     expectCall("ui.done", count: 0)
 }
 
+test "A failed cover preview reports the error" {
+    handle("timelinePointer", args: [["phase": "down", "x": 150]])
+    handle("timelinePointer", args: [["phase": "up", "x": 150]])
+    handle("previewDone", args: [previewRequest, false])
+    expectCall("ui.info", count: 1)
+    expect(still == frameAt(150) && !paused)
+    handle("timelinePointer", args: [["phase": "down", "x": 150]])
+    handle("timelinePointer", args: [["phase": "up", "x": 150]])
+    expect(still == frameAt(150) && preview == "loading")
+}
+
 test "Cancel closes without a question after the crop and the cut were put back" {
     set(rangeStart: 0, rangeEnd: nil)
     handle("appear")

@@ -225,6 +225,8 @@ on timelinePointer(pointer) {
                         resumeAfterPreview = true
                         emit("seek", position)
                         emit("requestPreview", true)
+                    } else if position == still && preview == "none" {
+                        emit("requestPreview", true)
                     } else if trimDrag.holding || paused { emit("play", trimDrag.holding ? position : rangeStart) }
                 }
                 trimDrag = nil
@@ -267,6 +269,7 @@ on previewFly(request) {
 on previewDone(request, success) {
     if !closed && request == previewRequest {
         preview = success ? "settled" : "none"
+        if !success && still != nil { ui.info(l10n("UnknownError")) }
         if resumeAfterPreview && paused && seeking { emit("play", success ? still : playhead) }
     }
 }
