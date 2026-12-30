@@ -231,7 +231,15 @@ public enum LoomModals {
         if !asks(closable(in: window).flatMap { ($0.content as? ModalPresentable)?.screens ?? [] }, then: close) { close() }
     }
     fileprivate static func asks(_ screens: [LoomScreenHost], then leave: @escaping () -> Void) -> Bool { screens.reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: leave) == true } }
-    public static func dismissAll(in window: PlatformWindow) { closable(in: window).forEach { ($0.content as? ModalPresentable)?.modalBackgroundClick() } }
+    public static func dismissAll(in window: PlatformWindow, then proceed: @escaping () -> Void = {}) {
+        var boxes = closable(in: window).compactMap { $0.content as? ModalPresentable }
+        func next() {
+            guard let box = boxes.popLast() else { return proceed() }
+            if let screen = box as? LoomScreenModal { screen.dismissForNavigation(then: next) }
+            else { box.modalBackgroundClick(); next() }
+        }
+        next()
+    }
     public static func putAway(in window: PlatformWindow) { closable(in: window).forEach { if $0.overlayPresentation == nil, ($0.content as? ModalPresentable)?.holdsInput == true { $0.rootView.view.isHidden = true } else { $0.close() } } }
     public static func bringBack() { LoomDocumentModal.presented.forEach { $0.rootView.view.isHidden = false } }
 }

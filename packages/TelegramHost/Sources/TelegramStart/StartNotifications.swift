@@ -24,9 +24,12 @@ final class StartNotifications {
             showWindow()
             guard let (id, action) = NotificationOpening.launch(userInfo), accounts.state?.accounts.contains(where: { $0.0 == id }) == true else { return }
             NotificationNavigation.uncoverChats()
-            if let window, let context = StartContext.current, context.account.id == id {
-                LoomModals.dismissAll(in: window)
-                NotificationNavigation.perform(action, in: context)
+            if let window, let context = StartContext.current(for: id) {
+                LoomModals.dismissAll(in: window) { [weak context, weak window] in
+                    guard let context, let window, context === StartContext.current, context.hostWindow === window,
+                          Platform.current.application.windowState(window).isOrderedIn else { return }
+                    NotificationNavigation.perform(action, in: context)
+                }
             } else {
                 LoomModals.closeAll(in: window) { shared.switchToAccount(id: id, action: action) }
             }
