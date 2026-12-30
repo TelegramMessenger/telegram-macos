@@ -10,10 +10,14 @@ import ui
 
 state deadline = 0 from account.config("freeze_until_date")
 state appealURL = "" from account.config("freeze_appeal_url")
+state appealed = false
 
 on primary() {
-    navigate.url(appealLink())
-    ui.done()
+    if !appealed {
+        appealed = true
+        navigate.url(appealLink())
+        ui.done()
+    }
 }
 
 on link(url) { if url == "appeal" { emit("primary") } }
