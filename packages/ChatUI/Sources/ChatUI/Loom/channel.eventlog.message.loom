@@ -41,6 +41,7 @@ func memberMessage(e, name, handle, changedRank) {
     return e.kind == "defaults" ? l10n("EventLog.Service.ChangedDefaultsRights") + rightsDiff(e, true)
         : e.kind == "restriction" ? restrictionText(e, name, handle)
         : e.kind == "transfer" ? l10n("Channel.EventLog.MessageTransferedName1", name, handle)
+        : e.kind == "rank" && (e.rank ?? "") == "" ? name + (handle != "" ? " " + handle : "") + rankDiff
         : e.kind == "rank" || rankOnly ? l10n("Channel.EventLog.MessageRankName", handle != "" ? handle : name, title)
         : (e.prevFlags != nil ? l10n("EventLog.Service.Promoted.Changed1", name, handle) : l10n("EventLog.Service.Promoted1", name, handle)) + rightsDiff(e, false) + rankDiff
 }
