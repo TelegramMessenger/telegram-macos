@@ -17,22 +17,7 @@ final class PDFPictureProcessTests: ImageDecodeProcessTestCase {
     }
 
     private func storedFlate(_ data: Data) -> Data {
-        let bytes = Array(data)
-        var result: [UInt8] = [0x78, 0x01]
-        var first: UInt32 = 1
-        var second: UInt32 = 0
-        var offset = 0
-        repeat {
-            let count = min(65535, bytes.count - offset)
-            result += [offset + count == bytes.count ? 1 : 0, UInt8(count & 255), UInt8(count >> 8), UInt8(~count & 255), UInt8((~count >> 8) & 255)]
-            result += bytes[offset ..< offset + count]
-            offset += count
-        } while offset < bytes.count
-        for byte in bytes {
-            first = (first + UInt32(byte)) % 65521
-            second = (second + first) % 65521
-        }
-        return Data(result + [second >> 8, second, first >> 8, first].map { UInt8(truncatingIfNeeded: $0) })
+        Data(PlatformDeflate.compress(Array(data), stores: true)!)
     }
 
     private func zeroBombFlate(repeats: Int) -> Data {

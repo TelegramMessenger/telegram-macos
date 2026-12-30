@@ -59,12 +59,12 @@ final class ImageDecodePDFResources {
         for stream in budget.contentStreams {
             guard let dictionary = reader.dictionary(stream), let raw = reader.rawContent(stream) else { throw ImageDecodeWorkingSet.Failure.limit }
             let identity = reader.identity(stream), isPart = pageParts.contains(identity), ownResources = isPart ? pageResources : resources(of: dictionary)
-            let runsElsewhere = budget.groups.contains(identity) || text(reader.value(dictionary, "Subtype")) == ["/Form"] || text(reader.value(dictionary, "PatternType")) == ["1"]
+            let runsElsewhere = try budget.groups.contains(identity) || text(reader.value(dictionary, "Subtype")) == ["/Form"] || text(reader.value(dictionary, "PatternType")) == ["1"]
             let hasOneMeaning = !budget.glyphs.contains(identity) && (isPart ? !runsElsewhere : ownResources != nil)
             let content = parts == [identity] ? CGPDFContentStreamRetain(pageContent) : CGPDFContentStreamCreateWithStream(stream, ownResources ?? pageResources ?? dictionary, pageContent)
             defer { CGPDFContentStreamRelease(content) }
             try scan(content) { image in
-                let cost = try self.cost(image, contentBytes: raw.count, self.budget, self.workingSet), header = self.header(image)
+                let cost = try self.cost(image, contentBytes: raw.count, self.budget, self.workingSet), header = try self.header(image)
                 guard hasOneMeaning || !header.prefix(2).contains(where: self.isNamedInResources) else { throw ImageDecodeWorkingSet.Failure.limit }
                 if isPart { images[identity, default: []].append((raw.count, cost, header)) }
             }
@@ -74,7 +74,7 @@ final class ImageDecodePDFResources {
         let pageSet = ImageDecodeWorkingSet(budget: ImageDecodeOutputBudget(maximumBytes: ImageDecodeWorkingSet.maximumBytes))
         let pageBudget = ImageDecodePDFBudget(reader: reader, workingSet: pageSet, inputBytes: inputBytes)
         try scan(pageContent) { image in
-            guard let part = expected.popFirst(), try self.cost(image, contentBytes: part.contentBytes, pageBudget, pageSet) == part.cost, self.header(image) == part.header else { throw ImageDecodeWorkingSet.Failure.limit }
+            guard let part = expected.popFirst(), try self.cost(image, contentBytes: part.contentBytes, pageBudget, pageSet) == part.cost, try self.header(image) == part.header else { throw ImageDecodeWorkingSet.Failure.limit }
         }
         guard expected.isEmpty else { throw ImageDecodeWorkingSet.Failure.limit }
     }
@@ -91,17 +91,19 @@ final class ImageDecodePDFResources {
         return resources(of: parent, ancestors: ancestors - 1)
     }
 
-    private func header(_ image: CGPDFStreamRef) -> [[String]] {
+    private func header(_ image: CGPDFStreamRef) throws -> [[String]] {
         let keys = ["ColorSpace", "CS", "Width", "W", "Height", "H", "BitsPerComponent", "BPC", "ImageMask", "IM", "Filter", "F"]
-        return keys.map { key in text(reader.dictionary(image).flatMap { reader.value($0, key) }) }
+        return try keys.map { key in try text(reader.dictionary(image).flatMap { reader.value($0, key) }) }
     }
 
-    private func text(_ value: ImageDecodePDFPageReader.Value?) -> [String] {
+    func text(_ value: ImageDecodePDFPageReader.Value?, remainingDepth: Int = 4) throws -> [String] {
         switch value {
         case let .name(name)?: return ["/" + (reader.bytes(name).map { String(decoding: $0, as: UTF8.self) } ?? "")]
         case let .integer(number)?: return ["\(number)"]
         case let .boolean(flag)?: return ["\(flag)"]
-        case let .array(list)?: return (0 ..< min(reader.count(list), 8)).flatMap { text(reader.value(list, $0)) }
+        case let .array(list)?:
+            guard remainingDepth > 0 else { throw ImageDecodeWorkingSet.Failure.limit }
+            return try (0 ..< min(reader.count(list), 8)).flatMap { try text(reader.value(list, $0), remainingDepth: remainingDepth - 1) }
         default: return []
         }
     }

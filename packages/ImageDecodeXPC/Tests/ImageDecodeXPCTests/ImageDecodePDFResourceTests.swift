@@ -32,16 +32,17 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         return result
     }
 
-    private func document(objects: [Data]) -> Data {
+    private func document(objects: [Data], lastObjectAliases: Int = 0) -> Data {
         var data = Data("%PDF-1.4\n".utf8), offsets: [Int] = []
         for (index, object) in objects.enumerated() {
             offsets.append(data.count)
             data.append(Data("\(index + 1) 0 obj\n".utf8) + object + Data("\nendobj\n".utf8))
         }
+        if let last = offsets.last { offsets += Array(repeating: last, count: lastObjectAliases) }
         let xref = data.count
-        data.append(Data("xref\n0 \(objects.count + 1)\n0000000000 65535 f \n".utf8))
+        data.append(Data("xref\n0 \(offsets.count + 1)\n0000000000 65535 f \n".utf8))
         for offset in offsets { data.append(Data(String(format: "%010d 00000 n \n", offset).utf8)) }
-        data.append(Data("trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(xref)\n%%EOF\n".utf8))
+        data.append(Data("trailer\n<< /Size \(offsets.count + 1) /Root 1 0 R >>\nstartxref\n\(xref)\n%%EOF\n".utf8))
         return data
     }
 
@@ -90,6 +91,20 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         var keys: [String] = []
         ImageDecodePDFDictionaryApply(dictionary) { key, _ in keys.append(String(decoding: key as Data, as: UTF8.self)) }
         XCTAssertEqual(Set(keys), ["Kind", "Filters", "Label", "Empty", "Count"])
+    }
+
+    func testImageHeaderTextLimitsArrayNesting() throws {
+        let data = pagePDF(resources: "<< >>", pageEntries: "/Within [[[[/RGB]]]] /Beyond [[[[[/RGB]]]]]")
+        let pdf = try XCTUnwrap(CGPDFDocument(try XCTUnwrap(CGDataProvider(data: data as CFData))))
+        let page = try XCTUnwrap(pdf.page(at: 1)?.dictionary)
+        let resources = try ImageDecodePDFResources(data: data, workingSet: ImageDecodeWorkingSet())
+        let reader = ImageDecodePDFPageReader()
+        try withExtendedLifetime(pdf) {
+            XCTAssertEqual(try resources.text(reader.value(page, "Within")), ["/RGB"])
+            XCTAssertThrowsError(try resources.text(reader.value(page, "Beyond"))) {
+                guard case ImageDecodeWorkingSet.Failure.limit = $0 else { return XCTFail("Expected the depth limit") }
+            }
+        }
     }
 
     func testOversizedInlineNestedAliasedAndRepeatedImagesCannotBypassAdmission() throws {
@@ -371,19 +386,12 @@ final class ImageDecodePDFResourceTests: XCTestCase {
         let twice = storedFlate(bomb)
         let decoy = Data("\nendstream\nendobj\n90 0 obj\n<< /Filter /A >>\nstream\n".utf8)
         let disguised = prefixed(decoy, bomb)
-        var shared = Data("%PDF-1.4\n".utf8), offsets: [Int] = []
         let sharedCount = 12
-        for (index, object) in [
+        let shared = document(objects: [
             Data("<< /Type /Catalog /Pages 2 0 R >>".utf8), Data("<< /Type /Pages /Kids [3 0 R] /Count 1 >>".utf8),
             Data(("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 64 64] /Resources << " + (0 ..< sharedCount).map { "/S\($0) \($0 + 4) 0 R" }.joined(separator: " ") + " >> >>").utf8),
             stream(part, dictionary: flate)
-        ].enumerated() {
-            offsets.append(shared.count)
-            shared.append(Data("\(index + 1) 0 obj\n".utf8) + object + Data("\nendobj\n".utf8))
-        }
-        offsets += Array(repeating: offsets[3], count: sharedCount - 1)
-        let table = shared.count
-        shared.append(Data(("xref\n0 \(offsets.count + 1)\n0000000000 65535 f \n" + offsets.map { String(format: "%010d 00000 n \n", $0) }.joined() + "trailer\n<< /Size \(offsets.count + 1) /Root 1 0 R >>\nstartxref\n\(table)\n%%EOF\n").utf8))
+        ], lastObjectAliases: sharedCount - 1)
         let documents: [(String, Data)] = [
             ("single", storedStreams([stream(bomb, dictionary: flate)])),
             ("split", storedStreams((0 ..< 8).map { _ in stream(part, dictionary: flate) })),
