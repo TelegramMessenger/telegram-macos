@@ -144,6 +144,16 @@ test "A narrow modal gives both pickers the full width and leaves Close clear of
     expectCall("ui.done")
 }
 
+test "Returning to a sticker restores its own framing" {
+    handle("picker", args: [["file": ["key": "star", "width": 512, "height": 512]]])
+    handle("setZoom", args: [0.5])
+    handle("drag", args: [["x": 1, "y": -1]])
+    handle("selectItem", args: ["e"])
+    handle("picker", args: [["file": ["key": "smile"]]])
+    handle("selectItem", args: ["s"])
+    expect(still().file == "star" && zoom == 0.5 && ox == 1 && oy == -1)
+}
+
 test "Resizing with a chosen foreground preserves its export and restores the regular preview" {
     handle("windowSize", args: [380, 360])
     handle("picker", args: [["file": ["key": "wide", "width": 512, "height": 256]]])
