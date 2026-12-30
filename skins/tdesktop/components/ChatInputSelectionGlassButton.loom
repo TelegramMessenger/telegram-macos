@@ -11,7 +11,7 @@ component ChatInputSelectionGlassButton(key, s, glass, b, name, hide) {
         .spacing(0)
         .frame(width: b.w, height: b.h)
         .background("panelBackground")
-        .hover(background: "highlight")
+        .hoverColor("highlight")
         .border("separator", 1)
         .cornerRadius(20)
         .ripple("track")
