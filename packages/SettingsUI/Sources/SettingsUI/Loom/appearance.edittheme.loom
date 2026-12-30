@@ -77,7 +77,7 @@ on open(id) {
 on primary() {
     if initialized && operation == "" {
         let invalidSlug = slug != "" && utf16(slug) < 5
-        let invalidTitle = title == "" || utf16(title) > 128
+        let invalidTitle = trim(title) == "" || utf16(title) > 128
         if invalidTitle { ui.shake("input_title") }
         if invalidSlug { ui.shake("input_slug") }
         if !invalidTitle && !invalidSlug {
