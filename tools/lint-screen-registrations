@@ -81,11 +81,16 @@ def bindings(root):
     entries = catalog.get("libraries") if isinstance(catalog, dict) else catalog
     if not isinstance(entries, list):
         raise ValueError("%s: expected a list of libraries" % CATALOG)
+    names = set()
     for index, entry in enumerate(entries, 1):
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
             raise ValueError("%s entry %d: needs a name" % (CATALOG, index))
         if entry.get("binding") is not None and not isinstance(entry["binding"], str):
             raise ValueError("%s entry %d: binding must be a class name" % (CATALOG, index))
+        name = entry["name"]
+        if name in names:
+            raise ValueError("%s entry %d: duplicate library %r" % (CATALOG, index, name))
+        names.add(name)
     return {entry["name"]: entry["binding"] for entry in entries if entry.get("binding")}
 
 

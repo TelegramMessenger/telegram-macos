@@ -84,6 +84,19 @@ class ScreenRegistryLintTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("library toy is bound to ToyUI.Missing", output)
 
+    def test_a_duplicate_library_name_cannot_hide_a_missing_class(self):
+        missing = {"name": "toy", "binding": "ToyUI.Missing"}
+        bound = {"name": "toy", "binding": "ToyUI.ToySession"}
+        for entries in ([missing, bound], [bound, missing], [bound, bound], [{"name": "toy"}, bound]):
+            for catalog in (entries, {"libraries": entries}):
+                with self.subTest(catalog=catalog):
+                    self.catalog(catalog)
+                    self.assertEqual(self.run_lint("--ci"), (1, "error: %s entry 2: duplicate library 'toy'\n" % lint.CATALOG))
+
+    def test_different_libraries_can_share_a_bound_class(self):
+        self.catalog([{"name": name, "binding": "ToyUI.ToySession"} for name in ("toy", "other")])
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
     def test_a_document_host_must_name_a_bound_library_class(self):
         document = "packages/ToyUI/Sources/ToyUI/Loom/toy.home.loom"
         self.write(document, 'meta host = "ToyUI.ToySession"\n')
