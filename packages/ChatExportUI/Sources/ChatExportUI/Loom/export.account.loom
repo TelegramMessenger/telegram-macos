@@ -41,8 +41,9 @@ func otherSections() = [
     ["id": "other", "title": "ExportData.Other", "mask": 1024]
 ]
 func formats() = ["ExportData.FormatHtml", "ExportData.FormatJson", "ExportData.FormatBoth"]
+func allSections() = accountSections() + chatSections() + otherSections()
 func selectedSections() = sections ?? map(
-    filter(accountSections() + chatSections() + otherSections(), item => floor(defaultSections / item.mask) % 2 == 1),
+    filter(allSections(), item => floor(defaultSections / item.mask) % 2 == 1),
     "id"
 )
 func chatsOn() {
@@ -76,7 +77,7 @@ on primary() {
             ui.shake("folder")
         } else {
             submitting = true
-            ui.done(["sections": selectedSections(), "media": map(exportSelectedMedia(excluded), "id"), "size": size, "path": folder.path, "format": format, "encrypted": encrypted])
+            ui.done(["sections": exportMask(filter(allSections(), item => contains(selectedSections(), item.id))), "media": exportMask(exportSelectedMedia(excluded)), "size": size, "path": folder.path, "format": format, "encrypted": encrypted])
         }
     }
 }

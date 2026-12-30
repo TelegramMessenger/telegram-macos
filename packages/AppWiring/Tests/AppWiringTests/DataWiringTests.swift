@@ -291,7 +291,7 @@ final class DataWiringTests: WiringTestCase {
 
         let exports = try self.folder().path
         func saved(_ file: String) -> String { (try? FileManager.default.subpathsOfDirectory(atPath: exports))?.first { $0.hasSuffix(file) }.flatMap { try? String(contentsOfFile: exports + "/" + $0, encoding: .utf8) } ?? "" }
-        try XCTUnwrap(ChatExportScreen(LoomScreenArguments(account: context, native: ["peer": EnginePeer(wiringUser(me, "Media", "Lab"))]))).finish(["media": [], "size": 0, "path": .string(exports)])
+        try XCTUnwrap(ChatExportScreen(LoomScreenArguments(account: context, native: ["peer": EnginePeer(wiringUser(me, "Media", "Lab"))]))).finish(["media": 0, "size": 0, "path": .string(exports)])
         defer { (runningExport.session as? ExportSession)?.cancel() }
         waitUntil("The chat has its own name, its messages have yours") { ["<title>Saved Messages", "Media Lab"].allSatisfy(saved("messages.html").contains) }
         let all = exportAllChatsToHtml(context: context, settings: FullExportSettings(sections: .personalChats, mediaTypes: [], sizeLimit: 0, path: exports, format: .json, encrypted: false, chatList: context.engine.loadAllChats())).start()
