@@ -157,3 +157,18 @@ test "hidden style, hidden delete, mismatched user picker, invalid action, and r
     expectCall("ui.done", count: 1)
     expect(!hasDraft())
 }
+
+test "a button label of only spaces is saved as no label, and spaces around a label are dropped" {
+    handle("appear")
+    set(actionKind: "disabled", label: "   ")
+    handle("primary")
+    expectCall("ui.done", args: [["label": "", "actionKind": "disabled", "actionText": "", "profileId": "", "style": style]], count: 1)
+}
+
+test "spaces around a button label are not saved and do not count to its limit" {
+    handle("appear")
+    set(actionKind: "disabled", label: " " + padEnd("", 64, "a") + " ")
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("ui.done", args: [["label": padEnd("", 64, "a"), "actionKind": "disabled", "actionText": "", "profileId": "", "style": style]], count: 1)
+}

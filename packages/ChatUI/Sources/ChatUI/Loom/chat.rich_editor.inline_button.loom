@@ -30,7 +30,7 @@ state opened = nil
 state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 
-func fields() = [label, actionKind, actionKind == "copyText" ? actionText : trim(actionText), profileId, style]
+func fields() = [trim(label), actionKind, actionKind == "copyText" ? actionText : trim(actionText), profileId, style]
 func parkedDraft(kind) = kind != actionKind && (kind == "userProfile" ? (actionDrafts[kind][1] ?? "") != "" : (actionDrafts[kind][0] ?? "") != "")
 func hasDraft() = !submitted && opened != nil && (fields() != opened || any(keys(actionDrafts), kind => parkedDraft(kind)))
 func hasActionText() = actionKind == "url" || actionKind == "copyText"
@@ -110,7 +110,7 @@ on open(id) {
 
 on primary() {
     if submitted { return }
-    if utf16(label) > 64 {
+    if utf16(trim(label)) > 64 {
         ui.shake("label")
     } else if hasActionText() && utf16(actionText) > actionLimit() {
         ui.shake("url")
@@ -121,25 +121,25 @@ on primary() {
             ui.shake("url")
         } else {
             submitted = true
-            ui.done(["label": label, "actionKind": "url", "actionText": valid, "profileId": "", "style": style])
+            ui.done(["label": trim(label), "actionKind": "url", "actionText": valid, "profileId": "", "style": style])
         }
     } else if actionKind == "copyText" {
         if actionText == "" {
             ui.shake("url")
         } else {
             submitted = true
-            ui.done(["label": label, "actionKind": "copyText", "actionText": actionText, "profileId": "", "style": style])
+            ui.done(["label": trim(label), "actionKind": "copyText", "actionText": actionText, "profileId": "", "style": style])
         }
     } else if actionKind == "userProfile" {
         if profileId == "" {
             ui.shake("user")
         } else {
             submitted = true
-            ui.done(["label": label, "actionKind": "userProfile", "actionText": "", "profileId": profileId, "style": style])
+            ui.done(["label": trim(label), "actionKind": "userProfile", "actionText": "", "profileId": profileId, "style": style])
         }
     } else {
         submitted = true
-        ui.done(["label": label, "actionKind": actionKind, "actionText": "", "profileId": "", "style": style])
+        ui.done(["label": trim(label), "actionKind": actionKind, "actionText": "", "profileId": "", "style": style])
     }
 }
 
