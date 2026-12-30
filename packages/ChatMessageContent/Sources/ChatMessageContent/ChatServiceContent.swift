@@ -90,7 +90,7 @@ public struct ChatServiceContent {
             composer.append(string: ": ", color: grayTextColor, font: .normal(theme.fontSize))
             let range = composer.append(string: birthday.formatted, color: grayTextColor, font: .medium(theme.fontSize))
             guard authorId != context.peerId else { return }
-            composer.add(link: inAppLink.callback("", { [context] _ in context.addBirthday(height: birthday.year == nil ? 370 : 394, suggested: date) }), for: range, color: linkColor)
+            composer.add(link: inAppLink.callback("", { [context] _ in context.addBirthday(height: 394, suggested: date) }), for: range, color: linkColor)
         case .unknown, .historyCleared, .phoneCall, .conferenceCall, .giftCode, .prizeStars:
             break
         }
