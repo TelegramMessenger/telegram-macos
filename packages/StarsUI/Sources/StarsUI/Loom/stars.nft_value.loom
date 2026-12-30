@@ -53,8 +53,10 @@ func changeBadge() {
     return (diff > 0 && percent != "0" ? "+" : "") + percent + "%"
 }
 
+func saleGain(ratio) = ratio < 0.0001 ? "<" + amounts.percent(0.0001, 2) : "+" + amounts.percent(ratio, ratio < 0.01 ? 2 : 0)
+
 func priceIncrease() = integrated() && data.initialSalePrice > 0 ? changeBadge() : data.initialSalePrice > 0 && data.lastSalePrice > data.initialSalePrice
-    ? "+" + amounts.percent(1.0 * (data.lastSalePrice - data.initialSalePrice) / data.initialSalePrice, 0)
+    ? saleGain((data.lastSalePrice - data.initialSalePrice) / data.initialSalePrice)
     : ""
 
 func prices() = (data.initialSaleDate > 0 ? [
