@@ -116,7 +116,7 @@ on open(id) {
 
 func step(ids, direction, wraps) {
     let i = indexOf(ids, cursor)
-    return i < 0 ? (direction < 0 ? last(ids) : ids[0]) :
+    return i < 0 ? (wraps && direction < 0 ? last(ids) : ids[0]) :
         ids[wraps ? (i + direction + count(ids)) % count(ids) : clamp(i + direction, 0, count(ids) - 1)]
 }
 

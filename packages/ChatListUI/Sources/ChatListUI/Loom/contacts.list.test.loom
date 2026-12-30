@@ -194,6 +194,14 @@ test "Option Down wraps within the filtered people list" {
     expect(cursor == "2")
 }
 
+test "plain Up starts at the first filtered contact when there is no cursor" {
+    set(query: "al", data: ["ready": true, "query": "al", "items": [["id": "1", "title": "Alice"], ["id": "2", "title": "Albert"]]], cursor: "")
+    handle("moveSelection", args: [-1, false])
+    expect(cursor == "1")
+    handle("moveSelection", args: [-1, false])
+    expect(cursor == "1")
+}
+
 test "a late click cannot overwrite a newer click" {
     scenario("clicks")
     tap("1")
