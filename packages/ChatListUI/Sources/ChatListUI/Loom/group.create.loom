@@ -252,10 +252,7 @@ SettingsPage(ready: options.ready, sections: [
         if s.id == "revoke" {
             RevokeChannelsSection(channels: sortRevocableChannels(options.channels, linkPrefix), revoking: revoking)
         } else if s.id == "username" {
-            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), placeholder: l10n("CreateGroup.Requires.Username.Placeholder"))
-            if expiredName != "" && expiredName == username {
-                TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("retryUsername").onTap { expiredName = "" }
-            }
+            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), expiredName: $expiredName, placeholder: l10n("CreateGroup.Requires.Username.Placeholder"))
         } else {
             Card {
                 if remainingMembers() > 0 {
