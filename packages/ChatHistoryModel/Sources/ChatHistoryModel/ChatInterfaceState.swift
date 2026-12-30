@@ -174,7 +174,7 @@ public final class ChatEditState: ValueEquatable {
     public var canEditMedia: Bool {
         message.pendingProcessingAttribute == nil && (message.media.first is TelegramMediaImage || (message.media.first as? TelegramMediaFile)?.isVoice == false)
     }
-    public var takesNewMedia: Bool { message.media.allSatisfy { $0 is TelegramMediaWebpage } }
+    public var takesNewMedia: Bool { message.pendingProcessingAttribute == nil && message.media.allSatisfy { $0 is TelegramMediaWebpage } }
 
     private func copy(message: EngineRawMessage? = nil, originalMedia: EngineRawMedia?? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading? = nil, editMedia: RequestEditMessageMedia? = nil, editedData: OpaqueEditedImageData?? = nil, invertMedia: Bool? = nil, addedMedia: Bool? = nil, disableUrlPreview: String?? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool?? = nil) -> ChatEditState {
         ChatEditState(

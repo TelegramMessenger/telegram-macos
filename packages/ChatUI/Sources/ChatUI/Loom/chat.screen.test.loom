@@ -2272,6 +2272,7 @@ test "Attachment edit rows distinguish replacement, album file types and pending
     expect(attachmentEditRows(["file": true, "grouped": true, "video": true])[1].id == "editFile")
     expect(attachmentEditRows(["file": true, "grouped": true, "music": true])[0].id == "editAudio")
     expect(attachmentEditRows(["file": true, "grouped": true])[0].id == "editFile")
+    expect(attachmentEditRows(["grouped": true]) == [])
     expect(attachmentEditRows([:]) == [])
 }
 
