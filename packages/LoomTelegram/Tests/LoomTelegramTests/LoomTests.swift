@@ -37,7 +37,7 @@ class TelegramLoomTestCase: XCTestCase {
     }
 }
 
-private func texts(_ element: Element) -> [String] {
+func texts(_ element: Element) -> [String] {
     let own = element.kind == .text ? [element.style.text] : []
     return own + element.children.flatMap(texts)
 }

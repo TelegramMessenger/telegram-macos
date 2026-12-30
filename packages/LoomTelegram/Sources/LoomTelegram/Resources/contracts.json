@@ -3622,7 +3622,7 @@
       "family": "picker", "version": 1, "protected": false,
       "summary": "Month or year drum with a fixed center indicator and selectable nearby values.",
       "parameters": ["items", "selected", "id"],
-      "events": {"wheelChoice": [2], "wheelDelta": [3]}, "ids": [], "roles": ["button"], "sizes": {},
+      "events": {"wheelChoice": [2], "wheelDelta": [3]}, "ids": [], "roles": ["radioButton"], "sizes": {},
       "sample": "items: [[\"value\": 1, \"title\": \"January\"], [\"value\": 2, \"title\": \"February\"]], selected: 2, id: \"month\""
     },
     "CalendarDayCell": {
@@ -6125,6 +6125,13 @@
       "parameters": ["initial", "thumbnail"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "initial: \"R\", thumbnail: \"\""
+    },
+    "ProfileFileTile": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "The picture of a shared file that has no preview: the icon of its kind",
+      "parameters": ["id", "name", "thumb"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "id: \"1\", name: \"Report.pdf\", thumb: \"\""
     },
     "ProfileMediaListRow": {
       "family": "profile", "version": 1, "protected": false,

@@ -123,8 +123,8 @@ on willDisappear() { time.cancelAwaits() }
 VStack(spacing: 0) {
     PageLayer(role: "card") {
         HStack(spacing: 0) {
-            SegmentBar(titles: modes(messagesAvailable(data)), selected: selected, width: 290, height: 30, id: "mode")
-        }.justify(.center).frame(height: 50).fillWidth().accessibility(l10n("VoiceOver.Segment.ApplyColorTo"))
+            SegmentBar(titles: modes(messagesAvailable(data)), selected: selected, width: 290, height: 30, id: "mode").accessibility(l10n("VoiceOver.Segment.ApplyColorTo"))
+        }.justify(.center).frame(height: 50).fillWidth()
         VStack(spacing: 0) { Spacer(); Separator() }.fillWidth().fillHeight()
     }.frame(height: 50).fillWidth().aboveNatives().id("segment")
     ZStack(alignment: .topLeading) {
