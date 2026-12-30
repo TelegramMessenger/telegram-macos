@@ -25,6 +25,7 @@ import ui
 import "telegram:starbadge"
 import "./stars.shared.loom"
 import amounts from "telegram:amounts"
+import "telegram:refusals"
 
 state request = nil
 state custom = false
@@ -46,6 +47,7 @@ state estimate = nil
 state rankedBidders = []
 state submitting = false
 state canClose = true
+state limit = nil
 state opening = ""
 state sweepTick = 0 from time.tick(100, 1, opening, opening != "")
 state submittedDropSize = 0
@@ -133,7 +135,7 @@ on updateButton() {
 }
 
 on close() {
-    if !submitting {
+    if canClose {
         ui.done()
     }
 }
@@ -195,10 +197,12 @@ on primary() {
         } else {
             submitting = true
             canClose = false
+            limit = after(saveReplyTimeout / 1000) { canClose = true }
             submittedDropSize = data.dropSize
             button = bidButton()
             try {
                 await gifts.submitBid(bid)
+                limit.cancel()
                 canClose = true
                 if custom {
                     ui.toast(l10n("Star.Auction.Bid.CustomDescription", customDropSize), l10n("Star.Auction.Bid.Placed.Title"))
@@ -211,6 +215,7 @@ on primary() {
                 }
             } catch err {
                 submitting = false
+                limit.cancel()
                 canClose = true
                 button = bidButton()
                 if err != "cancelled" && err != "busy" {

@@ -121,6 +121,8 @@ on purchaseResult(status) {
     if buying && status == "checkout" {
         button["loading"] = false
         button["enabled"] = false
+    } else if buying && status == "pending" {
+        button["loading"] = true
     } else if buying {
         buying = false
         button["loading"] = false

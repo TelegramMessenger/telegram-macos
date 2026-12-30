@@ -252,3 +252,17 @@ test "an unavailable prize combination explains why Start did nothing" {
     expectCall("giveaway.purchase", count: 0)
     expectCall("ui.alert", count: 1)
 }
+
+test "a giveaway whose payment is still on its way stays busy and is not paid twice" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    handle("launch")
+    handle("purchaseResult", args: ["pending"])
+    expect(button.loading && closable && !canSubmit)
+    handle("launch")
+    expectCall("giveaway.purchase", count: 1)
+    expectCall("ui.alert", count: 0)
+}

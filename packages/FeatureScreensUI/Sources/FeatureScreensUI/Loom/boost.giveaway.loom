@@ -220,7 +220,7 @@ on purchaseResult(status) {
             giveaway.celebrate()
             ui.alert(l10n("Giveaway.Alert.Created"))
             ui.done()
-        } else {
+        } else if status != "pending" {
             buying = false
             canSubmit = true
             button = ["loading": false]

@@ -14,6 +14,7 @@ import text
 import ui
 import amounts from "telegram:amounts"
 import people from "telegram:people"
+import "telegram:refusals"
 
 state checkout = nil from payments.starsInvoice()
 state merchantTitle = ""
@@ -23,6 +24,7 @@ state failed = false
 state detached = false
 state finished = false
 state canClose = true
+state limit = nil
 state paying = false
 
 func badgeSize(count) {
@@ -102,6 +104,7 @@ on primary() {
         } else {
             attempt = "pay"
             canClose = false
+            limit = after(saveReplyTimeout / 1000) { canClose = true }
             paying = true
             paymentDetails = [...checkout, "merchantTitle": merchantTitle]
             payments.payStars()
@@ -117,6 +120,7 @@ on payment(result) {
     if attempt == "pay" && !finished {
         let details = paymentDetails
         attempt = ""
+        limit.cancel()
         canClose = true
         paying = result.status == "paid"
         paymentDetails = nil

@@ -283,3 +283,46 @@ test "the gifts left and sold at an auction are written with a separator" {
     expect(contains(element("auctionLimit").text, formatNumber(41660) + " sold"))
     expect(startsWith(element("auctionDroppedInfo").text, formatNumber(18340) + " gifts"))
 }
+
+test "a gift without an answer lets the window close after 30 seconds and is not sent twice" {
+    scenario("silent")
+    handle("primary")
+    advance(29999)
+    expect(!canClose)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(canClose && button.loading)
+    handle("primary")
+    expectCall("gifts.send", count: 1)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "Premium for Stars without an answer lets the window close after 30 seconds and is not bought twice" {
+    scenario("silent")
+    handle("confirmPremStars")
+    advance(29999)
+    expect(!canClose)
+    advance(1)
+    expect(canClose && button.loading)
+    handle("confirmPremStars")
+    expectCall("gifts.buyPremiumWithStars", count: 1)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "Premium whose payment is still on its way stays busy and is not bought twice" {
+    scenario("silent")
+    set(live: ["kind": "premium", "premiumMonths": 12, "peerTitle": "Alex", "myName": "Mia"])
+    handle("primary")
+    handle("checkoutShown")
+    expect(!button.loading)
+    advance(1000)
+    expect(button.loading && canClose)
+    handle("primary")
+    expectCall("gifts.buyPremium", count: 1)
+    expectCall("ui.toast", count: 0)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}

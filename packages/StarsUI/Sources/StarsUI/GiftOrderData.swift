@@ -94,18 +94,14 @@ extension GiftOrder {
         guard let gift else { return call.fail("error") }
         let payments = context.engine.payments
         let source = BotPaymentInvoiceSource.starGift(hideName: hide, includeUpgrade: upgrade, peerId: peer.id, giftId: gift.id, text: text, entities: ChatTextRecords.messageEntities(text, spans.map(Value.list)))
-        let purchase = starGiftPurchaseSignal(count: count, session: session) {
+        let purchase = starGiftPurchaseSignal(count: count, session: session, finished: profile.reload) {
             payments.fetchBotPaymentForm(source: source, themeParams: nil) |> mapToSignal { form in
                 payments.sendStarsPaymentForm(formId: form.id, source: source) |> mapError { _ in .generic }
             }
         }
         guard let purchase else { return call.fail("busy") }
-        call.onCancel((purchase |> deliverOnMainQueue).start(error: { [self] _ in
-            profile.reload()
-            call.fail("error")
-        }, completed: { [self] in
+        call.onCancel((purchase |> deliverOnMainQueue).start(error: { _ in call.fail("error") }, completed: { [self] in
             call.reply()
-            profile.reload()
             showRecipient()
         }).dispose)
     }

@@ -35,3 +35,16 @@ test "Return closes an opened feature and buys nothing" {
     key("return")
     expectCall("ui.pass", count: 1)
 }
+
+test "a gift whose payment is still on its way stays busy and is not bought twice" {
+    scenario("unanswered")
+    handle("checkoutShown")
+    expect(!button.loading && !button.enabled)
+    advance(1000)
+    expect(button.loading && !button.enabled)
+    handle("change", args: ["catalog"])
+    handle("primary")
+    expect(button.loading && !button.enabled)
+    expectCall("gifts.buyPremium", count: 1)
+    expectCall("ui.toast", count: 0)
+}

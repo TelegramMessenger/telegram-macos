@@ -14,57 +14,45 @@ package final class StarPurchaseSession {
 
     package init() {}
 
-    package var isOpen: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return open
-    }
+    package var isOpen: Bool { lock.withLock { open } }
 
     package func begin() -> UUID? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard open, pending == nil else { return nil }
-        let id = UUID()
-        pending = id
-        return id
+        lock.withLock {
+            guard open, pending == nil else { return nil }
+            pending = UUID()
+            return pending
+        }
     }
 
-    package func isCurrent(_ id: UUID) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return open && pending == id
-    }
+    package func isCurrent(_ id: UUID) -> Bool { lock.withLock { open && pending == id } }
 
     @discardableResult
     package func markPaying(_ id: UUID) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard open, pending == id else { return false }
-        paying = true
-        return true
+        lock.withLock {
+            guard open, pending == id else { return false }
+            paying = true
+            return true
+        }
     }
 
     @discardableResult
     package func finish(_ id: UUID, paid: Bool = false) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard pending == id else { return false }
-        pending = nil
-        paying = false
-        if paid { open = false }
-        return true
+        lock.withLock {
+            guard pending == id else { return false }
+            (pending, paying) = (nil, false)
+            if paid { open = false }
+            return true
+        }
     }
 
     @discardableResult
     package func close() -> StarPurchaseSessionClose {
-        lock.lock()
-        defer { lock.unlock() }
-        guard open else { return .alreadyClosed }
-        open = false
-        if pending != nil, paying {
-            return .detached
+        lock.withLock {
+            guard open else { return .alreadyClosed }
+            open = false
+            if pending != nil, paying { return .detached }
+            pending = nil
+            return .cancelled
         }
-        pending = nil
-        return .cancelled
     }
 }

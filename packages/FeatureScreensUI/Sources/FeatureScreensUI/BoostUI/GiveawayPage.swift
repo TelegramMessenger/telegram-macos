@@ -191,7 +191,7 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         let randomId = Int64.random(in: .min ..< .max)
         let finish: (String) -> Void = { [weak self] result in
             guard let self, purchasing else { return }
-            purchasing = false
+            purchasing = result == "pending"
             purchase.set(nil)
             call.send(event, [.string(result)])
         }
@@ -233,7 +233,7 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         var received = false
         purchase.set((engine.payments.fetchBotPaymentInvoice(source: invoice) |> deliverOnMainQueue).start(next: { [context] result in
             received = true
-            let sheet = LoomScreens.present("payments.checkout", context: context, native: ["source": invoice, "invoice": result], window: call.window(in: context), onResult: { finish($0 == "paid" ? "paid" : "cancelled") })
+            let sheet = LoomScreens.present("payments.checkout", context: context, native: ["source": invoice, "invoice": result], window: call.window(in: context), onResult: { finish(["paid", "pending"].contains($0.text) ? $0.text : "cancelled") })
             if sheet == nil { finish("cancelled") }
         }, error: { _ in finish("invoiceMissing") }, completed: { if !received { finish("cancelled") } }))
     }

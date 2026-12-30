@@ -100,7 +100,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
         var active = true
         let finish: (String) -> Void = { [self] status in
             guard active else { return }
-            (active, buying) = (false, false)
+            (active, buying) = (false, status == "pending")
             call.reply(.string(status))
         }
         let disposable: Disposable
@@ -112,7 +112,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
             let source = BotPaymentInvoiceSource.giftCode(users: users, currency: option.currency, amount: option.amount, option: option, text: text, entities: entities)
             var presented = false
             disposable = (context.engine.payments.fetchBotPaymentInvoice(source: source) |> take(1) |> deliverOnMainQueue).start(next: { [context] invoice in
-                presented = LoomScreens.present("payments.checkout", context: context, native: ["source": source, "invoice": invoice], window: call.window(in: context), onResult: { finish($0 == "paid" ? "paid" : "cancelled") }) != nil
+                presented = LoomScreens.present("payments.checkout", context: context, native: ["source": source, "invoice": invoice], window: call.window(in: context), onResult: { finish(["paid", "pending"].contains($0.text) ? $0.text : "cancelled") }) != nil
                 if presented && active { call.send("checkoutShown", []) }
             }, error: { _ in finish("invoiceMissing") }, completed: { if !presented { finish("cancelled") } })
         }

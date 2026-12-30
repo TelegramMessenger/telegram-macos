@@ -30,6 +30,7 @@ import "telegram:timer"
 import "./stars.gift.message.loom"
 import entities from "telegram:entities"
 import markdown from "telegram:markdown"
+import "telegram:refusals"
 
 let upgradePeerMarker = "{gift-preview-peer}"
 
@@ -45,6 +46,7 @@ state button = ["title": "", "enabled": true]
 state sending = false
 state buyingPremium = false
 state canClose = true
+state limit = nil
 state recipientIsAccount = false
 state anonymous = nil
 state includeUpgrade = false
@@ -506,14 +508,17 @@ on primary() {
                     pendingWish = messageText
                     sending = true
                     canClose = false
+                    limit = after(saveReplyTimeout / 1000) { canClose = true }
                     button = shownButton()
                     try {
                         await gifts.send(hideName(), includeUpgrade, count, wishText, wishEntities)
                         ui.confetti(true)
+                        limit.cancel()
                         canClose = true
                         ui.closeModals(true)
                     } catch err {
                         sending = false
+                        limit.cancel()
                         canClose = true
                         button = shownButton()
                         if err == "error" { ui.info(l10n("UnknownError")) }
@@ -563,15 +568,18 @@ on confirmPremStars() {
         pendingWish = messageText
         sending = true
         canClose = false
+        limit = after(saveReplyTimeout / 1000) { canClose = true }
         button = shownButton()
         try {
             await gifts.buyPremiumWithStars(messageText, messageEntities)
             sending = false
+            limit.cancel()
             canClose = true
             ui.confetti(true)
             emit("premStarsBought", "done", "")
         } catch err {
             sending = false
+            limit.cancel()
             canClose = true
             button = shownButton()
             if err != "cancelled" { emit("premStarsBought", err[0], err[1]) }
@@ -604,7 +612,7 @@ on premStarsBought(code, message) {
 }
 
 on close() {
-    if !sending {
+    if canClose {
         ui.done()
     }
 }
@@ -612,9 +620,9 @@ on close() {
 on checkoutShown() { emit("premiumBought", "checkout", "") }
 
 on premiumBought(code, message) {
-    buyingPremium = false
+    buyingPremium = code == "pending"
     button = shownButton()
-    if code == "checkout" {
+    if code == "checkout" || buyingPremium {
     } else if code == "done" {
         ui.done()
     } else if code == "invoiceNotExists" {
