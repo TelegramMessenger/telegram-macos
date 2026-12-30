@@ -12,6 +12,41 @@ measure = runpy.run_path(str(TOOL))["measure"]
 
 
 class LintSwiftSizeTests(unittest.TestCase):
+    def test_invalid_swift_size_config_does_not_hide_growth_or_update_ceiling(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            sources = root / "packages/A/Sources"
+            sources.mkdir(parents=True)
+            (sources / "Demo.swift").write_text("let a = 1\n")
+            (root / "tools").mkdir()
+            baseline = root / "tools/lint-swift-size.baseline.json"
+            allow = root / "tools/lint-swift-size.allow.json"
+            valid = '{"total": 0, "units": {"packages/A:sources": 0}}'
+            cases = [
+                (baseline, '{"total": NaN, "units": {"packages/A:sources": NaN}}'),
+                (baseline, '{"total": true, "units": {"packages/A:sources": true}}'),
+                (baseline, '{"total": 1.5, "units": {"packages/A:sources": 1.5}}'),
+                (baseline, '[]'),
+                (baseline, '{"total": -1, "units": {}}'),
+                (baseline, '{"total": 0, "units": []}'),
+                (allow, '["packages/A:sources"]'),
+                (allow, '{"packages/A:sources": ""}'),
+                (allow, '{"packages/A:sources": true}'),
+            ]
+            for path, payload in cases:
+                for mode in ("--ci", "--update-baseline"):
+                    with self.subTest(path=path.name, payload=payload, mode=mode):
+                        baseline.write_text(valid)
+                        allow.write_text("{}")
+                        path.write_text(payload)
+                        before = baseline.read_bytes()
+                        result = subprocess.run([sys.executable, "-B", str(TOOL), mode], cwd=root, capture_output=True, text=True)
+                        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                        self.assertIn(path.name, result.stderr)
+                        self.assertNotIn("Traceback", result.stderr)
+                        self.assertEqual(baseline.read_bytes(), before)
+
     def test_redirected_report_keeps_non_ascii_unit_in_baseline(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
