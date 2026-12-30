@@ -161,7 +161,9 @@ on cropPointer(pointer) {
                 let anchorX = start.x + (left ? start.side : 0)
                 let anchorY = start.y + (top ? start.side : 0)
                 let limit = min(left ? anchorX : videoWidth() - anchorX, top ? anchorY : videoHeight() - anchorY)
-                let side = bound(left ? anchorX - ceil(pointer.x) : ceil(pointer.x) - anchorX, min(150, limit), limit)
+                let dx = (ceil(pointer.x) - cropDrag.x) * (left ? -1 : 1)
+                let dy = (ceil(pointer.y) - cropDrag.y) * (top ? -1 : 1)
+                let side = bound(start.side + (abs(dy) > abs(dx) ? dy : dx), min(150, limit), limit)
                 next = square(anchorX - (left ? side : 0), anchorY - (top ? side : 0), side)
             }
             if next != c {
