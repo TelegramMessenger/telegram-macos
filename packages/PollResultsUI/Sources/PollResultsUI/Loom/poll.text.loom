@@ -111,6 +111,11 @@ func firstPasteTasks(text, limit, length, k) {
         : firstPasteTasks(text, limit, length, min(k * 8, 50000))
 }
 
+func sendablePrefix(text, limit) {
+    let over = utf16(text) <= limit ? -1 : findIndex(range(count(text)), i => utf16(substring(text, 0, i + 1)) > limit)
+    return over < 0 ? text : substring(text, 0, over)
+}
+
 func pasteTasks(text, limit, length) {
     let maxCount = max(0, limit)
     let maxLen = max(0, length)
