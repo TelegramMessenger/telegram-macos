@@ -61,8 +61,12 @@ def registry(folder):
     for bundle in sorted(folder.iterdir()):
         if bundle.suffix in (".bundle", ".resources"):
             for name in ("Contents/Resources/Loom/screens.json", "Loom/screens.json"):
-                if (bundle / name).is_file():
-                    headers = {page["id"]: page for page in json.loads((bundle / name).read_text(encoding="utf-8"))}
+                manifest = bundle / name
+                if manifest.is_file():
+                    try:
+                        headers = {page["id"]: page for page in json.loads(manifest.read_text(encoding="utf-8"))}
+                    except (OSError, json.JSONDecodeError) as error:
+                        sys.exit(f"Cannot read page registry {manifest}: {error}.")
                     for screen, page in headers.items():
                         if screen in pages and inputs(pages[screen]) != inputs(page):
                             conflicts.setdefault(screen, f"conflicting page registries in {origins[screen].name} and {bundle.name}")
@@ -660,6 +664,12 @@ def main():
         parser.error("--jobs must be positive")
     if not 0 < options.limit <= threading.TIMEOUT_MAX:
         parser.error(f"--limit must be positive and at most {threading.TIMEOUT_MAX} seconds")
+    if options.output:
+        output = options.output.resolve()
+        if not output.parent.is_dir():
+            sys.exit(f"There is no folder for the output file: {output.parent}.")
+        if output.is_dir():
+            sys.exit(f"The output path is a folder: {output}.")
     program = (options.program or default_program()).resolve()
     if not program.parent.is_dir():
         sys.exit(f"There is no folder beside the program: {program.parent}. Pass --program with the path printed by build.py.")

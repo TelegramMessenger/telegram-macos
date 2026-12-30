@@ -329,3 +329,10 @@ test "spaces around an admin title are not saved" {
     handle("primary")
     expectCall("channelAdmin.upgrade", args: ["", "", ["changeInfo", "deleteMessages"], "boss", false], count: 1)
 }
+
+test "a group is not handed over to a deleted account" {
+    set(info: ["kind": "group", "creator": true, "guardBot": false, "mask": ["changeInfo"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false, "deleted": false]], participant: ["kind": "member", "admin": true, "rights": nil, "editable": true], updating: false, busy: "")
+    expect(element("transfer").exists)
+    set(info: ["kind": "group", "creator": true, "guardBot": false, "mask": ["changeInfo"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false, "deleted": true]])
+    expect(!element("transfer").exists)
+}

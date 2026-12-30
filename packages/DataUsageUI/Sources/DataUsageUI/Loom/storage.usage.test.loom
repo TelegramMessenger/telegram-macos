@@ -24,6 +24,21 @@ test "isolating the Other slice keeps excluded categories out of the clear reque
     expect(selectedBytes() == data.total)
 }
 
+test "only the page of the whole storage offers to clear the entire cache" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
+        ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]
+    ]])
+    expect(contains(element("clear").text, "Clear Entire Cache"))
+    handle("clearAll")
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), "Clear Entire Cache"], count: 1)
+    set(data: [...data, "peer": "1", "title": "Weekend Plans", "allTotal": 1600000000])
+    expect(contains(element("clear").text, "Clear Selected"))
+    handle("clearAll")
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), "Clear Selected"], count: 1)
+    handle("clearAllConfirmed")
+    expectCall("storageUsageScreen.clearAll", args: [["photos", "videos"], true], count: 1)
+}
+
 test "Tab goes from one category to the next and never stops on the check box of the same row" {
     set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
         ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]

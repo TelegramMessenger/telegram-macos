@@ -43,7 +43,8 @@ func placeName() {
     let name = trim(venue.title ?? "")
     return name == "" ? l10n("LocationPreview.Location") : name
 }
-func coordinateText() = "\(venue.latitude), \(venue.longitude)"
+func rounded(degrees) = round(degrees * 100000) / 100000
+func coordinateText() = "\(rounded(venue.latitude)), \(rounded(venue.longitude))"
 func distanceText() = userLocation == nil ? coordinateText() : l10n("LocationPreview.DistanceAway", app.formatDistance(metersBetween(venue, userLocation)))
 func details() {
     let address = trim(venue.address ?? "")

@@ -1,8 +1,21 @@
+import casing from "telegram:casing"
+
 func searchText(t) = t.key != nil ? l10n(t.key) : t.text ?? ""
 
 func searchAlternates(list) = count(list) == 0 ? [] : split(join(map(list, t => searchText(t)), "\n"), "\n")
 
 func searchPath(item) = map(item.breadcrumbs, t => searchText(t))
+
+func sentence(text, language) {
+    let names = [" api ": " API ", " gif ": " GIF ", " gifs ": " GIFs ", " id ": " ID ", " telegram ": " Telegram ", " premium ": " Premium "]
+    let small = casing.small(text, language)
+    let restored = trim(reduce(keys(names), " " + small + " ", (line, name) => replace(line, name, names[name])))
+    return text != upper(text) || small == text ? text : substring(text, 0, 1) + substring(restored, 1)
+}
+
+func resultText(t, language) = t.key != nil ? sentence(searchText(t), language) : searchText(t)
+
+func resultPath(item, language) = join(map(item.breadcrumbs, t => resultText(t, language)), " > ")
 
 func indexedText(item) {
     let alternate = filter(map(searchAlternates(item.alternate), text => trim(text)), text => text != "")

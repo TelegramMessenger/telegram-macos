@@ -193,7 +193,7 @@ test "the menu deletes all calls after a question, for everyone only when asked"
     expectCall("ui.menu", args: ["boxMenuAction", [["title": "Call Settings", "id": "settings", "icon": "menu_gear"],
         ["title": "Delete All Calls", "id": "clear", "destructive": true, "icon": "menu_delete"]]])
     handle("boxMenuAction", args: ["clear"])
-    expectCall("ui.ask", args: [["title": "Delete All Calls", "text": "Are you sure you want to delete all calls?",
+    expectCall("ui.ask", args: [["title": "Delete All Calls", "text": "Are you sure you want to delete all calls? This deletes the calls of all your chats, also those this list doesn't show.",
         "ok": "Delete", "cancel": "Cancel", "option": "Delete for Everyone", "checked": false]])
     expectCall("calls.clearRecent", args: [false], count: 1)
     expect(!clearing)

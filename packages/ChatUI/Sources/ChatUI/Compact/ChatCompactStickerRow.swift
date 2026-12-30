@@ -1,3 +1,4 @@
+import ChatModeTypes
 import LoomUI
 import Foundation
 import ChatCore
@@ -115,7 +116,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
         } else {
             self.mediaChrome = nil
         }
-        if forwardsHeader, data.message.forwardInfo != nil {
+        if forwardsHeader, data.message.shownForward != nil {
             guard let source = ChatCompactForward.source(data.message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming) else { return nil }
             self.headerForwardSource = source
         } else {
@@ -137,7 +138,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
         if data.showsAuthor, let peer {
             let color = ChatCompactChrome.authorColor(peer, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: false)
             var name = LoomCoreTextBackend.Label.Span(peer.displayTitle, font: .medium(.text), color: color.cgColor)
-            name.linkValue = inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)
+            name.linkValue = peer.id.id._internalGetInt64Value() == 0 ? nil : inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)
             var spans = [name]
             if data.message.hasInlineAttribute, data.message.forwardInfo?.psaType == nil, let bot = data.message.inlinePeer, let address = bot.username {
                 var via = LoomCoreTextBackend.Label.Span("@" + address, font: .medium(.text), color: presentation.chat.bubble(incoming, false).link.cgColor)
@@ -249,7 +250,7 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
     }
 
     func openInfo() {
-        guard let peer else { return }
+        guard let peer, peer.id.id._internalGetInt64Value() != 0 else { return }
         chatInteraction.openInfo(peer.id, false, nil, nil)
     }
 

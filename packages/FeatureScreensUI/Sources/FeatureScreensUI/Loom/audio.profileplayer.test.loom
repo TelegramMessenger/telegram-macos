@@ -129,6 +129,12 @@ test "inline queue waits for a matching track when playback arrives after the li
     expectCall("scroll.toOffset", args: ["playlist", 49, false], count: 1)
 }
 
+test "the playlist opens on the requested song before playback arrives" {
+    set(compact: false, playback: nil, tracks: ["mode": "chat", "anchor": "b", "items": [["id": "a", "title": "First", "artist": "A", "duration": 30], ["id": "b", "title": "Second", "artist": "B", "duration": 65]]])
+    expect(element("title").text == "Second")
+    expect(element("remaining").text == "01:05")
+}
+
 test "inline queue fits the list once loading finishes and skips a lone song" {
     expect(panelHeight(0) == 0 && panelHeight(1) == 0)
     expect(panelHeight(2) == 116 && panelHeight(5) == 263)

@@ -132,3 +132,11 @@ test "rename ignores nil or late results while a request is pending" {
     handle("renamed", args: ["Late name"])
     expect(draftTitle == "Team chats" && modalTitle == "Team chats")
 }
+
+test "a link name of only spaces is taken as no name, and spaces around a name are dropped" {
+    handle("appear")
+    handle("renamed", args: ["   "])
+    expect(draftTitle == "" && modalTitle == "ShareFolder.Title")
+    handle("renamed", args: [" Work "])
+    expect(draftTitle == "Work" && modalTitle == "Work")
+}

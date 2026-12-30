@@ -115,6 +115,7 @@ on change(name) {
                 sliderMaximum = maximum()
                 slider = floor(max(0, min(amount, sliderMaximum) - sliderMinimum - 1) * sliderMaximum / (sliderMaximum - sliderMinimum - 1))
             }
+            if estimate != nil { estimate = estimatedBid(amount) }
             round = data.round
             bidDate = data.bidDate
             emit("updateButton")
@@ -152,7 +153,7 @@ on bidSliderMove(position) {
 on sliderChanged(value) {
     if data.round != nil {
         if value.custom {
-            ui.publish(["custom": true, "customText": str(data.myMinimum), "customDropSize": data.dropSize])
+            ui.publish(["custom": true, "customText": str(max(amount, data.myMinimum)), "customDropSize": data.dropSize])
         } else {
             let fraction = max(0, min(1, value.progress ?? value))
             let snap = value.snap && fraction > progress()

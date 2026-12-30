@@ -113,6 +113,8 @@ final class RepliesBubbleMergeTests: XCTestCase {
         let impC = EngineMessage.ForwardInfo(author: bob, source: nil, sourceMessageId: nil, date: 5100, authorSignature: nil, psaType: nil, flags: [.isImported])
         XCTAssertTrue(shouldMergeBubbles(upper: makeMsg(id: 1, timestamp: 1000, flags: [.Incoming], forwardInfo: impA), lower: makeMsg(id: 2, timestamp: 5000, flags: [], forwardInfo: impB), accountPeerId: accountPeerId))
         XCTAssertFalse(shouldMergeBubbles(upper: makeMsg(id: 1, timestamp: 1000, forwardInfo: impA), lower: makeMsg(id: 2, timestamp: 1001, forwardInfo: impC), accountPeerId: accountPeerId))
+        XCTAssertFalse(shouldMergeBubbles(upper: makeMsg(id: 1, forwardInfo: impA), lower: makeMsg(id: 2), accountPeerId: accountPeerId))
+        XCTAssertEqual([impB, impC, nil].map { isSameListAuthor(upper: makeMsg(id: 1, forwardInfo: impA), lower: makeMsg(id: 2, forwardInfo: $0), accountPeerId: accountPeerId) }, [true, false, false])
 
         let grp = group(channelPeer, "G")
         let grpPeers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([channelPeer: grp])

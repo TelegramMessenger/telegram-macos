@@ -76,7 +76,7 @@ func audienceTitle(id) = l10n(id == "everyone" ? "StoryPrivacy.Everyone" : (id =
 func audienceNote(id) = id == "friends" ? friendNote(map(filter(account.friends, peer => peer.name != nil), "name")) : exceptionsNote(id, visible(members(id)))
 func friendNote(names) = count(names) == 0 ? l10n("StoryPrivacy.EditList") : (count(names) > 2 ? l10n("StoryPrivacy.PeopleList_other", count(names)) : join(names, ", "))
 func exceptionsNote(id, ids) = id == "selected" ? (count(members(id)) == 0 ? l10n("StoryPrivacy.Choose") : peopleText(ids)) : (count(ids) == 0 ? l10n("StoryPrivacy.ExcludePeople") : l10n("StoryPrivacy.ExceptPeople", peopleText(ids)))
-func summary(id, ids) = id != "selected" ? audienceTitle(id) : (count(ids) > 3 ? l10n("StoryPrivacy.PeopleList_other", count(ids)) : peopleText(ids))
+func summary(id, ids) = id != "selected" ? audienceTitle(id) : (count(ids) > 3 ? l10n("StoryPrivacy.PeopleList_other", count(ids)) : exceptionsNote(id, ids))
 func pickerTitle(id) = l10n(id == "friends" ? "StoryPrivacy.Select.Title.CloseFriends" : (id == "selected" ? "StoryPrivacy.Select.Title.Nobody" : (id == "blocked" ? "StoryPrivacy.Select.HideFrom" : "StoryPrivacy.Select.Title.Contacts")))
 func captionLimit() = limits.current.storyCaptionLength ?? account.captionLimit
 func captionFits(limit) = utf16(caption) <= limit && all(batchCaptions, (text, index) => index == 0 || utf16(text ?? "") <= limit)

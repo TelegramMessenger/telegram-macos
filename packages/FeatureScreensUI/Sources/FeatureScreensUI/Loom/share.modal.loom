@@ -84,6 +84,7 @@ state canConfirm = false
 state ready = false
 state highlighted = ""
 state highlightIndex = 0
+state savedRow = nil
 state sendsNow = false
 state appLocale = nil from app.locale()
 
@@ -135,6 +136,7 @@ func findRow(id) = paneScope() == destinationScope() && answersQuery() ? first(l
 func opening(row) = inDestination() && paneScope() != destinationScope() && row.peerId == last(destinations).peerId
 func keyboardRows() = (!showFolders() || shownFolder == folderId) && paneScope() == destinationScope() && (inDestination() || (items.query ?? "") == usernames.searched(query)) ? listRows() : []
 func firstActionableRow() = first(keyboardRows(), r => r.kind != "separator")
+let numberKeys = ["cmd1", "cmd2", "cmd3", "cmd4", "cmd5", "cmd6", "cmd7", "cmd8", "cmd9"]
 func pastSeparator(rows, index, delta, current) {
     let rest = delta > 0 ? slice(rows, index + 1, count(rows)) : reverse(slice(rows, 0, index))
     let distance = findIndex(rest, r => r.kind != "separator")
@@ -163,6 +165,7 @@ on appear() {
 on windowSize(width, height) { modalSize = [min(360, max(1, width - 16)), min(600, max(400, height - 100), height - 60)] }
 
 on change(name) {
+    if name == "items" && items.ready { savedRow = first(items.rows, r => r.isSelf == true) ?? savedRow }
     if name == "items" && items.ready && shownFolder != folderId {
         shownFolder = folderId
         highlighted = ""
@@ -170,7 +173,7 @@ on change(name) {
     if name == "defaultsData" && defaultsData.ready && !defaultsApplied {
         defaultsApplied = true
         if count(defaultsData.selected) > 0 {
-            tokens = map(defaultsData.selected, t => ["id": t.id, "title": recipientTitle(t, t.title), "countsTowardLimit": t.countsTowardLimit])
+            tokens = map(defaultsData.selected, t => ["id": t.id, "title": recipientTitle(t, t.title), "countsTowardLimit": t.countsTowardLimit, "isSelf": t.isSelf == true])
             pickedIds = [:]
             for t in tokens { pickedIds[t.id] = true }
         }
@@ -284,13 +287,13 @@ on removeToken(removed) {
     finishSelectionChange()
 }
 
-on togglePeer(peerId, title, countsTowardLimit, threadId, secret) {
+on togglePeer(peerId, title, countsTowardLimit, threadId, secret, isSelf) {
     if pickedIds[peerId] == true {
         removePickedPeer(peerId)
     } else if limit > 0 && countsTowardLimit && countsForLimit(tokens) >= limit {
         share.limitReached()
     } else {
-        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit, "secret": secret == true]) }
+        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit, "secret": secret == true, "isSelf": isSelf == true]) }
         pickedIds[peerId] = true
         if threadId != "" { threadIds[peerId] = threadId }
         if query != "" { emit("clearSearch") }
@@ -312,7 +315,7 @@ func selectPeerRow(row, forceMultiple, activation) {
             multipleSelection = true
             highlighted = ""
         }
-        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret")
+        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret", row.isSelf)
     } else if !forceMultiple && !submitting {
         submitting = true
         share.selectRecipient("recipientDone", row.peerId, "", comment, commentEntities, activation)
@@ -344,13 +347,29 @@ on activateRow(rowId, activation) {
     }
 }
 
+on pickNumber(index) {
+    let rows = filter(keyboardRows(), r => r.kind != "separator")
+    if index < count(rows) { emit("activateRow", rows[index].id, "numberShortcut") }
+}
+
+on pickSaved() {
+    if savedRow != nil {
+        if alwaysEnableDone {
+            selectPeerRow(savedRow, false, "savedMessagesShortcut")
+        } else if !submitting {
+            submitting = true
+            share.selectRecipient("recipientDone", savedRow.peerId, "", comment, commentEntities, "savedMessagesShortcut")
+        }
+    }
+}
+
 on open(id) { emit("activateRow", id, "rowAction") }
 on pick(id) { emit("activateRow", id, "rowAction") }
 
 on menu(id) {
     let row = findRow(id)
     if row != nil && row.kind == "peer" && mutableSelection {
-        ui.menu("rowMenu", [featureMenuEntry(l10n("ShareModal.Select"), id, "menu_select_messages")])
+        ui.menu("rowMenu", [featureMenuEntry(l10n(pickedIds[row.peerId] == true ? "AudioPicker.Deselect" : "ShareModal.Select"), id, "menu_select_messages")])
     }
 }
 
@@ -388,8 +407,9 @@ on mentionPicked(newComment, newEntities) {
 
 on shareSendOptions() {
     if canConfirm {
-        ui.menu("sendMenu", [featureMenuEntry(l10n("Chat.Send.WithoutSound"), "silent", "menu_mute")]
-            + (any(tokens, t => t.secret == true) ? [] : [featureMenuEntry(l10n("Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")]))
+        let toSelf = count(tokens) == 1 && tokens[0].isSelf == true
+        ui.menu("sendMenu", (toSelf ? [] : [featureMenuEntry(l10n("Chat.Send.WithoutSound"), "silent", "menu_mute")])
+            + (any(tokens, t => t.secret == true) ? [] : [featureMenuEntry(l10n(toSelf ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")]))
     }
 }
 
@@ -431,7 +451,10 @@ func multilineComment() = contains(comment, "\n") || (commentBox.width > 0 && te
 on key(name, modifiers, repeated) {
     let height = viewportHeight - headerHeight() - (showCaption() ? 50 : 0) - (preview ? 104 : 0)
     let step = searchField.resultStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
-    if name == "return" && focusedField == "search" && showCaption() && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
+    if name == "cmd0" || contains(numberKeys, name) {
+        if repeated == true { return }
+        if name == "cmd0" { emit("pickSaved") } else { emit("pickNumber", indexOf(numberKeys, name)) }
+    } else if name == "return" && focusedField == "search" && showCaption() && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
         if !repeated { emit("returnPressed") }
     } else if name == "escape" && (query != "" || searchText != "" || tokenText != "") && count(modifiers ?? []) == 0 {
         emit("clearSearch")

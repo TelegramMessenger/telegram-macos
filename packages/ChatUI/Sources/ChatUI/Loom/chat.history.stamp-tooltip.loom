@@ -1,4 +1,5 @@
 import "./chat.history.full-date.loom"
+import dates from "telegram:dates"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -27,6 +28,13 @@ func editLabel(e) {
         : l10n("ChatRow.Edited", day + " " + l10n("Time.at"))
 }
 
+func importedTime(sent, now) {
+    let day = dates.dayDiff(dateParts(sent), dateParts(floor(now)))
+    return day == 0 || day == -1 ? dates.dayAndTime(sent, now) : formatDate(sent, "shortDateTime")
+}
+
+func importedLabel(e, now) = e.sent == nil || e.sent == e.timestamp ? l10n("Chat.Message.ImportedShort") : l10n("Chat.Message.Imported", importedTime(e.sent, now))
+
 func editTime(e) = e == nil || !e.primary || !showsEdit(e) ? nil
     : e.today || e.yesterday ? e.clock : e.lastSeen
 
@@ -42,6 +50,6 @@ func stampTime(f) {
 }
 
 on stamp(f) { text = stampTime(f) }
-on edit(e) { text = editLabel(e) }
+on edit(e) { text = e.imported == true ? importedLabel(e, e.now) : editLabel(e) }
 
 Spacer()

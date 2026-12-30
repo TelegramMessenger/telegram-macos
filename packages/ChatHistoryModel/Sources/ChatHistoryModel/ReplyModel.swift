@@ -190,7 +190,7 @@ public class ReplyModel: ChatAccessoryModel {
 
         if let message {
             var title = message.effectiveAuthor?.displayTitle
-            if let info = message.forwardInfo, quote == nil || message.attributes.contains(where: { $0 is SourceReferenceMessageAttribute }) {
+            if let info = message.forwardInfo, quote == nil || message.isImported || message.attributes.contains(where: { $0 is SourceReferenceMessageAttribute }) {
                 title = info.authorTitle
             }
             if parent?.id == message.id {

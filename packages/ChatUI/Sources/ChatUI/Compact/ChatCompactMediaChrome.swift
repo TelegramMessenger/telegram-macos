@@ -119,6 +119,14 @@ extension ChatHistoryMessageRow {
     }
 }
 
+extension ChatFloatingAvatarRow {
+    func openInfo() {
+        guard let peer, peer.id.id._internalGetInt64Value() != 0, let message = firstMessage else { return }
+        context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
+        chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
+    }
+}
+
 extension ChatCompactMediaChromeRow {
     func menuAndReplyActions(checkPrivateReply: Bool = true) -> [PlatformAccessibilityAction]? {
         let actions = drawnActions(markup: markup, comments: comments) { [weak self] in self?.activate($0) ?? false }
@@ -153,12 +161,6 @@ extension ChatCompactMediaChromeRow {
         return (mediaChrome?.avatarInset ?? 0) > 0 || mediaChrome?.showsWideAvatar(rowWidth: width) == true
     }
     var isSharable: Bool { listChrome?.share ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true || mediaChrome?.botShare == true) }
-
-    func openInfo() {
-        guard let peer, let message = firstMessage else { return }
-        context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
-        chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
-    }
 
     func shareCompactMedia() -> Bool {
         guard isSharable, let message = firstMessage else { return false }

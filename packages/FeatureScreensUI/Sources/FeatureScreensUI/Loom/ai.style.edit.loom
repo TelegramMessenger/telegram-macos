@@ -36,7 +36,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 state titleKey = "AIStyleModal.NewStyleTitle"
 state button = ["title": "AIStyleModal.Create"]
 
-func fields() = ["name": name, "instructions": instructions, "displayAuthor": displayAuthor, "fileId": fileId]
+func fields() = ["name": trim(name), "instructions": trim(instructions), "displayAuthor": displayAuthor, "fileId": fileId]
 func hasDraft() = !deleting && opened != nil && opened != fields()
 func premiumLimit() = savedLimitPremium ?? 20
 func savedLimit() = isPremium ? premiumLimit() : (savedLimitDefault ?? 5)
