@@ -48,3 +48,10 @@ test "a migrated group reuses the upgrade and publishes its new id" {
     expectCall("peers.setForum", args: ["84", true, true, false])
     expectCall("ui.publish", args: ["84"])
 }
+
+test "tapping the already active display mode does not send a redundant save" {
+    expect(settings().mode == "tabs")
+    tap("tabs")
+    expectCall("peers.setForum", count: 0)
+    expect(busy == "")
+}
