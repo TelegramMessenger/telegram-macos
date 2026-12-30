@@ -23,7 +23,7 @@ state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 component ReasonSwitch(title, on, id) {
-    PressRow(kind: "highlight") { HStack(spacing: 0) { ListRowTitle(text: title).lineLimit(2).padding(top: 6, trailing: 8, bottom: 6).fillWidth(); RowSwitch(on: on) }
+    PressRow(kind: "highlight") { HStack(spacing: 0) { ListRowTitle(text: title).lineLimit(2).padding(top: 6, trailing: 8, bottom: 6).fillWidth(); RowSwitch(on: on).accessibility(title, role: "switch", value: on).id(id + ".switch") }
         .padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth() }.onTap { emit("toggle", id) }.id(id)
 }
 
