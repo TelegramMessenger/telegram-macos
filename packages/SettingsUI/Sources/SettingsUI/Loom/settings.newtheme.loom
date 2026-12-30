@@ -260,7 +260,7 @@ func themeName(input) {
     return nearest == nil ? "" : adjective + " " + nearest.name
 }
 
-func hasDraft() = initialized && !created && !isEmpty(trim(name)) && name != themeName(suggestedName)
+func hasDraft() = initialized && !created && !isEmpty(trim(name)) && trim(name) != trim(themeName(suggestedName))
 func remainingNameUnits() = 100 - utf16(trim(name))
 
 on input(id, value) {
