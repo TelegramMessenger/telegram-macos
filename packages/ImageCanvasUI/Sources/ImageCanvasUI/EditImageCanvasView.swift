@@ -163,16 +163,16 @@ final class EditImageCanvasMedia: LoomImageSource {
         } else if name.hasPrefix("asset."), let key = name.split(separator: ".").dropFirst().first, let id = Int64(key),
                   let entity = entities.first(where: { $0.id == id }),
                   let suffix = name.split(separator: ":").last, let zoom = Double(suffix), zoom.isFinite, zoom > 0 {
-            update(editImageCanvasAsset(entity, cache: cache, frame: frames[id], scale: scale * zoom), false)
+            let draw = { [self] in update(editImageCanvasAsset(entity, cache: cache, frame: frames[id], scale: scale * zoom), false) }
+            draw()
+            #if os(Linux) || os(Windows)
+            // The canvas asks from inside its own frame, where a text, a page itself, loses its letters: give it again after the frame.
+            if case .text = entity.content { DispatchQueue.main.async(execute: draw) }
+            #endif
         } else if name.hasPrefix("paint.") || name.hasPrefix("combined.") {
-            if painting == nil, !touches.isEmpty {
-                painting = EditImageCanvasPaint.image(touches, size: size, scale: scale, blur: blurImage)
-            }
-            if name.hasPrefix("combined."), let activeTouch {
-                update(EditImageCanvasPaint.image([activeTouch], size: size, scale: scale, blur: blurImage, over: painting), false)
-            } else {
-                update(painting, false)
-            }
+            if painting == nil, !touches.isEmpty { painting = EditImageCanvasPaint.image(touches, size: size, scale: scale, blur: blurImage) }
+            let active = name.hasPrefix("combined.") ? activeTouch : nil
+            update(active.map { EditImageCanvasPaint.image([$0], size: size, scale: scale, blur: blurImage, over: painting) } ?? painting, false)
         } else {
             update(nil, false)
         }
