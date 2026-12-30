@@ -4,20 +4,16 @@ import LoomCore
 import SwiftSignalKit
 import TelegramCore
 
-private func pickerDocument(_ name: String) -> Document? {
-    try? LoomScreenSource.bundled(id: "entertainment." + name, bundle: .module).bundledDocument()
-}
-
 extension StickerViewport {
-    private static let document = pickerDocument("stickers.viewport")
-
-    convenience init() { self.init(document: Self.document) }
+    convenience init() {
+        self.init(run: LoomMotionPlan("entertainment.stickers.viewport", bundle: .module).callAsFunction)
+    }
 }
 
 extension PanelCatalogLoading {
-    private static let document = pickerDocument("picker.loading")
-
-    convenience init() { self.init(document: Self.document) }
+    convenience init() {
+        self.init(run: LoomMotionPlan("entertainment.picker.loading", bundle: .module).callAsFunction)
+    }
 
     func mode(_ mode: EmojiesControllerMode) -> Mode { self.mode(mode.rawValue) }
 

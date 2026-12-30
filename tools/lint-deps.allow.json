@@ -173,6 +173,7 @@
   "EmojiCatalog -> TelegramMediaImages": "Reads the first model file and the backdrop colours of a collectible gift with the rule the gift screens use",
   "EntertainmentUI -> EmojiCatalog": "Turns emoji, reaction and status sets into Loom records with the one shared rule (the status and reaction picker used a copy in the backend)",
   "EntertainmentUI -> LoomApp": "Picker data needs only Loom values, not the engine",
+  "PickerLifecycle -> LoomApp": "The holding rules of the panels are records and values of LoomApp (#9004)",
   "EntertainmentUI -> LoomTelegramAPI": "Binds media scrolling, preview and drag events to the shared media viewport",
   "LoomAppsCore -> LoomTelegramAPI": "Checks a Loom app's telegram.* calls against the read and write permission model",
   "LoomAppsHost -> LoomCompilerXPC": "Declares the same plugin library profile the compile service checked the app against",

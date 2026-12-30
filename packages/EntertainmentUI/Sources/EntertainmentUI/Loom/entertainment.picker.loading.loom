@@ -2,6 +2,7 @@ meta background = "clear"
 
 state modeRules = nil
 state catalogLoading = nil
+state result = nil
 
 func categoryFeed(mode) = contains(["emoji", "reactions", "quickReaction", "stories", "messageEffects"], mode) ? "emoji"
     : mode == "status" ? "status" : mode == "selectAvatar" ? "avatar" : ""
@@ -58,14 +59,17 @@ func premiumCatalogLoad(status) = [
 
 on configure(mode) {
     modeRules = modeRulesFor(mode)
+    result = modeRules
 }
 
 on planCatalogLoading(mode, defersFullSet, hasLists) {
     catalogLoading = catalogLoad(mode, defersFullSet, hasLists)
+    result = catalogLoading
 }
 
 on planPremiumCatalogLoading(status) {
     catalogLoading = premiumCatalogLoad(status)
+    result = catalogLoading
 }
 
 Spacer().frame(width: 0, height: 0)
