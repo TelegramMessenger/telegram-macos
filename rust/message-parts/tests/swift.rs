@@ -253,3 +253,33 @@ fn code_fence_headers_accept_crlf() {
     assert_eq!(String::from_utf16_lossy(&messages.text), code);
     assert_eq!(messages.languages, [""]);
 }
+
+#[test]
+fn a_mark_after_a_crlf_code_block_follows_the_utf16_text() {
+    let draft = "```py\r\n😀\r\nx```y";
+    let bold = Mark {
+        start: 15,
+        end: 16,
+        kind: Kind::Bold,
+        payload: 0,
+    };
+    let messages = split(draft, &[bold], &[], 4096);
+    assert_eq!(String::from_utf16(&messages.text).unwrap(), "😀\r\nxy");
+    assert_eq!(messages.languages, ["py"]);
+    assert_eq!(
+        messages.marks,
+        [
+            Mark {
+                start: 5,
+                end: 6,
+                ..bold
+            },
+            Mark {
+                start: 0,
+                end: 5,
+                kind: Kind::Pre,
+                payload: 0,
+            },
+        ]
+    );
+}
