@@ -322,8 +322,7 @@ public final class GalleryPageController: PageStripSource {
 
     private func ensureNavigation(context: (any AccountContextProtocol)?) -> LoomScreenController? {
         if let navigation { return navigation }
-        guard let context, let navigation = LoomScreens.controller("gallery.navigation", context: context,
-            state: ["controlsHeight": controlsView.map { .double(Double($0.frame.height)) } ?? .null], native: ["presentation": darkAppearance]) as? LoomScreenController else { return nil }
+        guard let context, let navigation = LoomScreens.controller("gallery.navigation", context: context, native: ["presentation": darkAppearance]) as? LoomScreenController else { return nil }
         avatars = LoomPeerAvatars.make(account: context.account, placeholderFont: { _ in .avatar(10) })
         navigation.images = avatars
         navigation.onEvent = { [weak self] name, _ in self?.navigate(name) }
@@ -554,7 +553,7 @@ public final class GalleryPageController: PageStripSource {
             panel.clear()
         }
 
-        var overlays: LoomRecord = [:]
+        var overlays: LoomRecord = ["controls": controlsView.map { .double(Double($0.frame.height)) } ?? .null]
         if !item.isPublicPhotoDeleted, let photo = item.entry.publicPhoto, let peer = item.entry.peer as? TelegramUser {
             avatars?.update([EnginePeer.user(peer.withUpdatedPhoto(photo.representations))])
             overlays["publicPhoto"] = .string(LoomPeerAvatars.name(peer.id))

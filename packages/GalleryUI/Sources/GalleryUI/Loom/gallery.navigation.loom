@@ -25,6 +25,7 @@ func showArrows(prev, next, showPrev, showNext, animated) {
 }
 
 on overlays(value) {
+    controlsHeight = value.controls
     publicPhoto = value.publicPhoto
     sponsored = value.sponsored
     live = value.media != nil

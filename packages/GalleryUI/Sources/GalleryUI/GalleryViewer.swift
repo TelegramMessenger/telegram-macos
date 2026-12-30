@@ -308,9 +308,8 @@ public class GalleryViewer {
         window.copyhandler = { [weak self] in self?.copy(nil) }
 
         self.controls = GalleryControls(viewer: self, context: context, chrome: chrome)
-        let controller = (context as? LoomUIContextProviding).flatMap {
-            LoomScreens.make(.bundled(id: "gallery.controls", bundle: .module), environment: $0.loomUI, account: context, images: controls.avatars) as? LoomScreenController
-        }
+        let controller = LoomScreens.controller("gallery.controls", context: context) as? LoomScreenController
+        controller?.images = controls.avatars
         self.controlsController = controller
         controller?.onEvent = { [weak pager] name, args in
             if name == "captionBar" { [pager?.captionPanel?.view, pager?.navigation?.loomView].forEach { _ = $0?.handle("controlsChanged", args) } }

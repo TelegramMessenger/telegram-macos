@@ -132,21 +132,28 @@ test "a tap on the button of an ad reaches the host until the button leaves" {
 }
 
 test "the badges stand where the pager puts them" {
-    let frame = element("navigation").frame
-    set(controlsHeight: 160)
-    handle("overlays", args: [["publicPhoto": "peer:1", "sponsored": "Open Channel", "media": ["x": 29, "y": 95, "w": 863, "h": 485]]])
-    let photo = element("publicPhotoBadge").frame
-    expect(photo.height == 30 && photo.y + photo.height == frame.height - 170)
-    expect(abs(photo.x + photo.width / 2 - frame.width / 2) <= 1)
-    let ad = element("sponsoredButton").frame
-    expect(ad.width == 300 && ad.height == 40 && ad.y + ad.height == frame.height - 30)
-    expect(abs(ad.x + ad.width / 2 - frame.width / 2) <= 1)
-    let live = element("livePhotoBadge").frame
-    expect(live.x == 45 && live.height == 30 && live.y + live.height == frame.height - 540)
+    handle("overlays", args: [["controls": 160, "publicPhoto": "peer:1", "sponsored": "Open Channel", "media": ["x": 29, "y": 95, "w": 863, "h": 485]]])
+    expect(element("publicPhotoBadge").frame.height == 30 && element("publicPhotoBadge").frame.y + element("publicPhotoBadge").frame.height == element("navigation").frame.height - 170)
+    expect(abs(element("publicPhotoBadge").frame.x + element("publicPhotoBadge").frame.width / 2 - element("navigation").frame.width / 2) <= 1)
+    expect(element("sponsoredButton").frame.width == 300 && element("sponsoredButton").frame.height == 40 && element("sponsoredButton").frame.y + element("sponsoredButton").frame.height == element("navigation").frame.height - 30)
+    expect(abs(element("sponsoredButton").frame.x + element("sponsoredButton").frame.width / 2 - element("navigation").frame.width / 2) <= 1)
+    expect(element("livePhotoBadge").frame.x == 45 && element("livePhotoBadge").frame.height == 30 && element("livePhotoBadge").frame.y + element("livePhotoBadge").frame.height == element("navigation").frame.height - 540)
     tap("publicPhotoBadge")
     expectEvent("publicPhoto", count: 1)
     tap("livePhotoBadge")
     expectEvent("livePhoto", count: 1)
+}
+
+test "the live badge stands ten points under the top of the photo" {
+    handle("overlays", args: [["media": ["x": 113, "y": 95, "w": 674, "h": 505]]])
+    expect(element("livePhotoBadge").frame.x == 129 && element("livePhotoBadge").frame.height == 30)
+    expect(element("navigation").frame.height - element("livePhotoBadge").frame.y - element("livePhotoBadge").frame.height == 560)
+}
+
+test "only the picture of an arrow that leads somewhere is asked for" {
+    expect(!element("navigationPrevImage").exists && !element("navigationNextImage").exists)
+    handle("availability", args: [true, false])
+    expect(element("navigationPrevImage").exists && !element("navigationNextImage").exists)
 }
 
 test "the live badge says whether the photo plays and hides while it is magnified" {
