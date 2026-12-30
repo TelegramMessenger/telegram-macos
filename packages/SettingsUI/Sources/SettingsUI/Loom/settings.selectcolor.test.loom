@@ -13,6 +13,7 @@ test "a failed save gives Done back with the error toast" {
     scenario("applyFails")
     set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
     handle("done")
+    advance(1)
     expect(saving == false)
     expect(bar.loading == false)
     expect(bar.enabled == true)
@@ -24,6 +25,7 @@ test "a boost prompt or a gift purchase gives Done back without closing" {
     scenario("applyNone")
     set(data: ["ready": true, "source": "channel", "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
     handle("done")
+    advance(1)
     expect(saving == false)
     expectCall("ui.done", count: 0)
     expectCall("ui.toast", count: 0)
@@ -523,6 +525,7 @@ test "a picked color counts as unsaved until it is put back or applied" {
     set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
     expect(hasDraft())
     handle("done")
+    advance(1)
     expect(!hasDraft())
 }
 
@@ -667,4 +670,24 @@ test "Return on an untouched appearance without Premium shows no Premium alert" 
     expect(!bar.enabled)
     handle("done")
     expectCall("ui.alert", count: 0)
+}
+
+test "a color picked while the save is on its way is not taken and leaving still asks" {
+    scenario("noAnswer")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
+    handle("done")
+    handle("pick", args: ["7", "name"])
+    expectCall("selectColor.select", count: 0)
+    expect(picks().nameColor == "3")
+    expect(hasDraft())
+}
+
+test "a save with no answer gives Apply back after 30 seconds" {
+    scenario("noAnswer")
+    set(data: ["ready": true, "source": "account", "isPremium": true, "selection": ["nameColor": "3"], "saved": ["nameColor": "5"]])
+    handle("done")
+    advance(30000)
+    expect(!saving && !bar.loading && bar.enabled)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
 }

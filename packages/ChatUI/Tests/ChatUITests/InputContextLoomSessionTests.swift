@@ -46,12 +46,10 @@ final class InputContextLoomSessionTests: ChatUITestCase {
         XCTAssertEqual(InputContextLoomMedia.key(InputContextLoomMedia.widgetName("-1000")), "-1000")
         XCTAssertNotEqual(InputContextLoomMedia.widgetName("-1000"), InputContextLoomMedia.name("-1000"))
 
-        let clue = InputContextLoomMedia.clueName("-5:0", file: first)
-        XCTAssertNotEqual(clue, InputContextLoomMedia.clueName("-5:0", file: second))
-        XCTAssertEqual(InputContextLoomMedia.clue(clue)?.key, "-5:0")
-        XCTAssertEqual(InputContextLoomMedia.clue(clue)?.file, InputContextLoomMedia.clueFile(first))
-        XCTAssertNil(InputContextLoomMedia.clue("inputContextClue:-5:0"))
-        XCTAssertNil(InputContextLoomMedia.key(clue))
+        XCTAssertEqual(InputContextLoomMedia.frameSourceKey("frames:k42:loop"), "k42")
+        XCTAssertNil(InputContextLoomMedia.frameSourceKey("frames::loop"))
+        XCTAssertNil(InputContextLoomMedia.frameSourceKey("inputContextMedia:-5:0@0"))
+        XCTAssertNil(InputContextLoomMedia.key("frames:k42:loop"))
     }
 
     func testPlacementScrollAndPaginationAcrossSearchAndInline() {

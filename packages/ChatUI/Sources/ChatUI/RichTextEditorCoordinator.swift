@@ -155,6 +155,21 @@ final class RichTextEditorCoordinator {
         }
     }
 
+    static func installEmojiFrames(on editor: RichTextEditorView, context: any AccountContextProtocol,
+                                   file: @escaping (String) -> TelegramMediaFile? = { _ in nil }) {
+        editor.canvas.emojiFrameProvider = { [weak context] id, _ in
+            guard let context, let fileId = Int64(id) else { return nil }
+            let known = file(id)
+            let still = context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
+            guard let reg = EmojiFrames.register(fileId: fileId, file: known, context: context,
+                                                 textColor: theme.colors.text,
+                                                 resolveFile: { [weak context] fid in context?.inlinePacksContext.load(fileId: fid) ?? .single(nil) }) else { return nil }
+            let mode = EmojiFramePlayback.loop.mode(still: still || reg.kind == .stillImage)
+            return EditorEmojiFrame(key: reg.key, mode: mode, tint: reg.tint?.loomSRGBHex(uppercase: false),
+                                    placeholder: reg.placeholder, dimensions: known?.dimensions?.size, registration: reg.registration)
+        }
+    }
+
     static func installSyntaxHighlighter(on editor: RichTextEditorView,
                                                 theme: @escaping () -> TelegramPresentationTheme) {
         editor.registerSyntaxHighlighter { language, code, completion in

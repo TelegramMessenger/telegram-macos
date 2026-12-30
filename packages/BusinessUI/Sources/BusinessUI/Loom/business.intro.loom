@@ -11,6 +11,8 @@ import account
 import ui
 import business
 import stickers
+import time
+import "./business.shared.loom"
 
 state intro = nil from business.intro()
 state greeting = nil from stickers.greeting()
@@ -33,6 +35,20 @@ func customized() = title != "" || message != "" || sticker != ""
 func syncSaveState() {
     canSave = draft() != saved
     if saving != nil { saving = ["loading": saving.loading == true, "enabled": canSave] }
+}
+
+func send(t, m, s) {
+    saving = ["loading": true]
+    var failure = nil
+    try {
+        if (await race(business.setIntro(t, m, s), time.sleep(businessSaveTimeout))) == true { failure = "timeout" }
+    } catch e {
+        failure = e
+    }
+    if failure != nil && failure != "cancelled" {
+        ui.info(l10n(failure == "timeout" ? "Login.ConnectionError.Info" : "UnknownError"))
+    }
+    return failure
 }
 
 on change(name) {
@@ -58,13 +74,9 @@ on done() {
         } else if utf16(sent.message) > messageLimit() {
             ui.shake("message")
         } else {
-            saving = ["loading": true]
-            try {
-                await business.setIntro(sent.title, sent.message, sent.sticker)
+            if (await send(sent.title, sent.message, sent.sticker)) == nil {
                 ui.toast(l10n("Business.Updated"))
                 ui.done()
-            } catch e {
-                if e != "cancelled" { ui.info(l10n("UnknownError")) }
             }
             saving = ["loading": false, "enabled": canSave]
         }
@@ -73,17 +85,13 @@ on done() {
 on reset() {
     if customized() && saving?.loading != true {
         let beforeReset = ["title": title, "message": message, "sticker": sticker]
-        saving = ["loading": true]
-        try {
-            await business.setIntro("", "", "")
+        if (await send("", "", "")) == nil {
             if title == beforeReset.title { title = "" }
             if message == beforeReset.message { message = "" }
             if sticker == beforeReset.sticker { sticker = "" }
             saved = ["title": "", "message": "", "sticker": ""]
             canSave = draft() != saved
             ui.toast(l10n("Business.Updated"))
-        } catch e {
-            if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         saving = ["loading": false, "enabled": canSave]
     }

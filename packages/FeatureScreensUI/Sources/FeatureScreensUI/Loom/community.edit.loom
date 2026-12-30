@@ -1,5 +1,6 @@
 title "CommunityEdit.Title"
 meta done = "Navigation.Done"
+meta doneState = "saving"
 meta analytics = "community.settings"
 meta ready = "data"
 meta priority = "medium"
@@ -220,7 +221,7 @@ func removed() = data.cached.kickedCount ?? 0
 
 SettingsPage(sections: [
     ["id": "photo"],
-    ["rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("CommunityEdit.CommunityName"), "limit": typedName.titleLimit(), "counter": true]]],
+    ["rows": [["kind": "title", "id": "title"]]],
     ["header": l10n("CommunityEdit.WhoCanAddChats"), "inset": 38, "rows": [
         ["kind": "mode", "id": "mode_all", "title": l10n("CommunityEdit.AllMembers"), "value": l10n("CommunityEdit.AllMembersDescription"), "on": !adminsOnly],
         ["kind": "mode", "id": "mode_admins", "title": l10n("CommunityEdit.OnlyAdmins"), "value": l10n("CommunityEdit.OnlyAdminsDescription"), "on": adminsOnly]]],
@@ -234,6 +235,8 @@ SettingsPage(sections: [
     slot row(r) {
         if r.kind == "mode" {
             ModeRow(id: r.id, title: r.title, description: r.value, selected: r.on, enabled: !saving)
+        } else if r.kind == "title" {
+            InputRow(text: $title, id: "title", placeholder: l10n("CommunityEdit.CommunityName"), limit: typedName.titleLimit(), counter: true, disabled: !available())
         } else if r.kind == "pending" {
             Row(id: r.id, enabled: available()) {
                 RowIcon(name: "theme:Icon_Community_PendingRequests")

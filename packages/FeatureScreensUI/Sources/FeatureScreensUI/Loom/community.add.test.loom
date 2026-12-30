@@ -31,3 +31,8 @@ test "a chat that gets no answer can be added again after 30 seconds" {
     expectCall("peers.linkCommunity", count: 2)
     expectCall("ui.done", count: 1)
 }
+
+test "the button waits while the chat is being added" {
+    handle("primary")
+    expect(button["loading"])
+}

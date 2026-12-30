@@ -540,8 +540,7 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
             guard (view.cachedData as? CachedChannelData)?.flags.contains(.canViewStats) == true else { return false }
             guard let broadcast else { return true }
             guard let channel = view.peers[id] as? TelegramChannel else { return false }
-            if case .broadcast = channel.info { return broadcast }
-            return !broadcast
+            return (channelKind(channel) == "channel") == broadcast
         } |> distinctUntilChanged |> mapToSignal { [engine] in $0 ? load(engine) : .single(.null) }
     }
     func channelStats(_ peerId: EnginePeer.Id) -> AppValueSignal {

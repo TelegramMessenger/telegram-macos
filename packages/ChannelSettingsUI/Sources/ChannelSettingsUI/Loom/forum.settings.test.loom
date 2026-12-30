@@ -67,3 +67,22 @@ test "tapping the already active display mode does not send a redundant save" {
     expectCall("peers.setForum", count: 0)
     expect(busy == "")
 }
+
+test "topics without an answer give the controls back after 30 seconds" {
+    scenario("silent")
+    tap("toggle")
+    advance(30000)
+    expect(busy == "" && pending == nil)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("toggle")
+    expectCall("peers.setForum", count: 2)
+}
+
+test "an upgrade without an answer gives the controls back and does not go on" {
+    scenario("silentUpgrade")
+    handle("save", args: ["toggle", true, "tabs"])
+    advance(30000)
+    expect(busy == "" && peerId == "42")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("peers.setForum", count: 0)
+}

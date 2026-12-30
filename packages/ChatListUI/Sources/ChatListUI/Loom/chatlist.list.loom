@@ -16,6 +16,8 @@ import folders
 import navigate
 import peers
 import session
+import time
+import "telegram:refusals"
 import motion
 import ui
 import text
@@ -34,6 +36,7 @@ state liteAnimations = false
 state activeBids = ["items": []] from gifts.activeBids()
 state openingAuction = false
 state reviewing = false
+state disablingForum = false
 state selected = ""
 state marked = nil
 state highlighted = ""
@@ -123,8 +126,15 @@ on scrollEnd() { chats.pageDialogs("bottom") }
 on emptyLink(id, url) { if url == "filter" { emit("editFilter", id) } }
 on createTopic(id) { emit("newTopic", id) }
 on disableForum(peerId) {
-    if peerId != nil {
-        try { await peers.setForum(peerId, false, false, false) } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
+    if peerId != nil && !disablingForum {
+        disablingForum = true
+        try {
+            let late = await race(peers.setForum(peerId, false, false, false), time.sleep(saveReplyTimeout))
+            if late == true { ui.info(refusal("timeout")) }
+        } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        disablingForum = false
     }
 }
 on openGrace() {
@@ -996,7 +1006,7 @@ component ChatListEmpty(row, height) {
             VStack(spacing: 10) {
                 ChatListEmptyForumButton(title: l10n("ChatList.Empty.CreateTopic"), color: "accentText", kind: "primary", padH: 80, padV: 20, exposed: !hidden).onTap { emit("createTopic", row.id) }.id(row.id + "-create-topic")
                 if row.isCreator {
-                    ChatListEmptyForumButton(title: l10n("ChatList.Empty.DisableForum"), color: "accent", kind: "plain", padH: 20, padV: 10, exposed: !hidden).onTap { emit("disableForum", row.forumId) }.id(row.id + "-disable-forum")
+                    ChatListEmptyForumButton(title: l10n("ChatList.Empty.DisableForum"), color: "accent", kind: "plain", padH: 20, padV: 10, exposed: !hidden).disabled(disablingForum).onTap { emit("disableForum", row.forumId) }.id(row.id + "-disable-forum")
                 }
             }.justify(.start).pixelCenter("round").frame(height: 80).fillWidth().clip().margin(leading: 30, trailing: 30, bottom: 40).alignSelf(.bottom)
         }

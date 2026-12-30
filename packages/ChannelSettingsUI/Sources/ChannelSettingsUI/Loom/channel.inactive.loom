@@ -9,6 +9,7 @@ meta returnKey = "primary"
 meta host = "ChannelSettingsUI.InactiveChannelsPage"
 meta analytics = "app.too_many_chats"
 
+import "telegram:refusals"
 import shared from "./channel.shared.loom"
 import account
 import app
@@ -18,6 +19,8 @@ import peers
 import time
 import ui
 
+state attempt = 0
+state started = 0
 state reason = "Join.ChannelsTooMuch"
 state channels = nil from peers.inactiveChannels()
 state limits = nil from account.limits()
@@ -125,17 +128,28 @@ on primary() {
     if canLeave() {
         setPhase(true, false)
         let ids = selected
+        attempt += 1
+        let mine = attempt
+        started = mine
+        var limit = nil
         try {
             let confirmed = await ui.confirmDestructive(l10n("InactiveChannels.Title"), join(selectedTitles(), "\n"), l10n("InactiveChannels.OK"))
             if confirmed {
                 setPhase(true, true)
+                limit = after(saveReplyTimeout / 1000) {
+                    attempt += 1
+                    setPhase(false, false)
+                    ui.alert(refusal("timeout"))
+                }
                 await peers.leaveChannels(ids)
-                ui.done()
+                limit.cancel()
+                if started == mine { ui.done() }
             } else {
                 setPhase(false, false)
             }
         } catch err {
-            if err != "cancelled" {
+            if limit != nil { limit.cancel() }
+            if mine == attempt && err != "cancelled" {
                 setPhase(false, false)
                 ui.alert(l10n("UnknownError"))
             }

@@ -224,7 +224,7 @@
     "TintedMedia": {
       "family": "data", "version": 1, "protected": false,
       "summary": "Host media (a custom emoji, a pack thumbnail, a Lottie icon) tinted with a data ink: a theme key, a colour or a key with an alpha such as grayIcon@0.8. The caller sizes it.",
-      "parameters": ["name", "ink = \"text\""],
+      "parameters": ["name", "ink = \"text\"", "tint = nil"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "name: \"lottie:premium_unlock\", ink: \"grayIcon@0.8\""
     },
@@ -5443,7 +5443,7 @@
       "family": "chat", "version": 1, "protected": false,
       "summary": "A sticker cell in the composer suggestions popup with its selection fill.",
       "parameters": ["item", "selected"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"stickerReady": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "item: nil, selected: nil"
     },
     "InlineAudioButton": {

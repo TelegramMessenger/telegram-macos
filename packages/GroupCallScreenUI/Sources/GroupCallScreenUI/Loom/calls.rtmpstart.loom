@@ -1,6 +1,7 @@
 title "VoiceChat.RTMP.Title"
 meta presentation = "modal"
 meta button = "VoiceChat.RTMP.OK"
+meta buttonState = "button"
 meta closeButton = true
 meta headerContentInset = 56
 meta returnKey = "primary"
@@ -14,8 +15,13 @@ state peerId = 0
 state credentials = nil from rtmp.credentials(peerId)
 state hideKey = true
 state submitted = false
+state button = ["title": "VoiceChat.RTMP.OK", "enabled": false]
 
 func credential(id) = rtmp.credential(credentials.reference, id)
+
+on syncButton() { button = ["title": "VoiceChat.RTMP.OK", "enabled": credentials.reference != nil] }
+
+on appear() { emit("syncButton") }
 
 on toggleKeyVisibility() { hideKey = !hideKey }
 
@@ -33,7 +39,7 @@ on menu(id) {
 }
 
 on primary() {
-    if !submitted {
+    if !submitted && credentials.reference != nil {
         submitted = true
         ui.done(true)
     }
@@ -53,4 +59,4 @@ FormPage(sections: [["id": "credentials", "gap": 0, "header": l10n("VoiceChat.RT
             Card { LoadingRow().id("loading") }
         }
     }
-}
+}.onChange(of: credentials.reference != nil) { emit("syncButton") }

@@ -6,3 +6,11 @@ test "a file whose name has a dot but no extension gets no badge" {
     expect(newsFileExtBadge("archive.tar.gz") == "GZ")
     expect(newsFileExtBadge(".gitignore") == "")
 }
+
+test "a file whose name has a control whitespace after its dot gets no badge" {
+    expect(newsFileExtBadge("Report v1.2\tfinal") == "")
+    expect(newsFileExtBadge("Report v1.2\nfinal") == "")
+    expect(newsFileExtBadge("Report v1.2" + fromCodepoints([13, 10]) + "final") == "")
+    expect(newsFileExtBadge("Report v1.2" + fromCodepoints([160]) + "final") == "")
+    expect(newsFileExtBadge("Report v1.2" + fromCodepoints([11]) + "final") == "")
+}

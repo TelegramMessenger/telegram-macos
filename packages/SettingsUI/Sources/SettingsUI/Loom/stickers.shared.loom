@@ -21,7 +21,7 @@ component StickerPackRow(pack, itemCount = pack.count, urlPrefix = "https://t.me
         .accessibilityAction(actionLabel) {
             if enabled {
                 if removeAction { emit("removePack", pack.id) }
-                else { navigate.url(urlPrefix + pack.shortName) }
+                else { emit("addPack", pack.id) }
             }
         }
         .onTap { if enabled { navigate.url(urlPrefix + pack.shortName) } }

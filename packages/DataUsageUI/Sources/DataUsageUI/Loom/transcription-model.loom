@@ -113,7 +113,7 @@ func actionIcon(action) = action == "pause" ? "menu_pause"
 
 func actionMenu(row, picked) = map(rowActions(row), action => action == "variants"
     ? ["title": actionTitle(action), "icon": "menu_translate", "items": variantMenu(row, picked)]
-    : ["title": actionTitle(action), "icon": actionIcon(action), "id": ["language": row.language, "target": "status"]])
+    : ["title": actionTitle(action), "icon": actionIcon(action), "id": ["language": row.language, "target": "status", "action": action]])
 
 func sizeLabel(bytes) = sizes.text(bytes)
 

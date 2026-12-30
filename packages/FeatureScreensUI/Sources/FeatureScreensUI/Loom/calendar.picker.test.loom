@@ -229,6 +229,13 @@ test "opening the picker on a date doesn't slide" {
     expect(displayMonth == 2 && displayYear == 2026 && transitionDirection == "")
 }
 
+test "Checked year does not move a suggested birthday" {
+    scenario("suggested")
+    tap("previous")
+    handle("yearPicked", args: [1989])
+    expect(displayMonth == 4 && selectedMonth == 5 && !canAdd())
+}
+
 test "the space bar steps on from month to month at a focused arrow" {
     set(month: 1769904000, displayYear: 2026, displayMonth: 2, now: 1770897600)
     focus("previous")

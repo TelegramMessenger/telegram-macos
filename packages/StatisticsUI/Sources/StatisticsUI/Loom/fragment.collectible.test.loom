@@ -26,3 +26,25 @@ test "The price of a purchase keeps four places" {
     expect(prettyAmount(1000000190000, "TON") == "1,000.0001")
     expect(contains(element("info").text, "1,000.0001"))
 }
+
+test "A price in francs keeps the name of its currency" {
+    scenario("francs")
+    expect(prettyAmount(item.amount, item.currency) == "1'234.56 CHF")
+    expect(contains(element("info").text, "1'234.56 CHF"))
+}
+
+test "A price in reais keeps its thousands and its centavos" {
+    scenario("reais")
+    expect(prettyAmount(item.amount, item.currency) == "R$ 1.234,56")
+    expect(contains(element("info").text, "R$ 1.234,56"))
+}
+
+test "A price of five thousand pesos is not shown as five" {
+    scenario("pesos")
+    expect(prettyAmount(item.amount, item.currency) == "$ 5.000")
+    expect(contains(element("info").text, "$ 5.000"))
+}
+
+test "Only an amount in TON is cut to four places" {
+    expect(prettyAmount(1000000190000, "ton") == "1,000.0001")
+}

@@ -1,12 +1,15 @@
 state counts = [:]
 state placements = []
 state mediaFrame = []
-state hasMedia = false
-state hasProvidedViews = false
+state emojis = []
+state settled = [:]
 state textViewport = [0, 0, 0, 0]
+state motion = 0
 
 func emojiFrame(rect) = [floor(rect[0] + rect[2] / 2 - rect[2] / 2), floor(rect[1] + rect[3] / 2 - rect[3] / 2), rect[2], rect[3]]
 func mediaSize(rect) = [rect[2] + 3, rect[3] + 3]
+func aspectFit(dims, limit) = dims != nil && dims[0] > 0 && dims[1] > 0 ? [dims[0] * min(limit[0] / dims[0], limit[1] / dims[1]), dims[1] * min(limit[0] / dims[0], limit[1] / dims[1])] : [min(limit[0], limit[1]), min(limit[0], limit[1])]
+func centered(frame, media) = [round((frame[0] - media[0]) / 2), round((frame[1] - media[1]) / 2), media[0], media[1]]
 
 on reset() {
     counts = [:]
@@ -24,17 +27,56 @@ on place(items) {
 }
 
 on center(frame, media) {
-    mediaFrame = [round((frame[0] - media[0]) / 2), round((frame[1] - media[1]) / 2), media[0], media[1]]
+    mediaFrame = centered(frame, media)
+}
+
+on sync(items) {
+    let prev = settled
+    emojis = []
+    settled = [:]
+    for e in items {
+        let fit = aspectFit(e.d, e.s)
+        let r = centered([e.w, e.h], fit)
+        emojis.append(["id": e.id, "k": e.k, "m": e.m, "c": e.c, "o": e.o, "x": e.x + r[0], "y": e.y + r[1], "w": r[2], "h": r[3]])
+        if prev[e.k] { settled[e.k] = true }
+    }
+}
+
+on settle(k) {
+    settled[k] = true
 }
 
 ZStack(alignment: .topLeading) {
     Media("editableTextKit")
         .frame(width: textViewport[2], height: textViewport[3])
         .offset(x: textViewport[0], y: textViewport[1])
-    if hasMedia {
-        Media("editableEmojiMedia").fillWidth().fillHeight().accessibility(role: "none").hitThrough()
-    }
-    if hasProvidedViews {
-        Media("editableEmojiViews").fillWidth().fillHeight()
+    if count(emojis) > 0 {
+        ZStack(alignment: .topLeading) {
+            for e in emojis key e.id {
+                if !settled[e.k] {
+                    ShimmerDisc(size: min(e.w, e.h), area: [0, 0, textViewport[2], textViewport[3]], at: [e.x, e.y])
+                        .offset(x: e.x, y: e.y)
+                        .hitThrough()
+                        .accessibility(role: "none")
+                        .id("\(e.id)-p")
+                }
+                TintedMedia(name: "frames:\(e.k):\(e.m)", ink: nil, tint: e.c)
+                    .opacity(e.o ?? 1)
+                    .frame(width: e.w, height: e.h)
+                    .offset(x: e.x, y: e.y)
+                    .hitThrough()
+                    .accessibility(role: "none")
+                    .id(e.id)
+                    .onChange { if frameSourceSettled(newValue.event) { settled[e.k] = true } }
+            }
+        }
+        .frame(width: textViewport[2], height: textViewport[3])
+        .offset(x: textViewport[0], y: textViewport[1])
+        .animation(motion)
+        .clip()
+        .aboveNatives()
+        .hitThrough()
+        .accessibility(role: "none")
+        .id("editableEmojiFrames")
     }
 }

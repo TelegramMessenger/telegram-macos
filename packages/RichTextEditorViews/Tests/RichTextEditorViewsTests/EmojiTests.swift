@@ -12,58 +12,62 @@ final class EmojiTests: AppKitTestCase {
         let view = DocumentCanvasSession()
         var attributes = CharacterAttributes()
         attributes.emoji = EmojiRef(id: "123", instanceID: "first", altText: "👋")
-        let host = CountingLayer()
         var created = 0
-        view.emojiLayerProvider = { _, _ in
+        view.emojiFrameProvider = { id, _ in
             created += 1
-            return EditorEmojiLayer(host)
+            return EditorEmojiFrame(key: "k\(id)", mode: "loop", placeholder: true, dimensions: CGSize(width: 100, height: 60))
         }
         view.setParagraphs([ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "\u{FFFC}", attributes: attributes)])], width: 320)
         view.frame = NSMakeRect(0, 0, 320, 120)
         view.layoutSubtreeIfNeeded()
-        let initial = try XCTUnwrap(view.emojiLayers["first"]?.canvasFrame)
-        XCTAssertEqual(host.frame, initial)
-        XCTAssertFalse(host.isHidden)
-        host.placements = 0
-        host.visibilityWrites = 0
+        let initial = try XCTUnwrap(view.emojiFrames["first"])
+        XCTAssertGreaterThan(initial.mediaFrame.width, initial.mediaFrame.height)
+        XCTAssertEqual(view.view.element(id: "first")?.style.image, "frames:k123:loop")
+        XCTAssertNotNil(view.view.element(id: "first-p"))
+        let snapshot = view.lastEmojiValues
         view.syncEmojiViews()
-        view.cullEmojiLayers()
-        XCTAssertEqual(host.placements, 0)
-        XCTAssertEqual(host.visibilityWrites, 0)
+        view.cullEmojiFrames()
+        XCTAssertEqual(view.lastEmojiValues, snapshot)
         view.setCaret(global: view.boxes[0].textStart)
         view.commitText("Hello ")
         view.layoutSubtreeIfNeeded()
-        XCTAssertGreaterThan(host.frame.minX, initial.minX)
-        XCTAssertEqual(host.frame, view.emojiLayers["first"]?.canvasFrame)
+        let moved = try XCTUnwrap(view.emojiFrames["first"])
+        XCTAssertGreaterThan(moved.canvasFrame.minX, initial.canvasFrame.minX)
         XCTAssertEqual(created, 1)
     }
 
-    func testHostedEmojiLayerSkipsUnchangedNonDyadicFrameWrites() {
+    func testHostedEmojiFrameSkipsUnchangedNonDyadicFrameWrites() throws {
         let session = DocumentCanvasSession()
-        let host = CountingLayer()
+        session.frame = NSMakeRect(0, 0, 320, 120)
+        session.view.onHostLayout = nil
         let frame = CGRect(x: 0.1, y: 1.3, width: 17.3, height: 17.3)
-        let hosted = HostedEmojiLayer(EditorEmojiLayer(host), canvasFrame: frame, overlay: session.emojiOverlay)
-        host.placements = 0
-        hosted.place(at: frame)
-        hosted.place(at: frame)
-        XCTAssertEqual(host.placements, 0)
+        let emoji = EditorEmojiFrame(key: "k123", mode: "loop")
+        session.emojiFrames["first"] = HostedEmojiFrame(id: "123", emoji: emoji, canvasFrame: frame, mediaFrame: frame)
+        session.emojiOrder = ["first"]
+        session.cullEmojiFrames()
+        let placed = try XCTUnwrap(session.view.runtime.value(of: "emojis"))
+        XCTAssertNotEqual(placed, .list([]))
+        session.view.set("emojis", .list([]))
+        session.cullEmojiFrames()
+        session.cullEmojiFrames()
+        XCTAssertEqual(session.view.runtime.value(of: "emojis"), .list([]))
+
         let moved = frame.offsetBy(dx: 4, dy: 0)
-        hosted.place(at: moved)
-        XCTAssertEqual(host.placements, 1)
-        hosted.place(at: moved)
-        XCTAssertEqual(host.placements, 1)
+        session.emojiFrames["first"] = HostedEmojiFrame(id: "123", emoji: emoji, canvasFrame: moved, mediaFrame: moved)
+        session.cullEmojiFrames()
+        let repositioned = try XCTUnwrap(session.view.runtime.value(of: "emojis"))
+        XCTAssertNotEqual(repositioned, .list([]))
+        XCTAssertNotEqual(repositioned, placed)
+        session.view.set("emojis", .list([]))
+        session.cullEmojiFrames()
+        XCTAssertEqual(session.view.runtime.value(of: "emojis"), .list([]))
     }
 
-    func testDirectEmojiLayerKeepsAttachmentGeometryAndTextSelection() throws {
+    func testDirectEmojiFrameKeepsAttachmentGeometryAndTextSelection() throws {
         let frame = NSRect(x: 0, y: 0, width: 320, height: 120)
         let direct = RichTextEditorView(frame: frame)
         let plain = RichTextEditorView(frame: frame)
-        let artwork = SimpleLayer()
-        weak var attachedTo: TestHostView?
-        var playback: [Bool] = []
-        direct.canvas.emojiLayerProvider = { _, _ in
-            EditorEmojiLayer(artwork, hosted: { attachedTo = $0?.appKitView }, setPlayable: { playback.append($0) })
-        }
+        direct.canvas.emojiFrameProvider = { id, _ in EditorEmojiFrame(key: "k\(id)", mode: "loop") }
         var attributes = CharacterAttributes()
         attributes.emoji = EmojiRef(id: "123", instanceID: "emoji", altText: "👋")
         let paragraph = ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "Hello "), TextRun(text: "\u{FFFC}", attributes: attributes)])
@@ -73,19 +77,18 @@ final class EmojiTests: AppKitTestCase {
             editor.selectAll()
         }
 
-        let emojiFrame = try XCTUnwrap(direct.canvas.emojiLayers["emoji"]?.canvasFrame)
-        XCTAssertEqual(artwork.frame, emojiFrame)
-        XCTAssertTrue(artwork.superlayer === direct.canvas.emojiOverlay.layer)
-        XCTAssertTrue(attachedTo === direct.canvas.emojiOverlay)
-        XCTAssertTrue(direct.canvas.emojiOverlay.subviews.isEmpty)
-        XCTAssertNil(direct.canvas.emojiOverlay.hitTest(NSPoint(x: emojiFrame.midX, y: emojiFrame.midY)))
+        XCTAssertNotNil(direct.canvas.emojiFrames["emoji"])
+        let emoji = try XCTUnwrap(direct.canvas.view.element(id: "emoji"))
+        XCTAssertEqual(emoji.style.image, "frames:k123:loop")
+        XCTAssertTrue(emoji.style.hitThrough)
+        XCTAssertEqual(emoji.style.accessibilityRole, "none")
+        XCTAssertTrue(direct.canvas.view.subviews.isEmpty)
         XCTAssertEqual(direct.canvas.view.accessibilitySelectedText(), plain.canvas.view.accessibilitySelectedText())
         XCTAssertEqual(direct.canvas.view.accessibilitySelectedTextRange(), plain.canvas.view.accessibilitySelectedTextRange())
-        XCTAssertEqual(playback, [false])
         direct.canvas.commitText("Hello")
         direct.view.layoutSubtreeIfNeeded()
-        XCTAssertNil(artwork.superlayer)
-        XCTAssertNil(attachedTo)
+        XCTAssertTrue(direct.canvas.emojiFrames.isEmpty)
+        XCTAssertNil(direct.canvas.view.element(id: "emoji"))
     }
 
     func testForwardMapProducesAttachment() {
@@ -109,7 +112,7 @@ final class EmojiTests: AppKitTestCase {
         view.document = Document(blocks: [.paragraph(ParagraphBlock(id: .generate(), runs: [TextRun(text: "hi")]))])
         view.view.layoutSubtreeIfNeeded()
         view.makeEditorFirstResponder()
-        view.canvas.emojiLayerProvider = { _, _ in EditorEmojiLayer(SimpleLayer()) }
+        view.canvas.emojiFrameProvider = { id, _ in EditorEmojiFrame(key: "k\(id)", mode: "loop") }
         view.selectAll()
         view.canvas.insertEmoji(id: "e1", altText: "😀")
         guard case let .paragraph(p) = view.document.blocks[0] else { return XCTFail("expected paragraph") }
@@ -120,8 +123,7 @@ final class EmojiTests: AppKitTestCase {
 
     func testScrollingRevealsInitiallyCulledEmojiView() throws {
         let editor = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 320, height: 120))
-        let host = CountingLayer()
-        editor.canvas.emojiLayerProvider = { _, _ in EditorEmojiLayer(host) }
+        editor.canvas.emojiFrameProvider = { id, _ in EditorEmojiFrame(key: "k\(id)", mode: "loop") }
         var blocks = (0..<25).map { Block.paragraph(ParagraphBlock(id: BlockID("p\($0)"), runs: [TextRun(text: "Paragraph \($0) line text")])) }
         var attributes = CharacterAttributes()
         attributes.emoji = EmojiRef(id: "777", instanceID: "bottom-emoji", altText: "🔥")
@@ -132,17 +134,17 @@ final class EmojiTests: AppKitTestCase {
         editor.view.layoutSubtreeIfNeeded()
 
         XCTAssertGreaterThan(try XCTUnwrap(editor.canvas.scrolledRect).height, 50)
-        XCTAssertTrue(host.isHidden)
-        let emojiFrame = try XCTUnwrap(editor.canvas.emojiLayers["bottom-emoji"]?.canvasFrame)
+        XCTAssertNil(editor.canvas.view.element(id: "bottom-emoji"))
+        let emojiFrame = try XCTUnwrap(editor.canvas.emojiFrames["bottom-emoji"]?.canvasFrame)
         editor.view.scroll(try XCTUnwrap(editor.view.element(withId: "editor-scroll")), toOffset: max(0, emojiFrame.minY - 20), animated: false)
         editor.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(try XCTUnwrap(editor.canvas.scrolledRect).intersects(emojiFrame))
-        withExtendedLifetime(window) { XCTAssertFalse(host.isHidden) }
+        withExtendedLifetime(window) { XCTAssertNotNil(editor.canvas.view.element(id: "bottom-emoji")) }
     }
 
     func testCopyAndPasteCustomEmojiRendersBothEmojiViewsIndependently() throws {
         let editor = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
-        editor.canvas.emojiLayerProvider = { _, _ in EditorEmojiLayer(SimpleLayer()) }
+        editor.canvas.emojiFrameProvider = { id, _ in EditorEmojiFrame(key: "k\(id)", mode: "loop") }
         var attrs = CharacterAttributes()
         attrs.emoji = EmojiRef(id: "heart-id", instanceID: "orig-inst", altText: "❤️")
         let p = ParagraphBlock(id: BlockID("p1"), runs: [
@@ -151,7 +153,7 @@ final class EmojiTests: AppKitTestCase {
         ])
         editor.document = Document(blocks: [.paragraph(p)])
         editor.view.layoutSubtreeIfNeeded()
-        XCTAssertEqual(editor.canvas.emojiLayers.count, 1)
+        XCTAssertEqual(editor.canvas.emojiFrames.count, 1)
 
         editor.selectAll()
         let copied = editor.canvas.selectedFragment()
@@ -160,8 +162,8 @@ final class EmojiTests: AppKitTestCase {
         editor.canvas.insertFragment(copied)
         editor.view.layoutSubtreeIfNeeded()
 
-        XCTAssertEqual(editor.canvas.emojiLayers.count, 2)
-        let frames = editor.canvas.emojiLayers.values.map(\.canvasFrame)
+        XCTAssertEqual(editor.canvas.emojiFrames.count, 2)
+        let frames = editor.canvas.emojiFrames.values.map(\.canvasFrame)
         guard frames.count == 2 else { return }
         XCTAssertNotEqual(frames[0].minX, frames[1].minX)
     }

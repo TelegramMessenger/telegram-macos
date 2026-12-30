@@ -52,6 +52,14 @@ test "A direct messages topic shows its member" {
     expect(state("items")[0].items[0].id == ["thread": 9])
 }
 
+test "Forward destinations with a shared prefix stay distinct" {
+    handle("menu", args: [["id": "3", "name": "Forum", "forward": ["topics": [
+        ["id": 10, "name": "International Operations Project East", "allowed": true],
+        ["id": 11, "name": "International Operations Project West", "allowed": true]
+    ]]]])
+    expect(state("items")[0].items[0].title == "International Operations Project West")
+}
+
 test "Topics load when the submenu opens and an empty forum forwards directly" {
     handle("menu", args: [["id": "3", "name": "Forum", "forward": ["pending": true]]])
     expect(state("items")[0].pending)

@@ -169,7 +169,12 @@ func toolsHeight() = 64 + 32 * expansion()
 func controlsWidth() = min(viewportW() - 32, 440)
 func controlsX() = floor((viewportW() - controlsWidth()) / 2)
 func modeRowY() = viewportH() - bottomInset() - 40
-func colorRowY() = modeRowY() - rowSpacing() - 44
+func storyEdge() = data.embeddedInStory ? data.storyCanvasY + data.storyCanvasHeight - 4 : viewportH()
+func colorRowBottom() {
+    let bottom = modeRowY() - rowSpacing()
+    return bottom - 44 < storyEdge() ? min(bottom, storyEdge()) : bottom
+}
+func colorRowY() = colorRowBottom() - 44
 func toolsRowY() = colorRowY() - rowSpacing() - toolsHeight()
 func textSettingsY() = colorRowY() - rowSpacing() - 44
 func canvasLeft() = data.embeddedInStory ? data.storyCanvasX : 56

@@ -19,8 +19,10 @@ func moderation(p) = [
         "id": ["title": l10n("DeleteGroupMessages.DeleteAllReactions"), "text": l10n("Chat.Reactions.DeleteAllFromPeerConfirm", p.name), "ok": l10n("Confirm.Delete")]]
 ] + (p.time == nil ? [] : [["separator": true], ["title": receipt(p), "icon": "menu_reactions", "tail": false, "enabled": false]])
 
-func topicRow(p, t) {
-    let title = t.peer?.name ?? clipped(t.name, 30)
+func topicLabel(t) = t.peer?.name ?? clipped(t.name, 30)
+
+func topicRow(p, t, labels) {
+    let title = count(labels[topicLabel(t)]) > 1 ? (t.peer?.name ?? t.name) : topicLabel(t)
     return [...lock(p), "title": title, "id": p.locked ? premium(p) : ["thread": t.id], "full": true,
         "spans": [["text": title, "weight": "medium", "color": "text"]],
         "drawable": ["avatar": t.peer != nil ? avatar(t.peer.id) : t.icon]]
@@ -28,7 +30,8 @@ func topicRow(p, t) {
 
 func topicRows(p) {
     let allowed = reverse(filter(p.forward.topics ?? [], t => t.id != nil && t.allowed))
-    return map(filter(allowed, t => t.general && t.hidden) + filter(allowed, t => !t.general || !t.hidden), t => topicRow(p, t))
+    let labels = groupBy(allowed, t => topicLabel(t))
+    return map(filter(allowed, t => t.general && t.hidden) + filter(allowed, t => !t.general || !t.hidden), t => topicRow(p, t, labels))
 }
 
 func linkedRows(p) = map(filter(p.forward.linked ?? [], t => !t.community && t.allowed), t => ["custom": "peer", "peer": t.id, "limit": 30])

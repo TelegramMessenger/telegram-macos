@@ -438,3 +438,19 @@ test "missing art, a photo, an animation and a long localized title keep the her
     set(data: ["ready": true, "kind": "gift", "address": "EQmissing", "name": "Plush Pepe #17", "hasArt": false, "scale": 2])
     expect(!element("collectible_model_still").exists && element("collectible_model").frame.width == 136)
 }
+
+test "the price of a username keeps its thousands and the name of its currency" {
+    expect(purchasePrice(123456, "BRL") == "R$ 1.234,56")
+    expect(purchasePrice(123456789, "IDR") == "Rp1.234.567,89")
+    expect(purchasePrice(150000000, "CLP") == "$ 150.000.000")
+    expect(purchasePrice(123456789, "VND") == "123.456.789 ₫")
+    expect(purchasePrice(123456, "CHF") == "1'234.56 CHF")
+    expect(purchasePrice(100000, "CHF") == "1'000 CHF")
+    expect(purchasePrice(100000, "USD") == "$1,000")
+    expect(purchasePrice(1005, "USD") == "$10.05")
+    expect(purchasePrice(5250000000, "TON") == "5.25")
+    expect(purchasePrice(5256789012, "ton") == "5.2567")
+    expect(purchasePrice(-123450, "CHF") == "-1'234.5 CHF")
+    set(data: ["cryptoAmount": "5000000000", "fiatAmount": "123456", "currency": "BRL"])
+    expect(contains(last(collectibleUsernameRows(data)).value, "R$ 1.234,56"))
+}

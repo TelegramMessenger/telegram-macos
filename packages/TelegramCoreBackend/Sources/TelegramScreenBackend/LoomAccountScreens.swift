@@ -28,8 +28,15 @@ extension LoomPeerAvatars {
 extension AccountContextProtocol {
     @discardableResult
     public func openPrivacyLimited(_ peerId: EnginePeer.Id, _ failures: [(EnginePeer.Id, AddChannelMemberError)]) -> EnginePeer.Id? {
-        let limited = failures.filter { switch $0.1 { case .bot, .botDoesntSupportGroups, .tooMuchBots: false default: true } }
-        guard !limited.isEmpty else { return failures.compactMap { if case let .bot(id) = $0.1 { id } else { nil } }.first }
+        let bot = failures.compactMap { if case let .bot(id) = $0.1 { id } else { nil } }.first
+        let limited = failures.filter {
+            switch $0.1 {
+            case .bot: false
+            case .botDoesntSupportGroups, .tooMuchBots: bot == nil
+            default: true
+            }
+        }
+        guard !limited.isEmpty else { return bot }
         let restricted = limited.compactMap { if case let .restricted(peer) = $0.1 { (id: $0.0, peer: peer) } else { nil } }
         let ids = restricted.map { Value.int(Int($0.id.toInt64())) }, forbidden = restricted.compactMap(\.peer)
         if !ids.isEmpty { LoomScreens.open("invite.privacyLimited", context: self, state: ["peerId": .int(Int(peerId.toInt64())), "ids": .list(ids)], native: ["forbidden": forbidden], presentation: .modal) }
@@ -41,6 +48,8 @@ extension AccountContextProtocol {
             case .limitExceeded: isChannel ? "Channel.ErrorAddTooMuch" : "Group.UsersTooMuchError"
             case .tooMuchJoined: "Invite.ChannelsTooMuch"
             case .kicked: "Channel.AddUserKickedError"
+            case .botDoesntSupportGroups: "Channel.BotDoesntSupportGroups"
+            case .tooMuchBots: "Channel.TooMuchBots"
             default: "UnknownError"
             }
             LoomAppUI.infoAbove(translate(key: key, []), for: hostWindow)
