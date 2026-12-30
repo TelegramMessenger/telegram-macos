@@ -3931,6 +3931,13 @@ test "an AI rewrite without a send button only marks the request as running" {
     expect(!sendControl.flags.busy)
 }
 
+test "the end of a rewrite that never ran changes nothing" {
+    handle("sendUpdate", args: [["text": true], ["animated": false], 1])
+    handle("aiRewrite", args: ["end", 0, false])
+    expect(sendControl.active == "send")
+    expect(sendControl == sendControlUpdate(sendControlRest(), composerSendState(["text": true]), ["animated": false], 1).send)
+}
+
 test "a rewrite asked for without its animation keeps the send icon" {
     scenario("composer-draft")
     handle("aiRewrite", args: ["busy"])
