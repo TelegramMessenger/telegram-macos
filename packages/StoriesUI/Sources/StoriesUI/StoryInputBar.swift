@@ -98,7 +98,7 @@ final class StoryInputBar {
         guard let arguments else { return }
         let recording = recordings.last.flatMap { $0.removing ? nil : $0 }
         if let recorder = state.inputRecording {
-            guard recording == nil, let parent = arguments.context.hostWindow as? RecorderWindow,
+            guard recording == nil, let parent = arguments.context.hostWindow as? HandlerWindow,
                   let overlay = StoryRecorderOverlayWindowController(bar: self, recorder: recorder, arguments: arguments, parent: parent, animated: animated) else { return }
             recordings.append(overlay)
         } else if let recording {
