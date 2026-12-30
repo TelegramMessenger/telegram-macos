@@ -306,3 +306,10 @@ test "A grouped decimal quote pastes back with its unit too" {
     handle("input", args: ["1,250.75 TON"])
     expect(nanotons == 1250750000000 && amountText == "1250.75")
 }
+
+test "the balance beside an offer keeps its part of a Star" {
+    set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 10, "nanos": 500000000], tonFunds: ["ready": true, "balance": 0])
+    expect(element("balance-amount").text == "10.50")
+    set(starFunds: ["ready": true, "balance": 10, "nanos": 0])
+    expect(element("balance-amount").text == "10")
+}

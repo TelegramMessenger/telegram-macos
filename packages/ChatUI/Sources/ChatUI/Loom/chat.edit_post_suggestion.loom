@@ -193,7 +193,7 @@ FillScreen(bottom: 0) {
                         Label(text: trim(l10n("Star.Purchase.Balance", "")), role: .text).offset(x: 0, y: 2)
                         HStack(spacing: 3) {
                             CurrencyLogo(ton: isTon(), shift: 1)
-                            TintedLabel(text: isTon() ? amounts.ton(balance(), 2) : amounts.stars(balance(), 0), font: 13).id("balance-amount")
+                            TintedLabel(text: isTon() ? amounts.ton(balance(), 2) : amounts.stars(balance(), starFunds.nanos ?? 0), font: 13).id("balance-amount")
                         }.pixelCenter().id("balance")
                     }
                 }
