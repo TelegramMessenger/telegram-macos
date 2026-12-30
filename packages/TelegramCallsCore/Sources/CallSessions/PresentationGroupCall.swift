@@ -1917,8 +1917,8 @@ open class GroupCallSession {
     }
 
     public func kickPeer(id: EnginePeer.Id) {
+        self.removedPeer(id)
         if self.isConference {
-            self.removedPeer(id)
             self.e2eContext?.kickPeer(id: id)
         }
     }
