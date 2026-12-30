@@ -29,6 +29,20 @@ def target(name, *dependencies, kind="regular"):
 
 
 class NativePreflightTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux-only parser runner")
+    def test_empty_shard_completes_without_toolchain(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            summary = folder / "summary.md"
+            environment = dict(os.environ, PATH=scratch, GITHUB_STEP_SUMMARY=str(summary))
+            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "PreviewRangesTests",
+                       "--shard", "2", "--shards", "2"]
+            result = subprocess.run(command, env=environment, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
+            self.assertIn("No parser suites assigned to shard 2 of 2.", result.stdout)
+            self.assertEqual(summary.read_text(encoding="utf-8"), result.stdout)
+
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("swift"), "needs native Swift on Linux")
     def test_missing_compilers_are_reported_without_traceback(self):
         with tempfile.TemporaryDirectory() as scratch:
