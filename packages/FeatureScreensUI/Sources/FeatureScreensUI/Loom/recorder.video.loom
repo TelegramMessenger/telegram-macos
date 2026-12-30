@@ -103,6 +103,7 @@ on change(name) {
             videoRecorder.saveThumbnail()
         } else if status.kind == "failed" {
             videoRecorder.fail()
+            if phase == "idle" { ui.toast(status.noMicrophone ? l10n("Chat.Input.Dictation.Error.NoInput") : l10n("StoryCreationController.VideoNoteCameraUnavailable")) }
             finish("failed")
         } else if status.kind == "stopped" {
             finish("stopped")

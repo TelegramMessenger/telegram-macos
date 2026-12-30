@@ -34,7 +34,7 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
             return (state.pipeline.statePromise.get() |> deliverOnMainQueue).start(next: { [weak self] status in
                 self?.status = status
                 revision += 1
-                update(.record(["kind": .string(Self.statusCase(of: status)), "revision": .int(revision)]))
+                update(.record(["kind": .string(Self.statusCase(of: status)), "revision": .int(revision), "noMicrophone": .bool(status == .failed && !Platform.current.captureDevices.cameras(includingMuxed: false).isEmpty && Platform.current.captureDevices.microphones.isEmpty)]))
             }).dispose
         case .videoRecorderDuration(let active):
             guard active else { return {} }
