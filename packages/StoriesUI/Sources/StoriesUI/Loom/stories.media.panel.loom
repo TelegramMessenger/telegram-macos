@@ -14,8 +14,9 @@ component SelectionButton(icon, action, title) {
     let pending = mutation != nil && mutation.story == nil && mutation.action == action
     ZStack {
         GlassButton(image: pending ? "" : icon, tint: panel.tint, enabled: mutation == nil)
+            .busy(pending).accessibility(title, role: "button").id(action).onTap { emit("act", action) }
         if pending { RowSpinner(size: 18) }
-    }.frame(width: 40, height: 40).busy(pending).accessibility(title, role: "button")
+    }.frame(width: 40, height: 40)
 }
 state pinCount = 0
 state pendingDelete = ["ids": [], "token": ""]
@@ -75,6 +76,14 @@ on archived() {
     ui.toast(storyArchiveToast(panel.archived, data.isChannel))
 }
 
+on act(action) {
+    if action == "pin" {
+        emit("pinSelection")
+    } else if mutation == nil && count(panel.selection) > 0 && panel.onStage {
+        stories.mediaPrepareDeleteStories(panel.selection)
+    }
+}
+
 on deleteReady(ids, token) {
     if mutation == nil && count(ids) > 0 {
         pendingDelete = ["ids": ids, "token": token]
@@ -100,18 +109,12 @@ ZStack(alignment: .topLeading) {
                     } else {
                         let unpins = selectionPinned()
                         SelectionButton(icon: unpins ? "theme:Icon_GroupCall_Unpin:text" : "theme:Icon_ChatSwipingPin:text", action: "pin", title: l10n(unpins ? "VoiceOver.Common.Unpin" : "VoiceOver.Common.Pin"))
-                            .id("pin").onTap { if mutation == nil { emit("pinSelection") } }
                     }
                     Spacer()
                     TintedAction(variant: .toolbar, title: l10n(panel.archived ? "StoryMedia.Unarchive" : "StoryMedia.Archive"), ink: panel.ink, tint: panel.tint, loading: mutation.action == "archive" && mutation.story == nil)
                         .id("archive").onTap { if mutation == nil { stories.mediaArchiveSelected() } }
                     Spacer()
                     SelectionButton(icon: "theme:Icon_MessageActionPanelDelete:text", action: "delete", title: l10n("VoiceOver.Common.Delete"))
-                        .id("delete").onTap {
-                            if mutation == nil && count(panel.selection) > 0 && panel.onStage {
-                                stories.mediaPrepareDeleteStories(panel.selection)
-                            }
-                        }
                 }.padding(leading: 12, trailing: 12).frame(height: 50).fillWidth().id("selection")
             } else if shown == "folder" {
                 HStack(spacing: 0) {
