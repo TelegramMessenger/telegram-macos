@@ -83,8 +83,20 @@ test "spaces around a tag name are not saved and do not count to its limit" {
     set(reaction: ["builtin": "👍"])
     handle("appear")
     type("label", " abcdefghijkl ")
+    expect(remainingUnits() == 0)
     handle("primary")
     expectCall("ui.shake", count: 0)
     expectCall("savedMessages.setTagTitle", args: [["builtin": "👍"], "abcdefghijkl"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a previously saved blank tag can be cleared explicitly" {
+    set(reaction: ["stars": true], label: "   ")
+    handle("appear")
+    expect(!hasDraft())
+    set(label: "")
+    expect(hasDraft())
+    handle("primary")
+    expectCall("savedMessages.setTagTitle", args: [["stars": true], nil], count: 1)
     expectCall("ui.done", count: 1)
 }
