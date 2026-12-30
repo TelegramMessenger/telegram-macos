@@ -115,6 +115,7 @@ test "Table sizing uses the value width left by the badge and icon" {
     expect(element("row.0").frame.height > 65)
     set(table: ["titleColor": "secondary", "rows": []])
     expect(shown().titleColor == "secondary" && !element("row.0").exists)
+    expect(element("table").frame.height == 0)
 }
 
 test "a table takes the rows as the app sends them and gives each its own height" {
