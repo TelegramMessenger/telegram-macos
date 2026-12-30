@@ -116,6 +116,15 @@ test "an older part that adds no line asks for the next one" {
     expectCall("recentActions.loadMore", count: 1)
 }
 
+test "Down at the newest event keeps the current person" {
+    scenario("history")
+    key("up")
+    key("down")
+    expect(state("focusedLink") == "peer:10")
+    key("return")
+    expectCall("recentActions.openPeer", args: ["10"], count: 1)
+}
+
 test "the moderation effect is emitted once with one entry per distinct author" {
     scenario("history")
     expect(count(moderationRows(last(state("groups")))) == 2)
