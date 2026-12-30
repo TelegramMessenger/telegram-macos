@@ -611,6 +611,11 @@ test "a long name and username take the room of the header up to its edge" {
     expect(!element("info-username").exists || element("info-username").frame.x + element("info-username").frame.width > element("account-qr-code").frame.x + element("account-qr-code").frame.width - 10)
 }
 
+test "a username without a phone fits below the QR button in the account cover" {
+    set(data: ["ready": true, "modal": true, "header": ["user": ["firstName": "Ada"], "username": "a_long_username_without_a_phone"]])
+    expect(!element("info-username").exists || element("info-username").frame.y >= element("account-qr-code").frame.y + element("account-qr-code").frame.height)
+}
+
 test "a settings search names what was not found" {
     set(data: ["ready": true, "modal": true], searching: true, query: "harbour", results: nil)
     expect(!element("search_empty").exists)

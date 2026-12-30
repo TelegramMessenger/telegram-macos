@@ -11,7 +11,7 @@ component AccountCover(active, rounded, story = false, next = "") {
                 }.spacing(0).justify(.center).pixelCenter().frame(width: 34, height: 34).cornerRadius(17).ripple("track")
                     .accessibility(l10n("VoiceOver.Common.QRCode"), role: "button")
                     .onTap { emit("open", "headerQr") }.id("account-qr-code")
-            }.margin(top: 31, trailing: 15).fillWidth()
+            }.margin(top: 3, trailing: 15).fillWidth()
         }.frame(height: 96).fillWidth()
         Rect().frame(height: 8).fillWidth().background("highlight")
         Spacer().frame(height: 6)
