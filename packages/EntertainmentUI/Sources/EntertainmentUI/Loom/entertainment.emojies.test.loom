@@ -945,3 +945,20 @@ test "the left and right keys mark the emoji on that side, also in a right-to-le
     expect(keyStep("left", true) == 1 && keyStep("right", true) == -1)
     expect(keyStep("down", false) == 0 && keyStep("down", true) == 0)
 }
+
+test "Cancel keeps the recent reactions" {
+    scenario("cancelled")
+    set(ready: true, activeTab: "recent", data: ["ready": true, "mode": "reactions", "topReactions": [["kind": "builtin", "id": "👍", "item": ["id": "0_1", "stickerText": "👍"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "packs": []])
+    tap("clearRecentReactions")
+    expectCall("ui.ask", args: [["title": "Recently Used", "text": "This action can't be undone", "ok": "Clear", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("stickers.clearReactions", count: 0)
+}
+
+test "a yes clears the recent reactions once" {
+    scenario("confirmed")
+    set(ready: true, activeTab: "recent", data: ["ready": true, "mode": "reactions", "topReactions": [["kind": "builtin", "id": "👍", "item": ["id": "0_1", "stickerText": "👍"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "packs": []])
+    tap("clearRecentReactions")
+    expectCall("stickers.clearReactions", count: 1)
+}

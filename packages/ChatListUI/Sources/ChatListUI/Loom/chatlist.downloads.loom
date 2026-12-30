@@ -14,6 +14,7 @@ import text
 import ui
 import downloads
 import names from "telegram:names"
+import removals from "telegram:removals"
 
 state data = ["ready": false, "active": [], "recent": []] from downloads.items()
 state locale = nil from app.locale()
@@ -42,7 +43,10 @@ on rowMenu(action) {
     if action == "finder" { ui.publish(["finder", menuFor]) }
     if action == "forward" { ui.publish(["forward", menuFor]) }
     if action == "goto" { ui.publish(["goto", menuFor]) }
-    if action == "delete" { downloads.delete(menuFor) }
+    if action == "delete" {
+        let file = find(data.active + data.recent, f => f.id == menuFor)
+        if file != nil && (await ui.ask(removals.question(fileTitle(file), l10n("StorageUsage.Clear.Confirm.Info"), l10n("Confirm.Delete")))).ok { downloads.delete(file.id) }
+    }
 }
 
 func menuItems(f) {
@@ -57,6 +61,8 @@ func menuItems(f) {
         chatMenuDanger(l10n("Message.Context.Delete"), "delete", "menu_delete")
     ], x => x != nil)
 }
+
+func fileTitle(f) = f.fileName ?? l10n("VoiceOver.Chat.Unknown")
 
 func fileSizeText(size, separator) {
     let unit = size >= 1073741824 ? 1073741824 : (size >= 1048576 ? 1048576 : (size >= 1024 ? 1024 : 1))
@@ -81,7 +87,7 @@ component FileRow(f, captionTop, canShow = f.status == "local" && !f.copyProtect
         HStack(spacing: 0, alignment: .top) {
             RoundedPicture(name: f.thumb, radius: f.previewCount > 0 ? 5 : 0).frame(width: 40, height: 40).id("thumb_\(f.id)").onTap { controlFile(f) }.focusable(f.status == "local")
             ZStack(alignment: .topLeading) {
-                Label(text: f.fileName ?? l10n("VoiceOver.Chat.Unknown"), role: .textMedium).lineLimit(1).padding(top: 2)
+                Label(text: fileTitle(f), role: .textMedium).lineLimit(1).padding(top: 2)
                 if canShow {
                     TintedLabel(text: l10n("Context.ShowInFinder"), font: 13, ink: "link").lineLimit(1)
                         .margin(top: captionTop).onTap { ui.publish(["finder", f.id]) }
@@ -98,7 +104,7 @@ component FileRow(f, captionTop, canShow = f.status == "local" && !f.copyProtect
             ProgressMeter(variant: .download, value: f.progress)
         }
     }.fillWidth().onTap { if f.status != "local" { controlFile(f) } }.onMenu { menuFor = f.id; ui.menu("rowMenu", menuItems(f)) }
-        .accessibility(f.fileName ?? l10n("VoiceOver.Chat.Unknown"), role: "button", value: fileMetadata(f)).id(f.id)
+        .accessibility(fileTitle(f), role: "button", value: fileMetadata(f)).id(f.id)
         .onAccessibilityPress { controlFile(f) }
         .accessibilityAction(canShow ? l10n("Context.ShowInFinder") : "") {
             if canShow { ui.publish(["finder", f.id]) }

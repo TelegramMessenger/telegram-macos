@@ -159,3 +159,11 @@ scenario "active-only" {
         "recent": [],
     ])
 }
+
+scenario "confirmed" {
+    library("ui.ask", ["value": ["ok": true]])
+}
+
+scenario "cancelled" {
+    library("ui.ask", ["value": ["ok": false]])
+}

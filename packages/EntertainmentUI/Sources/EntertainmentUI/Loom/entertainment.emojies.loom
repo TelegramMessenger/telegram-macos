@@ -919,7 +919,7 @@ component PickerBody(footer) {
                                     }.frame(width: 24, height: 24).pixelCenter().pressScale(1.03).pressOpacity(1)
                                         .id("clearRecentReactions")
                                         .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
-                                        .onTap { stickers.clearReactions() }
+                                        .onTap { if (await ui.ask(removals.recentReactions())).ok { stickers.clearReactions() } }
                                 }
                             }.padding(leading: sectionHeaderLeading(), trailing: isPopup() ? 8 : 16).frame(height: 30).fillWidth() }
                                 .id(section.id)
