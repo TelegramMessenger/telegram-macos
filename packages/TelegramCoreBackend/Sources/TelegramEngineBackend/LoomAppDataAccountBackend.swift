@@ -1207,7 +1207,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         call.waiveTimeout()
         call.onCancel((signal |> deliverOnMainQueue).start(next: { call.reply(value($0)) }, error: { call.fail(.string(error($0))) }, completed: { call.reply(completed()) }).dispose)
     }
-    private func deliver<T, E>(_ call: LoomCall, _ signal: Signal<T, E>) {
+    public func deliver<T, E>(_ call: LoomCall, _ signal: Signal<T, E>) {
         call.waiveTimeout()
         _ = (signal |> deliverOnMainQueue).start(error: { _ in call.fail("failed") }, completed: { call.reply() })
     }

@@ -56,6 +56,12 @@ public final class CallPage: LoomBoundLibrary, LoomPageBackend {
         guard let context else { return false }
         switch write.fields {
         case let .redial(key): redial(key, call, context)
+        case let .clearRecentCalls(forEveryone):
+            let messages = context.engine.messages
+            let check = messages.callList(scope: .all, index: .absoluteUpperBound(), itemCount: 100) |> take(1) |> castError(ClearCallHistoryError.self) |> mapToSignal { list -> Signal<Never, ClearCallHistoryError> in
+                list.items.contains { if case .message = $0 { true } else { false } } ? .fail(.generic) : .complete()
+            }
+            backend.deliver(call, messages.clearCallHistory(forEveryone: forEveryone) |> then(check))
         case let .joinConference(key):
             guard let (id, accessHash) = Self.identifier(key) else { call.fail("invalid"); break }
             let reference = InternalGroupCallReference.id(id: id, accessHash: accessHash)
