@@ -492,7 +492,7 @@ on primary() {
         if canComment(live) && utf16(messageText) > messageLimit(live) {
             ui.shake("message")
         } else if live.kind == "starGift" {
-            let withMessage = canComment(live)
+            let withMessage = canComment(live) && trim(messageText) != ""
             let wishText = withMessage ? messageText : ""
             let wishEntities = withMessage ? messageEntities : []
             if live.isAuction {
@@ -537,7 +537,8 @@ on primary() {
                 buyingPremium = true
                 button = shownButton()
                 try {
-                    let result = await gifts.buyPremium(live.premiumMonths, messageText, messageEntities)
+                    let blank = trim(messageText) == ""
+                    let result = await gifts.buyPremium(live.premiumMonths, blank ? "" : messageText, blank ? [] : messageEntities)
                     if result == "paid" { ui.confetti() }
                     emit("premiumBought", result == "paid" ? "done" : result == "invoiceMissing" ? "invoiceNotExists" : result == "storeCancelled" ? "cancelled" : result == "cancelled" ? "checkout" : result, "")
                 } catch err { emit("premiumBought", "checkout", "") }
