@@ -37,7 +37,7 @@ final class ChannelEventLogMessageTests: XCTestCase {
         let title = try facts(.changeTitle(prev: "Old", new: "New"))
         XCTAssertEqual(["id", "kind", "old", "value"].map { title[$0] as? String }, ["9", "title", "Old", "New"])
         XCTAssertEqual((title["actor"] as? NSDictionary)?["username"] as? String, "ann")
-        XCTAssertEqual(try facts(.changeAvailableReactions(previousValue: .all, updatedValue: .limited([.builtin("a"), .custom(5)])))["reactions"] as? [String], ["a", ""])
+        XCTAssertEqual(try facts(.changeAvailableReactions(previousValue: .all, updatedValue: .limited([.builtin("a"), .custom(5), .stars])))["reactions"] as? [[String: String]], [["text": "a"], ["text": "🤡", "emoji": "5"], ["text": "⭐️"]])
         XCTAssertEqual(try facts(.changeTheme(previous: nil, updated: "Day"))["kind"] as? String, "unknown")
     }
 

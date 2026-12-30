@@ -9,7 +9,7 @@ func restrictionUntil(seconds) = seconds == nil || seconds == 0 || seconds == 21
 
 func adminOrder() = [
     [1, "ChangeInfo"], [2, "PostMessages"], [131072, "ManageDirect"], [4, "EditMessages"], [8, "DeleteMessages"], [16, "BanUsers"],
-    [32, "AddUsers"], [128, "PinMessages"], [8192, "Topics"], [2048, "Calls"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"],
+    [32, "AddUsers"], [262144, "Channel.EditAdmin.ManageRanks"], [128, "PinMessages"], [8192, "Topics"], [2048, "Calls"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"],
     [16384, "Channel.EditAdmin.PostStories"], [32768, "Channel.EditAdmin.EditStories"], [65536, "Channel.EditAdmin.DeleteStories"],
     [1048576, "Channel.EditAdmin.Permission.ManageWelcomeMessages"]
 ]
@@ -120,7 +120,7 @@ func eventName(p, compact) = p.user == nil ? (p.title ? p.title : " ") : compact
 
 func peerSpan(p, compact) = ["text": eventName(p, compact), "link": "peer:" + p.id]
 func plainSpan(text) = ["text": text]
-func plainText(spans) = join(map(spans, "text"), "")
+func plainText(spans) = join(map(spans, s => s.emoji == nil ? s.text : l10n("InstalledStickers.CustomEmoji")), "")
 
 func substitute(run, values, toggle) = reduce(split(run.text, "§"), [], (a, piece, i) =>
     a + (i % 2 == 1 ? values[piece] ?? [] : piece == "" ? [] : [run.link == "s" ? ["text": piece, "link": toggle] : plainSpan(piece)]))
@@ -180,7 +180,7 @@ func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets
     : kind == "subscription" ? (e.until == nil ? [] : [plainSpan(formatDate(e.until, "shortDateTime"))])
     : kind == "linked" || kind == "unlinked" ? [peerSpan(e.updated ?? e.previous, false)]
     : kind == "callEnd" || kind == "historyTTL" || kind == "slowMode" ? [plainSpan(timer.timerPeriod(e.seconds))]
-    : kind == "reactions" ? [plainSpan(join(e.reactions, ", "))]
+    : kind == "reactions" ? reduce(e.reactions, [], (a, reaction, i) => a + (i > 0 ? [plainSpan(", ")] : []) + [reaction])
     : [plainSpan(contains(["deleteInvite", "editInvite", "revokeInvite", "joinInvite", "approved"], kind) ? replace(e.value, "https://", "") : kind == "topicUnpinned" ? e.old : e.value)]
 
 func summarySpans(events, group, expanded, account, id) {
