@@ -151,3 +151,9 @@ test "spaces around the title of a bot admin are not sent" {
     expectCall("peers.addBotAdmin", args: ["", "17", true, current(), "Helper"], count: 1)
     expectCall("peers.addBotAdmin", args: ["", "17", true, current(), "  Helper "], count: 0)
 }
+
+test "the switch of a group of rights of a bot says its group and how many are on" {
+    expect(element("messages.switch").exists && element("stories.switch").exists)
+    expect(groupSwitchName("Manage Messages", 2, 3) == "Manage Messages, 2/3")
+    expect(groupSwitchName("Manage Stories", 0, 3) == "Manage Stories, 0/3")
+}
