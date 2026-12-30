@@ -34,7 +34,8 @@ impl Verifier {
 
     pub fn is_valid(&self) -> bool {
         let challenge = reduced(words(&self.digest.finish()));
-        Point::base_multiple_plus(&self.response, &self.key.negated(), &challenge).words() == self.commitment
+        let actual = Point::base_multiple_plus(&self.response, &self.key.negated(), &challenge).words();
+        crate::full_width_difference(&actual, &self.commitment) == 0
     }
 }
 
@@ -88,11 +89,11 @@ pub fn sign(seed: &[u8; 32], public_key: &[u8; 32], message: &[u8]) -> [u8; 64] 
     from_fn(|index| if index < 32 { commitment[index] } else { response[index - 32] })
 }
 
-pub fn shared_secret(seed: &[u8; 32], public_key: &[u8; 32]) -> Option<[u8; 32]> {
+pub fn shared_secret(seed: &[u8; 32], public_key: &[u8; 32]) -> Option<crate::SharedSecret> {
     let y = Field::new(words(public_key));
     let u = (Field::ONE + y) * (Field::ONE - y).inverse();
     let secret = montgomery_multiple(u, &Secret::new(seed).scalar).words();
-    (secret != [0; 4]).then(|| bytes(secret))
+    (crate::full_width_difference(&secret, &[0; 4]) != 0).then(|| crate::SharedSecret(bytes(secret)))
 }
 
 pub(crate) fn words<const WORDS: usize, const BYTES: usize>(bytes: &[u8; BYTES]) -> [u64; WORDS] {

@@ -1,7 +1,7 @@
 use crate::curve25519::{Field, montgomery_multiple};
 use crate::ed25519::{bytes, reduced, words};
 use crate::edwards::Point;
-use crate::{Aes256, Sha512, shared_secret};
+use crate::{Aes256, Sha512, SharedSecret, shared_secret};
 use std::array::from_fn;
 
 const ORDER: [u64; 4] = [0x5812_631a_5cf5_d3ed, 0x14de_f9de_a2f7_9cd6, 0, 1 << 60];
@@ -255,5 +255,17 @@ fn a_counter_carries_through_its_last_eight_bytes() {
             cipher.apply_counter(&counter(block), &mut single);
             assert_eq!(single, *expected, "block {block} after {last}");
         }
+    }
+}
+
+#[test]
+fn compares_every_bit_of_a_shared_secret() {
+    let original = SharedSecret([0xa5; 32]);
+    assert!(original == SharedSecret([0xa5; 32]));
+    for bit in 0..256 {
+        let mut changed = [0; 32];
+        original.copy_to(&mut changed);
+        changed[bit / 8] ^= 1 << (bit % 8);
+        assert!(original != SharedSecret(changed));
     }
 }

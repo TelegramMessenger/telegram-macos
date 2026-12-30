@@ -67,7 +67,7 @@ impl Field {
     }
 
     fn is_zero(self) -> u64 {
-        zero_mask(self.0.iter().fold(0, |all, word| all | word))
+        zero_mask(crate::full_width_difference(&self.0, &[0; 4]))
     }
 
     fn doubled(self) -> Self {
@@ -240,7 +240,7 @@ impl Point {
     }
 
     fn coordinates(&self) -> Option<([u8; 32], [u8; 32])> {
-        let point = (self.z != Field::ZERO).then(|| self.affine(self.z.inverse()))?;
+        let point = (self.z.is_zero() == 0).then(|| self.affine(self.z.inverse()))?;
         Some((point.x.bytes(), point.y.bytes()))
     }
 
@@ -380,8 +380,8 @@ impl KeyAgreement {
         Point::base_by_secret(&self.0).coordinates()
     }
 
-    pub fn shared_secret(&self, x: &[u8; 32], y: &[u8; 32]) -> Option<[u8; 32]> {
-        Some(Point::read(x, y)?.by_secret(&self.0).coordinates()?.0)
+    pub fn shared_secret(&self, x: &[u8; 32], y: &[u8; 32]) -> Option<crate::SharedSecret> {
+        Some(crate::SharedSecret(Point::read(x, y)?.by_secret(&self.0).coordinates()?.0))
     }
 }
 
@@ -461,7 +461,7 @@ mod tests {
         let x = array("700c48f77f56584c5cc632ca65640db91b6bacce3a4df6b42ce7cc838833d287");
         let y = array("db71e509e3fd9b060ddb20ba5c51dcc5948d46fbf640dfe0441782cab85fa4ac");
         let secret = array("46fc62106420ff012e54a434fbdd2d25ccc5852060561e68040dd7778997bd7b");
-        assert_eq!(key.shared_secret(&x, &y), Some(secret));
+        assert!(key.shared_secret(&x, &y) == Some(crate::SharedSecret(secret)));
         assert!(key.shared_secret(&y, &x).is_none());
         assert!(KeyAgreement::new(&bytes(ORDER)).is_none());
         assert!(KeyAgreement::new(&[0; 32]).is_some_and(|key| key.public_key().is_none()));

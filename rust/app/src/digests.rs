@@ -1,8 +1,8 @@
 use loom_bridge::{LoomBridgeAnswer, find, keep};
 use std::sync::Mutex;
 use telegram_digests::{
-    AES_BLOCK, Aes256, KeyAgreement, Sha512, Verifier, authenticate, public_key, shared_secret,
-    sign,
+    AES_BLOCK, Aes256, KeyAgreement, Sha512, SharedSecret, Verifier, authenticate, public_key,
+    shared_secret, sign,
 };
 
 fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -55,18 +55,26 @@ fn compute(step: u64, input: &[u8], output: &mut [u8]) -> bool {
             .try_into()
             .ok()
             .and_then(|other| shared_secret(key, other))
-            .is_some_and(|secret| copy(&secret, output)),
+            .is_some_and(|secret| copy_secret(&secret, output)),
         3 => KeyAgreement::new(key)
             .filter(|_| rest.is_empty())
             .and_then(|key| key.public_key())
             .is_some_and(|(x, y)| copy([x, y].as_flattened(), output)),
-        4 => agreed(key, rest).is_some_and(|secret| copy(&secret, output)),
+        4 => agreed(key, rest).is_some_and(|secret| copy_secret(&secret, output)),
         5..=7 => transform(step, key, rest, output),
         _ => false,
     }
 }
 
-fn agreed(key: &[u8; 32], point: &[u8]) -> Option<[u8; 32]> {
+fn copy_secret(secret: &SharedSecret, output: &mut [u8]) -> bool {
+    let Ok(exact) = output.try_into() else {
+        return false;
+    };
+    secret.copy_to(exact);
+    true
+}
+
+fn agreed(key: &[u8; 32], point: &[u8]) -> Option<SharedSecret> {
     let (x, y) = point.split_first_chunk()?;
     KeyAgreement::new(key)?.shared_secret(x, y.try_into().ok()?)
 }
@@ -126,6 +134,36 @@ mod tests {
         assert!(!update(u64::MAX, b"", &mut []) && !check(u64::MAX, &[], &mut []));
         assert_eq!(open(0, &signature).id, 0);
         assert_eq!(open(0, &[0; 97]).id, 0);
+    }
+
+    #[test]
+    fn valid_inputs_require_exact_outputs() {
+        fn check_length(size: usize, fill: impl Fn(&mut [u8]) -> bool) {
+            assert!(fill(&mut vec![0; size]));
+            for length in [size - 1, size + 1] {
+                let mut output = vec![0xa5; length];
+                assert!(!fill(&mut output));
+                assert_eq!(output, vec![0xa5; length]);
+            }
+        }
+
+        let seed = [7; 32];
+        let public = public_key(&seed);
+        let (x, y) = KeyAgreement::new(&seed).unwrap().public_key().unwrap();
+        for (step, input, size) in [
+            (0, seed.to_vec(), 32),
+            (1, [seed.as_slice(), &public, b"message"].concat(), 64),
+            (2, [seed, public].as_flattened().to_vec(), 32),
+            (3, seed.to_vec(), 64),
+            (4, [seed, x, y].as_flattened().to_vec(), 32),
+            (5, vec![1; 65], 17),
+            (6, vec![1; 64], 16),
+            (7, vec![1; 64], 16),
+            (8, b"message".to_vec(), 64),
+        ] {
+            check_length(size, |output| compute(step, &input, output));
+        }
+        check_length(64, |output| code(3, b"keymessage", output));
     }
 
     #[test]
