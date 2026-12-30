@@ -278,7 +278,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         let editing = try screen(editor, info: info(kind: "forum", creator: true), participant: participant("member", rights: ["changeInfo"]), rank: "Boss")
         XCTAssertNotNil(row(editing, "rank"))
         XCTAssertNotNil(row(editing, "manageTopics"))
-        XCTAssertNil(row(editing, "stories"))
+        XCTAssertNotNil(row(editing, "stories"))
         editing.handle("input", [.string("rank"), .string("Chief 🙂")])
         XCTAssertEqual(editing.value(of: "rank"), .string("Chief "))
         editing.handle("primary")

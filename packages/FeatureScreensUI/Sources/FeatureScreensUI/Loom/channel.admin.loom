@@ -70,8 +70,8 @@ func group(id, subs) = ["id": id, "subs": subs]
 func messages() = group("messages", ["postMessages", "editMessages", "deleteMessages"])
 func stories() = group("stories", ["postStories", "editStories", "deleteStories"])
 func order() = info.kind == "broadcast" ? [one("changeInfo"), messages(), stories(), one("manageDirect"), one("inviteUsers"), one("manageCalls"), one("manageWelcomeMessages"), one("addAdmins")]
-    : info.kind == "forum" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("pinMessages"), one("manageTopics"), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
-    : info.kind == "supergroup" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("pinMessages"), stories(), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
+    : info.kind == "forum" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("manageRanks"), one("pinMessages"), one("manageTopics"), stories(), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
+    : info.kind == "supergroup" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("manageRanks"), one("pinMessages"), stories(), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
     : [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("manageCalls"), one("manageWelcomeMessages"), one("pinMessages"), one("anonymous"), one("addAdmins")]
 func visible() = info.kind == "group" ? filter(order(), x => contains(info.mask, x.id))
     : filter(order(), x => count(x.subs) == 0 ? contains(myRights(), x.id) : any(x.subs, s => contains(myRights(), s)))
