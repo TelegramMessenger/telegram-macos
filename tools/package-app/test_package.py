@@ -823,6 +823,22 @@ class TelegramPackageTests(unittest.TestCase):
             self.assertNotIn("Traceback", result.stderr)
             self.assertFalse(output.exists())
 
+    def test_unreadable_manifest_reports_error_without_creating_output(self):
+        for contents in (b"{", b"\xff", b"[]", None):
+            with self.subTest(contents=contents), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                manifest, output = root / "package.json", root / "output"
+                if contents is None:
+                    manifest.mkdir()
+                else:
+                    manifest.write_bytes(contents)
+                result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"),
+                                         "--tree", str(root), str(output)], cwd=root, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"cannot read package manifest {manifest}:", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertFalse(output.exists())
+
     @unittest.skipUnless(sys.platform == "linux", "Linux desktop resources")
     def test_linux_desktop_files_are_checked_before_build(self):
         with tempfile.TemporaryDirectory() as scratch:
