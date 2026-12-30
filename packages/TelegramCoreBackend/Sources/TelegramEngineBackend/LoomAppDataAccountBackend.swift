@@ -886,16 +886,15 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
     public func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
-        let write = requestWrite.operation
         if hooks.features?.write(requestWrite, call, self) == true || hooks.page(call)?.write(requestWrite, call, self) == true { return }
-        if let key = write.hostKey {
+        if let key = requestWrite.operation.hostKey {
             if let host = hooks.host(key, call) { host.write(requestWrite, call: call); return }
-            switch write {
+            switch requestWrite.fields {
             case .colorOffer, .openSettingsWallet, .openSettingsHelp: call.reply()
             case .confirmColorGift: call.reply(false)
             case .payColorGift, .applyColors: call.fail("cancelled")
-            case .installSet:
-                guard case let .installSet(key) = requestWrite.fields, let info = Int64(key).flatMap({ id in stickerPackInfos.with { $0[id]?.info } }) else { return call.fail("invalid") }
+            case .installSet(let id):
+                guard let id = Int64(id), let info = stickerPackInfos.with({ $0[id]?.info }), info.id.namespace == Namespaces.ItemCollection.CloudStickerPacks else { return call.fail("invalid") }
                 complete(call, installStickerPack(.id(id: info.id.id, accessHash: info.accessHash), engine: engine))
             default: call.fail("unavailable")
             }

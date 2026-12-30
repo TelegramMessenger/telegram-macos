@@ -51,10 +51,11 @@ SettingsScreen {
             StickerPackListCard(items: packs) {
                 slot row(pack) {
                     let installed = pack.installed ?? false
-                    StickerPackRow(pack: pack, actionLabel: installed ? "" : l10n("VoiceOver.Common.Add"), removeAction: false) {
+                    let installing = contains(adding, pack.id)
+                    StickerPackRow(pack: pack, actionLabel: installed || installing ? "" : l10n("VoiceOver.Common.Add"), removeAction: false) {
                         if installed {
                             Icon("icon.stickersAddedFeatured").id("add-" + pack.id)
-                        } else if contains(adding, pack.id) {
+                        } else if installing {
                             RowSpinner().id("adding-" + pack.id)
                         } else {
                             ImageButton("icon.stickersAddFeatured").id("add-" + pack.id).onTap { emit("addPack", pack.id) }
