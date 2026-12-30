@@ -223,14 +223,18 @@ on balancePicked(id) {
 
 func marketName(text) = join(regexFindAll(replace(text, " ", "_"), "[\\p{L}\\p{N}_]+") ?? [], "")
 func marketKey(text) = lower(replace(marketName(text), "_", ""))
-func marketMatch(entries, kind, token, normalized) = first(entries, entry =>
-    (kind != "collection" && entry.id == kind + ":" + trim(token)) || (normalized != "" && entry.key == normalized))?.id
+func marketMatch(entries, exact, normalized) = first(entries, entry =>
+    entry.id == exact || (normalized != "" && entry.key == normalized))?.id
+
+func matchLinkIds(kind, options, tokens) {
+    let entries = map(filter(options, option => inGroup(option.id, kind)), option => ["id": option.id, "key": marketKey(option.name)])
+    let ids = map(tokens, token => marketMatch(entries, kind == "collection" ? nil : kind + ":" + token, marketKey(token)))
+    return unique(filter(ids, id => id != nil))
+}
 
 func linkIds(kind, options, values) {
-    let tokens = unique(filter(split(substring(values ?? "", 0, 2048), ","), token => token != ""))
-    let entries = map(filter(options, option => inGroup(option.id, kind)), option => ["id": option.id, "key": marketKey(option.name)])
-    let ids = map(tokens, token => marketMatch(entries, kind, token, marketKey(token)))
-    return unique(filter(ids, id => id != nil))
+    let tokens = unique(filter(map(split(substring(values ?? "", 0, 2048), ","), token => trim(token)), token => token != ""))
+    return count(tokens) == 0 ? [] : matchLinkIds(kind, options, tokens)
 }
 
 func linkNames(kind, ids, options) {
