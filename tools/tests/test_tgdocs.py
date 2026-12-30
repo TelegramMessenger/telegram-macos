@@ -217,6 +217,38 @@ class TgdocsLibraryDeclarationTests(unittest.TestCase):
         self.assertEqual([(f[0], f[5]) for f in library["functions"]], [("first", 4), ("second", 7)])
 
 
+    def test_a_broken_library_catalog_is_reported_without_a_traceback(self):
+        import tgdocs_modules as modules
+
+        function = '{"name": "read", "kind": "source", "access": "user", "summary": "reads"}'
+        cases = {
+            "{": "not valid JSON",
+            "\ufffd": "not valid JSON",
+            "null": "expected a list of libraries, each with a name, a summary and functions",
+            "{}": "expected a list of libraries, each with a name, a summary and functions",
+            "[1]": "expected a list of libraries, each with a name, a summary and functions",
+            "[{}]": "expected a list of libraries, each with a name, a summary and functions",
+            '[{"name": "library", "summary": "test"}]': "expected a list of libraries, each with a name, a summary and functions",
+            '[{"name": "library", "summary": "test", "functions": [{"name": "read"}]}]': "expected a list of libraries, each with a name, a summary and functions",
+            '[{"name": 1, "summary": "test", "functions": []}]': "expected a list of libraries, each with a name, a summary and functions",
+            '[{"name": "library", "summary": "test", "functions": [%s]}]' % function.replace('"reads"', "5"): "expected a list of libraries, each with a name, a summary and functions",
+            '[{"name": "library", "summary": "test", "functions": [%s]}]' % function.replace('"summary"', '"parameters": 5, "summary"'): "expected a list of libraries, each with a name, a summary and functions",
+        }
+        for catalog, reason in cases.items():
+            with self.subTest(catalog=catalog), tempfile.TemporaryDirectory() as root:
+                path = Path(root) / modules.LIBRARIES_PATH
+                path.parent.mkdir(parents=True)
+                path.write_text(catalog, encoding="utf-8")
+                (Path(root) / "Telegram-Mac/packages-integration/hooks").mkdir(parents=True)
+                (Path(root) / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
+                for command in (["reindex"], ["where", "library.read"]):
+                    result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), *command], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertEqual(result.stderr.decode("utf-8"), "tgdocs: %s: %s\n" % (modules.LIBRARIES_PATH, reason))
+                self.assertFalse((Path(root) / ".build/tgdocs/modules.marshal").exists())
+
+
 class TgdocsManifestTests(unittest.TestCase):
     def targets(self, manifest):
         parsed = tgdocs_modules.parse_manifest(str(ROOT), str(ROOT / "packages/Example/Package.swift"), textwrap.dedent(manifest))

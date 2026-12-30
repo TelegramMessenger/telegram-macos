@@ -333,15 +333,32 @@ def catalog_name_lines(text):
     return lines
 
 
+class CatalogError(Exception):
+    pass
+
+
 def library_declarations(root):
     text = read(os.path.join(root, LIBRARIES_PATH)) or "[]"
+    try:
+        return checked_declarations(text)
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        reason = "not valid JSON" if isinstance(error, ValueError) else "expected a list of libraries, each with a name, a summary and functions"
+        raise CatalogError("%s: %s" % (LIBRARIES_PATH, reason)) from error
+
+
+def checked_declarations(text):
+    catalog = json.loads(text)
+    if not isinstance(catalog, list) or not all(isinstance(entry, dict) for entry in catalog):
+        raise TypeError
     libraries = {}
-    for entry, (line, function_lines) in zip(json.loads(text), catalog_name_lines(text)):
+    for entry, (line, function_lines) in zip(catalog, catalog_name_lines(text)):
         name = entry["name"]
         functions = [[function["name"], ",".join(function.get("parameters", [])),
                       function["kind"], function["access"], function["summary"], function_line,
                       function.get("appData", ""), function.get("host", "")]
                      for function, function_line in zip(entry["functions"], function_lines)]
+        if not all(isinstance(value, str) for value in [name, entry["summary"]] + [function[index] for function in functions for index in (0, 2, 3, 4)]):
+            raise TypeError
         libraries[name] = {"symbol": entry.get("symbol", name), "line": line, "summary": entry["summary"], "functions": functions}
         if entry.get("binding"):
             libraries[name]["binding"] = entry["binding"]
