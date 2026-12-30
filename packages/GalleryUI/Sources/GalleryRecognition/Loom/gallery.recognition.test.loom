@@ -100,6 +100,12 @@ test "The plate behind a leaning translation keeps the size of its line" {
     expect(abs(element("translated-4").frame.width - 300) < 0.1 && abs(element("translated-4").frame.height - 60) < 0.1)
 }
 
+test "Inactive recognition hides the progress bar" {
+    scenario("progress")
+    handle("result", args: [nil, nil])
+    expect(!state("progressShown"))
+}
+
 test "Recognition progress fills the bottom line and finishing hides it" {
     scenario("progress")
     expect(element("progressLine").frame.width == 405 && element("progressLine").frame.height == 2)
