@@ -48,8 +48,7 @@ func switchInlineReturns(raw) {
 
 func emptyReplyPrompt(contents) {
     let action = l10n("QuickReply.ChatRemoveGeneric.DeleteAction")
-    let greeting = l10n("QuickReply.ChatRemoveGreetingMessage.Title")
-    return contents == "greetingMessageInput" ? ["title": greeting, "text": greeting, "ok": action]
+    return contents == "greetingMessageInput" ? ["title": l10n("QuickReply.ChatRemoveGreetingMessage.Title"), "text": "", "ok": action]
         : contents == "awayMessageInput" ? ["title": l10n("QuickReply.ChatRemoveAwayMessage.Title"), "text": l10n("QuickReply.ChatRemoveAwayMessage.Text"), "ok": action]
         : contents == "quickReplyMessageInput" ? ["title": l10n("QuickReply.ChatRemoveGeneric.Title"), "text": l10n("QuickReply.ChatRemoveGeneric.Text"), "ok": action]
         : nil
