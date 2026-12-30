@@ -163,7 +163,12 @@ test "redial is limited to busy and disconnected terminations" {
     expect(callRedial(["phase": "terminated", "termination": "busy"]))
     expect(callRedial(["phase": "terminated", "termination": "error", "error": "disconnected"]))
     expect(!callRedial(["phase": "terminated", "termination": "hungUp"]))
+    expect(!callRedial(["phase": "terminated", "termination": "missed"]))
+    expect(!callRedial(["phase": "terminated", "termination": "switchedToConference"]))
     expect(!callRedial(["phase": "terminated", "termination": "error", "error": "generic"]))
+    expect(!callRedial(["phase": "terminated", "termination": "error", "error": "privacyRestricted"]))
+    expect(!callRedial(["phase": "terminated", "termination": "error", "error": "notSupportedByPeer"]))
+    expect(!callRedial(["phase": "terminated", "termination": "error", "error": "serverProvided"]))
     expect(!callRedial(["phase": "active", "termination": "busy"]))
 }
 
