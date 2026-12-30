@@ -325,7 +325,10 @@ public final class ChatPresentationInterfaceState: Equatable {
         public var allowedReactions: PeerAllowedReactions?
         public var sendAsPeers: [SendAsPeer]?
         public var currentSendAsPeerId: EnginePeer.Id?
-        public var inviteRequestsPending: Int32?
+        public var inviteRequestsPending: Int32? {
+            didSet { if inviteRequestsPending != oldValue { inviteRequestsPendingPeers = nil } }
+        }
+        fileprivate var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?
         public var botMenu: BotMenu?
         public var attachItems: [AttachMenuBot] = []
         public var savedMessageTags: SavedMessageTagsValue?
@@ -347,7 +350,7 @@ public final class ChatPresentationInterfaceState: Equatable {
                   lhs.isNotAccessible == rhs.isNotAccessible, lhs.hasScheduled == rhs.hasScheduled, lhs.hasPendingSend == rhs.hasPendingSend, lhs.slowMode == rhs.slowMode, lhs.groupCall == rhs.groupCall,
                   lhs.messageSecretTimeout == rhs.messageSecretTimeout, lhs.allowedReactions == rhs.allowedReactions, lhs.sendAsPeers == rhs.sendAsPeers,
                   lhs.currentSendAsPeerId == rhs.currentSendAsPeerId, lhs.inviteRequestsPending == rhs.inviteRequestsPending, lhs.botMenu == rhs.botMenu,
-                  lhs.savedMessageTags == rhs.savedMessageTags,
+                  lhs.inviteRequestsPendingPeers == rhs.inviteRequestsPendingPeers, lhs.savedMessageTags == rhs.savedMessageTags,
                   lhs.playedMessageEffects == rhs.playedMessageEffects, lhs.connectedBot == rhs.connectedBot, lhs.shortcuts == rhs.shortcuts,
                   lhs.adMessage == rhs.adMessage, lhs.discussionGroupId == rhs.discussionGroupId, lhs.peerStatus == rhs.peerStatus, lhs.starsState == rhs.starsState,
                   lhs.monoforumState == rhs.monoforumState, lhs.monoforumTopics == rhs.monoforumTopics, lhs.removePaidMessageFeeData == rhs.removePaidMessageFeeData
@@ -390,6 +393,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var sendAsPeers: [SendAsPeer]? { header.sendAsPeers }
     public var currentSendAsPeerId: EnginePeer.Id? { header.currentSendAsPeerId }
     public var inviteRequestsPending: Int32? { header.inviteRequestsPending }
+    public var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]? { header.inviteRequestsPendingPeers }
     public var botMenu: BotMenu? { header.botMenu }
     public var attachItems: [AttachMenuBot] { header.attachItems }
     public var savedMessageTags: SavedMessageTagsValue? { header.savedMessageTags }
@@ -426,7 +430,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var canInvokeBasicActions: (delete: Bool, forward: Bool)
     public private(set) var hidePinnedMessage: Bool = false
     public private(set) var tempPinnedMaxId: EngineMessage.Id?
-    public private(set) var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?
     public private(set) var alwaysPaidMessage: Bool = false
     public private(set) var _sendPaidMessageStars: StarsAmount?
     public private(set) var freezeAccount: Int32 = 0
@@ -829,7 +832,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         canInvokeBasicActions = state.canInvokeBasicActions
         hidePinnedMessage = state.hidePinnedMessage
         tempPinnedMaxId = state.tempPinnedMaxId
-        inviteRequestsPendingPeers = state.inviteRequestsPendingPeers
         alwaysPaidMessage = state.alwaysPaidMessage
         _sendPaidMessageStars = state._sendPaidMessageStars
         freezeAccount = state.freezeAccount
@@ -861,7 +863,6 @@ public final class ChatPresentationInterfaceState: Equatable {
             lhs.freezeAccountAppealAddressName == rhs.freezeAccountAppealAddressName,
             lhs.freezeAccount == rhs.freezeAccount,
             lhs.tempPinnedMaxId == rhs.tempPinnedMaxId,
-            lhs.inviteRequestsPendingPeers == rhs.inviteRequestsPendingPeers,
             lhs.limitConfiguration == rhs.limitConfiguration,
             lhs.chatLocation == rhs.chatLocation,
             lhs.chatMode == rhs.chatMode,
@@ -1010,9 +1011,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         return updating { $0.tempPinnedMaxId = tempPinnedMaxId }
     }
     
-    public func withUpdatedInviteRequestsPendingPeers(_ inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?) -> ChatPresentationInterfaceState {
-        return updating { $0.inviteRequestsPendingPeers = inviteRequestsPendingPeers }
-    }
+    public func withUpdatedInviteRequestsPendingPeers(_ peers: [PeerInvitationImportersState.Importer]?) -> ChatPresentationInterfaceState { updatingHeader { $0.inviteRequestsPendingPeers = peers } }
     
     public func withUpdatedContentSettings(_ contentSettings: ContentSettings?) -> ChatPresentationInterfaceState {
         return updating { $0.contentSettings = contentSettings }

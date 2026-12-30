@@ -152,7 +152,8 @@ func chromePresentation(f) {
     let pinVisibilityChanged = f.hidePin != f.oldHidePin
     let peerArrived = f.peer && !f.oldPeer
     let sidebarChanged = f.createTopics != f.oldCreateTopics || topicModeChanged || f.topicsChanged || f.locationChanged || f.sidebar != f.oldSidebar || f.title != f.oldTitle
-    let headerChanged = any(f.headerFacts, changed => changed) || pinVisibilityChanged || threadChanged || f.historyCount != f.oldHistoryCount || topicModeChanged || (f.topicsChanged && f.topicMode == "horizontal")
+    let headerChanged = any(f.headerFacts, changed => changed) || pinVisibilityChanged || threadChanged || f.historyCount != f.oldHistoryCount ||
+        f.requests != f.oldRequests || topicModeChanged || (f.topicsChanged && f.topicMode == "horizontal")
     return [
         "sidebar": sidebarChanged ? ["mode": f.sidebar != nil, "saved": f.sidebar == "saved", "wasSaved": f.oldSidebar == "saved"] : nil,
         "header": headerChanged,
@@ -180,7 +181,7 @@ func peerPanel(f) {
 }
 
 func reopensTopic(f) = f.mode != "preview" && f.topic.closed == true && f.channel != nil && (f.channel.admin || f.channel.creator || f.topic.owned)
-func asksRequests(f) = f.requests != nil && (f.requesters ?? 0) > 0 && f.topic == nil
+func asksRequests(f) = (f.requesters ?? 0) > 0 && f.requesters <= (f.requests ?? 0) && f.topic == nil
 
 func primaryPanel(f) {
     return f.fee && f.peer ? "paid" :

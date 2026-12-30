@@ -360,6 +360,23 @@ test "a side column keeps the loading indicator over the messages and the compos
     expect(screenPlacement([...["w": 800, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 800, "inputHeight": 52, "overflow": 0, "barHeight": 62, "headerHeight": 0, "inset": 0, "hasHistory": true, "composer": true], "composer": true]).chrome.edges[1].horizontalFade == 0.075)
 }
 
+test "a join request count change refreshes the header with the same importers" {
+    handle("chromePresentation", args: [["requests": 1, "oldRequests": 2, "headerFacts": [false], "paidChanged": false]])
+    expectEvent("screenResult", args: [["sidebar": nil, "header": true, "forcePin": false, "emptyHistory": false]])
+    expect(chromePresentation(["requests": 0, "oldRequests": 1, "headerFacts": []]).header)
+    expect(chromePresentation(["requests": 1, "oldRequests": 0, "headerFacts": []]).header)
+    expect(!chromePresentation(["requests": 1, "oldRequests": 1, "headerFacts": [false]]).header)
+    expect(chromePresentation(["requests": 1, "oldRequests": 1, "headerFacts": [true]]).header)
+}
+
+test "the last join request leaves the header before the old avatars clear" {
+    expect(panelPlan(["width": 380, "requests": 0, "requesters": 2, "pin": [:]]).panel == "pinned")
+    expect(panelPlan(["width": 380, "requests": 0, "requesters": 2]).panel == "none")
+    expect(panelPlan(["width": 380, "requesters": 2, "pin": [:]]).panel == "pinned")
+    expect(panelPlan(["width": 380, "requests": 1, "requesters": 1, "pin": [:]]).panel == "requests")
+    expect(panelPlan(["width": 380, "requests": 1, "requesters": 1, "search": true]).panel == "search")
+}
+
 test "the header picks its panel from raw peer, pin and request facts" {
     expect(primaryPanel(["pin": ["dismissed": false]]) == "pinned" && primaryPanel(["pin": ["dismissed": true]]) == "none")
     expect(primaryPanel(["pin": ["restricted": true]]) == "none" && primaryPanel(["pin": [:], "hidePin": true]) == "none" && primaryPanel(["pin": [:], "mode": "pinned"]) == "none")
@@ -1218,6 +1235,20 @@ test "embedded pending requests dismiss the peers shown by the header" {
     expect(element("p8|open").visible)
     tap("p8|dismiss")
     expectEvent("dismissPendingRequests", args: ["p8|", ["73", "2", "19"]])
+}
+
+test "a join request after an empty interval dismisses only the new requester" {
+    set(width: 380, stackWidth: 356, doc: ["on": true, "height": 102],
+        stack: ["shown": true, "x": 12, "y": 62, "h": 36, "slots": [["key": "p8", "kind": "pendingrequests", "h": 36]]],
+        parts: ["p8": ["importerIds": ["73", "2"], "total": 2, "dismissIcon": ["width": 24, "height": 24, "scale": 2]]])
+    expect(element("p8|dismiss").visible)
+    expect(panelPlan(["requests": 1, "requesters": 2, "pin": [:]]).panel == "pinned")
+    expect(panelPlan(["requests": 0, "requesters": 0]).panel == "none")
+    expect(panelPlan(["requests": 1, "requesters": 0]).panel == "none")
+    set(parts: ["p8": [...parts.p8, "total": 1, "importerIds": ["19"]]])
+    expect(panelPlan(["requests": 1, "requesters": 1]).panel == "requests")
+    tap("p8|dismiss")
+    expectEvent("dismissPendingRequests", args: ["p8|", ["19"]])
 }
 
 test "The embedded paid banner keeps its namespace and confirms without an unchecked refund" {
