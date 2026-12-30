@@ -8,19 +8,14 @@ struct FrameSample: Hashable {
     var time: Double
     var phase: Phase
     var isVisible = true
-    var topPt: Double
-    var bottomPt: Double
-    var pinPt: Double
-    var heightPt: Double
-    var modelOffsetPt: Double
-    var presentedOffsetPt: Double
+    var topPt: Double, bottomPt: Double, pinPt: Double, heightPt: Double
+    var modelOffsetPt: Double, presentedOffsetPt: Double
     var bottomSlackPt = 0.0
     var rows: [RowSample]
     var departing: [DepartingSample] = []
     var mode: ModeSummary = .empty
     var anchor: AnchorSample?
-    var hasInput = false
-    var isNavigating = false
+    var hasInput = false, isNavigating = false
     var motions = 0
     var blankPt = 0.0
     var scale: Int64
@@ -38,10 +33,8 @@ struct RowSample: Hashable {
     var index: Int
     var flags: RowFlags = []
     var layer: Int64
-    var modelTopPt: Double
-    var presentedTopPt: Double
-    var modelHeightPt: Double
-    var presentedHeightPt: Double
+    var modelTopPt: Double, presentedTopPt: Double
+    var modelHeightPt: Double, presentedHeightPt: Double
     var realised = true
     var rowResidualPt = 0.0
     var morphing = false
@@ -56,9 +49,7 @@ struct RowSample: Hashable {
 struct AnchorSample: Hashable {
     var key: Int64
     var pointPt: Double
-    var presentedYPt: Double?
-    var modelYPt: Double?
-    var rowResidualPt: Double?
+    var presentedYPt: Double?, modelYPt: Double?, rowResidualPt: Double?
     var morphing: Bool
 }
 
@@ -69,9 +60,7 @@ struct DepartingSample: Hashable {
 }
 
 enum Discontinuity {
-    case instant
-    case hidden
-    case teleport
+    case instant, hidden, teleport
 
     var removesRowsWithoutGhost: Bool { self != .hidden }
 }
@@ -83,15 +72,13 @@ struct ChangeRecord: Hashable {
 }
 
 struct RenameRecord: Hashable {
-    var from: Int64
-    var to: Int64
+    var from: Int64, to: Int64
 }
 
 struct TransactionRecord: Hashable {
     var frame: Int
     var changes: [ChangeRecord] = []
-    var deleted: [Int64] = []
-    var inserted: [Int64] = []
+    var deleted: [Int64] = [], inserted: [Int64] = []
     var renamed: [RenameRecord] = []
     var animated = true
     var motionDuration = 0.2

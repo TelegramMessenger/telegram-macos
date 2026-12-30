@@ -1,5 +1,6 @@
 use telegram_chat_position::*;
 
+use super::support::harness::row_hits;
 use super::support::world::Viewport;
 use super::support::{open_fixture, test_snapshot};
 
@@ -12,13 +13,19 @@ fn rows(count: usize) -> Vec<RowSpec> {
 fn assert_row_layout(rows: &[RowSpec], engine: &PositionEngine) -> Px {
     assert_eq!(engine.row_count(), rows.len());
     let mut top: Px = 0;
+    let mut layout = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         assert_eq!(engine.geometry().index(row.key), Some(index));
         assert_eq!(engine.top_px(row.key), Some(top));
         assert_eq!(engine.geometry().height_px(row.key), Some(row.height_px()));
+        if top + row.height_px() > 0 {
+            layout.push((row.key, index, top, row.height_px()));
+        }
         top += row.height_px();
     }
     assert_eq!(engine.geometry().total_px(), top);
+    let hits: Vec<_> = row_hits(engine).iter().map(|h| (h.key(), h.index(), h.top_px(), h.height_px())).collect();
+    assert_eq!(hits, layout);
     top
 }
 
@@ -91,6 +98,7 @@ fn testRegroupKeepsTheEarliestSlotAcrossMissingAndReorderedMembers() {
             for &key in &members {
                 if key != survivor {
                     assert_eq!(driver.engine.geometry().index(key), None);
+                    assert_eq!(driver.engine.top_px(key), None);
                 }
             }
         }
@@ -224,6 +232,7 @@ fn testDeletingRunsMatchesIndividualDeletionsInTheSameTransaction() {
             assert_eq!(res.hold_release, ref_d.hold_release);
             assert_eq!(new.engine.row_count(), old.engine.row_count());
             assert_eq!(new.engine.geometry().total_px(), old.engine.geometry().total_px());
+            assert_eq!(row_hits(&new.engine), row_hits(&old.engine));
         }
     }
 }
@@ -272,6 +281,8 @@ fn testWindowReplacementAndRunDeleteClearDisplacedHighlights() {
         }
         assert_eq!(decision.cancelled_timers, cancelled);
         assert_eq!(driver.engine.geometry().index(window[35].key), Some(29));
+        let hits = row_hits(&driver.engine);
+        assert_eq!(hits.iter().find(|h| h.key() == window[35].key).map(RowHit::index), Some(29));
     }
 }
 
@@ -300,6 +311,8 @@ fn testLoadingOverlappingPagesKeepsTheReadingPosition() {
             assert_eq!(driver.engine.row_count(), history.len() - idx);
             assert_eq!(driver.engine.top_px(target).unwrap() - result.offset_px, screen_y);
             assert_eq!(driver.engine.geometry().index(history[idx].key), Some(0));
+            let hits = row_hits(&driver.engine);
+            assert_eq!(hits.iter().find(|h| h.key() == history[idx].key).map(RowHit::index), Some(0));
             index -= 100;
         }
     }

@@ -36,7 +36,7 @@ struct RunResult {
 final class ScenarioRunner {
     let scenario: Scenario, sim: PositionSim, server: HistoryServer, oracle: HistoryPositionOracle
     private let decider: PositionEngine, referee: ContractReferee?
-    private var result = RunResult(), frame = -1, queued: [PositionTransaction] = []
+    private var result = RunResult(), frame = -1, queued: [FixtureTransaction] = []
     private var anchor: (key: RowKey, pointPx: Px)?, lastLocationIntent: Intent?, mintedKeys: Int64 = 800_000, inFlightPages: [PageDirection] = []
 
     init(_ scenario: Scenario, decider: PositionEngine, referee: ContractReferee? = nil, oracle: HistoryPositionOracle = HistoryPositionOracle()) {
@@ -66,7 +66,7 @@ final class ScenarioRunner {
         func open(_ placement: OpeningPlacement, highlight: HighlightRequest? = nil) {
             let intent = Intent(id: decider.mintIntentId(), kind: .open(Opening(placement: placement, highlight: highlight)))
             remember(intent)
-            apply(PositionTransaction(ops: [.replaceWindow(world.loadedSpecs())], window: world.windowEdges, lines: world.lines, intents: [intent], cause: .opening))
+            apply(FixtureTransaction(ops: [.replaceWindow(world.loadedSpecs())], window: world.windowEdges, lines: world.lines, intents: [intent], cause: .opening))
         }
         switch scenario.start {
         case .open(.newest), .pinned: open(.newest)
@@ -98,10 +98,10 @@ final class ScenarioRunner {
         if case .open = intent.kind { lastLocationIntent = intent } else if case .jump = intent.kind { lastLocationIntent = intent }
     }
 
-    private func intent(_ kind: IntentKind) -> PositionTransaction {
+    private func intent(_ kind: IntentKind) -> FixtureTransaction {
         let made = Intent(id: decider.mintIntentId(), kind: kind)
         remember(made)
-        return PositionTransaction(intents: [made], cause: .history)
+        return FixtureTransaction(intents: [made], cause: .history)
     }
 
     private func location(_ spec: LocationSpec) -> ChangeLocation {
@@ -115,16 +115,16 @@ final class ScenarioRunner {
         }
     }
 
-    private func edit(_ ops: [RowOp], cause: TransactionCause = .history) -> PositionTransaction {
-        server.record(ops); return PositionTransaction(ops: ops, cause: cause)
+    private func edit(_ ops: [RowOp], cause: TransactionCause = .history) -> FixtureTransaction {
+        server.record(ops); return FixtureTransaction(ops: ops, cause: cause)
     }
 
-    private func jump(_ target: JumpTarget, spec: JumpSpec) -> PositionTransaction {
+    private func jump(_ target: JumpTarget, spec: JumpSpec) -> FixtureTransaction {
         intent(.jump(Jump(target: target, placement: spec.placement, rect: spec.rect, animated: spec.animated,
                           highlight: spec.highlight.map { HighlightRequest(kind: $0) }, skipsWhenFullyVisible: spec.skipsWhenFullyVisible)))
     }
 
-    private func transaction(for event: ScenarioEvent) -> PositionTransaction? {
+    private func transaction(for event: ScenarioEvent) -> FixtureTransaction? {
         let scale = sim.lines.scale
         switch event {
         case .insert(let count, let height, let spec):
@@ -141,15 +141,17 @@ final class ScenarioRunner {
             return edit([.update(k, heightPx: h + scale.px(by), location: location(at), byUser: byUser)])
         case .setHeight(let ref, let pt, let at):
             return key(ref).map { edit([.update($0, heightPx: scale.heightPx(pt), location: location(at), byUser: false)]) }
-        case .rename(let ref, let to): return key(ref).map { edit([.rename($0, to: RowKey(to))]) }
-        case .regroup(let refs, let into, let height):
-            let members = refs.compactMap(key)
-            guard let first = members.first, let index = server.index(of: first) else { return nil }
-            return edit([.regroup(members, into: RowSpec(key: RowKey(into), heightPx: scale.heightPx(height), order: server.history[index].order), location: .whole)])
+        case .rename(let ref, let to):
+            guard let k = key(ref) else { return nil }
+            server.rename(k, to: RowKey(to))
+            guard let i = sim.geometry.index(of: k) else { return FixtureTransaction() }
+            var row = sim.geometry.row(i)
+            row.key = RowKey(to)
+            return FixtureTransaction(ops: [.delete([k]), .insert([row], at: .index(i))])
         case .move(let ref, let spec):
             guard let k = key(ref), let point = insertPoint(spec) else { return nil }
             return edit([.move(k, to: point)])
-        case .replaceWindow(let rows): return PositionTransaction(ops: [.replaceWindow(server.setLoaded(rows))], window: server.windowEdges, cause: .remainder)
+        case .replaceWindow(let rows): return FixtureTransaction(ops: [.replaceWindow(server.setLoaded(rows))], window: server.windowEdges, cause: .remainder)
         case .reflow(let selection, let factor):
             let keys: [RowKey] = { switch selection { case .all: return sim.keys; case .rows(let refs): return refs.compactMap(key) } }()
             return edit(keys.compactMap { k in sim.geometry.row(of: k).map { .update(k, heightPx: Px((Double($0.heightPx) * factor).rounded()), location: .reflow, byUser: false) } }, cause: .width)
@@ -161,21 +163,21 @@ final class ScenarioRunner {
         case .reselect: return intent(.reselect)
         case .keepInPlace(let ref): return key(ref).map { intent(.keepInPlace($0)) }
         case .promptHold(let ref, let gap): return key(ref).map { intent(.promptHold($0, gapPx: scale.px(gap))) }
-        case .insets(let top, let bottom, let curve):
+        case .insets(let top, let bottom, _):
             var lines = sim.lines
             if let top { lines.topPx = scale.px(top) }
             if let bottom { lines.bottomPx = scale.px(bottom) }
-            return PositionTransaction(lines: lines, linesCurve: curve, cause: .insets)
+            return FixtureTransaction(lines: lines, cause: .insets)
         case .viewport(let height):
             var lines = sim.lines; let delta = scale.px(height) - lines.viewportPx
             lines.viewportPx += delta; lines.bottomPx += delta
-            return PositionTransaction(lines: lines, cause: .insets)
+            return FixtureTransaction(lines: lines, cause: .insets)
         case .scale(let factor):
             let o = sim.lines, n = PixelScale(factor: factor)
-            return PositionTransaction(lines: Lines(viewportPx: o.scale.rescale(o.viewportPx, to: n), topPx: o.scale.rescale(o.topPx, to: n),
+            return FixtureTransaction(lines: Lines(viewportPx: o.scale.rescale(o.viewportPx, to: n), topPx: o.scale.rescale(o.topPx, to: n),
                                                     bottomPx: o.scale.rescale(o.bottomPx, to: n), restGapPx: o.scale.rescale(o.restGapPx, to: n),
                                                     topClearancePx: o.scale.rescale(o.topClearancePx, to: n), scale: n), cause: .scale)
-        case .reSetLocation: return lastLocationIntent.map { PositionTransaction(intents: [$0], cause: .history) }
+        case .reSetLocation: return lastLocationIntent.map { FixtureTransaction(intents: [$0], cause: .history) }
         case .input, .hide, .show: return nil
         }
     }
@@ -196,99 +198,60 @@ final class ScenarioRunner {
         if scenario.coalescesPerFrame { apply(Self.merge(parts)) } else { for part in parts { apply(part) } }
     }
 
-    private func pageDirections(in parts: [PositionTransaction]) -> [PageDirection] {
+    private func pageDirections(in parts: [FixtureTransaction]) -> [PageDirection] {
         parts.compactMap { $0.cause == .pageOlder ? .older : ($0.cause == .pageNewer ? .newer : nil) }
     }
 
-    static func merge(_ parts: [PositionTransaction]) -> PositionTransaction {
-        var merged = PositionTransaction(), allInstant = true, curve: TransactionAnimation?
+    static func merge(_ parts: [FixtureTransaction]) -> FixtureTransaction {
+        var merged = FixtureTransaction(animated: false)
         for part in parts {
             merged.ops += part.ops; merged.intents += part.intents; merged.resolutions += part.resolutions
-            if let lines = part.lines { merged.lines = lines; merged.linesCurve = part.linesCurve }
+            if let lines = part.lines { merged.lines = lines }
+            if part.allowArrivals { merged.allowArrivals = true }
             if let window = part.window { merged.window = window }
             if merged.cause == .history || merged.cause == .loading { merged.cause = part.cause }
-            if part.animation != .instant { allInstant = false }
-            if curve == nil, case .curve = part.animation { curve = part.animation }
+            merged.animated = merged.animated || part.animated
         }
-        merged.animation = allInstant && !parts.isEmpty ? .instant : (curve ?? .structural)
         return merged
     }
 
-    private enum AnchorStep {
-        case reshape(RowKey, LocationInverse), rename(RowKey, RowKey), regroup([(key: RowKey, heightPx: Px)], RowKey, LocationInverse)
-    }
-
-    private func anchorBeforeOps(of key: RowKey, pointPx: Px, in transaction: PositionTransaction?) -> (key: RowKey, pointPx: Px)? {
-        let ops = transaction?.ops ?? []
-        guard !ops.isEmpty else { return (key, pointPx) }
-        var keys = sim.keys
-        var heights = Dictionary(uniqueKeysWithValues: sim.geometry.rows.map { ($0.key, $0.heightPx) })
-        var steps: [AnchorStep] = []
-        for op in ops {
+    private func anchorBeforeOps(of key: RowKey, pointPx: Px, in transaction: FixtureTransaction?) -> (key: RowKey, pointPx: Px)? {
+        guard let transaction, !transaction.ops.isEmpty else { return (key, pointPx) }
+        var height = sim.geometry.row(of: key)?.heightPx
+        var steps: [LocationInverse] = []
+        for op in transaction.ops {
             switch op {
-            case .insert(let specs, let point):
-                keys.insert(contentsOf: specs.map(\.key), at: point.referenceIndex(in: keys.indices) { keys.firstIndex(of: $0) })
-                for spec in specs { heights[spec.key] = spec.heightPx }
-            case .delete(let removed): let gone = Set(removed); keys.removeAll { gone.contains($0) }
-            case .update(let k, let heightPx, let location, _):
-                guard keys.contains(k), let old = heights[k] else { continue }
+            case .insert(let specs, _):
+                if let spec = specs.first(where: { $0.key == key }) { height = spec.heightPx }
+            case .delete(let removed):
+                if removed.contains(key) { height = nil }
+            case .update(let k, let heightPx, let location, _) where k == key:
+                guard let old = height else { continue }
                 let stored = RowSpec.storableHeight(heightPx)
-                steps.append(.reshape(k, LocationInverse(location: location, oldHeightPx: old, newHeightPx: stored)))
-                heights[k] = stored
-            case .rename(let k, let newKey):
-                guard let i = keys.firstIndex(of: k), !keys.contains(newKey) else { continue }
-                keys[i] = newKey; heights[newKey] = heights[k]; steps.append(.rename(k, newKey))
-            case .regroup(let members, let spec, let location):
-                let indices = members.compactMap { keys.firstIndex(of: $0) }.sorted()
-                guard let first = indices.first else { continue }
-                let run = indices.map { (key: keys[$0], heightPx: heights[keys[$0]] ?? 0) }
-                steps.append(.regroup(run, spec.key, LocationInverse(location: location, oldHeightPx: run.reduce(0) { $0 + $1.heightPx }, newHeightPx: spec.heightPx)))
-                for i in indices.reversed() { keys.remove(at: i) }
-                keys.insert(spec.key, at: first); heights[spec.key] = spec.heightPx
+                steps.append(LocationInverse(location: location, oldHeightPx: old, newHeightPx: stored))
+                height = stored
             case .replaceWindow(let specs):
-                let present = Set(keys)
-                for spec in specs {
-                    if present.contains(spec.key), let old = heights[spec.key], old != spec.heightPx {
-                        steps.append(.reshape(spec.key, LocationInverse(location: .whole, oldHeightPx: old, newHeightPx: spec.heightPx)))
-                    }
-                    heights[spec.key] = spec.heightPx
+                let next = specs.first { $0.key == key }?.heightPx
+                if let old = height, let next, old != next {
+                    steps.append(LocationInverse(location: .whole, oldHeightPx: old, newHeightPx: next))
                 }
-                keys = specs.map(\.key)
-            case .move(let k, let point, _):
-                guard let i = keys.firstIndex(of: k) else { continue }
-                keys.remove(at: i)
-                keys.insert(k, at: point.referenceIndex(in: keys.indices) { keys.firstIndex(of: $0) })
-            case .setFlags: break
-            }
-        }
-        var current = key, point = Double(pointPx)
-        for step in steps.reversed() {
-            switch step {
-            case .reshape(let k, let inv) where k == current:
-                if inv.collapses(point) { return nil }
-                let old = inv.oldPoint(point)
-                if abs(Double(inv.location.map(pointPx: Px(old.rounded()), oldHeightPx: inv.oldHeightPx, newHeightPx: inv.newHeightPx)) - point) > 1 { return nil }
-                point = old
-            case .rename(let from, let to) where to == current: current = from
-            case .regroup(let members, let into, let inv) where into == current:
-                guard let last = members.last else { break }
-                let run = inv.oldPoint(point)
-                var holder = (key: last.key, offset: Double(members.dropLast().reduce(Px(0)) { $0 + $1.heightPx })), offset = 0.0
-                for member in members {
-                    let h = Double(member.heightPx)
-                    if run < offset + h { holder = (member.key, offset); break }
-                    offset += h
-                }
-                current = holder.key; point = run - holder.offset
+                height = next
             default: break
             }
         }
-        return (current, Px(point.rounded()))
+        var point = Double(pointPx)
+        for inv in steps.reversed() {
+            if inv.collapses(point) { return nil }
+            let old = inv.oldPoint(point)
+            if abs(Double(inv.mappedPoint(Px(old.rounded()))) - point) > 1 { return nil }
+            point = old
+        }
+        return (key, Px(point.rounded()))
     }
 
-    private func apply(_ transaction: PositionTransaction) {
+    private func apply(_ transaction: FixtureTransaction) {
         let snapshot = sim.snapshot(at: sim.clock.now)
-        commit(decider.apply(transaction, snapshot: snapshot), transaction: transaction, reference: referee?.apply(transaction, snapshot: snapshot))
+        commit(decider.apply(transaction, snapshot: snapshot, sim: sim), transaction: transaction, reference: referee?.apply(transaction, snapshot: snapshot))
     }
 
     private func handle(_ event: PositionEvent) {
@@ -299,7 +262,7 @@ final class ScenarioRunner {
         commit(decision, transaction: nil, reference: reference)
     }
 
-    private func commit(_ decision: Decision, transaction: PositionTransaction?, reference proposed: ReferenceDecision?) {
+    private func commit(_ decision: Decision, transaction: FixtureTransaction?, reference proposed: ReferenceDecision?) {
         let anchors: (before: (key: RowKey, pointPx: Px)?, after: (key: RowKey, pointPx: Px)?) = {
             if case .point(let a) = decision.anchor, let before = anchorBeforeOps(of: a.key, pointPx: a.pointPx, in: transaction) { return (before, (a.key, a.pointPx)) }
             return (nil, nil)
@@ -321,7 +284,7 @@ final class ScenarioRunner {
         observe(annotated(sim.sample(.afterUpdate, frame: frame, anchor: anchors.after, including: touched)))
     }
 
-    static func touchedKeys(_ transaction: PositionTransaction?) -> [RowKey] {
+    static func touchedKeys(_ transaction: FixtureTransaction?) -> [RowKey] {
         var keys: [RowKey] = []
         for op in transaction?.ops ?? [] {
             switch op {
@@ -329,10 +292,8 @@ final class ScenarioRunner {
                 keys += specs.map(\.key)
                 if case .after(let k) = p { keys.append(k) } else if case .before(let k) = p { keys.append(k) }
             case .delete(let removed): keys += removed
-            case .update(let k, _, _, _), .setFlags(let k, _): keys.append(k)
-            case .rename(let k, let to): keys += [k, to]
-            case .regroup(let members, let spec, _): keys += members + [spec.key]
-            case .move(let k, let p, _):
+            case .update(let k, _, _, _): keys.append(k)
+            case .move(let k, let p):
                 keys.append(k)
                 if case .after(let n) = p { keys.append(n) } else if case .before(let n) = p { keys.append(n) }
             case .replaceWindow: break

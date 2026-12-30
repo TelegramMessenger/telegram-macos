@@ -28,7 +28,6 @@ final class PositionSim {
     private var linesBeforeOps: Lines
     private var presentedBeforeOps: [RowKey: (top: Double, bottom: Double, opacity: Double)] = [:]
     private var geometryBeforeOps: SimGeometrySnapshot?
-    private var renamedOrigins: [RowKey: RowKey] = [:], mergedSpans: [RowKey: (top: Px, height: Px)] = [:], mergedRanges: [RowKey: ClosedRange<Int>] = [:]
     private var drawnBeforeOps: Set<RowKey> = [], motionsBeforeOps: [RowKey: SimRowMotion] = [:], morphedKeys: Set<RowKey> = []
 
     init(world: World, clock: VirtualClock = VirtualClock()) {
@@ -89,7 +88,7 @@ final class PositionSim {
         return nil
     }
 
-    func apply(_ decision: Decision, publish transaction: PositionTransaction?, frame recordFrame: Int) {
+    func apply(_ decision: Decision, publish transaction: FixtureTransaction?, frame recordFrame: Int) {
         let t = now
         var record = TransactionRecord(frame: recordFrame, animated: false, motionDuration: 0)
         var farStart = false
@@ -108,8 +107,8 @@ final class PositionSim {
         if (retargetsNavigation || resumeAfterOps) && (content.hasNavigation || !content.isEmpty) { freezePresentation(at: t) }
         let oldOffset = modelOffsetPx, presentedBefore = presentedOffsetPx
         var old: [RowKey: (top: Px, height: Px)] = [:]
-        presentedBeforeOps.removeAll(keepingCapacity: true); renamedOrigins.removeAll(keepingCapacity: true)
-        mergedSpans.removeAll(keepingCapacity: true); mergedRanges.removeAll(keepingCapacity: true); morphedKeys.removeAll(keepingCapacity: true)
+        presentedBeforeOps.removeAll(keepingCapacity: true)
+        morphedKeys.removeAll(keepingCapacity: true)
         geometryBeforeOps = !ops.isEmpty && (animated != nil || !rowMotions.isEmpty) ? geometry.snapshot() : nil
         drawnBeforeOps = geometryBeforeOps == nil ? [] : Set(layers.keys)
         motionsBeforeOps = geometryBeforeOps == nil ? [:] : rowMotions
@@ -185,40 +184,6 @@ final class PositionSim {
             geometry.set(row, at: index)
             morph(key, from: oldHeight, to: row.heightPx, at: location, animated: animated)
             record.changes.append(ChangeRecord(key: key.raw, deltaPt: scale.points(row.heightPx - oldHeight), location: String(describing: location)))
-        case .rename(let key, let newKey):
-            guard let index = geometry.index(of: key), !geometry.contains(newKey) else { return }
-            var row = geometry.row(index); row.key = newKey; geometry.set(row, at: index)
-            transfer(from: key, to: newKey, old: &old)
-            renamedOrigins[newKey] = renamedOrigins.removeValue(forKey: key) ?? key
-            record.renamed.append(RenameRecord(from: key.raw, to: newKey.raw))
-        case .regroup(let members, let spec, let location):
-            let indices = members.compactMap { geometry.index(of: $0) }.sorted()
-            guard let first = indices.first else { return }
-            let ordered = indices.map { geometry.row($0).key }
-            let spans = ordered.compactMap { mergedSpans[$0] ?? geometryBeforeOps?.frame(of: renamedOrigins[$0] ?? $0) }
-            let origins = ordered.compactMap { mergedRanges[$0] ?? geometryBeforeOps?.positions[renamedOrigins[$0] ?? $0].map { $0...$0 } }
-            let oldHeight = indices.reduce(Px(0)) { $0 + geometry.row($1).heightPx }
-            let source = ((ordered.contains(spec.key) ? [spec.key] : []) + ordered).first { layers[$0] != nil }
-            for index in indices.reversed() { geometry.remove(at: index) }
-            geometry.insert([spec], at: first)
-            if let source, source != spec.key { transfer(from: source, to: spec.key, old: &old) }
-            for member in ordered where member != spec.key {
-                layers[member] = nil; rowMotions[member] = nil; morphs[member] = nil; appearing[member] = nil; old[member] = nil
-                record.renamed.append(RenameRecord(from: member.raw, to: spec.key.raw))
-            }
-            renamedOrigins[spec.key] = nil
-            if let low = origins.map(\.lowerBound).min(), let high = origins.map(\.upperBound).max() { mergedRanges[spec.key] = low...high }
-            if let top = spans.map(\.top).min(), let bottom = spans.map({ $0.top + $0.height }).max() {
-                mergedSpans[spec.key] = (top, bottom - top)
-                if source != nil { old[spec.key] = (top, bottom - top) }
-            }
-            if let curve = animated, layers[spec.key] != nil {
-                var morph = InnerMorph()
-                morph.add(LocationInverse(location: location, oldHeightPx: oldHeight, newHeightPx: spec.heightPx), at: now, curve: curve)
-                morphs[spec.key] = morph
-            } else { morphs[spec.key] = nil }
-            morphedKeys.insert(spec.key)
-            record.changes.append(ChangeRecord(key: spec.key.raw, deltaPt: scale.points(spec.heightPx - oldHeight), location: "regroup"))
         case .replaceWindow(let specs):
             let kept = Set(specs.map(\.key))
             for key in geometry.keys where !kept.contains(key) { delete(key, animated: animated, old: &old, record: &record) }
@@ -233,12 +198,9 @@ final class PositionSim {
                 record.changes.append(ChangeRecord(key: change.key.raw, deltaPt: scale.points(change.to - change.from), location: "whole"))
             }
             for spec in specs where !present.contains(spec.key) { inserted.append(spec.key); record.inserted.append(spec.key.raw) }
-        case .setFlags(let key, let flags):
-            if let index = geometry.index(of: key) { var row = geometry.row(index); row.flags = flags; geometry.set(row, at: index) }
-        case .move(let key, let point, let order):
+        case .move(let key, let point):
             guard let index = geometry.index(of: key) else { return }
-            var row = geometry.remove(at: index)
-            if let order { row.order = order }
+            let row = geometry.remove(at: index)
             geometry.insert([row], at: point.referenceIndex(in: 0..<geometry.count, indexOf: geometry.index(of:)))
             record.changes.append(ChangeRecord(key: key.raw, deltaPt: scale.points(row.heightPx), location: "move"))
         }
@@ -253,10 +215,10 @@ final class PositionSim {
     }
 
     private func blockMotion(of key: RowKey, snapshot: SimGeometrySnapshot, touchingOnly: Bool) -> SimRowMotion? {
-        guard let range = mergedRanges[key] ?? geometryBeforeOps?.positions[renamedOrigins[key] ?? key].map({ $0...$0 }) else { return nil }
-        let t = now, oldTop = Double(snapshot.tops[range.lowerBound])
-        let oldBottom = Double(snapshot.tops[range.upperBound] + snapshot.rows[range.upperBound].heightPx)
-        let previous = range.lowerBound - 1, next = range.upperBound + 1
+        guard let index = snapshot.positions[key] else { return nil }
+        let t = now, oldTop = Double(snapshot.tops[index])
+        let oldBottom = Double(snapshot.tops[index + 1])
+        let previous = index - 1, next = index + 1
         let previousDrawn = previous >= 0 && drawnBeforeOps.contains(snapshot.rows[previous].key)
         let nextDrawn = next < snapshot.rows.count && drawnBeforeOps.contains(snapshot.rows[next].key)
         if previousDrawn {
@@ -303,7 +265,7 @@ final class PositionSim {
             for index in geometry.indices(overlapping: low, high) {
                 let key = geometry.row(index).key
                 guard layers[key] == nil, old[key] == nil, !inserted.contains(key),
-                      let frame = mergedSpans[key] ?? geometryBeforeOps?.frame(of: renamedOrigins[key] ?? key) else { continue }
+                      let frame = snapshot.frame(of: key) else { continue }
                 old[key] = frame
                 if let motion = blockMotion(of: key, snapshot: snapshot, touchingOnly: touchingOnly), !motion.isEmpty { rowMotions[key] = motion }
             }
@@ -321,12 +283,6 @@ final class PositionSim {
         layers[key] = nil; rowMotions[key] = nil; morphs[key] = nil; appearing[key] = nil; old[key] = nil
         record.deleted.append(key.raw)
         record.changes.append(ChangeRecord(key: key.raw, deltaPt: -lines.scale.points(row.heightPx), location: "delete"))
-    }
-
-    private func transfer(from key: RowKey, to newKey: RowKey, old: inout [RowKey: (top: Px, height: Px)]) {
-        layers[newKey] = layers.removeValue(forKey: key); rowMotions[newKey] = rowMotions.removeValue(forKey: key)
-        morphs[newKey] = morphs.removeValue(forKey: key); appearing[newKey] = appearing.removeValue(forKey: key)
-        old[newKey] = old.removeValue(forKey: key)
     }
 
     private func addResiduals(old: [RowKey: (top: Px, height: Px)], oldOffset: Px, edge: Bool, curve: MotionCurve, at t: Double) {

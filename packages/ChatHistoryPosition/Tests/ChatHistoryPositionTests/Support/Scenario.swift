@@ -55,7 +55,6 @@ enum ScenarioEvent: Hashable {
     case grow(RowRef, byPt: Double, at: LocationSpec, byUser: Bool)
     case setHeight(RowRef, pt: Double, at: LocationSpec)
     case rename(RowRef, toKey: Int64)
-    case regroup([RowRef], intoKey: Int64, heightPt: Double)
     case move(RowRef, to: InsertSpec)
     case replaceWindow(rows: Range<Int>)
     case reflow(rows: RowSelection, factor: Double)

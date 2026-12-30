@@ -19,7 +19,7 @@ final class OpeningTests: XCTestCase {
 
         let world = World.w300(), engine = PositionEngine(lines: world.lines)
         let opened = engine.openFixture(world.loadedSpecs(), initialLines: world.lines)
-        let loading = engine.apply(PositionTransaction(ops: [.replaceWindow([])], cause: .loading), snapshot: .testSnapshot(offset: opened.offsetPx))
+        let loading = engine.apply(FixtureTransaction(ops: [.replaceWindow([])], cause: .loading), snapshot: .testSnapshot(offset: opened.offsetPx))
         XCTAssertEqual(loading.offsetPx, opened.offsetPx)
         XCTAssertEqual(engine.rowCount, 300)
         XCTAssertEqual(loading.mode.kind, .pinned)

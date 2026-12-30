@@ -16,7 +16,7 @@ final class ContractReferee {
 
     private var movingExempt: Bool { sim.map { $0.isNavigating || $0.isInputActive } ?? false }
 
-    func apply(_ transaction: PositionTransaction, snapshot: Snapshot) -> ReferenceDecision {
+    func apply(_ transaction: FixtureTransaction, snapshot: Snapshot) -> ReferenceDecision {
         guard let sim else { return ReferenceDecision() }
         var discontinuity: Discontinuity? = !sim.isVisible ? .hidden : (sim.rowCount == 0 ? .instant : nil)
         var exempt = movingExempt, placing = false
@@ -41,13 +41,13 @@ final class ContractReferee {
                 }
             }
         }
-        if transaction.cause == .width || transaction.cause == .theme || transaction.animation == .instant { allow(.instant) }
+        if transaction.cause == .width || transaction.cause == .theme || !transaction.animated { allow(.instant) }
         if let lines = transaction.lines {
             let old = sim.lines
             if lines.scale != old.scale || lines.viewportPx != old.viewportPx { allow(.instant); exempt = true }
             else if sim.mode.kind == .held, lines.topPx > old.topPx || lines.bottomPx - lines.viewportPx < old.bottomPx - old.viewportPx { exempt = true }
         }
-        if policy == .reduced && (placing || transaction.animation != .instant) { allow(.instant) }
+        if policy == .reduced && (placing || transaction.animated) { allow(.instant) }
         if let held = sim.mode.anchor?.key, transaction.ops.contains(where: {
             switch $0 {
             case .delete(let keys): return keys.contains(held)

@@ -6,9 +6,9 @@ final class PinFollowTests: XCTestCase {
     private var nextKey: Int64 = 0
     private var time = 1000.0
 
-    private func spec(_ heightPx: Px = 100, arrival: Bool = false) -> RowSpec {
+    private func spec(_ heightPx: Px = 100) -> RowSpec {
         nextKey += 1
-        return RowSpec(key: RowKey(nextKey), heightPx: heightPx, order: HistoryOrder(major: nextKey), isArrival: arrival)
+        return RowSpec(key: RowKey(nextKey), heightPx: heightPx, order: HistoryOrder(major: nextKey))
     }
 
     private func snapshot(_ engine: PositionEngine, presented: Px? = nil, visible: Bool = true) -> Snapshot {
@@ -18,16 +18,16 @@ final class PinFollowTests: XCTestCase {
 
     private func pinnedEngine(rows: Int = 60, configuration: PositionConfiguration = PositionConfiguration()) -> PositionEngine {
         let engine = PositionEngine(lines: lines, configuration: configuration)
-        _ = engine.openFixture((0..<rows).map { _ in spec() }, initialLines: lines, animation: .instant, snapshot: snapshot(engine))
+        _ = engine.openFixture((0..<rows).map { _ in spec() }, initialLines: lines, animated: false, snapshot: snapshot(engine))
         XCTAssertEqual(engine.summary.kind, .pinned)
         return engine
     }
 
-    private func arrive(_ engine: PositionEngine, heightPx: Px = 80, removingOldest: Bool = false, animation: TransactionAnimation = .structural,
+    private func arrive(_ engine: PositionEngine, heightPx: Px = 80, removingOldest: Bool = false, animated: Bool = true,
                         cause: TransactionCause = .history, presented: Px? = nil, visible: Bool = true) -> Decision {
         var ops: [RowOp] = removingOldest ? [.delete([RowKey(nextKey - Int64(engine.rowCount) + 1)])] : []
-        ops.append(.insert([spec(heightPx, arrival: true)], at: .end))
-        return engine.apply(PositionTransaction(ops: ops, animation: animation, cause: cause), snapshot: snapshot(engine, presented: presented, visible: visible))
+        ops.append(.insert([spec(heightPx)], at: .end))
+        return engine.apply(FixtureTransaction(ops: ops, animated: animated, allowArrivals: true, cause: cause), snapshot: snapshot(engine, presented: presented, visible: visible))
     }
 
     private func assertHeldOnScreen(_ follow: PinFollow, _ engine: PositionEngine, file: StaticString = #filePath, line: UInt = #line) {
@@ -60,16 +60,16 @@ final class PinFollowTests: XCTestCase {
 
     func testNonFollowingCausesMutationsAndStatesSuppressPinFollow() {
         let engine = pinnedEngine()
-        XCTAssertNil(arrive(engine, animation: .instant).pinFollow)
+        XCTAssertNil(arrive(engine, animated: false).pinFollow)
         for cause: TransactionCause in [.opening, .remainder, .pageNewer, .width] { XCTAssertNil(arrive(engine, cause: cause).pinFollow) }
-        XCTAssertNil(engine.apply(PositionTransaction(ops: [.insert([spec()], at: .start)]), snapshot: snapshot(engine)).pinFollow)
-        XCTAssertNil(engine.apply(PositionTransaction(ops: [.update(RowKey(nextKey - 1), heightPx: 300, location: .end, byUser: false)]), snapshot: snapshot(engine)).pinFollow)
-        XCTAssertNil(engine.apply(PositionTransaction(ops: [.insert([spec(80)], at: .end)]), snapshot: snapshot(engine)).pinFollow)
-        XCTAssertNil(engine.apply(PositionTransaction(ops: [.replaceWindow((0..<40).map { _ in spec() } + [spec(80, arrival: true)])]), snapshot: snapshot(engine)).pinFollow)
+        XCTAssertNil(engine.apply(FixtureTransaction(ops: [.insert([spec()], at: .start)]), snapshot: snapshot(engine)).pinFollow)
+        XCTAssertNil(engine.apply(FixtureTransaction(ops: [.update(RowKey(nextKey - 1), heightPx: 300, location: .end, byUser: false)]), snapshot: snapshot(engine)).pinFollow)
+        XCTAssertNil(engine.apply(FixtureTransaction(ops: [.insert([spec(80)], at: .end)]), snapshot: snapshot(engine)).pinFollow)
+        XCTAssertNil(engine.apply(FixtureTransaction(ops: [.replaceWindow((0..<40).map { _ in spec() } + [spec(80)])], allowArrivals: true), snapshot: snapshot(engine)).pinFollow)
         XCTAssertNil(arrive(engine, heightPx: 2000).pinFollow)
         XCTAssertNil(arrive(engine, visible: false).pinFollow)
-        let deleted = spec(80, arrival: true)
-        XCTAssertNil(engine.apply(PositionTransaction(ops: [.insert([deleted], at: .end), .delete([deleted.key]), .insert([spec(80)], at: .end)]), snapshot: snapshot(engine)).pinFollow)
+        let deleted = spec(80)
+        XCTAssertNil(engine.apply(FixtureTransaction(ops: [.insert([deleted], at: .end), .delete([deleted.key]), .insert([spec(80)], at: .end)]), snapshot: snapshot(engine)).pinFollow)
 
         var reduced = PositionConfiguration(); reduced.motion = .reduced
         XCTAssertNil(arrive(pinnedEngine(configuration: reduced)).pinFollow)
@@ -81,7 +81,7 @@ final class PinFollowTests: XCTestCase {
 
     func testReadingTrackingGlidingAndDuplicateBatchesDoNotFollow() {
         let engine = pinnedEngine(), reading = engine.offsetPx - 1500
-        _ = engine.handle(.inputBegan(.trackpad), snapshot: Snapshot.testSnapshot(time: time, offset: reading, input: .tracking(.trackpad)))
+        _ = engine.handle(.inputBegan(.trackpad), snapshot: Snapshot.testSnapshot(time: time, offset: reading))
         XCTAssertNil(arrive(engine).pinFollow)
         _ = engine.handle(.inputEnded(.trackpad), snapshot: snapshot(engine))
         XCTAssertEqual(engine.summary.kind, .reading)
@@ -91,24 +91,24 @@ final class PinFollowTests: XCTestCase {
         XCTAssertEqual(whileReading.offsetPx, held)
 
         let toNewest = Intent(id: engine.mintIntentId(), kind: .toNewest(ToNewest(animated: true, reason: .other)))
-        let glide = engine.apply(PositionTransaction(intents: [toNewest]), snapshot: snapshot(engine))
+        let glide = engine.apply(FixtureTransaction(intents: [toNewest]), snapshot: snapshot(engine))
         guard case .start = glide.navigation else { return XCTFail("did not glide") }
         XCTAssertNil(arrive(engine, presented: reading + 200).pinFollow)
 
         let dup = pinnedEngine()
-        let before = dup.apply(PositionTransaction(intents: [Intent(id: dup.mintIntentId(), kind: .jump(Jump(target: .loaded(RowKey(nextKey - 40)), animated: false)))]), snapshot: snapshot(dup))
-        let arrival = spec(80, arrival: true), older = spec(70)
-        var duplicate = older; duplicate.isArrival = true
+        let before = dup.apply(FixtureTransaction(intents: [Intent(id: dup.mintIntentId(), kind: .jump(Jump(target: .loaded(RowKey(nextKey - 40)), animated: false)))]), snapshot: snapshot(dup))
+        let arrival = spec(80), older = spec(70)
+        let duplicate = older
         let batch = [arrival, arrival, older, duplicate]
-        XCTAssertEqual(dup.apply(PositionTransaction(ops: [.insert(batch, at: .end)]), snapshot: snapshot(dup)).offsetPx, before.offsetPx)
+        XCTAssertEqual(dup.apply(FixtureTransaction(ops: [.insert(batch, at: .end)], allowArrivals: true), snapshot: snapshot(dup)).offsetPx, before.offsetPx)
         XCTAssertEqual(dup.rowCount, 62)
-        XCTAssertEqual(dup.apply(PositionTransaction(ops: [.insert(batch, at: .end)]), snapshot: snapshot(dup)).offsetPx, before.offsetPx)
+        XCTAssertEqual(dup.apply(FixtureTransaction(ops: [.insert(batch, at: .end)], allowArrivals: true), snapshot: snapshot(dup)).offsetPx, before.offsetPx)
     }
 
     func testAnArrivalThatOverflowsThePromptHoldFollowsAsItPins() throws {
         let engine = pinnedEngine(), prompt = spec(100)
         let hold = Intent(id: engine.mintIntentId(), kind: .promptHold(prompt.key, gapPx: 20))
-        let lift = engine.apply(PositionTransaction(ops: [.insert([prompt], at: .end)], intents: [hold]), snapshot: snapshot(engine))
+        let lift = engine.apply(FixtureTransaction(ops: [.insert([prompt], at: .end)], intents: [hold]), snapshot: snapshot(engine))
         XCTAssertNil(lift.pinFollow)
         guard case .start(let start) = lift.navigation else { return XCTFail("prompt did not lift") }
         _ = engine.handle(.navigationMotionEnded(start.id), snapshot: snapshot(engine))

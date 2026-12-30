@@ -37,9 +37,13 @@ final class HistoryServer {
         return loaded.map { history[$0].spec(scale: scale) }
     }
 
+    func rename(_ key: RowKey, to newKey: RowKey) {
+        if let i = index(of: key), index(of: newKey) == nil { history[i].key = newKey.raw }
+    }
+
     func record(_ ops: [RowOp]) {
         func row(_ spec: RowSpec) -> WorldRow {
-            WorldRow(key: spec.key.raw, heightPt: scale.points(spec.heightPx), flags: spec.flags, order: spec.order)
+            WorldRow(key: spec.key.raw, heightPt: scale.points(spec.heightPx), flags: spec.flags, order: spec.order!)
         }
         for op in ops {
             switch op {
@@ -49,20 +53,10 @@ final class HistoryServer {
                 for key in keys { if let i = index(of: key) { remove(at: i) } }
             case .update(let key, let heightPx, _, _):
                 if let i = index(of: key) { history[i].heightPt = scale.points(RowSpec.storableHeight(heightPx)) }
-            case .rename(let key, let newKey):
-                if let i = index(of: key), index(of: newKey) == nil { history[i].key = newKey.raw }
-            case .regroup(let members, let spec, _):
-                let indices = members.compactMap { index(of: $0) }.sorted()
-                guard let first = indices.first else { continue }
-                for i in indices.reversed() { remove(at: i) }
-                insert([row(spec)], at: first)
-            case .setFlags(let key, let flags):
-                if let i = index(of: key) { history[i].flags = flags }
-            case .move(let key, let point, let order):
+            case .move(let key, let point):
                 guard let i = index(of: key) else { continue }
-                var moved = history[i]
+                let moved = history[i]
                 remove(at: i)
-                if let order { moved.order = order }
                 insert([moved], at: point.referenceIndex(in: loaded, indexOf: index(of:)))
             case .replaceWindow: break
             }
@@ -82,8 +76,8 @@ final class HistoryServer {
         else if index < loaded.upperBound { loaded = loaded.lowerBound..<(loaded.upperBound - 1) }
     }
 
-    func deliverDue(frame: Int) -> [PositionTransaction] {
-        var out: [PositionTransaction] = []
+    func deliverDue(frame: Int) -> [FixtureTransaction] {
+        var out: [FixtureTransaction] = []
         let duePages = pages.filter { $0.due <= frame }
         pages.removeAll { $0.due <= frame }
         for page in duePages {
@@ -92,7 +86,7 @@ final class HistoryServer {
                 : loaded.upperBound..<min(history.count, loaded.upperBound + Self.pageSize)
             let specs = added.map { history[$0].spec(scale: scale) }
             loaded = older ? added.lowerBound..<loaded.upperBound : loaded.lowerBound..<added.upperBound
-            out.append(PositionTransaction(ops: specs.isEmpty ? [] : [.insert(specs, at: older ? .start : .end)],
+            out.append(FixtureTransaction(ops: specs.isEmpty ? [] : [.insert(specs, at: older ? .start : .end)],
                                            window: windowEdges, cause: older ? .pageOlder : .pageNewer))
         }
         let dueWindows = windows.filter { $0.due <= frame }
@@ -102,24 +96,24 @@ final class HistoryServer {
             switch window.target {
             case .around(let ref):
                 let index = Int(ref.raw)
-                guard history.indices.contains(index) else { out.append(PositionTransaction(resolutions: [.missing(window.id)])); continue }
+                guard history.indices.contains(index) else { out.append(FixtureTransaction(resolutions: [.missing(window.id)])); continue }
                 target = ((index - Self.windowRadius)..<(index + Self.windowRadius + 1), RowKey(history[index].key))
             case .newest: target = ((history.count - Self.newestWindow)..<history.count, history.last.map { RowKey($0.key) })
             case .oldest: target = (0..<Self.newestWindow, history.first.map { RowKey($0.key) })
             }
             let specs = setLoaded(target.range)
-            out.append(PositionTransaction(ops: [.replaceWindow(specs)], window: windowEdges,
+            out.append(FixtureTransaction(ops: [.replaceWindow(specs)], window: windowEdges,
                                            resolutions: [target.key.map { .found(window.id, $0, nil) } ?? .missing(window.id)], cause: .history))
         }
         return out
     }
 
-    func incoming(key: Int64, heightPt: Double) -> PositionTransaction? {
+    func incoming(key: Int64, heightPt: Double) -> FixtureTransaction? {
         let holdsNewest = loaded.upperBound == history.count
         let order = HistoryOrder(major: (history.last?.order.major ?? 1_700_000_000) + 60)
         history.append(WorldRow(key: key, heightPt: heightPt, order: order))
         guard holdsNewest else { return nil }
         loaded = loaded.lowerBound..<history.count
-        return PositionTransaction(ops: [.insert([history[history.count - 1].spec(scale: scale, isArrival: true)], at: .end)], window: windowEdges, cause: .history)
+        return FixtureTransaction(ops: [.insert([history[history.count - 1].spec(scale: scale)], at: .end)], window: windowEdges, allowArrivals: true, cause: .history)
     }
 }

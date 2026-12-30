@@ -109,7 +109,7 @@ final class JumpTests: XCTestCase {
         XCTAssertEqual(oldest.result.mode(at: 79)?.hold, .jump)
     }
 
-    func testSupersessionDedupReaimDeleteAndRenameDuringGlide() {
+    func testSupersessionDedupReaimAndDeleteDuringGlide() {
         let sup = EngineHarness.runChecked(Scenario(name: "C38", start: .reading(row: 150, offsetPt: 0), frames: 90)
             .at(2, .jump(.r(146), JumpSpec())).at(12, .jump(.r(155), JumpSpec())))
         XCTAssertEqual(sup.ends(jumpId(sup, 0)).map(\.reason), [.superseded])
@@ -136,10 +136,5 @@ final class JumpTests: XCTestCase {
         XCTAssertEqual(deleted.ends(jumpId(deleted)).map(\.landed), [false])
         XCTAssertTrue(deleted.result.highlightStarts.isEmpty)
         XCTAssertEqual(deleted.result.mode(at: 99)?.kind, .reading)
-
-        let renamed = EngineHarness.runChecked(Scenario(name: "C71 glide", start: .reading(row: 160, offsetPt: 0), frames: 100)
-            .at(2, .jump(.r(150), JumpSpec())).at(8, .rename(.r(150), toKey: 88_150)))
-        renamed.assertEnded(jumpId(renamed), landed: true)
-        XCTAssertEqual(renamed.result.highlightStarts.map(\.key), [RowKey(88_150)])
     }
 }
