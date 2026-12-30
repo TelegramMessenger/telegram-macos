@@ -245,5 +245,20 @@ class TranslationResultTests(unittest.TestCase):
             self.assertEqual(len(reads), 1)
 
 
+class UnreadableStateTests(unittest.TestCase):
+    def test_a_broken_state_file_is_named_in_one_line(self):
+        cases = ((b'[1,2', 'is not valid JSON; delete it or run tl pull again'), (b'\xff\xfe', 'is not UTF-8'))
+        for data, reason in cases:
+            with self.subTest(data=data), tempfile.TemporaryDirectory() as folder:
+                file = os.path.join(folder, 'pull', 'langs-ios.json')
+                os.makedirs(os.path.dirname(file))
+                with open(file, 'wb') as handle:
+                    handle.write(data)
+                result = subprocess.run([sys.executable, '-B', str(HERE / 'tl'), 'status'], env=dict(os.environ, TL_WORK=folder),
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr.decode('utf-8'), 'tl: {} {}\n'.format(file, reason))
+
+
 if __name__ == '__main__':
     unittest.main()
