@@ -14,7 +14,9 @@ state items = []
 state pending = nil
 
 func saving() = pending.saving == true
+func ownName() = find(items, u => u.editable)?.username ?? find(data.items ?? [], u => u.editable)?.username ?? data.username ?? data.items[0].username ?? ""
 func activeCount(list) = findIndex(list, u => !u.active) == -1 ? count(list) : findIndex(list, u => !u.active)
+func orderedActiveFirst(list) = filter(list, u => u.active) + filter(list, u => !u.active)
 func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
 func status(u) = l10n(u.active ? "Username.Active" : "Username.NotActive")
 
@@ -38,7 +40,7 @@ on toggleConfirmed() {
     if item != nil && !item.editable && item.active != change.active {
         pending = [...change, "saving": true]
         let previous = items
-        let attempted = map(items, u => u.username == change.name ? [...u, "active": change.active] : u)
+        let attempted = orderedActiveFirst(map(items, u => u.username == change.name ? [...u, "active": change.active] : u))
         items = attempted
         try {
             await peers.setUsernameActive(peerId, change.name, change.active)
@@ -89,7 +91,7 @@ component UsernameRow(u) {
 
 SettingsPage(ready: data != nil, sections: [
     ["header": l10n("BotUsername.Header"), "footer": l10n("BotUsername.Info"), "rows": [
-        ["kind": "action", "id": "username", "title": data.items[0].username ?? data.username ?? "", "enabled": false]]],
+        ["kind": "action", "id": "username", "title": ownName(), "enabled": false]]],
     ["id": "order", "hidden": count(items) == 0, "header": l10n("BotUsername.List.Title"), "footer": l10n("BotUsername.List.Info")]
 ]) {
     slot section(s) {
