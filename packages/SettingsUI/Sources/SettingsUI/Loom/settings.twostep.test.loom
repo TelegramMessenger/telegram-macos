@@ -73,3 +73,130 @@ test "a waiting reset keeps the password, shows the wait and offers to cancel it
     handle("link", args: ["reset"])
     expectCall("ui.confirm", count: 1)
 }
+
+test "a password that gets no answer can be sent again after 30 seconds" {
+    scenario("password")
+    handle("input", args: ["password", 6])
+    handle("done")
+    expect(bar.loading == true)
+    advance(29999)
+    expect(checking)
+    advance(1)
+    expect(!checking && bar.loading == false && bar.enabled == true && pwdLength == 6)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("done")
+    expectCall("account.twoStepCheck", count: 2)
+    advance(30000)
+    expect(!checking)
+    expectCall("ui.info", count: 2)
+}
+
+test "an answer within 30 seconds leaves no message about the connection" {
+    scenario("password")
+    handle("input", args: ["password", 6])
+    handle("done")
+    advance(20000)
+    handle("checked", args: [["error": "invalidPassword"]])
+    advance(5000)
+    handle("done")
+    advance(29999)
+    expect(checking)
+    expectCall("ui.info", count: 0)
+}
+
+test "a late answer to the password doesn't unlock the page while a recovery code is being sent" {
+    scenario("password")
+    set(config: ["set": true, "resetAt": 0, "hint": "", "hasRecoveryEmail": true])
+    handle("input", args: ["password", 6])
+    handle("done")
+    advance(30000)
+    handle("link", args: ["forgot"])
+    expectCall("account.twoStepRecoveryCode", count: 1)
+    handle("checked", args: [["error": "invalidPassword"]])
+    expect(checking && bar.loading == true)
+    handle("forgotConfirmed")
+    expectCall("account.twoStepRecoveryCode", count: 1)
+    advance(30000)
+    expect(!checking)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 2)
+}
+
+test "a late recovery code doesn't open its page over a newer password check" {
+    scenario("password")
+    set(config: ["set": true, "resetAt": 0, "hint": "", "hasRecoveryEmail": true])
+    handle("link", args: ["forgot"])
+    advance(30000)
+    handle("input", args: ["password", 6])
+    handle("done")
+    handle("recoverySent", args: ["", "a***@example.test"])
+    expectCall("ui.publish", count: 0)
+    expect(checking && bar.loading == true)
+    handle("checked", args: [["error": "", "email": "", "hasSecureValues": false, "pendingEmail": nil]])
+    expectCall("ui.publish", count: 1)
+    expect(!checking)
+    handle("recoverySent", args: ["generic", ""])
+    expectCall("ui.publish", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a late answer to the password says nothing once a recovery code was asked for" {
+    scenario("password")
+    set(config: ["set": true, "resetAt": 0, "hint": "", "hasRecoveryEmail": true])
+    handle("input", args: ["password", 6])
+    handle("done")
+    advance(30000)
+    handle("link", args: ["forgot"])
+    handle("checked", args: [["error": "invalidPassword"]])
+    expect(error == "" && checking)
+    expectCall("ui.shake", count: 0)
+    handle("recoverySent", args: ["", "a***@example.test"])
+    handle("checked", args: [["error": "", "email": "", "hasSecureValues": false, "pendingEmail": nil]])
+    expectCall("ui.publish", count: 1)
+}
+
+test "a late answer is still used when nothing newer was asked" {
+    scenario("password")
+    set(config: ["set": true, "resetAt": 0, "hint": "", "hasRecoveryEmail": true])
+    handle("link", args: ["forgot"])
+    advance(30000)
+    handle("recoverySent", args: ["", "a***@example.test"])
+    expectCall("ui.publish", args: [["settings.twostep.reset", ["pattern": "a***@example.test"], false, true]], count: 1)
+}
+
+test "a reset that went through late is read again without its message" {
+    scenario("password")
+    handle("forgotConfirmed")
+    advance(30000)
+    handle("input", args: ["password", 6])
+    handle("done")
+    handle("resetDone", args: [["result": "limit", "at": 0]])
+    expectCall("account.twoStepConfiguration", count: 0)
+    handle("resetDone", args: [["result": "done", "at": 0]])
+    expectCall("account.twoStepConfiguration", args: ["configured"], count: 1)
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(checking && bar.loading == true)
+    handle("configured", args: [notSet()])
+    expect(config.set == false && checking)
+}
+
+test "a late answer to the email code or its cancelling only reads the state again" {
+    set(config: ["set": false, "resetAt": 0, "pendingEmail": ["pattern": "a***@example.test", "codeLength": 6]], code: "123456")
+    handle("done")
+    advance(30000)
+    handle("link", args: [""])
+    handle("emailConfirmed", args: ["invalidCode"])
+    expect(error == "" && checking)
+    expectCall("ui.shake", count: 0)
+    expectCall("account.twoStepConfiguration", count: 0)
+    handle("emailConfirmed", args: [""])
+    expectCall("account.twoStepConfiguration", args: ["configured"], count: 1)
+    advance(30000)
+    handle("done")
+    handle("aborted", args: ["generic"])
+    expectCall("ui.info", count: 2)
+    handle("aborted", args: [""])
+    expectCall("account.twoStepConfiguration", args: ["configured"], count: 2)
+    expectCall("ui.publish", count: 0)
+    expect(checking && bar.loading == true)
+}
