@@ -1,5 +1,4 @@
 import InlineStickerLayer
-import LoomCore
 import LoomUI
 import PlatformServices
 final class StoryViewerArtwork: LoomSlotArtwork {

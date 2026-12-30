@@ -23,16 +23,14 @@ final class StoryStreamRow {
     let position: Int32?
     let copyText: ChatTextSpans
     let value: Value
-    fileprivate let hostIds: [String]
     fileprivate let stickerNames: [String]
 
-    fileprivate init(id: String, message: GroupCallMessagesContext.Message, position: Int32?, copyText: ChatTextSpans, fields: [String: Value], hostIds: [String], stickerNames: [String]) {
+    fileprivate init(id: String, message: GroupCallMessagesContext.Message, position: Int32?, copyText: ChatTextSpans, fields: [String: Value], stickerNames: [String]) {
         self.id = id
         self.message = message
         self.position = position
         self.copyText = copyText
         self.value = .record(LoomRecord(fields))
-        self.hostIds = hostIds
         self.stickerNames = stickerNames
     }
 }
@@ -77,8 +75,8 @@ final class StoryStreamRowFactory {
         let content = LoomCaptionContent(value.captionSpans(playOnce: true))
 
         let title = peerName(message).prefixWithDots(20, mode: .middle)
-        let name = StoryStreamCaption((position != nil ? "     " : "") + title, font: .medium(.text), color: darkAppearance.colors.text)
-        let cutout = CGSize(width: name.size.width + 5, height: 20)
+        let lead = LoomCoreTextBackend.Label((position != nil ? "     " : "") + title, font: .medium(.text), color: darkAppearance.colors.text.cgColor)
+        let cutout = CGSize(width: (lead.layout(width: .greatestFiniteMagnitude)?.size.width ?? 0) + 5, height: 20)
 
         var stickerNames: [String] = []
         let images = self.images
@@ -91,42 +89,34 @@ final class StoryStreamRowFactory {
             return identifier
         })
 
-        var hostIds: [String] = []
-        func caption(_ key: String, _ layout: LoomHostTextLayout?, icon: Value = .null) -> Value {
-            guard let layout else { return .null }
-            let id = rowId + ":" + key
-            let generation = registry.register(id, layout.withFixedColors())
-            hostIds.append(id)
-            return .record(["id": .string(key), "s": LoomHostText.spans(id: id, generation: generation, text: layout.string as String),
-                            "w": .double(layout.size.width), "h": .double(layout.size.height), "lines": .int(layout.lines.count), "icon": icon])
-        }
-        func icon(_ id: String, _ name: String, _ size: CGSize, origin: CGPoint = .zero) -> Value {
-            .record(["id": .string(id), "n": .string(name), "x": .double(origin.x), "y": .double(origin.y),
-                     "w": .double(size.width), "h": .double(size.height)])
+        func icon(_ id: String, _ name: String, _ size: CGSize) -> Value {
+            .record(["id": .string(id), "n": .string(name), "w": .double(size.width), "h": .double(size.height)])
         }
         var fields: [String: Value] = [
             "id": .string(rowId), "kind": "message", "blur": .bool(isAdmin), "spark": .bool(paidStars != nil),
             "bg": .string(paidStars.map { StoryStreamHex.rgba(getStarAmountColorMapping(value: $0), alpha: preview ? 1 : 0.6) } ?? ""),
             "av": avatar(message), "label": .string(peerName(message)), "message": .string(message.text),
-            "name": caption("name", name.layout), "body": caption("body", body?.layout),
+            "title": .string(title), "ink": .string(StoryStreamHex.rgba(darkAppearance.colors.text)), "dim": .string(StoryStreamHex.rgba(darkAppearance.colors.grayText)),
         ]
+        if let layout = body?.layout {
+            let generation = registry.register(rowId, layout.withFixedColors())
+            fields["body"] = .record(["id": "body", "s": LoomHostText.spans(id: rowId, generation: generation, text: layout.string as String),
+                                      "w": .double(layout.size.width), "h": .double(layout.size.height), "lines": .int(layout.lines.count)])
+        }
         if let paidStars {
             fields["stars"] = stars(paidStars)
-            let key = message.text.isEmpty ? "amount" : "badge"
-            if let label = StoryStreamStarsText(amount: paidStars, style: message.text.isEmpty ? .amount : .badge) {
-                let star = icon(key + "Star", StoryStreamImages.starName(label.style.color), label.iconFrame.size, origin: label.iconFrame.origin)
-                fields[key] = caption(key, label.layout, icon: star)
-            }
+            let alone = message.text.isEmpty
+            fields["price"] = .record(["alone": .bool(alone), "text": .string(alone ? String(paidStars) : paidStars.prettyNumber),
+                                       "star": .string(StoryStreamImages.starName(alone ? .white : .white.withAlphaComponent(0.6)))])
         }
         if isAdmin {
             fields["live"] = icon("live", StoryStreamImages.liveName, storyStreamLiveBadgeSize)
-            fields["admin"] = caption("admin", StoryStreamCaption(L.story.liveStreamMessageAdmin, font: .normal(.small), color: darkAppearance.colors.grayText).layout)
         }
         if let position {
             fields["crown"] = icon("crown", StoryStreamImages.crownName, storyStreamCrownSize)
-            fields["rank"] = caption("position", StoryStreamCaption(String(position), font: .normal(10), color: .black).layout)
+            fields["rank"] = .string(String(position))
         }
-        return StoryStreamRow(id: rowId, message: message, position: position, copyText: value, fields: fields, hostIds: hostIds, stickerNames: stickerNames)
+        return StoryStreamRow(id: rowId, message: message, position: position, copyText: value, fields: fields, stickerNames: stickerNames)
     }
 
     func pinned(_ message: GroupCallMessagesContext.Message, id: String, now: Int32) -> Value? {
@@ -144,9 +134,7 @@ final class StoryStreamRowFactory {
     }
 
     func release(_ row: StoryStreamRow) {
-        for id in row.hostIds {
-            registry.unregister(id)
-        }
+        registry.unregister(row.id)
         images.removeStickers(row.stickerNames)
     }
 }
