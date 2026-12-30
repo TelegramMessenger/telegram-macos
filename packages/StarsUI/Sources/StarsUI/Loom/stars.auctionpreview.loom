@@ -37,7 +37,10 @@ func ended() = data.finished == true || (hasDetails(data) && now > 0 && data.end
 func earlyBid() = hasDetails(data) && now > 0 && !ended() && data.auctionStart > timestamp()
 func remaining() = hasDetails(data) && now > 0 && !ended() ? (earlyBid() ? data.auctionStart : data.endDate) - timestamp() : 0
 func clockNeeded() = hasDetails(data) && (now == 0 || !ended())
-func countdown() = leftText.short(remaining())
+func countdown() {
+    let seconds = remaining()
+    return seconds > 0 && seconds < 60 ? timer.clock(seconds) : leftText.short(seconds)
+}
 
 on change(name) {
     if name == "data" || name == "now" {
