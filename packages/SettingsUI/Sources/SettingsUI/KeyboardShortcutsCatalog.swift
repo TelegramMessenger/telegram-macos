@@ -1,4 +1,4 @@
-import InAppSettings; import Foundation; import LoomUI; import PlatformServices
+import InAppSettings; import Foundation; import PlatformServices
 import LoomCore
 import LoomTools
 import InputDataUI
@@ -25,7 +25,7 @@ public enum KeyboardShortcutsCatalog {
     public static func install() {
         let shortcuts = Shortcuts.shared
         shortcuts.catalogProvider = { load() }
-        shortcuts.install(store: Shortcuts.Store(load: { FastSettings.keyboardShortcuts }, save: { FastSettings.keyboardShortcuts = $0 }))
+        shortcuts.install(store: Shortcuts.Store(load: { DeviceSettings.keyboardShortcuts }, save: { DeviceSettings.keyboardShortcuts = $0 }))
         #if DEBUG
         observation = observe { shortcuts.setCatalog($0) }
         #endif

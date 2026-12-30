@@ -160,6 +160,36 @@ class ReleaseTests(unittest.TestCase):
                     else:
                         self.assertEqual(output.read_bytes(), previous)
 
+    def test_linux_special_tar_members_refused_before_signing(self):
+        launcher = b"#!/bin/sh\nexec ./Telegram.bin\n"
+        binary = linux_program(62)
+        good = [("Telegram", launcher, 0o755), ("Telegram.bin", binary, 0o755)]
+        for kind in (tarfile.FIFOTYPE, tarfile.CHRTYPE, tarfile.BLKTYPE):
+            with self.subTest(kind=kind):
+                archive = self.linux_entrypoint_archive(good)
+                with tarfile.open(archive, "r:gz") as source:
+                    stored = [(member, source.extractfile(member).read()) for member in source]
+                with tarfile.open(archive, "w:gz") as target:
+                    for member, data in stored:
+                        target.addfile(member, io.BytesIO(data))
+                    special = tarfile.TarInfo("Telegram/resources/unexpected")
+                    special.type = kind
+                    target.addfile(special)
+                output = self.folder / "versions.xml"
+                for previous in (None, b"previous feed"):
+                    with self.subTest(previous=previous):
+                        if previous is None:
+                            output.unlink(missing_ok=True)
+                        else:
+                            output.write_bytes(previous)
+                        with patch.object(release, "signer", side_effect=self.stand_in) as signer, self.assertRaisesRegex(SystemExit, "unsupported special file Telegram/resources/unexpected"):
+                            self.run_script(archive)
+                        signer.assert_not_called()
+                        if previous is None:
+                            self.assertFalse(output.exists())
+                        else:
+                            self.assertEqual(output.read_bytes(), previous)
+
     def test_linux_architecture_comes_from_the_effective_binary_hardlink(self):
         for previous in ([], [("Telegram.bin", linux_program(62), 0o755)]):
             with self.subTest(previous_binary=bool(previous)):
@@ -285,8 +315,6 @@ class ReleaseTests(unittest.TestCase):
             valid = self.linux_entrypoint_archive([
                 ("Telegram", launcher, 0o755), ("Telegram.bin", linux_program(machine), 0o755),
             ])
-            # Match the valid tar's files and Unix permissions, changing only
-            # the container. A misleading suffix must not bypass detection.
             invalid = self.folder / ("linux-" + architecture + suffix)
             with tarfile.open(valid) as source, zipfile.ZipFile(invalid, "w") as archive:
                 for member in source:
@@ -309,8 +337,6 @@ class ReleaseTests(unittest.TestCase):
                     else:
                         self.assertEqual(output.read_bytes(), previous)
 
-            # The archive with the same files but a tar container, alongside
-            # a Windows ZIP, still goes through the normal signing path.
             with patch.object(release, "signer", side_effect=self.stand_in) as signer:
                 self.run_script(windows, valid)
             self.assertEqual([call.args[0] for call in signer.call_args_list],
@@ -319,7 +345,6 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual([entry.get(NAMESPACE + "os") for entry in enclosures],
                              ["windows-x64", "linux-" + architecture])
 
-            # Retain earlier diagnostics from the archive member scan.
             with zipfile.ZipFile(invalid, "a") as archive:
                 archive.writestr("Telegram/.telegram-update-state", b"reserved")
             output.write_bytes(b"previous feed")
@@ -585,6 +610,18 @@ class ReleaseTests(unittest.TestCase):
                 else:
                     self.assertIn(f"{archive} does not exist", result.stderr)
                     self.assertEqual(release.download_folder(address), expected)
+                self.assertFalse(output.exists())
+
+    def test_linux_missing_version_field_refused_before_signing(self):
+        output = self.folder / "versions.xml"
+        for field in ("CFBundleVersion", "CFBundleShortVersionString"):
+            with self.subTest(field=field):
+                archive = self.package("Telegram-linux-x86_64.tar.gz", linux_program(62), **{field: None})
+                command = [sys.executable, "-B", release.__file__, str(archive), "--key", str(self.folder / "absent.key"),
+                           "--address", "https://example.org/files", "--output", str(output)]
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stderr.strip(), f"{archive} is missing {field} in Info.plist")
                 self.assertFalse(output.exists())
 
     def test_missing_archive_reports_its_path(self):

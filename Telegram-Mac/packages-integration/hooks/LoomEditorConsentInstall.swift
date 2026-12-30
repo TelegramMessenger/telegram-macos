@@ -2,7 +2,6 @@ import Cocoa
 import InputDataUI
 import LoomCore
 import LoomTools
-import LoomUI
 import SettingsUI
 
 enum LoomEditorPermissions {

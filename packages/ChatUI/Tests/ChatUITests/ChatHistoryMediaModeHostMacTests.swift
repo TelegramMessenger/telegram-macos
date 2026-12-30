@@ -1,5 +1,6 @@
 import AppKit
 import PlatformServices
+import LottiePlayer
 import InputView
 import ChatCore; import ChatHistoryModel; import ChatModeTypes
 @testable import InlineStickerLayer; @testable import InlineStickers
@@ -11,6 +12,57 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
+    func testCustomReactionKeepsItsFramesThroughFlightAndLateDelivery() throws {
+        let previous = FrameSource.shared
+        LottieRemoteHooks.install()
+        defer { FrameSource.install(previous) }
+        installImageDecodeFixture()
+        applyMacEnglishStrings()
+        let chat = try resizeConversation(id: 467, title: "Group"), context = chat.interaction.context
+        context.reactions.installAvailable(testAvailableReactions())
+        let frame = CGRect(x: 0, y: 0, width: 460, height: 240), window = UITestBootstrap.window(size: frame.size, deferred: false)
+        defer { window.contentView = nil; window.close() }
+        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
+        window.contentView = list.root
+        let id: Int64 = 9823010, value = MessageReaction.Reaction.custom(id)
+        let file = localTestFile(id, mime: "image/webp", attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "✅", packReference: nil)])
+        let attrs = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: value, count: 1, chosenOrder: 0)], recentPeers: [.init(value: value, isLarge: false, isUnseen: false, isMy: true, peerId: chat.me.id, timestamp: nil)], topPeers: [])
+        let message = makeChatTestMessage(stableId: 1, id: chat.message(1, incoming: false).id, timestamp: 1_800_000_030, flags: [], author: chat.me, text: "Test", attributes: [attrs], peers: chat.peers, associatedMedia: [EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id): file])
+        let row = try XCTUnwrap(prepareRows([bubbleTestEntry(message)], interaction: chat.interaction, width: frame.width).first as? ChatCompactTextItem)
+        list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
+        list.root.updateNow()
+        list.root.rustPage?.flushPendingSync()
+        let key = list.key(for: row)
+        func registered() throws -> String {
+            guard case let .record(data) = list.drawnRows.registration(for: key)?.value, case let .record(chip) = data["reactions"]?.asList?.first else { XCTFail("Missing reaction"); return "" }
+            let name = try XCTUnwrap(chip["emoji"]?.asString)
+            XCTAssertEqual(chip["avatars"]?.asList?.count, 1)
+            XCTAssertEqual(chip["selected"], .bool(true))
+            XCTAssertEqual(list.drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value))?.style.image, name)
+            return try XCTUnwrap(name.split(separator: ":").dropFirst().first.map(String.init))
+        }
+        let media = try registered(), icon = try XCTUnwrap(list.drawnReactionIcon(for: row, value: value))
+        let element = try XCTUnwrap(list.drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)))
+        let layers = try XCTUnwrap(list.root.captureLayers(of: element))
+        func concealed() -> Bool { layers.contains { layer in (layer.animationKeys() ?? []).contains { (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "opacity" } } }
+        let flight = ChatReactionIconHandoff(hide: { icon.hide(for: ChatDrawnReactionFlight.iconSafety) }, show: { icon.show() })
+        flight.contentDidDraw()
+        XCTAssertTrue(concealed())
+        XCTAssertEqual(try registered(), media)
+        flight.finish()
+        XCTAssertFalse(concealed())
+        XCTAssertEqual(try registered(), media)
+        let delivered = expectation(description: "reaction pixels")
+        let bytes = try XCTUnwrap(Data(base64Encoded: "UklGRjYAAABXRUJQVlA4TCkAAAAvAkAAEC8gEEjaH3qN+RcQFPk/moCg6LrlAvilbCkIBMgQLZZE9D9yAAA="))
+        context.engine.resources.storeResourceData(id: EngineMediaResource(file.resource).id, data: bytes, synchronous: true)
+        let request = try XCTUnwrap(EmojiFrames.firstFrame(key: media, width: 3, height: 2) { image in
+            XCTAssertEqual(image?.width, 3)
+            delivered.fulfill()
+        })
+        withExtendedLifetime(request) { wait(for: [delivered], timeout: 5) }
+        XCTAssertEqual(try registered(), media)
+    }
+
     func testASentMessageLandsWithoutAFade() throws {
         let context = try sharedCardAccount(), peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Peer"), me = user(context.peerId, name: "Me")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history), frame = CGRect(x: 0, y: 0, width: 460, height: 160)

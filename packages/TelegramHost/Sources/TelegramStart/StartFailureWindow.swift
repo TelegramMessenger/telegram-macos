@@ -1,8 +1,7 @@
 import Foundation; import Strings
 import InputDataUI
 import Localization
-import LoomSignalBridge; import LoomUI
-import PlatformServices
+import LoomSignalBridge
 import TelegramTheme
 
 public struct StartFailure {

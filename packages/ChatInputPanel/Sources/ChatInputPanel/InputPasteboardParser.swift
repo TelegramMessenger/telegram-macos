@@ -7,7 +7,7 @@ import ImageDecodeXPC
 import DocumentXPC
 import TelegramCore
 import SwiftSignalKit
-import LoomCore; import LoomUI; import PlatformServices
+import LoomCore; import PlatformServices
 import TelegramContext
 import TelegramUtils
 import TelegramMedia
@@ -27,11 +27,11 @@ public extension ChatDocumentPasteCoordinator {
 
 public enum InputPasteboardParser {
     public static func richText(_ pasteboard: PlatformPasteboard) -> Signal<RichTextPaste, NoError>? {
-        let formats: [(PlatformPasteboardType, DocumentTextFormat)] = [(.rtfd, .rtfd), (.rtf, .rtf), (.html, .html)]
-        guard let input = formats.lazy.compactMap({ type, format in pasteboard.data(forType: type).map { ($0, format) } }).first(where: { _ in true }) else { return nil }
+        let formats: [PlatformPasteboardType: DocumentTextFormat] = [.rtfd: .rtfd, .rtf: .rtf, .html: .html]
+        guard let input = pasteboard.richText, let format = formats[input.type] else { return nil }
         let fallback = pasteboard.string(forType: .string).map { String(decoding: $0.utf16.prefix(400_000), as: UTF16.self) }
         return Signal { subscriber in
-            let request = DocumentClient.fast.importSanitizedText(data: input.0, format: input.1) { value in
+            let request = DocumentClient.fast.importSanitizedText(data: input.data, format: format) { value in
                 if let value, !value.text.isEmpty, value.isSanitized, let spans = value.spans {
                     subscriber.putNext(RichTextPaste(runs: spans.map { span in
                         RichTextPaste.Run(text: span.text, isBold: span.run?.bold == true, isItalic: span.run?.italic == true, isMonospaced: span.run?.monospaced == true, link: span.run?.link, underline: span.run?.underline, strikethrough: span.run?.strikethrough, attachment: span.run?.attachment.map { .init(data: $0.data, filename: $0.filename) })

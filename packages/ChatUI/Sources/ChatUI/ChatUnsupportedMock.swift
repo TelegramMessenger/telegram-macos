@@ -1,10 +1,9 @@
 import Foundation
 import TelegramCore
-import Postbox
 
 #if DEBUG
 private func unsupportedBlockInstantPage() -> InstantPage {
-    let missingDocumentId = MediaId(namespace: Namespaces.Media.CloudFile, id: Int64.max - 1)
+    let missingDocumentId = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: Int64.max - 1)
     return InstantPage(
         blocks: [
             .header(.plain("Artemis II Crew")),
@@ -46,26 +45,22 @@ private func unsupportedBlockInstantPage() -> InstantPage {
 }
 
 extension TelegramEngine {
-    func insertChatSample(peerId: PeerId, threadId: Int64?, resolved: Bool) {
+    func insertChatSample(peerId: EnginePeer.Id, threadId: Int64?, resolved: Bool) {
         let page = resolved ? resolvedFileSample() : unsupportedBlockInstantPage()
         let timestamp = Int32(Date().timeIntervalSince1970)
-        let messages = (0 ..< (resolved ? 1 : 2)).map { (offset: Int) -> StoreMessage in
-            StoreMessage(peerId: peerId, namespace: Namespaces.Message.Local, customStableId: nil,
-                         globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: timestamp + Int32(offset),
-                         flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peerId, text: "",
-                         attributes: (offset == 0 ? [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)] : []) as [MessageAttribute],
-                         media: (offset == 0 ? [] : [TelegramMediaUnsupported()]) as [Media])
+        let messages = (0 ..< (resolved ? 1 : 2)).map { (offset: Int) -> EngineLocalMessage in
+            EngineLocalMessage(peerId: peerId, threadId: threadId, timestamp: timestamp + Int32(offset), authorId: peerId, flags: [.Incoming],
+                               attributes: offset == 0 ? [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)] : [],
+                               media: offset == 0 ? [] : [.unsupported(TelegramMediaUnsupported())])
         }
-        _ = account.postbox.transaction { transaction -> Void in
-            _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
-        }.start()
+        _ = self.messages.insertLocalMessages(messages).start()
     }
 
     private func resolvedFileSample() -> InstantPage {
         let data = Data("This file is stored locally for the resolved rich-message document fixture.\n".utf8)
         let localId = Int64.random(in: Int64.min ... Int64.max)
         let resource = LocalFileMediaResource(fileId: localId, size: Int64(data.count))
-        let mediaId = MediaId(namespace: Namespaces.Media.LocalFile, id: localId)
+        let mediaId = EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: localId)
         let file = TelegramMediaFile(
             fileId: mediaId,
             partialReference: nil,
@@ -78,7 +73,7 @@ extension TelegramEngine {
             attributes: [.FileName(fileName: "rich-message-sample.txt")],
             alternativeRepresentations: []
         )
-        account.postbox.mediaBox.storeResourceData(resource.id, data: data, synchronous: true)
+        resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data, synchronous: true)
         return InstantPage(
             blocks: [
                 .paragraph(.plain("Below this text is a resolved file.")),

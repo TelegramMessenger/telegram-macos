@@ -3,7 +3,6 @@ import LoomCore
 import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import TelegramCore
-import Postbox
 import Foundation
 import TelegramUtils
 import TelegramTheme
@@ -16,12 +15,6 @@ func bundledStatusDocument(_ name: String) -> Document? {
     guard let url = Bundle.module.url(forResource: name, withExtension: "loomb", subdirectory: "Loom"),
           let data = try? Data(contentsOf: url) else { return nil }
     return try? Document(data: data, limits: .bundled)
-}
-
-func loomHexColor(_ color: PlatformColor) -> String {
-    let rgb = color.sRGB
-    func byte(_ value: CGFloat) -> Int { Int((max(0, min(1, value)) * 255).rounded()) }
-    return String(format: "#%02X%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent), byte(rgb.alphaComponent))
 }
 
 public final class StarsEffectLayer {
@@ -56,19 +49,9 @@ public final class StarsEffectLayer {
         guard let host else { return }
         host.theme = loomAppTheme()
         host.size = size
-        host.set("stars", .record(LoomRecord(["color": .string(loomHexColor(theme.contentFilter.apply(color))), "side": .double(Double(size.width))])))
+        host.set("stars", .record(LoomRecord(["color": .string(theme.contentFilter.apply(color).loomSRGBHex(uppercase: true)), "side": .double(Double(size.width))])))
         host.updateNow()
     }
-}
-
-private final class StatusEmojiLayer: LoomHostedArtwork {
-    private let sticker: InlineStickerItemLayer
-    init(_ sticker: InlineStickerItemLayer) {
-        self.sticker = sticker
-        super.init(sticker)
-        sticker.isPlayable = false
-    }
-    override func playbackChanged() { sticker.isPlayable = isPlayable }
 }
 
 public final class PremiumStatusLayer {
@@ -106,14 +89,14 @@ public final class PremiumStatusLayer {
 
     public var size: CGSize { layer.bounds.size }
 
-    public func set(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, color: PlatformColor?, isSelected: Bool, isBig: Bool, animated: Bool, playTwice: Bool = true, isLite: Bool, autoupdate: Bool = true) {
+    public func set(_ peer: EngineRawPeer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, color: PlatformColor?, isSelected: Bool, isBig: Bool, animated: Bool, playTwice: Bool = true, isLite: Bool, autoupdate: Bool = true) {
         lite = isLite
         presentation = PremiumStatusPresentation.forPeer(peer, left: left)
         if let host {
             source = (account, inlinePacksContext)
             var giftColor = ""
             if let status = peer.emojiStatus, case let .starGift(_, _, _, _, _, innerColor, _, _, _) = status.content {
-                giftColor = loomHexColor(theme.contentFilter.apply(PlatformColor(UInt32(innerColor))))
+                giftColor = theme.contentFilter.apply(PlatformColor(UInt32(innerColor))).loomSRGBHex(uppercase: true)
             }
             let sourceKey = "\(ObjectIdentifier(account).hashValue):\(inlinePacksContext.map { ObjectIdentifier($0).hashValue } ?? 0)"
             let next: Value = .record(LoomRecord([
@@ -124,7 +107,7 @@ public final class PremiumStatusLayer {
                 "selected": .bool(isSelected),
                 "big": .bool(isBig),
                 "playTwice": .bool(playTwice),
-                "color": .string(color.map(loomHexColor) ?? ""),
+                "color": .string(color?.loomSRGBHex(uppercase: true) ?? ""),
                 "animated": .bool(animated),
                 "source": .string(sourceKey),
             ]))
@@ -174,7 +157,7 @@ public final class PremiumStatusLayer {
                 self.publishFile(fileId, current.file)
             }
         }
-        return StatusEmojiLayer(current)
+        return LoomAnimatedEmoji(current, respectsLiteMode: false)
     }
 
     private func publishFile(_ fileId: Int64, _ file: TelegramMediaFile?) {
@@ -210,7 +193,7 @@ public final class PremiumStatusLayer {
         updatePlayback()
     }
 
-    public static func layer(_ peer: Peer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, isSelected: Bool, isBig: Bool = false, playTwice: Bool = false, color: PlatformColor? = nil, cached: PremiumStatusLayer?, animated: Bool, autoupdate: Bool = true) -> PremiumStatusLayer? {
+    public static func layer(_ peer: EngineRawPeer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, isSelected: Bool, isBig: Bool = false, playTwice: Bool = false, color: PlatformColor? = nil, cached: PremiumStatusLayer?, animated: Bool, autoupdate: Bool = true) -> PremiumStatusLayer? {
         guard PremiumStatusControl.hasControl(peer, left: left) else {
             return nil
         }
@@ -223,22 +206,22 @@ public final class PremiumStatusLayer {
 public final class PremiumStatusControl {
     public static func prefetch() { PremiumStatusPresentation.prefetch() }
 
-    public static func accessibilityTrustLabel(_ peer: Peer) -> String? {
+    public static func accessibilityTrustLabel(_ peer: EngineRawPeer) -> String? {
         PremiumStatusPresentation.forPeer(peer, left: false).trust.localized
     }
 
-    public static func accessibilityLabel(_ peer: Peer, left: Bool) -> String? {
+    public static func accessibilityLabel(_ peer: EngineRawPeer, left: Bool) -> String? {
         PremiumStatusPresentation.forPeer(peer, left: left).label.localized
     }
 
-    public static func badge(_ peer: Peer) -> PremiumStatusBadge? {
+    public static func badge(_ peer: EngineRawPeer) -> PremiumStatusBadge? {
         PremiumStatusPresentation.forPeer(peer, left: false).badge
     }
 
-    public static func hasControl(_ peer: Peer, left: Bool) -> Bool {
+    public static func hasControl(_ peer: EngineRawPeer, left: Bool) -> Bool {
         PremiumStatusPresentation.forPeer(peer, left: left).shown
     }
-    public static func controlSize(_ peer: Peer, _ isBig: Bool, left: Bool) -> CGSize? {
+    public static func controlSize(_ peer: EngineRawPeer, _ isBig: Bool, left: Bool) -> CGSize? {
         PremiumStatusPresentation.forPeer(peer, left: left).size(big: isBig)
     }
 }

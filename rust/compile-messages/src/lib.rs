@@ -2,6 +2,7 @@
 
 use telegram_image_wire::wire::{Reader, Writer};
 
+pub mod catalog;
 mod compile;
 mod diagnostic;
 mod other;

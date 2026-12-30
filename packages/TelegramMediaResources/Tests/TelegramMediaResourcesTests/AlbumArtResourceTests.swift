@@ -1,6 +1,6 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 import TelegramMediaResources
 import XCTest
 
@@ -13,32 +13,31 @@ final class AlbumArtResourceTests: XCTestCase {
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: directory)
+        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync { try? FileManager.default.removeItem(at: directory) }
         super.tearDown()
     }
 
-    private func openedMediaBox() -> MediaBox {
-        let box = MediaBox(basePath: directory.path, isMainProcess: true)
-        for storage in [box.storageBox, box.cacheStorageBox] {
+    private func openedResources() -> AccountManagerResources {
+        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: directory.path, isTemporary: true, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        for storage in [manager.mediaBox.storageBox, manager.mediaBox.cacheStorageBox] {
             let ready = expectation(description: "Temporary media index opened")
             let opening = storage.get(ids: []).start(completed: { ready.fulfill() })
-            wait(for: [ready], timeout: 10)
-            opening.dispose()
+            wait(for: [ready], timeout: 10); opening.dispose()
         }
-        return box
+        return manager.resources
     }
 
     func testACoverIsStoredWhateverTheSongIsCalled() throws {
-        let box = openedMediaBox()
+        let resources = openedResources()
         let songs = [
             ("Believer", "Imagine Dragons"), ("Who Are You?", "The Who"), ("\"Heroes\"", "David Bowie"),
             ("Intro: Part 1", "AC/DC"), ("<3", "***"), ("One|Two\\Three", "Harry Connick Jr."),
         ]
         for (index, song) in songs.enumerated() {
-            let id = ExternalMusicAlbumArtResource(title: song.0, performer: song.1, isThumbnail: false).id
+            let id = EngineMediaResource.Id(ExternalMusicAlbumArtResource(title: song.0, performer: song.1, isThumbnail: false).id)
             let cover = Data([UInt8(index)])
-            box.storeResourceData(id, data: cover, synchronous: true)
-            guard let path = box.completedResourceStoragePath(id: id) else {
+            resources.storeResourceData(id: id, data: cover, synchronous: true)
+            guard let path = resources.completedResourceStoragePath(id: id) else {
                 XCTFail("No cover for \(song.0)")
                 continue
             }

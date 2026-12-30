@@ -1,5 +1,3 @@
-import LoomUI
-import LoomCore
 import UITestSupport
 import XCTest
 import InputDataUI

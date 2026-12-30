@@ -8,7 +8,6 @@ import TelegramContext
 import TelegramTheme
 import InputDataUI
 import InputView
-import LoomUI
 import TelegramUtils
 
 public extension AppAction {

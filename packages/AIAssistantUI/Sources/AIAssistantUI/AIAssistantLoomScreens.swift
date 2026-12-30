@@ -5,7 +5,6 @@ import LocalAgent
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -45,7 +44,7 @@ final class AIShortcutsBox: LoomScreenLibrary, LoomPageBackend {
         switch requestAction.fields {
         case .aiSaveShortcut(let inputEvent, let inputOriginal, let inputTitle, let inputIcon, let inputIconFileId, let inputScript, let inputShowInChats):
             let orig = inputOriginal.data(using: .utf8).flatMap { try? JSONDecoder().decode(AIShortcut.self, from: $0) }
-            switch AIShortcutEditing.save(orig, title: inputTitle, icon: inputIcon, iconFileId: (inputIconFileId.map { Value.int(Int($0)) } ?? .null).asInt.map(Int64.init), script: inputScript, in: store, showInChats: inputShowInChats, tools: LocalAgentCatalog.tools) {
+            switch AIShortcutEditing.save(orig, title: inputTitle, icon: inputIcon, iconFileId: inputIconFileId, script: inputScript, in: store, showInChats: inputShowInChats, tools: LocalAgentCatalog.tools) {
             case let .failure(p): call.send(inputEvent, [.record(["line": .int(p.line), "message": .string(p.message)])])
             case .success: shortcuts.changed(); call.send(inputEvent, [.string("")])
             }

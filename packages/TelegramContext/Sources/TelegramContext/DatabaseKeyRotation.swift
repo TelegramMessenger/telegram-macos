@@ -1,52 +1,52 @@
 import BuildConfig
 import Foundation
 import PlatformServices
-import Postbox
+import TelegramCore
 
-public func databaseEncryptionParameters(_ parameters: DeviceSpecificEncryptionParameters, forceEncryptionIfNoSet: Bool = true) -> ValueBoxEncryptionParameters? {
-    guard let key = ValueBoxEncryptionParameters.Key(data: parameters.key), let salt = ValueBoxEncryptionParameters.Salt(data: parameters.salt) else {
+public func databaseEncryptionParameters(_ parameters: DeviceSpecificEncryptionParameters, forceEncryptionIfNoSet: Bool = true) -> EngineValueBoxEncryptionParameters? {
+    guard let key = EngineValueBoxEncryptionParameters.Key(data: parameters.key), let salt = EngineValueBoxEncryptionParameters.Salt(data: parameters.salt) else {
         return nil
     }
-    var previous: ValueBoxEncryptionParameters.Previous?
+    var previous: EngineValueBoxEncryptionParameters.Previous?
     if parameters.previousKey != nil || parameters.previousSalt != nil {
-        guard let previousKeyData = parameters.previousKey, let previousSaltData = parameters.previousSalt, let previousKey = ValueBoxEncryptionParameters.Key(data: previousKeyData), let previousSalt = ValueBoxEncryptionParameters.Salt(data: previousSaltData) else {
+        guard let previousKeyData = parameters.previousKey, let previousSaltData = parameters.previousSalt, let previousKey = EngineValueBoxEncryptionParameters.Key(data: previousKeyData), let previousSalt = EngineValueBoxEncryptionParameters.Salt(data: previousSaltData) else {
             return nil
         }
-        previous = ValueBoxEncryptionParameters.Previous(key: previousKey, salt: previousSalt)
+        previous = EngineValueBoxEncryptionParameters.Previous(key: previousKey, salt: previousSalt)
     }
-    return ValueBoxEncryptionParameters(forceEncryptionIfNoSet: forceEncryptionIfNoSet, key: key, salt: salt, previous: previous)
+    return EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: forceEncryptionIfNoSet, key: key, salt: salt, previous: previous)
 }
 
 public struct AccountsMetadataProbe {
     public let deviceKey: DatabaseDeviceKeyStatus
-    public let encryptionParameters: ValueBoxEncryptionParameters?
-    public let database: ValueBoxDatabaseKeyState
-    public let guardDatabase: ValueBoxDatabaseKeyState
+    public let encryptionParameters: EngineValueBoxEncryptionParameters?
+    public let database: EngineValueBoxDatabaseKeyState
+    public let guardDatabase: EngineValueBoxDatabaseKeyState
 }
 
-private func unknownKeyProbeParameters() -> ValueBoxEncryptionParameters {
+private func unknownKeyProbeParameters() -> EngineValueBoxEncryptionParameters {
     let key = Data((0 ..< 32).map { _ in UInt8.random(in: 0 ... 255) })
     let salt = Data((0 ..< 16).map { _ in UInt8.random(in: 0 ... 255) })
-    return ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: ValueBoxEncryptionParameters.Key(data: key)!, salt: ValueBoxEncryptionParameters.Salt(data: salt)!)
+    return EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: EngineValueBoxEncryptionParameters.Key(data: key)!, salt: EngineValueBoxEncryptionParameters.Salt(data: salt)!)
 }
 
-func accountsMetadataEncryptionParameters(rootPath: String, owner: Bool) -> (DatabaseDeviceKeyStatus, ValueBoxEncryptionParameters?) {
+func accountsMetadataEncryptionParameters(rootPath: String, owner: Bool) -> (DatabaseDeviceKeyStatus, EngineValueBoxEncryptionParameters?) {
     var status = DatabaseDeviceKeyStatus.unavailable
     let metadata = AppEncryptionParameters.accountsMetadataEncryption(withPath: rootPath, status: &status)
     guard status == .available else {
         return (status, nil)
     }
-    guard let metadata, let key = ValueBoxEncryptionParameters.Key(data: metadata.key), let salt = ValueBoxEncryptionParameters.Salt(data: metadata.salt) else {
+    guard let metadata, let key = EngineValueBoxEncryptionParameters.Key(data: metadata.key), let salt = EngineValueBoxEncryptionParameters.Salt(data: metadata.salt) else {
         return (.damaged, nil)
     }
-    return (.available, ValueBoxEncryptionParameters(forceEncryptionIfNoSet: owner, key: key, salt: salt))
+    return (.available, EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: owner, key: key, salt: salt))
 }
 
 public func probeAccountsMetadata(rootPath: String, basePath: String, owner: Bool) -> AccountsMetadataProbe {
     let (deviceKey, parameters) = accountsMetadataEncryptionParameters(rootPath: rootPath, owner: owner)
     let probing = parameters ?? unknownKeyProbeParameters()
-    let database = SqliteValueBox.probeDatabaseKeyState(basePath: basePath + "/db", encryptionParameters: probing)
-    let guardDatabase = SqliteValueBox.probeDatabaseKeyState(basePath: basePath + "/guard_db", encryptionParameters: probing)
+    let database = EngineSqliteValueBox.probeDatabaseKeyState(basePath: basePath + "/db", encryptionParameters: probing)
+    let guardDatabase = EngineSqliteValueBox.probeDatabaseKeyState(basePath: basePath + "/guard_db", encryptionParameters: probing)
     return AccountsMetadataProbe(deviceKey: deviceKey, encryptionParameters: parameters, database: database, guardDatabase: guardDatabase)
 }
 
@@ -136,7 +136,7 @@ func databaseKeyDatabases(rootPath: String, accountsMetadata: Bool = false) -> D
     return DatabaseKeyDatabases(basePaths: basePaths.sorted(), complete: complete)
 }
 
-func databaseKeyRotationCanFinish(_ states: [ValueBoxDatabaseKeyState]) -> Bool {
+func databaseKeyRotationCanFinish(_ states: [EngineValueBoxDatabaseKeyState]) -> Bool {
     return states.allSatisfy { state in
         switch state {
         case .missing, .plaintext, .current, .unreadable:
@@ -147,16 +147,16 @@ func databaseKeyRotationCanFinish(_ states: [ValueBoxDatabaseKeyState]) -> Bool 
     }
 }
 
-func databaseKeySweepParameters(_ encryptionParameters: ValueBoxEncryptionParameters) -> ValueBoxEncryptionParameters {
+func databaseKeySweepParameters(_ encryptionParameters: EngineValueBoxEncryptionParameters) -> EngineValueBoxEncryptionParameters {
     return encryptionParameters.withForceEncryptionIfNoSet(false)
 }
 
-func databaseKeyUnreadableReason(_ probe: ValueBoxDatabaseKeyProbe, hasPrevious: Bool) -> Int32? {
+func databaseKeyUnreadableReason(_ probe: EngineValueBoxDatabaseKeyProbe, hasPrevious: Bool) -> Int32? {
     for code in hasPrevious ? [probe.currentKeyCode, probe.previousKeyCode] : [probe.currentKeyCode] {
         guard let code else {
             return 1
         }
-        if !SqliteValueBox.isKeyMismatchCode(code) {
+        if !EngineSqliteValueBox.isKeyMismatchCode(code) {
             return code
         }
     }
@@ -168,9 +168,9 @@ func databaseKeyWalPending(basePath: String) -> Bool {
     return PlatformFiles.kind(URL(fileURLWithPath: log)) == .other || databaseKeyFileSize(log) > 0
 }
 
-func databaseKeyState(basePath: String, encryptionParameters: ValueBoxEncryptionParameters) -> ValueBoxDatabaseKeyState {
+func databaseKeyState(basePath: String, encryptionParameters: EngineValueBoxEncryptionParameters) -> EngineValueBoxDatabaseKeyState {
     let parameters = databaseKeySweepParameters(encryptionParameters)
-    let probe = SqliteValueBox.probeDatabaseKeyCodes(basePath: basePath, encryptionParameters: parameters)
+    let probe = EngineSqliteValueBox.probeDatabaseKeyCodes(basePath: basePath, encryptionParameters: parameters)
     if probe.state == .unreadable {
         if let code = databaseKeyUnreadableReason(probe, hasPrevious: parameters.previous != nil) {
             return .unavailable(code)
@@ -182,7 +182,7 @@ func databaseKeyState(basePath: String, encryptionParameters: ValueBoxEncryption
     return probe.state
 }
 
-func databaseKeyStates(rootPath: String, encryptionParameters: ValueBoxEncryptionParameters, accountsMetadata: Bool = false) -> [String: ValueBoxDatabaseKeyState]? {
+func databaseKeyStates(rootPath: String, encryptionParameters: EngineValueBoxEncryptionParameters, accountsMetadata: Bool = false) -> [String: EngineValueBoxDatabaseKeyState]? {
     let databases = databaseKeyDatabases(rootPath: rootPath, accountsMetadata: accountsMetadata)
     guard databases.complete else {
         return nil
@@ -204,9 +204,9 @@ enum DatabaseKeyLaunchProbe: Equatable {
     case unknown(Int32)
 }
 
-func databaseKeyLaunchProbe(basePath: String, encryptionParameters: ValueBoxEncryptionParameters) -> DatabaseKeyLaunchProbe {
+func databaseKeyLaunchProbe(basePath: String, encryptionParameters: EngineValueBoxEncryptionParameters) -> DatabaseKeyLaunchProbe {
     let parameters = databaseKeySweepParameters(encryptionParameters)
-    let probe = SqliteValueBox.probeDatabaseKeyCodes(basePath: basePath, encryptionParameters: parameters)
+    let probe = EngineSqliteValueBox.probeDatabaseKeyCodes(basePath: basePath, encryptionParameters: parameters)
     switch probe.state {
     case .current, .previous, .plaintext, .missing:
         return .opens
@@ -231,8 +231,8 @@ func databaseKeyLaunchVerdict(_ probes: [DatabaseKeyLaunchProbe]) -> AppEncrypti
 }
 
 public enum DatabaseKeyLaunchPlan {
-    case launch(ValueBoxEncryptionParameters)
-    case migrate(ValueBoxEncryptionParameters)
+    case launch(EngineValueBoxEncryptionParameters)
+    case migrate(EngineValueBoxEncryptionParameters)
     case blocked(AppEncryptionStatus)
 }
 
@@ -317,7 +317,7 @@ public enum DatabaseKeyMigrationSkip: Equatable {
 
 public struct DatabaseKeyMigrationReport: Equatable {
     public var complete: Bool
-    public var results: [String: ValueBoxDatabaseMigrationResult]
+    public var results: [String: EngineValueBoxDatabaseMigrationResult]
     public var skipped: [String: DatabaseKeyMigrationSkip]
 }
 
@@ -355,7 +355,7 @@ public final class DatabaseKeyMigrationExitGuard {
     }
 }
 
-public func migrateDatabaseKeyDatabases(rootPath: String, encryptionParameters: ValueBoxEncryptionParameters, accountsMetadata: Bool = false, now: Date = Date(), availableSpace: (String) -> Int64? = databaseKeyAvailableSpace(path:), progress: @escaping (Float) -> Void = { _ in }) -> DatabaseKeyMigrationReport {
+public func migrateDatabaseKeyDatabases(rootPath: String, encryptionParameters: EngineValueBoxEncryptionParameters, accountsMetadata: Bool = false, now: Date = Date(), availableSpace: (String) -> Int64? = databaseKeyAvailableSpace(path:), progress: @escaping (Float) -> Void = { _ in }) -> DatabaseKeyMigrationReport {
     DatabaseKeyMigrationExitGuard.shared.enter()
     defer {
         DatabaseKeyMigrationExitGuard.shared.leave()
@@ -372,7 +372,7 @@ public func migrateDatabaseKeyDatabases(rootPath: String, encryptionParameters: 
     }
     var skipped: [String: DatabaseKeyMigrationSkip] = [:]
     var pending: [(String, Int64)] = []
-    for basePath in databases.basePaths where SqliteValueBox.probeDatabaseKeyState(basePath: basePath, encryptionParameters: parameters) == .previous {
+    for basePath in databases.basePaths where EngineSqliteValueBox.probeDatabaseKeyState(basePath: basePath, encryptionParameters: parameters) == .previous {
         if let failure = failures[relative(basePath)], now.timeIntervalSince1970 - failure.lastAttempt < databaseKeyMigrationBackoff(failures: failure.count) {
             skipped[basePath] = .backoff(failures: failure.count)
             continue
@@ -382,7 +382,7 @@ public func migrateDatabaseKeyDatabases(rootPath: String, encryptionParameters: 
     }
     let total = max(1, pending.reduce(Int64(0), { $0 + $1.1 }))
     var done: Int64 = 0
-    var results: [String: ValueBoxDatabaseMigrationResult] = [:]
+    var results: [String: EngineValueBoxDatabaseMigrationResult] = [:]
     let pollQueue = DispatchQueue(label: "org.telegram.database-key-migration-progress")
     progress(0.0)
     for (basePath, size) in pending {
@@ -403,12 +403,12 @@ public func migrateDatabaseKeyDatabases(rootPath: String, encryptionParameters: 
             progress(Float(Double(start + exported) / Double(total)))
         }
         timer.resume()
-        let result = SqliteValueBox.migrateDatabaseEncryption(basePath: basePath, encryptionParameters: parameters)
+        let result = EngineSqliteValueBox.migrateDatabaseEncryption(basePath: basePath, encryptionParameters: parameters)
         timer.cancel()
         pollQueue.sync {}
         results[basePath] = result
         switch result {
-        case let .failed(_, reason) where reason == SqliteValueBox.lowDiskSpaceFailureReason:
+        case let .failed(_, reason) where reason == EngineSqliteValueBox.lowDiskSpaceFailureReason:
             skipped[basePath] = .space(needed: needed, available: availableSpace(basePath))
         case .failed, .unavailable:
             let previous = failures[relative(basePath)]?.count ?? 0
@@ -454,7 +454,7 @@ public final class DatabaseKeyRotationFinisher {
 
     let queue = DispatchQueue(label: "org.telegram.database-key-rotation", qos: .utility)
     private let rootPath: String
-    private let encryptionParameters: ValueBoxEncryptionParameters
+    private let encryptionParameters: EngineValueBoxEncryptionParameters
     private let accountsMetadata: Bool
     private let environment: Environment
     private let finished: () -> Void
@@ -466,7 +466,7 @@ public final class DatabaseKeyRotationFinisher {
     private let minimumRetryDelay: TimeInterval
     private let maximumRetryDelay: TimeInterval
 
-    public init(rootPath: String, encryptionParameters: ValueBoxEncryptionParameters, accountsMetadata: Bool = false, minimumRetryDelay: TimeInterval = 30, maximumRetryDelay: TimeInterval = 1800, environment: Environment, finished: @escaping () -> Void) {
+    public init(rootPath: String, encryptionParameters: EngineValueBoxEncryptionParameters, accountsMetadata: Bool = false, minimumRetryDelay: TimeInterval = 30, maximumRetryDelay: TimeInterval = 1800, environment: Environment, finished: @escaping () -> Void) {
         self.rootPath = rootPath
         self.encryptionParameters = encryptionParameters
         self.accountsMetadata = accountsMetadata
@@ -543,7 +543,7 @@ public final class DatabaseKeyRotationFinisher {
         }
         if migrating {
             for (basePath, state) in states where state == .previous {
-                let result = SqliteValueBox.migrateDatabaseEncryption(basePath: basePath, encryptionParameters: parameters)
+                let result = EngineSqliteValueBox.migrateDatabaseEncryption(basePath: basePath, encryptionParameters: parameters)
                 environment.log("rotation sweep \(basePath): \(result)")
                 states[basePath] = databaseKeyState(basePath: basePath, encryptionParameters: parameters)
             }

@@ -1,3 +1,25 @@
+test "narrow German Last Seen summary shows both exceptions" {
+    scenario("narrowGermanSummaries")
+    set(groupedSecurity: false, data: ["loaded": true, "privacy": ["presence": ["mode": "contacts", "denied": [12], "allowed": [5]]]])
+    expect(element("presence.value").text == "Meine Kontakte (-12, +5)")
+    expect(element("presence.value").frame.height > 24)
+    expect(element("presence.value").frame.y >= element("presence").frame.y)
+    expect(element("presence.value").frame.y + element("presence.value").frame.height <= element("presence").frame.y + element("presence").frame.height)
+    tap("presence")
+    expectCall("account.openPrivacy", args: ["presence"])
+}
+
+test "narrow Russian Messages summary shows who can message" {
+    scenario("narrowRussianSummaries")
+    set(groupedSecurity: false, data: ["loaded": true, "privacy": ["messages": ["mode": "contacts"]]])
+    expect(element("messages.value").text == "Мои контакты и пользователи Telegram Premium")
+    expect(element("messages.value").frame.height > 24)
+    expect(element("messages.value").frame.y >= element("messages").frame.y)
+    expect(element("messages.value").frame.y + element("messages.value").frame.height <= element("messages").frame.y + element("messages").frame.height)
+    tap("messages")
+    expectCall("account.openPrivacy", args: ["messages"])
+}
+
 test "privacy rows pass their rule IDs unchanged" {
     set(data: ["loaded": true, "privacy": [
         "phoneNumber": ["mode": "nobody"],
@@ -171,4 +193,11 @@ test "focus reveals after local privacy data is ready" {
     set(data: ["loaded": true, "passcode": false, "privacy": nil], defaultTimer: ["seconds": 0], archiveState: ["automaticallyArchiveAndMuteNonContacts": false], premium: false, locale: ["dates": [:]], theme: ["monochrome": false])
     handle("change", args: ["data"])
     expectCall("ui.reveal", args: ["topPeers"], count: 1)
+}
+
+test "the menu of the account's removal marks the current time" {
+    set(data: ["loaded": true, "privacy": ["accountRemovalTimeout": 15552000]])
+    expect(count(where(timeoutMenu(), "checked", true)) == 1 && where(timeoutMenu(), "checked", true)[0].id == 15552000)
+    set(data: [...data, "accountTimeout": 31536000])
+    expect(count(where(timeoutMenu(), "checked", true)) == 1 && where(timeoutMenu(), "checked", true)[0].id == 31536000)
 }

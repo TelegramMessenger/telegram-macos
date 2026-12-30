@@ -79,8 +79,8 @@ on primary() {
         applying = true
         button = ["loading": true]
         try {
-            language.dismissSuggestion(data.code)
             await language.apply(current())
+            language.dismissSuggestion(data.code)
             ui.done()
         } catch err {
             if err != "cancelled" {

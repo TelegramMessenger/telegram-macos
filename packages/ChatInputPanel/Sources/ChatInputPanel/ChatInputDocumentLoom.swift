@@ -463,9 +463,10 @@ public final class ChatInputDocumentHost {
         return true
     }
 
-    public func pressContent(roles: Set<String>, transform: GlassTransform?, motion: LoomGlassPressMotion) {
-        for part in registered where part.role.map(roles.contains) == true {
-            view.pressGlass(id: part.prefix + "icon", transform: transform, motion: motion)
+    func pressContent(over glass: String, transform: GlassTransform?, motion: LoomGlassPressMotion) {
+        guard case let .record(targets)? = planningRuntime.value(of: "glassPressTargets") else { return }
+        for part in registered where part.role.flatMap({ targets[$0]?.asString }) == glass {
+            for name in ["icon", "botmenu"] { view.pressGlass(id: part.prefix + name, transform: transform, motion: motion) }
         }
     }
 

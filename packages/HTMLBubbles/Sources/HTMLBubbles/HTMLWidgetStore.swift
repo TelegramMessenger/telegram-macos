@@ -1,7 +1,6 @@
 import ChatModeTypes
 import Foundation
 import HTMLBubblePolicy
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import WidgetSandbox
@@ -9,7 +8,7 @@ import WidgetSandbox
 public final class HTMLWidgetStore {
     private struct Key: Hashable {
         let mediaBox: ObjectIdentifier
-        let messageId: MessageId
+        let messageId: EngineMessage.Id
     }
 
     public static let shared = HTMLWidgetStore()
@@ -17,13 +16,13 @@ public final class HTMLWidgetStore {
     private let lock = NSLock()
     private var messages = HTMLWidgetCache<Key, HTMLWidgetIdentity<HTMLWidgetContext>, HTMLBubbleState>(capacity: 48)
 
-    public func state(mediaBox: MediaBox, message: Message, widget: TelegramMediaWidget, context: HTMLWidgetContext? = nil, document: TelegramMediaFile? = nil) -> HTMLBubbleState {
-        return state(mediaBoxId: ObjectIdentifier(mediaBox), message: message, widget: widget, context: context) {
-            document.map { Self.makeDocumentState($0, mediaBox: mediaBox, message: message) }
+    public func state(engine: TelegramEngine, message: EngineRawMessage, widget: TelegramMediaWidget, context: HTMLWidgetContext? = nil, document: TelegramMediaFile? = nil) -> HTMLBubbleState {
+        return state(mediaBoxId: ObjectIdentifier(engine.account), message: message, widget: widget, context: context) {
+            document.map { Self.makeDocumentState($0, engine: engine, message: message) }
         }
     }
 
-    func state(mediaBoxId: ObjectIdentifier, message: Message, widget: TelegramMediaWidget, context: HTMLWidgetContext?, make: () -> HTMLBubbleState? = { nil }) -> HTMLBubbleState {
+    func state(mediaBoxId: ObjectIdentifier, message: EngineRawMessage, widget: TelegramMediaWidget, context: HTMLWidgetContext?, make: () -> HTMLBubbleState? = { nil }) -> HTMLBubbleState {
         let key = Key(mediaBox: mediaBoxId, messageId: message.id)
         let identity = HTMLWidgetIdentity(context: context, width: widget.width, height: widget.height, payload: widget.payload, isCopy: widget.isCopy, canQuery: widget.canQuery, backgroundQuery: widget.backgroundQuery, widgetId: widget.widgetId)
         lock.lock()
@@ -48,13 +47,13 @@ public final class HTMLWidgetStore {
         return state
     }
 
-    public func states(peerId: PeerId, id: Int32) -> [HTMLBubbleState] {
+    public func states(peerId: EnginePeer.Id, id: Int32) -> [HTMLBubbleState] {
         lock.lock()
         defer { lock.unlock() }
         return messages.newestFirst.filter { $0.key.messageId.peerId == peerId && $0.key.messageId.id == id }.map { $0.state }
     }
 
-    public func allStates() -> [(messageId: MessageId, state: HTMLBubbleState)] {
+    public func allStates() -> [(messageId: EngineMessage.Id, state: HTMLBubbleState)] {
         lock.lock()
         defer { lock.unlock() }
         return messages.newestFirst.map { ($0.key.messageId, $0.state) }
@@ -110,14 +109,14 @@ public final class HTMLWidgetStore {
         return WidgetData(chatData: widget.isCopy ? nil : widget.chatData.flatMap { String(data: $0, encoding: .utf8) }, publicData: widget.publicData.flatMap { String(data: $0, encoding: .utf8) })
     }
 
-    private static func makeDocumentState(_ file: TelegramMediaFile, mediaBox: MediaBox, message: Message) -> HTMLBubbleState {
+    private static func makeDocumentState(_ file: TelegramMediaFile, engine: TelegramEngine, message: EngineRawMessage) -> HTMLBubbleState {
         let state = HTMLBubbleState(html: "", outgoing: false, engine: .twidget, selfContained: true)
         state.showsStats = false
         state.loadPage { complete in
             let reference = FileMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource)
-            let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: .file, reference: reference).start()
-            let html = mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> map { data -> String? in
-                guard let bytes = MediaBoxContent.read(path: data.storagePath, offset: 0, count: HTMLDocumentBubbles.maxSize + 1), bytes.count <= HTMLDocumentBubbles.maxSize else { return nil }
+            let fetch = engine.resources.fetch(reference: reference, userLocation: .peer(message.id.peerId), userContentType: .file).start()
+            let html = engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter { $0.isComplete } |> take(1) |> map { data -> String? in
+                guard let bytes = EngineMediaBoxContent.read(path: data.storagePath, offset: 0, count: HTMLDocumentBubbles.maxSize + 1), bytes.count <= HTMLDocumentBubbles.maxSize else { return nil }
                 return String(data: bytes, encoding: .utf8)
             } |> timeout(30, queue: .concurrentDefaultQueue(), alternate: .single(nil))
             _ = html.start(next: complete, completed: { fetch.dispose() })

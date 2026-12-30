@@ -1,8 +1,6 @@
 import Cocoa
-import LoomCore
 import LoomUI
-import LoomAppKit; import TelegramThemeShare
-import Colors
+import TelegramThemeShare
 import LottiePlayer
 import SwiftSignalKit
 
@@ -17,15 +15,15 @@ final class ShareLottieView: LottiePlayerView {
     }
 }
 
-final class ShareUploadAnimationControl: LoomNativeControl {
+final class ShareUploadAnimationControl: LoomHostedControl {
     private static let size = CGSize(width: 150, height: 150)
-    private let animationView = ShareLottieView(frame: CGRect(origin: .zero, size: size))
+    private let animationView: ShareLottieView
 
-    var view: NSView { animationView }
-
-    var followsAncestorOpacity: Bool { true }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+    init() {
+        let animationView = ShareLottieView(frame: CGRect(origin: .zero, size: Self.size))
+        self.animationView = animationView
+        super.init(animationView, opacity: true)
+    }
 
     func start(bundle: Bundle) {
         play("duck_uploads", policy: .loop, bundle: bundle)
@@ -45,20 +43,8 @@ final class ShareUploadAnimationControl: LoomNativeControl {
 }
 
 final class ShareUploadProgress {
-    private static let libraries = LoomLibraries()
     private static let bundle = Bundle(for: ShareUploadProgress.self)
-    private static let document: Document? = {
-        do {
-            guard let url = bundle.url(forResource: "share.extension.progress", withExtension: "loomb") else {
-                NSLog("ShareLoom: missing share.extension.progress.loomb")
-                return nil
-            }
-            return try Document(data: Data(contentsOf: url), limits: .bundled)
-        } catch {
-            NSLog("ShareLoom: failed to load share.extension.progress.loomb: %@", String(describing: error))
-            return nil
-        }
-    }()
+    private static let document = ShareExtensionDocumentLoader.bundled("share.extension.progress", in: bundle)
 
     private let animation = ShareUploadAnimationControl()
     let view: LoomView?
@@ -72,8 +58,8 @@ final class ShareUploadProgress {
         let animation = self.animation
         let loomView = LoomView(
             document: document,
-            context: shareExtensionLoomContext(theme, libraries: Self.libraries),
-            initialState: ["smoothText": .bool(System.backingScale == 1)],
+            context: shareExtensionLoomContext(theme),
+            initialState: ["smoothText": .bool(LoomView.shareSmoothText)],
             frame: frame,
             media: { element, _ in
                 element.style.image == "shareExtension:uploadAnimation" ? animation : nil
@@ -82,16 +68,7 @@ final class ShareUploadProgress {
         )
         loomView.autoresizingMask = [.width, .height]
         loomView.backgroundToken = "clear"
-        loomView.onWindowChange = { [weak loomView] change in
-            let window: NSWindow?
-            switch change {
-            case let .attachment(attached):
-                window = attached
-            case let .backingProperties(changed):
-                window = changed
-            }
-            loomView?.publish("smoothText", .bool((window?.backingScaleFactor ?? System.backingScale) == 1))
-        }
+        loomView.trackShareSmoothText()
         view = loomView
         loomView.onEmit = { [weak self] name, _ in
             if name == "cancel" {

@@ -36,6 +36,8 @@ class PostboxTests(unittest.TestCase):
             'let example = #/; import Postbox/#',
             'let pattern = /a; import Postbox users/',
             'let pattern = /a; import Postbox; rest/',
+            "func pattern() -> Regex<Substring> { return /a; import Postbox; rest/ }",
+            "let pattern = flag ? /a; import Postbox; rest/ : /b/",
             "import struct TelegramCore.Postbox",
             "import PostboxTests",
             "import `PostboxTests`",

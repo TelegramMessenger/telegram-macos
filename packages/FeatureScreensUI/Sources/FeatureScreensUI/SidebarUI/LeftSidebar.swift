@@ -78,8 +78,8 @@ extension ChatListFilter {
 }
 
 private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
-    _ = (environment.filterPredicates |> take(1) |> mapToSignal { predicateForFilter -> Signal<Never, NoError> in
-        guard var predicate = predicateForFilter(filter) else { return .complete() }
+    _ = (environment.communityCategories |> take(1) |> mapToSignal { categories -> Signal<Never, NoError> in
+        guard var predicate = chatListFilterPredicate(for: filter, communityCategories: categories) else { return .complete() }
         let visibility = HiddenChatsContext.context(for: context.account).current
         if !visibility.isPrivate { predicate.excludePeerIds.formUnion(visibility.hiddenPeerIds) }
         return context.engine.messages.markAllChatsAsReadInteractively(items: [(.root, predicate)] + predicate.includeAdditionalPeerGroupIds.map { (EngineChatList.Group($0), predicate) })

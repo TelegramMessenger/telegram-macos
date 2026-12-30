@@ -3,13 +3,11 @@ import ContentDigest
 import Foundation
 import InputDataUI
 import LoomCompiler
-import LoomCore
 import LoomTelegram
 import LoomUI
 import LoomUpdates
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import XCTest
 
 final class AppScreenUpdatesTests: WiringTestCase {
@@ -138,16 +136,16 @@ final class AppScreenUpdatesTests: WiringTestCase {
     }
 
     func testANewPostStartsOneCheck() throws {
-        let context = try account(), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7))
+        let context = try account(), id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7))
         func post(_ message: Int32) {
-            _ = context.account.postbox.transaction { transaction in
+            _ = context.engine.messages.debugApplySampleUpdates { transaction in
                 let name = CachedResolvedByNamePeer(peerId: id, timestamp: Int32(Date().timeIntervalSince1970))
-                transaction.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: AppScreenUpdates.Source.channel)), entry: CodableEntry(name)!)
+                transaction.putItemCacheEntry(id: EngineItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: AppScreenUpdates.Source.channel)), entry: EngineCodableEntry(name)!)
                 updatePeersCustom(transaction: transaction, peers: [TelegramChannel(id: id, accessHash: .personal(1), title: "Updates", username: AppScreenUpdates.Source.channel, photo: [], creationDate: 0, version: 0, participationStatus: .left,
                                                                                    info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
                                                                                    nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
                                                                                    verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)], update: { $1 })
-                _ = transaction.addMessages([StoreMessage(id: MessageId(peerId: id, namespace: Namespaces.Message.Cloud, id: message), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: message, flags: [.Incoming],
+                _ = transaction.addMessages([EngineTestStoreMessage(id: EngineMessage.Id(peerId: id, namespace: Namespaces.Message.Cloud, id: message), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: message, flags: [.Incoming],
                                                           tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: id, text: "", attributes: [], media: [])], location: .UpperHistoryBlock)
             }.start()
         }

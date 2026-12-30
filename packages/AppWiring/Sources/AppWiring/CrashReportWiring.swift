@@ -5,7 +5,6 @@ import ChatModeTypes
 import FeatureScreensUI
 import Foundation
 import InputDataUI
-import LoomCore
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -18,12 +17,12 @@ public struct CrashedProgram {
         (self.reports, self.bundleIdentifier, self.title, self.caption) = (reports, bundleIdentifier, title, caption)
     }
 
-    var icon: LoomPixelImage? {
+    var icon: PlatformImage? {
         let workspace = Platform.current.workspace, size = CGSize(width: 60, height: 60)
         if let application = bundleIdentifier.flatMap(workspace.urlForApplication(withBundleIdentifier:)) {
-            return workspace.iconImage(forFile: application.path, pixelSize: size)?.cgImage
+            return workspace.iconImage(forFile: application.path, pixelSize: size)
         }
-        return Platform.current.application.icon?.bitmap(pixelSize: size)?.cgImage
+        return Platform.current.application.icon?.bitmap(pixelSize: size)
     }
 
     public static var dictator: CrashedProgram {
@@ -52,7 +51,7 @@ func crashReportCard(_ programs: [CrashedProgram], send: @escaping ([CrashReport
     combineLatest(programs.map(\.reports.reports)) |> deliverOnMainQueue |> map { waiting -> ChatListCrashReportCard? in
         guard let (program, reports) = zip(programs, waiting).first(where: { !$1.isEmpty }), let newest = reports.first else { return nil }
         let dismiss = { program.reports.markHandled(reports) }
-        return ChatListCrashReportCard(id: newest.incidentId, title: program.title(reports.count), info: L.crashReport.cardInfo, icon: program.icon, action: {
+        return ChatListCrashReportCard(id: newest.incidentId, title: program.title(reports.count), info: L.crashReport.cardInfo, icon: program.icon?.cgImage, action: {
             dismiss()
             send(reports, program.caption(newest))
         }, dismiss: dismiss)

@@ -73,7 +73,7 @@ final class BrowserEmojiPermissionAction {
                 return
             }
             startStep(.saving, signal: {
-                updateWebAppPermissionsStateInteractively(postbox: self.context.account.postbox, peerId: self.bot.id) { current in
+                updateWebAppPermissionsStateInteractively(engine: self.context.engine, peerId: self.bot.id) { current in
                     WebAppPermissionsState(location: current?.location, emojiStatus: .init(isRequested: true))
                 } |> deliverOnMainQueue
             }, completed: { [weak self] in

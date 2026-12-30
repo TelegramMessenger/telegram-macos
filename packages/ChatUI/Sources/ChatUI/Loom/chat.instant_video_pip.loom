@@ -34,6 +34,7 @@ func playbackRing(playback) {
     let force = visible && (playback.force ?? (playback.phase == "paused"))
     return ["visible": visible, "progress": progress, "force": force]
 }
+func bubbleName() = l10n(ring.phase == "playing" ? "VoiceOver.Common.Pause" : "VoiceOver.Common.Play")
 
 on videoChanged(source, layout) {
     videoSource = source
@@ -51,6 +52,7 @@ on playback(value) {
 
 on show(animated) {
     leaving.cancel()
+    opacity = 1
     if animated { withAnimation(0.2) { outside = false } } else { outside = false }
 }
 
@@ -95,11 +97,11 @@ ZStack(alignment: .topLeading) {
         VideoMessagePicture(source: videoSource, side: 200, layout: frame).id("video")
         VideoPipProgress(progress: [...progress, "shape": frame.shape ?? 0])
             .aboveNatives()
-            .accessibility(progress.visible ? l10n("VoiceOver.Common.Loading") : "",
-                           role: progress.visible ? "progressIndicator" : "none", value: "\(round(progress.progress * 100))%")
+            .accessibility(role: "none")
             .id("progress")
     }
         .frame(width: 200, height: 200)
+        .accessibility(bubbleName(), role: "button", value: "\(round(playbackRing(ring).progress * 100))%")
         .onTap { emit("playOrPause") }
         .onDrag { move(dx, dy, ended) }
         .dragThreshold(4)

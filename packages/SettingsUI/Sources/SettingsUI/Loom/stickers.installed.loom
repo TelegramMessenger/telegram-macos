@@ -45,11 +45,11 @@ on change(name) {
     if ready == nil && loaded() { ready = true }
     revealFocus()
 }
-func suggestMenu() = [
+func suggestMenu() = map([
     ["title": l10n("Stickers.SuggestAll"), "id": "all", "icon": "menu_view_sticker_set"],
     ["title": l10n("Stickers.SuggestAdded"), "id": "installed", "icon": "menu_open_profile"],
     ["title": l10n("Stickers.SuggestNone"), "id": "none", "icon": "menu_clear_history"]
-]
+], item => [...item, "checked": item.id == data.suggest])
 
 on suggestPicked(mode) { stickers.setSuggest(mode) }
 on reactionPicked(emoji, fileId) {

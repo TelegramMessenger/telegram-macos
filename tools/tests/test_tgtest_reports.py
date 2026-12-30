@@ -73,6 +73,47 @@ sys.exit(data.get("status", 0) if not retry else 0)
 '''
 
 
+class LinuxManifestDiscoveryTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux manifest")
+    def test_no_candidate_does_not_run_swift(self):
+        tool = runpy.run_path(str(SCRIPT))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected Swift")):
+            self.assertEqual(tool["package_matches"](folder, {"NeverFound"}), set())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux manifest")
+    @mock.patch.dict(os.environ, LOOM_PORTABLE="1")
+    def test_real_linux_targets_exclusions_and_missing_swift(self):
+        import shutil
+        swift = shutil.which("swift")
+        if swift is None:
+            self.skipTest("needs Swift")
+        root = SCRIPT.parent.parent
+        live = root / "packages/LiveCaptions"
+        custom = root / "packages/ChatHistoryPosition"
+        if not (live / "Package.swift").is_file() or not (custom / "Package.swift").is_file():
+            self.skipTest("needs repository packages")
+        manifest = json.loads(subprocess.check_output([swift, "package", "--package-path", str(live), "dump-package"], text=True))
+        active = next(target for target in manifest["targets"] if target["name"] == "CaptionResamplerTests")
+        if "CaptionRecognizerTests.swift" not in active.get("exclude", []):
+            self.skipTest("full native captions build has different targets")
+        tool = runpy.run_path(str(SCRIPT))
+        names = {"CaptionRecognizerTests", "CaptionResamplerTests"}
+        self.assertEqual(tool["package_matches"](str(live), names), {"CaptionResamplerTests"})
+        self.assertIn("ChatHistoryPositionTests", tool["package_matches"](str(custom), {"ChatHistoryPositionTests"}))
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            self.assertIn("CaptionRecognizerTests", tool["package_matches"](str(live), names))
+
+
+class SelectorModuleTests(unittest.TestCase):
+    def test_listing_distinguishes_class_from_directory_name(self):
+        tool = runpy.run_path(str(SCRIPT))
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "Tests" / "EmptyTests").mkdir(parents=True)
+            self.assertEqual(tool["selector"](folder, "EmptyTests", {"DifferentTests"}), r"[./]EmptyTests(/|$)")
+            self.assertEqual(tool["selector"](folder, "DifferentTests", {"DifferentTests"}), r"^DifferentTests\.")
+            self.assertEqual(tool["selector"](folder, "EmptyTests"), r"^EmptyTests\.")
+
+
 class BridgeBashTests(unittest.TestCase):
     resolve = staticmethod(runpy.run_path(str(SCRIPT))["bridge_bash"])
 

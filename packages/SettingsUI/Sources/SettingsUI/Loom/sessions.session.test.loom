@@ -66,3 +66,12 @@ test "the location of a session can be clicked only where it can be looked up" {
     set(details: [...state("details"), "canPreviewLocation": false])
     expect(element("location").exists && !element("location-preview").exists)
 }
+
+test "a browser without an animated picture still shows its picture, name and last activity" {
+    scenario("other")
+    set(details: [...details, "device": "Opera 106", "simBindPrimary": true])
+    expect(element("simPrimary").exists)
+    expect(groupedDeviceInfo || element("device-icon").frame.width == 60)
+    set(details: [...details, "device": "Vivaldi 7"])
+    expect(element("simPrimary").exists)
+}

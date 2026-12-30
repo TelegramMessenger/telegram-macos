@@ -85,6 +85,22 @@ test "Block caption" {
     expect(element("block").text == "**Muted**")
 }
 
+test "A long name leaves Learn More inside the bar" {
+    handle("update", args: [["h": 40, "kind": "block", "text": "Only Premium users can message **Anna**.\n[Learn More...](premium)", "w": 356]])
+    expect(element("block.1").frame.y - element("block").frame.y == 16 && element("block").frame.height == 16)
+    handle("update", args: [["h": 40, "kind": "block", "text": "Only Premium users can message **Alexandra Konstantinovna Montgomery**.\n[Learn More...](premium)", "w": 356]])
+    expect(element("block.1").frame.y - element("block").frame.y == 16 && element("block").frame.height == 16)
+    expect(element("block").frame.width <= 300)
+    expect(element("block.1").text == "[Learn More...](premium)")
+}
+
+test "A notice of one paragraph still wraps" {
+    handle("update", args: [["h": 40, "kind": "block", "text": "Muted", "w": 200]])
+    expect(element("block").frame.height == 16)
+    handle("update", args: [["h": 40, "kind": "block", "text": "You can add up to 5 welcome messages.", "w": 200]])
+    expect(element("block").frame.height == 32 && !element("block.1").exists)
+}
+
 test "Restricted caption" {
     handle("update", args: [["color": "#999999ff", "h": 40, "kind": "restricted", "text": "Read only", "w": 480]])
     expect(element("restricted").text == "Read only")
@@ -121,6 +137,8 @@ test "Other buttons beside the input run their action" {
     handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#000000ff", "h": 40, "key": 10, "kind": "action", "mode": "plain", "title": "Join", "titleHeight": 17, "titleWidth": 40, "w": 300, "weight": "regular",
         "chrome": ["pw": 400, "ph": 52, "x": 12, "y": 0, "w": 300, "h": 40, "tint": nil, "appearance": "light", "hidden": false, "motion": ["duration": 0], "interactive": true, "press": true, "menu": false, "label": "Join", "role": "button", "tooltip": "",
             "additions": [["id": "right.channel_gift", "side": "right", "kind": "channel_gift", "help": false, "icon": "g", "iconW": 24, "iconH": 24, "iconX": 8, "iconY": 8, "x": 348, "y": 0, "label": "Gift"]]]]])
+    expect(additionTransition(s.chrome.motion) == "|fade/0.2")
+    expect(additionTransition(["duration": 0.2]) == "fade/0.2|fade/0.2")
     tap("addition.right.channel_gift")
     expectEvent("partAddition", args: ["", "right"], count: 1)
     expectCall("ui.tooltip", count: 0)

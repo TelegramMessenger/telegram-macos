@@ -1,7 +1,6 @@
 import Foundation
 import InAppSettings
 import MediaPlayerCore
-import Postbox
 import RangeSet
 import SwiftSignalKit
 import TelegramCore
@@ -38,7 +37,7 @@ final class NativeMediaPlayer: UniversalVideoContentView {
 
     let view: MediaPlayerView
     private let backend: GalleryMediaBackend
-    private let postbox: Postbox
+    private let engine: TelegramEngine
     private let reference: FileMediaReference
 
     convenience init(account: Account, reference: FileMediaReference, chunked: Bool = false, fetchAutomatically: Bool = false, preventsCapture: Bool = false) {
@@ -58,20 +57,20 @@ final class NativeMediaPlayer: UniversalVideoContentView {
                 )),
                 video: true,
                 enableSound: true,
-                baseRate: FastSettings.playingVideoRate,
-                volume: FastSettings.volumeRate,
+                baseRate: DeviceSettings.playingVideoRate,
+                volume: DeviceSettings.volumeRate,
                 playerSurface: view.surface
             )
         } else {
-            let player = MediaPlayer(engine: TelegramEngine(account: account), userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
+            let player = MediaPlayer(engine: TelegramEngine(account: account), userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: DeviceSettings.playingVideoRate, volume: DeviceSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
             player.attachPlayerView(view)
             backend = player
         }
-        self.init(postbox: account.postbox, reference: reference, view: view, backend: backend)
+        self.init(engine: TelegramEngine(account: account), reference: reference, view: view, backend: backend)
     }
 
-    init(postbox: Postbox, reference: FileMediaReference, view: MediaPlayerView = MediaPlayerView(), backend: GalleryMediaBackend) {
-        self.postbox = postbox
+    init(engine: TelegramEngine, reference: FileMediaReference, view: MediaPlayerView = MediaPlayerView(), backend: GalleryMediaBackend) {
+        self.engine = engine
         self.reference = reference
         self.view = view
         self.backend = backend
@@ -80,7 +79,7 @@ final class NativeMediaPlayer: UniversalVideoContentView {
     var status: Signal<MediaPlayerStatus, NoError> { backend.status }
     var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> {
         let size = reference.media.resource.size ?? 0
-        return postbox.mediaBox.resourceRangesStatus(reference.media.resource)
+        return engine.resources.resourceRangesStatus(resource: EngineMediaResource(reference.media.resource))
             |> map { ranges -> (RangeSet<Int64>, Int64)? in (ranges, size) }
             |> deliverOnMainQueue
     }

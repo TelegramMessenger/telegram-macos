@@ -1,13 +1,11 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
+import PlatformTestSupport
 import Foundation; import PlatformServices
 import HostedRows
 import InputDataUI
 import LoomCore
-import FoundationUtils
-import Colors
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramTheme
 import WindowChrome
 import XCTest
@@ -23,7 +21,7 @@ final class PeerInfoEntryTests: XCTestCase {
         XCTAssertEqual(topicShareLink(prefix: "https://t.me/", publicAddress: "", groupId: 123, threadId: 12), "https://t.me/c/123/12")
 
         let size = CGSize(width: 380, height: 600)
-        let arguments = testUserArgs(context: EntryTestContext(), peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(45)), state: UserInfoState())
+        let arguments = testUserArgs(context: EntryTestContext(), peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(45)), state: UserInfoState())
         func entry(_ id: Int, _ content: PeerInfoEntry.Content, section: Int = 2, position: PeerInfoViewType? = nil) -> PeerInfoEntry {
             PeerInfoEntry(placement: .init(section: section, position: position ?? card, id: id, order: section * 1_000 + id), content: content)
         }
@@ -70,16 +68,16 @@ final class PeerInfoEntryTests: XCTestCase {
 
     func testProfileHeaderComparisonPreservesMissingPeerAndObservedFields() throws {
         try withPostbox { postbox in
-            let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+            let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
             let thread = threadData(author: id)
             let arguments = testUserArgs(context: EntryTestContext(), peerId: id, state: UserInfoState())
-            func header(_ v: PeerView, strict: Bool = false, thread: MessageHistoryThreadData? = nil) -> PeerInfoEntry {
+            func header(_ v: EngineRawPeerView, strict: Bool = false, thread: EngineMessageHistoryThreadData? = nil) -> PeerInfoEntry {
                 .init(placement: .init(section: 1, position: card, order: 1000), content: .header(arguments, .init(view: v, matchesSingleMissingPeer: strict), thread: thread, threadId: thread.map { _ in 1 }))
             }
-            func topic(_ v: PeerView) -> PeerInfoEntry { header(v, strict: true, thread: thread) }
-            func user(_ v: PeerView) -> PeerInfoEntry { header(v) }
-            func group(_ v: PeerView) -> PeerInfoEntry { header(v, strict: true) }
-            func channel(_ v: PeerView) -> PeerInfoEntry { header(v) }
+            func topic(_ v: EngineRawPeerView) -> PeerInfoEntry { header(v, strict: true, thread: thread) }
+            func user(_ v: EngineRawPeerView) -> PeerInfoEntry { header(v) }
+            func group(_ v: EngineRawPeerView) -> PeerInfoEntry { header(v, strict: true) }
+            func channel(_ v: EngineRawPeerView) -> PeerInfoEntry { header(v) }
 
             let missing = try peerView(postbox, id)
             XCTAssertTrue(user(missing) == user(missing) && channel(missing) == channel(missing))
@@ -105,7 +103,7 @@ final class PeerInfoEntryTests: XCTestCase {
 
     func testManagedDraftChangesPreserveMissingDataAndEmptyDescription() throws {
         try withPostbox { postbox in
-            let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(8))
+            let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(8))
             let group = TelegramGroup(id: groupId, title: "Title", photo: [], participantCount: 1, role: .member,
                                       membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
             let channel = testChannel(id: 9, title: "Title", broadcast: true)
@@ -116,7 +114,7 @@ final class PeerInfoEntryTests: XCTestCase {
                     XCTAssertEqual(change.title, "")
                     XCTAssertNil(change.description)
                 }
-                try read(postbox.transaction { $0.updatePeerCachedData(peerIds: [peerId]) { _, _ in peerId == groupId ? (CachedGroupData().withUpdatedAbout("Previous") as CachedPeerData) : CachedChannelData().withUpdatedAbout("Previous") } })
+                try read(postbox.transaction { $0.updatePeerCachedData(peerIds: [peerId]) { _, _ in peerId == groupId ? (CachedGroupData().withUpdatedAbout("Previous") as EngineCachedPeerData) : CachedChannelData().withUpdatedAbout("Previous") } })
                 let view = try peerView(postbox, peerId)
                 for (name, about, edited) in [(nil, "", false), ("Title ", "Previous\n", false), ("Title", "", true), ("New", "Previous", true)] as [(String?, String, Bool)] {
                     let state = PeerInfoManagedState(editingState: name.map { .init(editingName: $0, editingDescriptionText: about) })
@@ -145,7 +143,7 @@ final class PeerInfoEntryTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { fatalError() })
         UITestBootstrap.install()
         try withPostbox { postbox in
-            let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+            let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
             let context = EntryTestContext(fixturePeerId: accountId)
             let user = testUser(id: 45, firstName: "Sample", username: "sample", phone: "888123", botInfo: .init(flags: [.hasWebApp, .canEdit], inlinePlaceholder: nil))
             let supergroup = testChannel(id: 11, flags: [.isCreator])
@@ -205,7 +203,7 @@ final class PeerInfoEntryTests: XCTestCase {
     }
 
     func testProfileEditPermissionsRevenueInvitesCaptionsAvatarVideoAndAdminRights() {
-        let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let group = testChannel(id: 11, adminRights: TelegramChatAdminRights(rights: [.canManageTopics]))
         let creator = testChannel(id: 11, flags: [.isCreator])
         let broadcast = testChannel(id: 11, flags: [.isCreator], broadcast: true)
@@ -224,7 +222,7 @@ final class PeerInfoEntryTests: XCTestCase {
         #else
         let plainExpected = (false, false)
         #endif
-        for (peer, stars, ton): (Peer, Bool, Bool) in [(editableBot, true, true), (plainBot, plainExpected.0, plainExpected.1), (creator, true, false), (broadcast, true, true), (testChannel(id: 11, broadcast: true), false, false)] {
+        for (peer, stars, ton): (EngineRawPeer, Bool, Bool) in [(editableBot, true, true), (plainBot, plainExpected.0, plainExpected.1), (creator, true, false), (broadcast, true, true), (testChannel(id: 11, broadcast: true), false, false)] {
             let actual = peerInfoRevenueAccess(peer)
             XCTAssertEqual(actual.stars, stars)
             XCTAssertEqual(actual.ton, ton)
@@ -250,7 +248,7 @@ final class PeerInfoEntryTests: XCTestCase {
         UITestBootstrap.install()
         try withPostbox { postbox in
             let now: Int32 = 1_800_000_000
-            let context = EntryTestContext(fixturePeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
+            let context = EntryTestContext(fixturePeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
             context.clock = now
             let broadcast = testChannel(id: 33, flags: [.isCreator], broadcast: true)
             func settings(_ state: PeerMuteState) -> TelegramPeerNotificationSettings { TelegramPeerNotificationSettings(muteState: state, messageSound: .default, displayPreviews: .default, storySettings: .default) }
@@ -289,8 +287,8 @@ final class PeerInfoEntryTests: XCTestCase {
         }
     }
 
-    private func threadData(author: PeerId) -> MessageHistoryThreadData {
-        MessageHistoryThreadData(
+    private func threadData(author: EnginePeer.Id) -> EngineMessageHistoryThreadData {
+        EngineMessageHistoryThreadData(
             creationDate: 100, isOwnedByMe: false, author: author, info: .init(title: "Topic", icon: nil, iconColor: 0x6FB9F0),
             incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 0, maxOutgoingReadId: 0,
             isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false
@@ -306,9 +304,7 @@ final class PeerInfoEntryTests: XCTestCase {
     func testAnOpenPhotoKeepsTheNameOverItThroughLaterLayoutPasses() throws {
         UITestBootstrap.install()
         WindowChrome.install()
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let account = try OfflineAccount.open(at: folder.path).account, context = EntryTestContext(account: account), size = NSMakeSize(600, 700)
+        let account = try OfflineAccount.open(at: temporaryFolder().path).account, context = EntryTestContext(account: account), size = NSMakeSize(600, 700)
         let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 640), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
         let user = testUser(id: 7, firstName: "Alice").withUpdatedPhoto([photo])
         try read(account.postbox.transaction { $0.updatePeersInternal([user]) { _, u in u } })
@@ -338,13 +334,13 @@ final class PeerInfoEntryTests: XCTestCase {
         XCTAssertNotEqual(surface.list.screen?.loomView?.runtime.value(of: "inlineHeaderIdentity"), .null)
     }
 
-    private func withPostbox(_ body: (Postbox) throws -> Void) throws {
+    private func withPostbox(_ body: (EngineTestDatabase) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
+        defer { OfflineAccount.removeAccountDirectory(root) }
         try body(OfflineAccount.database(at: root.path))
     }
 
-    private func peerView(_ postbox: Postbox, _ id: PeerId) throws -> PeerView { try read(postbox.peerView(id: id)) }
+    private func peerView(_ postbox: EngineTestDatabase, _ id: EnginePeer.Id) throws -> EngineRawPeerView { try read(postbox.peerView(id: id)) }
 
     private func read<T>(_ signal: Signal<T, NoError>) throws -> T {
         let ready = expectation(description: "fixture")

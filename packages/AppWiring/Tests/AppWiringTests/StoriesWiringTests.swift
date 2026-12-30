@@ -6,12 +6,11 @@ import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import Postbox
 @testable import StoriesUI
 import SwiftSignalKit
 import TelegramApi
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramHelpers
 import TelegramMediaImages
 import TelegramTheme
@@ -21,10 +20,10 @@ private final class OwnStories: StoryListContext {
     let state: Signal<StoryListContextState, NoError>
     var loads = 0
 
-    init(_ owner: PeerId) {
+    init(_ owner: EnginePeer.Id) {
         let items = [Int32(1), 3].map { id in
-            let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: Int64(id)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-            return StoryListContextState.Item(id: StoryId(peerId: owner, id: id), storyItem: EngineStoryItem(
+            let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: Int64(id)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            return StoryListContextState.Item(id: EngineStoryId(peerId: owner, id: id), storyItem: EngineStoryItem(
                 id: id, timestamp: 1_700_000_000, expirationTimestamp: .max, media: EngineMedia(photo), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil,
                 isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: []), peer: nil)
         }
@@ -40,7 +39,7 @@ final class StoriesWiringTests: WiringTestCase {
         let context = try account(), stories = OwnStories(context.peerId), call = LoomCall(trust: .app) { _, _ in }
         AppHooks.install { nil }
         let owner = TelegramUser(id: context.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        _ = context.account.postbox.transaction { $0.updatePeersInternal([owner], update: { $1 }) }.start()
+        _ = context.engine.messages.debugApplySampleUpdates { $0.updatePeersInternal([owner], update: { $1 }) }.start()
         let page = try XCTUnwrap(LoomScreens.controller("stories.media.grid", context: context, native: ["peerId": context.peerId, "list": stories]) as? LoomScreenController)
         page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 600, height: 600))
         page.onEvent?("attach", [])
@@ -68,13 +67,13 @@ final class StoriesWiringTests: WiringTestCase {
     private let toEveryone: Value = ["sendAs": "", "selected": "everyone", "audiences": ["everyone": [], "contacts": [], "friends": [], "selected": []], "screenshots": true, "pin": true]
 
     private func storyPost(_ server: PendingPageServer, _ story: EngineStoryItem? = nil, isShared: Bool = false) throws -> StoryPostMedia {
-        let context = try account(server: server), people = (1...4).map { wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
-        _ = context.account.postbox.transaction {
+        let context = try account(server: server), people = (1...4).map { wiringUser(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
+        _ = context.engine.messages.debugApplySampleUpdates {
             $0.updatePeersInternal(people, update: { $1 })
             $0.replaceContactPeerIds(Set(people.map(\.id)))
         }.start()
         let settings = story.map { StoryContentItem(position: nil, dayCounters: nil, peer: nil, storyItem: $0, itemPeer: nil) }.map { isShared ? StoryPrivacyReason.share($0) : .settings($0) }
-        let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: settings ?? .upload(.image(TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])), EnginePeer(people[0])))
+        let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: settings ?? .upload(.image(TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])), EnginePeer(people[0])))
         addTeardownBlock { post.close() }
         return post
     }
@@ -95,9 +94,9 @@ final class StoriesWiringTests: WiringTestCase {
     }
 
     func testTheMenuOfAViewerFollowsContactsAndBlocks() throws {
-        let server = PendingPageServer("getStoryViewsList", "contacts.block"), context = try account(server: server), postbox = context.account.postbox
-        let people = (1...5).map { wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
-        _ = postbox.transaction { $0.updatePeersInternal(people) { $1 }; $0.replaceContactPeerIds([people[0].id]) }.start()
+        let server = PendingPageServer("getStoryViewsList", "contacts.block"), context = try account(server: server)
+        let people = (1...5).map { wiringUser(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
+        _ = context.engine.messages.debugApplySampleUpdates { $0.updatePeersInternal(people) { $1 }; $0.replaceContactPeerIds([people[0].id]) }.start()
         let story = makeVideoStoryItem(peerId: people[0].id, id: 7, duration: 1, timestamp: 1).storyItem
         let list = context.engine.messages.storyViewList(peerId: people[0].id, id: 7, views: try XCTUnwrap(story.views), listMode: .everyone, sortMode: .reactionsFirst)
         let viewers = StoryViewerImages(context: context, list: list, peerId: people[0].id, isChannel: false, story: story, presentation: darkAppearance, analyticsContext: Analytics.shared.unresolvedContext())
@@ -126,7 +125,7 @@ final class StoriesWiringTests: WiringTestCase {
         waitUntil("Only an action that still fits is sent") { server.pending.with { $0.map(\.payload) == [expected] } }
         answer(Api.Bool.boolTrue)
         waitUntil("The page hears it") { events == [["viewerUpdated", "block", "Ada"]] && menus["4"] == menu(blocked: true) }
-        _ = postbox.transaction { $0.replaceContactPeerIds([people[3].id]) }.start()
+        _ = context.engine.messages.debugApplySampleUpdates { $0.replaceContactPeerIds([people[3].id]) }.start()
         waitUntil("The menus follow the contacts") { menus["1"] == menu() && menus["4"] == menu(contact: true, blocked: true) }
     }
 
@@ -148,7 +147,7 @@ final class StoriesWiringTests: WiringTestCase {
 
     func testTheAudienceOfAStoryKeepsWhatAnotherDeviceChanged() throws {
         let server = PendingPageServer("getStoriesByID", "editStory")
-        let post = try storyPost(server, makeVideoStoryItem(peerId: PeerId(1), id: 7, duration: 1, timestamp: 1).storyItem)
+        let post = try storyPost(server, makeVideoStoryItem(peerId: EnginePeer.Id(1), id: 7, duration: 1, timestamp: 1).storyItem)
         var answers: [[Value]] = []
         func press(_ selected: String, _ excluded: [Value], _ now: [Api.PrivacyRule]? = nil) throws {
             let audiences: Value = ["everyone": .list(excluded), "contacts": [], "friends": [], "selected": []]
@@ -194,7 +193,7 @@ final class StoriesWiringTests: WiringTestCase {
     }
 
     func testASharedStoryNamesTheLimitThatStopsIt() throws {
-        let server = PendingPageServer("canSendStory"), post = try storyPost(server, makeVideoStoryItem(peerId: PeerId(1), id: 7, duration: 1, timestamp: 1).storyItem, isShared: true)
+        let server = PendingPageServer("canSendStory"), post = try storyPost(server, makeVideoStoryItem(peerId: EnginePeer.Id(1), id: 7, duration: 1, timestamp: 1).storyItem, isShared: true)
         for (reason, answer) in [("", "active"), ("STORIES_TOO_MUCH", "active"), ("STORY_SEND_FLOOD_WEEKLY_60", "weekly"), ("STORY_SEND_FLOOD_MONTHLY_60", "monthly"), ("PREMIUM_ACCOUNT_REQUIRED", "premium"), ("PEER_ID_INVALID", "error")] {
             var answers: [[Value]] = []
             post.perform(try XCTUnwrap(LoomActionRequest(.postStory, [toEveryone, "", [], 24, []])), call: LoomCall(trust: .app, token: nil) { answers.append([.string($0)] + $1) })
@@ -206,8 +205,8 @@ final class StoriesWiringTests: WiringTestCase {
     }
 
     func testOnlyAStoryThatTelegramRefusesIsReported() throws {
-        let picture = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 9, height: 16), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: .cloud(imageId: 1, accessHash: 1, fileReference: Data([1])), partialReference: nil, flags: [])
-        let server = PendingPageServer("canSendStory", "sendStory"), post = try storyPost(server, makeVideoStoryItem(peerId: PeerId(1), id: 7, duration: 1, timestamp: 1, picture: picture).storyItem, isShared: true)
+        let picture = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 9, height: 16), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: .cloud(imageId: 1, accessHash: 1, fileReference: Data([1])), partialReference: nil, flags: [])
+        let server = PendingPageServer("canSendStory", "sendStory"), post = try storyPost(server, makeVideoStoryItem(peerId: EnginePeer.Id(1), id: 7, duration: 1, timestamp: 1, picture: picture).storyItem, isShared: true)
         let posted = Api.Updates.updateShort(.init(update: .updateStory(.init(peer: .peerUser(.init(userId: 1)), story: .storyItem(.init(flags: 0, id: 8, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: nil, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil)))), date: 1))
         for isPosted in [true, false, false] {
             post.perform(try XCTUnwrap(LoomActionRequest(.postStory, [toEveryone, "", [], 24, []])), call: LoomCall(trust: .app) { _, _ in })
@@ -220,10 +219,10 @@ final class StoriesWiringTests: WiringTestCase {
         XCTAssertEqual(toasts, Array(repeating: "Telegram didn't confirm your story. Check your stories before you post it again.", count: 2))
     }
 
-    private func makeVideoStoryItem(peerId: PeerId, id: Int32, duration: Double, timestamp: Int32, picture: TelegramMediaImage? = nil) -> StoryListContextState.Item {
+    private func makeVideoStoryItem(peerId: EnginePeer.Id, id: Int32, duration: Double, timestamp: Int32, picture: TelegramMediaImage? = nil) -> StoryListContextState.Item {
         let resource = LocalFileMediaResource(fileId: Int64(id))
         let file = TelegramMediaFile(
-            fileId: MediaId(namespace: 0, id: MediaId.Id(id)), partialReference: nil, resource: resource,
+            fileId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(id)), partialReference: nil, resource: resource,
             previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024,
             attributes: [.Video(duration: duration, size: PixelDimensions(width: 720, height: 1280), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)],
             alternativeRepresentations: []
@@ -237,11 +236,11 @@ final class StoriesWiringTests: WiringTestCase {
             isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true,
             myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil
         )
-        return StoryListContextState.Item(id: StoryId(peerId: peerId, id: id), storyItem: story, peer: nil)
+        return StoryListContextState.Item(id: EngineStoryId(peerId: peerId, id: id), storyItem: story, peer: nil)
     }
 
     func testTheGridOfStoriesLeavesOutRepeatedItemsAndHandsOverRawOnes() throws {
-        let account = try self.account().account, peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101)), peer = PeerReference.user(id: 101, accessHash: 12345)
+        let account = try self.account().account, peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101)), peer = PeerReference.user(id: 101, accessHash: 12345)
         func first() -> StoryListContextState.Item { makeVideoStoryItem(peerId: peerId, id: 1, duration: 15, timestamp: 1_700_000_000) }
         let second = makeVideoStoryItem(peerId: peerId, id: 2, duration: 3665, timestamp: 1_700_000_060)
         let revision = makeVideoStoryItem(peerId: peerId, id: 1, duration: 45, timestamp: 1_700_000_100)
@@ -268,7 +267,7 @@ final class StoriesWiringTests: WiringTestCase {
         let context = try account()
         AppHooks.installChat()
         var missing = 0
-        ChatUIHooks.showSingleStory(context, StoryId(peerId: PeerId(7), id: 9), nil, { missing += 1 }, Analytics.shared.unresolvedContext())
+        ChatUIHooks.showSingleStory(context, EngineStoryId(peerId: EnginePeer.Id(7), id: 9), nil, { missing += 1 }, Analytics.shared.unresolvedContext())
         waitUntil("the missing story is reported") { missing == 1 }
     }
 
@@ -279,7 +278,7 @@ final class StoriesWiringTests: WiringTestCase {
     func testTheReplyFieldOfAStoryReportsItsText() throws {
         let context = try account()
         AppHooks.install { nil }
-        let session = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
+        let session = ChatInteraction(chatLocation: .peer(EnginePeer.Id(0)), context: context)
         defer { session.endEmbeddedSession() }
         var texts: [String] = []
         let observing = (session.presentationUpdates |> deliverOnMainQueue).start(next: { texts.append($0.value.effectiveInput.inputText) })

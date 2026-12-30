@@ -1,4 +1,4 @@
-@testable import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge
+import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatUI
 
 final class ChatCompactChromeAndMenuTests: ChatUITestCase {

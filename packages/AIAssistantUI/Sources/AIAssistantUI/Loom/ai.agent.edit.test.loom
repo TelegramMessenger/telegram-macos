@@ -59,7 +59,7 @@ test "a changed name, instructions or avatar counts as unsaved until it is put b
     set(emoji: "🔎", name: "Scout")
     expect(hasDraft())
     tap("save")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"], nil])
     expect(hasDraft())
 }

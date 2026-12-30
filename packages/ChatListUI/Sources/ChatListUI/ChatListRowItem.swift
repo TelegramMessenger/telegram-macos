@@ -919,7 +919,7 @@ public class ChatListRowItem: ChatListRow {
             }))
         }
 
-        let cachedData: Signal<EngineCachedPeerData?, NoError> = peerId.map { getCachedDataView(peerId: $0, postbox: context.account.postbox) } ?? .single(nil)
+        let cachedData: Signal<EngineCachedPeerData?, NoError> = peerId.map { context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: $0)) } ?? .single(nil)
         let soundsDataSignal = combineLatest(
             queue: .mainQueue(),
             appNotificationSettings(accountManager: context.sharedContext.accountManager),

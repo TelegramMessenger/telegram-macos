@@ -706,6 +706,22 @@ test "a row says who wrote the last message, its text and its date after the nam
     expect(chatSpoken(["spoken": "", "date": ""]) == "")
 }
 
+test "a row says that the last message is yours and whether it was sent and seen" {
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["id": "ada", "kind": "chat", "chatType": "private", "title": "Ada", "avatar": "peer:1", "topicIcon": "", "badge": "", "typing": "", "date": "12:04", "senderName": "", "spoken": "See you at nine",
+         "text": [["text": "See you at nine"]], "tags": [], "outgoingRead": true]
+    ]])
+    expect(chatSpoken(rows.rest[0]) == "Your message, Seen by recipient, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "outgoingRead": false]) == "Your message, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "sending": true]) == "Your message, Sending, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "failed": true]) == "Your message, Failed to send, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "chatType": "group", "senderName": "You"]) == "You, Seen by recipients, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "chatType": "broadcast", "senderName": "News"]) == "Your message, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "dateContext": ["hasDraft": true]]) == "See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "outgoingRead": nil]) == "See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "topics": true]) == "12:04")
+}
+
 test "only the Desktop list menu can start chat selection" {
     set(tokens: [:])
     expect(count(where(listRowMenu(["kind": "chat", "peer": true, "folders": [], "cloudSounds": []], "row"), "title", "Select chats")) == 0)
@@ -972,4 +988,18 @@ test "group sender marks the avatar right to left in an RTL chat list" {
     expect(contains(element("group-latin").text, fromCodepoints([8207]) + " 🤡 Alice Cooper"))
     expect(contains(element("group-rtl").text, fromCodepoints([8207]) + " 🤡 דני"))
     expect(contains(element("group-arabic").text, fromCodepoints([8207]) + " 🤡 أحمد علي"))
+}
+
+test "a collapsed archive keeps its unread badge" {
+    scenario("archive")
+    expect(contains(element("archive").text, "3"))
+
+    set(rows: [...rows, "head": [[...rows.head[0], "collapsed": true]]])
+    expect(contains(element("archive").text, "3"))
+
+    set(rows: [...rows, "head": [[...rows.head[0], "collapsed": true, "unreadCount": 12]]])
+    expect(contains(element("archive").text, "12"))
+
+    set(rows: [...rows, "head": [[...rows.head[0], "collapsed": true, "unreadCount": 0]]])
+    expect(!contains(element("archive").text, "0"))
 }

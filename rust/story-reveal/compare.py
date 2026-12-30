@@ -206,6 +206,19 @@ def run(command, text):
     return subprocess.run(command, input=text, capture_output=True, text=True, check=True).stdout
 
 
+def replies(command, cases):
+    output = run(command, "".join(cases))
+    if not output.endswith("\n"):
+        raise SystemExit(f"{command[0]}: missing final newline in replies")
+    lines = output.splitlines()
+    if len(lines) != len(cases):
+        raise SystemExit(f"{command[0]}: expected {len(cases)} replies, got {len(lines)}")
+    for index, (case, line) in enumerate(zip(cases, lines)):
+        if line.count(";") != case.count(";") or (case.count(";") and not line.endswith(";")) or any(not event.strip() for event in line.split(";")[:-1]):
+            raise SystemExit(f"{command[0]}: incomplete events for sequence {index}")
+    return lines
+
+
 def pull():
     """A pull that opens the row, its spring, then a flick that closes it, its glide."""
     time, ops = 0.0, [handle(2, 0, 0.0, 0.0, True, 0.0, 0.0)]
@@ -234,6 +247,8 @@ def main():
     parser.add_argument("--bench", action="store_true")
     parser.add_argument("--record", action="store_true")
     options = parser.parse_args()
+    if options.cases <= 0 and not options.bench:
+        parser.error("--cases must be positive")
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "main.swift"
         source.write_text(swift_source(), encoding="utf-8")
@@ -249,9 +264,10 @@ def main():
                   f"Swift {run([swift, 'bench'], one).strip()} us, Rust {run([rust, 'bench'], one).strip()} us")
             return
         done, events = 0, 0
+        recording = None
         for part in range(0, options.cases, 20000):
             cases = list(made(min(20000, options.cases - part), options.seed * 1000 + part))
-            expected, found = run([swift], "".join(cases)).split("\n"), run([rust], "".join(cases)).split("\n")
+            expected, found = replies([swift], cases), replies([rust], cases)
             if expected != found:
                 first = next((i for i, (a, b) in enumerate(zip(expected, found)) if a != b), 0)
                 a, b = expected[first].split(";"), found[first].split(";")
@@ -261,7 +277,11 @@ def main():
             events += sum(case.count(";") for case in cases)
             if options.record and part == 0:
                 chosen = [(c, a) for c, a in zip(cases, expected) if len(c) < 500][:40]
-                (HERE / "tests/swift.txt").write_text("".join(f"{c.strip()}|{a}\n" for c, a in chosen), encoding="utf-8")
+                recording = "".join(f"{c.strip()}|{a}\n" for c, a in chosen)
+        if options.record:
+            if not recording:
+                raise SystemExit("no recordable sequences")
+            (HERE / "tests/swift.txt").write_text(recording, encoding="utf-8")
         print(f"{done} sequences, {events} events, 0 differences")
 
 

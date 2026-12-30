@@ -1,7 +1,6 @@
 import TelegramContext
 import TelegramMedia
 import TelegramMediaResources
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -56,7 +55,7 @@ final class ChatVideoChunkedAutoplayPlayer: ChatDrawnVideoAutoplayPlayer {
     }
 }
 
-func chatMusicFetchStatus(context: any AccountContextProtocol, message: Message, file: TelegramMediaFile) -> Signal<MediaResourceStatus, NoError> {
+func chatMusicFetchStatus(context: any AccountContextProtocol, message: EngineRawMessage, file: TelegramMediaFile) -> Signal<EngineMediaResourceStatus, NoError> {
     guard let fetchManager = accountFetchManager(for: context), !(file.resource is LocalFileReferenceMediaResource) else {
         return .single(.Local)
     }

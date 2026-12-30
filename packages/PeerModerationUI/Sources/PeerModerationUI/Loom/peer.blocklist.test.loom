@@ -159,3 +159,21 @@ test "a person who can't be added back gets the invite link window" {
     expectCall("peers.addMembers", args: ["1", ["7"]], count: 1)
     expectCall("peers.addMember", count: 0)
 }
+
+test "the arrows and return go through the removed users that a search found" {
+    set(measuresDirectory: true, query: "al", data: ["ready": true, "channel": true, "loading": false, "canBan": true, "isGroup": true, "isChannel": false, "isCommunity": false, "peers": [
+        ["id": "10", "title": "Alice", "status": nil], ["id": "11", "title": "Alison", "status": nil]
+    ]])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark?.id == "11")
+    handle("key", args: ["return"])
+    expectCall("navigate.peer", args: ["11"], count: 1)
+    set(banned: ["loading": true, "more": false, "members": []])
+    handle("key", args: ["return"])
+    expectCall("navigate.peer", count: 1)
+    set(banned: nil)
+    set(measuresDirectory: false, mark: nil)
+    handle("key", args: ["return"])
+    expectCall("navigate.peer", count: element("directorySearch").exists ? 2 : 1)
+}

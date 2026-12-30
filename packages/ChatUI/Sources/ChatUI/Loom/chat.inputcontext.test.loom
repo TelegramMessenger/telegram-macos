@@ -1008,6 +1008,16 @@ test "A sticker can't be scheduled where the chat takes no scheduled messages" {
     expectCall("ui.menu", args: [[["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"]]], count: 1)
 }
 
+test "In Saved Messages a sticker offers a reminder and no sending without sound" {
+    set(width: 400)
+    handle("update", args: [[["id": "s", "kind": "stickerRow", "height": 80, "gridWidth": 400, "gridScale": 2, "columns": 5, "cells": [
+        ["id": "s:0", "media": "m0", "label": "Cat", "width": 80, "height": 80, "hasSet": false]
+    ]]], "stickers", -1, false, "", true, true])
+    menu("s:0")
+    advance(25)
+    expectCall("ui.menu", args: [[["title": "Set a Reminder", "id": "schedule", "icon": "menu_schedule_message"]]], count: 1)
+}
+
 test "Return and Tab wait for the people of the typed text, a click keeps its row" {
     handle("update", args: [[["id": "Uma", "kind": "peer", "title": "Uma"], ["id": "Hugo", "kind": "peer", "title": "Hugo"]], "mentions", -1, false, "@"])
     handle("typed")
@@ -1038,6 +1048,54 @@ test "Without an answer the old suggestions go and Return is free again" {
     expectEvent("unanswered", count: 1)
     handle("update", args: [[["id": "Kira", "kind": "peer", "title": "Kira"]], "mentions", -1, false, "@kira"])
     expectCall("ui.chooseSuggestion", count: 0)
+}
+
+test "Return and Tab wait for the emoji of the typed name, a click keeps its emoji" {
+    handle("update", args: [[["id": "emoji", "kind": "emoji", "firstWord": false, "plainEmoji": [["action": "recent:0", "text": "👍"], ["action": "recent:1", "text": "❤️"]]]], "emoji", -1, false, ":"])
+    handle("navKey", args: ["right"])
+    handle("typed")
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", count: 0)
+    handle("update", args: [[["id": "emoji", "kind": "emoji", "firstWord": false, "plainEmoji": [["action": "smile:0", "text": "😄"], ["action": "smile:1", "text": "😁"]]]], "emoji", -1, false, ":smile"])
+    expectCall("ui.chooseSuggestion", args: ["smile:0", false, ""], count: 1)
+    handle("typed")
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", count: 1)
+    handle("update", args: [[["id": "emoji", "kind": "emoji", "firstWord": false, "plainEmoji": [["action": "smirk:0", "text": "😏"]]]], "emoji", -1, false, ":smirk"])
+    expectCall("ui.chooseSuggestion", args: ["smirk:0", true, ""], count: 1)
+    handle("typed")
+    tap("emoji:0")
+    expectCall("ui.chooseSuggestion", args: ["smirk:0", false, ""], count: 1)
+}
+
+test "Without emoji for the name Return chooses and sends nothing, then it is free again" {
+    handle("update", args: [[["id": "emoji", "kind": "emoji", "firstWord": false, "plainEmoji": [["action": "recent:0", "text": "👍"]]]], "emoji", -1, false, ":"])
+    handle("typed")
+    handle("navKey", args: ["return"])
+    handle("leave")
+    expectCall("ui.chooseSuggestion", count: 0)
+    advance(1100)
+    expectEvent("unanswered", count: 0)
+    handle("update", args: [[["id": "emoji", "kind": "emoji", "firstWord": false, "plainEmoji": [["action": "recent:0", "text": "👍"]]]], "emoji", -1, false, ":"])
+    handle("typed")
+    handle("navKey", args: ["return"])
+    advance(1100)
+    expectCall("ui.chooseSuggestion", count: 0)
+    expectEvent("unanswered", count: 1)
+}
+
+test "New animated emoji start at the first one, a plain word keeps Return for the message" {
+    handle("update", args: [[["id": "emoji", "kind": "emoji", "firstWord": false, "customEmoji": [["action": "a:0"], ["action": "a:1"]], "plainEmoji": []]], "emoji", -1, false, ":"])
+    handle("navKey", args: ["right"])
+    handle("typed")
+    handle("update", args: [[["id": "emoji", "kind": "emoji", "firstWord": false, "customEmoji": [["action": "b:0"]], "plainEmoji": []]], "emoji", -1, false, ":s"])
+    expect(cell == 0)
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["b:0", false, ""], count: 1)
+    handle("update", args: [[["id": "emoji", "kind": "emoji", "firstWord": true, "plainEmoji": [["action": "word:0", "text": "😄"]]]], "emoji", -1, false, "happy"])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", count: 1)
+    expectCall("ui.pass", count: 1)
 }
 
 test "The chosen command stays while the next letter leaves the same commands" {

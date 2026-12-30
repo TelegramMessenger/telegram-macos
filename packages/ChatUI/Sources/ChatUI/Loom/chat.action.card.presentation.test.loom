@@ -158,3 +158,13 @@ test "An answered sharing request says what changed or that the other side has t
     handle("answered", args: [false, true])
     expect(layout == "Sharing will be enabled once approved.")
 }
+
+test "An answered post suggestion is a text card without a picture or buttons" {
+    handle("labels", args: [["kind": "suggestPost", "text": "**Title**\n\nText", "blur": true]])
+    expect(layout.marked == "**Title**\n\nText" && layout.buttons == [] && layout.ink == "white")
+    expect(layout.cardWidth == 240 && layout.width == 220 && layout.height == 20 && layout.picture == 0 && !layout.standalone && !layout.ticks)
+    handle("place", args: [["kind": "suggestPost", "width": 240, "side": 0, "info": ["w": 201, "h": 90], "buttons": [], "buttonHeight": 30]])
+    expect(layout.text == ["x": 19, "y": 10, "w": 201, "h": 90] && layout.buttons == [] && layout.picture.w == 0)
+    handle("place", args: [["kind": "suggestPost", "width": 240, "side": 0, "info": [:], "buttons": [], "buttonHeight": 30]])
+    expect(layout == nil)
+}

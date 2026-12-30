@@ -148,12 +148,83 @@ class LauncherTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "Live sampling needs"):
                             launcher.launch(args, 10)
 
+    def test_failed_spawn_removes_only_unpublished_profile(self):
+        for managed in (False, True):
+            with self.subTest(managed=managed), tempfile.TemporaryDirectory() as folder:
+                cache = Path(folder)
+                state = cache / "running.json"
+                other = cache / "sessions" / "unrelated"
+                other.mkdir(parents=True)
+                evidence = other / "evidence"
+                evidence.write_text("keep")
+                args = SimpleNamespace(app=sys.executable, action="open", count=2, only=["text"],
+                                       without=[], hard=False, night=False, channel=False)
+                with patch.multiple(launcher, FARM=None, MAC=False, CACHE=cache, STATE=state, SEED=cache / "seed"), \
+                     patch.object(launcher.fixtures, "prepare"), \
+                     patch.object(subprocess, "Popen", side_effect=OSError("injected spawn failure")):
+                    with self.assertRaisesRegex(OSError, "injected spawn failure"):
+                        if managed:
+                            with launcher.session(args, 0):
+                                self.fail("failed session was yielded")
+                        else:
+                            launcher.launch(args, 0)
+                self.assertFalse(state.exists())
+                self.assertEqual(list((cache / "sessions").iterdir()), [other])
+                self.assertEqual(evidence.read_text(), "keep")
+
+    def test_native_copy_failure_removes_partial_profile_not_original(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            cache = root / "cache"
+            app = root / "Telegram.app"
+            binary = app / "Contents/MacOS/Telegram"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("original")
+            (app / "Contents/Info.plist").write_bytes(plistlib.dumps({"SOURCE": "DEBUG"}))
+            state = cache / "running.json"
+            args = SimpleNamespace(app=str(app), action="open", count=2, only=["text"],
+                                   without=[], hard=False, night=False, channel=False)
+
+            def partial_copy(source, destination):
+                self.assertEqual(source, app)
+                destination.mkdir()
+                (destination / "partial-build").touch()
+                raise OSError("injected copy failure")
+
+            with patch.multiple(launcher, FARM=None, MAC=True, CACHE=cache, STATE=state, SEED=cache / "seed"), \
+                 patch.object(launcher.fixtures, "prepare"), patch.object(launcher.shutil, "which", return_value="tool"), \
+                 patch.dict(sys.modules, {"apps": SimpleNamespace(own_copy=partial_copy)}), \
+                 patch.object(sys, "path", sys.path.copy()), patch.object(subprocess, "Popen") as spawn:
+                with self.assertRaisesRegex(OSError, "injected copy failure"):
+                    launcher.launch(args, 0)
+                spawn.assert_not_called()
+            self.assertFalse(state.exists())
+            self.assertEqual(list((cache / "sessions").iterdir()), [])
+            self.assertEqual(binary.read_text(), "original")
+
+    def test_failed_profile_removal_reports_both_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state = cache / "running.json"
+            args = SimpleNamespace(app=sys.executable, action="open", count=2, only=["text"],
+                                   without=[], hard=False, night=False, channel=False)
+            with patch.multiple(launcher, FARM=None, MAC=False, CACHE=cache, STATE=state, SEED=cache / "seed"), \
+                 patch.object(launcher.fixtures, "prepare"), \
+                 patch.object(subprocess, "Popen", side_effect=OSError("spawn failure")), \
+                 patch.object(launcher.shutil, "rmtree", side_effect=OSError("cleanup denied")):
+                with self.assertRaisesRegex(OSError, "spawn failure.*could not remove unpublished profile.*cleanup denied"):
+                    launcher.launch(args, 0)
+            self.assertFalse(state.exists())
+            self.assertEqual(len(list((cache / "sessions").iterdir())), 1)
+
     def test_failed_state_publication_stops_the_new_child(self):
-        for failure in ("write", "replace"):
+        for failure, kind in (("write", OSError), ("replace", OSError),
+                              ("write", KeyboardInterrupt), ("replace", KeyboardInterrupt)):
             for managed in (False, True):
-                with self.subTest(failure=failure, managed=managed), tempfile.TemporaryDirectory() as folder:
+                with self.subTest(failure=failure, kind=kind, managed=managed), tempfile.TemporaryDirectory() as folder:
                     cache = Path(folder)
                     state = cache / "running.json"
+                    error = kind(f"injected state {failure} failure")
                     children = []
                     popen, write, replace = subprocess.Popen, Path.write_text, Path.replace
                     args = SimpleNamespace(app=sys.executable, action="open", count=2, only=["text"],
@@ -167,32 +238,61 @@ class LauncherTests(unittest.TestCase):
 
                     def write_state(path, *args, **kwargs):
                         if failure == "write" and path.name == "running.json":
-                            raise OSError("injected state write failure")
+                            raise error
                         return write(path, *args, **kwargs)
 
                     def replace_state(path, destination):
                         if failure == "replace" and Path(destination) == state:
-                            raise OSError("injected state replace failure")
+                            raise error
                         return replace(path, destination)
 
                     with patch.multiple(launcher, FARM=None, MAC=False, CACHE=cache, STATE=state, SEED=cache / "seed"), \
                          patch.object(launcher.fixtures, "prepare"), patch.object(subprocess, "Popen", side_effect=spawn), \
                          patch.object(Path, "write_text", write_state), patch.object(Path, "replace", replace_state):
                         try:
-                            with self.assertRaisesRegex(OSError, f"injected state {failure} failure"):
+                            with self.assertRaisesRegex(kind, f"injected state {failure} failure") as caught:
                                 if managed:
                                     with launcher.session(args, 0):
                                         self.fail("failed session was yielded")
                                 else:
                                     launcher.launch(args, 0)
+                            self.assertIs(caught.exception, error)
                             self.assertEqual(len(children), 1)
                             self.assertIsNotNone(children[0].poll(), "unpublished child was left running")
                             self.assertFalse(state.exists())
+                            self.assertEqual(list((cache / "sessions").iterdir()), [])
                         finally:
                             for child in children:
                                 if child.poll() is None:
                                     child.kill()
                                 child.wait(timeout=10)
+
+    def test_cancelled_after_state_replace_stops_only_the_published_session(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            state = cache / "running.json"
+            args = SimpleNamespace(app=sys.executable, action="open", count=2, night=False, channel=False)
+            child = Mock(pid=123)
+            profile = "stress-1234567890"
+            replace = Path.replace
+            error = KeyboardInterrupt()
+
+            def publish(path, destination):
+                replace(path, destination)
+                self.assertEqual(json.loads(state.read_text())["pid"], child.pid)
+                raise error
+
+            with patch.multiple(launcher, FARM=None, MAC=False, CACHE=cache, STATE=state, SEED=cache / "seed"), \
+                 patch.object(launcher, "_new_profile", return_value=profile), patch.object(launcher.fixtures, "prepare"), \
+                 patch.object(subprocess, "Popen", return_value=child), patch.object(Path, "replace", publish), \
+                 patch.object(launcher, "process_command", side_effect=[profile, ""]), patch.object(os, "kill") as kill:
+                with self.assertRaises(KeyboardInterrupt) as caught:
+                    launcher.launch(args, 0, rows=[])
+            self.assertIs(caught.exception, error)
+            child.poll.assert_not_called()
+            kill.assert_called_once_with(child.pid, signal.SIGTERM)
+            self.assertFalse(state.exists())
+            self.assertEqual(list((cache / "sessions").iterdir()), [])
 
     def test_unpublished_child_uses_its_handle_if_termination_times_out(self):
         for kill_fails in (False, True):
@@ -218,6 +318,7 @@ class LauncherTests(unittest.TestCase):
                 self.assertEqual(child.wait.call_count, 1 if kill_fails else 2)
                 raw_kill.assert_not_called()
                 self.assertFalse(state.exists())
+                self.assertEqual(len(list((cache / "sessions").iterdir())), int(kill_fails))
 
     def test_process_query_distinguishes_absence_from_failure(self):
         for system in ("nt", "posix"):

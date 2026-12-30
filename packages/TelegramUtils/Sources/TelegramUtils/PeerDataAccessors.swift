@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -9,7 +8,7 @@ private extension CachedPeerProfilePhoto {
     }
 }
 
-public extension CachedPeerData {
+public extension EngineCachedPeerData {
     var photo: TelegramMediaImage? {
         switch self {
         case let data as CachedUserData: return data.photo.knownImage
@@ -22,24 +21,16 @@ public extension CachedPeerData {
     var fallbackPhoto: TelegramMediaImage? { (self as? CachedUserData)?.fallbackPhoto.knownImage }
 }
 
-public extension Peer {
+public extension EngineRawPeer {
     var username: String? { addressName }
 }
 
 public extension TelegramUser {
-    func canBeDirectRecipient(accountPeerId: PeerId) -> Bool {
+    func canBeDirectRecipient(accountPeerId: EnginePeer.Id) -> Bool {
         !isDeleted && botInfo == nil && !isServicePeer(self) && id != accountPeerId
     }
 }
 
-public func combinedPeers(_ first: Signal<[Peer], NoError>, _ second: Signal<[Peer], NoError>) -> Signal<[Peer], NoError> {
-    combineLatest(first, second) |> map { uniquePeers(from: $0 + $1) } |> distinctUntilChanged(isEqual: arePeerArraysEqual)
-}
-
-public func getPeerView(peerId: PeerId, postbox: Postbox) -> Signal<Peer?, NoError> {
-    postbox.combinedView(keys: [.basicPeer(peerId)]) |> map { ($0.views[.basicPeer(peerId)] as? BasicPeerView)?.peer }
-}
-
-public func getCachedDataView(peerId: PeerId, postbox: Postbox) -> Signal<CachedPeerData?, NoError> {
-    postbox.combinedView(keys: [.cachedPeerData(peerId: peerId)]) |> map { ($0.views[.cachedPeerData(peerId: peerId)] as? CachedPeerDataView)?.cachedPeerData }
+public func combinedPeers(_ first: Signal<[EngineRawPeer], NoError>, _ second: Signal<[EngineRawPeer], NoError>) -> Signal<[EngineRawPeer], NoError> {
+    combineLatest(first, second) |> map { uniquePeers(from: $0 + $1) } |> distinctUntilChanged(isEqual: { $0.count == $1.count && zip($0, $1).allSatisfy { $0.isEqual($1) } })
 }

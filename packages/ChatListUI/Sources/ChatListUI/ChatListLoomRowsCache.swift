@@ -8,7 +8,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomUI; import FoundationUtils
+import FoundationUtils
 
 extension ChatListLoomRows {
     final class DateCache {
@@ -118,7 +118,33 @@ extension ChatListLoomRows {
         let archive: Bool
     }
 
+    final class RowFrames {
+        var tokens: [String: (id: Int64, frame: EmojiFrameRegistration)] = [:]
+
+        func source(_ id: Int64?, row: String, context: any AccountContextProtocol, topic: Bool = false) -> String? {
+            guard let id, id != 0 else {
+                tokens[row] = nil
+                return nil
+            }
+            if tokens[row]?.id != id {
+                tokens[row] = EmojiFrames.register(fileId: id, context: context).map { (id, $0) }
+            }
+            let still = topic || context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
+            return tokens[row].map { $0.frame.source(.playCount(2), still: still) + ":rate=30:tint" }
+        }
+
+        func icons(_ ids: [Int64], context: any AccountContextProtocol) -> Value {
+            let retained = Set(ids)
+            tokens = tokens.filter { retained.contains($0.value.id) }
+            return .list(ids.map { id in
+                let key = String(id)
+                return .record(["id": .string(key), "media": .string(source(id, row: key, context: context, topic: true) ?? "")])
+            })
+        }
+    }
+
     final class Cache {
+        let frames = RowFrames()
         var records: [String: (AppearanceWrapperEntry<UIChatListEntry>, Value)] = [:]
         var stale: [String: Value] = [:]
         var legacy: [String: (AppearanceWrapperEntry<UIChatListEntry>, ChatListRow, CGFloat)] = [:]
@@ -387,7 +413,7 @@ extension ChatListLoomRows {
                     let next = position + 1 < keys.count ? keys[position + 1] : ""
                     if let record = record(entry.entry, key: key, next: next, groupId: groupId, savedMessages: cache.savedMessages, context: context,
                                            width: width, dates: cache.dates, previousFolderTagTopicWidth: previousTopicWidth,
-                                           topicCache: topicCache, activityCache: activityCache) {
+                                           topicCache: topicCache, activityCache: activityCache, frames: cache.frames) {
                         place(record, key: key, pinnedChat: pinnedChat)
                         nextRecords[key] = (entry, record)
                         if dependsOnWidth(entry.entry, record: record) { tagged.insert(key) }
@@ -411,6 +437,7 @@ extension ChatListLoomRows {
                 }
             }
         }
+        cache.frames.tokens = cache.frames.tokens.filter { byKey[$0.key] != nil }
         cache.records = nextRecords
         cache.previousFolderTagTopicWidths = cache.previousFolderTagTopicWidths.filter { byKey[$0.key] == $0.value.entry }
         cache.stale = nextStale
@@ -468,7 +495,7 @@ extension ChatListLoomRows {
     ) -> Value? {
         if isNative(entry.entry) {
             cache.presenceExpiries[key] = presenceExpiry(for: entry.entry, context: context, now: now)
-            guard let rec = record(entry.entry, key: key, groupId: groupId, savedMessages: cache.savedMessages, context: context, width: width, dates: cache.dates, activityCache: activityCache()) else { return nil }
+            guard let rec = record(entry.entry, key: key, groupId: groupId, savedMessages: cache.savedMessages, context: context, width: width, dates: cache.dates, activityCache: activityCache(), frames: cache.frames) else { return nil }
             if cache.legacy.removeValue(forKey: key) != nil {
                 removedLegacy.append(key)
             }
@@ -736,6 +763,7 @@ extension ChatListLoomRows {
                 sectionCount -= 1
                 removedKeys.append(k)
                 cache.records.removeValue(forKey: k)
+                cache.frames.tokens[k] = nil
                 cache.presenceExpiries.removeValue(forKey: k)
                 cache.tagged.remove(k)
                 if cache.legacy.removeValue(forKey: k) != nil { removedLegacy.append(k) }

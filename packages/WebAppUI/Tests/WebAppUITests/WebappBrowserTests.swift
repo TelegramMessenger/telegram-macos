@@ -1,6 +1,7 @@
 import AppAnalytics
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -22,8 +23,6 @@ private final class NoAvatars: LoomPeerAvatarSource {
 final class WebappBrowserTests: WebPageTestCase {
     private var state: BrowserStateContext!
     private var browser: WebappBrowserController!
-    private var sources: [String: Signal<Value, NoError>] = [:]
-    private var latest: [String: Value] = [:]
     private var stores: [BrowserTabData.Data] = []
     private var tabs: [BrowserTabData] = []
     private var launch: Subscriber<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>?
@@ -33,23 +32,7 @@ final class WebappBrowserTests: WebPageTestCase {
 
     override func setUp() {
         super.setUp()
-        var start: () -> Void = {}
-        installPage()
-        BrowserHooks.browser = { [unowned self] _, tabs, found, begin in
-            (sources, start) = (["webApps.tabs": tabs, "webApps.findResult": found], begin)
-            return ("browser", {})
-        }
-        BrowserHooks.prepareWebApp = { [unowned self] _, _, _, _ in
-            ("ticket", { [unowned self] in cancelled += 1 }, Signal { [unowned self] in launch = $0; return EmptyDisposable })
-        }
-        for name in ["webApps.tabs", "webApps.findResult"] {
-            libraries.implementSource(name) { [unowned self] _, _, update in
-                let disposable = sources[name]?.start(next: { [weak self] in self?.latest[name] = $0; update($0) })
-                if name == "webApps.tabs" { start() }
-                return { disposable?.dispose() }
-            }
-        }
-        libraries.implementSource("webApps.page") { [unowned self] _, _, update in connect(update) }
+        try? openAccount()
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] _ in browser.window }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
         state = BrowserStateContext(context: context)
     }
@@ -61,7 +44,7 @@ final class WebappBrowserTests: WebPageTestCase {
             if !browser.markAsDeinit { browser.hide {} }
             wait { browser.window == nil }
         }
-        (state, browser, sources, latest, stores, tabs, launch) = (nil, nil, [:], [:], [], [], nil)
+        (state, browser, stores, tabs, launch) = (nil, nil, [], [], nil)
         super.tearDown()
     }
 
@@ -77,8 +60,19 @@ final class WebappBrowserTests: WebPageTestCase {
     }
 
     private func show(_ name: String) throws {
-        let account = WebappBrowserAccount(stateContext: { [unowned self] in state }, origin: { BrowserAnalyticsOrigin($1 ?? Analytics.shared.unresolvedContext(), data: $0) },
-                                           store: { [unowned self] in stores.append($0); return .ephemeral }, avatars: { _ in NoAvatars() })
+        let account = WebappBrowserAccount(
+            stateContext: { [unowned self] in state },
+            origin: { BrowserAnalyticsOrigin($1 ?? Analytics.shared.unresolvedContext(), data: $0) },
+            store: { [unowned self] in stores.append($0); return .ephemeral },
+            avatars: { _ in NoAvatars() },
+            prepareWebApp: { [unowned self] _, _, _ in
+                Signal { [unowned self] subscriber in
+                    launch = subscriber
+                    return ActionDisposable { [unowned self] in cancelled += 1 }
+                }
+            },
+            pageBackend: pageBackend
+        )
         browser = try XCTUnwrap(WebappBrowserController(context: context, account: account, initialTab: site(name)))
         (browser.window as? TestWindow)?.makeInvisible()
         updates.set(browser.publicState.start(next: { [unowned self] in tabs = $0 }))
@@ -98,13 +92,14 @@ final class WebappBrowserTests: WebPageTestCase {
     }
 
     private func press(_ key: String) throws {
-        func hosts(_ host: PlatformHost) -> [PlatformHost] { [host] + host.subhosts.flatMap(hosts) }
-        let screen = try XCTUnwrap(hosts(XCTUnwrap(browser.window?.contentHost)).lazy.compactMap { LoomScreenController.owner(of: $0) }.first)
-        _ = screen.handle("key", [.string(key)])
+        _ = browser.screen.handle("key", [.string(key)])
     }
 
     private var shown: String { tabs.map { "\(URL(string: $0.external?.url ?? "")?.host ?? "?")\($0.selected ? "*" : "")" }.joined(separator: " ") }
-    private func record(_ key: String, in source: String = "webApps.tabs") -> Value? { if case let .record(fields)? = latest[source] { return fields[key] } else { return nil } }
+    private func record(_ key: String, in source: String = "webApps.tabs") -> Value? {
+        guard case let .record(fields)? = browser.screen.currentState[source == "webApps.tabs" ? "data" : "found"] else { return nil }
+        return fields[key]
+    }
 
     func testEveryTabLoadsItsOwnPageOnceAndShortcutsSelectIt() throws {
         try show("one")
@@ -423,5 +418,18 @@ final class WebappBrowserTests: WebPageTestCase {
         one.canFind = false
         find("other")
         XCTAssertEqual(status(), .string("unavailable"))
+    }
+
+    func testBrowserSessionAnswersOnlyItsOwnTabsAndFindSession() throws {
+        try show("one")
+        let backend = try XCTUnwrap(accountBackend), call = LoomCall(trust: .app) { _, _ in }
+        XCTAssertNil(browser.session.observe(try XCTUnwrap(LoomReadRequest(.webAppTabs, ["other"])), call, backend) { _ in })
+        XCTAssertNil(browser.session.observe(try XCTUnwrap(LoomReadRequest(.webAppFind, ["other"])), call, backend) { _ in })
+        var tabsValue: Value?, findValue: Value?
+        let stopTabs = try XCTUnwrap(browser.session.observe(try XCTUnwrap(LoomReadRequest(.webAppTabs, [.string(browser.session.sessionKey)])), call, backend) { tabsValue = $0.value })
+        let stopFind = try XCTUnwrap(browser.session.observe(try XCTUnwrap(LoomReadRequest(.webAppFind, [.string(browser.session.sessionKey)])), call, backend) { findValue = $0.value })
+        defer { stopTabs(); stopFind() }
+        if case let .record(fields)? = tabsValue { XCTAssertEqual(fields["tabs"]?.asList?.count, 1) } else { XCTFail("Expected tabs record") }
+        if case let .record(fields)? = findValue { XCTAssertEqual(fields["status"], .string("idle")) } else { XCTFail("Expected find record") }
     }
 }

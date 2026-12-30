@@ -40,6 +40,7 @@ state names = [:] from stories.audienceNames(audiences)
 state albums = [:] from stories.albums(mode == "create" && ready ? albumPeer : "")
 state pickedAlbums = []
 state albumPeer = ""
+state albumsBySender = [:]
 state expanded = false
 state pending = ""
 state openedAudience = []
@@ -91,7 +92,7 @@ on appear() {
 on change(name) {
     if name == "saved" || name == "account" || name == "limits" { emit("initialize") }
     if name == "account" && ready { emit("senderChanged") }
-    if name == "albums" && albums.peer == senderId() {
+    if name == "albums" && albums.peer == senderId() && count(albums.items) > 0 {
         pickedAlbums = filter(pickedAlbums, id => any(albums.items, album => album.id == id))
     }
 }
@@ -152,8 +153,9 @@ on setSender(id) {
 
 on senderChanged() {
     if albumPeer != senderId() {
+        albumsBySender[albumPeer] = pickedAlbums
         albumPeer = senderId()
-        pickedAlbums = []
+        pickedAlbums = albumsBySender[albumPeer] ?? []
     }
 }
 

@@ -149,7 +149,6 @@ The values are raw: ids are strings, dates are Unix seconds and counts are ints.
 | `ui.share(url)` | Opens the share picker ([shared side effects](#shared-side-effects)) |
 | `chats.mute(id, seconds?)` | Mutes for `seconds`; with -1 or no seconds, mutes forever; 0 unmutes |
 | `chats.archive(id, on)`, `chats.pin(id, on)` | `on` must be a bool |
-| `peers.block(id, on)` | Blocks after the same confirmation the profile shows (on true), or unblocks (on false); `on` must be a bool |
 | `chats.markRead(id)` | Marks the chat read |
 | `network.resetUsage()` | Resets the Wi-Fi and cellular traffic counters; `network.usage()` follows the reset counters while it stays open |
 | `passcodeSettings.setTimeout(seconds)`, `passcodeSettings.setTouchId(on)` | Sets the auto-lock timeout (-1 turns it off) and Touch ID unlock. Installing, changing or removing the passcode stays in `settings.passcode`, opened with `ui.open("settings.passcode", ["mode": ..., "enabled": ..., "installsForWallet": ...], "push")` |
@@ -292,18 +291,19 @@ A document reads and writes only these keys. Every other key reads as nil and re
 | `power.liquid_glass` | bool | Liquid glass |
 | `power.keys` | subset of `video`, `gif`, `stickers`, `emoji`, `emoji_effects`, `animations`, `blur`, `menu_animations` | The lite mode keys that are on, in that order |
 | `emoji.suggest`, `emoji.large`, `emoji.replace` | bool | Emoji suggestions, large emoji, text smileys replaced by emoji |
-| `contacts.by_name` | bool | Contacts sorted by name instead of by last seen (`FastSettings.contactsSort`) |
+| `contacts.by_name` | bool | Contacts sorted by name instead of by last seen (`DeviceSettings.contactsSort`) |
 | `input.channel_hashtag_used` | bool | Whether a channel hashtag suggestion has already been used |
-| `emoji.suggest_custom` | bool | Animated (custom) emoji suggested while typing (`FastSettings.suggestSwapEmoji`) |
+| `emoji.suggest_custom` | bool | Animated (custom) emoji suggested while typing (`DeviceSettings.suggestSwapEmoji`) |
 | `media.group_attachments`, `media.high_quality_stories`, `media.send_large_photos` | bool | |
 | `app.calls_tab`, `app.contacts_tab`, `app.menu_bar_icon`, `app.sidebar`, `app.translate_bar`, `app.preview_chats` | bool | Base and additional app settings |
-| `app.interface_scale` | `0` (Auto) or `50` through `200` in steps of `5`, as a string | `FastSettings.interfaceScale` |
-| `app.copy_formatting`, `app.empty_tips`, `app.show_ids`, `app.in_app_sounds` | bool | `FastSettings` |
+| `app.interface_scale` | `0` (Auto) or `50` through `200` in steps of `5`, as a string | `DeviceSettings.interfaceScale` |
+| `app.manual_interface_scale` | `50` through `200` in steps of `5`, as a string | Last percentage before switching to Auto, shared by Settings and Appearance in this profile. Changing it does not resize windows. |
+| `app.copy_formatting`, `app.empty_tips`, `app.show_ids`, `app.in_app_sounds` | bool | `DeviceSettings` |
 | `input.spell_check`, `input.grammar_check`, `input.auto_correct`, `input.smart_quotes` | bool | Text input spelling and quotes. Grammar is checked only on a Mac (`app.features().grammarCheck`) |
 | `input.send_with` | `enter` or `cmd_enter` | |
 | `app.folder_tabs` | `default`, `text`, `both` or `icons` | Folder tab appearance |
 | `app.force_touch` | `react`, `reply`, `edit`, `forward` or `preview_media` | |
-| `app.autostart` | bool | Whether the system starts Telegram at login (Linux: the entry in `~/.config/autostart`). It reads the entry itself, so an entry removed by hand reads as off; false where the platform has no step |
+| `app.autostart` | bool | Whether the system starts Telegram at login (Linux: the entry in `~/.config/autostart`; Windows: the value `org.telegram.Autostart` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). It reads the entry itself, so an entry removed by hand or switched off in the system's own list reads as off; false where the platform has no step |
 | `app.close_action` | `tray`, `minimize` or `quit` | What the close button of the main window does (`PlatformCloseAction`); `tray` is the default and quits while there is no tray icon |
 
 A value of the wrong type, out of range, off the step or outside the choices is refused, and nothing changes. A write to a `power.*` key refreshes the theme, as the old Power Saving page did.
@@ -400,7 +400,7 @@ Limits:
 
 ## Privacy and websites
 
-`blockedPeers.state()` publishes loading, canLoadMore, ids and peer records. Call `blockedPeers.loadMore()` at the end of the list and await `blockedPeers.unblock(id)` to remove a peer. The document owns pending ids. `webSessions.state()` publishes ready, loading, count and items. Await `webSessions.remove(hash)` or `webSessions.removeAll()` after confirmation. Hidden peers are filtered before delivery.
+`blockedPeers.state()` publishes loading, canLoadMore, ids and peer records. Call `blockedPeers.loadMore()` at the end of the list and await `blockedPeers.block(id)` to add a peer or `blockedPeers.unblock(id)` to remove one. The document asks before it blocks. The document owns pending ids. `webSessions.state()` publishes ready, loading, count and items. Await `webSessions.remove(hash)` or `webSessions.removeAll()` after confirmation. Hidden peers are filtered before delivery.
 
 `navigate.verifyAge()` opens the configured bot's main Mini App. It accepts no caller-supplied bot or launch parameters.
 

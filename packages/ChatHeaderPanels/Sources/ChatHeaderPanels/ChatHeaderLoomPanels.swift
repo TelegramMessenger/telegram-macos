@@ -221,7 +221,7 @@ final class ChatPromoLoomView: ChatHeaderLoomPanelView {
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {
         switch action {
         case .dismissPromo:
-            FastSettings.removePromoTitle(for: chatInteraction.peerId)
+            AccountPreferences(chatInteraction.context.account.id.int64).removePromoTitle(for: chatInteraction.peerId)
             chatInteraction.update { $0.withoutInitialAction() }
         case .openPromo:
             guard case let .promo(kind) = headerState.main else { return }

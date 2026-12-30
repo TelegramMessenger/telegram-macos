@@ -63,14 +63,15 @@ texts = FIXED + list(letters) + [generated() for _ in range(args.count)]
 data = b"".join(struct.pack("<I", len(encoded)) + encoded for encoded in (text.encode() for text in texts))
 swift = subprocess.run([swift_program], input=data, stdout=subprocess.PIPE, check=True).stdout
 rust = subprocess.run([rust_program], input=data, stdout=subprocess.PIPE, check=True).stdout
-assert len(swift) == len(rust) == 9 * len(texts), (len(swift), len(rust), len(texts))
+if not len(swift) == len(rust) == 9 * len(texts):
+    raise SystemExit(f"answers: {len(texts)} texts, Swift {len(swift)} bytes, Rust {len(rust)} bytes")
 different = [index for index in range(len(texts)) if swift[9 * index : 9 * index + 9] != rust[9 * index : 9 * index + 9]]
 for index in different[:40]:
     print(ascii(texts[index]), [swift[9 * index], *struct.unpack("<d", swift[9 * index + 1 : 9 * index + 9])], [rust[9 * index], *struct.unpack("<d", rust[9 * index + 1 : 9 * index + 9])])
 print(f"{len(texts)} texts, {len(different)} differences")
 if os.environ.get("DUMP"):
     Path(os.environ["DUMP"]).write_text("".join(f"{texts[i].encode().hex()} {swift[9*i+1:9*i+9].hex()} {rust[9*i+1:9*i+9].hex()}\n" for i in different))
-if args.record:
+if args.record and not different:
     lines = []
     for index, text in enumerate(FIXED):
         bits = struct.unpack("<Q", swift[9 * index + 1 : 9 * index + 9])[0]

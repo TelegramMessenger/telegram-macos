@@ -5,7 +5,6 @@ import InAppSettings
 import Foundation; import InputTextView
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramHelpers
@@ -17,7 +16,7 @@ import InlineStickerLayer
 import Colors; import FoundationUtils
 
 struct ChatLoomVisualBubble {
-    typealias SourceCell = (message: Message, media: Media, frame: CGRect, position: PlatformCorners, parameters: ChatMediaLayoutParameters)
+    typealias SourceCell = (message: EngineRawMessage, media: EngineRawMedia, frame: CGRect, position: PlatformCorners, parameters: ChatMediaLayoutParameters)
 
     struct Paid {
         typealias Preview = (image: TelegramMediaImage, arguments: TransformImageArguments, rect: CGRect)
@@ -57,15 +56,15 @@ struct ChatLoomVisualBubble {
     }
 
     struct Status: Equatable {
-        let display: MediaResourceStatus
-        let authentic: MediaResourceStatus
+        let display: EngineMediaResourceStatus
+        let authentic: EngineMediaResourceStatus
 
-        init(_ display: MediaResourceStatus, _ authentic: MediaResourceStatus) {
+        init(_ display: EngineMediaResourceStatus, _ authentic: EngineMediaResourceStatus) {
             self.display = display
             self.authentic = authentic
         }
 
-        init(_ both: MediaResourceStatus) {
+        init(_ both: EngineMediaResourceStatus) {
             self.init(both, both)
         }
     }
@@ -124,7 +123,7 @@ struct ChatLoomVisualBubble {
 
     struct Image {
         let name: String
-        let media: Media
+        let media: EngineRawMedia
         let arguments: TransformImageArguments
         let positionFlags: PlatformCorners?
         let signal: (CGFloat) -> Signal<ImageDataTransformation, NoError>
@@ -147,7 +146,7 @@ struct ChatLoomVisualBubble {
         var pin: ChatLoomTextBubble.Check?
         let progress: Progress?
         let diameter: CGFloat
-        let message: MessageId
+        let message: EngineMessage.Id
         var player: Player? = nil
         var accessory: Accessory? = nil
         var sensitive: Sensitive? = nil
@@ -194,7 +193,7 @@ struct ChatLoomVisualBubble {
 
         let kind: Kind
         let frame: CGRect
-        let message: MessageId?
+        let message: EngineMessage.Id?
         let index: Int
         var usesAuthenticInteractionStatus = false
         var visibleMediaFrame: CGRect? = nil
@@ -235,7 +234,7 @@ struct ChatLoomVisualBubble {
 
     static func progress(_ status: Status?, isVideo: Bool, grouped: Bool, sentGrouped: Bool) -> Progress? {
         guard let status else { return nil }
-        let shown: MediaResourceStatus
+        let shown: EngineMediaResourceStatus
         if grouped, case .Fetching = status.authentic {
             shown = status.authentic
         } else {
@@ -276,7 +275,7 @@ struct ChatLoomVisualBubble {
     private static let widgetShape = LoomShape.of(sorted: ["bl", "br", "h", "k", "notice", "nx", "ny", "s", "tl", "tr", "w", "x", "y"])
     private static let rowShape = LoomShape.of(sorted: ["bd", "boxes", "cells", "chrome", "kind", "marks", "mk", "mkt", "parts", "pill", "plates", "timers", "vm", "widget"])
 
-    static func identity(_ id: MessageId) -> String {
+    static func identity(_ id: EngineMessage.Id) -> String {
         "\(id.peerId.toInt64())_\(id.namespace)_\(id.id)"
     }
 
@@ -288,7 +287,7 @@ struct ChatLoomVisualBubble {
         ChatLoomVisualStore.volatileMark + part
     }
 
-    static func mediaName(scope: String, stableId: UInt32, ordinal: Int, message: MessageId, mediaKey: String, size: CGSize, corners: String, blur: Bool) -> String {
+    static func mediaName(scope: String, stableId: UInt32, ordinal: Int, message: EngineMessage.Id, mediaKey: String, size: CGSize, corners: String, blur: Bool) -> String {
         ChatLoomVisualStore.prefix + [scope, slot(stableId, ordinal: ordinal), volatile(identity(message)), volatile(mediaKey),
                                       "\(Double(size.width))x\(Double(size.height))", corners, blur ? "b" : "f"].joined(separator: "/")
     }
@@ -297,7 +296,7 @@ struct ChatLoomVisualBubble {
         clip(corners).map { "\(Double($0))" }.joined(separator: ",")
     }
 
-    static func supports(_ media: Media) -> Bool {
+    static func supports(_ media: EngineRawMedia) -> Bool {
         if media is TelegramMediaImage {
             return true
         }
@@ -307,7 +306,7 @@ struct ChatLoomVisualBubble {
         return false
     }
 
-    private static func statusSignal(_ media: Media, parent: Message, parameters: ChatMediaLayoutParameters,
+    private static func statusSignal(_ media: EngineRawMedia, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters,
                                      context: any AccountContextProtocol) -> Signal<Status, NoError> {
         #if DEBUG || SAMPLE_ACCOUNT
         if let transfer = OfflineAccountSeed.stressTransfer(parent.id) { return transfer |> map { Status($0) } }
@@ -357,7 +356,7 @@ struct ChatLoomVisualBubble {
             }
     }
 
-    static func fetches(_ media: Media, parent: Message, parameters: ChatMediaLayoutParameters,
+    static func fetches(_ media: EngineRawMedia, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters,
                                 context: any AccountContextProtocol) -> [() -> Disposable] {
         let automatic: Bool
         if LockdownContentPolicy.restrictsAutomaticMedia {
@@ -389,18 +388,17 @@ struct ChatLoomVisualBubble {
         return result
     }
 
-    private static func preload(_ file: TelegramMediaFile, parent: Message, context: any AccountContextProtocol) -> Disposable {
-        let postbox = context.account.postbox
+    private static func preload(_ file: TelegramMediaFile, parent: EngineRawMessage, context: any AccountContextProtocol) -> Disposable {
         if isHLSVideo(file: file) {
             let signal = HLSVideoContent.minimizedHLSQualityPreloadData(engine: context.engine, file: .message(message: MessageReference(parent), media: file),
                                                                         userLocation: .peer(parent.id.peerId), prefixSeconds: 10, autofetchPlaylist: true,
-                                                                        initialQuality: FastSettings.videoQuality)
+                                                                        initialQuality: DeviceSettings.videoQuality)
                 |> mapToSignal { fileAndRange -> Signal<Never, NoError> in
                     guard let fileAndRange else { return .complete() }
-                    return fetchedResourceRangeUntilOnDisk(engine: context.engine, resource: EngineMediaResource(fileAndRange.0.media.resource), range: fileAndRange.1,
-                                                           fetch: freeMediaFileResourceInteractiveFetched(postbox: postbox, userLocation: .peer(parent.id.peerId),
-                                                                                                          fileReference: fileAndRange.0, resource: fileAndRange.0.media.resource,
-                                                                                                          range: (fileAndRange.1, .default)))
+                    let resource = fileAndRange.0.media.resource
+                    return fetchedResourceRangeUntilOnDisk(engine: context.engine, resource: EngineMediaResource(resource), range: fileAndRange.1,
+                                                           fetch: context.engine.resources.fetch(reference: fileAndRange.0.resourceReference(resource), userLocation: .peer(parent.id.peerId),
+                                                                                                 userContentType: .init(file: fileAndRange.0.media), range: (fileAndRange.1, .default)))
                 }
             return signal.start()
         }
@@ -409,7 +407,7 @@ struct ChatLoomVisualBubble {
                                   resourceReference: reference.resourceReference(file.resource), duration: 3.0).start()
     }
 
-    private static func liveFetches(_ video: TelegramMediaFile, parent: Message, parameters: ChatMediaLayoutParameters,
+    private static func liveFetches(_ video: TelegramMediaFile, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters,
                                     context: any AccountContextProtocol) -> [() -> Disposable] {
         guard !LockdownContentPolicy.restrictsAutomaticMedia, parameters.automaticDownloadFunc(parent) else { return [] }
         return [{
@@ -422,7 +420,7 @@ struct ChatLoomVisualBubble {
         !secret && (timeout.map { $0 > 60 } ?? true)
     }
 
-    static func mediaCell(_ media: Media, parent: Message, frame: CGRect, flags: PlatformCorners?,
+    static func mediaCell(_ media: EngineRawMedia, parent: EngineRawMessage, frame: CGRect, flags: PlatformCorners?,
                                   parameters: ChatMediaLayoutParameters, grouped: Bool, groupWidth: CGFloat, isPaid: Bool, context: any AccountContextProtocol,
                                   key: Int, store: ChatLoomVisualStore, list: Bool = false, ordinal: Int = 0) -> Cell? {
         guard supports(media), ChatLoomDrawnRecord.validRect(frame) else { return nil }
@@ -608,7 +606,7 @@ struct ChatLoomVisualBubble {
         return cell
     }
 
-    static func previewCell(_ preview: TelegramMediaImage, arguments: TransformImageArguments, parent: Message, frame: CGRect, index: Int,
+    static func previewCell(_ preview: TelegramMediaImage, arguments: TransformImageArguments, parent: EngineRawMessage, frame: CGRect, index: Int,
                                     account: Account, key: Int, store: ChatLoomVisualStore) -> Cell? {
         guard ChatLoomDrawnRecord.validRect(frame) else { return nil }
         let reference = ImageMediaReference.standalone(media: preview)
@@ -735,7 +733,7 @@ struct ChatLoomVisualBubble {
         return true
     }
 
-    static func standalone(_ media: Media, parent: Message, size: CGSize, flags: PlatformCorners?, parameters: ChatMediaLayoutParameters,
+    static func standalone(_ media: EngineRawMedia, parent: EngineRawMessage, size: CGSize, flags: PlatformCorners?, parameters: ChatMediaLayoutParameters,
                                   context: any AccountContextProtocol, key: Int, store: ChatLoomVisualStore) -> Self? {
         let frame = CGRect(origin: .zero, size: size)
         var result = Self(kind: .single)
@@ -792,7 +790,7 @@ struct ChatLoomVisualBubble {
         var links: [String: ChatLoomTextBubble.Link] = [:]
         guard let batch = ChatLoomTextBubble.hostParts(extras.parts, prefix: prefix, palette: palette, families: families,
                                                         links: &links) else { return .unsupported }
-        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
+        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: images, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
             var pictures: [LoomPixelImage] = []
             guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }
@@ -886,7 +884,7 @@ struct ChatLoomVisualBubble {
             } ?? .null
             let value = Value.record(LoomRecord(shape: Self.rowShape, values: [
                 backdropValue, .list(boxValues), .list(cellValues), attachedChrome.value, .string(kind.rawValue),
-                .list(markValues), extras.rich.isEmpty ? .null : ChatLoomDrawnElement.values(extras.rich, names: [String]()[...], key: key),
+                .list(markValues), extras.rich.isEmpty ? .null : ChatLoomDrawnElement.values(extras.rich, names: [String]()[...], key: key, images: images),
                 extras.rich.isEmpty ? .null : .list(spans), .list(partValues), pillValue, .list(plateValues),
                 .list(timerValues), .bool(true), widgetValue
             ]))
@@ -1184,7 +1182,7 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
         }
     }
 
-    static func phase(_ status: MediaResourceStatus?) -> Int {
+    static func phase(_ status: EngineMediaResourceStatus?) -> Int {
         switch status {
         case nil: return 0
         case .Local?: return 1
@@ -1346,7 +1344,7 @@ extension ChatLoomVisualBubble {
 
 extension ChatLoomVisualBubble {
     static func mapCell(map: TelegramMediaMap, parameters: ChatMediaMapLayoutParameters, flags: PlatformCorners?,
-                        account: Account, parent: Message, frame: CGRect, key: Int, store: ChatLoomVisualStore) -> Cell? {
+                        account: Account, parent: EngineRawMessage, frame: CGRect, key: Int, store: ChatLoomVisualStore) -> Cell? {
         guard let resource = parameters.resource as? MapSnapshotMediaResource, ChatLoomDrawnRecord.validRect(frame) else { return nil }
         let arguments = parameters.arguments
         let imageFrame = CGRect(origin: .zero, size: arguments.imageSize)

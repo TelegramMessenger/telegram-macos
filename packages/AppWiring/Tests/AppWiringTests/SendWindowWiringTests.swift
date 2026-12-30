@@ -9,7 +9,6 @@ import LoomCore
 import InputDataUI
 import LoomNavigation
 import LoomUI
-import Postbox
 import PreviewSenderUI
 import SwiftSignalKit
 import TelegramContext
@@ -101,13 +100,13 @@ final class SendWindowWiringTests: WiringTestCase {
         let context = try start(), box = context.account.postbox.mediaBox, film = Data((0 ..< 5_000).map { UInt8(truncatingIfNeeded: $0) })
         let note = try folder().appendingPathComponent("note.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000003.png"), files = FileManager.default
         try Data([1]).write(to: note)
-        box.encryptionKeyProvider = { MediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
+        box.encryptionKeyProvider = { EngineMediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
         for isProtected in [true, false] {
             try Data([2]).write(to: pasted)
             box.encryptWrites = isProtected
             let id = Int64.random(in: 1 ... .max), gif = makeGif(id), resource = gif.resource
             box.storeResourceData(resource.id, data: film, synchronous: true)
-            XCTAssertEqual(MediaBoxContent.isProtected(path: try XCTUnwrap(box.completedResourcePath(resource))), isProtected)
+            XCTAssertEqual(EngineMediaBoxContent.isProtected(path: try XCTUnwrap(box.completedResourcePath(resource))), isProtected)
             let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
             let modal = try open(chat, ["appFile": gif])
             let view = try XCTUnwrap(modal.screen.loomView)
@@ -135,20 +134,27 @@ final class SendWindowWiringTests: WiringTestCase {
     func testAFileAddedInTheSendWindowIsCheckedAsOneAttachedToTheChat() throws {
         let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
         let note = try file("note.txt"), large = try file("large.bin", Data(count: 11)), second = try file("second.txt", Data([2]))
-        var refused: Int64?
+        var refused: [Int64?] = []
         AppActions.register(.featureFileSizeLimitExceed) { _, size in size <= 10 }
-        AppActions.register(.featureShowFileLimit) { _, size in refused = size }
+        AppActions.register(.featureShowFileLimit) { _, size in refused.append(size) }
         defer {
             AppActions.unregister(.featureFileSizeLimitExceed)
             AppActions.unregister(.featureShowFileLimit)
         }
         let modal = try open(chat, ["urls": [note]])
         let view = try XCTUnwrap(modal.screen.loomView)
+        let alert = LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: environment))
         waitUntil("the window takes more files") { view.handle("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
+        XCTAssertTrue(LoomScreens.present(alert, for: window, style: .alert.animated(false)))
+        view.handle("dropped", [.list([.string(large.path)])])
+        view.handle("dropEntered", [.int(1)])
+        alert.close()
+        view.handle("dropped", [.list([.string(large.path)])])
+        view.handle("dropEntered", [.int(3)])
         view.handle("dropped", [.list([.string(large.path), .string(note.path + ".gone"), .string(second.path)])])
         waitUntil("the dropped files arrive") { session("mediaCount", modal) != .int(1) }
         XCTAssertEqual(session("mediaCount", modal), .int(2))
-        XCTAssertEqual(refused, 11)
+        XCTAssertEqual(refused, [11], "Only the drop that began and ended outside the alert reaches file validation")
         XCTAssertTrue(AttachmentComposer.add([large], toWindowOf: chat))
         XCTAssertEqual([nil, modal].map { AttachmentComposer.hasPreviewSenderModal(above: $0) }, [true, false])
         waitUntil("files of an earlier paste join the window") { session("mediaCount", modal) == .int(3) }

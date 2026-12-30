@@ -31,7 +31,7 @@ func audioPlayerLibraries(_ player: @escaping () -> APController?) -> LoomLibrar
     bind.audioPlayer.setOrder { order, _ in APController.State.OrderState(rawValue: order).map { player()?.setOrder($0) } }
     bind.audioPlayer.setRate { rate, _ in player().map { setPlayingRate(rate, for: $0) } }
     bind.audioPlayer.boost { rate, _ in player().map { $0.baseRate = rate ?? effectivePlayingRate(for: $0) } }
-    bind.audioPlayer.setVolume { volume, _ in player()?.volume = FastSettings.setVolumeRate(Float(volume), fromAudio: true) }
+    bind.audioPlayer.setVolume { volume, _ in player()?.volume = DeviceSettings.setVolumeRate(Float(volume), fromAudio: true) }
     return libraries
 }
 
@@ -51,7 +51,7 @@ final class AudioPlayerLoomLibrary {
         guard let environment = (player.context as? LoomUIContextProviding)?.loomUI else { return }
         let libraries = audioPlayerLibraries { [weak self] in self?.player.controller }
         bind(libraries.bind)
-        screen = LoomEmbeddedScreen(.bundled(id: "audio.playerbar", bundle: .module), environment: environment, account: player.context, frame: .zero, state: ["savedVolume": .double(Double(FastSettings.unmutedAudioVolume))], libraries: libraries, prefetchImages: false, rendersInitially: false)
+        screen = LoomEmbeddedScreen(.bundled(id: "audio.playerbar", bundle: .module), environment: environment, account: player.context, frame: .zero, state: ["savedVolume": .double(Double(DeviceSettings.unmutedAudioVolume))], libraries: libraries, prefetchImages: false, rendersInitially: false)
         guard let view = screen?.view else { return }
         view.layer?.masksToBounds = false
         if #available(macOS 14.0, *) { view.clipsToBounds = false }

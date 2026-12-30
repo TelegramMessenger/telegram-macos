@@ -152,7 +152,7 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
     }
 
     private func refreshUsage() {
-        usage.set(combineLatest(queue: .mainQueue(), context.engine.keepingUnsentFiles(context.engine.resources.collectStorageUsageStats()), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
+        usage.set(combineLatest(queue: .mainQueue(), context.engine.messages.keepingUnsentFiles(context.engine.resources.collectStorageUsageStats()), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
             let wifi = [network.generic.wifi, network.image.wifi, network.video.wifi, network.audio.wifi, network.file.wifi]
             let usage = (storage: StorageUsageSnapshot.totalCount(storage.totalStats), network: wifi.reduce(0) { $0 + $1.incoming + $1.outgoing })
             Self.lastUsage[id] = usage
@@ -181,10 +181,10 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
 
     private func updateExceptions(_ ids: [String], _ change: @escaping (inout [AccountSpecificCacheStorageSettings.Value], [EnginePeer.Id]) -> Void) {
         let ids = ids.compactMap { Int64($0).map(EnginePeer.Id.init) }
-        _ = updateAccountSpecificCacheStorageSettingsInteractively(postbox: context.account.postbox) { settings in
-            var settings = settings
+        _ = context.engine.preferences.update(id: PreferencesKeys.accountSpecificCacheStorageSettings) { entry in
+            var settings = entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings
             change(&settings.peerStorageTimeoutExceptions, ids)
-            return settings
+            return EnginePreferencesEntry(settings)
         }.startStandalone()
     }
 

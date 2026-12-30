@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LocalAgent
@@ -10,12 +9,12 @@ enum AIAgentPeers {
     private static let artworkVersion = 2
     private static let stored = Atomic<Set<String>>(value: Set())
 
-    static func agentPeerId(_ agent: Int) -> PeerId {
+    static func agentPeerId(_ agent: Int) -> EnginePeer.Id {
         let known = agent > 0 && agent <= AIAssistantRecord.Sender.maximumAgentId ? agent : 0
-        return PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(9_992_000_000 + Int64(known)))
+        return EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(9_992_000_000 + Int64(known)))
     }
 
-    static func agentId(_ peerId: PeerId) -> Int? {
+    static func agentId(_ peerId: EnginePeer.Id) -> Int? {
         guard peerId.namespace == Namespaces.Peer.CloudUser else {
             return nil
         }
@@ -23,16 +22,16 @@ enum AIAgentPeers {
         return value > 0 && value < 1_000_000 ? Int(value) : nil
     }
 
-    static func groupPeerId(_ conversation: Int32) -> PeerId {
-        return PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(9_993_000_000 + Int64(conversation)))
+    static func groupPeerId(_ conversation: Int32) -> EnginePeer.Id {
+        return EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(9_993_000_000 + Int64(conversation)))
     }
 
-    static func agentPeer(_ agent: LocalAgentCustomAgent, postbox: Postbox) -> Peer {
-        return peer(agentPeerId(agent.id), name: agent.name, kind: "agent", id: agent.id, created: agent.created, avatar: agent.avatar, postbox: postbox)
+    static func agentPeer(_ agent: LocalAgentCustomAgent, engine: TelegramEngine) -> EngineRawPeer {
+        return peer(agentPeerId(agent.id), name: agent.name, kind: "agent", id: agent.id, created: agent.created, avatar: agent.avatar, engine: engine)
     }
 
-    static func groupPeer(id: Int32, title: String, avatar: LocalAgentAvatar, created: Date? = nil, postbox: Postbox) -> Peer {
-        return peer(groupPeerId(id), name: title, kind: "group", id: Int(id), created: created, avatar: avatar, postbox: postbox)
+    static func groupPeer(id: Int32, title: String, avatar: LocalAgentAvatar, created: Date? = nil, engine: TelegramEngine) -> EngineRawPeer {
+        return peer(groupPeerId(id), name: title, kind: "group", id: Int(id), created: created, avatar: avatar, engine: engine)
     }
 
     static func avatarResource(kind: String, id: Int, created: Date?, avatar: LocalAgentAvatar) -> LocalFileMediaResource {
@@ -44,20 +43,20 @@ enum AIAgentPeers {
         return LocalFileMediaResource(fileId: Int64(bitPattern: hash))
     }
 
-    private static func peer(_ peerId: PeerId, name: String, kind: String, id: Int, created: Date?, avatar: LocalAgentAvatar, postbox: Postbox) -> Peer {
+    private static func peer(_ peerId: EnginePeer.Id, name: String, kind: String, id: Int, created: Date?, avatar: LocalAgentAvatar, engine: TelegramEngine) -> EngineRawPeer {
         let resource = avatarResource(kind: kind, id: id, created: created, avatar: avatar)
-        store(resource, avatar: avatar, mediaBox: postbox.mediaBox)
+        store(resource, avatar: avatar, resources: engine.resources)
         return TelegramUser(id: peerId, accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: avatarSize, height: avatarSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    private static func store(_ resource: LocalFileMediaResource, avatar: LocalAgentAvatar, mediaBox: MediaBox) {
-        let key = mediaBox.basePath + "/" + resource.id.stringRepresentation
+    private static func store(_ resource: LocalFileMediaResource, avatar: LocalAgentAvatar, resources: TelegramEngine.Resources) {
+        let key = resources.mediaBasePath + "/" + resource.id.stringRepresentation
         _ = stored.modify { current in
             guard !current.contains(key) else {
                 return current
             }
             if let data = png(avatar) {
-                mediaBox.storeResourceData(resource.id, data: data)
+                resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data)
             }
             var current = current
             current.insert(key)
@@ -71,7 +70,7 @@ enum AIAgentPeers {
 }
 
 extension TelegramEngine {
-    func agentPeers(_ agents: [LocalAgentCustomAgent]) -> [Int: Peer] {
-        Dictionary(agents.map { ($0.id, AIAgentPeers.agentPeer($0, postbox: account.postbox)) }, uniquingKeysWith: { _, last in last })
+    func agentPeers(_ agents: [LocalAgentCustomAgent]) -> [Int: EngineRawPeer] {
+        Dictionary(agents.map { ($0.id, AIAgentPeers.agentPeer($0, engine: self)) }, uniquingKeysWith: { _, last in last })
     }
 }

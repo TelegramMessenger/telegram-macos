@@ -5,7 +5,7 @@ import Dispatch
 import InAppSettings
 import InputDataUI
 import LoomCore
-import Foundation; import LoomUI; import PlatformServices
+import Foundation; import PlatformServices
 import TelegramUtils
 
 enum ChatSendPresentation {
@@ -67,9 +67,9 @@ enum ChatSendPresentation {
                 }
                 let remember = answer.flatMap { plan?["remember"] == .bool($0) ? $0 : nil }
                 if let remember { interaction.update { $0.withUpdatedAlwaysPaidMessage(remember) } }
-                if remember == true, !saveAfterSending { FastSettings.toggleCofirmPaid(peer.id, price: Int(price.value)) }
+                if remember == true, !saveAfterSending { AccountPreferences(context.account.id.int64).togglePaidConfirmation(peer.id, price: Int(price.value)) }
                 send()
-                if remember == true, saveAfterSending { FastSettings.toggleCofirmPaid(peer.id, price: Int(price.value)) }
+                if remember == true, saveAfterSending { AccountPreferences(context.account.id.int64).togglePaidConfirmation(peer.id, price: Int(price.value)) }
             default:
                 dismissed?()
             }

@@ -26,8 +26,7 @@ let studioCore: Target = .target(name: "StudioCore", dependencies: [
 let studioCoreTests: Target = .testTarget(name: "StudioCoreTests", dependencies: [
     "StudioCore",
     .product(name: "LoomCore", package: "Loom"),
-    .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-    .product(name: "LoomUI", package: "Loom")
+    .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
 ], linkerSettings: [windowsStack])
 
 let studioStack: [Target.Dependency] = [

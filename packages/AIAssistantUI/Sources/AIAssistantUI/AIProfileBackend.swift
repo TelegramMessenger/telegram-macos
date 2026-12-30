@@ -3,8 +3,6 @@ import InputDataUI
 import LocalAgent
 import LoomCore
 import LoomTelegramAPI
-import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -173,7 +171,7 @@ final class AIAgentProfileState {
     private func resolveTitles(_ list: [LocalAgentRoutine]) {
         var ids = Set<Int64>(); for case let .hook(h) in list { ids.formUnion(h.chats ?? []) }
         let missing = ids.subtracting(titles.keys); guard !missing.isEmpty else { return }
-        actionsDisposable.add((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: PeerId($0)) })) |> deliverOnMainQueue).start(next: { [weak self] peers in
+        actionsDisposable.add((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id($0)) })) |> deliverOnMainQueue).start(next: { [weak self] peers in
             guard let self else { return }
             for (pid, peer) in peers { if let peer { self.titles[pid.toInt64()] = peer._asPeer().displayTitle } }
             self.send()

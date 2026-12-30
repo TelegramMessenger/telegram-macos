@@ -4,7 +4,6 @@ import TelegramCore
 import SwiftSignalKit
 import PlatformServices
 import MediaPlayerCore
-import MediaDecodeXPC
 
 public protocol ChunkMediaPlayerSourceImpl: AnyObject {
     var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { get }

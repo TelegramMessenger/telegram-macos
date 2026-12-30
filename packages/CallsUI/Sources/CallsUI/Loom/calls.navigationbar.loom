@@ -3,6 +3,8 @@ meta acceptsFocus = false
 meta chrome = true
 meta structuralAnimation = 0
 
+import app
+import casing from "telegram:casing"
 import counts from "telegram:counts"
 import "./calls.clock.loom"
 import time
@@ -10,6 +12,7 @@ import text
 import timer from "telegram:timer"
 
 state callStatus = [:]
+state appLocale = nil from app.locale()
 state callVisible = false
 state clockAt = 0
 state clockNow = 0 from time.now(500, callVisible && (callStatus.kind == "duration" || callStatus.kind == "scheduled"))
@@ -28,7 +31,7 @@ func callPhaseText(phase, account) =
 func speakerName(name) = count(name) > 12 ? substring(name, 0, 9) + "..." : name
 
 func participantsText(count, isStream) =
-    isStream && count == 0 ? lower(l10n("VoiceChat.Status.Stream")) : counts.grouped(l10nPlural("VoiceChat.Status.Members", count), count)
+    isStream && count == 0 ? casing.small(l10n("VoiceChat.Status.Stream"), appLocale.language) : counts.grouped(l10nPlural("VoiceChat.Status.Members", count), count)
 
 func callStatusAt(status, now) =
     status.kind == "scheduled" ? l10n("Chat.Header.VoiceChat.StartsIn", countdown(status.start - wholeSeconds(now))) :

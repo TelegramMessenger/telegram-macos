@@ -348,7 +348,7 @@ final class ChatInputRecordingPanel {
         let value = OverlayFacts(
             w: content.bounds.width, h: content.bounds.height, scale: System.backingScale, cx: center.x, cy: distanceFromTop(center, of: content), anchor: anchor, fade: controlsFade,
             mx: pointer[0], my: pointer[1], m: motion,
-            state: state.rawValue, more: FastSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
+            state: state.rawValue, more: DeviceSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
             flat: chatInteraction.context.isLite(.blur), ready: didUpdateSendButtonCenter, paused: isPaused, transcribing: isTranscribing, handedOff: overlayHandedOff,
             dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe, once: recorder.isOneTime,
             resuming: isResuming, submitting: recorder.isPreparingSubmission).loomValue

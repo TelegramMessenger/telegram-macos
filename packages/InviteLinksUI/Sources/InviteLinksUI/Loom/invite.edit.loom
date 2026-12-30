@@ -210,7 +210,10 @@ on editSaveDeadline() {
 
 on primary() {
     if visible && chat != nil && !saved && !saving {
-        if utf16(name) > titleLimit && (!isEditing || name != (initial.title ?? "")) {
+        if !isEditing && isFixedExpiry() && fixedExpiry != nil && fixedExpiry <= app.now() {
+            ui.shake("expiry")
+            ui.pickDate("datePicked", floor(app.now()) + week(), l10n("EditInvitation.ExpiryDate"), l10n("EditInvitation.Save"))
+        } else if utf16(name) > titleLimit && (!isEditing || name != (initial.title ?? "")) {
             ui.shake("title")
         } else if feeOn && !isEditing && feeAmount() <= 0 {
             ui.shake("fee")

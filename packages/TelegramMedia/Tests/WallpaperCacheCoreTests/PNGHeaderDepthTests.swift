@@ -1,5 +1,4 @@
 import XCTest
-import Foundation
 import WallpaperCacheCore
 
 final class PNGHeaderDepthTests: XCTestCase {

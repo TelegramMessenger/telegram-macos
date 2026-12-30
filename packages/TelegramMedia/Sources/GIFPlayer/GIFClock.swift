@@ -1,6 +1,5 @@
 import Foundation
 import GIFTiming
-import LoomCore
 import LoomUI
 import MediaDecodeXPC
 import MediaPlayerCore

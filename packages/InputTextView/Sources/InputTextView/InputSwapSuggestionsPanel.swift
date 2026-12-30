@@ -243,7 +243,7 @@ public func InputSwapSuggestionsPanelItems(_ query: String, peerId: EnginePeer.I
     guard let source = LoomScreenRegistry.entry("input.swap.suggestions")?.source,
           let document = try? source.bundledDocument() else { return .single([]) }
     let runtime = LoomRule(document: document, trust: .app)
-    let eligibility: [Value] = [.bool(ignorePremium), .bool(peerId == context.peerId), .bool(context.isPremium), .bool(FastSettings.suggestSwapEmoji)]
+    let eligibility: [Value] = [.bool(ignorePremium), .bool(peerId == context.peerId), .bool(context.isPremium), .bool(DeviceSettings.suggestSwapEmoji)]
     guard runtime.run("eligibility", eligibility, reading: "permitted")?.isTruthy == true else { return .single([]) }
 
     let query = query.emojiUnmodified

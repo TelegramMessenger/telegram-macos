@@ -128,11 +128,12 @@ let txSourceTitleKeys = [
     "apiLimitExtension": "Stars.Intro.Transaction.TelegramBotApi.Title"
 ]
 
-func filteredOptions() = data.options == nil
-    ? []
-    : data.source == "purchase"
-        ? filter(data.options, o => o.amount >= max(0, (data.requested ?? 0) - (data.balance ?? 0)))
-        : data.options
+func filteredOptions() {
+    let options = data.options ?? []
+    let missing = max(0, (data.requested ?? 0) - (data.balance ?? 0))
+    let enough = filter(options, o => data.source != "purchase" || o.amount >= missing)
+    return count(enough) > 0 ? enough : slice(sortBy(options, "amount"), max(0, count(options) - 1))
+}
 func isOptionsRevealed(list) = count(list) < count(alwaysShowAmountsList) || revealed
 func visibleOptions(list) {
     let always = isOptionsRevealed(list) ? list : filter(list, o => contains(alwaysShowAmountsList, o.amount))

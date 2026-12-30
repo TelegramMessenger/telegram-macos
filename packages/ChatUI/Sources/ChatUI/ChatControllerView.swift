@@ -23,32 +23,38 @@ extension ChatControllerView {
         inputView.updateFloatingColumnAnchor(anchor, motion: duration > 0 ? ["duration": .double(duration), "curve": .string(curve)] : .null)
     }
 
-    func show(unread: ChatUnreadCounts) {
-        screenHost.update("unread", unread.loomValue)
-    }
+    func show(unread: ChatUnreadCounts) { screenHost.update("unread", unread.loomValue) }
 
     func updateScroller(atEnd: Bool?) {
         let sent = atEnd != nil && atEnd != scrollerAtEnd ? atEnd : nil
         if let atEnd { scrollerAtEnd = atEnd }
         screenHost.update("scroll", .double(history.documentOffset.y), sent.map(Value.bool) ?? .null, .bool(history.isEmpty),
-                          .bool(Platform.current.input.pressedMouseButtons & 1 != 0))
+                          .bool(Platform.current.input.pressedMouseButtons & 1 != 0), .bool(history.list.first?.stableId == ChatHistoryPositionBridge.spacerId))
     }
 
     func movePanels(animated: Bool) { updateLayout(animated && window != nil ? "panels" : .null) }
 
-    func moveComposer(animated: Bool) {
-        guard !holdsLayout, var placed, placed.facts == screenFacts else { return movePanels(animated: animated) }
-        placed.screen["motion"] = animated && window != nil ? placed.screen["panelMotion"] : .null
+    func moveComposer(height: CGFloat, animated: Bool) {
+        guard !holdsLayout, var placed, case var .record(layout) = placed.facts[0] else { return movePanels(animated: animated) }
+        layout["inputHeight"] = .double(height)
+        placed.facts[0] = .record(layout)
+        guard placed.facts == screenFacts else { return movePanels(animated: animated) }
+        let field = inputView.textFieldContainer
+        let remaining = field.layer?.presentation().map { field.frame.height - $0.bounds.height } ?? 0
+        let motion = animated && window != nil ? loomHistoryList.motion.policy.resize(placed.screen["panelMotion"] ?? .null, by: height - inputView.frame.height, remaining: remaining) : .null
+        if self.placed?.facts != placed.facts {
+            guard let plan = screenLayout?.request("chrome", placed.facts + [motion]) else { return movePanels(animated: animated) }
+            placed.screen = placed.screen.merging(plan)
+            self.placed = placed
+        }
         holdsLayout = true
-        mountComposer(placed.screen)
+        mountComposer(placed.screen.merging(["motion": motion]))
         holdsLayout = false
         guard placed.facts == screenFacts else { return movePanels(animated: animated) }
         textInputSuggestionsView?.updateRect(animated: animated)
     }
 
-    func screenPlan(for facts: [Value]? = nil) -> LoomRecord? {
-        screenLayout?.request("resolve", facts ?? screenFacts)
-    }
+    func screenPlan(for facts: [Value]? = nil) -> LoomRecord? { screenLayout?.request("resolve", facts ?? screenFacts) }
 
     private var screenFacts: [Value] {
         let width = frame.width, presentation = chatInteraction.presentation
@@ -58,7 +64,6 @@ extension ChatControllerView {
             overflow: navigationOverflow, barHeight: ChatHeaderBubblesView.totalHeight,
             inset: currentHeaderInset, border: .borderSize, panels: header.facts.panels, animated: header.facts.animated,
             inputHeight: inputView.height(for: width),
-            hasHistory: (presentation.historyCount ?? 0) > 0,
             selecting: presentation.state == .selecting,
             assistant: chatInteraction.assistantLayout && presentation.selectionState != nil, recording: presentation.recordingState != nil,
             blur: System.blurEnabled, serviceBlur: (chatTheme ?? theme).shouldBlurService && !isLite(.blur)
@@ -140,6 +145,7 @@ public final class ChatControllerView: ChatInputDelegate {
         let historyFrame = initial?.rect("history") ?? frameRect.size.bounds
         _ = ChatLoomHistoryModel.installTwidgetResolver
         let model = ChatLoomHistoryModel(frame: historyFrame)
+        model.positionBridge.composerInset = chatInteraction.bottomInset
         guard let loomHost = ChatLoomHistoryListHost(model: model, context: chatInteraction.interactionContext,
                                                      bubbleShape: .direct, drawnOptions: .init(showsHostedBackdrops: true)) else { fatalError("chat history host did not open") }
         history = loomHost.model
@@ -191,9 +197,8 @@ public final class ChatControllerView: ChatInputDelegate {
         var laidWidth: CGFloat = 0
         view.onHostLayout = { [weak self] in
             guard let self else { return }
-            if !isPlaced {
-                updateLayout()
-            } else {
+            if !isPlaced { updateLayout() }
+            else {
                 if isCopyProtectionEnabled { protectHistory() }
                 textInputSuggestionsView?.updateRect(animated: false)
             }
@@ -202,15 +207,10 @@ public final class ChatControllerView: ChatInputDelegate {
             syncHistoryInset(inputView.height(for: laidWidth))
         }
 
-        history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-            self?.updateScroller(atEnd: nil)
-        }))
-
+        history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in self?.updateScroller(atEnd: nil) }))
     }
 
-    var currentHeaderInset: CGFloat = 0
-
-    var navigationOverflow: CGFloat = 0
+    var currentHeaderInset: CGFloat = 0, navigationOverflow: CGFloat = 0
     private var holdsLayout = false, placed: (facts: [Value], screen: LoomRecord)?, scrollerAtEnd: Bool?
 
     func updateNavigationOverflow(_ overflow: CGFloat, _ motion: Value) {
@@ -226,16 +226,14 @@ public final class ChatControllerView: ChatInputDelegate {
         updateLayout()
     }
 
-    private var isPlaced: Bool {
+    var isPlaced: Bool {
         guard !bubblesView.awaitsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan(for: placed.facts) else { return false }
         return plan.keys.allSatisfy { plan[$0] == placed.screen[$0] }
     }
 
     func updateLayout(_ motion: Value = .null) {
         guard !holdsLayout else { return }
-        bubblesView.batchHeaderDocument {
-            applyLayout(placed == nil ? .null : motion)
-        }
+        bubblesView.batchHeaderDocument { applyLayout(placed == nil ? .null : motion) }
     }
 
     private func applyLayout(_ motion: Value) {

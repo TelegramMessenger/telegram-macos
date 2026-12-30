@@ -5,7 +5,6 @@ import LoomStore
 import LoomTelegramAPI
 import TelegramCoreBackend
 import LoomTools
-import LoomUI
 import SettingsUI
 
 enum LoomDemoBrowser {

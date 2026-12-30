@@ -125,3 +125,23 @@ test "a group without a description has no empty line" {
     set(about: "")
     expect(!element("about").exists)
 }
+
+test "a group marked as a scam, a fake or verified says so beside its name" {
+    expect(!element("badge").exists && badgeLabel() == "")
+    set(scam: true)
+    expect(element("badge").exists && badgeIcon() == "icon.scam" && badgeLabel() == "SCAM")
+    set(scam: false, fake: true)
+    expect(element("badge").exists && badgeIcon() == "icon.fake" && badgeLabel() == "FAKE")
+    set(fake: false, verified: true)
+    expect(element("badge").exists && badgeIcon() == "icon.verifyDialog" && badgeLabel() == "Verified")
+}
+
+test "a long name wraps beside its mark and the mark stays in the window" {
+    scenario("noParticipants")
+    set(scam: true)
+    expect(element("title").frame.x >= 0)
+    expect(element("badge").frame.x >= element("title").frame.x + element("title").frame.width)
+    expect(element("badge").frame.x + element("badge").frame.width <= 300)
+    expect(element("badge").frame.width > 0)
+    expect(element("status").frame.y >= element("title").frame.y + element("title").frame.height)
+}

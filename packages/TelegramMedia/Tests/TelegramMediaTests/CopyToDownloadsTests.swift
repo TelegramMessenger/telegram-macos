@@ -1,7 +1,7 @@
 import AccountTestSupport
-import Foundation
 import InAppSettings
-import Postbox
+import InputDataUI
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMedia
@@ -183,6 +183,24 @@ final class CopyToDownloadsTests: XCTestCase {
     }
     #endif
 
+    func testAQuitAsksOnlyWhileASavedFileIsStillDownloading() throws {
+        try withEngine { engine, root in
+            let platform = Platform.current, toast = LoomToast.presentProvider
+            let windows = HeadlessWindows(), window = HeadlessWindow()
+            defer { Platform.install(platform); LoomToast.presentProvider = toast }
+            windows.update(window) { $0.isOrderedIn = true }
+            Platform.install(Platform.headless(windows: windows, filePanels: DesktopFilePanels(startOpen: { _, _, _ in }, startSave: { _, _, panel in panel.complete(.chosen(root.appendingPathComponent("saved"))) })))
+            var cancel: (() -> Void)?
+            LoomToast.presentProvider = { request, _ in cancel = { request.callback?("") }; return nil }
+            let resource = CloudDocumentMediaResource(datacenterId: 2, fileId: 5, accessHash: 5, size: 1, fileReference: nil, fileName: nil)
+            MediaExport(.standalone(resource: resource), location: .other, from: engine, for: window).save()
+            XCTAssertTrue(waitUntil(timeout: 10) { cancel != nil })
+            XCTAssertTrue(MediaExport.hasUnfinishedSaves)
+            try XCTUnwrap(cancel)()
+            XCTAssertFalse(MediaExport.hasUnfinishedSaves)
+        }
+    }
+
     private func checkDownloads(in parents: [URL]) throws {
         try withEngine { engine, _ in try checkDownloads(in: parents, engine: engine) }
     }
@@ -191,7 +209,7 @@ final class CopyToDownloadsTests: XCTestCase {
         ensureTestTempBox()
         let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try manager.createDirectory(at: root, withIntermediateDirectories: false)
-        defer { Postbox.sharedQueue.sync { try? manager.removeItem(at: root) } }
+        defer { OfflineAccount.removeAccountDirectory(root) }
         let engine = try opened ?? TelegramEngine(account: OfflineAccount.open(at: root.path).account)
         try withLockdownRule(nil) { try body(engine, root) }
     }

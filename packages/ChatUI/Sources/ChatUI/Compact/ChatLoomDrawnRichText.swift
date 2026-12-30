@@ -6,7 +6,6 @@ import LoomCore
 import Colors; import FoundationUtils
 import InputView
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
@@ -197,7 +196,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
 
     let theme: InstantPageTheme
     struct PhotoSource {
-        let message: Message
+        let message: EngineRawMessage
         let account: Account
         let copyProtected: Bool
     }
@@ -859,7 +858,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
                 }
             }
         } else if !isFile, let file = media.media as? TelegramMediaFile, Self.hostsSticker(file), item is ChatCompactTextItem {
-            pieces.append(.element(.media(id, kind: "rt", argument: "sticker.\(media.index)", frame)))
+            pieces.append(.element(.sticker(id, file, frame)))
         } else {
             rect(frame, color: theme.codeBlockBackgroundColor, radius: square ? 0 : .cornerRadius)
         }
@@ -1073,7 +1072,7 @@ struct RichDraftRevealProgress {
 let instantPageStreamRevealCursors = Atomic<[AnyHashable: RichDraftRevealProgress]>(value: [:])
 
 enum ChatLoomDrawnRichTextShowMore {
-    static var loading: [MessageId: MetaDisposable] = [:]
+    static var loading: [EngineMessage.Id: MetaDisposable] = [:]
 }
 
 extension ChatLoomDrawnRichTextReveal {

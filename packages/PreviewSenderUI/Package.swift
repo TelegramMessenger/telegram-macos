@@ -73,8 +73,6 @@ package = Package(
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
             ]),
     ]
 )

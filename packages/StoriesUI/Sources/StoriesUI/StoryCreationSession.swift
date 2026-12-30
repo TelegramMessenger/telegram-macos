@@ -7,6 +7,7 @@ import InputTextView
 import InputView
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
@@ -30,9 +31,7 @@ enum StoryCreationCameraStatus: String {
 enum StoryCreationSurface {
     struct Bundle {
         let key: String
-        #if DEBUG
-        var subscribe: (@escaping (Value) -> Void) -> () -> Void = { _ in {} }
-        #endif
+        let page: StoryCreationSession
         let publish: (Value, LoomView?) -> Void
         let libraries: LoomLibraries
         let media: LoomNativeControlFactory
@@ -131,8 +130,9 @@ enum StoryCreationSurface {
         actions["alertClosed"] = { session.alertClosed($0.first?.isTruthy ?? false) }
         actions["suggestions"] = session.showCaptionMentions
 
-        var bundle = Bundle(
-            key: session.register(),
+        return Bundle(
+            key: session.sessionKey,
+            page: session,
             publish: { command, view in
                 guard case let .list(values) = command, let name = values.first?.asString else { return }
                 if let view { session.attachHostView(view) }
@@ -154,10 +154,6 @@ enum StoryCreationSurface {
             },
             resizeViewport: session.syncViewportSize
         )
-        #if DEBUG
-        bundle.subscribe = session.subscribe
-        #endif
-        return bundle
     }
 }
 
@@ -291,7 +287,6 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     var trimmingCollage: Bool { collageTrimIndex != nil }
 
     func layoutSublayers() {
-        let bounds = CGRect(origin: .zero, size: stageSize)
         guard bounds.width > 0, bounds.height > 0 else { return }
         withoutLayerActions {
             for sub in [previewLayer, collageOverlay] { sub.frame = bounds }
@@ -488,7 +483,8 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     }
 
     private func publishCollageGuides() {
-        let guides = collage?.guides(filled: collageCount, trim: collageTrimIndex, dragTarget: collageDragTarget) ?? .null
+        let framing = collageTrimIndex.map { collageLayers[$0] }.map { $0.framing.constrained(imageSize: $0.mediaSize, in: $0.bounds.size) }
+        let guides = collage?.guides(filled: collageCount, trim: collageTrimIndex, dragTarget: collageDragTarget, framing: framing) ?? .null
         guard guides != publishedCollageGuides else { return }
         publishedCollageGuides = guides
         session?.publishCollageGuides(guides)
@@ -499,7 +495,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     }
 
     func setCollage(_ collage: StoryPhotoCollage?, tiles: [StoryCollageTile]) {
-        resetCollageDrag()
+        _ = endCollageDrag()
         resetCollagePlayback()
         for looper in collageLoopers.values {
             looper.invalidate()
@@ -624,12 +620,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
 
     func endCollageDrag() -> Int? {
         let start = collageDragIndex
-        resetCollageDrag()
-        return start
-    }
-
-    func resetCollageDrag() {
-        if let index = collageDragIndex, collageLayers.indices.contains(index) {
+        if let index = start, collageLayers.indices.contains(index) {
             withoutLayerActions {
                 collageLayers[index].setAffineTransform(.identity)
                 collageLayers[index].zPosition = 0
@@ -639,10 +630,11 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
         collageDragIndex = nil
         collageDragTarget = nil
         layoutSublayers()
+        return start
     }
 }
 
-private final class StoryCreationSession {
+final class StoryCreationSession: LoomPageBackend {
     private struct Source {
         let file: StoryDraftFile
         var frame: PlatformImage
@@ -708,7 +700,7 @@ private final class StoryCreationSession {
 
     private weak var context: (any AccountContextProtocol)?
     private weak var hostView: LoomView?
-    let stageLayer = StoryCreationStageLayer()
+    fileprivate let stageLayer = StoryCreationStageLayer()
     let captionView = InputEditingSession(size: .zero)
     let timeline = VideoTrimTimeline(id: "timeline")
     let noteTimeline = VideoTrimTimeline(id: "noteTimeline")
@@ -738,7 +730,7 @@ private final class StoryCreationSession {
     private let noteThumbnails = MetaDisposable()
     private let soundtrackWaveform = MetaDisposable()
     private let collageThumbnails = MetaDisposable()
-    private var editor: (String, () -> Void)?
+    let sessionKey = UUID().uuidString
     private var candidates: [EnginePeer.Id: EnginePeer] = [:]
     private let renderQueue = Queue(name: "StoryCreationImport")
 
@@ -928,7 +920,6 @@ private final class StoryCreationSession {
     }
 
     deinit {
-        editor?.1()
         cleanup()
     }
 
@@ -1069,12 +1060,23 @@ private final class StoryCreationSession {
         canvasHost.autoresizesSubviews = true
     }
 
-    func register() -> String {
-        guard let context else { return "" }
-        editor = (context as? any LoomAppDataAccountProviding)?.loomAppData.storyEditor(state: { [weak self] update in self?.subscribe(update) ?? {} }, peers: { [weak self] peers in
-            self?.candidates = Dictionary(peers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        })
-        return editor?.0 ?? ""
+    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        switch read.fields {
+        case let .storyComposer(session) where session == sessionKey:
+            return subscribe { emit(LoomAppDataUpdate($0)) }
+        case let .storyMentions(session, query) where session == sessionKey:
+            guard let query else { emit(.emptyUpdate); return {} }
+            let source: Signal<[EnginePeer], NoError> = query.isEmpty
+                ? backend.engine.peers.recentEnginePeers()
+                : backend.engine.contacts.searchTypedPeers(query) |> map { $0.compactMap(\.peer) }
+            return (combineLatest(source, backend.hooks.visibility) |> deliverOnMainQueue).start(next: { [weak self] peers, visibility in
+                let visible = peers.filter { visibility.isVisible($0.id) }
+                self?.candidates = Dictionary(visible.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                let rows: [Value] = visible.map { ["id": .peerKey($0.id), "username": .string($0.addressName ?? ""), "user": .bool($0._asPeer() is TelegramUser)] }
+                emit(LoomAppDataUpdate(["query": .string(query), "peers": .list(rows)], native: visible.map { $0._asPeer() }))
+            }).dispose
+        default: return nil
+        }
     }
 
     func send(_ event: String, _ values: [Value]) {
@@ -1221,6 +1223,10 @@ private final class StoryCreationSession {
             "dualReady": .bool(dualReady), "canChooseMedia": .bool(canChooseMedia), "canPhotosPicker": .bool(canPhotosPicker), "drafts": .list(draftRecords),
             "editingCollageTile": .bool(tile != nil), "editingAudibleTile": .bool(tile?.hasAudio == true),
             "collageTilePlaying": .bool(collageTilePlaying), "collageTileVolume": .double(Double(tile?.playbackVolume ?? 1)),
+            "collageClips": .list(collageTiles.map { tile in
+                let values = [Double(tile.playbackVolume), tile.range?.lowerBound ?? 0, tile.range?.upperBound ?? 0]
+                return .record(["file": .string(tile.file.url.path), "values": .list(values.map(Value.double) + tile.framing.values)])
+            }),
             "isPlaying": .bool(isPlayingVideoOrAudio), "isMuted": .bool(adjustments.muted == true), "period": .int(storyPeriod),
             "captionHeight": .double(Double(captionHeight)), "hasVideoNote": .bool(note != nil), "isDualVideoNote": .bool(note?.timing.dualVideo != nil),
             "dualInsetVisible": .bool(note?.timing.dualVideo?.showsInset == true), "noteRecording": .bool(noteRecording),
@@ -3266,7 +3272,6 @@ private final class StoryCreationSession {
         guard !busy, collageTileEdit == nil, collageTiles.indices.contains(index) else { return }
         let tile = collageTiles[index]
         collageTileEdit = (index, tile)
-        collageTilePlaying = false
         stageLayer.beginCollageTileEdit(at: index, tile: tile)
         publishState()
         guard let duration = tile.videoDuration, let range = tile.range else { return }

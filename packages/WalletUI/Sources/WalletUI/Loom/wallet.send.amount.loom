@@ -49,7 +49,8 @@ func amountNanograms(text, mode, rate, sep) {
 }
 
 func amountAllowed(text, sep) = count(filter(amountChars(text), c => indexOf("0123456789" + sep, c) < 0)) == 0
-func amountReplacement(raw, sep) = amountNormalized(raw) == "." || amountNormalized(raw) == "," ? sep : amountNormalized(raw)
+func amountMark(raw) = contains([".", ","], amounts.latinAmount(raw))
+func amountReplacement(raw, sep) = amountMark(raw) ? sep : amountNormalized(raw)
 func amountInRange(text, start, length) = start >= 0 && start <= count(text) && length >= 0 && length <= count(text) - start
 func amountJoined(text, start, length, replacement) = substring(text, 0, start) + replacement + substring(text, start + length)
 func amountShapeOK(joined, mode, sep) = amountAllowed(joined, sep) && amountOccurrences(joined, sep) <= 1
@@ -80,7 +81,7 @@ func amountReplaceWith(text, start, length, replacement, mode, rate, sep) {
 func amountReplace(text, start, length, raw, mode, rate, sep) = sep == "" || !amountInRange(text, start, length) ? nil
     : amountReplaceWith(text, start, length, amountReplacement(raw, sep), mode, rate, sep)
 
-func amountIgnored(text, start, length, raw, sep) = text == "0" + sep && start == count(text) && length == 0 && (raw == sep || raw == "." || raw == ",")
+func amountIgnored(text, start, length, raw, sep) = text == "0" + sep && start == count(text) && length == 0 && (raw == sep || amountMark(raw))
 func amountEditResult(edit) = edit == nil ? ["result": "rejected"] : [...edit, "result": "accepted"]
 func amountEdit(text, start, length, raw, mode, rate, sep) = amountIgnored(text, start, length, raw, sep) ? ["result": "ignored"]
     : amountEditResult(amountReplace(text, start, length, raw, mode, rate, sep))

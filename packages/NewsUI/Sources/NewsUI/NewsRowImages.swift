@@ -300,7 +300,7 @@ final class NewsRowImages: LoomLayeredImageSource {
                 let account = spec.account
                 let peerId = spec.message.id.peerId
                 let prefix = PrefixFetch(message: spec.message, start: {
-                    fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(peerId), userContentType: MediaResourceUserContentType(file: file), reference: reference.resourceReference(file.resource), range: (range, .default), statsCategory: .video)
+                    TelegramEngine(account: account).resources.fetch(reference: reference.resourceReference(file.resource), userLocation: .peer(peerId), userContentType: MediaResourceUserContentType(file: file), range: (range, .default), statsCategory: .video)
                         |> ignoreValues
                         |> `catch` { _ in Signal<Never, NoError>.complete() }
                 })

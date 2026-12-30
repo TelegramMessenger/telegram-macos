@@ -27,9 +27,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
 
     private func sample(_ slug: String, backend: TelegramReadBackend, writes: TelegramMockEngine? = nil) throws -> LoomPluginRuntime {
         let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(pluginSamplesDirectory().appendingPathComponent(slug, isDirectory: true)))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
-        return LoomPluginRuntime(registry: registry, backend: { backend }, writeBackend: { writes }, isPeerVisible: { _ in true })
+        return try pluginTestRuntime(package, consent: Set(package.manifest.permissions.map(\.id)), backend: { backend }, writeBackend: { writes })
     }
 
     private func open(_ runtime: LoomPluginRuntime, _ context: LoomPluginContext, entry: String? = "panel",

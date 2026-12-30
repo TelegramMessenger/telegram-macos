@@ -69,14 +69,15 @@ func headerRequestSpans(p) = map(markdown.bold([["text": headerRequestTitle(p) ?
 func headerRequestData(p, width) {
     let hasRequest = p.requester != nil
     let spans = headerRequestSpans(p)
-    let height = hasRequest ? text.measure(spans, 13, max(width - 60, 0.000001))[1] : p.wrappedHeight
+    let textHeight = hasRequest ? text.measure(spans, 13, max(width - 60, 0.000001))[1] : p.wrappedHeight
+    let height = textHeight > 36 ? ceil(textHeight) + 12 : 36
     return headerRequestTitle(p) == nil ? p : [
         "spans": spans,
         "text": join(map(spans, span => span.text), ""),
         "info": hasRequest ? l10n("Chat.InviteRequestInfo", p.chat, dates.preciseDate(p.timestamp)) : p.info,
         "dismissWidth": p.dismissIcon.width,
-        "dismissY": headerIconY(36, p.dismissIcon.height, p.dismissIcon.scale),
-        "overflowY": min(0, round((36 - height) / 2))
+        "dismissY": headerIconY(height, p.dismissIcon.height, p.dismissIcon.scale),
+        "height": height
     ]
 }
 
@@ -92,6 +93,13 @@ func headerFeeData(p) {
             : [["text": label]],
         "text": join(parts, "")
     ]
+}
+
+func headerFeeTextWidth(width) = max(0.000001, width - 40)
+
+func headerFeeHeight(p, width) {
+    let spans = headerFeeData(p).spans ?? []
+    return 40 + ceil(text.measure(spans, 13, headerFeeTextWidth(width))[1] - text.measure(spans, 13)[1])
 }
 
 func headerRemoveFeeQuestion(request) = [

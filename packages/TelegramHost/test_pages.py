@@ -969,6 +969,12 @@ final class Host {
         self.assertNotIn("text", control["state"])
         self.assertNotIn("toLang", control["state"])
 
+    def test_only_the_sticker_panel_gets_common_mode(self):
+        header = {"id": "entertainment.stickers", "requires": ["account", "mode"]}
+        source = 'state mode = "common"'
+        self.assertEqual(pages.request(header, source)["state"]["mode"], "common")
+        self.assertNotIn("mode", pages.request(header | {"id": "chat.screen"}, source)["state"])
+
     def test_chat_switcher_gets_the_sample_chat_ids_as_strings(self):
         header = {"id": "chat.switcher", "requires": ["account", "ids"]}
         source = "state ids = []"

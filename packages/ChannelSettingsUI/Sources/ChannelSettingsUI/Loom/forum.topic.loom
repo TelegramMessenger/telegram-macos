@@ -248,11 +248,13 @@ ZStack(alignment: .topLeading) {
         }
     }
     if flight != nil {
-        TintedMedia(name: "forumTopic:fly:" + iconSpec(), ink: iconInk(icon.kind))
-            .frame(width: flightSize, height: flightSize).aboveNatives()
-            .keyframes(x: flight.path.x, y: flight.path.y, scale: [1, 2, 1], duration: iconDuration, curve: "linear", restart: iconAppearRun)
-            .margin(leading: iconBox.rootX + (iconBox.width - flightSize) / 2, top: iconBox.rootY + (iconBox.height - flightSize) / 2)
-            .accessibility(role: "none").hitThrough().id("flyingIcon")
+        ZStack(alignment: .topLeading) {
+            TintedMedia(name: "forumTopic:fly:" + iconSpec(), ink: iconInk(icon.kind))
+                .frame(width: flightSize, height: flightSize)
+                .keyframes(x: flight.path.x, y: flight.path.y, scale: [1, 2, 1], duration: iconDuration, curve: "linear", restart: iconAppearRun)
+                .margin(leading: iconBox.rootX + (iconBox.width - flightSize) / 2, top: iconBox.rootY + (iconBox.height - flightSize) / 2)
+                .accessibility(role: "none").hitThrough().id("flyingIcon")
+        }.fillWidth().fillHeight().layoutDirection(.leftToRight).aboveNatives().hitThrough()
     }
 }.fillWidth().fillHeight()
     .onChange(of: (general || pickerReady) && forumInfo?.ready == true) { editor = ["ready": newValue] }

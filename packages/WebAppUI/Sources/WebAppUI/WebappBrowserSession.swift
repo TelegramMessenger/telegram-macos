@@ -7,10 +7,12 @@ import Strings
 import LockdownMode
 import LocalAnimations
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 import BrowserFind
@@ -20,7 +22,7 @@ public final class WebappBrowserController {
     public private(set) var markAsDeinit: Bool = false
 
     private var _window: (BrowserWindow & HandlerWindow)?
-    private let screen: LoomScreenController
+    let screen: LoomScreenController
     let session: WebappBrowserSession
     private var visibilityGeneration: UInt64 = 0
     private(set) var isHidden = true { didSet { _window?.staysHidden = isHidden } }
@@ -36,8 +38,7 @@ public final class WebappBrowserController {
         let frame = CGRect(origin: CGPoint(x: parent.origin.x + (parent.width - size.width) / 2, y: parent.origin.y + (parent.height - size.height) / 2), size: size)
         guard let browserWindow = (context.hostWindow as? PageWindow)?.makeBrowser(frame) as? BrowserWindow & HandlerWindow else { return nil }
         let session = WebappBrowserSession(context: context, account: account, window: browserWindow)
-        guard let key = session.register(),
-              let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(key)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "layers": { [weak session] in session?.hostedLayer($0) } as LoomHostedLayerFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
+        guard let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(session.sessionKey)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "layers": { [weak session] in session?.hostedLayer($0) } as LoomHostedLayerFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
         screen.onPublish = { [weak session] in session?.perform($0) }
         screen.barHeight = 0
         screen.analyticsContext = initialOrigin?.context ?? analyticsContext ?? Analytics.shared.unresolvedContext()
@@ -108,9 +109,10 @@ public final class WebappBrowserController {
     deinit { session.teardown() }
 }
 
-final class WebappBrowserSession {
+final class WebappBrowserSession: LoomPageBackend {
     typealias Snapshot = BrowserTabList
 
+    let sessionKey = UUID().uuidString
     let context: any AccountContextProtocol
     let account: WebappBrowserAccount
     private let siteImages = MemoryCache<String, LoomPixelImage>(maximumCount: 64)
@@ -157,10 +159,15 @@ final class WebappBrowserSession {
 
     deinit { actionsDisposable.dispose() }
 
-    func register() -> String? {
-        guard let (key, close) = BrowserHooks.browser?(context, recordSignal, findResult.get(), { [weak self] in self?.start() }) else { return nil }
-        actionsDisposable.add(ActionDisposable(action: close))
-        return key
+    func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        switch read.fields {
+        case let .webAppTabs(session) where session == sessionKey:
+            start()
+            return recordSignal.start(next: { emit(LoomAppDataUpdate($0)) }).dispose
+        case let .webAppFind(session) where session == sessionKey:
+            return (findResult.get() |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate($0)) }).dispose
+        default: return nil
+        }
     }
 
     func perform(_ value: Value) {
@@ -187,6 +194,7 @@ final class WebappBrowserSession {
 
     func attach(owner: WebappBrowserController, screen: LoomScreenController) {
         self.owner = owner; self.screen = screen
+        _ = screen.hostObject("page") { WebPageBackend(self) }
         installFindKeys()
     }
 
@@ -420,7 +428,7 @@ final class WebappBrowserSession {
                 if let size = PremiumStatusControl.controlSize(user, false, left: false) {
                     record["status"] = .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
                 }
-                return .record(LoomRecord(record))
+                return .record(record)
             }
             self.menuApps = apps
             if !peers.isEmpty { self.images.update(peers) }
@@ -443,7 +451,7 @@ final class WebappBrowserSession {
     }
 
     private func moreMenuEvent(anchor: String, view: LoomView, window: PlatformWindow) -> PlatformInputEvent? {
-        (view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
+        (view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.pageRect(id: anchor).map { NSPoint(x: $0.midX, y: $0.midY) }
             ?? NSPoint(x: view.bounds.maxX - 25, y: 25), to: nil))
     }
 
@@ -475,7 +483,6 @@ final class WebappBrowserSession {
             return .record([
                 "id": .string(id),
                 "selected": .bool(tab.selected),
-                "request": pages[tab.unique]?.request.map(Value.string) ?? .null,
                 "origin": Self.originRecord(tab.data),
                 "pageTitle": page?.title.map(Value.string) ?? .null,
                 "subtitle": page?.subtitle.map(Value.string) ?? .null,
@@ -534,13 +541,12 @@ final class WebappBrowserPageEntry {
     private let id: String
     private let context: any AccountContextProtocol
     private weak var session: WebappBrowserSession?
-    private(set) var controller: LoomScreenHost?
+    private(set) var controller: LoomScreenController?
     private(set) var page: BrowserPage?
     var findTarget: (any BrowserPageFindTarget)? { page?.findTarget }
     private let disposable = MetaDisposable()
     private let externalStateDisposable = MetaDisposable()
-    private(set) var request: String?
-    private var cancel: (() -> Void)?
+    private var isLoading = false
     let analyticsOrigin: BrowserAnalyticsOrigin
 
     init(data: BrowserTabData, id: String, context: any AccountContextProtocol, session: WebappBrowserSession, analyticsOrigin: BrowserAnalyticsOrigin) {
@@ -549,9 +555,7 @@ final class WebappBrowserPageEntry {
 
     deinit { dispose() }
     func dispose() {
-        cancel?()
-        cancel = nil
-        request = nil
+        isLoading = false
         disposable.dispose()
         externalStateDisposable.dispose()
     }
@@ -564,7 +568,7 @@ final class WebappBrowserPageEntry {
     func menuItems() -> Value { page?.menuItems() ?? .list([]) }
     func menuPick(_ id: Value) { page?.menuPick(id) }
     func backPressed() { page?.backButtonPressed() }
-    func reloadPage() { if let page { page.reloadPage() } else if request == nil { cancel?(); cancel = nil; startLoading() } }
+    func reloadPage() { if let page { page.reloadPage() } else if !isLoading { startLoading() } }
     func add(_ tab: BrowserTabData.Data) -> Bool { analyticsOrigin.perform { page?.add(tab) ?? false } }
     func cancelPendingPageActions() { analyticsOrigin.perform { page?.cancelPendingPageActions() } }
     func fullscreenChanged(_ isFullscreen: Bool) { page?.fullscreenChanged(isFullscreen) }
@@ -572,15 +576,7 @@ final class WebappBrowserPageEntry {
     func startLoading() {
         let presentation = analyticsOrigin.context.beginPresentation(); defer { presentation.end() }
         guard let session else { return }
-        let pending = data.data.peer.flatMap { peer in
-            BrowserHooks.prepareWebApp?(context, data.data, peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true, generateWebAppThemeParams(theme))
-        }
-        if let pending {
-            request = pending.0
-            cancel = pending.1
-        } else {
-            session.setLoadingState(data.unique, .loading)
-        }
+        session.setLoadingState(data.unique, .loading)
         let manager = session.makeLinkManager(for: data.unique)
         let store = { [account = session.account, data = data.data] in account.store(data) }
         switch data.data {
@@ -591,23 +587,26 @@ final class WebappBrowserPageEntry {
         case let .game(url, _, messageId):
             finish(WebGamePage(context: context, messageId: messageId, gameUrl: url, browser: manager))
         case .mainapp, .simple, .straight, .webapp:
+            let pending = data.data.peer.flatMap { peer in
+                session.account.prepareWebApp(data.data, peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true, generateWebAppThemeParams(theme))
+            }
             guard let pending else {
                 session.setLoadingState(data.unique, .error(.generic))
                 return
             }
-            let signal = makeWebViewController(context: context, result: pending.2, data: data.data, unique: data.unique, store: store, analyticsOrigin: analyticsOrigin, makeLinkManager: { [weak session] in
+            isLoading = true
+            let signal = makeWebViewController(context: context, result: pending, data: data.data, unique: data.unique, store: store, backend: session.account.pageBackend, analyticsOrigin: analyticsOrigin, makeLinkManager: { [weak session] in
                 session?.makeLinkManager(for: $0)
             }) |> deliverOnMainQueue
             disposable.set(analyticsOrigin.preserving(signal).startStrict(next: { [weak self] result in
                 guard let self else { return }
-                self.request = nil
+                self.isLoading = false
                 self.finish(result)
             }, error: { [weak self] error in
                 guard let self else { return }
-                self.request = nil
+                self.isLoading = false
                 self.session?.setLoadingState(self.data.unique, .error(error))
             }))
-            session.setLoadingState(data.unique, .loading)
         }
     }
 
@@ -627,7 +626,7 @@ final class WebappBrowserPageEntry {
     }
 }
 
-private func makeWebViewController(context: any AccountContextProtocol, result: Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>, data: BrowserTabData.Data, unique: BrowserTabData.Unique, store: @escaping () -> PlatformWebStore, analyticsOrigin: BrowserAnalyticsOrigin, makeLinkManager: @escaping (BrowserTabData.Unique) -> BrowserLinkManager?) -> Signal<WebpageModalPage, RequestWebViewError> {
+private func makeWebViewController(context: any AccountContextProtocol, result: Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>, data: BrowserTabData.Data, unique: BrowserTabData.Unique, store: @escaping () -> PlatformWebStore, backend: WebpageBackend, analyticsOrigin: BrowserAnalyticsOrigin, makeLinkManager: @escaping (BrowserTabData.Unique) -> BrowserLinkManager?) -> Signal<WebpageModalPage, RequestWebViewError> {
     guard let bot = data.peer else { return .fail(.generic) }
     let canBeAttach = bot._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) ?? false
 
@@ -649,7 +648,7 @@ private func makeWebViewController(context: any AccountContextProtocol, result: 
             let thumbFile = (canBeAttach ? attach?.icons[.macOSAnimated] : nil) ?? MenuAnimation.menu_folder_bot.file
             let hasSettings = attach?.flags.contains(.hasSettings) ?? false
             if let entry = analyticsMiniAppEntry(data) { Analytics.shared.send(AnalyticsEvents.botMiniAppOpen(entry: entry)) }
-            guard let browser = makeLinkManager(unique), let page = WebpageBrowserPage(context: context, url: url, title: bot.displayTitle, requestData: requestData, thumbFile: thumbFile, fromMenu: true, hasSettings: hasSettings, browser: browser, settings: settings, store: store) else {
+            guard let browser = makeLinkManager(unique), let page = WebpageBrowserPage(context: context, url: url, title: bot.displayTitle, requestData: requestData, thumbFile: thumbFile, fromMenu: true, hasSettings: hasSettings, browser: browser, settings: settings, store: store, backend: backend) else {
                 subscriber.putError(.generic)
                 return
             }
@@ -671,7 +670,7 @@ private func analyticsMiniAppEntry(_ data: BrowserTabData.Data) -> AnalyticsEven
 }
 
 private final class WebappBrowserPageControl: LoomSlotControl {
-    private let controller: LoomScreenHost
+    private let controller: LoomScreenController
     private let instantView: InstantViewPage?
     private var appeared = false
     var nativeHost: LoomHost { controller.view }

@@ -1,7 +1,6 @@
 import Foundation
 import InputView
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
@@ -65,9 +64,10 @@ package struct StoryCreationMedia {
         case .photo:
             return .image(dimensions: dimensions, data: data, stickers: stickers)
         case let .video(file, duration, coverTime):
-            let mediaBox = account.postbox.mediaBox
+            let resources = TelegramEngine(account: account).resources
             let resource = LocalFileMediaResource(fileId: Int64.random(in: .min ... .max))
-            if !mediaBox.copyResourceData(resource.id, fromTempPath: file.url.path, synchronous: true) {
+            let resourceId = EngineMediaResource(resource).id
+            if !resources.copyResourceData(id: resourceId, fromTempPath: file.url.path, synchronous: true) {
                 return nil
             }
             let firstFrame = EngineTempBox.shared.tempFile(fileName: "story.jpg")
@@ -75,7 +75,7 @@ package struct StoryCreationMedia {
                 try data.write(to: URL(fileURLWithPath: firstFrame.path))
             } catch {
                 EngineTempBox.shared.dispose(firstFrame)
-                let _ = mediaBox.removeCachedResources([resource.id], force: true).start()
+                let _ = resources.removeCachedResources(ids: [resourceId], force: true).start()
                 return nil
             }
             return .video(dimensions: dimensions, duration: duration, resource: resource, firstFrameFile: firstFrame, stickers: stickers, coverTime: coverTime)

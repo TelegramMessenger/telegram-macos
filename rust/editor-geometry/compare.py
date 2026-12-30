@@ -92,6 +92,8 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--record", type=Path, help="write cases with Swift's answers to this file")
     args = parser.parse_args()
+    if args.cases <= 0:
+        parser.error("--cases must be positive")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     crate = Path(__file__).resolve().parent
@@ -109,12 +111,12 @@ def main():
     expected, actual = run(swift, text), run(rust, text)
     if len(expected) != len(cases) or len(actual) != len(cases):
         sys.exit(f"answers: {len(cases)} cases, Swift {len(expected)}, Rust {len(actual)}")
-    if args.record:
-        args.record.write_text("".join(f"{case}\t{answer}\n" for case, answer in zip(cases, expected)))
     different = [index for index, pair in enumerate(zip(expected, actual)) if pair[0] != pair[1]]
     for index in different[:3]:
         print(f"case {cases[index]}\n  Swift {expected[index]}\n  Rust  {actual[index]}")
     print(f"{len(cases)} cases, {len(different)} different")
+    if args.record and not different:
+        args.record.write_text("".join(f"{case}\t{answer}\n" for case, answer in zip(cases, expected)))
     sys.exit(1 if different else 0)
 
 

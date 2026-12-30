@@ -1,6 +1,5 @@
 import Foundation
 import InputDataUI
-import LoomCore
 import LoomUI
 import TelegramContext
 
@@ -18,12 +17,11 @@ private final class EntertainmentSidebarPicker: LoomScreenLibrary {
 
     func attach(_ screen: LoomScreenController) {
         screen.onEvent = { [weak self, weak screen] event, args in
-            if let host = screen?.loomView { self?.receive(event, args, host: host) }
+            if let host = screen?.loomView { self?.receive(event, animated: args.first?.isTruthy ?? false, host: host) }
         }
     }
 
-    private func receive(_ event: String, _ args: [Value], host: LoomView) {
-        let animated = args.first?.isTruthy ?? false
+    private func receive(_ event: String, animated: Bool, host: LoomView) {
         switch event {
         case "prepare": prepare(for: host)
         case "willAppear": entertainment.viewWillAppear(animated)

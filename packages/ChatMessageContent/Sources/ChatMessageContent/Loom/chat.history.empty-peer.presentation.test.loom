@@ -123,10 +123,12 @@ test "a name with stars stays whole and bold in the premium notice" {
 }
 
 test "the measured text width follows the card's picture and the chat's width" {
-    handle("measureWidth", args: [["width": 600, "art": true, "stand": 280, "margin": 80, "maximum": 250]])
+    handle("measureWidth", args: [["width": 600, "art": true]])
     expect(output == 280)
-    handle("measureWidth", args: [["width": 280, "art": false, "stand": 280, "margin": 80, "maximum": 250]])
+    handle("measureWidth", args: [["width": 280, "art": false]])
     expect(output == 200)
+    handle("measureWidth", args: [["width": 600, "art": false]])
+    expect(output == 250)
 }
 
 test "bold marks of a translation are not shown in the price of a message and the name stays whole" {

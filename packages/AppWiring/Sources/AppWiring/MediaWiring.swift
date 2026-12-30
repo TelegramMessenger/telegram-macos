@@ -9,9 +9,7 @@ import LocalAnimations
 import LoomCore
 import LoomUI
 import LottiePlayer
-import NewsUI
 import PlatformServices
-import Postbox
 import PremiumUI
 import SwiftSignalKit
 import TelegramContext
@@ -69,7 +67,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
             return LoomMediaControl(LoomInlineLottieMedia(mode, context: context))
         case "menuEmoji":
             guard let id = value.split(separator: ":").first.flatMap({ Int64($0) }) else { return nil }
-            return LoomMediaControl(LoomMenuEmojiMedia(id, context: context))
+            return LoomMediaControl(LoomEmojiMedia(id, context: context, menu: true))
         case "emoji": return Int64(value).map { LoomMediaControl(LoomEmojiMedia($0, context: context)) }
         case "sticker":
             guard let source = LoomStickerSource(source) else { return nil }
@@ -77,39 +75,20 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
         case "peerStatus":
             let parts = value.split(separator: ":")
             guard let raw = parts.first.flatMap({ Int64($0) }) else { return nil }
-            return LoomPeerStatusMedia(PeerId(raw), left: parts.contains("left"), selected: parts.contains("selected"), context: context)
+            return LoomPeerStatusMedia(EnginePeer.Id(raw), left: parts.contains("left"), selected: parts.contains("selected"), context: context)
         default: return nil
         }
     }
 
     public func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let tint = element.foreground.flatMap { PlatformColor(theme.color($0, default: "text")) }
-        if let emoji = content as? LoomMenuEmojiMedia { emoji.update(hot: element.image.hasSuffix(":hot")) }
         if let sticker = content as? LoomStickerFileMedia, let source = LoomStickerSource(element.image) { sticker.set(source) }
         if let lottie = content as? LoomInlineLottieMedia, let source = LoomMediaSource(element.image) { lottie.updateData(source) }
         content.update(size: element.frame.size, tint: tint)
+        (content as? LoomEmojiMedia)?.hot = element.image.hasSuffix(":hot")
         if let menu = content as? LoomMenuLottieMedia { menu.update(hot: element.image.hasSuffix(":hot")) }
         hasOpacityKeyframes = element.animatesOpacity
         if view.alphaValue != element.opacity { view.alphaValue = element.opacity }
-    }
-}
-
-private final class LoomMenuEmojiMedia: LoomMediaContent {
-    private let sticker: InlineStickerItemLayer
-    private var hot = false
-
-    init(_ id: Int64, context: any AppAccountContext) {
-        let size = CGSize(width: 18, height: 18)
-        sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: id, file: nil, emoji: ""), size: size, playPolicy: .framesCount(1))
-        super.init(context: context)
-        sticker.frame = size.bounds
-        slot.view.layer?.addSublayer(sticker)
-        sticker.isPlayable = true
-    }
-
-    func update(hot: Bool) {
-        if hot && !self.hot { sticker.playAgain() }
-        self.hot = hot
     }
 }
 
@@ -241,23 +220,15 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
         guard case let .bundled(source) = mode else { return loadData(size) }
         guard let context else { return }
         let colors = source.colors(tint: tint)
-        if source.isStill {
-            let current = InlineStickerItemLayer(account: context.account, file: source.sticker.file, size: size, playPolicy: source.policy,
-                                                getColors: source.isTinted ? { _ in colors } : nil, synchronyous: source.isTinted)
-            current.superview = slot.view
-            current.isPlayable = source.isTinted || playable
-            playerLayer?.removeFromSuperlayer()
-            slot.view.layer?.addSublayer(current)
-            playerLayer = current
-            return
-        }
-        let current = InlineStickerItemLayer(account: context.account, file: source.sticker.file, size: size, playPolicy: source.policy, getColors: { _ in colors })
-        if source.isOnce { current.isPlayable = true } else { current.superview = slot.view }
+        let current = InlineStickerItemLayer(account: context.account, file: source.sticker.file, size: size, playPolicy: source.policy,
+                                             getColors: source.isStill && !source.isTinted ? nil : { _ in colors },
+                                             synchronyous: source.isStill && source.isTinted)
+        if !source.isOnce || source.isStill { current.superview = slot.view }
+        current.isPlayable = source.isStill ? source.isTinted || playable : source.isOnce || playable
         current.frame = size.bounds
         playerLayer?.removeFromSuperlayer()
         slot.view.layer?.addSublayer(current)
         playerLayer = current
-        playbackChanged()
     }
 
     override func viewDidMoveToWindow() {
@@ -272,26 +243,32 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
 }
 
 private final class LoomEmojiMedia: LoomMediaContent {
-    private var fileId: Int64 = 0
+    private let fileId: Int64
+    private let menu: Bool
     private var sticker: InlineStickerItemLayer?
+    var hot = false {
+        didSet { if menu && hot && !oldValue { sticker?.playAgain() } }
+    }
 
-    convenience init(_ fileId: Int64, context: any AppAccountContext) {
-        self.init(context: context)
+    init(_ fileId: Int64, context: any AppAccountContext, menu: Bool = false) {
         self.fileId = fileId
+        self.menu = menu
+        super.init(context: context)
     }
 
     override func load(_ size: CGSize) {
         guard let context else { return }
         sticker?.removeFromSuperlayer()
+        let side = menu ? CGSize(width: 18, height: 18) : size
         let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                          emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size)
-        layer.superview = slot.view
+                                          emoji: .init(fileId: fileId, file: nil, emoji: ""), size: side, playPolicy: menu ? .framesCount(1) : .loop)
+        if menu { layer.frame = side.bounds } else { layer.superview = slot.view }
         sticker = layer
         slot.view.layer?.addSublayer(layer)
         playbackChanged()
     }
 
-    override func playbackChanged() { sticker?.isPlayable = playable }
+    override func playbackChanged() { sticker?.isPlayable = menu || playable }
 }
 
 private struct LoomStickerSource: Equatable {
@@ -313,114 +290,66 @@ private struct LoomStickerSource: Equatable {
 }
 
 private final class LoomStickerFileMedia: LoomMediaContent {
-    private var source: LoomStickerSource?
+    private var source: LoomStickerSource
     private var player: InlineStickerItemLayer?
-    private var shown: (file: TelegramMediaFile, size: CGSize, tint: PlatformColor?, inline: Bool)?
-    private let stillWatch = MetaDisposable()
-    private var stillFallback: SimpleLayer?
-    private var retriedStills = Set<MediaId>()
+    private var still: EmojiFirstFrameRequest?
+    private var registration: EmojiFrameRegistration?
 
-    convenience init(_ source: LoomStickerSource, context: any AppAccountContext) {
-        self.init(context: context)
+    init(_ source: LoomStickerSource, context: any AppAccountContext) {
         self.source = source
+        super.init(context: context)
     }
 
-    deinit { stillWatch.dispose() }
-
-    func set(_ source: LoomStickerSource) {
-        let previous = self.source
-        self.source = source
-        if size != .zero, previous?.fileId != source.fileId || previous?.inline != source.inline || previous?.tinted != source.tinted { load(size) }
-        else if previous?.play != source.play { playbackChanged() }
+    func set(_ next: LoomStickerSource) {
+        guard source != next else { return }
+        let previous = source
+        source = next
+        if player != nil, next.play != false, previous.fileId == next.fileId, previous.inline == next.inline,
+           previous.tinted == next.tinted, previous.once == next.once { playbackChanged() }
+        else if size != .zero { load(size) }
     }
 
     override func load(_ size: CGSize) {
-        guard let context, let source, let file = LoomStickerFiles.owner(of: slot.view)?.file(id: source.fileId) else { return }
+        still?.cancel()
+        still = nil
+        registration = nil
+        player?.removeFromSuperlayer()
+        player = nil
+        slot.view.layer?.contents = nil
+        guard let context, let file = LoomStickerFiles.owner(of: slot.view)?.file(id: source.fileId) else { return }
         let color = source.tinted && !source.inline ? tint : nil
-        guard shown?.file.fileId != file.fileId || shown?.size != size || shown?.tint != color || shown?.inline != source.inline else { return }
-        if source.inline || shown?.file.fileId != file.fileId { removeStillFallback() }
-        let colors: [LottieColor] = color.map { [.init(keyPath: "", color: $0)] } ?? []
         let fitted = source.inline ? size : file.dimensions?.size.aspectFitted(size) ?? size
+        if source.play == false, !source.inline, color == nil, !file.paintToText,
+           let frame = EmojiFrames.register(file: file, context: context) {
+            registration = frame
+            slot.view.layer?.contentsGravity = .resizeAspect
+            still = EmojiFrames.firstFrame(key: frame.key, size: fitted) { [weak self, weak token = frame.registration] image in
+                DispatchQueue.main.async {
+                    guard let self, let token, self.registration?.registration === token else { return }
+                    self.slot.view.layer?.contents = image ?? (file.customEmojiText ?? file.stickerText).flatMap(editImageCanvasEmojiImage)
+                }
+            }
+            return
+        }
+        let colors: [LottieColor] = color.map { [.init(keyPath: "", color: $0)] } ?? []
         let current = InlineStickerItemLayer(account: context.account, file: file, size: fitted, playPolicy: source.once ? .onceEnd : .loop, getColors: color == nil ? nil : { _ in colors })
         current.superview = slot.view
         current.frame = CGRect(origin: CGPoint(x: floor((size.width - fitted.width) / 2), y: floor((size.height - fitted.height) / 2)), size: fitted)
-        current.isHidden = stillFallback != nil
-        player?.removeFromSuperlayer()
         slot.view.layer?.addSublayer(current)
         player = current
-        shown = (file, size, color, source.inline)
         playbackChanged()
-        if stillFallback != nil { showStillFallback(file, size: size) } else { watchStill(file, tinted: color != nil, context: context) }
     }
 
     override func viewDidMoveToWindow() {
-        if slot.view.window != nil, stillFallback != nil, let file = shown?.file, retriedStills.insert(file.fileId).inserted {
-            stillWatch.set(nil)
-            removeStillFallback()
-            player?.removeFromSuperlayer()
-            player = nil
-            shown = nil
-        }
-        if shown == nil, size != .zero { load(size) }
+        if player == nil, still == nil, size != .zero { load(size) }
         super.viewDidMoveToWindow()
     }
 
-    override func playbackChanged() { player?.isPlayable = source?.play ?? playable }
-
-    private func watchStill(_ file: TelegramMediaFile, tinted: Bool, context: any AppAccountContext) {
-        guard source?.inline == false, source?.play == false, !tinted, file.isCustomEmoji else { stillWatch.set(nil); return }
-        let fileId = file.fileId
-        let completed = context.account.postbox.mediaBox.resourceData(file.resource) |> filter(\.complete) |> take(1) |> delay(2.0, queue: .mainQueue()) |> deliverOnMainQueue
-        stillWatch.set(completed.start(next: { [weak self] in self?.checkStill(fileId, data: $0) }))
-    }
-
-    private func checkStill(_ fileId: MediaId, data: MediaResourceData) {
-        guard source?.play == false, let shown, shown.tint == nil, shown.file.fileId == fileId, let player, player.contents == nil else { return }
-        traceMissingStill(shown.file, data: data)
-        showStillFallback(shown.file, size: shown.size)
-        let poll = Signal<Void, NoError>.single(()) |> delay(1.0, queue: .mainQueue()) |> restart |> take(30) |> deliverOnMainQueue
-        stillWatch.set(poll.start(next: { [weak self] in self?.resolveStillFallback(fileId) }))
-    }
-
-    private func resolveStillFallback(_ fileId: MediaId) {
-        guard let shown, shown.file.fileId == fileId, stillFallback != nil, player?.contents != nil else { return }
-        removeStillFallback()
-        stillWatch.set(nil)
-    }
-
-    private func showStillFallback(_ file: TelegramMediaFile, size: CGSize) {
-        guard let text = file.customEmojiText ?? file.stickerText, !text.isEmpty else { return }
-        let glyph = stillFallback ?? SimpleLayer(), side = floor(size.height * 1.12)
-        glyph.contents = editImageCanvasEmojiImage(text)
-        glyph.frame = CGRect(x: floor((size.width - side) / 2), y: floor((size.height - side) / 2), width: side, height: side)
-        if stillFallback == nil { slot.view.layer?.addSublayer(glyph) }
-        stillFallback = glyph
-        player?.isHidden = true
-    }
-
-    private func removeStillFallback() {
-        stillFallback?.removeFromSuperlayer()
-        stillFallback = nil
-        player?.isHidden = false
-    }
-
-    private func traceMissingStill(_ file: TelegramMediaFile, data: MediaResourceData) {
-        #if DEBUG
-        let head = MediaBoxContent.read(path: data.storagePath, offset: 0, count: 16).map { $0.map { String(format: "%02x", $0) }.joined() } ?? "unreadable"
-        let route: String = if file.mimeType == "image/webp" {
-            "inline-layer(webp)"
-        } else if file.isVideoSticker || file.fileName == "webm-preview" {
-            "inline-layer(video)"
-        } else { "inline-layer(lottie)" }
-        let dimensions = file.dimensions.map { "\($0.width)x\($0.height)" } ?? "none"
-        let line = "sticker still missing: resource=\(file.resource.id.stringRepresentation) mime=\(file.mimeType) fileName=\(file.fileName ?? "none") size=\(file.size.map { String($0) } ?? "none") stored=\(data.size) dimensions=\(dimensions) animated=\(file.isAnimatedSticker) video=\(file.isVideoSticker) route=\(route) head=\(head) attempt=\(retriedStills.contains(file.fileId) ? 2 : 1)"
-        if !NewsTraceMonitor.log(line) { NSLog("%@", line) }
-        #endif
-    }
+    override func playbackChanged() { player?.isPlayable = source.play ?? playable }
 }
 
 private final class LoomPeerStatusMedia: LoomSlotControl {
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let left: Bool
     private let selected: Bool
     private weak var context: (any AppAccountContext)?
@@ -431,7 +360,7 @@ private final class LoomPeerStatusMedia: LoomSlotControl {
     var view: LoomPlatformView { badge.view }
     var nativeHost: LoomHost { view }
 
-    init?(_ peerId: PeerId, left: Bool, selected: Bool, context: any AppAccountContext) {
+    init?(_ peerId: EnginePeer.Id, left: Bool, selected: Bool, context: any AppAccountContext) {
         guard let badge = LoomPeerStatusBadge(context: context.loomUI.context) else { return nil }
         self.peerId = peerId
         self.left = left
@@ -456,7 +385,7 @@ private final class LoomPeerStatusMedia: LoomSlotControl {
         }
     }
 
-    private func screenPeer() -> Peer? {
+    private func screenPeer() -> EngineRawPeer? {
         var parent = view.superview
         while let current = parent {
             if current is LoomView { return (LoomScreenController.owner(of: current)?.images as? any LoomPeerAvatarSource)?.peer(peerId) }
@@ -473,17 +402,17 @@ final class LoomAudioObserver: APDelegate {
 
     init(_ update: @escaping (Value) -> Void) { self.update = update }
 
-    static func messageId(_ key: String) -> MessageId? {
+    static func messageId(_ key: String) -> EngineMessage.Id? {
         let parts = key.split(separator: "_")
         guard parts.count == 3, let peer = Int64(parts[0]), let namespace = Int32(parts[1]), let id = Int32(parts[2]) else { return nil }
-        return MessageId(peerId: PeerId(peer), namespace: namespace, id: id)
+        return EngineMessage.Id(peerId: EnginePeer.Id(peer), namespace: namespace, id: id)
     }
 
     static func record(_ controller: APController?) -> LoomRecord {
         guard let song = controller?.currentSong else { return ["id": .string(""), "inlineId": .string(""), "playing": .bool(false)] }
-        let (id, inlineId): (MessageId?, Int64?) = switch song.stableId {
+        let (id, inlineId): (EngineMessage.Id?, Int64?) = switch song.stableId {
         case let .message(message): (message.id, nil)
-        case let .id(value): (value.base as? MessageId, value.base as? Int64)
+        case let .id(value): (value.base as? EngineMessage.Id, value.base as? Int64)
         }
         let phase: String = switch song.state {
         case .waiting: "waiting"

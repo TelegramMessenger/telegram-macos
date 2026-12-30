@@ -21,6 +21,7 @@ import navigate
 import numbers from "telegram:counts"
 import ui
 import amounts from "telegram:amounts"
+import "telegram:refusals"
 
 state setup = ["ready": false] from giveaway.setup()
 state premium = ["monthly": 1, "options": []] from giveaway.premiumOptions()
@@ -43,6 +44,7 @@ state prize = ""
 state buying = false
 state canSubmit = false
 state closable = true
+state limit = nil
 state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -203,6 +205,7 @@ on launch() {
         button = ["loading": true]
         if mode == "prepaid" {
             closable = false
+            limit = after(saveReplyTimeout / 1000) { closable = true }
         } else {
             canSubmit = false
         }
@@ -211,6 +214,7 @@ on launch() {
 }
 on purchaseResult(status) {
     if buying {
+        limit.cancel()
         closable = true
         if status == "paid" {
             giveaway.celebrate()

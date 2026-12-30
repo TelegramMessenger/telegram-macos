@@ -4,7 +4,6 @@ import ChatModeTypes
 import InputTextView
 import LoomUI
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -16,9 +15,9 @@ import Foundation; import FoundationUtils; import Colors
 import InputView
 
 class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRow, ChatDrawnMediaGroup {
-    let media: Media
-    let messages: [Message]
-    let captionMessage: Message?
+    let media: EngineRawMedia
+    let messages: [EngineRawMessage]
+    let captionMessage: EngineRawMessage?
     var widgetContent: ChatCompactWidgetContent? { nil }
     let paid: TelegramMediaPaidContent?
     private let paidGroup: GroupedLayout?
@@ -52,11 +51,11 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
     override var hasBubble: Bool { geometry.hasBubble }
     var chromeHeaderLeading: CGFloat { ChatCompactMediaGeometry.headerLeading(hasBubble: hasBubble) }
     override var isSelectable: Bool { super.isSelectable && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
-    static func invertsMedia(_ message: Message?) -> Bool {
+    static func invertsMedia(_ message: EngineRawMessage?) -> Bool {
         message?.attributes.contains(where: { $0 is InvertMediaMessageAttribute }) == true
     }
 
-    static func hasReactions(_ message: Message) -> Bool {
+    static func hasReactions(_ message: EngineRawMessage) -> Bool {
         message.attributes.contains {
             switch $0 {
             case let reactions as ReactionsMessageAttribute: return !reactions.reactions.isEmpty || !reactions.topPeers.isEmpty
@@ -76,7 +75,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         }
         guard case let .MessageEntry(parent, _, read, render, type, _, _) = entries[0] else { return nil }
         guard !ChatCompactChrome.hasTopicLink(parent, renderType: render, itemType: type, interaction: interaction) else { return nil }
-        var messages: [Message] = []
+        var messages: [EngineRawMessage] = []
         for entry in entries {
             guard case let .MessageEntry(message, _, _, cellRender, _, _, data) = entry, cellRender == render,
                   let media = visualMedia(message), supportsVisual(media) || (entries.count == 1 && supportsPaid(media)),
@@ -94,20 +93,20 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         }
     }
 
-    static func storyItem(_ message: Message) -> Stories.Item? {
+    static func storyItem(_ message: EngineRawMessage) -> Stories.Item? {
         guard let story = message.media.first as? TelegramMediaStory, !story.isMention,
               case let .item(item)? = message.associatedStories[story.storyId]?.get(Stories.StoredItem.self) else { return nil }
         return item
     }
 
-    static func visualMedia(_ message: Message) -> Media? {
+    static func visualMedia(_ message: EngineRawMessage) -> EngineRawMedia? {
         if message.media.first is TelegramMediaStory {
             return storyItem(message)?.media
         }
         return message.media.first
     }
 
-    static func storyCaption(_ message: Message) -> Message {
+    static func storyCaption(_ message: EngineRawMessage) -> EngineRawMessage {
         guard let item = storyItem(message) else { return message }
         var attributes = message.attributes.filter { !($0 is TextEntitiesMessageAttribute) }
         if !item.entities.isEmpty {
@@ -116,7 +115,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         return message.withUpdatedText(item.text).withUpdatedAttributes(attributes)
     }
 
-    static func supportsVisual(_ media: Media) -> Bool {
+    static func supportsVisual(_ media: EngineRawMedia) -> Bool {
         media.isInteractiveMedia && ChatLoomVisualBubble.supports(media) && ChatLayoutUtils.contentKind(for: media) == .interactive
     }
 
@@ -125,7 +124,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         return false
     }
 
-    static func supportsPaid(_ media: Media) -> Bool {
+    static func supportsPaid(_ media: EngineRawMedia) -> Bool {
         guard let paid = media as? TelegramMediaPaidContent, !paid.extendedMedia.isEmpty else { return false }
         let preview = isPreview(paid)
         return paid.extendedMedia.allSatisfy {
@@ -137,7 +136,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
     }
 
     init?(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-          messages: [Message], captionMessage: Message?, captionEntry: ChatHistoryEntry, read: Bool, type: ChatItemType, first: ChatHistoryEntry,
+          messages: [EngineRawMessage], captionMessage: EngineRawMessage?, captionEntry: ChatHistoryEntry, read: Bool, type: ChatItemType, first: ChatHistoryEntry,
           widget: ChatCompactWidgetContent? = nil) {
         let parent = messages[0]
         let media = Self.visualMedia(parent) ?? parent.media[0]
@@ -147,15 +146,15 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         self.paid = paid
         if let paid, paid.extendedMedia.count > 1 {
             let maxSize = CGSize(width: 320, height: 320)
-            let items: [Message] = paid.extendedMedia.enumerated().map { index, value in
-                let media: Media
+            let items: [EngineRawMessage] = paid.extendedMedia.enumerated().map { index, value in
+                let media: EngineRawMedia
                 switch value {
                 case let .preview(dimensions, immediateThumbnailData, _):
                     media = TelegramMediaImage(dimension: dimensions ?? .init(maxSize), immediateThumbnailData: immediateThumbnailData)
                 case let .full(full):
                     media = full
                 }
-                return .init(media, stableId: 0, messageId: .init(peerId: context.peerId, namespace: 0, id: MessageId.Id(index)))
+                return .init(media, stableId: 0, messageId: .init(peerId: context.peerId, namespace: 0, id: EngineMessage.Id.Id(index)))
             }
             paidGroup = GroupedLayout(items, type: .photoOrVideo)
         } else {
@@ -251,7 +250,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         ]) ?? LoomRecord()
     }
 
-    private static func measure(width: CGFloat, messages: [Message], caption: ChatCompactCaption.State?, incoming: Bool, scale: CGFloat,
+    private static func measure(width: CGFloat, messages: [EngineRawMessage], caption: ChatCompactCaption.State?, incoming: Bool, scale: CGFloat,
                                 date: CGSize, state: CGSize?, read: CGSize?, sending: Bool, failed: CGSize?, reply: ChatCompactReply?, chrome: ChatCompactChrome.Layout?, list: ChatCompactChrome.List?, reactions: ChatReactionsLayout?, paidGroup: GroupedLayout?, comments: ChatCompactChrome.Comments?, listMarkup: CGFloat = 0,
                                 visibilityTitle: String?, widget: ChatCompactWidgetContent?)
         -> Measured {
@@ -466,7 +465,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         return messages.indices.map(visualCell)
     }
 
-    private func galleryParameters(_ message: Message, media: Media, show: @escaping (Message) -> Void) -> ChatMediaGalleryParameters {
+    private func galleryParameters(_ message: EngineRawMessage, media: EngineRawMedia, show: @escaping (EngineRawMessage) -> Void) -> ChatMediaGalleryParameters {
         let parameters = ChatMediaGalleryParameters(showMedia: show, showMessage: { [weak chatInteraction] message in
             chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
         }, presentation: .make(for: message, account: context.account, renderType: renderType, theme: presentation),
@@ -487,7 +486,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         guard let paid, !Self.isPreview(paid) else { return [] }
         let context = self.context
         let message = parent
-        let medias = paid.extendedMedia.compactMap { value -> Media? in
+        let medias = paid.extendedMedia.compactMap { value -> EngineRawMedia? in
             if case let .full(media) = value { return media }
             return nil
         }
@@ -555,7 +554,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         chatInteraction.openGallery(message, type: type, from: chatHistory, interactions: cellParameters[index])
     }
 
-    func message(at point: CGPoint) -> Message? {
+    func message(at point: CGPoint) -> EngineRawMessage? {
         visualCells.first { $0.frame.contains(point) }?.message
     }
 
@@ -567,13 +566,13 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         return (captionIndex ?? 0, true)
     }
 
-    func captionQuoteLayout(for messageId: MessageId?) -> ChatLoomQuoteLayout? {
+    func captionQuoteLayout(for messageId: EngineMessage.Id?) -> ChatLoomQuoteLayout? {
         guard let owner = captionMessage, messageId == nil || owner.id == messageId else { return nil }
         return captionState?.quoteLayout
     }
 
     override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
-        let target: (message: Message, useGroupIfNeeded: Bool)
+        let target: (message: EngineRawMessage, useGroupIfNeeded: Bool)
         if let grid {
             let point = CGPoint(x: location.x - geometry.media.minX, y: location.y - geometry.media.minY)
             let captionIndex = captionMessage.flatMap { caption in messages.firstIndex(where: { $0.id == caption.id }) }

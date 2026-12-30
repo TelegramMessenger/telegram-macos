@@ -7,7 +7,6 @@ import HostedRows
 import InputTextView
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -22,9 +21,10 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         case suggestPhoto(ChatServicePayloads.SuggestPhotoData)
         case wallpaper(ChatServicePayloads.WallpaperData, telegram: TelegramWallpaper, forBoth: Bool)
         case setTheme(ChatServicePayloads.SetThemeData)
-        case community(ChatServicePayloads.CommunityChangedData, peer: Peer)
+        case community(ChatServicePayloads.CommunityChangedData, peer: EngineRawPeer)
         case offer(StarGift.UniqueGift, facts: (Int32) -> [String: Value])
         case sharing
+        case suggestedPost(String)
     }
 
     private struct Details {
@@ -53,7 +53,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
 
     static func isActionCard(_ action: TelegramMediaActionType) -> Bool {
         switch action {
-        case .suggestedProfilePhoto(.some), .setChatWallpaper, .communityChanged(.some), .starGiftPurchaseOffer(.unique, _, _, _, _), .copyProtectionRequest:
+        case .suggestedProfilePhoto(.some), .setChatWallpaper, .communityChanged(.some), .starGiftPurchaseOffer(.unique, _, _, _, _), .copyProtectionRequest, .suggestedPostApprovalStatus:
             return true
         case let .starGiftOnchainOffer(offer):
             return offer.gift.unique != nil
@@ -71,6 +71,10 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
               let media = message.media.first as? TelegramMediaAction, isActionCard(media.action),
               ChatCompactRowHelpers.admitsServiceCard(message),
               !interaction.isLogInteraction, interaction.mode.customChatContents == nil else { return nil }
+        if let status = ChatServicePresentation.suggestedPost(media.action, in: message, accountPeerId: interaction.interactionContext.peerId) {
+            return ChatCompactActionCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, content: .suggestedPost(status),
+                                             pillText: nil, channelCommentButton: channelCommentButton)
+        }
         let text = ChatTextComposer()
         guard let service = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: interaction.interactionContext,
                                                     entry: entry, theme: presentation, text: text) else { return nil }
@@ -95,7 +99,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
                                          pillText: text.length > 0 ? text.spans(color: presentation.chatServiceItemTextColor) : nil, channelCommentButton: channelCommentButton)
     }
 
-    private init?(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    private init?(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: EngineRawMessage,
                  content: Content, pillText: ChatTextSpans?, channelCommentButton: Bool?) {
         guard let details = Self.details(content, context: interaction.interactionContext, presentation: presentation) else { return nil }
         self.content = content
@@ -136,6 +140,9 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             facts = offer(context.timestamp)
         case .sharing:
             kind = .copyProtection
+        case let .suggestedPost(text):
+            kind = .suggestPost
+            facts["text"] = .string(text)
         }
         facts["kind"] = .string(kind.rawValue)
         facts["blur"] = .bool(!context.isLite(.blur) && presentation.shouldBlurService)
@@ -151,7 +158,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         return Details(kind: kind, plan: plan, text: text.flatMap { ChatHostSelectableText($0, width: plan.dimension("width"), alignment: .center, mode: .textView) }, buttons: buttons)
     }
 
-    private static func offer(_ action: TelegramMediaActionType, message: Message, context: any AccountContextProtocol) -> Content? {
+    private static func offer(_ action: TelegramMediaActionType, message: EngineRawMessage, context: any AccountContextProtocol) -> Content? {
         let configuration = context.appConfiguration
         switch action {
         case let .starGiftPurchaseOffer(.unique(gift), amount, expireDate, isAccepted, isDeclined):
@@ -321,6 +328,9 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             }
         case let .community(data, _):
             AppActions.perform(.featureShowCommunityView, context, data.communityId)
+        case .suggestedPost:
+            guard let post = message.replyAttribute?.messageId else { return false }
+            interaction.focusMessageId(nil, .init(messageId: post, string: nil), .CenterEmpty)
         case .sharing:
             return false
         }
@@ -388,7 +398,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
                                                      wallpaperPreview(accountContext: context, palette: palette, wallpaper: wallpaper, scale: scale)
                                                  }, arguments: arguments))
             card.add(.imageSource(name, picture))
-        case .sharing:
+        case .sharing, .suggestedPost:
             break
         }
 
@@ -424,7 +434,7 @@ final class ChatLoomDrawnActionVideoLayer: LoomSlotArtwork {
     private let item: () -> HostedRowItem?
     private var surface: MediaPlayerSurface?
     private var player: MediaPlayer?
-    private var videoId: MediaResourceId?
+    private var videoId: EngineRawMediaResourceId?
     private var wantsPlaying = false
 
     init(item: @escaping () -> HostedRowItem?) {

@@ -1,20 +1,19 @@
 import FastBlur; import Foundation
 import FoundationUtils
 import ImageDecodeXPC
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
 import LoomCore; import LoomUI
 
-public func chatMessageStickerResource(file: TelegramMediaFile, small: Bool) -> MediaResource {
+public func chatMessageStickerResource(file: TelegramMediaFile, small: Bool) -> EngineRawMediaResource {
     small ? (file.previewRepresentations.first?.resource ?? file.resource) : file.resource
 }
 
 public struct StickerImageResources {
-    public typealias Cached = (MediaResource, EngineMediaResourceRepresentation, Bool, Bool, Bool) -> Signal<MediaResourceData, NoError>
-    public typealias Fetch = (FileMediaReference, MediaResource) -> Disposable
+    public typealias Cached = (EngineRawMediaResource, EngineMediaResourceRepresentation, Bool, Bool, Bool) -> Signal<EngineRawMediaResourceData, NoError>
+    public typealias Fetch = (FileMediaReference, EngineRawMediaResource) -> Disposable
     fileprivate let cached: Cached, fetch: Fetch
 
     public init(cached: @escaping Cached, fetch: @escaping Fetch) {
@@ -22,28 +21,18 @@ public struct StickerImageResources {
         self.fetch = fetch
     }
 
-    fileprivate init(_ postbox: Postbox) {
-        let mediaBox = postbox.mediaBox
+    public init(_ engine: TelegramEngine) {
+        let resources = engine.resources
         self.init(cached: { resource, representation, complete, fetch, synchronous in
-            mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: complete, fetch: fetch, attemptSynchronously: synchronous)
+            resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: representation, complete: complete, fetch: fetch, attemptSynchronously: synchronous) |> map(\.mediaResourceData)
         }, fetch: { file, resource in
-            fetchedMediaResource(mediaBox: mediaBox, userLocation: file.userLocation, userContentType: file.userContentType, reference: file.stickerResourceReference(resource)).start()
+            resources.fetch(reference: file.stickerResourceReference(resource), userLocation: file.userLocation, userContentType: file.userContentType).start()
         })
     }
 }
 
 @inline(__always)
-private func stickerData(
-    resources: StickerImageResources,
-    file: FileMediaReference,
-    small: Bool,
-    fetched: Bool,
-    synchronousLoad: Bool,
-    initialRepresentation: EngineMediaResourceRepresentation,
-    fullSizeRepresentation: EngineMediaResourceRepresentation,
-    thumbnailRepresentation: EngineMediaResourceRepresentation,
-    animated: Bool
-) -> Signal<ImageRenderData, NoError> {
+private func stickerData(resources: StickerImageResources, file: FileMediaReference, small: Bool, fetched: Bool, synchronousLoad: Bool, initialRepresentation: EngineMediaResourceRepresentation, fullSizeRepresentation: EngineMediaResourceRepresentation, thumbnailRepresentation: EngineMediaResourceRepresentation, animated: Bool) -> Signal<ImageRenderData, NoError> {
     let resource = chatMessageStickerResource(file: file.media, small: small)
     let thumbnailResource = chatMessageStickerResource(file: file.media, small: true)
     return resources.cached(resource, initialRepresentation, false, false, synchronousLoad)
@@ -63,7 +52,7 @@ private func stickerData(
             if customEmoji {
                 renderData = fullSizeData
             } else {
-                let thumbnailData: Signal<MediaResourceData?, NoError> = (!animated && resource is LocalFileReferenceMediaResource)
+                let thumbnailData: Signal<EngineRawMediaResourceData?, NoError> = (!animated && resource is LocalFileReferenceMediaResource)
                     ? .single(nil)
                     : resources.cached(thumbnailResource, thumbnailRepresentation, true, true, false) |> map(Optional.init)
                 let progressive = Signal.single(ImageRenderData(nil, nil, false)) |> then(fullSizeData)
@@ -87,7 +76,7 @@ private func stickerData(
 }
 
 public extension FileMediaReference {
-    func stickerResourceReference(_ resource: MediaResource) -> MediaResourceReference {
+    func stickerResourceReference(_ resource: EngineRawMediaResource) -> MediaResourceReference {
         guard case let .stickerPack(stickerPack, _) = self, resource is CloudStickerPackThumbnailMediaResource else { return resourceReference(resource) }
         return .stickerPackThumbnail(stickerPack: stickerPack, resource: resource)
     }
@@ -145,14 +134,18 @@ final class DecodedStickerImagesBox {
     }
 }
 
-public func chatMessageSticker(postbox: Postbox, file: FileMediaReference, small: Bool, scale: CGFloat, fetched: Bool = true, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
+public func chatMessageSticker(engine: TelegramEngine, file: FileMediaReference, small: Bool, scale: CGFloat, fetched: Bool = true, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
+    chatMessageSticker(resources: StickerImageResources(engine), file: file, small: small, scale: scale, fetched: fetched, synchronousLoad: synchronousLoad)
+}
+
+public func chatMessageSticker(resources: StickerImageResources, file: FileMediaReference, small: Bool, scale: CGFloat, fetched: Bool = true, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let representation = CachedStickerAJpegRepresentation(size: small ? CGSize(width: 120, height: 120) : nil)
-    let staticData = stickerData(resources: StickerImageResources(postbox), file: file, small: small, fetched: fetched, synchronousLoad: synchronousLoad, initialRepresentation: representation, fullSizeRepresentation: representation, thumbnailRepresentation: CachedStickerAJpegRepresentation(size: nil), animated: false)
+    let staticData = stickerData(resources: resources, file: file, small: small, fetched: fetched, synchronousLoad: synchronousLoad, initialRepresentation: representation, fullSizeRepresentation: representation, thumbnailRepresentation: CachedStickerAJpegRepresentation(size: nil), animated: false)
     return renderSticker(staticData, scale: scale, animated: false)
 }
 
-public func chatMessageAnimatedSticker(postbox: Postbox, file: FileMediaReference, small: Bool, scale: CGFloat, size: NSSize, fetched: Bool = false, synchronousLoad: Bool = false, thumbAtFrame: Int = 0, isVideo: Bool) -> Signal<ImageDataTransformation, NoError> {
-    chatMessageAnimatedSticker(resources: StickerImageResources(postbox), file: file, small: small, scale: scale, size: size, fetched: fetched, synchronousLoad: synchronousLoad, thumbAtFrame: thumbAtFrame, isVideo: isVideo)
+public func chatMessageAnimatedSticker(engine: TelegramEngine, file: FileMediaReference, small: Bool, scale: CGFloat, size: NSSize, fetched: Bool = false, synchronousLoad: Bool = false, thumbAtFrame: Int = 0, isVideo: Bool) -> Signal<ImageDataTransformation, NoError> {
+    chatMessageAnimatedSticker(resources: StickerImageResources(engine), file: file, small: small, scale: scale, size: size, fetched: fetched, synchronousLoad: synchronousLoad, thumbAtFrame: thumbAtFrame, isVideo: isVideo)
 }
 
 public func chatMessageAnimatedSticker(resources: StickerImageResources, file: FileMediaReference, small: Bool, scale: CGFloat, size: NSSize, fetched: Bool = false, synchronousLoad: Bool = false, thumbAtFrame: Int = 0, isVideo: Bool) -> Signal<ImageDataTransformation, NoError> {

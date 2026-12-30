@@ -19,7 +19,6 @@ let chatTranslationTests: Target = .testTarget(
 let chatHistoryRules: Target = .target(
     name: "ChatHistoryRules",
     dependencies: [
-        .product(name: "LoomCore", package: "Loom"),
         .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "RepliesPeerIds", package: "TelegramUtils"),
         .product(name: "SharedCore", package: "SharedCore"),
@@ -29,7 +28,6 @@ let chatHistoryRulesTests: Target = .testTarget(
     name: "ChatHistoryRulesTests",
     dependencies: [
         "ChatHistoryRules",
-        .product(name: "LoomCore", package: "Loom"),
         .product(name: "RepliesPeerIds", package: "TelegramUtils"),
         .product(name: "SharedCore", package: "SharedCore"),
     ])

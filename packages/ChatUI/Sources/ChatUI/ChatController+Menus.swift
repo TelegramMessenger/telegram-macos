@@ -3,7 +3,6 @@ import ChatCore
 import ChatPermissions
 import Foundation
 import LoomUI; import PlatformServices
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import LockdownDialogs
@@ -14,24 +13,6 @@ import InAppSettings
 import TelegramContext
 import TelegramUtils
 import LoomCore
-
-private extension TelegramEngine {
-    func clearScheduledMessages(peerId: PeerId, threadId: Int64?) -> Signal<Void, NoError> {
-        guard let threadId else {
-            return messages.clearHistoryInteractively(peerId: peerId, threadId: nil, type: .scheduledMessages)
-        }
-        return account.postbox.transaction { transaction in
-            var ids: [MessageId] = []
-            for namespace in Namespaces.Message.allScheduled {
-                transaction.withAllMessages(peerId: peerId, namespace: namespace) { message in
-                    if message.threadId == threadId { ids.append(message.id) }
-                    return true
-                }
-            }
-            return ids
-        } |> mapToSignal { self.messages.deleteMessagesInteractively(messageIds: $0, type: .forLocalPeer) }
-    }
-}
 
 extension ChatController {
     func buildChatActionsMenu() -> LoomMenuHost? {
@@ -56,7 +37,7 @@ extension ChatController {
                 self?.genericView.header.applySearchResponder()
             }
             actions["createTopic"] = { [weak self] in
-                self?.chatInteraction.updateChatLocationThread(Message.newTopicThreadId)
+                self?.chatInteraction.updateChatLocationThread(EngineRawMessage.newTopicThreadId)
             }
         } else {
             guard let peerView = self.currentPeerView, peerViewMainPeer(peerView)?.restrictionText(context.contentSettings) == nil else {
@@ -76,7 +57,7 @@ extension ChatController {
         return LoomMenuHost.menu(items, betterInside: true)
     }
 
-    private func buildChatActionsFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: [ContextMenuItem]], peerView: PeerView) {
+    private func buildChatActionsFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: [ContextMenuItem]], peerView: EngineRawPeerView) {
         let context = self.context
         let chatLocation = self.chatLocation
         let chatInteraction = self.chatInteraction
@@ -95,7 +76,7 @@ extension ChatController {
                     guard answer.ok else { return }
                     confirmLockdownDestructiveAction(for: context.window, scope: .extended, title: L.chat.contextClearScheduledConfirmHeader, information: L.chat.contextClearScheduledConfirmInfo, action: L.chat.contextClearScheduledConfirmOK) { confirmed in
                         guard confirmed else { return }
-                        _ = context.engine.clearScheduledMessages(peerId: peerId, threadId: chatLocation.threadId).start()
+                        _ = context.engine.messages.clearScheduledMessages(peerId: peerId, threadId: chatLocation.threadId).start()
                     }
                 }
             }
@@ -172,7 +153,7 @@ extension ChatController {
         }
     }
 
-    private func buildSidebarFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: PeerView) {
+    private func buildSidebarFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: EngineRawPeerView) {
         let context = self.context, state = chatInteraction.presentation
         guard let kind = chatSidebarKind(state), let channel = peerViewMainPeer(peerView) as? TelegramChannel else { return }
         let peerId = channel.id, isForum = kind == .forum
@@ -189,7 +170,7 @@ extension ChatController {
         }
     }
 
-    private func buildChatActionsPeerFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: PeerView, peer: Peer, mainPeer: Peer) {
+    private func buildChatActionsPeerFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: EngineRawPeerView, peer: EngineRawPeer, mainPeer: EngineRawPeer) {
         let context = self.context
         let peerId = chatLocation.peerId
         let activeCall = (peerView.cachedData as? CachedGroupData)?.activeCall ?? (peerView.cachedData as? CachedChannelData)?.activeCall
@@ -302,15 +283,15 @@ extension ChatController {
                 case let .peer(peerId):
                     chatInteraction.openInfoObserved(peerId, false, nil, nil, analyticsContext: origin)
                 case let .thread(data):
-                    chatInteraction.openInfoObserved(data.isMonoforumPost ? PeerId(data.threadId) : data.peerId, false, nil, nil, analyticsContext: origin)
+                    chatInteraction.openInfoObserved(data.isMonoforumPost ? EnginePeer.Id(data.threadId) : data.peerId, false, nil, nil, analyticsContext: origin)
                 }
             }
         } else if chatInteraction.mode == .preview {
             var peerId = chatInteraction.peerId
             var threadInfo: ThreadInfo?
-            if case let .thread(data) = chatInteraction.chatLocation, data.threadId != Message.newTopicThreadId {
+            if case let .thread(data) = chatInteraction.chatLocation, data.threadId != EngineRawMessage.newTopicThreadId {
                 if data.isMonoforumPost || data.peerId == context.peerId {
-                    peerId = PeerId(data.threadId)
+                    peerId = EnginePeer.Id(data.threadId)
                 } else {
                     threadInfo = ThreadInfo(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, contextHolder: chatLocationContextHolder)
                 }
@@ -320,7 +301,7 @@ extension ChatController {
         } else if chatInteraction.presentation.isTopicMode {
             chatInteraction.openInfoObserved(chatInteraction.peerId, false, nil, nil, analyticsContext: origin)
         } else if chatInteraction.mode.isSavedMessagesThread, let threadId = chatInteraction.chatLocation.threadId {
-            chatInteraction.openInfoObserved(PeerId(threadId), false, nil, nil, analyticsContext: origin)
+            chatInteraction.openInfoObserved(EnginePeer.Id(threadId), false, nil, nil, analyticsContext: origin)
         }
     }
 
@@ -336,14 +317,14 @@ extension ChatController {
         ChatUIHooks.createGroupDirectly(context, [self.chatLocation.peerId])
     }
 
-    func groupCallJoiner(_ activeCall: CachedChannelData.ActiveCall, peerId: PeerId, info: GroupCallInfo?, joinHash: String?) -> (PeerId, Date?, Bool) -> Void {
+    func groupCallJoiner(_ activeCall: CachedChannelData.ActiveCall, peerId: EnginePeer.Id, info: GroupCallInfo?, joinHash: String?) -> (EnginePeer.Id, Date?, Bool) -> Void {
         let context = self.context
         return { joinAs, _, _ in
             _ = ChatUIHooks.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, info, joinHash, nil).start()
         }
     }
 
-    func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?) {
+    func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: EnginePeer.Id?) {
         ChatNavigationHooks.openVoiceChat(context, chatLocation.peerId, current, callJoinPeerId)
     }
 

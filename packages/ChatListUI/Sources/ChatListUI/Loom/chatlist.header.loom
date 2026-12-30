@@ -1,6 +1,8 @@
+import app
 import ui
 import text
 import navigate
+import names from "telegram:names"
 import "./chatlist.header-button.view.loom"
 import "./chatlist.fold.loom"
 import "./chatlist.header-plan.loom"
@@ -22,6 +24,7 @@ state dockMove = ""
 state move = ""
 state menuMotion = nil
 state menuButton = nil
+state shortcuts = nil from app.shortcuts()
 
 on configure(s) { panels = headerPanels(s) }
 
@@ -43,10 +46,12 @@ on lockMenuPick(id) { navigate.passcode() }
 
 func lowered(r, dy) = [r[0], r[1] + dy, r[2], r[3]]
 
+func searchHint() = names.searchHint(shortcuts)
+
 func fadeProgress(p, swipe) = p.topicBar || p.full ? 0 : swipe >= 0 ? swipe : 1
 
-component Slot(name, r, alpha = 1, value = 0) {
-    Media(name).value(value).frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
+component Slot(name, r, alpha = 1, value = 0, info = nil) {
+    Media(name, state: info).value(value).frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
         .animation(duration: moveSeconds(move), curve: moveCurve(move))
 }
 
@@ -177,7 +182,7 @@ component HeaderContent(fold) {
         }
         if p.fadeStories {
             let editor = [field[0] + 4, field[1] + inner, max(0, field[2] - 8), 30]
-            Slot(name: "chatlist.header.search", r: editor, value: p.search ? 2 : 0).id("header-search")
+            Slot(name: "chatlist.header.search", r: editor, value: p.search ? 2 : 0, info: searchHint()).id("header-search")
         }
         let fadeStories = p.fadeStories && fraction == 0
         if stories.shown && progress > 0 && (!p.oneRow || !p.searching) {
@@ -194,7 +199,7 @@ component HeaderContent(fold) {
         }
         if !p.fadeStories {
             let searchSlot = p.oneRow ? [field[0] + 4, field[1] + inner, max(0, field[2] - 8 - reserve - lock - (locks ? 36 : 0)), 30] : field
-            Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? p.contactsPlacement : 1) : 0).id("header-search")
+            Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? p.contactsPlacement : 1) : 0, info: searchHint()).id("header-search")
         }
         if p.forumTitle && facts.forum && progress < 1 {
             ForumHeader(r: f.forum, alpha: 1 - progress, inset: p.full ? f.forumInset : nil)

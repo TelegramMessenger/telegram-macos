@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 @_spi(LoomTools) import LoomUI
 import PlatformServices
 import XCTest
@@ -33,11 +32,9 @@ final class PluginSurfaceTests: XCTestCase {
 
     private func harness(grants: Set<String> = ["ui.page", "ui.modal"]) throws -> (LoomPluginRegistry, LoomPluginRuntime) {
         let package = try LoomPluginPackage(files: files(grants: ["ui.page": false, "ui.modal": false]))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-surfaces-"))
-        try registry.install(registry.prepare(package), consent: grants)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(package, consent: grants)
         runtime.uptime = { [unowned self] in self.now }
-        return (registry, runtime)
+        return (runtime.registry, runtime)
     }
 
     private func item(_ runtime: LoomPluginRuntime, _ point: LoomPluginPoint) throws -> LoomPluginContribution {

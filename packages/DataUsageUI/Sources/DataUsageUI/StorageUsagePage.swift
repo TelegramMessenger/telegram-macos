@@ -58,7 +58,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
             let ids = (entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings).peerStorageTimeoutExceptions.map(\.key)
             return data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init))) |> map { peers in ids.compactMap { peers[$0].flatMap { $0?._asPeer() } } }
         }
-        let stats = storageStats(changes: Self.statsChanges) { engine.keepingUnsentFiles(resources.collectStorageUsageStats()) |> map(Optional.init) }
+        let stats = storageStats(changes: Self.statsChanges) { engine.messages.keepingUnsentFiles(resources.collectStorageUsageStats()) |> map(Optional.init) }
         let appearance = appearanceSignal |> map { ObjectIdentifier($0.presentation).hashValue }
         disposables.add(combineLatest(settings, exceptions, stats, appearance, HiddenChatsContext.context(for: context.account).visibility).start(next: { [weak self] settings, exceptions, stats, appearance, visibility in
             self?.update { s in
@@ -118,7 +118,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
         states.set(.single(current.modify { var copy = $0; body(&copy); return copy }))
     }
 
-    private func clear<T>(_ work: Signal<T, NoError>) { _ = context.engine.keepingUnsentFiles(work).start(completed: refresh) }
+    private func clear<T>(_ work: Signal<T, NoError>) { _ = context.engine.messages.keepingUnsentFiles(work).start(completed: refresh) }
     private func refresh() {
         DispatchQueue.main.async { [weak self] in
             Self.statsChanges.putNext(())
@@ -145,7 +145,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
                     return ["user": .bool(peer is TelegramUser), "group": .bool(peer is TelegramGroup || channel.map { !broadcast || $0.flags.contains(.isGigagroup) } == true), "channel": .bool(broadcast)]
                 }),
                 "tabs": .list(s.segments.map(Value.string)), "editing": .bool(s.editing), "selecting": .bool(s.editing && (!s.selectedPeers.isEmpty || !s.selectedMessages.isEmpty)),
-                "selectedBytes": .int(s.selectedSize.map(Int.init) ?? -1), "hasMessages": .bool(!s.messages.isEmpty), "hasPeers": .bool(!s.peers.isEmpty),
+                "selectedBytes": .int(s.selectedSize.map(Int.init) ?? -1),
             ], peer)
         } |> distinctUntilChanged(isEqual: { $0.0 == $1.0 }) |> deliverOnMainQueue).start(next: { [weak self] value, peer in
             if let peer { self?.avatars?.update([peer]) }
@@ -336,7 +336,7 @@ final class StorageUsageTab: LoomAppDataHost, LoomScreenLibrary {
             guard tag == "music" || tag == "voice", let message = message(key), let file = message.media.first as? TelegramMediaFile else { return }
             let track = file.isVoice ? (L.storageUsage.mediaVoice, message.author?.displayTitle ?? "") : file.isInstantVideo ? (L.storageUsage.mediaVideoMessage, message.author?.displayTitle ?? "") : file.musicText
             APController.playOrToggle(message, in: context) {
-                APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: file.resource, name: track.0, performer: track.1, duration: file.duration, id: APEntryId.message(message)), streamable: true, volume: FastSettings.volumeRate)
+                APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: file.resource, name: track.0, performer: track.1, duration: file.duration, id: APEntryId.message(message)), streamable: true, volume: DeviceSettings.volumeRate)
             }?.start()
         case .storageMediaShowInChat(let key):
             guard let message = message(key), let peer = message.peers[message.id.peerId] else { return }

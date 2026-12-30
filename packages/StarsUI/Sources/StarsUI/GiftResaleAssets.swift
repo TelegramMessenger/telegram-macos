@@ -51,7 +51,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.state.merge(["craft": .bool(craftGiftsContext != nil), "backingScale": .double(Double(System.backingScale))]) { $1 }
+        screen.state["craft"] = .bool(craftGiftsContext != nil)
         (screen.layers, screen.images) = (cards.gridLayers, images.source(fallback: cards.images))
     }
     public func attach(_ screen: LoomScreenController) { screen.hostModal?.onAppear = GiftCardsLoom.prepareGrid }
@@ -101,7 +101,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
         var options = LoomMenuOptions()
         options.images = images.source()
         view.withMenu(options) {
-            _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, pick: { call.send(event, [$0.reply]) })
+            _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, placement: view.value(of: "filterPlacement") ?? .null, pick: { call.send(event, [$0.reply]) })
         }
     }
     func picker(_ event: String, _ request: LoomRecord, _ call: LoomCall) {

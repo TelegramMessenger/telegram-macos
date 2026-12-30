@@ -1,7 +1,6 @@
 import LottiePlayer
 import Foundation
 import SwiftSignalKit
-import MediaPlayerCore
 import MediaDecodeXPC
 
 protocol IsolatedMediaReaderStream: AnyObject {

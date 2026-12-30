@@ -2,12 +2,11 @@ import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import LoomUI
-import Postbox
 import TelegramContext
 import TelegramCore
 
 struct ChatHistoryWindow: Equatable {
-    var messages: [MessageIndex] = []
+    var messages: [EngineMessage.Index] = []
     var hasEarlier = false
     var hasLater = false
     var holeEarlier = false
@@ -15,7 +14,7 @@ struct ChatHistoryWindow: Equatable {
     var endsAtNewest = false
     var isLoading = false
     var isAnchorOnly = false
-    var readIndex: MessageIndex?
+    var readIndex: EngineMessage.Index?
 }
 
 struct ChatHistoryChange {
@@ -41,10 +40,10 @@ struct ChatHistoryAnswer {
     var serial = 1
     var change = ChatHistoryChange()
     var window: ChatHistoryWindow?
-    var target: MessageIndex?
-    var view: MessageHistoryView?
+    var target: EngineMessage.Index?
+    var view: EngineRawMessageHistoryView?
     var initialData = ChatHistoryCombinedInitialData.empty
-    var mainMessages: [Message] = []
+    var mainMessages: [EngineRawMessage] = []
     var emoji: [String: StickerPackItem] = [:]
 
     var fillsHole: Bool { change.type == .Generic(type: .FillHole) }
@@ -61,17 +60,17 @@ struct ChatHistoryMachine {
     }
 
     struct Place {
-        var visible: [MessageIndex] = []
+        var visible: [EngineMessage.Index] = []
         var showsOldestRow = false
         var showsNewestRow = false
         var followsNewest = false
 
-        var middle: MessageIndex? { visible.isEmpty ? nil : visible[visible.count / 2] }
+        var middle: EngineMessage.Index? { visible.isEmpty ? nil : visible[visible.count / 2] }
     }
 
     struct Jump {
         enum Target: Equatable {
-            case message(MessageId)
+            case message(EngineMessage.Id)
             case newest
             case oldest
         }
@@ -87,17 +86,17 @@ struct ChatHistoryMachine {
 
     enum Unread: Equatable {
         case awaiting
-        case at(MessageIndex?)
+        case at(EngineMessage.Index?)
     }
 
     enum Event {
-        case show(ChatHistoryLocation, ChatLocation, tag: HistoryViewInputTag?)
+        case show(ChatHistoryLocation, ChatLocation, tag: EngineHistoryViewInputTag?)
         case answered(ChatHistoryAnswer, Place)
-        case liveEdge([MessageHistoryEntry], request: Int32, Place)
+        case liveEdge([EngineRawMessageHistoryEntry], request: Int32, Place)
         case scrolled(Place, toward: Edge?)
         case jump(Jump)
         case cancelJump
-        case unreadAnchor(MessageIndex)
+        case unreadAnchor(EngineMessage.Index)
         case applied(request: Int32)
     }
 
@@ -107,7 +106,7 @@ struct ChatHistoryMachine {
         case preload(ChatHistoryLocationInput)
         case promotePreload
         case cancelPreload
-        case readLiveEdge(above: MessageIndex, request: Int32)
+        case readLiveEdge(above: EngineMessage.Index, request: Int32)
         case leaveMessage
         case leaveTopic
         case finishJump(landed: Bool)
@@ -118,7 +117,7 @@ struct ChatHistoryMachine {
     private(set) var request: ChatHistoryLocationInput?
     private(set) var answer: ChatHistoryAnswer?
     private(set) var preload: (input: ChatHistoryLocationInput, jump: Jump)?
-    private(set) var heldBack: [MessageHistoryEntry] = []
+    private(set) var heldBack: [EngineRawMessageHistoryEntry] = []
     private(set) var unread = Unread.awaiting
     private(set) var inputs = ChatHistoryInputs()
     private(set) var overlay = ChatHistoryOverlay()
@@ -150,7 +149,7 @@ struct ChatHistoryMachine {
         let change = self.change?.value ?? ChatHistoryChange()
         self.change = nil
         isDirty = false
-        let readIndex: MessageIndex?
+        let readIndex: EngineMessage.Index?
         if case let .at(index) = unread { readIndex = index } else { readIndex = nil }
         return ChatHistoryFrame(answer: answer, change: change, readIndex: readIndex, heldBack: heldBack, inputs: inputs, overlay: overlay,
                                 timeDifference: timeDifference, answerRevision: answerRevision, inputsRevision: inputsRevision)
@@ -210,7 +209,7 @@ struct ChatHistoryMachine {
         return lastId
     }
 
-    private mutating func show(_ content: ChatHistoryLocation, _ chatLocation: ChatLocation, _ tag: HistoryViewInputTag?) -> [Effect] {
+    private mutating func show(_ content: ChatHistoryLocation, _ chatLocation: ChatLocation, _ tag: EngineHistoryViewInputTag?) -> [Effect] {
         var input = ChatHistoryLocationInput(content: content, chatLocation: chatLocation, tag: tag, id: nextId())
         let entersTopic = request?.chatLocation != chatLocation
         guard entersTopic || request?.tag != tag else {
@@ -279,7 +278,7 @@ struct ChatHistoryMachine {
         return [.readLiveEdge(above: newest, request: request.id)]
     }
 
-    private mutating func hold(_ entries: [MessageHistoryEntry]) {
+    private mutating func hold(_ entries: [EngineRawMessageHistoryEntry]) {
         guard !heldBack.isEmpty || !entries.isEmpty else { return }
         heldBack = entries
         reviseInputs()
@@ -298,7 +297,7 @@ struct ChatHistoryMachine {
         return reload(around: place)
     }
 
-    private mutating func readEdge(_ entries: [MessageHistoryEntry], _ place: Place) -> [Effect] {
+    private mutating func readEdge(_ entries: [EngineRawMessageHistoryEntry], _ place: Place) -> [Effect] {
         guard readsEdgeBeforeRefill else {
             hold(entries)
             return []
@@ -310,7 +309,7 @@ struct ChatHistoryMachine {
     private mutating func scrolled(_ place: Place, toward edge: Edge?) -> [Effect] {
         if rules.isCustom { return edge == .older ? [.loadMoreContents] : [] }
         guard let request, isAnswered, applied == request.id, landing == nil, !readsEdgeBeforeRefill, let window = answer?.window else { return [] }
-        let anchor: MessageHistoryAnchorIndex, side: TableSavingSide
+        let anchor: EngineMessageHistoryAnchorIndex, side: TableSavingSide
         if window.hasEarlier, !rules.hidesHistory, edge == .older || place.showsOldestRow, let oldest = place.visible.first {
             (anchor, side) = (.message(oldest), .upper)
         } else if window.hasLater, edge == .newer || place.showsNewestRow, let newest = place.visible.last {
@@ -351,7 +350,7 @@ struct ChatHistoryMachine {
         }
     }
 
-    private func scroll(to index: MessageIndex, _ jump: Jump) -> ChatHistoryViewScrollPosition {
+    private func scroll(to index: EngineMessage.Index, _ jump: Jump) -> ChatHistoryViewScrollPosition {
         .index(index: .message(index), position: jump.scroll, directionHint: .Up, animated: jump.scroll.animated)
     }
 
@@ -362,7 +361,7 @@ struct ChatHistoryMachine {
         case let .message(id):
             content = .InitialSearch(location: .id(id, nil, nil), count: rules.windowCount)
         case .newest, .oldest:
-            let bound: MessageHistoryAnchorIndex = jump.target == .newest ? .upperBound : .lowerBound
+            let bound: EngineMessageHistoryAnchorIndex = jump.target == .newest ? .upperBound : .lowerBound
             content = .Scroll(index: bound, anchorIndex: bound, sourceIndex: bound, scrollPosition: jump.scroll, count: rules.windowCount, animated: true)
         }
         let input = ChatHistoryLocationInput(content: content, chatLocation: request.chatLocation, tag: request.tag, id: nextId())

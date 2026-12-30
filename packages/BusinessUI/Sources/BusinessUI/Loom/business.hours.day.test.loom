@@ -37,6 +37,15 @@ test "the picker displays an overnight close as a time of day" {
     expectCall("ui.pickTimeRange", args: ["picked", 1200, 160, "Monday", ["Save", "Opening Time", "Closing Time"]], count: 1)
 }
 
+test "a morning shift fits before an evening shift ending at midnight" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 1080, "to": 1440]]])
+    handle("add")
+    expect(count(day.hours) == 2)
+    expect(day.hours[0].from < day.hours[0].to && day.hours[0].to <= 1080)
+    expect(day.hours[1].id == 0 && day.hours[1].to == 1440)
+    expectCall("ui.publish", count: 1)
+}
+
 test "editing an overnight close keeps it on the next day" {
     set(day: ["open": true, "hours": [["id": 0, "from": 1200, "to": 1600]]])
     handle("edit", args: [0])
@@ -59,6 +68,13 @@ test "saving a long shift preserves its next-day close when only the opening tim
     handle("edit", args: [0])
     handle("picked", args: [600, 1080])
     expect(day.hours[0].to == 1080)
+}
+
+test "Moving the start of a whole day keeps tomorrow's close" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 540, "to": 1980]]])
+    handle("edit", args: [0])
+    handle("picked", args: [480, 540])
+    expect(day.hours[0].to == 1980)
 }
 
 test "a closing time before the opening time is on the next day" {

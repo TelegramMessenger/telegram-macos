@@ -1,0 +1,13 @@
+[
+  {
+    "name":"test", "summary":"Shared", "binding":"Test",
+    "functions":[
+      {"name":"go","kind":"action","access":"app","summary":"Update","parameters":["x","y"],
+       "parameterTypes":["int"],"optional":1,"example":"test.go(1)","permission":"write"},
+      {"name":"test.go","kind":"async","access":"user","summary":"Read","sensitive":"sessions","returnType":"bool"}
+    ],
+    "sensitive":"money"
+  },
+  {"name":"internal","summary":"","scope":"host","functions":[]},
+  {"name":"extra","summary":"","scope":"registry","functions":[]}
+]

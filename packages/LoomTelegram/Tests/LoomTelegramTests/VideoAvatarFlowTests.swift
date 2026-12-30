@@ -1,4 +1,3 @@
-import LoomCompiler
 import LoomCore
 import LoomTelegram
 import XCTest
