@@ -1,5 +1,5 @@
 import Colors
-import LoomCore
+import LoomApp
 import TelegramCore
 import TelegramMediaImages
 
