@@ -95,7 +95,7 @@ public enum ChatMenuItemSource {
 private extension TelegramEngine {
     func setChatFavorite(_ file: TelegramMediaFile, message: EngineRawMessage, gif: Bool, saved: Bool, limit: Int) {
         switch (gif, saved) {
-        case (true, true): _ = addSavedGif(postbox: account.postbox, fileReference: .message(message: MessageReference(message), media: file), limit: limit).start()
+        case (true, true): _ = stickers.addSavedGif(fileReference: .message(message: MessageReference(message), media: file), limit: limit).start()
         case (true, false): _ = stickers.removeSavedGif(id: file.fileId).start()
         case (false, true): _ = saveFavoriteSticker(file, engine: self, limit: limit).start()
         case (false, false): _ = stickers.toggleStickerSaved(file: file, saved: false).start()
