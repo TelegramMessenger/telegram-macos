@@ -226,3 +226,30 @@ fn a_leading_code_block_keeps_the_indentation_of_its_first_line() {
         );
     }
 }
+
+#[test]
+fn code_fence_headers_accept_crlf() {
+    for language in ["python", "c++", ""] {
+        let draft = format!("Example:\n```{language}\r\n    print(\"🚀\")``` done");
+        let messages = split(&draft, &[], &[], 4096);
+        assert_eq!(
+            String::from_utf16_lossy(&messages.text),
+            "Example:\n    print(\"🚀\") done"
+        );
+        assert_eq!(messages.languages, [language]);
+        assert_eq!(
+            messages.marks,
+            [Mark {
+                start: 9,
+                end: 24,
+                kind: Kind::Pre,
+                payload: 0,
+            }]
+        );
+    }
+
+    let code = "print(1)\r\nprint(2)";
+    let messages = split(&format!("```{code}```"), &[], &[], 4096);
+    assert_eq!(String::from_utf16_lossy(&messages.text), code);
+    assert_eq!(messages.languages, [""]);
+}
