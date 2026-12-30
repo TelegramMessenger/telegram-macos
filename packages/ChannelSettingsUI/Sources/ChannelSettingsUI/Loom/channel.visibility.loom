@@ -14,6 +14,7 @@ import ui
 import counts from "telegram:counts"
 import usernames from "telegram:usernames"
 import removals from "telegram:removals"
+import "telegram:refusals"
 
 state peerId = ""
 state isChannel = true
@@ -36,6 +37,11 @@ state revoked = false
 state pendingName = nil
 state bar = ["title": "Navigation.Done", "enabled": true]
 state busy = ""
+state saveRun = 0
+state saveStarted = 0
+state peerStarted = 0
+state linkRun = 0
+state peerRun = 0
 state saved = false
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -127,6 +133,7 @@ on change(name) {
 }
 
 on typed(value) {
+    if busy == "save" { return }
     edited = true
     username = usernames.typed(value)
     validation = nil
@@ -137,6 +144,7 @@ on typed(value) {
 }
 
 on open(id) {
+    if busy == "save" { return }
     if id == "public" || id == "private" {
         try { await ui.request(["step", id == "public" ? "select_public" : "select_private"]) } catch _ {}
         selected = id
@@ -154,6 +162,7 @@ on open(id) {
 }
 
 on toggle(id) {
+    if busy == "save" { return }
     if id == "members" {
         emit("open", mode() == "members" ? "everyone" : "members")
     } else if id == "approve" {
@@ -183,18 +192,37 @@ on saveVisibility(current, name) {
     if busy == "" && data.kind != "none" && doneEnabled() && ownName() == current && updatedAddressName() == name {
         busy = "save"
         bar = barState()
+        saveRun = saveRun + 1
+        let run = saveRun
+        saveStarted = saveStarted + 1
+        let started = saveStarted
+        let resultType = effective()
+        let limit = after(saveReplyTimeout / 1000) {
+            if saveRun == run && busy == "save" {
+                saveRun = saveRun + 1
+                busy = ""
+                bar = barState()
+                ui.info(refusal("timeout"))
+            }
+        }
         try {
             let send = joinToSend == (data.joinToSend ? "members" : "everyone") ? nil : joinToSend
             let approval = joinToSend == "everyone" ? false : approve
             let address = name == "" && ownName() == nil ? nil : name
+            let protect = allowed() == data.copyProtected ? forwarding : nil
             for u in name == "" ? filter(data.usernames ?? [], u => u.active && !u.editable) : [] {
                 await peers.setUsernameActive(peerId, u.username, false)
             }
-            let upgraded = await peers.setVisibility(peerId, ["address": address, "forwarding": allowed() == data.copyProtected ? forwarding : nil, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval])
-            saved = true
-            let resultType = effective()
-            try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
+            let request = ["address": address, "forwarding": protect, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval]
+            if saveRun != run { return }
+            let upgraded = await peers.setVisibility(peerId, request)
+            limit.cancel()
+            if saveStarted == started {
+                saved = true
+                try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
+            }
         } catch err {
+            if saveRun != run { return }
             if err == "tooManyChannels" {
                 try { await ui.request(["step", "save_failed_limit"]) } catch _ {}
                 ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal")
@@ -204,8 +232,11 @@ on saveVisibility(current, name) {
                 ui.info(l10n("UnknownError"))
             }
         }
-        busy = ""
-        bar = barState()
+        if saveRun == run {
+            limit.cancel()
+            busy = ""
+            bar = barState()
+        }
     }
 }
 
@@ -259,13 +290,25 @@ on linkAction(action) {
 on revokeLink() {
     if busy == "" {
         busy = "revokeLink"
+        linkRun = linkRun + 1
+        let run = linkRun
+        let limit = after(saveReplyTimeout / 1000) {
+            if linkRun == run && busy == "revokeLink" {
+                linkRun = linkRun + 1
+                busy = ""
+                ui.info(refusal("timeout"))
+            }
+        }
         try { await ui.request(["step", "revoke_link"]) } catch _ {}
         try {
             await ui.request(["revokeLink", peerId])
         } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            if err != "cancelled" && linkRun == run { ui.info(l10n("UnknownError")) }
         }
-        busy = ""
+        if linkRun == run {
+            limit.cancel()
+            busy = ""
+        }
     }
 }
 
@@ -281,10 +324,26 @@ on revokePeerConfirmed() {
         let target = revokeTarget
         revokeTarget = ""
         revoking = target
+        peerRun = peerRun + 1
+        let run = peerRun
+        peerStarted = peerStarted + 1
+        let started = peerStarted
+        let limit = after(saveReplyTimeout / 1000) {
+            if peerRun == run && revoking == target {
+                peerRun = peerRun + 1
+                revoking = ""
+                ui.info(refusal("timeout"))
+            }
+        }
         var success = false
         try { success = await peers.revokePublicName(target) } catch err { if err == "cancelled" { success = nil } }
-        revoking = ""
-        if success {
+        if peerRun == run {
+            limit.cancel()
+            revoking = ""
+        } else if !success {
+            success = nil
+        }
+        if success && peerStarted == started {
             try { await ui.request(["step", "revoke_other_public_link"]) } catch _ {}
             revoked = true
         } else if success == false {
@@ -367,7 +426,7 @@ component TypeOptions() {
 component UsernameInput() {
     Card {
         HStack(spacing: 0) {
-            PlainTextInput(text: $username).prefix(data.prefix).limit(128).id("username").fillWidth()
+            PlainTextInput(text: $username).prefix(data.prefix).limit(128).id("username").fillWidth().disabled(busy == "save")
                 .onChange { emit("typed", newValue) }.accessibility(l10n("VoiceOver.Common.Link"))
             if currentCheck() && checkRecord().status == "checking" { RowLoading().padding(leading: 8) }
         }.padding(leading: typeOptions() ? 22 : 14, top: 12, bottom: 11, trailing: typeOptions() ? 22 : 14).fillWidth()

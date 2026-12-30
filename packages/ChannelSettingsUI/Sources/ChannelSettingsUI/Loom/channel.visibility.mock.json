@@ -70,6 +70,9 @@
     "refusedLater": {"libraries": {"peers.reorderUsernames": {"error": "failed", "delayMs": 50}, "peers.setUsernameActive": {"error": "failed", "delayMs": 50}}},
     "slowRefusal": {"libraries": {"peers.setVisibility": {"error": "generic", "delayMs": 50}}},
     "revokeFails": {"libraries": {"peers.revokePublicName": {"value": false}}},
+    "silentSave": {"libraries": {"peers.setVisibility": {"value": null, "delayMs": 45000}}},
+    "silentRefusal": {"libraries": {"peers.setVisibility": {"error": "generic", "delayMs": 45000}}},
+    "silentRevoke": {"libraries": {"peers.revokePublicName": {"value": true, "delayMs": 45000}}},
     "cancelled": {"libraries": {"peers.setUsernameActive": {"error": "cancelled"}, "peers.reorderUsernames": {"error": "cancelled"}, "peers.revokePublicName": {"error": "cancelled"}}},
     "none": {
       "state": {
