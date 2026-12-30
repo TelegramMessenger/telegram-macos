@@ -34,8 +34,9 @@ GROUP_PAGES = {
 }
 CHANNEL_PAGES = {
     "peer.members", "peer.blocklist", "statistics.message", "invite.privacyLimited",
-    "monetization.revenue", "monetization.stars", "monetization.withdraw",
+    "monetization.revenue", "monetization.stars", "monetization.withdraw", "channel.eventlog",
 }
+NATIVE_PEER_PAGES = {"channel.eventlog", "chat.export"}
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
 NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack trace|^\d+\s+\S+\s+0x")
 STARTUP = 90
@@ -229,7 +230,7 @@ def request(page, source):
         given["group"] = True
     if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
         given["peer"] = str(chat)
-    return {"id": screen, "state": given} | ({"peer": chat} if "peer" in slots else {})
+    return {"id": screen, "state": given} | ({"peer": chat} if "peer" in slots or screen in NATIVE_PEER_PAGES else {})
 
 
 def clean(line):

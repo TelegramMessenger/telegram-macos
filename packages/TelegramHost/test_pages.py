@@ -932,6 +932,12 @@ final class Host {
         self.assertEqual(pages.request({"id": "channel.admins"}, "")["state"]["peerId"], pages.CHANNEL)
         self.assertEqual(pages.request({"id": "peer.members"}, "state userId = 0")["state"]["userId"], pages.USER)
 
+    def test_native_peer_pages_get_a_sample_peer(self):
+        for screen, peer in (("chat.export", pages.USER), ("channel.eventlog", pages.CHANNEL)):
+            with self.subTest(screen=screen):
+                self.assertEqual(pages.request({"id": screen}, "")["peer"], peer)
+        self.assertNotIn("peer", pages.request({"id": "settings.general"}, ""))
+
     def test_moderation_pages_get_the_group_or_channel_they_manage(self):
         for name, chat in (("peer.permissions", pages.GROUP), ("peer.members", pages.CHANNEL),
                            ("peer.blocklist", pages.CHANNEL), ("peer.info.page", pages.USER)):
