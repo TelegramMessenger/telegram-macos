@@ -238,6 +238,16 @@ final class DesktopLinkHandlerTests: XCTestCase {
         }
     }
 
+    func testAnAssociationMarkedRemovedDoesNotLeaveADesktopEntry() throws {
+        let contents = "[Removed Associations]\n\(tg)=\(id);\n"
+        try write(contents, to: list)
+
+        handler().register(scheme: "tg")
+
+        XCTAssertFalse(files.fileExists(atPath: entry))
+        XCTAssertEqual(try read(list), contents)
+    }
+
     func testTheWorkspaceRegistersThroughItsHandlerOrItsBase() {
         let bus = SilentPortalWorkspaceBus()
         let inner = PortalWorkspace(bus: bus, base: Platform.current.workspace)
