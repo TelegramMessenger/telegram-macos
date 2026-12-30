@@ -137,6 +137,7 @@ test "a late refusal names the submitted username and leaves both fields ready f
     handle("primary")
     expectCall("peers.createBot", args: ["1001", "Weather Helper News", "weather_helpersbot", false], count: 1)
     expectCall("peers.createBot", count: 2)
+    advance(25)
     expectCall("ui.done", args: ["6001"], count: 1)
 }
 
@@ -193,6 +194,7 @@ test "a refusal cannot appear over the page behind Create Bot" {
     expectCall("ui.done", count: 0)
     handle("willAppear")
     handle("primary")
+    advance(25)
     expectCall("peers.createBot", count: 2)
 }
 
@@ -332,4 +334,19 @@ test "a bot name over 64 characters turns Create off and Return shakes it" {
     expect(state("button").enabled)
     handle("primary")
     expectCall("peers.createBot", count: 1)
+}
+
+test "a new bot that gets no answer can be created again after 30 seconds" {
+    scenario("silent")
+    handle("appear")
+    handle("primary")
+    advance(29999)
+    expect(submitting && button.loading)
+    advance(1)
+    expect(!submitting && !button.loading && botName == "Weather Helper" && canCreate())
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("primary")
+    expectCall("peers.createBot", count: 2)
+    advance(15000)
+    expectCall("ui.done", count: 0)
 }

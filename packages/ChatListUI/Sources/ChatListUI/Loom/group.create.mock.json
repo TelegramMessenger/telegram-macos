@@ -14,6 +14,7 @@
     }
   },
   "scenarios": {
+    "silent": {"state": {"name": "Weekend trip"}, "libraries": {"peers.createGroup": {"value": "55", "delayMs": 45000}}},
     "short": {"height": 260},
     "pending": {"state": {"creating": true, "bar": {"loading": true}}},
     "error": {"state": {"creating": false, "bar": {"loading": false}}},
