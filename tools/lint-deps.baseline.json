@@ -15,7 +15,7 @@
     "MediaDecodeXPCTests": ["MediaDecodeFFmpeg"],
     "PeerInfoUITests": ["LoomTelegram", "TelegramLinks"],
     "SettingsUIAccountResetTests": ["TelegramUtils"],
-    "TelegramLinksTests": ["Postbox", "TelegramCore"],
+    "TelegramLinksTests": ["TelegramCore"],
     "ThemeSettings": ["SwiftSignalKit"],
     "ThemeSettingsTests": ["ColorPalette"],
     "WalletUITests": ["TelegramUtils"],
