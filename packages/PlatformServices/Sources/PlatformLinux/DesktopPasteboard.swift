@@ -160,17 +160,17 @@ public final class DesktopPasteboard: PlatformPasteboard {
 
     public func copyImage(_ image: PlatformImage) -> Bool { write(fileURLs: [], images: [image]) }
 
-    public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool { prepareWrite(fileURLs: fileURLs, images: images)() }
+    public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {
+        let publish = prepareWrite(fileURLs: fileURLs, images: images)
+        return publish()
+    }
 
     public func prepareWrite(fileURLs: [URL], images: [PlatformImage]) -> () -> Bool {
         let files = fileURLs.filter(\.isFileURL)
         var copied = Copied(declared: files.isEmpty ? [] : [.fileURL], files: files)
         if let png = images.first.flatMap(encodePNG) { copied.set(png, for: .png) }
         guard !copied.isEmpty else { return { false } }
-        return { [copied] in
-            _ = self.replace(copied)
-            return true
-        }
+        return { [copied] in _ = self.replace(copied); return true }
     }
 
     private func replace(_ copied: Copied) -> Int {
