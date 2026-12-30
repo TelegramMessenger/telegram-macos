@@ -120,6 +120,37 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         queue.sync {}
         XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), sourceText)
     }
+
+    func testEmbeddedScreenExportsDefaultSourcePerOverrideDirectory() throws {
+        let id = "test.embedded.export-directories-\(UUID().uuidString)"
+        let sourceText = "Text(\"Exported\")"
+        let first = root.appendingPathComponent("first", isDirectory: true)
+        let second = root.appendingPathComponent("second", isDirectory: true)
+        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+        let queue = DispatchQueue(label: "loom.embedded.export-directories-test")
+        let gate = DispatchSemaphore(value: 0)
+        queue.async { gate.wait() }
+        var gateSignaled = false
+        defer { if !gateSignaled { gate.signal() } }
+        let previousQueue = LoomScreenSource.exportQueueForTesting
+        LoomScreenSource.exportQueueForTesting = queue
+        defer { LoomScreenSource.exportQueueForTesting = previousQueue }
+
+        let source = LoomScreenSource.screen(id: id, bundled: sourceText)
+        _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: first), account: nil, frame: frame))
+        let firstExport = first.appendingPathComponent("\(id).default.loom")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: firstExport.path))
+        gate.signal()
+        gateSignaled = true
+        queue.sync {}
+        XCTAssertEqual(try String(contentsOf: firstExport, encoding: .utf8), sourceText)
+
+        _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: second), account: nil, frame: frame))
+        let secondExport = second.appendingPathComponent("\(id).default.loom")
+        queue.sync {}
+        XCTAssertEqual(try String(contentsOf: secondExport, encoding: .utf8), sourceText)
+    }
     #endif
 
     func testAKeyItsDocumentPassesOnIsNotTaken() throws {
