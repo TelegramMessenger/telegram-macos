@@ -95,6 +95,9 @@ func isLimited(s) = s.availability != nil && !s.isAuction
 func canMultiBuy(s) = isLimited(s) && !s.requiresPremium
 func canUpgrade(s) = s.upgradeStars != nil && !isSelf(s) && !s.disallowsUnique
 func canComment(s) = s.kind == "premium" || fee == nil
+func outgoingWish() = canComment(live) && trim(messageText) != ""
+    ? ["text": messageText, "entities": messageEntities]
+    : ["text": "", "entities": []]
 func hasDraft() = trim(messageText) != "" && !sending && !buyingPremium
 func messageLimit(s) = commentLimit ?? (s.kind == "premium" ? 256 : 200)
 func countingDown(s) = s.auction.phase == "ongoing" && s.auction.totalRounds > s.auction.currentRound
@@ -492,11 +495,9 @@ on primary() {
         if canComment(live) && utf16(messageText) > messageLimit(live) {
             ui.shake("message")
         } else if live.kind == "starGift" {
-            let withMessage = canComment(live)
-            let wishText = withMessage ? messageText : ""
-            let wishEntities = withMessage ? messageEntities : []
+            let wish = outgoingWish()
             if live.isAuction {
-                navigate.giftAuctionBid(hideName(), wishText, wishEntities)
+                navigate.giftAuctionBid(hideName(), wish.text, wish.entities)
             } else {
                 let unit = unitStars(live, includeUpgrade)
                 let needed = unit * count
@@ -508,7 +509,7 @@ on primary() {
                     canClose = false
                     button = shownButton()
                     try {
-                        await gifts.send(hideName(), includeUpgrade, count, wishText, wishEntities)
+                        await gifts.send(hideName(), includeUpgrade, count, wish.text, wish.entities)
                         ui.confetti(true)
                         canClose = true
                         ui.closeModals(true)
@@ -537,7 +538,8 @@ on primary() {
                 buyingPremium = true
                 button = shownButton()
                 try {
-                    let result = await gifts.buyPremium(live.premiumMonths, messageText, messageEntities)
+                    let wish = outgoingWish()
+                    let result = await gifts.buyPremium(live.premiumMonths, wish.text, wish.entities)
                     if result == "paid" { ui.confetti() }
                     emit("premiumBought", result == "paid" ? "done" : result == "invoiceMissing" ? "invoiceNotExists" : result == "storeCancelled" ? "cancelled" : result == "cancelled" ? "checkout" : result, "")
                 } catch err { emit("premiumBought", "checkout", "") }
@@ -565,7 +567,8 @@ on confirmPremStars() {
         canClose = false
         button = shownButton()
         try {
-            await gifts.buyPremiumWithStars(messageText, messageEntities)
+            let wish = outgoingWish()
+            await gifts.buyPremiumWithStars(wish.text, wish.entities)
             sending = false
             canClose = true
             ui.confetti(true)

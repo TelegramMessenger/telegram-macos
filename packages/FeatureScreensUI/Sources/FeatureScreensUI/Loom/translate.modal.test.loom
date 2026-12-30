@@ -590,3 +590,23 @@ test "the languages in the menu are named and ordered in the language of the app
     tap("to_header")
     expectCall("ui.menu", args: ["pickTo", toMenuItems()], count: 1)
 }
+
+test "a second press does not send the rewritten text again" {
+    set(data: ["isInputMode": true, "hasSend": true, "translated": "Hello", "isTranslating": false])
+    handle("extraAction")
+    handle("extraAction")
+    handle("primary")
+    expectCall("translate.apply", args: [true], count: 1)
+    expectCall("translate.apply", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a second press does not put the rewritten text in the field again" {
+    set(data: ["isInputMode": true, "hasSend": true, "translated": "Hello", "isTranslating": false])
+    handle("primary")
+    handle("primary")
+    handle("extraAction")
+    expectCall("translate.apply", args: [false], count: 1)
+    expectCall("translate.apply", count: 1)
+    expectCall("ui.done", count: 1)
+}

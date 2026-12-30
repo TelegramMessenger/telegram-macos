@@ -11,3 +11,7 @@ test "the button, the close button and return dismiss the sheet" {
     handle("key", args: ["return"])
     expectCall("ui.done", count: 3)
 }
+
+test "the text about closing names the key as this computer does" {
+    expect(contains(element("feature-6").text, keyText("Press ⌘L to leave at once.")))
+}

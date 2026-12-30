@@ -272,3 +272,10 @@ test "the history calendar starts its weeks on the day of the region" {
     expect(gridDay(1, 1) == weekStart())
     expect(element("day.7").frame.x < element("day.1").frame.x)
 }
+
+test "the year menu marks the year on screen" {
+    set(now: 1798588800, initialDate: 1798588800, showHeader: true)
+    handle("appear")
+    tap("year")
+    expectCall("ui.menu", args: ["yearPicked", [["title": "2026", "id": 2026, "checked": true], ["title": "2025", "id": 2025, "checked": false], ["title": "2024", "id": 2024, "checked": false], ["title": "2023", "id": 2023, "checked": false], ["title": "2022", "id": 2022, "checked": false], ["title": "2021", "id": 2021, "checked": false], ["title": "2020", "id": 2020, "checked": false], ["title": "2019", "id": 2019, "checked": false], ["title": "2018", "id": 2018, "checked": false], ["title": "2017", "id": 2017, "checked": false], ["title": "2016", "id": 2016, "checked": false], ["title": "2015", "id": 2015, "checked": false], ["title": "2014", "id": 2014, "checked": false], ["title": "2013", "id": 2013, "checked": false]]], count: 1)
+}

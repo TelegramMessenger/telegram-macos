@@ -83,7 +83,7 @@ dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month,
 
 on showYears() {
     let grid = monthGrid(displayYear, displayMonth)
-    let items = dates.years(grid?.today, options())
+    let items = dates.yearItems(grid?.today, options(), displayYear)
     if !finished && count(items) > 0 { ui.menu("yearPicked", items) }
 }
 

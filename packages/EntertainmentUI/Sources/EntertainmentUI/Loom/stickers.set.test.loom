@@ -334,3 +334,13 @@ test "confirming removal of the last sticker spares its replacement" {
     handle("deletePackConfirmed")
     expectCall("stickers.deletePack", count: 0)
 }
+
+test "a second press does not add the pack again" {
+    set(packs: [["id": "7", "kind": "stickers", "title": "Cats", "installed": false, "files": [["id": "1"]]]])
+    handle("primary")
+    handle("primary")
+    key("return")
+    expectCall("stickers.install", args: [["7"]], count: 1)
+    expectCall("stickers.install", count: 1)
+    expectCall("ui.done", count: 1)
+}

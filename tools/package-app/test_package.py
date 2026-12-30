@@ -919,6 +919,38 @@ class TelegramPackageTests(unittest.TestCase):
             for name in ("sent.mp3", "opening.m4a", "voip_connecting.mp3", "voip_busy.caf", "voip_end.caf", "voip_fail.caf", "voip_ringback.caf"):
                 self.assertEqual((output / name).read_bytes(), (REPOSITORY / "Resources/audio" / name).read_bytes())
 
+    @unittest.skipIf(os.name == "nt", "Linux resource symlinks")
+    def test_linux_packages_current_resources_when_a_restored_build_has_regular_copies(self):
+        build = package.load(HOST / "build.py")
+        with tempfile.TemporaryDirectory(prefix="Linux resources ") as folder:
+            root = Path(folder)
+            (root / "package.json").write_text(json.dumps({"script": "build.py", "engine": "stage.py", "programs": [], "licenses": {}, "smoke": []}))
+            countries, skins, sound = root / "PhoneCountries.txt", root / "OfficialSkins", root / "sent.mp3"
+            skins.mkdir()
+            countries.write_bytes(b"current countries")
+            (skins / "day.tgskin").write_bytes(b"current skin")
+            sound.write_bytes(b"sound")
+            internal = root / ".build/helper"
+            with patch.multiple(build, SYSTEM="Linux", HELPERS={}, helper_files=lambda: [], resources=lambda: [countries, skins, sound, internal]), \
+                    patch.multiple(package, SYSTEM="Linux", load=lambda _: build, run=MagicMock()):
+                app = package.App(root)
+                products, output = root / ".build/release", root / "packed"
+                (products / skins.name).mkdir(parents=True)
+                output.mkdir()
+                (products / countries.name).write_bytes(b"stale")
+                (products / skins.name / "local").write_bytes(b"keep")
+                (products / "unrelated").write_bytes(b"private")
+                internal.write_bytes(b"internal")
+                (products / internal.name).write_bytes(b"restored")
+                (products / "internal").symlink_to(internal)
+                build.place_resources(None, None, products)
+                app.collect(output, *app.build("release"))
+            self.assertEqual({p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file()},
+                             {"PhoneCountries.txt", "OfficialSkins/day.tgskin", "sent.mp3"})
+            self.assertEqual((output / countries.name).read_bytes(), countries.read_bytes())
+            self.assertEqual((output / skins.name / "day.tgskin").read_bytes(), b"current skin")
+            self.assertEqual((products / countries.name).read_bytes(), b"stale")
+            self.assertEqual((products / skins.name / "local").read_bytes(), b"keep")
 
     def test_the_app_and_every_helper_of_the_build_script_are_packed(self):
         app = package.App(HOST)
@@ -2430,6 +2462,60 @@ int main(int argc, char **argv) {
                 self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
                 expected = written.replace(str(first), str(self.output)) if kind == "missing binary" else written
                 self.assertEqual(entry.read_text(), expected)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_autostart_follows_a_moved_package_without_a_menu_entry(self):
+        desktop = json.loads((HOST / "package.json").read_text(encoding="utf-8"))["desktop"]
+        package.add_menu_entry(HOST, desktop, self.output)
+        for program in ("Telegram", "Telegram.bin"):
+            self.put(f"output/{program}").chmod(0o755)
+        old = self.output
+        self.output = self.root / "Moved Telegram"
+        shutil.copytree(old, self.output)
+        menu = self.root / "data/applications/telegram.desktop"
+        original = (f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={old}/Telegram\n"
+                    f'Exec="{old}/Telegram"\nTerminal=false\n')
+        entry = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop", original)
+
+        def check(expected):
+            result = self.script("add-to-menu", "--moved")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(entry.read_text(), expected)
+
+        check(original)
+        other = old.rename(self.root / "Another copy")
+        old.symlink_to(self.root / "missing", target_is_directory=True)
+        check(original)
+        old.unlink()
+        self.link("data/applications/telegram.desktop", "missing")
+        check(original)
+        self.assertTrue(menu.is_symlink())
+        menu.unlink()
+        foreign = f"[Desktop Entry]\nTryExec={other}/Telegram\n"
+        menu.write_text(foreign)
+        check(original)
+        self.assertEqual(menu.read_text(), foreign)
+        menu.unlink()
+        for changed in (original + "Hidden=true\n", original + "X-GNOME-Autostart-enabled=false\n",
+                        original.replace("Name=Telegram", "Name=Other"), original.replace("Type=Application", "Type=Link"),
+                        original.replace('Exec="', 'Exec=custom "'), original + f"TryExec={old}/Telegram\n"):
+            with self.subTest(entry=changed):
+                entry.write_text(changed)
+                check(changed)
+        entry.write_text(original)
+        linked = entry.rename(self.root / "linked.desktop")
+        entry.symlink_to(linked)
+        check(original)
+        self.assertTrue(entry.is_symlink())
+        linked.replace(entry)
+        destination = self.output
+        self.output = destination.rename(self.root / "a=b 50%")
+        check(original)
+        self.output = self.output.rename(destination)
+        moved = original.replace(str(old), str(self.output))
+        check(moved)
+        check(moved)
+        self.assertFalse(menu.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_autostart_follows_a_moved_release(self):

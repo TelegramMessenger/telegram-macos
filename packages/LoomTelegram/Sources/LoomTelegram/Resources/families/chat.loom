@@ -20,9 +20,6 @@ component AssistantDuckFrost(image) {
 component AssistantDraggedSection(width) {
     ZStack { content }.frame(width: width).background("card@0.92").cornerRadius(10, curve: "continuous").shadow(color: .black, radius: 8, x: 0, y: 2, opacity: 0.25)
 }
-component ShimmerBlock(radius = 4, background = nil, color = "#748391@0.2", shine = "#748391@0.35", fill = nil, band = nil, vertical = false, within = nil, at = nil) {
-    Rect().cornerRadius(radius).gradient(type: "shimmer", colors: [color, shine, fill != nil ? fill : background == nil ? "clear" : color], outside: background, band: band, vertical: vertical, within: within, at: at)
-}
 let chromeFillInks = ["card": "card", "rule": "separator", "surface": "surface"]
 component ChromeFill(role = "card") { ZStack { content }.background(chromeFillInks[role] ?? "card") }
 component NamePattern(image, color, x, y = 0, count = 8) {

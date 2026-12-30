@@ -128,7 +128,7 @@ on willAppear() { visible = true }
 on willDisappear() {
     visible = false
     if editingShortcut { emit("stopShortcut") }
-    if titleBase != nil && call.canManage && title != (call.title ?? "") { calls.setGroupTitle(title, true) }
+    if titleBase != nil && call.canManage && trim(title) != trim(call.title ?? "") { calls.setGroupTitle(trim(title), true) }
 }
 
 on primary() { ui.done() }
@@ -136,7 +136,7 @@ on key(name) {
     if name == "return" { emit("submit", focused) } else { ui.pass() }
 }
 on submit(id) {
-    if id == "recordName" && recordName != "" {
+    if id == "recordName" && trim(recordName) != "" {
         if canRecord() && call.recordingStart == nil { emit("open", "recording") }
     } else { emit("primary") }
 }
@@ -184,7 +184,7 @@ on inputPicked(id) { if id == "" || any(usableInputs(), d => d.id == id) { calls
 on outputPicked(id) { calls.setDevice("output", id) }
 
 on joinAs(id) { calls.joinGroupAs(id) }
-on startRecording() { calls.recordGroup(true, recordName != "" ? recordName : nil, recordVideo ? portrait : nil) }
+on startRecording() { calls.recordGroup(true, trim(recordName) != "" ? trim(recordName) : nil, recordVideo ? portrait : nil) }
 on stopRecording() {
     calls.recordGroup(false, "", nil)
     ui.toast(l10n("VoiceChat.Toast.Stop"))

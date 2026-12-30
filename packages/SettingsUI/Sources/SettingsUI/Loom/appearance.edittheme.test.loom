@@ -213,3 +213,12 @@ test "a chosen color file counts as unsaved until it is saved" {
     handle("primary")
     expect(!hasDraft())
 }
+
+test "a theme name of only spaces shakes the field and is not saved" {
+    set(data: ["ready": true, "title": "Studio", "slug": "studio"])
+    handle("change", args: ["data"])
+    set(title: "   ")
+    handle("primary")
+    expectCall("ui.shake", args: ["input_title"], count: 1)
+    expectCall("account.updateTheme", count: 0)
+}

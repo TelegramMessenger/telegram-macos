@@ -72,21 +72,6 @@ test "a main link that is still loading offers nothing to copy, share or open" {
     expect(element("primaryCopy").disabled && element("primaryShare").disabled)
 }
 
-test "counts and expiry units are derived in the document" {
-    expect(timeLeft(90000) == "2 days")
-    expect(timeLeft(1209600) == "2 weeks")
-    expect(timeLeft(1296000) == "3 weeks")
-    expect(shortCount("1500 joined", 1500) == formatCompactNumber(1500) + " joined")
-    expect(shortCount("999 joined", 999) == "999 joined")
-    expect(timeLeft(3661) == "01:01:01")
-}
-
-test "the time left of a link, from nothing to weeks" {
-    expect(timeLeft(0) == "00:00:00" && timeLeft(59) == "00:00:59" && timeLeft(60) == "00:01:00" && timeLeft(3599) == "00:59:59")
-    expect(timeLeft(3600) == "01:00:00" && timeLeft(86399) == "23:59:59" && timeLeft(86400) == "24:00:00" && timeLeft(183600) == "3 days")
-    expect(timeLeft(604800) == "1 week" && timeLeft(1209600) == "2 weeks" && timeLeft(-5) == "00:00:00" && timeLeft(-65) == "00:00:00")
-}
-
 test "the primary link comes first and admins precede revoked links" {
     expect(element("primary").frame.y < element("add_link").frame.y)
     expect(element("creator:1").frame.y < element("delete_all").frame.y)

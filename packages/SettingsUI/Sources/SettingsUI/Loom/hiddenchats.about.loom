@@ -9,7 +9,8 @@ import ui
 
 state button = ["image": "", "imageInset": 0]
 
-func feature(symbol, name, tint) = ["symbol": symbol, "tint": tint, "title": l10n("HiddenChats.About." + name + "Title"), "text": l10n("HiddenChats.About." + name + "Text")]
+func keyText(text) = keyLabel(text)
+func feature(symbol, name, tint) = ["symbol": symbol, "tint": tint, "title": l10n("HiddenChats.About." + name + "Title"), "text": keyText(l10n("HiddenChats.About." + name + "Text"))]
 func features() = [
     feature("eye.slash.fill", "OutOfSight", nil),
     feature("key.fill", "Phrase", nil),

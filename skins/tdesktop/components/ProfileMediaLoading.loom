@@ -1,0 +1,5 @@
+component ProfileMediaLoading(kind) {
+    let links = kind == "link"
+    let side = links ? 32 : kind == "file" ? 46 : 42
+    ProfileMediaLoadingRows(side: side, rowHeight: links ? 56 : 64, titleHeight: 10)
+}

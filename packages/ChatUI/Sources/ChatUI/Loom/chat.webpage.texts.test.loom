@@ -1,5 +1,5 @@
 test "site name and title" {
-    handle("texts", args: [["type": "telegram_background", "website": "Telegram", "title": "Blue", "wallpaper": true]])
+    handle("texts", args: [["type": "telegram_background", "website": "Telegram", "title": "Blue"]])
     expect(state("spec") == ["site": "Chat Wallpaper", "title": "Blue", "action": "VIEW WALLPAPER"])
     handle("texts", args: [["type": "telegram_voicechat", "website": "Telegram"]])
     expect(state("spec").site == "Video Chat")
@@ -62,6 +62,17 @@ test "other links" {
     expect(state("spec").action == nil)
     handle("texts", args: [["type": "telegram_chat", "link": "joinchat"]])
     expect(state("spec").action == "REQUEST TO JOIN")
-    handle("texts", args: [["type": "telegram_theme", "link": "other", "theme": true, "wallpaper": true]])
-    expect(state("spec").action == "VIEW WALLPAPER")
+    handle("texts", args: [["type": "telegram_theme", "link": "other", "theme": true]])
+    expect(state("spec").action == "VIEW THEME")
+}
+
+test "a link to a sticker or emoji set and to a new bot has a button" {
+    handle("texts", args: [["type": "telegram_stickerset", "website": "Telegram", "title": "Cats", "emojiSet": false]])
+    expect(state("spec") == ["site": "Telegram", "title": "Cats", "action": "View Sticker Set"])
+    handle("texts", args: [["type": "telegram_stickerset", "emojiSet": true]])
+    expect(state("spec").action == "View Emoji Set")
+    handle("texts", args: [["type": "telegram_newbot"]])
+    expect(state("spec").action == "Create Bot")
+    handle("texts", args: [["type": "telegram_story_album"]])
+    expect(state("spec").action == nil)
 }

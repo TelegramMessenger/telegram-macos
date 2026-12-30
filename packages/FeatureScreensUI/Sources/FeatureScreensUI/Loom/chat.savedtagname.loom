@@ -20,7 +20,8 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 let labelLimit = 12
 
-func hasDraft() = openedLabel != nil && label != openedLabel
+func hasDraft() = openedLabel != nil && label != openedLabel && trim(label) != openedLabel
+func remainingUnits() = labelLimit - utf16(trim(label))
 
 on appear() { if openedLabel == nil { openedLabel = label } }
 
@@ -30,21 +31,22 @@ on submit(id) {
 
 on primary() {
     if submitted { return }
-    if label != openedLabel && utf16(label) > labelLimit {
+    let changed = hasDraft()
+    if changed && remainingUnits() < 0 {
         ui.shake("label")
         return
     }
     submitted = true
-    if openedLabel == label {
+    if !changed {
         ui.done()
         return
     }
-    let title = label
+    let title = trim(label)
     button["loading"] = true
     try {
         await savedMessages.setTagTitle(reaction, title == "" ? nil : title)
         openedLabel = title
-        if label == title {
+        if trim(label) == title {
             ui.success(0.5)
             ui.done()
             return
@@ -58,5 +60,5 @@ on primary() {
 
 FormPage(sections: [
     ["footer": l10n("Chat.Reaction.Context.EditTag.Info"), "rows": [
-        ["kind": "input", "id": "label", "value": $label, "placeholder": l10n("Chat.Reaction.EditTag.Placeholder"), "limit": labelLimit, "counter": true]]]
+        ["kind": "input", "id": "label", "value": $label, "placeholder": l10n("Chat.Reaction.EditTag.Placeholder"), "limit": utf16(label) + remainingUnits(), "counter": true]]]
 ]).busy(submitted)

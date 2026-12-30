@@ -89,7 +89,7 @@
       "channelAdmin.joinRequests": {"sequence": [{"error": "failed", "delayMs": 100}, {"value": null, "delayMs": 100}, {"error": "failed", "delayMs": 100}, {"value": null, "delayMs": 3600000}]}
     }},
     "new-member": {"libraries": {
-      "channelAdmin.addMember": {"sequence": [{"value": null, "delayMs": 3600000}, {"value": null, "delayMs": 100}, {"error": "failed", "delayMs": 100}]}
+      "channelAdmin.addMember": {"sequence": [{"value": null, "delayMs": 3600000}, {"value": null, "delayMs": 100}, {"error": "kicked", "delayMs": 100}, {"error": "generic", "delayMs": 100}, {"error": "restricted", "delayMs": 100}]}
     }},
     "group": {
       "state": {

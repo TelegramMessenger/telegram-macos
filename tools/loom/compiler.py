@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,10 @@ def export(swift, destination, modules):
     env.pop("LOOM_DEVELOPER_CLI", None)
     subprocess.run([swift, "export-profile", destination, "--host-prelude"], env=env,
                    stdout=subprocess.DEVNULL, check=True)
+    add_modules(destination, modules)
+
+
+def add_modules(destination, modules):
     manifest = destination / "profile.json"
     data = json.loads(manifest.read_bytes())
     folder = destination / "modules"
@@ -42,6 +47,31 @@ def build_compiler(manifest, target):
     return programs.pop()
 
 
+def runnable(program):
+    try:
+        info = program.stat()
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size > 0 and (os.name == "nt" or os.access(program, os.X_OK))
+
+
+def arguments(args, root, modules):
+    command = list(args)
+    if command[0] in {"diff", "new", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"}:
+        return command, False
+    if command[0] == "docs":
+        command = ["--host-prelude" if word == "--prelude-telegram" else word for word in command]
+    if command[0] in {"ast", "bench", "budget", "check", "contract-test", "docs", "find", "graph", "lsp",
+                      "profile", "query", "run", "shot", "test", "tool", "tools", "tree", "validate"}:
+        if "--repo" not in command:
+            command.extend(["--repo", root])
+        return command, "--profile" not in command
+    if "--modules" not in command:
+        command.extend(["--modules", modules])
+    use_host = any(flag in args for flag in ("--prelude-telegram", "--host-prelude", "--prelude", "--library"))
+    return command, use_host and "--profile" not in command
+
+
 def main(swift, build, key, *args):
     root = Path(__file__).resolve().parents[2]
     target = Path(build) / "rust"
@@ -67,35 +97,33 @@ def main(swift, build, key, *args):
     rust = default
     if requested or (saved and saved != compiler_key(default)):
         rust = native_compiler()
-    if not rust.is_file() or saved != compiler_key(rust):
+    if saved != compiler_key(rust) or not runnable(rust):
         if os.environ.get("LOOM_CLI_NO_BUILD") == "1":
             print("the Rust compiler is out of date. Run tools/loom/loom check to rebuild it.", file=sys.stderr)
             return 3
+        Path(build).mkdir(parents=True, exist_ok=True)
         built = build_compiler(manifest, target)
         if not requested and built == default.resolve():
             rust = default
         elif rust == default:
             rust = native_compiler()
-        if built != rust.resolve() or not rust.is_file():
+        if not runnable(rust) and rust.is_file() and built == target.resolve() / rust.relative_to(target):
+            native = ["--target", rust.parent.parent.name] if rust != default else []
+            subprocess.run(["cargo", "clean", "--manifest-path", manifest, "--target-dir", target, "--package", "loom-cli",
+                            "--locked", "--offline", "--release", "--quiet", *native], check=True)
+            built = build_compiler(manifest, target)
+        if built != rust.resolve() or not runnable(rust):
             sys.exit(f"Cargo did not build a native loomc at {rust}")
         with tempfile.NamedTemporaryFile(mode="w", dir=build, delete=False) as fresh:
             fresh.write(compiler_key(rust))
         os.replace(fresh.name, stamp)
-    modules = root / "packages/LoomTelegram/Sources/LoomTelegram/Resources/modules"
-    command = list(args)
-    if command[0] in {"fuzz", "fuzz-run", "fuzz-input"}:
-        return subprocess.run([rust, *command]).returncode
-    host_command = command[0] in {"check", "lsp"}
-    if host_command:
-        if "--repo" not in command:
-            command.extend(["--repo", root])
-    elif "--modules" not in command:
-        command.extend(["--modules", modules])
-    use_host = host_command or any(flag in args for flag in ("--prelude-telegram", "--host-prelude", "--prelude", "--library"))
+    resources = Path(os.environ.get("LOOM_LAYOUT_RESOURCES", root / "packages/LoomTelegram/Sources/LoomTelegram/Resources"))
+    modules = resources / "modules"
+    command, use_host = arguments(args, root, modules)
     with tempfile.TemporaryDirectory(dir=build) as scratch:
-        if use_host and "--profile" not in args:
+        if use_host:
             profile = Path(build) / ("profile-" + key)
-            if "LOOM_SKIN_SOURCE" in os.environ:
+            if not key or "LOOM_SKIN_SOURCE" in os.environ or "LOOM_LAYOUT_RESOURCES" in os.environ:
                 profile = Path(scratch) / "skin"
             if not profile.is_dir():
                 staged = Path(scratch) / "profile"

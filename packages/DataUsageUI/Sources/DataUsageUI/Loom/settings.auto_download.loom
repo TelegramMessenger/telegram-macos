@@ -88,8 +88,8 @@ SettingsPage(ready: data.ready, sections: [
         }
         Card(trailing: category == "video" ? 1 : 0) {
             if groupedDownloads {
-                LineSlider(id: "size", value: limitPosition(data.fileSize), min: 0, max: limitSteps - 1, step: 1)
-                    .frame(height: 15).fillWidth().margin(h: 22, v: 8).id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"), value: sizeLabel(data.fileSize))
+                LineSlider(id: "size", value: limitPosition(data.fileSize), min: 0, max: limitSteps - 1, step: 1, label: l10n("DataAndStorage.CateroryFileSizeLimit.Header"), spoken: sizeLabel(data.fileSize))
+                    .frame(height: 15).fillWidth().margin(h: 22, v: 8).id("size")
             } else {
                 let limits = sizeChoices()
                 let sizeIndex = max(0, findIndex(limits, size => size == data.fileSize))

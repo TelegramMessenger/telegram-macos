@@ -140,7 +140,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
     }
 
     private func content() -> Value? {
-        guard width > 0, let current, let images = images as? ChatHeaderPanelContentImages,
+        guard width > 0, let current, case let .pinned(_, _, unpins)? = headerState.pinnedValue, let images = images as? ChatHeaderPanelContentImages,
               let layout = document?.request("pinnedLayout", actions.merging(["width": .double(width)])),
               let preview = layout["previewWidth"]?.asFiniteDouble else { return nil }
         images.emojis.removeAll(keepingCapacity: true)
@@ -150,7 +150,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
         return .record(content.merging(actions).merging([
             "totalCount": .int(current.totalCount), "pinIndex": .int(current.index), "scale": .double(System.backingScale),
             "dismiss": .string(images.named.name("dismiss", image: icon)), "dismissWidth": .double(icon.backingSize.width), "dismissHeight": .double(icon.backingSize.height),
-            "tasks": .bool(tasks), "protect": .bool(protected)
+            "tasks": .bool(tasks), "unpins": .bool(unpins), "protect": .bool(protected)
         ]))
     }
 

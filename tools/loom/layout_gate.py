@@ -82,8 +82,8 @@ def compare_shot(screen, skin, name, issues, prior=None):
 def is_module(binary, file):
     if file.with_suffix(".mock.json").exists() or file.with_suffix(".mock.loom").exists():
         return False
-    env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
-    result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    env = dict(os.environ, LOOM_BIN=binary)
+    result = subprocess.run(wrapper_command(ROOT / "tools/loom/loom", "validate", file, "--json"), cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode == 0:
         return False
     try:
@@ -95,12 +95,12 @@ def is_module(binary, file):
 
 
 def render(binary, file, skin, root=ROOT):
-    env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
+    env = dict(os.environ, LOOM_BIN=binary)
     env.pop("LOOM_SKIN_SOURCE", None)
     env["LOOM_LAYOUT_RESOURCES"] = str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources")
     if skin != "builtin":
         env["LOOM_SKIN_SOURCE"] = str(root / "skins" / skin)
-    result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, encoding="utf-8")
+    result = subprocess.run(wrapper_command(ROOT / "tools/loom/loom", "validate", file, "--json"), cwd=ROOT, env=env, capture_output=True, encoding="utf-8")
     if result.returncode:
         raise ValueError((result.stdout or result.stderr)[-1000:])
     return json.loads(result.stdout)["findings"]
@@ -128,8 +128,8 @@ def previous(file, base, directory):
 
 
 def budget(binary, file):
-    env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
-    result = subprocess.run([binary, "budget", file, "--json"], env=env, cwd=ROOT, encoding="utf-8", capture_output=True)
+    env = dict(os.environ, LOOM_BIN=binary)
+    result = subprocess.run(wrapper_command(ROOT / "tools/loom/loom", "budget", file, "--json"), env=env, cwd=ROOT, encoding="utf-8", capture_output=True)
     if not result.stdout:
         raise ValueError(result.stderr[-1000:])
     report = json.loads(result.stdout)

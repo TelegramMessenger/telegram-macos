@@ -256,7 +256,7 @@ func botSettingsMenuItems() = [
 
 func botRevokeQuestion() = removals.question(nil, l10n("ChatToolsActions.RemoveBotThisChatTitle"), l10n("VoiceChat.RemovePeer.Confirm.OK"))
 
-func pinnedMenuItems() = [["title": l10n("Chat.Context.Pinned.Hide"), "id": "hide", "icon": "menu_unpin"]]
+func pinnedMenuItems(p) = [["title": l10n(p.unpins ? "Message.Context.Unpin" : "Chat.Context.Pinned.Hide"), "id": "hide", "icon": "menu_unpin"]]
 
 component HeaderBotManager(p, width, ns) {
     ZStack(alignment: .topLeading) {
@@ -566,11 +566,11 @@ component HeaderPinned(p, width, ns, flat = false, textSize = 0, inset = 24) {
         .accessibility(pinnedBannerLabel(p), role: showDismiss || buttonTitle != "" ? "groupWithChildren" : "button")
         .onTap { emit("openPinned", ns) }
         .onMenu {
-            let picked = await ui.menu(pinnedMenuItems())
+            let picked = await ui.menu(pinnedMenuItems(p))
             if picked == "hide" { emit("hidePinned", ns) }
         }
         .onLongPress {
-            let picked = await ui.menu(pinnedMenuItems())
+            let picked = await ui.menu(pinnedMenuItems(p))
             if picked == "hide" { emit("hidePinned", ns) }
         }
 }

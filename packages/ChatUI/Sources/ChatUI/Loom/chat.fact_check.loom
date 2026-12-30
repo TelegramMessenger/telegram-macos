@@ -44,9 +44,10 @@ on change(name) {
     }
 }
 
-func buttonFor() = text == "" && originalText != ""
+func blank() = trim(text) == ""
+func buttonFor() = !unchanged() && blank() && originalText != ""
     ? ["title": "Modal.Remove", "enabled": true, "destructive": true]
-    : ["title": "Modal.Done", "enabled": !unchanged(), "destructive": false]
+    : ["title": "Modal.Done", "enabled": !unchanged() && !blank(), "destructive": false]
 
 on submit(id) { emit("primary") }
 
@@ -59,11 +60,11 @@ on input(id, raw, list) {
 
 on primary() {
     if !submitted {
-        if unchanged() || utf16(text) > lengthLimit() {
+        if unchanged() || (blank() && originalText == "") || (!blank() && utf16(text) > lengthLimit()) {
             ui.shake("factCheck")
         } else {
             submitted = true
-            if text == "" {
+            if blank() {
                 messages.removeFactCheck(peerId, id)
                 ui.toast(l10n("FactCheck.Save.Delete"))
             } else {

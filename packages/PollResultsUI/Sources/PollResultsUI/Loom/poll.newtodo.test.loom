@@ -1,11 +1,11 @@
-test "task field sits inside the row padding like the title field" {
+test "task field stands behind the handle of its row" {
     expect(element("addTask").frame.height >= 32 && element("addTask").frame.height <= 72)
     expect(contains([0, 16, 20], element("addTask").frame.x))
     expect((element("addTask").frame.x == 16) == (element("addTask").frame.height == 38))
     expect(element("addTask").frame.width == 400 - 2 * element("addTask").frame.x)
-    expect(element("task.1").frame.x == element("title").frame.x)
-    expect(element("task.1").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14))
-    expect(element("task.1").frame.width == element("addTask").frame.width - (element("addTask").frame.x == 0 ? 22 : 14) - 71)
+    expect(element("task.1").frame.x == element("title").frame.x + 30)
+    expect(element("task.1").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14) + 30)
+    expect(element("task.1").frame.width == element("addTask").frame.width - (element("addTask").frame.x == 0 ? 22 : 14) - 101)
 }
 
 test "task field ends before the clear button" {
@@ -23,9 +23,9 @@ test "every task row keeps the same padding" {
     expect(contains([0, 16, 20], element("addTask").frame.x))
     expect((element("addTask").frame.x == 16) == (element("addTask").frame.height == 38))
     expect(element("addTask").frame.width == 400 - 2 * element("addTask").frame.x)
-    expect(element("task.1").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14))
-    expect(element("task.2").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14))
-    expect(element("task.2").frame.width == element("addTask").frame.width - (element("addTask").frame.x == 0 ? 22 : 14) - 71)
+    expect(element("task.1").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14) + 30)
+    expect(element("task.2").frame.x == element("addTask").frame.x + (element("addTask").frame.x == 0 ? 22 : 14) + 30)
+    expect(element("task.2").frame.width == element("addTask").frame.width - (element("addTask").frame.x == 0 ? 22 : 14) - 101)
     expect(element("task.2").frame.x + element("task.2").frame.width < element("remove.task.2").frame.x)
 }
 
@@ -358,6 +358,46 @@ test "the cross of a task names what it removes" {
     expect(removeRowName(taskName(["text": "  "], 2)) == "Remove, Task 2")
 }
 
+test "a task moved in an edited checklist keeps its number and counts as unsaved" {
+    set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [["type": "bold", "offset": 0, "length": 7]], "taskId": 4], ["text": "Taxi", "entities": [], "taskId": 2]]])
+    handle("change", args: ["premium"])
+    expect(!hasDraft())
+    move("inputRow.task.1", to: 2)
+    expect(hasDraft() && state("button").enabled)
+    expect(element("inputRow.task.2").frame.y < element("inputRow.task.3").frame.y && element("inputRow.task.3").frame.y < element("inputRow.task.1").frame.y)
+    move("inputRow.task.1", to: 0)
+    expect(!hasDraft())
+    move("inputRow.task.3", to: 0)
+    handle("primary")
+    expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Taxi", "entities": [], "taskId": 2], ["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [["type": "bold", "offset": 0, "length": 7]], "taskId": 4]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
+}
+
+test "a moved task stays in its new place when the checklist changed meanwhile" {
+    handle("reconcile", args: [
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": true, "tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"], ["taskId": 3, "text": "Friend"]]],
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": true, "tasks": [["taskId": 2, "text": "Taxi"], ["taskId": 1, "text": "Pack"]]],
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": true, "tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]],
+        false])
+    expect(state("result").tasks == [["taskId": 2, "text": "Taxi"], ["taskId": 1, "text": "Pack"], ["taskId": 3, "text": "Friend"]])
+}
+
+test "the tasks of a checklist have no handles while a task is added to it" {
+    scenario("append")
+    expect(element("inputRow.task.1").exists && element("inputRow.task.2").exists)
+    expect(!element("handle.task.1").exists && !element("handle.task.2").exists)
+}
+
+test "Return goes through moved tasks in the order they stand" {
+    scenario("multi")
+    expect(element("handle.task.1").exists && element("handle.task.2").exists)
+    move("inputRow.task.2", to: 0)
+    expect(state("tasks")[0].id == "task.2" && state("tasks")[1].id == "task.1")
+    handle("submit", args: ["title"])
+    expectCall("ui.focus", args: ["task.2"], count: 2)
+    handle("submit", args: ["task.2"])
+    expectCall("ui.focus", args: ["task.1"], count: 1)
+}
+
 test "a retried checklist keeps remote removals, edits and additions alongside the local changes" {
     handle("reconcile", args: [
         ["title": "Now", "titleEntities": [2], "othersCanComplete": false, "othersCanAdd": true, "tasks": [["taskId": 1, "text": "Renamed"], ["taskId": 3, "text": "Pack"], ["taskId": 4, "text": "Friend"], ["taskId": 5, "text": "Remove"]]],
@@ -367,6 +407,15 @@ test "a retried checklist keeps remote removals, edits and additions alongside t
     expect(state("result").title == "Now" && state("result").titleEntities == [2])
     expect(!state("result").othersCanComplete && !state("result").othersCanAdd)
     expect(state("result").tasks == [["taskId": 1, "text": "Renamed"], ["taskId": 3, "text": "My edit"], ["text": "New"], ["taskId": 4, "text": "Friend"]])
+}
+
+test "a retried checklist cannot let others add tasks once another device stopped them marking tasks" {
+    handle("reconcile", args: [
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": false, "othersCanAdd": false, "tasks": []],
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": true, "tasks": []],
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": false, "tasks": []],
+        false])
+    expect(!state("result").othersCanComplete && !state("result").othersCanAdd)
 }
 
 test "retrying an append keeps the current checklist and only appends unsent rows" {

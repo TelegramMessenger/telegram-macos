@@ -834,6 +834,40 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.helpers(), ["FilmService"])
         self.assertEqual(self.helpers(), [])
 
+    def test_default_bridge_tracks_embedded_compiler_and_export_inputs(self):
+        self.write("packages/Films/Package.swift", 'let bridge = root + "/rust/app/build"')
+        self.write("rust/app/build.sh", "build")
+        self.write("packages/Loom/rust/compiler/build.rs", "build")
+        compiler = "packages/Loom/rust/compiler/FEATURES.md"
+        intro = "packages/Loom/rust/tools/resources/library-intro.md"
+        templates = "packages/ChatExportUI/Sources/ChatExport/Templates"
+        inputs = [compiler, intro, *(f"{templates}/{name}" for name in ("message.html", "base.css", "script.js"))]
+        for path in inputs:
+            self.write(path, "one")
+        self.git("add", "packages", "rust")
+        libraries = [(*build.BRIDGE, "")]
+        rebuild = Mock(side_effect=lambda _: self.write("rust/app/build/libloom_bridge.a", "built"))
+        with patch.multiple(build, HELPER_LIBRARIES=libraries, RUST=[], rust_library=self.rust_library, bash=rebuild):
+            self.assertEqual(self.helpers(libraries=libraries), ["PhotoService", "FilmService"])
+            self.write("packages/Loom/rust/compiler/README.md", "documentation")
+            self.write(f"{templates}/notes.txt", "documentation")
+            self.write("packages/ChatExportUI/Sources/ChatExport/Export.swift", "app")
+            self.write("packages/Screens/Sources/Screens/page.loom", "edit")
+            self.check()
+            self.assertEqual(self.helpers(libraries=libraries), [])
+            rebuild.assert_called_once()
+            for path in inputs:
+                with self.subTest(path=path):
+                    rebuild.reset_mock()
+                    self.write(path, "two")
+                    with self.assertRaisesRegex(SystemExit, "older: loom_bridge[.]"):
+                        self.check()
+                    rebuild.assert_not_called()
+                    self.assertEqual(self.helpers(libraries=libraries), ["FilmService"])
+                    self.check()
+                    self.assertEqual(self.helpers(libraries=libraries), [])
+                    rebuild.assert_called_once_with(build.BRIDGE[0])
+
     def test_only_the_helpers_linked_to_a_rust_library_follow_its_compiler_flags(self):
         script = "films/build.sh"
         self.write("core-xprojects/" + script, "build")

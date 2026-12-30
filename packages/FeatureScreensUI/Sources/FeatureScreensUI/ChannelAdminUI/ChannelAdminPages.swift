@@ -258,8 +258,8 @@ final class ChannelAdminPage: LoomBoundLibrary, ChannelAdminInfoPage, AnalyticsO
             edit.set((request |> deliverOnMainQueue).start(next: changed, error: failed, completed: { call.reply() }))
         case .channelAdminAddMember(let id, _):
             edit.set((manager.addMembers(peerId: chat(id), memberIds: [adminId]) |> deliverOnMainQueue).start(next: { _ in call.reply() }, error: { [weak self] error in
-                self?.context.openPrivacyLimited(chat(id), [(adminId, error)])
-                failed("failed")
+                if case .restricted = error { self?.context.openPrivacyLimited(chat(id), [(adminId, error)]) }
+                failed(error.code)
             }))
         case .channelAdminJoinRequests(let id, _, let on):
             _ = (peers.toggleChannelJoinRequest(peerId: chat(id), enabled: true, guardBotId: on ? adminId : nil, clearGuardBot: !on) |> deliverOnMainQueue).start(error: { _ in failed("failed") }, completed: { call.reply() })

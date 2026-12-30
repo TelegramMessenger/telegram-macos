@@ -35,6 +35,20 @@ test "A scheduled poll or checklist offers nothing that needs the sent message" 
     expect(state("items") == [["title": "Book", "icon": "menu_more", "items": [["title": "Copy", "icon": "menu_copy", "id": "todoCopy"]]], ["separator": true], ["title": "Send Now", "icon": "menu_send_now", "id": "sendNow"], ["title": "Re-schedule", "icon": "menu_schedule_message", "id": "rescheduleScheduled"], ["separator": true], ["title": "Select", "icon": "menu_select_messages", "id": "select"], ["separator": true], ["title": "Delete", "icon": "menu_delete", "id": "delete", "destructive": true]])
 }
 
+test "A quiz lets the vote go only where voting again is allowed" {
+    expect(pollItems([:], ["quiz": true, "hasPollHash": true, "closed": false, "voted": true, "revotingDisabled": false]) == [["title": "Retract Vote", "icon": "menu_retract_vote", "id": "unvote"]])
+    expect(pollItems([:], ["quiz": true, "hasPollHash": true, "closed": false, "voted": true, "revotingDisabled": true]) == [])
+    expect(pollItems([:], ["quiz": true, "hasPollHash": true, "closed": false, "voted": false, "revotingDisabled": false]) == [])
+    expect(pollItems([:], ["quiz": true, "hasPollHash": true, "closed": true, "voted": true, "revotingDisabled": false]) == [])
+    expect(pollItems([:], ["quiz": true, "hasPollHash": false, "closed": false, "voted": true, "revotingDisabled": false]) == [])
+    expect(pollItems([:], ["quiz": false, "closed": false, "voted": true, "revotingDisabled": false]) == [["title": "Retract Vote", "icon": "menu_retract_vote", "id": "unvote"]])
+}
+
+test "An answer can be deleted only while the poll is open" {
+    expect(pollItems([:], ["closed": false, "canDeleteOption": true]) == [["title": "Delete Option", "icon": "menu_delete", "id": "deleteOption"]])
+    expect(pollItems([:], ["closed": true, "canDeleteOption": true]) == [])
+}
+
 test "A secret chat message offers no copy, link, pin or forward" {
     handle("menu", args: [["action": false, "saved": false, "preview": false, "log": false, "storyMention": false, "mode": "history", "chatMode": "history", "threadMode": false, "textCopyAllowed": true, "failed": false, "unsent": false, "sending": false, "incoming": true, "protected": false, "scheduled": false, "scheduledCloud": false, "processing": false, "hasPeer": true, "peerAlive": true, "sameChat": true, "ephemeral": false, "ephemeralNoReply": false, "canReply": true, "pollOption": false, "canDelete": true, "canEdit": false, "textLayout": true, "premium": false, "premiumBlocked": false, "fromAdPromo": false, "assistantLayout": false, "canViewAuthor": false, "showsPinnedSource": false, "translating": false, "summarizing": false, "textSelected": false, "muteTranslate": false, "translateEnabled": true, "untranslated": ["en"], "rich": false, "isPoll": false, "knownPlainPeer": false, "selectedText": false, "translations": ["message": ["lang": "de"]], "mediaStory": false, "groupPhotos": 0, "editFiles": [], "pinned": false, "threadRoot": false, "readStats": false, "isRead": true, "channelNotAdmin": false, "factCheck": false, "canReport": false, "updatingMedia": false]])
     expect(state("items") == [["title": "Reply", "icon": "menu_reply", "id": "reply", "key": "⌘R"], ["separator": true], ["title": "Select", "icon": "menu_select_messages", "id": "select"], ["separator": true], ["title": "Delete", "icon": "menu_delete", "id": "delete", "destructive": true]])
@@ -188,4 +202,9 @@ test "comments and replies are counted with a separator" {
     expect(count(where(state("items"), "title", "View " + formatNumber(1234) + " Comments")) == 1)
     handle("menu", args: [["action": false, "saved": false, "preview": false, "log": false, "storyMention": false, "mode": "history", "chatMode": "history", "threadMode": false, "textCopyAllowed": true, "failed": false, "unsent": false, "sending": false, "incoming": true, "protected": false, "scheduled": false, "scheduledCloud": false, "processing": false, "hasPeer": true, "peerAlive": true, "sameChat": true, "ephemeral": false, "ephemeralNoReply": false, "canReply": true, "pollOption": false, "canDelete": true, "canEdit": false, "textLayout": true, "premium": false, "premiumBlocked": false, "fromAdPromo": false, "assistantLayout": false, "canViewAuthor": false, "showsPinnedSource": false, "translating": false, "summarizing": false, "textSelected": false, "muteTranslate": false, "translateEnabled": true, "untranslated": ["en"], "rich": false, "isPoll": false, "knownPlainPeer": true, "selectedText": false, "translations": ["message": ["lang": "de"]], "mediaStory": false, "groupPhotos": 0, "editFiles": [], "pinned": false, "pinRule": "user", "forward": ["submenu": false], "threadRoot": false, "readStats": false, "isRead": true, "channelNotAdmin": false, "factCheck": false, "canReport": false, "updatingMedia": false, "thread": ["comments": false, "count": 12]]])
     expect(count(where(state("items"), "title", "View 12 Replies")) == 1)
+}
+
+test "the way from a pinned message to its place is named as in the other lists" {
+    expect(firstBlock(["showsPinnedSource": true]) == [["title": "Show Message", "icon": "menu_show_message", "id": "showMessage"]])
+    expect(firstBlock(["showsPinnedSource": false]) == [])
 }

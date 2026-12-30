@@ -2,18 +2,16 @@ component AccountCover(active, rounded, story = false, next = "") {
     VStack(spacing: 0, alignment: .leading) {
         ZStack(alignment: .topLeading) {
             ZStack { slot avatar(72, 22) { } }.margin(top: 8)
-            ZStack(alignment: .topLeading) {
-                ZStack { slot title("subtitleBold", true) { } }.margin(top: 12)
-                ZStack { slot details(true) { } }.margin(top: 37)
-            }.margin(leading: 112, trailing: 53)
+            ZStack { slot title("coverName", true) { } }.margin(leading: 112, top: 12, trailing: 74)
+            ZStack { slot details(true) { } }.margin(leading: 112, top: 37, trailing: 20)
             HStack(spacing: 0) {
                 Spacer()
                 IconButtonFrame(image: "icon.settingsQrCode") {
                     Image("settingsQr").frame(width: 24, height: 24).tint("accent").hoverTint("filledButtonHover").accessibility(role: "none")
-                }.spacing(0).justify(.center).pixelCenter().frame(width: 32, height: 32).cornerRadius(16).ripple("track")
+                }.spacing(0).justify(.center).pixelCenter().frame(width: 34, height: 34).cornerRadius(17).ripple("track")
                     .accessibility(l10n("VoiceOver.Common.QRCode"), role: "button")
                     .onTap { emit("open", "headerQr") }.id("account-qr-code")
-            }.margin(top: 31, trailing: 16).fillWidth()
+            }.margin(top: 3, trailing: 15).fillWidth()
         }.frame(height: 96).fillWidth()
         Rect().frame(height: 8).fillWidth().background("highlight")
         Spacer().frame(height: 6)

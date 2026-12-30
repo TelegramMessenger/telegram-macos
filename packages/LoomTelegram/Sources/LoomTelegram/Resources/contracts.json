@@ -3386,7 +3386,7 @@
     "LineSlider": {
       "family": "control", "version": 1, "protected": false,
       "summary": "A horizontal slider from min to max in step increments: a settings control or compact preview control; moving it emits sliderChange(id, value).",
-      "parameters": ["id", "value", "min = 0", "max = 100", "step = 1", "role = \"settings\""],
+      "parameters": ["id", "value", "min = 0", "max = 100", "step = 1", "role = \"settings\"", "label = \"\"", "spoken = \"\""],
       "allowedValues": {"role": ["settings", "preview"]},
       "events": {"sliderChange": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"intensity\", value: 60, step: 5, role: \"preview\""
@@ -6119,6 +6119,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "size: 64, bend: 16"
     },
+    "ProfileLinkRow": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "A shared link in the profile directory. The caller supplies selection, thumbnail and text and handles clicks and menus.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "ProfileLinkTile": {
       "family": "profile", "version": 1, "protected": false,
       "summary": "A shared link thumbnail with a domain initial fallback",
@@ -6132,6 +6139,13 @@
       "parameters": ["id", "name", "thumb"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"1\", name: \"Report.pdf\", thumb: \"\""
+    },
+    "ProfileMediaLoading": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "Decorative placeholders while shared files, links or other media load. The caller owns the list id.",
+      "parameters": ["kind"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "kind: \"link\""
     },
     "ProfileMediaListRow": {
       "family": "profile", "version": 1, "protected": false,

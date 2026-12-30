@@ -6,13 +6,13 @@ import XCTest
 final class ChatPollRulesTests: XCTestCase {
     private func id(_ index: Int) -> Data { Data([UInt8(index)]) }
 
-    private func poll(_ votes: [Int32] = [3, 6, 2], quiz: Int? = nil, multiple: Bool = false, chosen: Set<Int> = [], isPublic: Bool = false, closed: Bool = false, total: Int32? = 11,
+    private func poll(_ votes: [Int32] = [3, 6, 2], quiz: Set<Int>? = nil, multiple: Bool = false, chosen: Set<Int> = [], isPublic: Bool = false, closed: Bool = false, total: Int32? = 11,
                       hidden: Bool = false, shuffled: Bool = false, open: Bool = false, timeout: Int32? = nil, deadline: Int32? = nil, number: Int64 = 1, solution: String? = nil) -> TelegramMediaPoll {
-        let voters = votes.enumerated().map { TelegramMediaPollOptionVoters(selected: chosen.contains($0), opaqueIdentifier: id($0), count: $1, isCorrect: $0 == quiz) }
+        let voters = votes.enumerated().map { TelegramMediaPollOptionVoters(selected: chosen.contains($0), opaqueIdentifier: id($0), count: $1, isCorrect: quiz?.contains($0) == true) }
         let results = TelegramMediaPollResults(voters: voters, totalVoters: total, recentVoters: [], solution: solution.map { TelegramMediaPollResults.Solution(text: $0, entities: []) }, hasUnseenVotes: nil, canViewStats: false)
         return TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: number), publicity: isPublic ? .public : .anonymous, kind: quiz == nil ? .poll(multipleAnswers: multiple) : .quiz(multipleAnswers: multiple),
                                  text: "Question", textEntities: [], options: votes.indices.map { TelegramMediaPollOption(text: "Option", entities: [], opaqueIdentifier: id($0), date: nil, addedBy: nil) },
-                                 correctAnswers: quiz.map { [id($0)] }, results: results, isClosed: closed, deadlineTimeout: timeout, deadlineDate: deadline, pollHash: 0, openAnswers: open, revotingDisabled: false,
+                                 correctAnswers: quiz.map { $0.map(id) }, results: results, isClosed: closed, deadlineTimeout: timeout, deadlineDate: deadline, pollHash: 0, openAnswers: open, revotingDisabled: false,
                                  shuffleAnswers: shuffled, hideResultsUntilClose: hidden, isCreator: false, attachedMedia: nil, restrictToSubscribers: false, countries: [])
     }
 
@@ -31,7 +31,7 @@ final class ChatPollRulesTests: XCTestCase {
     }
 
     func testHiddenResultsShowOnlyTheOwnVote() {
-        let rules = ChatPollRules(poll(quiz: 0, chosen: [1], isPublic: true, hidden: true))
+        let rules = ChatPollRules(poll(quiz: [0], chosen: [1], isPublic: true, hidden: true))
         XCTAssertTrue(rules.hidesResults)
         XCTAssertEqual(rules.options.map(\.percent), [nil, nil, nil])
         XCTAssertEqual(rules.options.map(\.mark), [nil, .chosen, nil])
@@ -40,13 +40,14 @@ final class ChatPollRulesTests: XCTestCase {
     }
 
     func testAQuizMarksTheWrongAndTheRightAnswer() {
-        XCTAssertNil(ChatPollRules(poll(quiz: 1, solution: "Why")).solution)
-        let wrong = ChatPollRules(poll(quiz: 1, chosen: [0], solution: "Why"))
+        XCTAssertNil(ChatPollRules(poll(quiz: [1], solution: "Why")).solution)
+        let wrong = ChatPollRules(poll(quiz: [1], chosen: [0], solution: "Why"))
         XCTAssertEqual(wrong.options.map(\.mark), [.incorrect, .correct, nil])
         XCTAssertEqual(wrong.solution?.text, "Why")
-        XCTAssertEqual(ChatPollRules(poll(quiz: 1, chosen: [1])).options.map(\.mark), [nil, .correct, nil])
-        XCTAssertEqual(ChatPollRules(poll(quiz: 1, closed: true, solution: "Why")).solution?.text, "Why")
-        XCTAssertNil(ChatPollRules(poll(quiz: 1, chosen: [0])).solution)
+        XCTAssertEqual(ChatPollRules(poll(quiz: [1], chosen: [1])).options.map(\.mark), [nil, .correct, nil])
+        XCTAssertEqual(ChatPollRules(poll(quiz: [1], closed: true, solution: "Why")).solution?.text, "Why")
+        XCTAssertNil(ChatPollRules(poll(quiz: [1], chosen: [0])).solution)
+        XCTAssertEqual([[1], [0, 1], [0, 1, 2], [2]].map { ChatPollRules(poll(quiz: [0, 1], multiple: true, chosen: $0)).isAnsweredRight }, [false, true, false, false])
     }
 
     func testOneAnswerIsSentAtOnceAndSeveralAreCollected() {

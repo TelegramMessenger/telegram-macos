@@ -103,7 +103,7 @@ if portableOnly {
             target.dependencies = target.dependencies.filter {
                 if case let .productItem(_, owner, _, _) = $0 { return !native.contains(owner ?? "") }
                 return true
-            } + ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+            } + ["SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
         }
         for target in package.targets where target.name == "GroupCallScreenUITests" {
             target.exclude = ["GroupVideoCoverageTests.swift", "PushToTalk"]

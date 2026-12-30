@@ -14,7 +14,7 @@ state openedName = nil
 state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = !submitted && openedName != nil && name != openedName
+func hasDraft() = !submitted && openedName != nil && trim(name) != trim(openedName)
 
 on appear() { if openedName == nil { openedName = name } }
 
@@ -24,17 +24,17 @@ on submit(id) {
 
 on primary() {
     if !submitted {
-        if utf16(name) > 32 {
+        if utf16(trim(name)) > 32 {
             ui.shake("name")
         } else {
             let changed = hasDraft()
             submitted = true
-            ui.done(changed ? name : nil)
+            ui.done(changed ? trim(name) : nil)
         }
     }
 }
 
 FormPage(sections: [
     ["footer": l10n("Business.Links.Name.Info"), "rows": [
-        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("Business.Links.Name.Placeholder"), "limit": 32]]]
+        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("Business.Links.Name.Placeholder")]]]
 ])

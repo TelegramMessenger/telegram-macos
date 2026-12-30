@@ -1,0 +1,4 @@
+component ProfileLinkRow() {
+    HStack(spacing: 13, alignment: .top) { content }
+        .padding(leading: 15, trailing: 15, top: 7, bottom: 6).fillWidth()
+}

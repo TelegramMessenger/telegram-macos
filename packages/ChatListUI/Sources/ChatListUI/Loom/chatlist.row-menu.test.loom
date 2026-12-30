@@ -15,6 +15,12 @@ test "a channel offers to clear its history only to who may delete its messages"
     expect(count(destructItems("publicGroup", true)) == 1)
 }
 
+test "clearing, leaving and deleting a group have icons of their own" {
+    expect(destructItems("group", false)[0].icon == "menu_clear_history" && destructItems("group", false)[1].icon == "menu_delete")
+    expect(destructItems("megagroup", false)[0].icon == "menu_clear_history" && destructItems("megagroup", false)[1].icon == "menu_leave")
+    expect(destructItems("publicGroup", false)[0].icon == "menu_leave")
+}
+
 test "Pinning a topic is offered with the right to manage topics, not the right to pin messages" {
     expect(count(where(rowMenu(["kind": "topic", "pinMessages": true, "manageTopics": false]), "title", "Pin")) == 0)
     expect(count(where(rowMenu(["kind": "topic", "pinMessages": false, "manageTopics": true]), "title", "Pin")) == 1)

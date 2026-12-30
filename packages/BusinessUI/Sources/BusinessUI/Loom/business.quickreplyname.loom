@@ -11,7 +11,7 @@ import ui
 
 state name = ""
 state initial = ""
-state heading = "Business.QuickReply.Add.Info"
+state heading = "Business.QuickReply.Add"
 state names = []
 state error = ""
 state submitted = false
@@ -22,7 +22,7 @@ let shortcutLimit = 32
 func cleanName(text) = regexExtract(text, "[\\p{L}\\p{M}\\p{N}_]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_])?") ?? ""
 func hasDraft() = !submitted && name != initial
 
-on appear() { heading = initial == "" ? "Business.QuickReply.Add.Info" : "Business.QuickReply.Edit.Info" }
+on appear() { heading = initial == "" ? "Business.QuickReply.Add" : "Business.QuickReply.EditName" }
 on input(id, raw) {
     if !submitted {
         name = cleanName(raw)

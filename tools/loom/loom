@@ -13,31 +13,24 @@ case "$1" in help|--help|-h) echo '  loom drive <screen-id>    open a mock and a
 export LOOM_DEVELOPER_CLI=1
 run_loom_binary() {
     if [ "$2" = "--print-bin-path" ]; then printf '%s\n' "$1"; exit 0; fi
-    case "$2" in
-        export-profile) unset LOOM_DEVELOPER_CLI ;;
-        lsp|fuzz|fuzz-run|fuzz-input)
-            if [[ "$OSTYPE" != darwin* && -z "${LOOM_BIN:-}" ]]; then
-                local swift="$1"
-                shift
-                exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "$key" "$@"
-            fi
-            ;;
-        check|compile|*.loom)
-            local swift="$1"
+    local swift="$1"
+    shift
+    case "$1" in
+        export-profile) unset LOOM_DEVELOPER_CLI; exec "$swift" "$@" ;;
+        contracts|skin-report|skin-check|skin-contracts|dev|mcp)
+            exec "$swift" "$@" ;;
+        docs)
+            if [[ $# == 2 && $2 == loom-dev-mcp ]]; then exec "$swift" "$@"; fi ;;
+        test|validate|tree|run|profile|budget|record|bench|task|shot|query|previews|tool|tools|help|--help|-h|lsp|fuzz|fuzz-run|fuzz-input)
+            if [[ "$OSTYPE" == darwin* ]]; then exec "$swift" "$@"; fi ;;
+        compile)
             shift
-            if [ "$1" = compile ]; then
-                shift
-                if [ "$#" = 0 ]; then echo 'usage: loom compile <input.loom> [-o output.loomb]' >&2; exit 2; fi
-                set -- "$@" --host-prelude
-            fi
-            if [ -n "${LOOM_BIN:-}" ] || [ "${2:-}" = --drive ]; then
-                if [ "$1" != check ] && [ "${2:-}" != --drive ]; then unset LOOM_DEVELOPER_CLI; fi
-                exec "$swift" "$@"
-            fi
-            exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "$key" "$@"
-            ;;
+            if [ "$#" = 0 ]; then echo 'usage: loom compile <input.loom> [-o output.loomb]' >&2; exit 2; fi
+            set -- "$@" --host-prelude ;;
+        *.loom)
+            if [[ "$OSTYPE" == darwin* && "${2:-}" == --drive ]]; then exec "$swift" "$@"; fi ;;
     esac
-    exec "$@"
+    exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "${key:-}" "$@"
 }
 if [ -n "${LOOM_BIN:-}" ]; then run_loom_binary "$LOOM_BIN" "$@"; fi
 sh "$root/tools/loom/require-engine.sh" "$root"
@@ -147,6 +140,9 @@ source_key() {
     local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py tools/loom/compiler.py
                  rust ':(exclude,glob)rust/*/compare*.py') package input
     for package in "${packages[@]:1}"; do for input in "${inputs[@]}"; do paths+=("packages/$package/$input"); done; done
+    if [[ "$bridge" = libloom_bridge.dylib && ( "${LOOM_PORTABLE:-}" != 1 || -n "${TELEGRAM_ENGINE:-}" ) ]]; then
+        paths+=(packages/PlatformMac/Package.swift packages/PlatformMac/Sources/PlatformColorMac)
+    fi
     {
         printf '%s\0' "$bridge"
         if [ "${CARGO_ENCODED_RUSTFLAGS+x}" ]; then

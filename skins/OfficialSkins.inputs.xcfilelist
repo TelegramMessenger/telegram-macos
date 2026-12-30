@@ -39,6 +39,8 @@ $(SRCROOT)/skins/desktop-base/components/NftValueSaleRow.loom
 $(SRCROOT)/skins/desktop-base/components/NftValueValuationHeader.loom
 $(SRCROOT)/skins/desktop-base/components/PeerRow.loom
 $(SRCROOT)/skins/desktop-base/components/PollPercentage.loom
+$(SRCROOT)/skins/desktop-base/components/ProfileLinkRow.loom
+$(SRCROOT)/skins/desktop-base/components/ProfileMediaLoading.loom
 $(SRCROOT)/skins/desktop-base/components/ProfilePhotoBackdrop.loom
 $(SRCROOT)/skins/desktop-base/components/ProgressMeter.loom
 $(SRCROOT)/skins/desktop-base/components/PromptFieldFrame.loom
@@ -340,8 +342,10 @@ $(SRCROOT)/skins/tdesktop/components/ProfileGlassAction.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileIdentityAlignment.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileInfoColumn.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileLabeledValue.loom
+$(SRCROOT)/skins/tdesktop/components/ProfileLinkRow.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileLinkTile.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileMediaListRow.loom
+$(SRCROOT)/skins/tdesktop/components/ProfileMediaLoading.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileNameDialog.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileNavigationSurface.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileRowRule.loom

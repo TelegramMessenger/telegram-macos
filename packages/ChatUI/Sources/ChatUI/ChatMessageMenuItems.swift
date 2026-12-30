@@ -752,12 +752,25 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             actions["deleteOption"] = { [weak chatInteraction] in
                 chatInteraction?.deletePollOption(messageId, opaqueIdentifier)
             }
+            if let addedBy = option.addedBy, let addedPeer = data.message.peers[addedBy] {
+                facts["addedBy"] = .record([
+                    "you": .bool(addedBy == context.peerId),
+                    "name": .string(addedPeer.displayTitle),
+                    "date": .int(Int(date)),
+                ])
+                customRows["addedBy"] = { fields in
+                    [ChatPeerMenuItem(addedPeer, title: fields["title"]?.text, context: context, message: nil, wrap: 200) { [weak chatInteraction] in
+                        chatInteraction?.openInfo(addedBy, false, nil, nil)
+                    }]
+                }
+            }
         }
         facts["poll"] = .record([
             "closed": .bool(poll.isClosed),
             "quiz": .bool(poll.isQuiz),
             "voted": .bool(poll.results.voters?.contains(where: { $0.selected }) == true),
             "revotingDisabled": .bool(poll.revotingDisabled),
+            "hasPollHash": .bool(poll.pollHash != 0),
             "canStop": .bool(data.message.forwardInfo == nil && canEditMessage(data.message, chatInteraction: data.chatInteraction, context: context, ignorePoll: true)),
             "canViewStats": .bool(poll.results.canViewStats),
             "canDeleteOption": .bool(canDeleteOption),
@@ -909,20 +922,6 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             "date": .int(Int(date)),
             "primary": .bool(primary),
         ])
-    }
-
-    if case let .pollOption(opaqueIdentifier) = source, let poll = data.message.anyMedia as? TelegramMediaPoll,
-       let option = poll.options.first(where: { $0.opaqueIdentifier == opaqueIdentifier }), let addedBy = option.addedBy, let date = option.date, let addedPeer = data.message.peers[addedBy] {
-        facts["addedBy"] = .record([
-            "you": .bool(addedBy == context.peerId),
-            "name": .string(addedPeer.displayTitle),
-            "date": .int(Int(date)),
-        ])
-        customRows["addedBy"] = { fields in
-            [ChatPeerMenuItem(addedPeer, title: fields["title"]?.text, context: context, message: nil, wrap: 200) { [weak chatInteraction] in
-                chatInteraction?.openInfo(addedBy, false, nil, nil)
-            }]
-        }
     }
 
     if !protected, !Namespaces.Message.allEphemeral.contains(messageId.namespace), !isService, !fromAdPromo, message.isDelivered,

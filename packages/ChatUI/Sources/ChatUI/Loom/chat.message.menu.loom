@@ -120,7 +120,7 @@ func scheduledActions(m) = m.scheduledCloud && m.hasPeer && !service(m)
 
 func firstBlock(m) = present([
     quotes(m) ? entry(l10n("Chat.Message.Context.Quote"), "menu_quote", "quote") : nil,
-    m.showsPinnedSource ? ["title": l10n("Chat.MessageAction.ShowMessage"), "id": "showMessage"] : nil,
+    m.showsPinnedSource ? entry(l10n("Message.Context.Goto"), "menu_show_message", "showMessage") : nil,
     m.repliesAuthor != nil && !service(m)
         ? entry(m.repliesAuthor == "user" ? l10n("Chat.Context.BlockUser") : l10n("Chat.Context.BlockGroup"), "menu_restrict", "blockAuthor") : nil,
     !m.messageMenuLayout && scheduledActions(m) ? entry(l10n("Chat.Context.Scheduled.SendNow"), "menu_send_now", "sendNow") : nil,
@@ -131,11 +131,13 @@ func firstBlock(m) = present([
     m.log && m.antiSpamEvent ? entry(l10n("Chat.Context.ReportFalsePositive"), "menu_report_false_positive", "reportFalsePositive") : nil
 ])
 
+func canRetractVote(p) = p.voted && !p.revotingDisabled && (!p.quiz || p.hasPollHash)
+
 func pollItems(m, p) = present([
-    !p.closed && published(m) && p.voted && !p.quiz && !p.revotingDisabled ? entry(l10n("Chat.Poll.Unvote"), "menu_retract_vote", "unvote") : nil,
+    !p.closed && published(m) && canRetractVote(p) ? entry(l10n("Chat.Poll.Unvote"), "menu_retract_vote", "unvote") : nil,
     !p.closed && published(m) && p.canStop ? entry(p.quiz ? l10n("Chat.Quiz.Stop") : l10n("Chat.Poll.Stop"), "menu_stop_poll", "stopPoll") : nil,
     p.canViewStats ? entry(l10n("ChatMessageMenuItems.ViewStats"), "menu_statistics", "pollStats") : nil,
-    p.canDeleteOption && !m.scheduled ? entry(l10n("ChatMenu.DeleteOption"), "menu_delete", "deleteOption") : nil
+    !p.closed && p.canDeleteOption && !m.scheduled ? entry(l10n("ChatMenu.DeleteOption"), "menu_delete", "deleteOption") : nil
 ])
 
 func pollBlock(m) = m.poll == nil ? [] : pollItems(m, m.poll)

@@ -28,7 +28,7 @@ state unsaved = false from ui.unsaved(canSave)
 func titleLimit() = configTitleLimit ?? 32
 func messageLimit() = configMessageLimit ?? 70
 
-func draft() = ["title": title, "message": message, "sticker": sticker]
+func draft() = ["title": trim(title), "message": trim(message), "sticker": sticker]
 func customized() = title != "" || message != "" || sticker != ""
 func syncSaveState() {
     canSave = draft() != saved
@@ -52,14 +52,15 @@ on picked(key) {
 }
 on done() {
     if canSave && saving?.loading != true {
-        if utf16(title) > titleLimit() {
+        let sent = draft()
+        if utf16(sent.title) > titleLimit() {
             ui.shake("title")
-        } else if utf16(message) > messageLimit() {
+        } else if utf16(sent.message) > messageLimit() {
             ui.shake("message")
         } else {
             saving = ["loading": true]
             try {
-                await business.setIntro(title, message, sticker)
+                await business.setIntro(sent.title, sent.message, sent.sticker)
                 ui.toast(l10n("Business.Updated"))
                 ui.done()
             } catch e {
@@ -71,13 +72,13 @@ on done() {
 }
 on reset() {
     if customized() && saving?.loading != true {
-        let sent = draft()
+        let beforeReset = ["title": title, "message": message, "sticker": sticker]
         saving = ["loading": true]
         try {
             await business.setIntro("", "", "")
-            if title == sent.title { title = "" }
-            if message == sent.message { message = "" }
-            if sticker == sent.sticker { sticker = "" }
+            if title == beforeReset.title { title = "" }
+            if message == beforeReset.message { message = "" }
+            if sticker == beforeReset.sticker { sticker = "" }
             saved = ["title": "", "message": "", "sticker": ""]
             canSave = draft() != saved
             ui.toast(l10n("Business.Updated"))

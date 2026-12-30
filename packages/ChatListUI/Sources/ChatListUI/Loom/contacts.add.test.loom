@@ -106,3 +106,11 @@ test "a saved contact clears unsaved state and saving without submitted keeps fi
     handle("input", args: ["note", "Hi", nil])
     expect(noteEntities == [])
 }
+
+test "a note of only spaces and empty lines is not a draft and is not saved with the contact" {
+    set(firstName: "", lastName: "", phone: "", note: "  \n ", noteEntities: [])
+    expect(!hasDraft())
+    set(firstName: "Anna", lastName: "Kovalenko", phone: "+380501234567")
+    handle("primary")
+    expectCall("contacts.import", args: [["firstName": "Anna", "lastName": "Kovalenko", "phone": "+380501234567", "note": "", "noteEntities": []]], count: 1)
+}

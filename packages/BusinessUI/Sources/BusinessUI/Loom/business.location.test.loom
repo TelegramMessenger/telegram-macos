@@ -91,6 +91,19 @@ test "the remove action also clears a saved address without a pin" {
     expectCall("business.setLocation", args: ["", nil, nil], count: 1)
 }
 
+test "moving a pin refreshes only an automatic address" {
+    set(loc: ["enabled": false], address: "")
+    handle("change", args: ["loc"])
+    handle("picked", args: [41.3, 69.2])
+    set(address: "First Street")
+    handle("picked", args: [48.1, 16.2])
+    expectCall("app.geocode", args: [48.1, 16.2], count: 1)
+    set(address: "Shop entrance")
+    handle("input", args: ["address", "Shop entrance"])
+    handle("picked", args: [48.2, 16.3])
+    expectCall("app.geocode", count: 2)
+}
+
 test "closing the map without a point leaves the map off" {
     set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
     handle("change", args: ["loc"])
@@ -161,4 +174,13 @@ test "reverting edits after a refused save disables Done in doneState" {
     set(address: "1 Infinite Loop")
     handle("input", args: ["address", "1 Infinite Loop"])
     expect(!changed && saving.enabled == false)
+}
+
+test "spaces and empty lines around a business address are not saved" {
+    set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    set(address: "  Tashkent \n")
+    handle("edited")
+    handle("done")
+    expectCall("business.setLocation", args: ["Tashkent", nil, nil], count: 1)
 }

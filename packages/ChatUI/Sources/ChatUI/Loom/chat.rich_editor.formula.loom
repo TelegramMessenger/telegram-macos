@@ -14,6 +14,7 @@ import ui
 state latex = ""
 state modalWidth = 360
 state opened = nil
+state answered = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func hasDraft() = opened != nil && trim(latex) != opened
@@ -35,7 +36,10 @@ on submit(id) {
 }
 
 on primary() {
-    if utf16(latex) > 1024 { ui.shake("latex") } else { ui.done(trim(latex)) }
+    if utf16(latex) > 1024 { ui.shake("latex") } else if !answered {
+        answered = true
+        ui.done(trim(latex))
+    }
 }
 
 FormPage(sections: [

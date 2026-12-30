@@ -101,16 +101,12 @@ final class HostedGlassTests: XCTestCase {
         XCTAssertEqual(sg.sizes.last, CGSize(width: 150, height: 40))
         XCTAssertTrue(sg.transitions.allSatisfy { $0 == nil })
 
-        let wasLazy = LoomHostedGlassSlot.lazyHostedGlass
-        LoomHostedGlassSlot.lazyHostedGlass = true
-        defer { LoomHostedGlassSlot.lazyHostedGlass = wasLazy }
         let lv = try makeView("ScrollView { List { for i in range(100) key i { ZStack {}.frame(width: 100, height: 30).glass(radius: 12).id(\"glass\\(i)\") } } }.frame(width: 200, height: 150).id(\"scroll\")")
         let sc = try XCTUnwrap(lv.element(id: "scroll"))
         func hosted(_ i: Int) -> Bool { lv.glassLayer(id: "glass\(i)")?.surface?.hostedGlass != nil }
         XCTAssertTrue(hosted(0) && hosted(8))
         lv.scroll(sc, toOffset: 2400, animated: false)
         XCTAssertTrue(hosted(80) && !hosted(0) && (0..<100).filter(hosted).count < 20)
-        LoomHostedGlassSlot.lazyHostedGlass = wasLazy
 
         made = []
         let rec = try makeView("state on = true\nVStack { if on { ZStack {}.frame(width: 120, height: 40).glass(radius: 999).id(\"g\") } else { ZStack {}.frame(width: 80, height: 40).glass(radius: 10).id(\"h\") } }")

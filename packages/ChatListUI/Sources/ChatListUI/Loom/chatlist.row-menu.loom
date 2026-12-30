@@ -86,10 +86,10 @@ func destructKind(m) = !m.peer || m.saved ? ""
 
 func destructItems(kind, clearsChannel) =
     kind == "user" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"]), danger(l10n("ChatList.Context.DeleteChat"), "menu_delete", ["delete"])]
-    : kind == "group" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_delete", ["clearHistory"]), danger(l10n("ChatList.Context.DeleteAndExit"), "menu_delete", ["delete"])]
+    : kind == "group" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"]), danger(l10n("ChatList.Context.DeleteAndExit"), "menu_delete", ["delete"])]
     : kind == "broadcast" ? (clearsChannel ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"])] : []) + [danger(l10n("ChatList.Context.LeaveChannel"), "menu_leave", ["delete"])]
-    : kind == "megagroup" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"]), danger(l10n("ChatList.Context.LeaveGroup"), "menu_delete", ["delete"])]
-    : kind == "publicGroup" ? [danger(l10n("ChatList.Context.LeaveGroup"), "menu_delete", ["delete"])]
+    : kind == "megagroup" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"]), danger(l10n("ChatList.Context.LeaveGroup"), "menu_leave", ["delete"])]
+    : kind == "publicGroup" ? [danger(l10n("ChatList.Context.LeaveGroup"), "menu_leave", ["delete"])]
     : []
 
 func muteChoices(sound) = messageMenuLayout == 1 ? [sound] + filter(muteItems([]), item => item.separator != true) : muteItems([sound])

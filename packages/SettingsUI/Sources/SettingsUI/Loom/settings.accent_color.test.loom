@@ -106,3 +106,14 @@ test "a picked colour counts as unsaved until it is put back" {
     handle("dataChanged")
     expect(!hasDraft())
 }
+
+test "a single colour can't be removed" {
+    set(colors: [])
+    set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0], [0, 1, 0]]])
+    handle("dataChanged")
+    expect(!element("colors.remove").visible)
+    handle("select", args: ["mode", 1])
+    expect(element("colors.remove").visible)
+    tap("colors.remove")
+    expect(state("colors") == [[0, 1, 0]] && !element("colors.remove").visible)
+}

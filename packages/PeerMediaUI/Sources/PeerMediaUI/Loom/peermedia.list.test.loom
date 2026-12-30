@@ -10,6 +10,21 @@ test "a shared file needs delete permission and cannot be an expanded media item
     expect(menuItems([...data, "complete": false])[1].separator)
 }
 
+test "the menu of a selected row offers to deselect it" {
+    set(data: ["kind": "file", "ready": true, "loading": false, "mode": "history", "selected": ["picked": true], "rows": [
+        ["id": "picked", "kind": "file", "title": "Plan.pdf", "thumb": "", "status": "remote", "fileProtected": true],
+        ["id": "other", "kind": "file", "title": "Notes.pdf", "thumb": "", "status": "remote", "fileProtected": true]
+    ]])
+    menu("picked")
+    expectCall("ui.menu", args: ["rowMenu", [["title": "Deselect", "id": "select", "icon": "menu_select_messages"], ["title": "Show Message", "id": "goto", "icon": "menu_show_message"]]], count: 1)
+    expect(menuItems(data.rows[1])[0].title == "Select")
+    set(data: [...data, "selected": nil])
+    expect(menuItems([...data.rows[0], "selected": true])[0].title == "Select")
+    set(data: [...data, "selecting": true])
+    expect(menuItems([...data.rows[0], "selected": true])[0].title == "Deselect")
+    expect(menuItems(data.rows[0])[0].title == "Select")
+}
+
 test "the list menu enters selection and uses the list message destination" {
     set(menuRow: "clip")
     handle("rowMenu", args: ["select"])
@@ -330,6 +345,15 @@ test "focus alone keeps the list in place and a new search resets it once" {
     set(data: [...data, "loading": false])
     expect(element("searchEmpty").exists)
     expectCall("scroll.toOffset", args: ["shared", 0, false], count: 1)
+}
+
+test "shared links use the skin loading row height" {
+    set(data: ["ready": true, "loading": true, "kind": "link", "rows": []])
+    expect(element("historySkeleton").frame.height == (listRows([["kind": "link", "postedAt": 1729598400, "links": []]])[0].directory == true ? 280 : 320))
+    set(data: [...data, "kind": "file"])
+    expect(element("historySkeleton").frame.height == 320)
+    set(data: [...data, "kind": "voice"])
+    expect(element("historySkeleton").frame.height == 320)
 }
 
 test "profile link directory groups by local day and preserves the displayed link text and destination" {
