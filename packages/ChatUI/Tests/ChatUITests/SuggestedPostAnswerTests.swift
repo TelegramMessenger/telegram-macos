@@ -19,7 +19,7 @@ extension ChatHistoryMediaModeTests {
                 let answer = SuggestedPostAnswer(context: context, id: post.id, analyticsContext: interaction.captureAnalyticsContext(), load: .single(post), perform: { _ in
                     Signal { replies.append($0.putCompletion); return EmptyDisposable }
                 })
-                answer.approve(agreed: ["stars", 500, 0, 1_797_508_800])
+                answer.approve(agreed: ["stars", 500, 0, 1_797_508_800, false])
             }
             XCTAssertEqual(SuggestedPostAnswer.markup(post(nil))?.rows.map(\.buttons.count), [2, 1])
             XCTAssertNil(SuggestedPostAnswer.markup(post(.accepted)))

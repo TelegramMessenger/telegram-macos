@@ -71,8 +71,8 @@ func suggestedQuestion(f, charged, terms, publish) = [
 ]
 
 func approvalStep(f) {
-    let terms = [f.currency, f.value, f.nanos, f.timestamp]
     let charged = !f.admin && f.currency != nil
+    let terms = [f.currency, f.value, f.nanos, f.timestamp, charged]
     let publish = f.timestamp != nil || (f.agreed != nil && f.agreed != terms) ? nil : f.publish
     return f.answered || !f.incoming || (f.admin && !f.canPost) ? nil
         : charged && suggestedShortage(f) ? suggestedTopUp(f)
