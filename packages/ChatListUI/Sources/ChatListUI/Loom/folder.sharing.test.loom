@@ -99,3 +99,24 @@ test "copying or deleting a missing invite link and cancelled creation do nothin
     handle("created", args: ["cancelled", nil])
     expectCall("ui.publish", count: 0)
 }
+
+test "a second press does not leave the folder again" {
+    set(folder: ["mode": "remove", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    handle("refreshButtons")
+    handle("primary")
+    handle("primary")
+    expectCall("folders.leave", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a second answer to the question does not leave the folder again" {
+    set(folder: ["mode": "remove", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": true, "defaultSelection": nil, "peers": []])
+    handle("refreshButtons")
+    handle("primary")
+    handle("removeConfirmed")
+    handle("removeConfirmed")
+    handle("primary")
+    expectCall("folders.leave", count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.confirm", count: 1)
+}
