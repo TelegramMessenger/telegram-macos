@@ -2265,6 +2265,28 @@ int main(int argc, char **argv) {
         self.assertFalse(entry.exists() or self.output.exists())
         self.assertEqual(links.read_text(), original.replace("telegram.desktop;", ""))
 
+    @unittest.skipUnless(sys.platform == "linux", "a Linux desktop launcher")
+    def test_uninstall_can_retry_a_failed_menu_entry_removal(self):
+        entry = self.installed("Телеграм для Linux")
+        original = "[Default Applications]\nx-scheme-handler/tg=telegram.desktop;another.desktop;\n"
+        links = self.put("config/mimeapps.list", original)
+        applications = self.root / "data/applications"
+        mode = stat.S_IMODE(applications.stat().st_mode)
+        applications.chmod(0o555)
+        try:
+            if os.access(applications, os.W_OK):
+                self.skipTest("directory permissions do not prevent removal")
+            result = self.script("uninstall")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue(entry.exists())
+            self.assertEqual(links.read_text(), original)
+        finally:
+            applications.chmod(mode)
+
+        self.assertEqual(self.script("uninstall").returncode, 0)
+        self.assertFalse(entry.exists() or self.output.exists())
+        self.assertEqual(links.read_text(), original.replace("telegram.desktop;", ""))
+
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_uninstall_removes_a_final_handler_from_a_crlf_list(self):
         self.installed()

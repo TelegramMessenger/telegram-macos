@@ -142,6 +142,7 @@ desktop_name() {
 }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
+    [ -e "$applications/$1" ] && [ ! -w "$applications" ] && return 1
     # Ярлык нужен, чтобы определить владельца при повторной попытке.
     for list in "$config/mimeapps.list" "$applications/mimeapps.list"; do
         forget_links "$1" "$list" || return $?
