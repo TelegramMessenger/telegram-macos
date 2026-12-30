@@ -549,6 +549,19 @@ import Other
         repo.package("Feature", simple("Feature", ["Lib", "Lib"]), repo.swift("Feature", "Lib"))
         self.assertIn(("Feature", "Lib"), found(repo.analyze(), "duplicate"))
 
+    def test_a_root_without_a_packages_folder_is_reported_without_a_traceback(self):
+        repo = Repo(self)
+        (repo.root / "packages").rmdir()
+        for make in (lambda: None, lambda: (repo.root / "packages").write_text("", encoding="utf-8")):
+            make()
+            for args in (("--ci",), ("--update-baseline",), ("--fix-unused",)):
+                with self.subTest(args=args):
+                    code, out = repo.run(*args)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out, "error: packages is not a folder; --root must be a checkout of this repository\n")
+        self.assertEqual(sorted(os.listdir(repo.root)), ["packages", "tools"])
+        self.assertEqual(os.listdir(repo.root / "tools"), [])
+
 
 class LottieIsolationTests(unittest.TestCase):
     def setUp(self):

@@ -1511,6 +1511,9 @@ def main(argv):
     parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record new violations (owner review)")
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
+    if not os.path.isdir(os.path.join(root, "packages")):
+        print("error: packages is not a folder; --root must be a checkout of this repository")
+        return 1
     try:
         omitted = check_dependency_inputs(root)
     except (OSError, subprocess.CalledProcessError, ValueError) as error:
