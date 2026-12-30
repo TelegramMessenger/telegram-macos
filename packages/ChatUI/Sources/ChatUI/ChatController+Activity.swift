@@ -34,7 +34,11 @@ extension ChatController {
         let peerId = chatInteraction.peerId
         show(context.account.pendingMessageManager.pendingMessageCount |> map { $0[peerId] != nil } |> distinctUntilChanged) { $0.chatInteraction.setSending($1) }
         switch mode {
-        case .history, .thread: show(unread) { $0.genericView.show(unread: $1) }
+        case .history, .thread:
+            show(unread |> distinctUntilChanged) { chat, counts in
+                if chat.genericView.history.liveScrolling { chat.unreadAfterScroll = counts }
+                else { chat.genericView.show(unread: counts) }
+            }
         default: break
         }
         for updates in polls { presentationDisposable.add(updates.start()) }

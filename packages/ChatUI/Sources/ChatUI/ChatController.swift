@@ -675,6 +675,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     var historyView: ChatHistoryView?
 
+    var unreadAfterScroll: ChatUnreadCounts?
     var pendingUnreadScroll = false
 
     public func showInlineAudioPlayer(_ controller: APController) {
@@ -1173,31 +1174,25 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             ChatHistoryTrace.log("ui.apply state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) loading=\(isLoading) opening=\(openingPosition.map { "\($0)" } ?? "-") window=\(genericView.window != nil) rows=\(genericView.history.count) inserted=\(transition.inserted.prefix(4).map { "\($0.1.stableId)" }) deleted=\(transition.deleted.prefix(4))")
         }
         #endif
-        defer {
-            scrollToPendingUnread()
-        }
+        defer { scrollToPendingUnread() }
 
-        let wasEmpty = genericView.history.isEmpty
+        let history = genericView.history, wasEmpty = history.isEmpty, previousWindow = history.positionWindow
         genericView.chatTheme = processedView.theme
-        self.updateBackgroundColor(processedView.theme.controllerBackgroundMode)
+        updateBackgroundColor(processedView.theme.controllerBackgroundMode)
         if !appliedInitialHistory { openPresentation(initialData) }
 
         historyState = historyState.withUpdatedStateOfHistory(processedView.originalView?.laterId == nil)
         if let original = processedView.originalView {
-            genericView.history.positionWindow = ChatHistoryPositionWindow(containsOldest: original.earlierId == nil, containsNewest: original.laterId == nil)
+            history.positionWindow = ChatHistoryPositionWindow(containsOldest: original.earlierId == nil, containsNewest: original.laterId == nil)
         }
 
-        let appearAnimated: Bool
-        switch transition.state {
-        case .none, .saveVisible:
-            appearAnimated = (appliedInitialHistory || mode != .history) && nextTransaction.with({ $0 == nil }) && !transition.isPartOfTransition && !transition.inserted.isEmpty
-                && transition.inserted.allSatisfy { $0.1.ignoreAtInitialization } && genericView.history.documentOffset == .zero
-        default: appearAnimated = false
+        let passive: Bool = switch transition.state {
+        case .none, .saveVisible(.lower, _), .saveVisible(.upper, _): true
+        default: false
         }
-
-        if case .none = transition.state {
-            dissolveRemovedRows(transition.deleted, keeping: processedView)
-        }
+        let appearAnimated = passive && (appliedInitialHistory || mode != .history) && nextTransaction.with({ $0 == nil }) && !transition.isPartOfTransition && !transition.inserted.isEmpty
+            && history.documentOffset == .zero && transition.inserted.allSatisfy(\.1.ignoreAtInitialization)
+        if case .none = transition.state { dissolveRemovedRows(transition.deleted, keeping: processedView) }
 
         updateFloatingAvatars(processedView.theme)
 
@@ -1209,8 +1204,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let reactionLandings = ChatDrawnReactionLanding.candidates(updated: transition.updated + transition.inserted, previous: { self.genericView.history.item(stableId: $0) })
         if let openingPosition {
             genericView.mergeOpeningHistory(transition, position: openingPosition, appearAnimated: appearAnimated)
-        } else {
-            genericView.history.merge(with: transition, appearAnimated: appearAnimated)
+        } else if !passive || !transition.isEmpty || transition.isPartOfTransition || wasEmpty || step.applied.frame.change.scroll != nil
+                    || previousWindow != history.positionWindow || historyView?.locationInput.chatLocation != processedView.locationInput.chatLocation
+                    || historyView?.locationInput.tag != processedView.locationInput.tag || historyView?.theme !== processedView.theme {
+            history.merge(with: transition, appearAnimated: appearAnimated)
         }
         self.glowAgentLandingAfterUpdate()
         reactionLanding.note(reactionLandings)
@@ -1224,13 +1221,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         self.genericView.history.notifyScrollHandlers()
         if case .remainder? = openingPosition, sameView, wasEmpty == genericView.history.isEmpty, !mode.isThreadMode { return }
 
-        let originalView = processedView.originalView
-        let presented = chatInteraction.presentation
-        let floor = chatInteraction.hiddenChatsFloor
+        let originalView = processedView.originalView, presented = chatInteraction.presentation, floor = chatInteraction.hiddenChatsFloor
         let count = isLoading ? nil : floor == nil ? originalView?.entries.count : processedView.filteredEntries.lazy.filter { $0.entry.message != nil }.count
-        let keyboard = initialData.buttonKeyboardMessage
-        let previous = presented.keyboardButtonsMessage
-        let namespace = presented.peer?.id.namespace
+        let keyboard = initialData.buttonKeyboardMessage, previous = presented.keyboardButtonsMessage, namespace = presented.peer?.id.namespace
         let opening: EngineMessage.Id?
         if case let .InitialSearch(.id(id, _, _), _, _) = loader?.machine.request?.content { opening = id } else { opening = nil }
         let loading = genericView.screenLayout?.request("historyUpdate", [.record([
@@ -1256,8 +1249,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let closePinned = genericView.updateHistorySearch(chatInteraction.presentation, animated: transition.animated)
 
         updateInteractiveReading()
-
-        self.chatInteraction.invokeInitialAction(includeAuto: true, animated: false)
+        chatInteraction.invokeInitialAction(includeAuto: true, animated: false)
 
         if closePinned { navigationController?.back() }
         if let opening, let seconds = loading?["checkDelay"]?.asFiniteDouble {

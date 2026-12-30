@@ -8,24 +8,20 @@ final class ChatListMessageCounters {
     private var threads = Set<EnginePeerAndThreadId>()
     private var shown = false
     private var scheduled = false
+    private var moving = false
 
-    private init(tracker: AccountViewTracker) {
-        self.tracker = tracker
-    }
-
-    deinit {
-        tracker.endMessageCounterContext(context: context)
-    }
+    private init(tracker: AccountViewTracker) { self.tracker = tracker }
+    deinit { tracker.endMessageCounterContext(context: context) }
 
     static func observe(_ view: LoomView, tracker: AccountViewTracker, item: @escaping (String) -> EngineChatList.Item?) {
         let counters = ChatListMessageCounters(tracker: tracker)
         let refresh = { [weak view, counters] in
-            guard let view, !counters.scheduled else { return }
+            guard let view, !counters.moving, !counters.scheduled else { return }
             counters.scheduled = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak view, weak counters] in
                 guard let view, let counters else { return }
                 counters.scheduled = false
-                counters.update(view, item: item)
+                if !counters.moving { counters.update(view, item: item) }
             }
         }
         let onUpdate = view.onUpdate
@@ -34,8 +30,19 @@ final class ChatListMessageCounters {
             refresh()
         }
         view.addScrollObserver { _ in refresh() }
-        view.onWindowChange = { _ in refresh() }
-        view.onHostHide = refresh
+        view.addLiveScrollObserver { element, started in
+            guard element.style.id == ChatListLoomBody.rowScope else { return }
+            counters.moving = started
+            if !started { refresh() }
+        }
+        view.onWindowChange = { change in
+            if case .attachment(nil) = change { counters.moving = false }
+            refresh()
+        }
+        view.onHostHide = {
+            counters.moving = false
+            refresh()
+        }
         view.onHostUnhide = refresh
         view.onVisibleRectChange = { _ in refresh() }
         refresh()

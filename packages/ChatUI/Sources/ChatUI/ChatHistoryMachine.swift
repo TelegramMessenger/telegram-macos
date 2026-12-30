@@ -145,6 +145,11 @@ struct ChatHistoryMachine {
 
     private var isAnswered: Bool { answer != nil && answer?.input.id == request?.id }
 
+    var canCoalesce: Bool {
+        guard landing == nil, let update = change?.value, let applied else { return false }
+        return applied == answer?.input.id && update.scroll == nil && update.type == .Generic(type: .Generic)
+    }
+
     mutating func frame(timeDifference: Double) -> ChatHistoryFrame? {
         guard isWaitingForFrame, let answer else { return nil }
         let change = self.change?.value ?? ChatHistoryChange()
@@ -181,14 +186,10 @@ struct ChatHistoryMachine {
         case let .answered(answer, place):
             if answer.input.id == preload?.input.id { return preloaded(answer) }
             return answer.input.id == request?.id ? answered(answer, landing ?? place) : []
-        case let .liveEdge(entries, id, place):
-            return id == request?.id ? readEdge(entries, landing ?? place) : []
-        case let .scrolled(place, edge):
-            return scrolled(place, toward: edge)
-        case let .jump(jump):
-            return start(jump)
-        case .cancelJump:
-            return cancelJump()
+        case let .liveEdge(entries, id, place): return id == request?.id ? readEdge(entries, landing ?? place) : []
+        case let .scrolled(place, edge): return scrolled(place, toward: edge)
+        case let .jump(jump): return start(jump)
+        case .cancelJump: return cancelJump()
         case let .unreadAnchor(index):
             unread = .at(index)
             reviseInputs()
