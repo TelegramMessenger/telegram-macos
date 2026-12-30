@@ -42,7 +42,8 @@ import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_ENVIRONMENT = {"TELEGRAM_RUST_STANDALONE": "1"}
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
-BRIDGE = ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust")
+EXPORT_TEMPLATES = "packages/ChatExportUI/Sources/ChatExport/Templates"
+BRIDGE = ("../rust/app/build.sh", "loom_bridge", f"rust packages/Loom/rust {EXPORT_TEMPLATES}")
 MEDIA_LIBRARIES = (
     ("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""),
     ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""),
@@ -121,6 +122,16 @@ def bash(script, *arguments):
     run(program, ROOT / "core-xprojects" / script, *arguments)
 
 
+def rust_sources(path):
+    if path == ROOT / EXPORT_TEMPLATES:
+        return {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in path.iterdir() if file.suffix in (".html", ".css", ".js")}
+    files = stamp.contents(path)
+    if path == ROOT / "packages/Loom/rust":
+        for name in ("compiler/FEATURES.md", "tools/resources/library-intro.md"):
+            files[name] = hashlib.sha256((path / name).read_bytes()).hexdigest()
+    return files
+
+
 def rust_library(script, name, sources, *arguments, inside="", build=True, cargo_tree=None):
     folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
@@ -138,7 +149,7 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
     scripts = [ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh"]
     if SYSTEM == "Windows" and any(script == entry[0] for entry in HELPER_LIBRARIES):
         scripts.append(ROOT / "core-xprojects/windows-msvc-path.sh")
-    built = stamp.digest([*scripts, *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp)
+    built = stamp.digest([*scripts, *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp, read=rust_sources)
     if ready and cargo_ready and built and stamp.saved(folder) == [built]:
         stamped = (folder / stamp.NAME).stat().st_mtime_ns
         if all(file.stat().st_mtime_ns <= stamped for file in outputs):
