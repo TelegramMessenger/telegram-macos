@@ -2,7 +2,7 @@
 import Loom2D
 @_spi(LoomTools) import Loom3D
 import LoomAssetServer
-@_spi(LoomTools) import LoomUI
+@_spi(LoomTools) @testable import LoomUI
 #endif
 import LoomAssetWire
 import XCTest
@@ -143,9 +143,6 @@ final class LoomWidgetsTests: XCTestCase {
         for _ in 0..<5 { folder.deleteLastPathComponent() }
         folder.appendPathComponent("tools/agent-harness/Sources/LoomWidgetKit/Resources/Examples")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: folder.path), "tools/agent-harness is the Dictator submodule: run git submodule update --init --recursive -- tools/agent-harness")
-        let headless = Loom3D.headless
-        Loom3D.headless = true
-        defer { Loom3D.headless = headless }
         for name in ["platformer", "arcade", "beacon"] {
             let source = try String(contentsOf: folder.appendingPathComponent(name + ".loom"))
             guard case let .ready(document) = compile(source) else { return XCTFail(name) }
@@ -155,8 +152,10 @@ final class LoomWidgetsTests: XCTestCase {
             view.updateNow()
             XCTAssertEqual(view.trust, .untrusted)
             if name == "beacon" {
-                let scene = try XCTUnwrap(view.plugin(LoomScenePlugin.self))
-                for _ in 0..<12 { scene.tick(1.0 / 30); view.updateNow() }
+                let clock = view.frameClock ?? LoomFrameClock(view: view)
+                view.frameClock = clock
+                clock.drive(period: 1.0 / 30, from: Date().timeIntervalSince1970)
+                for _ in 0..<12 { clock.advanceManual(to: clock.frameTarget + 1.0 / 30); view.updateNow() }
                 XCTAssertGreaterThan(view.runtime.value(of: "angle")?.asDouble ?? 0, 32)
                 view.runtime.set("angle", .int(0))
                 try click(view, "lock")
@@ -225,13 +224,16 @@ final class LoomWidgetsTests: XCTestCase {
     func testMixedScenePausesAndResumesItsSource() {
         let source = """
         import time
+        import g3d
         state count = 0 from time.tick(1000)
-        ZStack { Scene3D(background: "#203040") { Mesh(.box) }; Physics { Circle().body(.dynamic) }; Text(count) }
+        on inspect() { count = g3d.position("box")[0] }
+        ZStack { Scene3D(background: "#203040") { Mesh(.box).position([2, 0, 0]).id("box") }; Physics { Circle().body(.dynamic) }; Text(count) }
         """
         guard case let .ready(document) = compile(source) else { return XCTFail("mixed game") }
         let view = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: NSRect(x: 0, y: 0, width: 320, height: 180))
         XCTAssertNotNil(view.plugin(LoomPhysicsPlugin.self))
-        XCTAssertNotNil(view.plugin(LoomScenePlugin.self))
+        view.handle("inspect")
+        XCTAssertEqual(view.runtime.value(of: "count")?.asDouble, 2)
         XCTAssertEqual(view.runtime.activeSubscriptions, 0)
         view.setPlaybackActive(true)
         XCTAssertEqual(view.runtime.activeSubscriptions, 1)
@@ -413,7 +415,7 @@ final class LoomWidgetsTests: XCTestCase {
                     let view = LoomWidgetSession.makeView(document: document, state: [:], theme: theme, locale: "en", frame: NSRect(x: 0, y: 0, width: 360, height: height))
                     view.setPlaybackActive(true)
                     if let physics = view.plugin(LoomPhysicsPlugin.self) { for _ in 0..<20 { physics.tick(1.0 / 30) } }
-                    if let scene = view.plugin(LoomScenePlugin.self) { for _ in 0..<20 { scene.tick(1.0 / 30) } }
+                    if document.uses(.scene3d) { for _ in 0..<20 { view.advancePageScene(by: 1.0 / 30) } }
                     view.updateNow()
                     defer { view.setPlaybackActive(false) }
                     if let scene = view.plugin(LoomScenePlugin.self), scene.stats.metal { return scene.withSnapshot { view.snapshotPNG(scale: 2) } ?? nil }

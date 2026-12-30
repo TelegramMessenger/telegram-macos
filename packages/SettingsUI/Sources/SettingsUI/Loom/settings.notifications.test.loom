@@ -18,6 +18,20 @@ test "the reactions shortcut enables contacts like the detail switch" {
     expectCall("notifications.setReactions", args: ["everyone"], count: 1)
 }
 
+test "the reactions shortcut keeps the last audience for the next visit" {
+    set(prefs: ["reactionMessages": "everyone"])
+    handle("categoryToggle", args: ["reactions"])
+    expectCall("store.set", args: ["previousAudience", "everyone"], count: 1)
+}
+
+test "the reactions shortcut turns on the audience of the last visit" {
+    scenario("reactionsForEveryone")
+    set(prefs: ["reactionMessages": "nobody"])
+    handle("categoryToggle", args: ["reactions"])
+    expectCall("notifications.setReactions", args: ["everyone"], count: 1)
+    expectCall("store.set", count: 0)
+}
+
 test "top rows reach the same calls" {
     scenario("denied")
     tap("turnOn")

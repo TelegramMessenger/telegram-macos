@@ -2,8 +2,8 @@ import XCTest
 import ChatHistoryPosition
 
 extension Snapshot {
-    static func testSnapshot(time: Double = 1_000, frame: Int64 = 0, offset: Px = 0, presented: Px? = nil,
-                             input: InputPhase = .idle, visible: Bool = true) -> Snapshot {
+    static func testSnapshot(time: Double = 1_000, offset: Px = 0, presented: Px? = nil,
+                             visible: Bool = true) -> Snapshot {
         Snapshot(time: PositionTime(seconds: time), modelOffsetPx: offset, presentedOffsetPx: presented ?? offset,
                  top: nil, isVisible: visible)
     }
@@ -12,10 +12,10 @@ extension Snapshot {
 extension PositionEngine {
     @discardableResult
     func openFixture(_ rows: [RowSpec], at placement: OpeningPlacement = .newest, window: WindowEdges = .whole,
-                     initialLines: Lines? = nil, animation: TransactionAnimation = .structural, snapshot: Snapshot = .testSnapshot()) -> Decision {
+                     initialLines: Lines? = nil, animated: Bool = true, snapshot: Snapshot = .testSnapshot()) -> Decision {
         let intent = Intent(id: mintIntentId(), kind: .open(Opening(placement: placement)))
-        return apply(PositionTransaction(ops: [.replaceWindow(rows)], window: window, lines: initialLines,
-                                         intents: [intent], animation: animation, cause: .opening), snapshot: snapshot)
+        return apply(PositionTransaction(rows: .window(rows), window: window, lines: initialLines,
+                                         intents: [intent], animated: animated, cause: .opening), snapshot: snapshot)
     }
 
     var rows: [RowHit] {
@@ -78,9 +78,9 @@ struct EngineRun {
     }
 }
 
-enum EngineHarness {
-    static func key(_ row: Int) -> RowKey { RowKey(1_000 + Int64(row)) }
+func key(_ row: Int) -> RowKey { RowKey(1_000 + Int64(row)) }
 
+enum EngineHarness {
     static func run(_ scenario: Scenario, configuration: PositionConfiguration = PositionConfiguration()) -> EngineRun {
         let engine = PositionEngine(lines: scenario.world.lines, configuration: configuration)
         let referee = ContractReferee(policy: configuration.motion)

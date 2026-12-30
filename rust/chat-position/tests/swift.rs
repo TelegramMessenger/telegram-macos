@@ -700,7 +700,13 @@ fn verify_engine_seed<'a>(seed: u64, steps: usize, lines_iter: &mut impl Iterato
                         3 => ChangeLocation::Whole,
                         _ => ChangeLocation::Reflow,
                     };
-                    tx.ops.push(RowOp::Update { key: k, height_px: rng.i64_range(-10, 500), location: loc, by_user: rng.chance_pct(30) });
+                    tx.ops.push(RowOp::Update {
+                        key: k,
+                        height_px: rng.i64_range(-10, 500),
+                        location: loc,
+                        order: None,
+                        by_user: rng.chance_pct(30),
+                    });
                 } else if op_kind == 3 && c > 0 {
                     let k = keys[rng.usize_range(0, c - 1)];
                     let nk = RowKey(next_key);
@@ -888,8 +894,20 @@ fn extreme_overflow_inputs_never_panic() {
     let tx = PositionTransaction {
         ops: vec![
             RowOp::ReplaceWindow(rows),
-            RowOp::Update { key: RowKey(i64::MIN), height_px: i64::MAX, location: ChangeLocation::At(i64::MIN), by_user: true },
-            RowOp::Update { key: RowKey(0), height_px: i64::MIN, location: ChangeLocation::Start, by_user: false },
+            RowOp::Update {
+                key: RowKey(i64::MIN),
+                height_px: i64::MAX,
+                location: ChangeLocation::At(i64::MIN),
+                order: None,
+                by_user: true,
+            },
+            RowOp::Update {
+                key: RowKey(0),
+                height_px: i64::MIN,
+                location: ChangeLocation::Start,
+                order: None,
+                by_user: false,
+            },
             RowOp::Move { key: RowKey(i64::MAX), to: InsertPoint::Index(isize::MIN), order: None },
             RowOp::Move { key: RowKey(0), to: InsertPoint::Index(isize::MAX), order: None },
         ],

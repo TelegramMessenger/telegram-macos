@@ -166,6 +166,8 @@ test "a username check that never finishes stops spinning" {
     advance(1)
     expect(name == "ada_news" && !canSave)
     expect(element("retryUsername").exists && current().state != "progress")
+    expect(element("retryUsername").frame.height >= 40)
+    expect(element("retryUsername").frame.width >= element("name").frame.width)
     tap("retryUsername")
     expectCall("account.checkUsername", args: ["ada_news"], count: 2)
     expectCall("account.setUsername", count: 0)

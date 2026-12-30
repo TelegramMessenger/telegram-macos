@@ -206,10 +206,11 @@ SettingsPage(sections: [
                     }.padding(leading: rowInset, top: 12, bottom: 11, trailing: st.state == "progress" ? rowInset + 20 : rowInset).fillWidth()
                     if st.state == "progress" { BusyIndicator(variant: .standard, tone: .secondary).frame(width: 18, height: 18).margin(trailing: rowInset) }
                 }.fillWidth()
+                if st.state == "expired" {
+                    RowSeparator()
+                    ActionRow(title: l10n("AppDelegate.TryAgain"), id: "retryUsername").onTap { checkExpired = false }
+                }
             }.onChange(of: checkingName()) { watchCheck() }
-            if st.state == "expired" {
-                TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("retryUsername").onTap { checkExpired = false }
-            }
             if st.state == "fail" && st.username != "" {
                 Status(text: failText(st), color: failColor(st), rich: true)
             }

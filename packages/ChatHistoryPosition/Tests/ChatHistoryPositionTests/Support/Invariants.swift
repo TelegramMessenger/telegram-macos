@@ -1,4 +1,3 @@
-import Foundation
 import ChatHistoryPosition
 
 enum InvariantId: String {

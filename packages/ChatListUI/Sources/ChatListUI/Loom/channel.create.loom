@@ -175,10 +175,7 @@ SettingsPage(ready: options.ready, sections: [
         if s.id == "revoke" {
             RevokeChannelsSection(channels: revocableChannels(), revoking: revoking)
         } else {
-            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), submitted: creating ? submitted.username : nil)
-            if expiredName != "" && expiredName == username {
-                TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("retryUsername").onTap { expiredName = "" }
-            }
+            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), expiredName: $expiredName, submitted: creating ? submitted.username : nil)
         }
     }
 }.busy(creating)
