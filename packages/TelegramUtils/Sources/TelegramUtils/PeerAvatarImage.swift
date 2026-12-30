@@ -146,9 +146,9 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                 if let cached = cachedPeerPhotoImage(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) { return .single((cached, false)) }
                 let useForumRadius = isForum && !forceForum
                 let radius = forceForum ? communityCornerRadius(displayDimensions) : cornerRadius
-                let resources = TelegramEngine(account: account).resources, resource = EngineMediaResource(representation.resource)
-                let imageData = resources.data(resource: resource, attemptSynchronously: synchronousLoad)
-                    |> take(1)
+                let resources = TelegramEngine(account: account).resources
+                let resourceData = resources.data(resource: EngineMediaResource(representation.resource), attemptSynchronously: synchronousLoad)
+                let imageData = resourceData |> take(1)
                     |> mapToSignal { maybeData -> Signal<(Data?, Bool, Bool), NoError> in
                         autoreleasepool {
                             if maybeData.isComplete {
@@ -158,7 +158,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                                 if let data = representation.immediateThumbnailData {
                                     subscriber.putNext((decodeTinyThumbnail(data: data), false, true))
                                 }
-                                let resourceDisposable = resources.data(resource: resource, attemptSynchronously: synchronousLoad).start(next: { data in
+                                let resourceDisposable = resourceData.start(next: { data in
                                     if data.isComplete {
                                         subscriber.putNext((data.read(), true, false))
                                         subscriber.putCompletion()
