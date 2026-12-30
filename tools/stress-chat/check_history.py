@@ -29,6 +29,9 @@ def traverse(rate):
 class UpdatingHistory(unittest.TestCase):
     def check_run(self, run):
         self.assertTrue(run["up"]["endpoint_seen"], f"Stopped at #{run['up']['min_id']}")
+        first = run["up"]["min_id"]
+        self.assertTrue(first is not None and first <= 1,
+                        f"Oldest endpoint reported without reaching #1 (minimum #{first})")
         self.assertTrue(run["down"]["endpoint_seen"], "Did not return to the live edge")
         self.assertGreater(run["down"]["max_id"] or 0, 300, "Never saw an arrival")
 

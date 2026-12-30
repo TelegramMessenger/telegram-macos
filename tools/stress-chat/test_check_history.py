@@ -46,6 +46,13 @@ class ReportFileTests(unittest.TestCase):
                        "down": {"endpoint_seen": True, "max_id": max_id}}
                 self.check_report(json.dumps({"count": 300, "runs": {"10": run, "100": run}}).encode(), returncode)
 
+    def test_oldest_endpoint_requires_observed_first_message(self):
+        for first in (299, None):
+            with self.subTest(first=first):
+                run = {"up": {"endpoint_seen": True, "min_id": first},
+                       "down": {"endpoint_seen": True, "max_id": 301}}
+                self.check_report(json.dumps({"count": 300, "runs": {"10": run, "100": run}}).encode(), 1)
+
     def test_a_missing_report_is_named_in_one_line(self):
         result = subprocess.run([sys.executable, "-B", str(HERE / "check_history.py"), "/nonexistent/report.json"],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
