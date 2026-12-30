@@ -1274,7 +1274,10 @@ private final class PreviewSenderSession {
             guard !self.pendingActions.isClosed, !self.sent, edit.apply(), action.takeIfCurrent() else { return }
             apply(self, new)
         }
-        guard editor != nil else { return false }
+        guard editor != nil else {
+            edit.discard()
+            return false
+        }
         editorDisposable.set(ActionDisposable { _ = active.swap(false) })
         analyticsMediaJourney?.step(.openEditor)
         return true

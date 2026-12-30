@@ -28,7 +28,6 @@ let deps: [(String, String)] = [
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
-    ("TelegramMedia", "../TelegramMedia"),
     ("ChatCore", "../ChatCore"),
     ("ChatInputPanel", "../ChatInputPanel"),
     ("ChatMessageContent", "../ChatMessageContent"),
