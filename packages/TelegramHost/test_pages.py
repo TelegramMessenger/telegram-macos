@@ -1323,6 +1323,15 @@ class PageSelectionTests(unittest.TestCase):
                     pages.main()
             self.assertEqual(stopped.exception.code, f"The output path is a folder: {folder}.")
 
+    def test_an_unreadable_page_registry_is_refused_with_its_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary).resolve()
+            manifest = folder / "Broken.resources" / "Loom" / "screens.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text("{not valid json", encoding="utf-8")
+            message = self.refuse(folder / "Telegram")
+            self.assertTrue(message.startswith(f"Cannot read page registry {manifest}: "), message)
+
     def test_a_program_that_cannot_start_is_refused_in_one_sentence(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(pages, "documents", return_value={}), \
                 patch.object(pages, "registry", return_value=({"chat.screen": {"id": "chat.screen"}}, {})):

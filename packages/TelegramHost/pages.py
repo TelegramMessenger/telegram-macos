@@ -61,8 +61,12 @@ def registry(folder):
     for bundle in sorted(folder.iterdir()):
         if bundle.suffix in (".bundle", ".resources"):
             for name in ("Contents/Resources/Loom/screens.json", "Loom/screens.json"):
-                if (bundle / name).is_file():
-                    headers = {page["id"]: page for page in json.loads((bundle / name).read_text(encoding="utf-8"))}
+                manifest = bundle / name
+                if manifest.is_file():
+                    try:
+                        headers = {page["id"]: page for page in json.loads(manifest.read_text(encoding="utf-8"))}
+                    except (OSError, json.JSONDecodeError) as error:
+                        sys.exit(f"Cannot read page registry {manifest}: {error}.")
                     for screen, page in headers.items():
                         if screen in pages and inputs(pages[screen]) != inputs(page):
                             conflicts.setdefault(screen, f"conflicting page registries in {origins[screen].name} and {bundle.name}")
