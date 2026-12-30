@@ -1824,6 +1824,51 @@ printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
                     self.assertIn("on PATH", str(refused.exception))
                     self.assertEqual(files.listed(self.root / "cache"), set())
 
+    def test_interrupted_generator_download_resumes_only_at_the_requested_byte(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as contents:
+            contents.writestr("flatc", b"compiler")
+        data = archive.getvalue()
+        requests = []
+
+        class Interrupted(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                offset = self.headers.get("Range")
+                requests.append(offset)
+                self.send_response(status if offset else 200)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(len(data) - (7 if offset else 0)))
+                if offset:
+                    self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+                self.end_headers()
+                self.wfile.write(data[7:] if offset else data[:7])
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.HTTPServer(("127.0.0.1", 0), Interrupted) as server:
+            worker = threading.Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                address = f"http://127.0.0.1:{server.server_port}/flatc.zip"
+                host = {"Linux-x86_64": (address, hashlib.sha256(data).hexdigest())}
+                cache = self.root / "cache"
+                for status, start in ((200, 7), (206, 6), (206, 7)):
+                    requests.clear()
+                    with self.subTest(status=status, start=start), patch.dict(generated.DOWNLOADS["flatc"], host), \
+                            patch("platform.system", return_value="Linux"), patch("platform.machine", return_value="x86_64"), contextlib.redirect_stderr(io.StringIO()):
+                        if status == 206 and start == 7:
+                            generated.download("flatc", cache)
+                            self.assertEqual((cache / f"flatc-{generated.FLATC}/flatc").read_bytes(), b"compiler")
+                        else:
+                            with self.assertRaisesRegex(SystemExit, "did not resume at byte 7"):
+                                generated.download("flatc", cache)
+                            self.assertEqual(files.listed(cache), set())
+                        self.assertEqual(requests, [None, "bytes=7-"])
+            finally:
+                server.shutdown()
+                worker.join()
+
     def test_short_download_reports_interruption_before_checksum_check(self):
         class ShortResponse(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
