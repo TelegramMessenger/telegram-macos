@@ -293,7 +293,7 @@ on scroll(distance, end, empty, dragging, hasBottom) {
     let moved = end == nil
     atEnd = end ?? atEnd
     if atEnd != nil && (!empty || scroller != nil) {
-        let next = scrollPlan(scroller, distance, atEnd && hasBottom != false, empty, dragging)
+        let next = scrollPlan(scroller, distance, atEnd && (hasBottom != false || historyLoading), empty, dragging)
         if !moved || scroller.hidden != next.hidden {
             scroller = next
             repaintChrome(next.duration)
