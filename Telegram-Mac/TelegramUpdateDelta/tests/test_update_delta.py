@@ -83,7 +83,7 @@ def setUpModule():
     compile_swift("core-driver", [HERE / "core-driver.swift"], sanitized_core, flags=swift_sanitizers)
     compile_tool("craft", [HERE / "craft.c"], libraries=["-lxar"])
     compile_tool("units", [HERE / "paths-driver.c"], ["-Wno-unused-function"] + SANITIZERS, ["-framework", "CoreFoundation"])
-    compile_tool("bspatch-sanitized", [HERE / "bspatch-driver.c", BSDIFF / "bspatch.c", BSDIFF / "bscommon.c"], SANITIZERS, ["-lbz2"])
+    compile_tool("bspatch-guarded", [HERE / "bspatch-guard.c", BSDIFF / "bspatch.c", BSDIFF / "bscommon.c"], SANITIZERS, ["-lbz2"])
 
 
 def tearDownModule():
@@ -327,7 +327,10 @@ class BspatchTests(unittest.TestCase):
         patch_path = self.folder / "patch"
         patch_path.write_bytes(patch)
         results = []
-        for tool in ([str(BUILD / "bspatch-sanitized")], [str(BUILD / "core-driver"), "--patch"]):
+        # bspatch.c trusts the lengths in a patch, so the vendored C parser is
+        # called through bspatch-guard, which refuses hostile headers and
+        # control records before they reach it. The Rust parser is run next.
+        for tool in ([str(BUILD / "bspatch-guarded")], [str(BUILD / "core-driver"), "--patch"]):
             new_path = self.folder / "new"
             if new_path.exists():
                 new_path.unlink()
