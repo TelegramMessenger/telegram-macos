@@ -226,3 +226,60 @@ fn a_leading_code_block_keeps_the_indentation_of_its_first_line() {
         );
     }
 }
+
+#[test]
+fn code_fence_headers_accept_crlf() {
+    for language in ["python", "c++", ""] {
+        let draft = format!("Example:\n```{language}\r\n    print(\"🚀\")``` done");
+        let messages = split(&draft, &[], &[], 4096);
+        assert_eq!(
+            String::from_utf16_lossy(&messages.text),
+            "Example:\n    print(\"🚀\") done"
+        );
+        assert_eq!(messages.languages, [language]);
+        assert_eq!(
+            messages.marks,
+            [Mark {
+                start: 9,
+                end: 24,
+                kind: Kind::Pre,
+                payload: 0,
+            }]
+        );
+    }
+
+    let code = "print(1)\r\nprint(2)";
+    let messages = split(&format!("```{code}```"), &[], &[], 4096);
+    assert_eq!(String::from_utf16_lossy(&messages.text), code);
+    assert_eq!(messages.languages, [""]);
+}
+
+#[test]
+fn a_mark_after_a_crlf_code_block_follows_the_utf16_text() {
+    let draft = "```py\r\n😀\r\nx```y";
+    let bold = Mark {
+        start: 15,
+        end: 16,
+        kind: Kind::Bold,
+        payload: 0,
+    };
+    let messages = split(draft, &[bold], &[], 4096);
+    assert_eq!(String::from_utf16(&messages.text).unwrap(), "😀\r\nxy");
+    assert_eq!(messages.languages, ["py"]);
+    assert_eq!(
+        messages.marks,
+        [
+            Mark {
+                start: 5,
+                end: 6,
+                ..bold
+            },
+            Mark {
+                start: 0,
+                end: 5,
+                kind: Kind::Pre,
+                payload: 0,
+            },
+        ]
+    );
+}

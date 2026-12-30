@@ -33,10 +33,17 @@ fn language(found: &mut Match, text: &[u16]) -> String {
     let mut language = String::new();
     let body = &text[found.body.clone()];
     if let Some(n) = body.iter().position(|&u| u == 10)
-        && n > 0
-        && body[n..].iter().any(|&u| !whitespace(u))
+        && n + 1 < body.len()
     {
-        let name = String::from_utf16_lossy(&body[..n]);
+        let header = body[..n].strip_suffix(&[13]).unwrap_or(&body[..n]);
+        if header.is_empty() {
+            found.body.start += n + 1;
+            return language;
+        }
+        if body[n + 1..].iter().all(|&u| whitespace(u)) {
+            return language;
+        }
+        let name = String::from_utf16_lossy(header);
         if name.chars().all(|c| match c as u32 {
             0..=127 => c.is_ascii_alphanumeric() || "+#-._".contains(c),
             0x200c
@@ -48,11 +55,8 @@ fn language(found: &mut Match, text: &[u16]) -> String {
             _ => c.is_alphanumeric() || telegram_characters::joins_the_last(c),
         }) {
             language = name;
-            found.body.start += n;
+            found.body.start += n + 1;
         }
-    }
-    if found.body.len() > 1 && text[found.body.start] == 10 {
-        found.body.start += 1;
     }
     language
 }
