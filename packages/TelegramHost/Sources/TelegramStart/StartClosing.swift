@@ -1,6 +1,5 @@
 import Foundation
 import LoomSignalBridge
-import LoomUI
 import PlatformServices
 import TelegramUtils
 
