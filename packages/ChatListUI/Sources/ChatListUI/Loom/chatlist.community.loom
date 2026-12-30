@@ -209,6 +209,7 @@ on searchFilter(id) {
 on searchSourceMenu() { ui.menu("searchSource", sourceOptions()) }
 
 on searchSource(id) {
+    if tagged && filter == "thisChat" { return }
     if find(searchSources(), source => source.id == id) != nil {
         if messageSource != id { mark = nil }
         messageSource = id
@@ -424,6 +425,8 @@ VStack(spacing: 0) {
                             if tagged && (filter == "publicPosts" || filter == "myMessages") {
                                 LinkRow(title: l10n("Search.Separator.ShowAsMessages"), id: "show-tagged-messages")
                                     .onTap { emit("showTaggedMessages") }
+                            } else if tagged && filter == "thisChat" {
+                                Header(text: l10n("Search.Separator.Messages"))
                             } else {
                                 let source = find(searchSources(), source => source.id == messageSource)
                                 SectionBandPicker(text: upper(l10n("Search.Separator.Messages")), value: l10n("Search.Filter.From", l10n(source.key)))
