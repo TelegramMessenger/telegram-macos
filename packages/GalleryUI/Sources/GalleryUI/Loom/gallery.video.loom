@@ -444,6 +444,9 @@ on sliderScrub(id, phase, value) {
                 }
             }
         }
+    } else if id == "pipProgress" {
+        if phase == "move" && value != nil { scrubTime = data.duration * fraction(value) }
+        if phase == "end" { scrubTime = nil }
     } else if phase == "start" && isVolumeSlider(id) {
         rememberVolume()
     }
@@ -572,7 +575,7 @@ ZStack(alignment: .topLeading) {
         if data.previewFrame != nil {
             let preview = previewSize(data.previewFrame)
             if preview.w > 0 && preview.h > 0 {
-                SeekPreview(image: "galleryVideo:preview:\(data.previewFrame.sequence)", time: formatTime(round(data.duration * data.previewFraction)), width: preview.w, height: preview.h)
+                SeekPreview(image: "galleryVideo:preview:\(data.previewFrame.sequence)", time: formatTime(data.duration * data.previewFraction), width: preview.w, height: preview.h)
                     .margin(leading: previewX(progressX, progressWidth, preview.w), top: previewY(preview.h))
                     .id("previewCard")
             }

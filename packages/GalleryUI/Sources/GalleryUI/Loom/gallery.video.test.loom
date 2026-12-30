@@ -75,6 +75,34 @@ test "in picture in picture only the volume slider remembers the level" {
     expectCall("store.set", args: ["lastVolume", 0.4])
 }
 
+test "in picture in picture the time follows the held knob while the film plays on" {
+    handle("playbackChanged", args: [["isPipMode": true]])
+    handle("playerSample", args: [["duration": 600, "timestamp": 60, "volume": 0.4], [:]])
+    expect(element("pipCurrentTime").text == "01:00")
+    handle("sliderScrub", args: ["pipProgress", "start", nil])
+    handle("sliderScrub", args: ["pipProgress", "move", 0.5])
+    expect(element("pipCurrentTime").text == "05:00")
+    handle("playerSample", args: [["timestamp": 61], [:]])
+    expect(element("pipCurrentTime").text == "05:00")
+    expectCall("ui.publish", count: 0)
+    expectCall("store.set", count: 0)
+    handle("sliderScrub", args: ["pipProgress", "end", nil])
+    expect(element("pipCurrentTime").text == "01:01")
+    handle("sliderChange", args: ["pipProgress", 0.5])
+    expect(element("pipCurrentTime").text == "05:00")
+    expectCall("ui.publish", args: [["seek", 300.0]], count: 1)
+}
+
+test "the time over the seek preview is the second that a click there shows" {
+    set(data: ["duration": 62.6, "previewFrame": ["sequence": 1, "width": 320, "height": 180]])
+    handle("sliderScrub", args: ["progress", "hover", 0.075])
+    expect(element("previewTime").text == "00:04")
+    handle("sliderScrub", args: ["progress", "hover", 1])
+    expect(element("previewTime").text == "01:02" && durationText() == "01:02")
+    handle("sliderChange", args: ["progress", 0.075])
+    expect(currentTimeText() == "00:04")
+}
+
 test "the options button opens the dark options menu under itself" {
     tap("options")
     expectCall("ui.publish", args: [["menu", "optionsMenu", "options"]])
