@@ -37,6 +37,7 @@ import "./stars.shared.loom"
 state giftStarsRate = nil from account.config("stars_usd_sell_rate_x1000")
 state giftTonRate = nil from account.config("ton_usd_rate")
 state explorerBase = nil from account.config("ton_blockchain_explorer_url")
+state pinnedLimit = nil from account.config("stargifts_pinned_to_top_limit")
 state keepOriginalInfo = true
 state starFunds = nil from account.stars()
 state unlisting = false
@@ -592,6 +593,11 @@ on performAction(id, menu) {
     } else if canClose && !resalePending && !loadingNext && working == "" {
         menuAction = menu
         let pinned = data.menu != nil ? data.menu.pinned : nil
+        let limit = pinnedLimit ?? 6
+        if id == "pin" && pinned == false && (data.menu.pinnedOthers ?? 0) >= limit {
+            ui.toast(l10n("PeerInfo.Gifts.PinLimit", limit))
+            return
+        }
         if id == "copyLink" || id == "share" {
             let link = collectibleLink(data.header.linkPrefix, data.header.uniqueTitle, data.header.uniqueNumber)
             if link != "" {

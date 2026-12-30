@@ -222,3 +222,16 @@ test "a long message is previewed inside its row" {
     expect(element("message-preview").frame.y >= element("message").frame.y)
     expect(element("message-preview").frame.y + element("message-preview").frame.height <= element("message").frame.y + element("message").frame.height)
 }
+
+test "reverting edits after a refused save disables Done in doneState" {
+    scenario("refused")
+    set(kind: "greetings")
+    set(draft: nil, data: ["saved": ["shortcutId": 30, "exclude": true, "ids": [], "period": 7], "shortcut": ["id": 30]])
+    handle("change", args: ["data"])
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(400)
+    expect(!saving.loading && changed && saving.enabled == true)
+    handle("toggle", args: ["enabled"])
+    expect(!changed && saving.enabled == false)
+}

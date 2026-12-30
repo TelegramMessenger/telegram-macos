@@ -145,6 +145,25 @@ test "reactions that are saved at once never count as unsaved" {
     expect(!hasDraft())
 }
 
+test "channel reaction switches toggle off from all and back on even when hasPicker is true" {
+    set(
+        peer: "100",
+        mode: "channel",
+        hasPicker: true,
+        allowed: ["chat": "all", "ids": []],
+        catalog: [
+            ["id": "👍", "title": "Like", "fileId": "10", "isEnabled": true, "isPremium": false],
+            ["id": "👎", "title": "Dislike", "fileId": "20", "isEnabled": true, "isPremium": false]
+        ]
+    )
+    tap("👍")
+    expect(state("draft").commit.keys == ["builtin:👎"])
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👎"]]]], count: 1)
+    tap("👍")
+    expect(state("draft").commit.chat == "all")
+    expectCall("peers.setReactions", args: ["100", ["allowed": "all"]], count: 1)
+}
+
 
 test "group reactions recovers at the save deadline" {
     scenario("saveDeadline")

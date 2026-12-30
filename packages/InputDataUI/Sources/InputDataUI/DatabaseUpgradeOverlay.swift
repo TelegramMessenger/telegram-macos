@@ -19,7 +19,6 @@ public final class DatabaseUpgradeOverlay {
     private static let removalFallback: TimeInterval = 0.8
     private static var shown: [DatabaseUpgradeOverlay] = []
     private let screen: LoomEmbeddedScreen
-    private var backingObserver: NSObjectProtocol?
     private(set) public var isDismissing = false
 
     public static func existing(in window: PlatformWindow?) -> DatabaseUpgradeOverlay? {
@@ -48,32 +47,13 @@ public final class DatabaseUpgradeOverlay {
         screen.view.autoresizingMask = [.width, .height]
         screen.onEvent = { [weak self] name, _ in if name == "dismissed" { self?.remove() } }
     }
-    deinit { if let backingObserver { NotificationCenter.default.removeObserver(backingObserver) } }
     public func show(in window: PlatformWindow, behindContent: Bool = false) {
         guard let content = window.contentHost else { return }
         content.attachSlot(screen.view, below: behindContent ? content.subhosts.first : nil)
         if !DatabaseUpgradeOverlay.shown.contains(where: { $0 === self }) { DatabaseUpgradeOverlay.shown.append(self) }
-        if let backingObserver { NotificationCenter.default.removeObserver(backingObserver) }
-        backingObserver = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidChangeBacking), object: window, queue: .main) { [weak self] _ in
-            self?.updateTextSmoothing()
-        }
-        updateTextSmoothing()
-    }
-    private func updateTextSmoothing() {
-        guard let window = screen.view.window else { return }
-        screen.view.set("smoothText", .bool(window.backingScaleFactor == 1))
     }
 
-    public func setProgress(_ progress: Float) {
-        let value = min(1, max(0, progress))
-        guard screen.view.value(of: "progress")?.asDouble != Double(value) else { return }
-        let percent = Int((value * 100).rounded())
-        screen.view.set("progress", .double(Double(value)))
-        if percent > 0, let previous = screen.view.value(of: "percent")?.asInt, previous > 0 {
-            screen.view.animateNextUpdate(0.3, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0))
-        }
-        screen.view.set("percent", .int(percent))
-    }
+    public func setProgress(_ progress: Float) { screen.handle("advance", [.double(Double(progress))]) }
 
     public func dismiss() {
         if isDismissing { return }

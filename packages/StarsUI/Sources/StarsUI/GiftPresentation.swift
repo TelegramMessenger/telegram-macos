@@ -73,6 +73,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         var isTonOwner: Bool = false
         var accountPeerId: EnginePeer.Id
         var pinnedInfo: GiftPinnedInfo?
+        var pinnedOthers = 0
         var droppedInfo = false
 
         var takeNextUpgradeGift: ProfileGiftsContext.State.StarGift? { canUpgradeNext ? nextGift : nil }
@@ -116,15 +117,12 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             return peer._asPeer().groupAccess.canManageGifts || peer.id == accountPeerId
         }
 
-        var headerGiftMessage: (text: String, entities: [MessageTextEntity]?, sender: EnginePeer?)? {
+        var headerGiftSender: EnginePeer? {
             guard case .quickLook = source, gift.unique != nil, let details = purpose?.giftDetails,
                   let text = details.text, !text.isEmpty else {
                 return nil
             }
-            if details.nameHidden {
-                return (text, details.entities, nil)
-            }
-            return details.sender.map { (text, details.entities, $0) }
+            return details.nameHidden ? nil : details.sender
         }
 
     }
@@ -249,10 +247,15 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     var refreshRelated: (() -> Void)?
     var refreshing: MetaDisposable?
 
-    func profile(_ unique: StarGift.UniqueGift?, _ next: ProfileGiftsContext.State.StarGift?) {
+    func profile(_ items: ProfileGiftsContext.State?, _ next: ProfileGiftsContext.State.StarGift?) {
         updateState { current in
             current.nextGift = next
-            if let unique, !opensManagedListing, current.gift.unique?.isMySale != true, case let .quickLook(peer, _) = current.source {
+            guard let items else { return }
+            if let pin = current.pinnedInfo {
+                current.pinnedOthers = items.gifts.lazy.filter { $0.pinnedToTop && $0.reference != pin.reference }.count
+            }
+            if let unique = items.gifts.lazy.compactMap(\.gift.unique).first(where: { $0.slug == self.initialGiftSlug }),
+               !opensManagedListing, current.gift.unique?.isMySale != true, case let .quickLook(peer, _) = current.source {
                 current.gift = .unique(unique)
                 current.source = .quickLook(peer, unique)
                 current.attributes = unique.attributes
@@ -319,7 +322,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func updateAvatarCache() {
-        let sender = state.headerGiftMessage?.sender
+        let sender = state.headerGiftSender
         let wearer = state.source.isWearing ? state.source.peer : nil
         avatars.update([state.owner, sender, wearer].compactMap { $0?._asPeer() })
     }
@@ -844,7 +847,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
 
     func openSender(call: LoomCall) {
         _ = resolveScreen(call)
-        if let sender = state.headerGiftMessage?.sender {
+        if let sender = state.headerGiftSender {
             openPeer(sender, toChat: false)
         }
     }

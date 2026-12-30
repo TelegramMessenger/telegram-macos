@@ -269,7 +269,7 @@ component StoryCollageGlyph(grid, selected) {
 component AssistantDisclosure(glyph, open) {
     HStack(spacing: 0) {
         Image(glyph.image).frame(width: glyph.w, height: glyph.h).rotation(open ? 90 : 0).animation(duration: 0.2, curve: "easeOut")
-    }.frame(width: max(glyph.w, glyph.h), height: max(glyph.w, glyph.h)).justify(.center).pixelCenter()
+    }.flipsForRightToLeft().frame(width: max(glyph.w, glyph.h), height: max(glyph.w, glyph.h)).justify(.center).pixelCenter()
 }
 component AssistantRowContent(title, color, glyph, image, liveAvatar, selected, unread, detail, busy, indent, isProject, hideDetail) {
     let gap = detail != "" ? (unread > 0 ? 0 : 2) : busy && unread > 0 ? 12 : busy || unread > 0 ? 14 : 8

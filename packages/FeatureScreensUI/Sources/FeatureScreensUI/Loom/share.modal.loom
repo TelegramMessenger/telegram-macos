@@ -612,7 +612,7 @@ Surface(role: .card) { VStack(spacing: 0) {
         ZStack(alignment: .topLeading) {
             if !layout.footer {
                 HStack(spacing: 0) {
-                    ImageButton(image: inDestination() ? "icon.chatNavigationBack" : "icon.shareModalClose", width: 30, height: 30)
+                    ImageButton(image: inDestination() ? "icon.chatNavigationBack" : "icon.shareModalClose", width: 30, height: 30).flipsForRightToLeft()
                         .id("dismiss")
                         .accessibility(l10n(inDestination() ? "VoiceOver.Common.Back" : "VoiceOver.Common.Close"))
                         .onTap { emit("dismissTapped") }
@@ -717,7 +717,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                         .onHover { if hovering { share.showEmoji("comment", "emojiButton") } }
                         .onTap { share.showEmoji("comment", "emojiButton") }
                     if !layout.footer {
-                        ImageButton(image: "icon.chatSendMessage", enabled: canConfirm)
+                        ImageButton(image: "icon.chatSendMessage", enabled: canConfirm).flipsForRightToLeft()
                             .id("sendButton")
                             .accessibility(l10n("VoiceOver.MessageContextSend"))
                             .opacity(canConfirm ? 1 : 0.6)

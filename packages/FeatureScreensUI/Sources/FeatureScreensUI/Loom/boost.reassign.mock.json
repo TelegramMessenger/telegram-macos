@@ -20,6 +20,9 @@
     "single": {"libraries": {"boosts.mine": {"value": {"ready": true, "slots": [{"slot": 9, "peerId": "301", "avatar": "peer:301", "title": "Only one", "expires": 1798761600}]}}, "peers.peer": {"value": {"title": "Shop", "avatar": "peer:7"}}, "account.config": {"value": 1}}},
     "empty": {"libraries": {"boosts.mine": {"value": {"ready": true, "slots": [{"slot": 1}]}}, "peers.peer": {"value": {"title": "Shop", "avatar": "peer:7"}}, "account.config": {"value": 1}}},
     "loading": {"libraries": {"boosts.mine": {"value": null}, "peers.peer": {"value": null}, "account.config": {"value": null}}},
-    "failed": {"libraries": {"boosts.apply": {"value": false}}}
+    "failed": {"libraries": {"boosts.apply": {"value": false}}},
+    "slow": {"libraries": {"boosts.apply": {"value": true, "delayMs": 100}}},
+    "rejected": {"libraries": {"boosts.apply": {"error": "failed"}}},
+    "cancelled": {"libraries": {"boosts.apply": {"error": "cancelled"}}}
   }
 }
