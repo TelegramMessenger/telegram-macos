@@ -3,6 +3,20 @@ test "sub-cent TON revenue never turns into whole dollars" {
     expect(tonUsd(4000000, 2.5) == "$0.01")
 }
 
+test "a withdrawal without an answer gives the button back after 30 seconds and asks for no password later" {
+    scenario("silent")
+    handle("withdrawChosen", args: [1000])
+    advance(29999)
+    expect(checking)
+    advance(1)
+    expect(!checking)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(20000)
+    expectCall("monetization.authorizeWithdrawal", count: 0)
+    handle("withdrawChosen", args: [1000])
+    expectCall("monetization.checkWithdrawal", count: 2)
+}
+
 test "sub-cent Stars revenue never turns into whole dollars" {
     expect(starsUsd(0, 5000000, 0.0132) == "$0")
     expect(starsUsd(0, 500000000, 0.02) == "$0.01")

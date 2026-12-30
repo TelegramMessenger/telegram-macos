@@ -19,6 +19,7 @@
   },
   "scenarios": {
     "ready": {},
+    "silent": {"libraries": {"monetization.checkWithdrawal": {"error": "password", "delayMs": 45000}}},
     "withdraw-pending": {"theme": "dark", "state": {"checking": true}, "actions": [{"advance": 500}]}
   }
 }
