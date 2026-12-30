@@ -734,11 +734,7 @@ func project(_ value: BotUsernameAvailability) -> Value {
     return .string(String(describing: value))
 }
 func project(_ value: ChannelAddressNameAssignmentAvailability) -> Value {
-    switch value {
-    case .available: return "available"
-    case .unknown: return "unknown"
-    case .addressNameLimitReached: return "limitReached"
-    }
+    value == .addressNameLimitReached ? "limitReached" : .string(String(describing: value))
 }
 func project(_ value: PeerSpecificServerProvidedSuggestion) -> Value { .string(value.rawValue) }
 func project(_ value: StarGift.UniqueGift.Attribute) -> Value {

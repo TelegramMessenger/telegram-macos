@@ -145,7 +145,7 @@ private final class ButtonPreviewMeasurement {
             let generation = previewText.register("button-label", layout.withFixedColors())
             spans = LoomHostText.spans(id: "button-label", generation: generation, text: label.string)
         }
-        let iconName = attachment.icon?.rawValue
+        let iconName = Self.iconName(attachment.icon)
         let icon = instantPageButtonActionIcon(attachment.icon)
         let scale = System.backingScale
         return .record([
@@ -169,7 +169,27 @@ private final class ButtonPreviewMeasurement {
 
     static let iconPrefix = "richTextButton.icon:"
 
+    private static func iconName(_ icon: InstantPageButtonUIIcon?) -> String? {
+        switch icon {
+        case .url: return "url"
+        case .share: return "share"
+        case .profile: return "profile"
+        case .web: return "web"
+        case .copy: return "copy"
+        case .payment: return "payment"
+        case nil: return nil
+        }
+    }
+
     static func icon(_ name: String) -> LoomPixelImage? {
-        InstantPageButtonUIIcon(rawValue: String(name.dropFirst(iconPrefix.count))).flatMap(instantPageButtonActionIcon)
+        switch name.dropFirst(iconPrefix.count) {
+        case "url": return instantPageButtonActionIcon(.url)
+        case "share": return instantPageButtonActionIcon(.share)
+        case "profile": return instantPageButtonActionIcon(.profile)
+        case "web": return instantPageButtonActionIcon(.web)
+        case "copy": return instantPageButtonActionIcon(.copy)
+        case "payment": return instantPageButtonActionIcon(.payment)
+        default: return nil
+        }
     }
 }

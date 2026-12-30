@@ -369,14 +369,8 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     static func captionStatus(_ state: CallCaptionsState) -> Value {
-        switch state.status {
-        case .off: return "off"
-        case .downloading: return "downloading"
-        case .preparing: return "preparing"
-        case .active: return "active"
-        case .unavailable: return "unavailable"
-        case .failed: return "failed"
-        }
+        if case .downloading = state.status { return "downloading" }
+        return .string("\(state.status)")
     }
 
     func updateSharing(_ arguments: [Value]) { statusBar?.update(arguments) }

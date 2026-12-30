@@ -12,14 +12,8 @@ public enum MessageBubbleImageNeighbors: Hashable {
     case extracted
 
     var name: String {
-        switch self {
-        case .none: return "none"
-        case let .top(side): return side ? "topSide" : "top"
-        case .bottom: return "bottom"
-        case .both: return "both"
-        case .side: return "side"
-        case .extracted: return "extracted"
-        }
+        if case let .top(side) = self { return side ? "topSide" : "top" }
+        return "\(self)"
     }
 }
 
