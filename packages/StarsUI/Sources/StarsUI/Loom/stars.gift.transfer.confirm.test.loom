@@ -63,3 +63,20 @@ test "the rarity of a gift that is passed on is named or given as a percentage" 
     expect(transferRarity("rare") == "rare")
     expect(transferRarity(nil) == "")
 }
+
+test "a second press does not transfer the gift again" {
+    handle("done")
+    handle("done")
+    expectCall("ui.publish", args: [true], count: 1)
+}
+
+test "a top-up can be asked for again, and the transfer after it is sent once" {
+    set(stars: 50, starFunds: ["available": true, "balance": 49])
+    handle("done")
+    handle("done")
+    expectCall("ui.publish", args: ["topup"], count: 2)
+    set(starFunds: ["available": true, "balance": 50])
+    handle("done")
+    handle("done")
+    expectCall("ui.publish", args: [true], count: 1)
+}
