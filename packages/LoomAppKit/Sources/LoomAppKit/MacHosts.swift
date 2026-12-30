@@ -89,11 +89,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func sourceUnderCursor(fits: (CGSize) -> Bool) -> WindowSource? { LoomWindowSource.underCursor(fits: fits) }
     func modalOverlay(for window: HandlerWindow) -> ModalOverlay? { (window as? Window).flatMap(ModalOverlayPresentation.resolve) }
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel { PopoverSurface(content, in: parent, frame: frame, corner: corner, background: background) }
-    func notice(_ content: LoomScreenHost, size: CGSize, key: String?, closable: Bool, fades: Bool, in window: PlatformWindow, disappeared: (() -> Void)?) -> (() -> Void)? {
-        guard let window = window as? Window, let notice = LoomModalView.present(content.view, size: size, for: window, style: .init(dim: nil, closable: closable, shadow: false), appear: fades ? .alpha : .scaleCenter, key: key, options: [.contentBelowBackground, .redirectMouseAfterClosing]) else { return nil }
-        notice.onDisappear = disappeared
-        return { [weak notice] in notice?.close() }
-    }
 
     func pageStrip() -> PageStrip { HostedPageStrip() }
     func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool { Window.confirmCritical(title, text, keep: keep, destroy: destroy) }

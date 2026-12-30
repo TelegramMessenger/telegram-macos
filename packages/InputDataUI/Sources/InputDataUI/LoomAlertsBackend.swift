@@ -78,7 +78,7 @@ enum LoomAlertsBackend {
         override var containerBackground: PlatformColor { .clear }
         override var contentBelowBackground: Bool { true }
         override var redirectMouseAfterClosing: Bool { true }
-        override var shouldCloseAllTheSameModals: Bool { true }
+        override var shouldCloseAllTheSameModals: Bool { closable }
         override var responderPriority: HandlerPriority { .modal }
         override var canBecomeResponder: Bool { false }
         override func firstResponder() -> LoomFocusTarget? { nil }
@@ -92,11 +92,10 @@ enum LoomAlertsBackend {
         }
     }
 
-    private static func presentNotice(_ controller: LoomScreenController, size: CGSize, for window: HandlerWindow, closable: Bool, fades: Bool = false) -> (() -> Void)? {
-        controller.loadViewIfNeeded(CGRect(origin: .zero, size: size))
-        controller.view.autoresizingMask = []; controller.view.layer?.masksToBounds = false; controller.loomView?.layer?.masksToBounds = false
-        var held: LoomScreenController? = controller
-        return Hosts.current.notice(controller, size: size, key: nil, closable: closable, fades: fades, in: window) { let c = held; held = nil; c?.didRemovedFromStack() }
+    static func presentNotice(_ controller: LoomScreenController, size: CGSize, for window: PlatformWindow, fades: Bool = false) -> (() -> Void)? {
+        let notice = NoticeModal(controller, size: size, clickable: true)
+        guard LoomScreens.present(notice, for: window, style: (fades ? LoomModalStyle.fade : .alert).overlaid, replacesSameClass: false) else { return nil }
+        return { [weak notice] in notice?.close() }
     }
 
     static func presentToast(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? {
@@ -138,7 +137,7 @@ enum LoomAlertsBackend {
         var close: (() -> Void)?
         guard let env = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.controller("alerts.toast", environment: env, state: state, native: ["libraries": toastLibraries(), "images": FixedImages(["toast:icon": icon])], onResult: { _ in close?() }) as? LoomScreenController,
-              let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, closable: true, fades: timing.fadeIn > 0) else { return nil }
+              let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, fades: timing.fadeIn > 0) else { return nil }
         close = notice
         return notice
     }
@@ -169,7 +168,7 @@ enum LoomAlertsBackend {
         guard let env = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.controller("alerts.progress_modal", environment: env, state: ["data": data], onResult: { r in if r == .string("cancel") { cancelOnce() }; closed = true; closeModal() }) as? LoomScreenController else { return nil }
         controller.onClose = { if cancelOnDismiss && !closed { closed = true; cancelOnce() } }
-        guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window, closable: false) else { return nil }
+        guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window) else { return nil }
         closeModal = notice
         return { [weak controller] in closed = true; if let controller, controller.handle("dismiss") { return }; notice() }
     }
