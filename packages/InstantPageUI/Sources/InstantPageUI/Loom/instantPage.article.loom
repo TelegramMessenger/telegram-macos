@@ -140,7 +140,7 @@ func syntaxInk(kind, base) {
     return doc.colors.link
 }
 func codeSpans(b) = b.code == nil ? forced(articleSpans(b.runs, "paragraph"), ["mono": true]) : (textRuns(b.code, map(b.syntax, t => ["offset": t.offset, "length": t.length, "color": syntaxInk(t.kind, doc.fonts.paragraph.color)]), ["mono": true]) ?? [])
-func activeSlideshows() = filter(doc.blocks, b => b.kind == "slideshow" && count(b.slides) > 1)
+func activeSlideshows() = filter(doc.blocks, b => b.kind == "slideshow" && count(b.slides) > 1 && (b.path == nil || isBlockVisible(b)))
 func dividerLineWidth(w, embedDepth, leadingInset, trailingInset) {
     let bw = max(200, w > 0 ? w : 720)
     return floor(max(40, bw - (embedDepth > 0 ? leadingInset + trailingInset : 0)) / 2)
