@@ -1,17 +1,11 @@
 #if canImport(AppKit)
 import LoomAppKit
 #endif
-import Foundation
 import InputDataUI
 import InputTextView
-import LoomCore
-import LoomSignalBridge
-import LoomUI
 import OnDeviceSpeech
-import PlatformServices
 import SwiftSignalKit
 import TelegramContext
-import XCTest
 @testable import ChatCore
 @testable import ChatInputPanel
 @testable import ChatUI
@@ -59,7 +53,10 @@ extension ChatHistoryMediaModeTests {
             panel.place(bar, motion: .null)
         }
         func settle() { recorder.files.sync {}; RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-        func report(_ status: ChatRecordingStatus) { recorder.statuses.set(status); settle() }
+        func report(_ status: ChatRecordingStatus) {
+            recorder.statuses.set(status)
+            settle()
+        }
         func press() { window.mouse(.mouseDown, at: window.pointerLocation) }
         static func field(_ key: String, of value: Value?) -> Value? { if case let .record(fields)? = value { fields[key] } else { nil } }
 
@@ -85,8 +82,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func recording(_ run: (Stage, () -> (sent: Int, cleared: Int)) throws -> Void) throws {
-        UITestBootstrap.install()
-        let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
+        let context = try makeLoomContext()
         var counts = (sent: 0, cleared: 0)
         MediaRecorderHooks.setPendingRecording = { _, _, _, _ in counts.sent += 1 }
         MediaRecorderHooks.clearRecordingState = { _ in counts.cleared += 1 }
@@ -129,7 +125,10 @@ extension ChatHistoryMediaModeTests {
 
     func testALockedAppPausesTheRecordingAndTakesItsControlsUntilTheUnlock() throws {
         try recording { stage, counts in
-            func lock(_ locked: Bool) { stage.context.lockState.isPasscodeLocked = locked; stage.settle() }
+            func lock(_ locked: Bool) {
+                stage.context.lockState.isPasscodeLocked = locked
+                stage.settle()
+            }
             try stage.point(at: 0)
             lock(true)
             XCTAssertNil(stage.panel.overlayScreen)
@@ -236,8 +235,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testALateRecognizerCallbackDoesNothingAfterDictationIsDismissed() throws {
-        UITestBootstrap.install()
-        let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
+        let context = try makeLoomContext()
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history), engine = ScriptedDictation()
         let dictation = ChatVoiceTranscription(chatInteraction: interaction, panelHost: engine)
         dictation.prepareComposer()
@@ -246,17 +244,17 @@ extension ChatHistoryMediaModeTests {
         engine.onTranscript?("hello")
         XCTAssertEqual(interaction.presentation.effectiveInput.inputText, "hello")
         dictation.dismiss(animated: false)
+        XCTAssertEqual(engine.cancels, 1)
         engine.onTranscript?("too late")
         engine.onLevel?(1)
         engine.onFinish?(.unavailable)
         XCTAssertEqual(interaction.presentation.effectiveInput.inputText, "hello")
-        XCTAssertEqual([engine.cancels, engine.levels], [1, 1])
+        XCTAssertEqual(engine.levels, 1)
         XCTAssertFalse(dictation.isActive)
     }
 
     func testChipsFollowTheFieldAndTheDictationGlowIsDrawnWhileListeningAndIgnoresALateLevel() throws {
-        UITestBootstrap.install()
-        let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
+        let context = try makeLoomContext()
         let window = UITestBootstrap.window(size: CGSize(width: 600, height: 420)); defer { window.close() }
         context.playbackWindow = window
         let chat = ChatControllerView(frame: NSRect(x: 0, y: 0, width: 600, height: 420), chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history))
@@ -274,8 +272,9 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual([drawn("w")?.asDouble, drawn("o")?.asDouble], [Double(field.frame.width) + 60.0, 1])
         XCTAssertFalse(drawn("fpaths")?.asList?.first?.asString?.isEmpty ?? true)
         glow.setListening(false, animated: true)
+        XCTAssertEqual(drawn("o")?.asDouble, 0)
         glow.updateLevel(1)
-        XCTAssertEqual([drawn("o")?.asDouble, drawn("level")?.asDouble], [0, 0])
+        XCTAssertEqual(drawn("level")?.asDouble, 0)
     }
 
     func testFormattedTextPastedOverAWordChangesTheInputOnce() throws {
