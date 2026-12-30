@@ -130,6 +130,7 @@ public enum LoomScreenSource {
     private struct ExportKey: Hashable {
         let directory: String
         let id: String
+        let embedded: Bool
     }
     private static let exportedDefaultsLock = NSLock()
     private static func withExportLock<T>(_ body: () -> T) -> T {
@@ -163,7 +164,7 @@ public enum LoomScreenSource {
         step("decode")
         guard bundled.meta["sensitive"]?.isTruthy != true else { return (bundled, .bundled, nil) }
         if let directory = resolver.directory {
-            let key = ExportKey(directory: directory.standardizedFileURL.path, id: id)
+            let key = ExportKey(directory: directory.standardizedFileURL.path, id: id, embedded: refreshDefaultExport)
             if Self.claimDefaultExport(key) {
                 let source = self
                 (Self.exportQueueForTesting ?? Self.exportQueue).async {

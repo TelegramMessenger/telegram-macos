@@ -177,6 +177,25 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         }
     }
 
+    func testEmbeddedScreenRefreshesAfterFullscreenExport() throws {
+        let id = "test.embedded.export-fullscreen-refresh-\(UUID().uuidString)"
+        let firstSource = "Text(\"First\")"
+        let secondSource = "Text(\"Second\")"
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try withExportQueue("loom.embedded.export-fullscreen-refresh-test") { queue in
+            let environment = makeEnvironment(overrides: root)
+            _ = try LoomScreenController(.screen(id: id, bundled: firstSource), environment: environment)
+            queue.sync {}
+            let exported = root.appendingPathComponent("\(id).default.loom")
+            XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), firstSource)
+
+            let source = LoomScreenSource.screen(id: id, bundled: secondSource)
+            _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame))
+            queue.sync {}
+            XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), secondSource)
+        }
+    }
+
     func testEmbeddedScreenRetriesDefaultExportAfterWriteFailure() throws {
         let id = "test.embedded.export-retry-\(UUID().uuidString)"
         let sourceText = "Text(\"Exported\")"
