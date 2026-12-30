@@ -1,7 +1,7 @@
 use crate::{Fallback, ascii};
 
-pub fn contains_body(text: &str) -> bool {
-    text.as_bytes().windows(5).any(|s| s.eq_ignore_ascii_case(b"<body"))
+pub fn contains_body(text: impl AsRef<[u8]>) -> bool {
+    text.as_ref().windows(5).any(|s| s[0] == b'<' && s[1..].eq_ignore_ascii_case(b"body"))
 }
 
 pub fn wrap(body: &str, dark: bool, outgoing: bool, keys: &[&str]) -> Result<String, Fallback> {

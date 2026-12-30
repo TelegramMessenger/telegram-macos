@@ -1,4 +1,3 @@
-import Foundation
 import ChatHistoryPosition
 
 enum FuzzProfile: String, CaseIterable {
@@ -119,7 +118,7 @@ enum FuzzStreams {
             for event in events { scenario = scenario.at(frame, event) }
         }
         if hidden { scenario = scenario.at(activeFrames, .show) }
-        return scenario.run(frames: frames)
+        return scenario
     }
 
     static func shrink(_ scenario: Scenario, failing: (Scenario) -> Bool) -> Scenario {

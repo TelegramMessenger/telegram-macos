@@ -88,6 +88,7 @@ test "the local live call hides the join button" {
 
 test "an empty scheduled call shows its countdown" {
     scenario("scheduledEmpty")
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 86400]))
     expect(element("open").text == "Scheduled Video Chat Starts tomorrow at 7:18 AM")
     expect(!element("join").exists)
     expect(element("timer").frame.x == 321)
@@ -98,6 +99,7 @@ test "an empty scheduled call shows its countdown" {
 
 test "an expired scheduled call shows a signed countdown" {
     scenario("scheduledPast")
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": -86400]))
     expect(element("open").text == "Scheduled Video Chat Starts Time.yesterday Time.at 5:02 AM")
     expect(!element("join").exists)
     expect(element("timer").frame.x == 314)
@@ -500,4 +502,103 @@ test "the countdown changes its text and rolls in the direction of the change" {
     expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 65, "previousRemainingSeconds": 66], nil).timerGlyphTransition == "pushUp")
     expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 3607, "previousRemainingSeconds": 3606], nil).timer == "1:00:07")
     expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 3607, "previousRemainingSeconds": 3606], nil).timerGlyphTransition == "push")
+}
+
+test "the countdown keeps the hours beyond a full day, its sign and its whole days" {
+    expect(groupCallWait(86399) == "23:59:59")
+    expect(groupCallWait(86400) == "1 day")
+    expect(groupCallWait(86401) == "24:00:01")
+    expect(groupCallWait(172799) == "47:59:59")
+    expect(groupCallWait(172800) == "2 days")
+    expect(groupCallWait(604800) == "1 week")
+    expect(groupCallWait(-86400) == "-1 day")
+    expect(groupCallWait(-86401) == "-24:00:01")
+    expect(groupCallWait(-172799) == "-47:59:59")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172799, "previousRemainingSeconds": 172800], nil).timer == "47:59:59")
+}
+
+test "the countdown rolls only between two times and changes to and from whole days at once" {
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172800, "timerTickAnimation": true, "previousRemainingSeconds": 172801], nil).timerGlyphTransition == "")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172800, "timerTickAnimation": true, "previousRemainingSeconds": 172801], nil).animateTimer == false)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172799, "timerTickAnimation": true, "previousRemainingSeconds": 172800], nil).timerGlyphTransition == "")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172799, "timerTickAnimation": true, "previousRemainingSeconds": 172800], nil).animateTimer == false)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 86400, "timerTickAnimation": true, "previousRemainingSeconds": 86401], nil).timerGlyphTransition == "")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 86400, "timerTickAnimation": true, "previousRemainingSeconds": 86401], nil).animateTimer == false)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 86399, "timerTickAnimation": true, "previousRemainingSeconds": 86400], nil).timerGlyphTransition == "")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 86399, "timerTickAnimation": true, "previousRemainingSeconds": 86400], nil).animateTimer == false)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": -86400, "timerTickAnimation": true, "previousRemainingSeconds": -86399], nil).timerGlyphTransition == "")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": -86400, "timerTickAnimation": true, "previousRemainingSeconds": -86399], nil).animateTimer == false)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": -86401, "timerTickAnimation": true, "previousRemainingSeconds": -86400], nil).timerGlyphTransition == "")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": -86401, "timerTickAnimation": true, "previousRemainingSeconds": -86400], nil).animateTimer == false)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172798, "timerTickAnimation": true, "previousRemainingSeconds": 172799], nil).timerGlyphTransition == "pushUp")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172798, "timerTickAnimation": true, "previousRemainingSeconds": 172799], nil).animateTimer == true)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172801, "timerTickAnimation": true, "previousRemainingSeconds": 172802], nil).timerGlyphTransition == "pushUp")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172801, "timerTickAnimation": true, "previousRemainingSeconds": 172802], nil).animateTimer == true)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 86398, "timerTickAnimation": true, "previousRemainingSeconds": 86399], nil).timerGlyphTransition == "pushUp")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 86398, "timerTickAnimation": true, "previousRemainingSeconds": 86399], nil).animateTimer == true)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": -86402, "timerTickAnimation": true, "previousRemainingSeconds": -86401], nil).timerGlyphTransition == "push")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": -86402, "timerTickAnimation": true, "previousRemainingSeconds": -86401], nil).animateTimer == true)
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172799, "previousRemainingSeconds": 172799], nil).timerGlyphTransition == "")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 172799, "previousRemainingSeconds": nil], nil).timerGlyphTransition == "")
+}
+
+test "a countdown of more than a day is as wide as its digits" {
+    scenario("scheduledEmpty")
+    expect(replace(element("timer").text, " ", "") == "25:08:20")
+    expect(element("timer").frame.width == 6 * groupCallDigitWidth(groupCallTimerFont()) + 2 * groupCallLineSize(":", groupCallTimerFont(), 1000000)[0] + 10)
+    expect(element("timer").frame.x + element("timer").frame.width == 370)
+}
+
+test "a late countdown of more than a day is as wide as its digits and sign" {
+    scenario("scheduledPast")
+    expect(replace(element("timer").text, " ", "") == "-25:08:20")
+    expect(element("timer").frame.width == groupCallLineSize("-", groupCallTimerFont(), 1000000)[0] + 6 * groupCallDigitWidth(groupCallTimerFont()) + 2 * groupCallLineSize(":", groupCallTimerFont(), 1000000)[0] + 10)
+    expect(element("timer").frame.x + element("timer").frame.width == 370)
+}
+
+test "a long countdown leaves room for the text in a narrow header" {
+    scenario("scheduledEmpty")
+    set(width: 240, panel: mergeRecord(state("panel"), ["layoutWidth": 240, "membersMeasurementWidth": 240, "remainingSeconds": 604799]))
+    expect(replace(element("timer").text, " ", "") == "167:59:59")
+    expect(element("timer").frame.x + element("timer").frame.width == 230)
+    expect(element("callTitle").frame.x == 22)
+    expect(element("callTitle").frame.width > 0)
+    expect(element("callTitle").frame.x + element("callTitle").frame.width <= element("timer").frame.x - 8)
+    expect(element("callStatus").frame.x == 22)
+    expect(element("callStatus").frame.width > 0)
+    expect(element("callStatus").frame.x + element("callStatus").frame.width <= element("timer").frame.x - 8)
+}
+
+test "a moving countdown leaves room for the text in a narrow header" {
+    scenario("scheduledEmpty")
+    set(width: 240, panel: mergeRecord(state("panel"), ["layoutWidth": 240, "membersMeasurementWidth": 240, "remainingSeconds": 172799, "previousRemainingSeconds": 172800, "timerTickAnimation": true]))
+    expect(replace(element("timer").text, " ", "") == "47:59:59")
+    expect(element("timer").frame.x + element("timer").frame.width == 217)
+    expect(element("callTitle").frame.x == 22)
+    expect(element("callTitle").frame.width > 0)
+    expect(element("callTitle").frame.x + element("callTitle").frame.width <= element("timer").frame.x - 8)
+    expect(element("callStatus").frame.x == 22)
+    expect(element("callStatus").frame.width > 0)
+    expect(element("callStatus").frame.x + element("callStatus").frame.width <= element("timer").frame.x - 8)
+}
+
+test "a late countdown leaves room for the text in a narrow header" {
+    scenario("scheduledPast")
+    set(width: 240, panel: mergeRecord(state("panel"), ["layoutWidth": 240, "membersMeasurementWidth": 240, "remainingSeconds": -172799, "previousRemainingSeconds": -172798, "timerTickAnimation": true]))
+    expect(replace(element("timer").text, " ", "") == "-47:59:59")
+    expect(element("timer").frame.x + element("timer").frame.width == 217)
+    expect(element("callTitle").frame.x == 22)
+    expect(element("callTitle").frame.width > 0)
+    expect(element("callTitle").frame.x + element("callTitle").frame.width <= element("timer").frame.x - 8)
+    expect(element("callStatus").frame.x == 22)
+    expect(element("callStatus").frame.width > 0)
+    expect(element("callStatus").frame.x + element("callStatus").frame.width <= element("timer").frame.x - 8)
+}
+
+test "a long countdown keeps the text of a wide header whole" {
+    scenario("scheduledEmpty")
+    set(panel: mergeRecord(state("panel"), ["remainingSeconds": 604799, "timerTickAnimation": true]))
+    expect(element("callTitle").frame.width == groupCallLineSize("Scheduled Video Chat", groupCallTitleFont(), 280)[0])
+    expect(element("callStatus").frame.width == groupCallLineSize("Starts tomorrow at 7:18 AM", groupCallMembersFont(), 190)[0])
+    expect(element("callTitle").frame.x + element("callTitle").frame.width <= element("timer").frame.x - 8)
 }

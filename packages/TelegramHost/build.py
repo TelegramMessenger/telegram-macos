@@ -801,7 +801,8 @@ def place_helper_file(source, target):
         old, new = target.stat(), source.stat()
         if (old.st_size, old.st_mode, old.st_mtime_ns) == (new.st_size, new.st_mode, new.st_mtime_ns):
             with source.open("rb") as ready, target.open("rb") as placed:
-                a, b = bytearray(256 * 1024), bytearray(256 * 1024)
+                chunk = min(new.st_size, 256 * 1024) or 1
+                a, b = bytearray(chunk), bytearray(chunk)
                 while size := ready.readinto(a):
                     if placed.readinto(b) != size or a != b:
                         break
@@ -1075,11 +1076,10 @@ def place(file, output):
     elif file == OFFICIAL_SKINS:
         place_windows_skins(file, output)
     elif file.is_dir():
-        shutil.copytree(file, output / file.name, dirs_exist_ok=True)
-    elif file.suffix.lower() == ".dll":
-        place_helper_file(file, output / file.name)
+        shutil.copytree(file, output / file.name, dirs_exist_ok=True,
+                        copy_function=lambda src, dst: place_helper_file(Path(src), Path(dst)))
     else:
-        shutil.copy2(file, output / file.name)
+        place_helper_file(file, output / file.name)
 
 
 def copy_plane(output):

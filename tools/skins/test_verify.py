@@ -93,6 +93,7 @@ class MatrixTests(unittest.TestCase):
         self.prelude = self.root / verify.coverage["PRELUDE"]
         self.prelude.parent.mkdir(parents=True)
         self.prelude.write_text(PRELUDE)
+        (self.prelude.parent / "TelegramLibraries.json").write_text("{}")
         registry = dict.fromkeys(["Label", "Icon", "Surface", "Separator"])
         settings = patch.multiple(verify, ROOT=self.root, GOLDENS=self.root / "goldens", CONTRACTS=registry)
         settings.start()
@@ -277,21 +278,37 @@ Text(title).onTap { emit("Separator()") }''')
         verify.golden_path("child").write_text(json.dumps({"macOS": platform.mac_ver()[0].split(".")[0], "shots": {}}))
         calls = []
         profiles = {}
+        modules = self.prelude.parent / "modules"
+        modules.mkdir()
+        (modules / "shared.loom").touch()
 
         def run(command, env):
-            binary, action, file, *args = command
-            self.assertEqual(binary, "loomc-telegram")
+            if "test" in command:
+                prefix = verify.loom_command("test")
+                self.assertEqual(command[:len(prefix)], prefix)
+                action = "test"
+                file, *args = command[len(prefix):]
+            else:
+                binary, action, file, *args = command
+                self.assertEqual(binary, "loomc-telegram")
             if action == "export-profile":
                 self.assertNotIn("LOOM_DEVELOPER_CLI", env)
                 self.assertEqual(env["LOOM_SKIN_SOURCE"], str(self.root / "skins/child"))
                 self.assertEqual(env["LOOM_SKIN_STRICT"], "1")
                 self.assertNotIn(file, profiles)
                 profiles[file] = env.get("LOOM_SKIN_PROTECTED")
+                file.mkdir()
+                (file / "profile.json").write_text("{}")
                 return 0, ""
             self.assertNotIn("LOOM_SKIN_SOURCE", env)
             self.assertNotIn("LOOM_SKIN_PROTECTED", env)
             self.assertEqual(env["LOOM_DEVELOPER_CLI"], "1")
-            calls.append((action, file, profiles[args[args.index("--profile") + 1]]))
+            self.assertEqual(env.get("LOOM_BIN"), None if action == "test" else "loomc-telegram")
+            profile = args[args.index("--profile") + 1]
+            self.assertTrue((profile / "TelegramLibraries.json").is_file())
+            self.assertEqual(json.loads((profile / "profile.json").read_text())["modules"],
+                             {"telegram:shared": "modules/shared.loom"})
+            calls.append((action, file, profiles[profile]))
             if action == "shot":
                 self.assertIn("--all", args)
                 (Path(args[-1]) / "day.png").write_bytes(b"fixture")
@@ -313,11 +330,13 @@ Text(title).onTap { emit("Separator()") }''')
         exported = []
 
         def run(command, env):
-            _, action, file, *args = command
-            if action == "export-profile":
-                exported.append(file)
+            if command[:2] == ["loomc-telegram", "export-profile"]:
+                profile = command[2]
+                profile.mkdir()
+                (profile / "profile.json").write_text("{}")
+                exported.append(profile)
             else:
-                self.assertEqual(args[args.index("--profile") + 1], exported[-1])
+                self.assertEqual(command[command.index("--profile") + 1], exported[-1])
                 self.assertTrue(exported[-1].parent.is_dir())
             return 0, ""
 
@@ -328,6 +347,14 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertEqual(len(set(exported)), 2)
         self.assertEqual(len(exported), 2)
         self.assertFalse(any(folder.parent.exists() for folder in exported))
+        screen = next(iter(self.screens()))
+        for desktop in ("", "LoomDesktop"):
+            with patch.dict(os.environ, LOOM_BIN="loomc-telegram", LOOM_DESKTOP_BIN=desktop), \
+                    patch.object(verify, "run", return_value=(0, "")) as builtin:
+                self.assertEqual(verify.check_test(screen, "builtin", None, {}), ([], {}))
+            command, env = builtin.call_args.args
+            self.assertEqual(command, verify.loom_command("test", screen, "--repo", self.root))
+            self.assertIsNone(env.get("LOOM_BIN"))
 
     @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
     def test_skins_share_one_pool_and_keep_their_own_results(self, _):

@@ -348,12 +348,13 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     private var update: ((Value) -> Void)?
     private var restoringScroll = false
 
-    init<Context: AccountContextProtocol>(
+    init?<Context: AccountContextProtocol>(
         context: Context,
         peerId: EnginePeer.Id,
         isEmbeddedInProfile: Bool,
         profileTheme: Signal<ProfileColors?, NoError>,
         analyticsContext: AnalyticsContext?,
+        interaction: ChatInteraction,
         isSavedMessages: Bool
     ) {
         self.context = context
@@ -366,7 +367,8 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         self.appearance = sharedMediaAppearance(appAppearance, isEmbeddedInProfile: isEmbeddedInProfile, profileTheme: nil)
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         self.analyticsContext = origin
-        self.rows = PeerMediaUIHooks.makeChatRowsHost(context, chatLocation, mode, isSavedMessages, origin)
+        guard let rows = PeerMediaUIHooks.makeChatRowsHost(context, chatLocation, mode, isSavedMessages, origin, interaction) else { return nil }
+        self.rows = rows
         location.set(.single(currentLocation))
     }
 
@@ -378,7 +380,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
     }
 
     func configuration() -> LoomScreenConfiguration? {
-        guard var config = rows.configuration else { return nil }
+        var config = rows.configuration
         let attach = config.configure
         config.configure = { [self] page in
             attach?(page)

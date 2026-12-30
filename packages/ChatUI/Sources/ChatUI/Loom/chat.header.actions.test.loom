@@ -237,3 +237,33 @@ test "a pending block keeps its button busy while add stays usable" {
     tap("block")
     expectEvent("blockContact", args: [""])
 }
+
+test "a long name stays clear of the cross and keeps the words around it" {
+    set(width: 356, panel: ["kind": "contact", "canBlock": false, "autoArchived": false, "peerTitle": "Alexandrina Wilhelmina Featherstonehaugh Montgomery", "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("addTitle").frame.x >= 42 && element("addTitle").frame.x + element("addTitle").frame.width <= element("dismiss").frame.x)
+    expect(element("addTitle").text == "Add Alexandrina Wilhelmina Featherstonehaugh Montgomery to Contacts")
+    expect(element("add").frame.x == 0 && element("add").frame.width == 356)
+    tap("add")
+    expectEvent("addContact", args: [""])
+    tap("dismiss")
+    expectEvent("dismiss", args: [])
+}
+
+test "the end of the sentence stays in view after a long name" {
+    set(width: 356, panel: ["kind": "contact", "canBlock": false, "autoArchived": false, "peerTitle": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWiiiiiiii", "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    set(width: 356, panel: ["kind": "contact", "canBlock": false, "autoArchived": false, "peerTitle": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWiiiiiWWW", "dismissIcon": ["width": 24, "height": 24, "scale": 2], "before": element("addTitle").frame.width])
+    expect(panel.before > 200 && element("addTitle").frame.width > 200)
+    expect(element("addTitle").frame.width != panel.before)
+}
+
+test "a short name stays in the middle of the bar" {
+    set(width: 356, panel: ["kind": "contact", "canBlock": false, "autoArchived": false, "peerTitle": "Ann", "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("addTitle").frame.x + element("addTitle").frame.width / 2 == 178)
+    expect(element("add").frame.height == 35 && !element("block").exists)
+}
+
+test "two buttons have no name in them" {
+    set(width: 356, panel: ["kind": "contact", "canBlock": true, "autoArchived": false, "peerTitle": "Ann", "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(!element("addTitle").exists && element("add").text == "Add Contact")
+    expect(element("add").frame.width == 178 && element("block").frame.x == 178)
+}

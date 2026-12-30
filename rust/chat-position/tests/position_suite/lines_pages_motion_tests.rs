@@ -239,6 +239,7 @@ fn testPagingRetriesReducedMotionAndCoalescing() {
     let b = run_checked(spread, PositionConfiguration::new(), None, &DEFAULT_INVARIANTS);
     assert_eq!(a.engine().offset_px(), b.engine().offset_px());
     assert_eq!(a.engine().geometry().total_px(), b.engine().geometry().total_px());
+    assert_eq!(super::support::harness::row_hits(a.engine()), super::support::harness::row_hits(b.engine()));
     let tops_a: Vec<f64> = a.result.sample(79).unwrap().rows.iter().map(|r| r.presented_top_pt).collect();
     let tops_b: Vec<f64> = b.result.sample(79).unwrap().rows.iter().map(|r| r.presented_top_pt).collect();
     assert_eq!(tops_a, tops_b);

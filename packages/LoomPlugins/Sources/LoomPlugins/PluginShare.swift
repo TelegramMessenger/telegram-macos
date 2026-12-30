@@ -1,6 +1,5 @@
 import PlatformServices
 import Foundation
-@_spi(LoomTools) import Loom3D
 import LoomCore
 @_spi(LoomTools) import LoomUI
 
@@ -162,7 +161,7 @@ enum LoomPluginSnapshotCapture {
     }
 
     private static func render(_ view: LoomView, scale: CGFloat) -> LoomPixelImage? {
-        view.withSceneStill { view.snapshotImage(scale: scale) } ?? nil
+        view.snapshotImage(scale: scale)
     }
 
     static func preview(_ image: LoomPixelImage) -> LoomPixelImage? {
@@ -170,13 +169,4 @@ enum LoomPluginSnapshotCapture {
     }
 
     static func png(_ image: LoomPixelImage) -> Data? { Platform.current.pngData(image) }
-}
-
-public extension LoomView {
-    func withSceneStill<T>(_ capture: () -> T) -> T? {
-        #if canImport(AppKit) && !LOOM_PORTABLE
-        if let scene = plugin(LoomScenePlugin.self), scene.stats.metal { return scene.withSnapshot(capture) }
-        #endif
-        return capture()
-    }
 }

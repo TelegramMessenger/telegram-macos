@@ -2,7 +2,6 @@ import XCTest
 import ChatHistoryPosition
 
 final class InputAndLockTests: XCTestCase {
-    private func key(_ row: Int) -> RowKey { EngineHarness.key(row) }
     private var pinPt: Double { let v = Viewport(); return v.bottomPt - v.restGapPt }
 
     func testInputHoldsPinsAndReleases() {

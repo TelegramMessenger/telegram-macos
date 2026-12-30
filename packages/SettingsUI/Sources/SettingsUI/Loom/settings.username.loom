@@ -23,7 +23,9 @@ state usernames = ["username": "", "items": nil] from peers.usernames(me != nil 
 state name = ""
 state seeded = false
 state query = nil
-state check = nil from account.checkUsername(query)
+state checkExpired = false
+state checkTimer = nil
+state check = nil from account.checkUsername(checkExpired || query == savedName() ? nil : query)
 state pending = [:]
 state toggling = nil
 state canSave = false
@@ -36,7 +38,18 @@ func validationState(status) = status.kind == "checking" ? "progress"
     : status.kind == "invalidFormat" && status.username != "" ? "fail"
     : status.kind == "availability" ? (status.availability == "available" ? "success" : "fail")
     : "none"
-func current() = query == nil ? ["state": "none", "username": name]
+func checkingName() = current().state == "progress" ? query : nil
+func watchCheck() {
+    checkTimer.cancel()
+    let checked = checkingName()
+    if checked != nil {
+        checkTimer = after(30) {
+            if checkingName() == checked { checkExpired = true }
+        }
+    }
+}
+func current() = query == nil || query == savedName() ? ["state": "none", "username": name]
+    : checkExpired ? ["state": "expired", "username": query]
     : check.username != query || (query != "" && check.kind == nil) ? ["state": "pending", "username": query]
     : ["state": validationState(check), "username": check.username,
        "format": check.format ?? "", "availability": check.availability ?? ""]
@@ -73,7 +86,9 @@ on input(id, text) {
         name = query ?? savedName()
         return
     }
-    query = publicNames.typed(text)
+    let typed = publicNames.typed(text)
+    if query != typed { checkExpired = false }
+    query = typed
     if query != text { name = query }
     canSave = saveable(current())
     showSaveState()
@@ -191,7 +206,11 @@ SettingsPage(sections: [
                     }.padding(leading: rowInset, top: 12, bottom: 11, trailing: st.state == "progress" ? rowInset + 20 : rowInset).fillWidth()
                     if st.state == "progress" { BusyIndicator(variant: .standard, tone: .secondary).frame(width: 18, height: 18).margin(trailing: rowInset) }
                 }.fillWidth()
-            }
+                if st.state == "expired" {
+                    RowSeparator()
+                    ActionRow(title: l10n("AppDelegate.TryAgain"), id: "retryUsername").onTap { checkExpired = false }
+                }
+            }.onChange(of: checkingName()) { watchCheck() }
             if st.state == "fail" && st.username != "" {
                 Status(text: failText(st), color: failColor(st), rich: true)
             }

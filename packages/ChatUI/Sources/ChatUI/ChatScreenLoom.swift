@@ -69,7 +69,6 @@ final class ChatScreenLoomHost {
         average = chatTheme.colors.chatBackground.loomSRGBHex
         attachChrome()
         _ = view.handle("open", [.double(frame.width), .double(frame.height), wallpaperValue])
-        view.updateNow()
         slots.ensure(in: view)
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
             self?.refreshWallpaper()

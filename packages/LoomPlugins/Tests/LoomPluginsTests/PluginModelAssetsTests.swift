@@ -6,7 +6,7 @@ import LoomCompilerXPC
 import LoomModelPayload
 import LoomStore
 import LoomTelegramAPI
-import LoomUI
+@testable import LoomUI
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 @_spi(LoomPluginTools) @testable import LoomPluginsCore
@@ -38,9 +38,7 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
         let manifest = try permissions.map {
             try makeManifest(assetHashes: assetHashes, background: background, engine: engine, permissions: $0)
         } ?? makeManifest(assetHashes: assetHashes, background: background, engine: engine)
-        var result: [String: Data] = ["plugin.json": manifest, "documents/main.loom": Data((source ?? sceneSource).utf8)]
-        for (k, v) in assets { result[k] = v }
-        return result
+        return assets.merging(["plugin.json": manifest, "documents/main.loom": Data((source ?? sceneSource).utf8)]) { asset, _ in asset }
     }
 
     private func validSkinnedPayloadData() -> Data { DemoCharacter3D.payload().encoded() }
@@ -49,14 +47,15 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
 
     private let sceneSource = """
     state clip = "walk"
-    state events = 0
+    state events = []
     on invoke(input) {}
-    on animationEvent(name) { events = events + 1 }
+    on tick(dt) {}
+    on animationEvent(name, id, clip) { events = events + ["\\(name) \\(id) \\(clip)"] }
     Scene3D(camera: .perspective(fov: 45, position: [0, 2, 5], target: [0, 1, 0])) {
         Light(.ambient, intensity: 0.6)
         Model("hero.usdz") {
             Mesh(.box).size([0.1, 0.5, 0.1]).attach("rightHand")
-        }.play(clip, loop: true, blend: 0.2).id("hero")
+        }.play(clip, loop: true, blend: 0.2).events(["walk": [[0, "started"]]]).id("hero")
     }.frame(height: 240)
     """
 
@@ -204,8 +203,6 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
     func testSignedRepositoryModelResolvesOnlyWhileGrantedAndReimportsOnReload() throws {
         #if canImport(AppKit)
         Loom3D.install()
-        Loom3D.headless = true
-        defer { Loom3D.headless = false }
         #endif
 
         let dir = try pluginTestDirectory(prefix: "loom-plugin-3d-")
@@ -237,17 +234,19 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 320, height: 260)))
         XCTAssertNil(view.models?.modelPayloadData(named: "hero.usdz"))
         #if canImport(AppKit)
-        let plugin = try XCTUnwrap(view.plugin(LoomScenePlugin.self))
-        let hero = try XCTUnwrap(plugin.scene.node("hero"))
-        XCTAssertNil(hero.modelAsset)
+        let clock = view.frameClock ?? LoomFrameClock(view: view)
+        view.frameClock = clock
+        clock.drive(period: 0.02, from: Date().timeIntervalSince1970)
+        let step = { (seconds: Double) in clock.advanceManual(to: clock.frameTarget + seconds); view.updateNow() }
+        for _ in 0 ..< 4 { step(0.08) }
+        XCTAssertEqual(view.runtime.value(of: "events"), .list([]))
         #endif
         try runtime.grantFromSettings("assets.3d", record: XCTUnwrap(registry.record(pkg.manifest.id)))
         XCTAssertNotNil(view.models?.modelPayloadData(named: "hero.usdz"))
         #if canImport(AppKit)
-        XCTAssertNotNil(hero.modelAsset)
-        XCTAssertEqual(hero.animPlayer?.clipName, "walk")
-        for _ in 0 ..< 4 { plugin.tick(0.08) }
-        XCTAssertEqual(view.runtime.value(of: "events")?.asInt, 1)
+        XCTAssertTrue(waitFor { step(0.02); return view.runtime.value(of: "events") == .list([.string("started hero walk")]) })
+        for _ in 0 ..< 4 { step(0.08) }
+        XCTAssertEqual(view.runtime.value(of: "events"), .list([.string("started hero walk"), .string("footstep_left hero walk")]))
         #endif
         try registry.revoke("assets.3d", plugin: pkg.manifest.id)
         XCTAssertFalse(session.active)
