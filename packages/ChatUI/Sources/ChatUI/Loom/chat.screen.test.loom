@@ -496,6 +496,19 @@ test "toast text wraps inside a narrow chat" {
     expect(toastPanel(["id": 1, "text": "Copied"], ["w": 700, "top": 62, "overflow": 0]).h == 36)
 }
 
+test "a full bot answer is shown to its last word in a narrow chat" {
+    handle("chrome", args: [["w": 380, "h": 640, "windowHeight": 640, "shadowX": 0, "shadowWidth": 380, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
+    handle("toast", args: ["Your order 4815 is ready. Pick it up at the north entrance of the Lab Building, 1 Sample Street, before 18:00 today. Bring your ID and the code 20 47 16: without the code we can't hand the order over."])
+    expect(count(toast.text) > 190 && count(toast.text) <= 200)
+    expect(element("toast.text").frame.height == overlayText(toast.text, 13, "regular", "text", 0, 320).th)
+    expect(element("toast").frame.height == element("toast.text").frame.height + 16 && element("toast").frame.width <= 356)
+}
+
+test "the widest bot answer fits and one made of line breaks stays bounded" {
+    expect(toastPanel(["id": 1, "text": padStart("", 200, "W")], ["w": 380, "top": 62, "overflow": 0]).text.th == overlayText(padStart("", 200, "W"), 13, "regular", "text", 0, 320).th)
+    expect(toastPanel(["id": 1, "text": join(range(100), "\n")], ["w": 380, "top": 62, "overflow": 0]).h < 230)
+}
+
 test "bold marks of a translation are neither shown nor measured in the stars notice" {
     scenario("stars-german")
     expect(element("star.info").text == "Du hast mit 2 Sternen reagiert.")
