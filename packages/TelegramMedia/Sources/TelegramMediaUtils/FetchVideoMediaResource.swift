@@ -68,11 +68,11 @@ private func writeTemporaryFilm(named name: @autoclosure @escaping () -> String,
     }
 }
 
-func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
+func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource, moved: @escaping () -> Void) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
         let source: ArchiveSource = .resource(resource)
-        return archiver.fetch(source).start(next: { status in
+        return archiver.fetch(source, moved: moved).start(next: { status in
             switch status {
             case let .done(url):
                 subscriber.putNext(.moveLocalFile(path: url.path))

@@ -135,7 +135,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     open func deferredStartup() {
-        Sender.resumeArchives(engine)
+        subscriptions.add((sharedContext.isPasscodeLocked |> filter { !$0 } |> take(1)).start(next: { [engine] _ in Sender.resumeArchives(engine) }))
         subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(engine: engine, basePath: account.basePath))
         _ = engine.payments.keepStarGiftsUpdated().start()
         _ = engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStandalone()

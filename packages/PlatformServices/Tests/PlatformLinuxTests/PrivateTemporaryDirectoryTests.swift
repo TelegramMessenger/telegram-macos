@@ -105,13 +105,16 @@ final class PrivateTemporaryDirectoryTests: XCTestCase {
         let running = try start(), names = ["telegram-session-ended1", "telegram-session-unsent", "telegram-session-queued", "telegram-session-start1", "telegram-session-notes", "telegram-session-shared", "tg-photos"]
         for name in names + [running.lastPathComponent] {
             let folder = shared.appendingPathComponent(name), archive = folder.appendingPathComponent("tg_temp_archive_1_2")
-            let date = name == "telegram-session-start1" ? Date() : Date(timeIntervalSinceNow: name == "telegram-session-queued" ? -29 * 86_400 : -31 * 86_400)
+            let date = name == "telegram-session-start1" ? Date() : Date(timeIntervalSinceNow: name == "telegram-session-queued" ? -365 * 86_400 : -31 * 86_400)
             try FileManager.default.createDirectory(at: archive, withIntermediateDirectories: true)
-            if name != "telegram-session-unsent" { _ = PlatformFiles.markAsQueued(archive, for: [1, -2]) }
+            _ = try file("preview", in: folder)
+            if name != "telegram-session-unsent" && name != "telegram-session-ended1" { try Data().write(to: archive.appendingPathExtension("account.binding.writing.queued")) }
             try FileManager.default.setAttributes([.posixPermissions: name == "telegram-session-shared" ? 0o755 : 0o700, .modificationDate: date], ofItemAtPath: folder.path)
         }
-        XCTAssertEqual(PlatformFiles.queuedMarks().filter { $0.owner == [1, -2] && $0.mark.path.contains("queued/") }.count, 1)
+        XCTAssertEqual(PlatformFiles.queuedMarks(owner: "account").filter { $0.path.contains("queued/") }.count, 1)
         XCTAssertEqual(try Set(names.dropFirst(2) + [running, start()].map(\.lastPathComponent)), try Set(FileManager.default.contentsOfDirectory(atPath: shared.path)))
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: shared.appendingPathComponent("telegram-session-queued").path)), ["tg_temp_archive_1_2", "tg_temp_archive_1_2.account.binding.writing.queued"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: running.appendingPathComponent("preview").path))
     }
 
     func testForeignFilesWithSimilarNamesStayAsTheyWere() throws {

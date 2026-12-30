@@ -234,10 +234,7 @@ final class AccountMediaTests: XCTestCase {
         return Self.outcome(Signal<Data, EngineFetchResourceError> { subscriber in
             let data = (box.resourceData(resource) |> filter { $0.complete }).start(next: { subscriber.putNext($0.read() ?? Data()) })
             let fetch = box.fetchedResource(resource, parameters: nil).start(error: subscriber.putError)
-            return ActionDisposable {
-                fetch.dispose()
-                data.dispose()
-            }
+            return ActionDisposable { fetch.dispose(); data.dispose() }
         }, seconds)
     }
 
@@ -323,14 +320,29 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func filledFolder(_ name: String, copies: Int = 1, of bytes: Data = Data("text".utf8)) throws -> URL {
-        let folder = Self.folder.appendingPathComponent(name)
+        let folder = name.hasPrefix("tg_temp_archive_") ? Self.files.temporaryDirectory.appendingPathComponent("\(name)_\(UInt64.random(in: 0 ... .max))") : Self.folder.appendingPathComponent(name)
+        if name.hasPrefix("tg_temp_archive_") { addTeardownBlock { try? Self.files.removeItem(at: folder) } }
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         for index in 0 ..< copies { try bytes.write(to: folder.appendingPathComponent(index == 0 ? "file" : "file\(index)")) }
         return folder
     }
 
+    private func deleteQueued(_ ids: [EngineMessage.Id]) { _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages(ids, forEachMedia: nil) }) }
     private func marks(_ folder: URL) -> [String] {
-        (PlatformFiles.entries(Self.folder) ?? []).filter { $0.hasPrefix(folder.lastPathComponent + ".") }
+        (PlatformFiles.entries(folder.deletingLastPathComponent()) ?? []).filter { $0.hasPrefix(folder.lastPathComponent + ".") && $0.hasSuffix(".queued") }
+    }
+
+    func testAZipWithoutAWritableNoteIsStoredBeforeQueueing() throws {
+        let folder = try filledFolder("tg_temp_archive_33"), archive = LocalFileArchiveMediaResource(randomId: 33, path: folder.path, isStagingDirectory: true)
+        XCTAssertTrue(archive.matchesStagingDirectory(bind: true))
+        let note = try XCTUnwrap(ArchiveTicket.note(archive, owner: ArchiveTicket.owner(Self.account), peer: Self.friend, message: nil))
+        try Self.files.createDirectory(at: note, withIntermediateDirectories: false)
+        defer { try? Self.files.removeItem(at: note) }
+        let result = Sender.enqueue(media: [Self.file("Unmarked.zip", archive, "application/zip")], caption: ChatTextInputState(inputText: "Unmarked.zip"), context: showAccount(), peerId: Self.friend, replyId: nil, threadId: nil)
+        let id = try XCTUnwrap(Self.outcome(result).value?.first ?? nil)
+        XCTAssertNotNil(box.completedResourcePath(archive))
+        XCTAssertFalse(Self.files.fileExists(atPath: folder.path))
+        deleteQueued([id])
     }
 
     func testAZipCancelledWhileItIsPackedIsNotStoredAndItsFolderIsNoLongerKept() throws {
@@ -338,10 +350,12 @@ final class AccountMediaTests: XCTestCase {
         let archive = LocalFileArchiveMediaResource(randomId: 24, path: folder.path, isStagingDirectory: true), zip = Self.file("Large.zip", archive, "application/zip")
         XCTAssertTrue(archive.matchesStagingDirectory(bind: true), "the send window does this before a ZIP can be sent")
         let sent = [Self.friend, Self.account.peerId].compactMap { Self.outcome(Sender.enqueue(media: [zip], caption: ChatTextInputState(inputText: "Large.zip"), context: context, peerId: $0, replyId: nil, threadId: nil)).value?.first ?? nil }
-        XCTAssertEqual([sent.count, marks(folder).count], [2, 2])
+        guard sent.count == 2 else { return XCTFail("Both messages must be queued") }
+        XCTAssertTrue(Self.wait { self.marks(folder).count == 2 })
         for (message, left) in [(sent[0], 1), (sent[1], 0)] {
-            _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([message], forEachMedia: nil) })
+            deleteQueued([message])
             XCTAssertTrue(Self.wait { self.marks(folder).count == left })
+            XCTAssertTrue(archive.matchesStagingDirectory())
         }
         _ = try waitForArchive(archive)
         XCTAssertNil(box.completedResourcePath(archive))
@@ -354,33 +368,51 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(archive.matchesStagingDirectory(bind: true), "the send window does this before a ZIP can be sent")
         let zip = EnqueueMessage.message(text: "Again.zip", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: Self.file("Again.zip", archive, "application/zip")), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         let sending = Sender.enqueue(messages: [zip], context: context, peerId: Self.friend)
-        XCTAssertEqual(marks(folder), ["tg_temp_archive_26.\(Self.account.id.int64).queued"], "marked before the message is written")
+        func expected(_ id: EngineMessage.Id?) -> [String] {
+            ArchiveTicket.note(archive, owner: ArchiveTicket.owner(Self.account), peer: Self.friend, message: id).map { [$0.lastPathComponent] } ?? []
+        }
         let id = try XCTUnwrap(Self.outcome(sending).value?.first ?? nil)
-        XCTAssertTrue(Self.wait { self.marks(folder) == ["tg_temp_archive_26.\(Self.account.id.int64).\(id.peerId.toInt64()).\(id.namespace).\(id.id).queued"] })
+        XCTAssertTrue(Self.wait { self.marks(folder) == expected(id) && !expected(id).isEmpty })
         _ = Self.outcome(resendMessages(account: Self.account, messageIds: [id]))
         let resent = try XCTUnwrap(message("Again.zip"))
-        XCTAssertTrue(Self.wait { self.marks(folder) == ["tg_temp_archive_26.\(Self.account.id.int64).\(resent.id.peerId.toInt64()).\(resent.id.namespace).\(resent.id.id).queued"] })
+        XCTAssertTrue(Self.wait { self.marks(folder) == expected(resent.id) && !expected(resent.id).isEmpty })
         XCTAssertNil(box.completedResourcePath(archive))
         XCTAssertTrue(Self.wait(60) { self.marks(folder).isEmpty })
         XCTAssertNotNil(box.completedResourcePath(archive))
-        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([resent.id], forEachMedia: nil) })
+        deleteQueued([resent.id])
     }
 
     func testTheNextStartStoresTheZipOfAWaitingMessageAndForgetsTheOneOfADeletedMessage() throws {
         let ahead = LocalFileReferenceMediaResource(localFilePath: try filledFolder("ahead").appendingPathComponent("file").path, randomId: 30, size: 4)
         let first = try XCTUnwrap(Self.outcome(Self.send("ahead.txt", ahead, "text/plain")).value?.first ?? nil)
-        defer { _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([first], forEachMedia: nil) }) }
+        defer { deleteQueued([first]) }
+        let old = LocalFileArchiveMediaResource(randomId: 31, path: try filledFolder("tg_temp_archive_31").path, isStagingDirectory: true)
+        let new = LocalFileArchiveMediaResource(randomId: 32, path: try filledFolder("tg_temp_archive_32").path, isStagingDirectory: true)
+        XCTAssertTrue(old.matchesStagingDirectory(bind: true) && new.matchesStagingDirectory(bind: true))
+        _ = Self.outcome(Self.send("Changed.zip", old, "application/zip"))
+        let waiting = try XCTUnwrap(message("Changed.zip"))
+        let oldNote = try XCTUnwrap(ArchiveTicket.note(old, owner: ArchiveTicket.owner(Self.account), peer: Self.friend, message: waiting.id))
+        try Data().write(to: oldNote, options: .withoutOverwriting)
+        setFlags(waiting.flags, of: waiting, replacingWith: Self.file("Changed.zip", new, "application/zip"))
+        Sender.resumeArchives(TelegramEngine(account: Self.account))
+        XCTAssertTrue(Self.wait { !Self.files.fileExists(atPath: oldNote.path) })
+        XCTAssertNil(box.completedResourcePath(old))
+        XCTAssertNil(box.completedResourcePath(new))
+        XCTAssertTrue(new.matchesStagingDirectory())
+        deleteQueued([waiting.id])
         for (random, isWritten, isMarkedForIt) in [(25, true, true), (27, true, false), (28, false, true), (29, false, false)] as [(Int64, Bool, Bool)] {
             let folder = try filledFolder("tg_temp_archive_\(random)"), archive = LocalFileArchiveMediaResource(randomId: random, path: folder.path, isStagingDirectory: true)
             XCTAssertTrue(archive.matchesStagingDirectory(bind: true))
             let id = try XCTUnwrap(Self.outcome(Self.send("Left.zip", archive, "application/zip")).value?.first ?? nil)
-            if !isWritten { _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([id], forEachMedia: nil) }) }
-            let owner = [Self.account.id.int64] + (isMarkedForIt ? [id.peerId.toInt64(), Int64(id.namespace), Int64(id.id)] : [])
-            let mark = PlatformFiles.markAsQueued(FileManager.default.temporaryDirectory.appendingPathComponent(folder.lastPathComponent), for: owner)
-            Sender.resumeArchives(TelegramEngine(account: Self.account))
+            if !isWritten { deleteQueued([id]) }
+            let mark = try XCTUnwrap(ArchiveTicket.note(archive, owner: ArchiveTicket.owner(Self.account), peer: id.peerId, message: isMarkedForIt ? id : nil))
+            try Data().write(to: mark, options: .withoutOverwriting)
+            let engine = TelegramEngine(account: Self.account)
+            Sender.resumeArchives(engine)
+            Sender.resumeArchives(engine)
             XCTAssertTrue(Self.wait { !Self.files.fileExists(atPath: mark.path) })
             XCTAssertTrue(Self.wait(isWritten ? 20 : 1) { self.box.completedResourcePath(archive) != nil } == isWritten)
-            _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([id], forEachMedia: nil) })
+            deleteQueued([id])
         }
     }
 
@@ -395,7 +427,7 @@ final class AccountMediaTests: XCTestCase {
         let resent = try XCTUnwrap(message("Telegram Archive.zip"))
         XCTAssertNotEqual(resent.id, written[1])
         XCTAssertEqual(try read(restored(XCTUnwrap((resent.media.first as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource))).value, bytes)
-        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages(written + [resent.id], forEachMedia: nil) })
+        deleteQueued(written + [resent.id])
     }
 
     func testAFilmOfTheAppGoesWhenAllItsMessagesHaveItAndEachCanBeSentAgain() throws {
@@ -418,7 +450,7 @@ final class AccountMediaTests: XCTestCase {
                 XCTAssertEqual(read(resource).value, bytes, name)
                 XCTAssertEqual(resource.isUniquelyReferencedTemporaryFile, isOwn, name)
                 XCTAssertTrue(Self.wait { self.message(name, in: chat)?.attributes.contains { ($0 as? OutgoingMessageInfoAttribute)?.flags.contains(.transformedMedia) == true } == true }, "the upload read the whole film again: \(name)")
-                _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([second.id], forEachMedia: nil) })
+                deleteQueued([second.id])
             }
         }
     }
@@ -444,7 +476,7 @@ final class AccountMediaTests: XCTestCase {
             if reply == nil { XCTAssertTrue(Self.wait(20, until: goes), name) }
             XCTAssertEqual(read(film).value, try Data(contentsOf: Self.film), name)
             PendingVideoRenders.shared.cancel(path: film.path)
-            _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages(written, forEachMedia: nil) })
+            deleteQueued(written)
         }
     }
 
@@ -636,7 +668,7 @@ final class AccountMediaTests: XCTestCase {
         try Self.files.removeItem(at: waitForArchive(staged, in: preparation))
         XCTAssertNotNil(read(restored(staged)).value)
         XCTAssertTrue(Self.files.fileExists(atPath: document.path))
-        XCTAssertFalse(Self.files.fileExists(atPath: made.path))
+        XCTAssertTrue(Self.wait { !Self.files.fileExists(atPath: made.path) })
     }
 
     func testAGIFIsSentAsAFilmWhereTheSystemCanMakeOne() throws {
@@ -903,7 +935,7 @@ final class AccountMediaTests: XCTestCase {
         let message = try XCTUnwrap(message("waits.ogg")).withUpdatedMedia([Self.file("waits.ogg", resource, "audio/ogg").withUpdatedAttributes([attribute])])
         XCTAssertFalse(AutomaticMediaDownloadSettings.defaultSettings.isDownloable(message))
         XCTAssertEqual(APSongItem(.song(message), Self.account).userLocation, .other)
-        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([message.id], forEachMedia: nil) })
+        deleteQueued([message.id])
     }
 
     func testSaveAsAndShowInFinderCopyAFile() throws {
@@ -1348,11 +1380,11 @@ final class AccountMediaTests: XCTestCase {
         return try XCTUnwrap(Self.outcome(TelegramEngine(account: Self.account).withStoredData { $0.message(id) }).value ?? nil)
     }
 
-    private func setFlags(_ flags: EngineMessage.Flags, of message: EngineRawMessage) {
+    private func setFlags(_ flags: EngineMessage.Flags, of message: EngineRawMessage, replacingWith file: TelegramMediaFile? = nil) {
         _ = Self.outcome(TelegramEngine(account: Self.account).messages.debugApplySampleUpdates { transaction in
             transaction.updateMessage(message.id) {
                 .update(EngineTestStoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: $0.globallyUniqueId, groupingKey: $0.groupingKey, threadId: $0.threadId, timestamp: $0.timestamp, flags: EngineTestStoreMessageFlags(flags), tags: $0.tags, globalTags: $0.globalTags, localTags: $0.localTags,
-                                               forwardInfo: nil, authorId: $0.author?.id, text: $0.text, attributes: $0.attributes, media: $0.media))
+                                               forwardInfo: nil, authorId: $0.author?.id, text: $0.text, attributes: $0.attributes, media: file.map { [$0] } ?? $0.media))
             }
         })
     }
