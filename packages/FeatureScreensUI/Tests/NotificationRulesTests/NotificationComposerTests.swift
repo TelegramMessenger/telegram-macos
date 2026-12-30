@@ -28,8 +28,8 @@ final class NotificationComposerTests: XCTestCase {
                                               canSendMessage: canSend, text: text, reaction: { "👍" }, repliesChatTitle: { "Travel" })
     }
 
-    private func topic(muted: Bool = false) -> MessageHistoryThreadData {
-        let settings = TelegramPeerNotificationSettings(muteState: muted ? .muted(until: .max) : .unmuted, messageSound: .default, displayPreviews: .default, storySettings: .default)
+    private func topic(_ state: PeerMuteState = .unmuted) -> MessageHistoryThreadData {
+        let settings = TelegramPeerNotificationSettings(muteState: state, messageSound: .default, displayPreviews: .default, storySettings: .default)
         return MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: me.id, info: .init(title: "Trips", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 0, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: settings, isMessageFeeRemoved: false)
     }
 
@@ -153,7 +153,7 @@ final class NotificationComposerTests: XCTestCase {
 
     func testMutedChatsAndTopicsNotifyOnlyAboutMentions() {
         let muted = NotificationPresentation(muted: true, sound: .default, showPreview: true, hideSender: false), mention = ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false)
-        for (presentation, thread, isMuted) in [(NotificationPresentation.visible, topic(), false), (muted, nil, true), (.visible, topic(muted: true), true)] as [(NotificationPresentation, MessageHistoryThreadData?, Bool)] {
+        for (presentation, thread, isMuted) in [(NotificationPresentation.visible, topic(), false), (muted, nil, true), (.visible, topic(.muted(until: .max)), true)] as [(NotificationPresentation, MessageHistoryThreadData?, Bool)] {
             for (message, notifies) in [(testMessage(in: family, from: ann), !isMuted), (testMessage(in: family, from: ann, attributes: [mention]), true), (testMessage(in: family, from: me), false), (testMessage(in: family, from: ann, imported: true, attributes: [mention]), false)] {
                 XCTAssertEqual(NotificationSource.messages([message], .root, thread).shouldNotify(message, presentation: presentation, accountPeerId: me.id), notifies)
             }
@@ -163,14 +163,9 @@ final class NotificationComposerTests: XCTestCase {
     func testATopicThatWasUnmutedNotifiesInAMutedChatAndAMuteThatRanOutDoesNot() {
         let now: Int32 = 1_800_000_000, message = testMessage(in: family, from: ann)
         func presentation(muted: Bool) -> NotificationPresentation { NotificationPresentation(muted: muted, sound: .default, showPreview: true, hideSender: false, serverNow: now) }
-        func data(_ state: PeerMuteState) -> MessageHistoryThreadData {
-            var data = topic()
-            data.notificationSettings = TelegramPeerNotificationSettings(muteState: state, messageSound: .default, displayPreviews: .default, storySettings: .default)
-            return data
-        }
         for (chatMuted, state, notifies) in [(true, PeerMuteState.unmuted, true), (true, .default, false), (true, .muted(until: now - 1), true), (true, .muted(until: now + 1), false),
                                              (false, .default, true), (false, .muted(until: .max), false), (false, .muted(until: now - 1), true)] as [(Bool, PeerMuteState, Bool)] {
-            XCTAssertEqual(NotificationSource.messages([message], .root, data(state)).shouldNotify(message, presentation: presentation(muted: chatMuted), accountPeerId: me.id), notifies, "\(chatMuted) \(state)")
+            XCTAssertEqual(NotificationSource.messages([message], .root, topic(state)).shouldNotify(message, presentation: presentation(muted: chatMuted), accountPeerId: me.id), notifies, "\(chatMuted) \(state)")
         }
     }
 

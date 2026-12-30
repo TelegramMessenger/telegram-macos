@@ -95,7 +95,10 @@ public struct NotificationComposer {
         return soundPaths.first { $0.0 == sound }?.1
     }
 
-    private func withAccount(_ title: String) -> String { severalAccounts && !screenLocked ? "\(title) → \(accountPeer.addressName ?? displayTitle(accountPeer))" : title }
+    private func withAccount(_ title: String) -> String {
+        guard severalAccounts, !screenLocked else { return title }
+        return "\(title) → \(accountPeer.addressName ?? displayTitle(accountPeer))"
+    }
 
     private func userInfo(_ message: EngineMessage, of source: NotificationSource, reference: EngineMessage.Id?) -> [String: Any] {
         var info: [String: Any] = ["accountId": accountId.int64, "timestamp": Int32(Date().timeIntervalSince1970)]

@@ -6,7 +6,8 @@ import XCTest
 @testable import NotificationsCore
 
 final class DeliveredNotificationsTests: XCTestCase {
-    private let owner = AccountRecordId(rawValue: 1), account: [String: Any] = ["accountId": Int64(1)]
+    private let owner = AccountRecordId(rawValue: 1)
+    private let account: [String: Any] = ["accountId": Int64(1)]
     private let chat = testPeerId(Namespaces.Peer.CloudUser, 1), other = testPeerId(Namespaces.Peer.CloudChannel, 2)
 
     private func id(_ peer: EnginePeer.Id, _ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: id) }
