@@ -145,7 +145,7 @@ on toggleColor() {
         if mode == "color" {
             mode = "normal"
         } else {
-            syncHex(selectedIndex(data), true)
+            syncHex(selectedIndex(data), false)
             mode = "color"
         }
     }
