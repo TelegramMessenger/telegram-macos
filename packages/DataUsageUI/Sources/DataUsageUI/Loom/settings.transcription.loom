@@ -136,6 +136,13 @@ component ProgressLine(percent) {
 let languageRowHeight = 48
 let initialLanguages = 16
 
+func statusControlName(language) {
+    let row = model.rowOf(speech, language)
+    let actions = model.statusAction(row)
+    let about = "\(model.rowTitle(row, speech.picked)), \(model.statusText(row))"
+    return count(actions) > 0 ? "\(model.actionTitle(actions[0])), \(about)" : about
+}
+
 component LanguageRow(row, picked, checked) {
     RowSeparator()
     ZStack(alignment: .bottomLeading) {
@@ -149,6 +156,7 @@ component LanguageRow(row, picked, checked) {
                     StatusGlyph(glyph: model.statusGlyph(row))
                     Label(text: model.statusText(row), role: .secondary).lineLimit(1)
                 }.id("status." + row.language).onTap { emit("tapLanguage", row.language, "status") }.focusable(model.rowTap("status", row) != "toggle")
+                    .accessibility(statusControlName(row.language), role: "button")
             }
         }
         if row.state == "downloading" {
