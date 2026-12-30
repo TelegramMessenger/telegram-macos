@@ -7,8 +7,7 @@ import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import LoomCore
-import LoomUI
+import LoomApp
 import InputDataUI
 
 final class ChatInputNewsChannelActions {

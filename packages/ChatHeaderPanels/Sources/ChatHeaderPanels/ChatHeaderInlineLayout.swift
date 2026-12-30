@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 struct ChatHeaderInlineLayout {
     let activity: Value

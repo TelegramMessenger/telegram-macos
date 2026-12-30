@@ -20,7 +20,7 @@ let package = Package(
     targets: [
         .target(
             name: "TelegramContext",
-            dependencies: common,
+            dependencies: common + [.product(name: "LoomApp", package: "Loom")],
             path: "Sources/TelegramContext"),
         .target(
             name: "TelegramContextShare",
