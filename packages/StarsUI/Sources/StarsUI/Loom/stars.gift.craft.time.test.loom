@@ -1,0 +1,22 @@
+test "A wait of whole units keeps its name" {
+    expect(craftWaitTime(45) == "45 seconds")
+    expect(craftWaitTime(120) == "2 minutes")
+    expect(craftWaitTime(7200) == "2 hours")
+    expect(craftWaitTime(172800) == "2 days")
+    expect(craftWaitTime(1209600) == "2 weeks")
+    expect(craftWaitTime(2419200) == "1 month")
+}
+
+test "Almost two hours until crafting are not called one hour" {
+    expect(craftWaitTime(7140) == "1 hour 59 minutes")
+    expect(craftWaitTime(119) == "1 minute 59 seconds")
+}
+
+test "Almost two days until crafting are not called one day" {
+    expect(craftWaitTime(169200) == "1 day 23 hours")
+}
+
+test "Thirteen days until crafting are not called one week" {
+    expect(craftWaitTime(1123200) == "13 days")
+    expect(craftWaitTime(4752000) == "55 days")
+}
