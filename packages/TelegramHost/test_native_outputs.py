@@ -54,6 +54,17 @@ class NativeOutputTests(unittest.TestCase):
     def inputs(self):
         return self.settled(lambda: build.inputs(self.options, self.engine, self.scratch))
 
+    def test_external_bridge_is_part_of_the_whole_build_key(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOOM_RUST_LIBRARY=folder):
+            archive = Path(folder) / ("loom_bridge.lib" if build.SYSTEM == "Windows" else "libloom_bridge.a")
+            archive.write_bytes(b"one")
+            before = self.inputs()
+            self.assertIsNotNone(before)
+            archive.write_bytes(b"two")
+            self.assertNotEqual(self.inputs(), before)
+            archive.unlink()
+            self.assertIsNone(self.inputs())
+
     def generated(self):
         for path in (self.archive, self.target):
             path.parent.mkdir(parents=True, exist_ok=True)
