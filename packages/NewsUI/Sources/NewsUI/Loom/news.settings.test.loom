@@ -171,3 +171,54 @@ test "a picked language is shown while it is being saved" {
     expectCall("ui.push", count: 0)
     expectCall("newsSettings.setTranslation", args: ["de", []], count: 1)
 }
+
+test "a switch without an answer works again after 30 seconds" {
+    scenario("silent")
+    tap("archive")
+    advance(29999)
+    expect(saving != nil)
+    advance(1)
+    expect(saving == nil)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("archive")
+    expectCall("newsSettings.setArchive", count: 2)
+}
+
+test "Done waits for the answer to a pending choice and then closes" {
+    scenario("slow")
+    tap("archive")
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    advance(1000)
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "Done stays open when the pending choice is refused" {
+    scenario("slowRefused")
+    tap("translate")
+    handle("primary")
+    advance(1000)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a late answer to an earlier choice doesn't close the window over the next one" {
+    scenario("silent")
+    tap("archive")
+    advance(30000)
+    tap("translate")
+    handle("primary")
+    advance(15000)
+    expect(saving.key == "translation")
+    expectCall("ui.done", count: 0)
+}
+
+test "no error follows a late success when the same choice was made again" {
+    scenario("silent")
+    tap("archive")
+    advance(30000)
+    tap("archive")
+    advance(31000)
+    expectCall("newsSettings.setArchive", count: 2)
+    expectCall("ui.info", count: 1)
+}
