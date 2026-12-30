@@ -199,3 +199,9 @@ test "empty category clears, out-of-bounds limits, and stale retention picks are
     expectCall("storageUsageScreen.keepMedia", args: ["groups", 86400], count: 1)
     expectCall("storageUsageScreen.keepMedia", count: 1)
 }
+
+test "the check box of a kind of data says its kind and its size" {
+    expect(element("category.videos.check").exists && element("category.other.check").exists)
+    expect(categoryCheckName("videos", 1500000) == "Videos, 1.5 MB")
+    expect(categoryCheckName("other", 0) == "Other, 0 B")
+}
