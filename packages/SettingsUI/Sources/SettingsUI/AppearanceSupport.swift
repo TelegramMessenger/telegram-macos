@@ -15,15 +15,15 @@ import AppAnalytics
 import LoomCore
 import LoomTelegram; import LoomTelegramAPI; import PlatformServices; import TelegramEngineBackend
 
-private func settingsPeerColorsLabelColors(peer: EnginePeer?, context: any AccountContextProtocol, isDark: Bool) -> [PeerNameColors.Colors] {
-    var colors:[PeerNameColors.Colors] = []
+func settingsPeerColorsLabelValue(peer: EnginePeer?, context: any AccountContextProtocol, isDark: Bool = theme.colors.isDark) -> Value {
+    var colors: [Value] = []
     if let nameColor = peer?.nameColor, let peer = peer, !peer._asPeer().isGroup && !peer._asPeer().isSupergroup {
-        colors.append(nameColor.nameColors(context, isDark: isDark))
+        colors.append(.record(peerNameColorFields(nameColor.nameColors(context, isDark: isDark))))
     }
     if let nameColor = peer?.profileColor {
-        colors.append(context.peerNameColors.getProfile(nameColor, dark: isDark))
+        colors.append(.record(peerNameColorFields(context.peerNameColors.getProfile(nameColor, dark: isDark))))
     }
-    return colors
+    return .list(colors)
 }
 
 func peerNameColorFields(_ colors: PeerNameColors.Colors) -> [String: Value] {
@@ -40,11 +40,6 @@ func settingsPeerColorFacts(peer: EnginePeer?, context: any AccountContextProtoc
         "isGroup": .bool(peer.map { $0._asPeer().isGroup || $0._asPeer().isSupergroup } ?? false),
     ]
 }
-
-func settingsPeerColorsLabelValue(peer: EnginePeer?, context: any AccountContextProtocol, isDark: Bool = theme.colors.isDark) -> Value {
-    .list(settingsPeerColorsLabelColors(peer: peer, context: context, isDark: isDark).map { .record(peerNameColorFields($0)) })
-}
-
 
 public struct InstallCloudThemeCachedData : Equatable {
     public let palette: ColorPalette
@@ -74,7 +69,11 @@ enum MonochromeThemeIntroStore {
 public func toggleDarkMode(context: any AccountContextProtocol, asking: @escaping () -> Void = {}) {
     requestDarkModeToggle(context: context) {
         asking()
-        SettingsNotices.show("disableAutoNight", context: context) { if $0 == "disable" { applyDarkModeToggle(context: context, disableAutoNight: true) } }
+        SettingsNotices.show("disableAutoNight", context: context) { answer in
+            if answer == "disable" {
+                applyDarkModeToggle(context: context, disableAutoNight: true)
+            }
+        }
     }
 }
 
