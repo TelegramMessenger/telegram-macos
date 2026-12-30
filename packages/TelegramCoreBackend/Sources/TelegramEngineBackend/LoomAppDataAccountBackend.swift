@@ -773,7 +773,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
     private func chat(_ id: EnginePeer.Id) -> AppDataSignal {
-        let facts = engine.data.subscribe( EngineItem.Peer.NotificationSettings(id: id), EngineItem.Messages.ChatListGroup(id: id), EngineItem.Messages.ChatListIndex(id: id),
+        let facts = engine.data.subscribe( EngineItem.Peer.StoredNotificationSettings(id: id), EngineItem.Messages.ChatListGroup(id: id), EngineItem.Messages.ChatListIndex(id: id),
             EngineItem.Messages.PeerReadCounters(id: id), EngineItem.Peer.IsContact(id: id))
         let cached = engine.data.subscribe( EngineItem.Peer.IsBlocked(id: id), EngineItem.Peer.ParticipantCount(id: id), EngineItem.Peer.AboutText(id: id),
             EngineItem.Peer.PeerSettings(id: id))
@@ -781,7 +781,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         let clock = { [weak context = hooks.context] in context?.timeDifference ?? 0 }
         return combineLatest(facts, cached, rules) |> map { [accountPeerId = engine.account.peerId] facts, cached, rules in
             let (notifications, group, index, counters, contact) = facts, (blocked, members, about, settings) = cached
-            let mutedUntil = PeerMuteRules.mutedUntil(notifications.muteState, byDefault: PeerMuteRules.Defaults(rules.3).isMuted(rules.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: clock()))
+            let mutedUntil = PeerMuteRules.mutedUntil(notifications?.muteState, byDefault: PeerMuteRules.Defaults(rules.3).isMuted(rules.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: clock()))
             var pinned = false
             if case let .chatList(chatIndex)? = index { pinned = chatIndex.pinningIndex != nil }
             var isBlocked = false
