@@ -9,11 +9,14 @@ meta returnKey = "primary"
 meta analytics = "stickers.set.title"
 
 import ui
+import "telegram:refusals"
 
 state name = ""
 state openedName = nil
 state renaming = nil
 state saving = false
+state saveRun = 0
+state saveStarted = 0
 state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -38,13 +41,29 @@ on primary() {
         } else {
             saving = true
             button = ["loading": true]
+            saveRun = saveRun + 1
+            let run = saveRun
+            saveStarted = saveStarted + 1
+            let started = saveStarted
+            let limit = after(saveReplyTimeout / 1000) {
+                if saveRun == run && saving {
+                    saveRun = saveRun + 1
+                    saving = false
+                    button = ["loading": false]
+                    ui.info(refusal("timeout"))
+                }
+            }
             try {
                 await ui.request(["submit", value])
-                ui.done(value)
+                limit.cancel()
+                if saveStarted == started { ui.done(value) }
             } catch err {
-                saving = false
-                button = ["loading": false]
-                if err != "cancelled" { ui.alert(l10n("UnknownError")) }
+                if saveRun == run {
+                    limit.cancel()
+                    saving = false
+                    button = ["loading": false]
+                    if err != "cancelled" { ui.alert(l10n("UnknownError")) }
+                }
             }
         }
     }
@@ -57,5 +76,9 @@ on close() {
 
 FormPage(sections: [
     ["footer": renaming == nil ? "" : l10n(renaming ? "StickerPack.PreviewModalController.EditNameText" : "StickerPack.Editing.NewSetText"), "rows": [
-        ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("StickerPack.Editing.NamePlaceholder"), "limit": titleLimit, "counter": true]]]
-])
+        ["kind": "title", "id": "title"]]]
+]) {
+    slot row(r) {
+        InputRow(text: $name, id: "title", placeholder: l10n("StickerPack.Editing.NamePlaceholder"), limit: titleLimit, counter: true, disabled: saving)
+    }
+}
