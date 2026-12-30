@@ -152,3 +152,10 @@ test "a wallpaper that is as it was opened closes at once" {
     expectCall("ui.confirm", count: 0)
     expectCall("ui.done", count: 1)
 }
+
+test "a wallpaper of one colour offers no cross in the colour drawer" {
+    set(mode: "color", data: [...data, "ready": true, "argb": [4280391411, 4294901760]])
+    expect(element("colors.remove").visible)
+    set(data: [...data, "argb": [4280391411]])
+    expect(!element("colors.remove").visible && element("colors.hex").visible)
+}

@@ -1099,7 +1099,7 @@ component ColorStrip(colors, selected, hex, add = true, id = "colors", transpare
                 HStack(spacing: 0) {
                     TextField("", text: hex).allow("[#0-9a-fA-F]").limit(7).background(field).accessibility(l10n("VoiceOver.Wallpaper.HexColor")).id(id + ".hex").fillWidth().onChange { emit("hex", id, newValue) }
                 }.padding(leading: 11, trailing: 36).fillWidth().fillHeight().animation(duration: 0.2, curve: "easeInOut")
-                ImageButton(image: "icon.stickerPanelClear", width: 30, height: 30).accessibility(l10n("VoiceOver.Common.Remove"), role: "button").onTap { emit("remove", id) }.margin(trailing: 5).animation(duration: 0.2, curve: "easeInOut")
+                ImageButton(image: "icon.stickerPanelClear", width: 30, height: 30).accessibility(l10n("VoiceOver.Common.Remove"), role: "button").onTap { emit("remove", id) }.margin(trailing: 5).hidden(count(colors) < 2).id(id + ".remove").animation(duration: 0.2, curve: "easeInOut")
             }.frame(height: 30).grow().background(field).cornerRadius(15, curve: "continuous").border(fieldLine, 1).hardEdges().clip().animation(duration: 0.2, curve: "easeInOut")
             ImageButton(image: "icon.wallpaperColorAdd", width: 30, height: 30).accessibility(l10n("VoiceOver.Common.Add"), role: "button").onTap { emit("add", id) }.hidden(!add || count(colors) >= 4)
         }.padding(h: 10).frame(height: 38).fillWidth()
