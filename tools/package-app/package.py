@@ -353,6 +353,14 @@ def run(*command, cwd=None, **options):
     return subprocess.run([str(part) for part in command], cwd=cwd, check=True, **options)
 
 
+def run_ldd(program: Path, environment: dict[str, str], *arguments: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return run("ldd", *arguments, program, capture_output=True, text=True, env=environment)
+    except subprocess.CalledProcessError as error:
+        reason = error.stderr.strip() or error.stdout.strip() or f"exit status {error.returncode}"
+        sys.exit(f"cannot inspect libraries of {program}: ldd: {reason}")
+
+
 def packed(program):
     return f"{program}.bin" if SYSTEM == "Linux" and program == "Telegram" else program
 
@@ -517,7 +525,7 @@ def check_package(output, programs):
     environment = linux_package_environment()
     environment["LC_ALL"] = "C"
     for program in programs:
-        checked = run("ldd", "-r", output / program, capture_output=True, text=True, env=environment)
+        checked = run_ldd(output / program, environment, "-r")
         lines = checked.stdout.splitlines()
         resolved = []
         for line in lines:
@@ -796,7 +804,7 @@ def collect_libraries(output, programs, own):
     environment = {name: value for name, value in os.environ.items() if name != "LD_PRELOAD"}
     for program in (*programs, *own):
         interpreter = ""
-        for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
+        for line in run_ldd(output / program, environment).stdout.splitlines():
             name, _, path = line.strip().partition(" => ")
             if name.startswith("/"):
                 candidate = name.partition(" (")[0]
