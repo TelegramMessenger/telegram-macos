@@ -454,14 +454,9 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             state.emojiPackFile = nil
             return
         }
-        let signal = context.engine.stickers.loadedStickerPack(reference: .id(id: info.id.id, accessHash: info.accessHash), forceActualized: false)
-            |> mapToSignal { result -> Signal<StickerPackItem?, NoError> in
-                if case let .result(_, items, _) = result { return .single(items.first) }
-                return .complete()
-            }
-            |> deliverOnMainQueue
-        emojiPackLoadDisposable.set(signal.start(next: { [weak self] item in
-            self?.mutateState { $0.emojiPackFile = item?.file._parse() }
+        let signal = stickerPackContents(.id(id: info.id.id, accessHash: info.accessHash), engine: context.engine) |> deliverOnMainQueue
+        emojiPackLoadDisposable.set(signal.start(next: { [weak self] pack in
+            if let pack { self?.mutateState { $0.emojiPackFile = pack.items.first?.file._parse() } }
         }))
     }
 

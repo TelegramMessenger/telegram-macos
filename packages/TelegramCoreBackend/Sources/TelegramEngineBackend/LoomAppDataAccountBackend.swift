@@ -474,9 +474,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case let .stickerPackById(inputId, inputAccessHash):
             guard let id = Int64(inputId), let hash = Int64(inputAccessHash) else { return nil }
-            return engine.stickers.loadedStickerPack(reference: .id(id: id, accessHash: hash), forceActualized: false) |> mapToSignal { result -> AppDataSignal in
-                guard case let .result(info, items, _) = result else { return .complete() }
-                return .single(packUpdate { $0(info._parse(), items.first, Int32(items.count)) })
+            return stickerPackContents(.id(id: id, accessHash: hash), engine: engine) |> mapToSignal { result -> AppDataSignal in
+                result.map { pack in .single(packUpdate { $0(pack.info, pack.items.first, Int32(pack.items.count)) }) } ?? .complete()
             }
         case let .resolveStickerPack(shortName):
             return engine.stickers.loadedStickerPack(reference: .name(shortName), forceActualized: false) |> map { result in
@@ -561,13 +560,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { files in LoomAppDataUpdate(files[id].map { .string(String($0.fileId.id)) } ?? .null) }
         case .statusEmoji, .topicEmoji:
             let reference: StickerPackReference = read == .topicEmoji ? .iconTopicEmoji : .iconStatusEmoji
-            return engine.stickers.loadedStickerPack(reference: reference, forceActualized: false) |> mapToSignal { pack -> AppDataSignal in
-                switch pack {
-                case .fetching: return .complete()
-                case .none: return .single(LoomAppDataUpdate(.list([])))
-                case let .result(_, items, _): return .single(LoomAppDataUpdate(.list(items.map { .string(String($0.file._parse().fileId.id)) })))
-                }
-            }
+            return stickerPackContents(reference, engine: engine) |> map { pack in LoomAppDataUpdate(.list((pack?.items ?? []).map { .string(String($0.file._parse().fileId.id)) })) }
         case .featuredStickers:
             return combineLatest(engine.account.viewTracker.featuredStickerPacks(), installedPackIds(Namespaces.ItemCollection.CloudStickerPacks)) |> map { featured, installed in
                 packUpdate(installed) { pack in
@@ -901,6 +894,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             case .colorOffer, .openSettingsWallet, .openSettingsHelp: call.reply()
             case .confirmColorGift: call.reply(false)
             case .payColorGift, .applyColors: call.fail("cancelled")
+            case .installSet:
+                guard case let .installSet(key) = requestWrite.fields, let info = Int64(key).flatMap({ id in stickerPackInfos.with { $0[id]?.info } }) else { return call.fail("invalid") }
+                complete(call, installStickerPack(.id(id: info.id.id, accessHash: info.accessHash), engine: engine))
             default: call.fail("unavailable")
             }
             return
