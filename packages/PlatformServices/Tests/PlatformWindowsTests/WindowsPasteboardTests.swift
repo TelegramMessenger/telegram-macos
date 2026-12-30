@@ -554,9 +554,7 @@ final class WindowsPasteboardTests: XCTestCase {
     }
 
     func testDecodes24Bit32BitOpaqueAndBitfieldsDIBToPNG() throws {
-        var dib24 = makeDIBHeader(size: 40, width: 1, height: 2, bitCount: 24, compression: 0)
-        dib24.append(contentsOf: [0, 0, 255, 0])
-        dib24.append(contentsOf: [255, 0, 0, 0])
+        let dib24 = makeDIBHeader(size: 40, width: 1, height: 2, bitCount: 24, compression: 0, pixels: [0, 0, 255, 0, 255, 0, 0, 0])
         transport.setExternal([WindowsClipboardEntry(format: .dib, data: dib24)])
         XCTAssertTrue(pasteboard.canReadImage)
         XCTAssertEqual(pasteboard.types, [.png])
@@ -566,20 +564,15 @@ final class WindowsPasteboardTests: XCTestCase {
         transport.duringRead = { board, _ in board.setExternal([]) }
         let first = try XCTUnwrap(pasteboard.deferredPNG())
         transport.duringRead = nil
-        var dib32BGRX = makeDIBHeader(size: 40, width: 2, height: -1, bitCount: 32, compression: 0)
-        dib32BGRX.append(contentsOf: [10, 20, 30, 0, 40, 50, 60, 0])
+        let dib32BGRX = makeDIBHeader(size: 40, width: 2, height: -1, bitCount: 32, compression: 0, pixels: [10, 20, 30, 0, 40, 50, 60, 0])
         let pngBGRX = try XCTUnwrap(WindowsClipboardCodec.decodeDIBToPNG(dib32BGRX))
         XCTAssertEqual(
             pngBGRX,
             PlatformPNG.encode(width: 2, height: 1, premultipliedRGBA: [30, 20, 10, 255, 60, 50, 40, 255])
         )
 
-        var dibV5 = makeDIBHeader(size: 124, width: 1, height: -1, bitCount: 32, compression: 3)
-        writeUInt32LE(0x0000_00FF, at: 40, in: &dibV5)
-        writeUInt32LE(0x0000_FF00, at: 44, in: &dibV5)
-        writeUInt32LE(0x00FF_0000, at: 48, in: &dibV5)
-        writeUInt32LE(0xFF00_0000, at: 52, in: &dibV5)
-        dibV5.append(contentsOf: [200, 100, 50, 255])
+        let dibV5 = makeDIBHeader(size: 124, width: 1, height: -1, bitCount: 32, compression: 3,
+                                  masks: [0xff, 0xff00, 0xff0000, 0xff000000], pixels: [200, 100, 50, 255])
         transport.setExternal([WindowsClipboardEntry(format: .dibV5, data: dibV5)])
         XCTAssertEqual(first(), png24)
         XCTAssertEqual(try XCTUnwrap(pasteboard.deferredPNG())(), pasteboard.data(forType: .png))
@@ -593,12 +586,21 @@ final class WindowsPasteboardTests: XCTestCase {
             XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(header + Data(count: count)))
         }
 
-        var badMasks = makeDIBHeader(size: 56, width: 1, height: 1, bitCount: 32, compression: 3)
-        writeUInt32LE(0x00FF_0000, at: 40, in: &badMasks)
-        writeUInt32LE(0x00FF_0000, at: 44, in: &badMasks)
-        writeUInt32LE(0x0000_00FF, at: 48, in: &badMasks)
-        badMasks.append(contentsOf: [0, 0, 0, 255])
+        let badMasks = makeDIBHeader(size: 56, width: 1, height: 1, bitCount: 32, compression: 3,
+                                     masks: [0xff0000, 0xff0000, 0xff], pixels: [0, 0, 0, 255])
         XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(badMasks))
+        let plain = WindowsClipboardEntry(format: .dib, data: dib24)
+        for (offered, expected) in [(dibV5, pasteboard.data(forType: .png)), (badMasks, png24)] {
+            transport.setExternal([plain, .init(format: .dibV5, data: offered)])
+            var reads: [WindowsClipboardFormat] = []
+            transport.duringRead = { _, format in reads.append(format) }
+            let convert = try XCTUnwrap(pasteboard.deferredPNG())
+            XCTAssertEqual(reads, offered == dibV5 ? [.dibV5] : [.dibV5, .dib])
+            transport.setExternal([])
+            XCTAssertEqual(convert(), expected)
+        }
+        transport.setExternal([plain, .init(format: .png, data: png24)])
+        XCTAssertNil(pasteboard.deferredPNG())
     }
 
     func testWideAndLongScreenshotsArePastedButNoStripThatTheDecoderRefuses() {
@@ -618,8 +620,7 @@ final class WindowsPasteboardTests: XCTestCase {
         let white = Data(repeating: 255, count: 4_097 * 4_096 * 4)
         transport.setExternal([WindowsClipboardEntry(format: .dib, data: makeDIBHeader(size: 40, width: 4_097, height: 4_096, bitCount: 32, compression: 0) + white)])
         XCTAssertEqual(pasteboard.data(forType: .png), PlatformPNG.encode(width: 2_048, height: 2_048, premultipliedRGBA: [UInt8](white.prefix(1 << 24))))
-        var dib = makeDIBHeader(size: 40, width: 3, height: -2, bitCount: 32, compression: 0)
-        dib.append(contentsOf: [10, 20, 30, 0, 20, 30, 40, 0, 1, 1, 1, 0, 30, 40, 50, 0, 41, 50, 60, 0, 1, 1, 1, 0])
+        let dib = makeDIBHeader(size: 40, width: 3, height: -2, bitCount: 32, compression: 0, pixels: [10, 20, 30, 0, 20, 30, 40, 0, 1, 1, 1, 0, 30, 40, 50, 0, 41, 50, 60, 0, 1, 1, 1, 0])
         XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 6), WindowsClipboardCodec.decodeDIBToPNG(dib))
         XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 5),
                        PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [45, 35, 25, 255]))
@@ -628,8 +629,7 @@ final class WindowsPasteboardTests: XCTestCase {
     }
 
     func testMalformedDIBHeadersAndPixels() {
-        var dib = makeDIBHeader(size: 40, width: 1, height: 1, bitCount: 32, compression: 0)
-        dib.append(contentsOf: [1, 2, 3, 255])
+        let dib = makeDIBHeader(size: 40, width: 1, height: 1, bitCount: 32, compression: 0, pixels: [1, 2, 3, 255])
         XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib.prefix(39)))
         XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib.dropLast()))
         for (offset, value) in [(0, 41), (0, 124), (4, 0), (8, 0), (8, 0x8000_0000),
@@ -641,10 +641,8 @@ final class WindowsPasteboardTests: XCTestCase {
     }
 
     func testAlphaBitfieldsRequireFourCompleteDisjointContiguousMasks() {
-        var dib = makeDIBHeader(size: 40, width: 1, height: 1, bitCount: 32, compression: 6)
-        dib.append(Data(count: 16))
-        for index in 0..<4 { dib[40 + index * 5] = 255 }
-        dib.append(contentsOf: [200, 100, 50, 128])
+        var dib = makeDIBHeader(size: 40, width: 1, height: 1, bitCount: 32, compression: 6,
+                                masks: [0xff, 0xff00, 0xff0000, 0xff000000], pixels: [200, 100, 50, 128])
         XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib),
                        PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [100, 50, 25, 128]))
         XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib.prefix(55)))
@@ -712,28 +710,21 @@ final class WindowsPasteboardTests: XCTestCase {
         let roundTripped = try XCTUnwrap(WindowsClipboardCodec.decodeDIBToPNG(dib))
         XCTAssertEqual(roundTripped, PlatformPNG.encode(width: 2, height: 1, premultipliedRGBA: Array(translucent)))
 
-        var dib40Bitfields = makeDIBHeader(size: 40, width: 1, height: -1, bitCount: 32, compression: 3)
-        dib40Bitfields.append(contentsOf: [0x00, 0x00, 0xFF, 0x00])
-        dib40Bitfields.append(contentsOf: [0x00, 0xFF, 0x00, 0x00])
-        dib40Bitfields.append(contentsOf: [0xFF, 0x00, 0x00, 0x00])
-        dib40Bitfields.append(contentsOf: [10, 20, 30, 0])
+        let dib40Bitfields = makeDIBHeader(size: 40, width: 1, height: -1, bitCount: 32, compression: 3,
+                                           masks: [0xff0000, 0xff00, 0xff], pixels: [10, 20, 30, 0])
         XCTAssertEqual(
             WindowsClipboardCodec.decodeDIBToPNG(dib40Bitfields),
             PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [30, 20, 10, 255])
         )
     }
 
-    private func makeDIBHeader(size: Int, width: Int32, height: Int32, bitCount: UInt16, compression: UInt32) -> Data {
-        var data = Data(count: size)
-        writeUInt32LE(UInt32(size), at: 0, in: &data)
-        writeUInt32LE(UInt32(bitPattern: width), at: 4, in: &data)
-        writeUInt32LE(UInt32(bitPattern: height), at: 8, in: &data)
-        data[12] = 1
-        data[13] = 0
-        data[14] = UInt8(bitCount & 0xFF)
-        data[15] = UInt8(bitCount >> 8)
-        writeUInt32LE(compression, at: 16, in: &data)
-        return data
+    private func makeDIBHeader(size: Int, width: Int32, height: Int32, bitCount: UInt16, compression: UInt32,
+                               masks: [UInt32] = [], pixels: [UInt8] = []) -> Data {
+        let words: [UInt32] = [UInt32(size), UInt32(bitPattern: width), UInt32(bitPattern: height),
+                               1 | UInt32(bitCount) << 16, compression, 0, 0, 0, 0, 0] + masks
+        var prefix = Data(count: words.count * 4)
+        for (index, word) in words.enumerated() { writeUInt32LE(word, at: index * 4, in: &prefix) }
+        return prefix + Data(count: max(0, size - prefix.count)) + Data(pixels)
     }
 
     private func writeUInt32LE(_ value: UInt32, at offset: Int, in data: inout Data) {
