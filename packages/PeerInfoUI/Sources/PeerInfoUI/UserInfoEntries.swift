@@ -516,7 +516,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let result = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectGroupOrChannel, source: .chats(settings: [.groups, .channels]), limit: 1)
         |> mapToSignal { selection -> Signal<(dest: EngineRawPeer, source: EngineRawPeer), NoError> in
             guard let sourceId = selection.first else { return .complete() }
-            return combineLatest(context.account.postbox.loadedPeerWithId(peerId), context.account.postbox.loadedPeerWithId(sourceId)) |> map {
+            return combineLatest(context.engine.profileLoadedPeer(peerId), context.engine.profileLoadedPeer(sourceId)) |> map {
                 (dest: $0, source: $1)
             }
         } |> deliverOnMainQueue
@@ -617,7 +617,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let notice = self.notice
         let peerId = self.peerId
         let pendingWork = PeerInfoWork.current
-        let peer = context.account.postbox.loadedPeerWithId(peerId)
+        let peer = context.engine.profileLoadedPeer(peerId)
         let premiumRequired = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.IsPremiumRequiredForMessaging(id: peerId))
         let signal = combineLatest(peer, premiumRequired) |> castError(CreateSecretChatError.self) |> deliverOnMainQueue |> mapToSignal { peer, premiumRequired -> Signal<EnginePeer.Id?, CreateSecretChatError> in
             if !context.isPremium && premiumRequired {
