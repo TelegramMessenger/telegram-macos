@@ -219,9 +219,14 @@ func sharedLinkDomain(address) {
     return upper(substring(host, 0, 1)) + substring(host, 1)
 }
 
+func trimTrailingLink(value, label) {
+    let prefix = substring(value, 0, max(0, count(value) - count(label)))
+    return label != "" && endsWith(value, label) && !contains(prefix, label) ? trim(prefix) : value
+}
+
 func sharedLinkBody(row) {
     let original = trim(row.message ?? "")
-    let body = reduce(reversed(row.links), original, (value, link) => endsWith(value, link.label ?? link.url) ? trim(substring(value, 0, count(value) - count(link.label ?? link.url))) : value)
+    let body = reduce(reversed(row.links), original, (value, link) => trimTrailingLink(value, link.label ?? link.url))
     return body != "" ? body : row.hasPage ? row.subtitle : ""
 }
 
