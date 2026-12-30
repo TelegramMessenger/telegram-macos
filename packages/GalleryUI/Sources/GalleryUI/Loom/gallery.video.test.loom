@@ -511,6 +511,13 @@ test "live captions keep the highlighted word, undo and picture-in-picture behav
     expect(!element("videoCaption").exists && !element("undoVideoCaptions").exists)
 }
 
+test "Live captions clear controls dragged to the top" {
+    set(viewWidth: 640, viewHeight: 360, controlsHidden: false)
+    handle("dragControls", args: [0, -500, true])
+    handle("playbackChanged", args: [["captionFrame": ["width": 300, "size": 22, "text": "Live captions", "x": 35, "wordWidth": 42]]])
+    expect(element("videoCaption").frame.y >= panelY() + controlsHeight())
+}
+
 test "the bar's buttons drive the player in every look" {
     set(data: ["status": "playing", "duration": 600, "volume": 0.5])
     tap("playOrPause")
