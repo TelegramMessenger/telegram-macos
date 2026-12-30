@@ -501,7 +501,7 @@ extension ChatController {
                             self.chatInteraction.editPostSuggestion(suggest)
                             return
                         }
-                        if let editState = presentation.interfaceState.editState, editState.inputState.inputText.isEmpty {
+                        if let editState = presentation.interfaceState.editState, editState.inputState.inputText.trimmed.isEmpty {
                             if self.mode.customChatContents?.kind.isAIAssistant == true {
                                 self.genericView.inputView.textFieldContainer.shake()
                                 return

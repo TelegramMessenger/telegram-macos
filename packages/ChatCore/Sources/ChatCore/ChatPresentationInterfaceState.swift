@@ -785,7 +785,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     
     public var abilityToSend: Bool {
         guard state == .normal else {
-            return interfaceState.editState.map { $0.hasCaptionedMedia || !$0.inputState.inputText.isEmpty } ?? false
+            return interfaceState.editState.map { $0.hasCaptionedMedia || !$0.inputState.inputText.trimmed.isEmpty } ?? false
         }
         if let suggestPost = interfaceState.suggestPost, suggestPost.amount == nil { return false }
         return slowMode?.hasLocked != true && !slowModeMultipleLocked && (!interfaceState.forwardIdsForSending.isEmpty || sendingBatch.hasText)

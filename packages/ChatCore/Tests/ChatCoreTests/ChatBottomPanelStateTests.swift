@@ -224,10 +224,10 @@ final class ChatBottomPanelStateTests: XCTestCase {
     }
 
     func testSpacesAreNoMessage() {
-        XCTAssertFalse(sending("  \n").abilityToSend)
-        XCTAssertTrue(sending(" a").abilityToSend)
-        XCTAssertTrue(sending(" ", [nil]).abilityToSend)
-        XCTAssertNil(sending("  ", [nil]).slowModeErrorText)
-        XCTAssertFalse(sending("  ", [nil]).slowModeMultipleLocked)
+        for text in [" ", "\n", " \n "] {
+            let edited = state(channel()).updatedInterfaceState { $0.withEditMessage(chatTestMessage(1, in: groupId, text: "original")).updatedEditState { $0?.withUpdated(state: .init(inputText: text)) } }
+            XCTAssertFalse(edited.abilityToSend)
+        }
+        XCTAssertFalse(sending("  \n").abilityToSend); XCTAssertTrue(sending(" a").abilityToSend); XCTAssertTrue(sending(" ", [nil]).abilityToSend); XCTAssertNil(sending("  ", [nil]).slowModeErrorText); XCTAssertFalse(sending("  ", [nil]).slowModeMultipleLocked)
     }
 }
