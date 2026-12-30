@@ -100,6 +100,45 @@ final class FirstReadTests: FolderTests {
         }
     }
 
+    func testAnEntryThatIsBeingWrittenIsRead() throws {
+        let key = PreferencesKeys.contentSettings, cached = ItemCacheEntryId(collectionId: 1, key: key)
+        let location = ChatLocationInput.peer(peerId: saved, threadId: nil)
+        let reads: [(names: Set<AnyHashable>?, isFresh: Bool)] = [
+            (location.entries(with: [.preferencesEntry(key), .cacheEntry(cached), .peer(other)]), true), (location.entries(with: []), false), (nil, true),
+        ]
+        for write in [key, cached, other] as [AnyHashable] {
+            for (names, isFresh) in reads {
+                XCTAssertEqual(try order(of: names, after: [write]), isFresh ? ["change", "read"] : ["read", "change"])
+            }
+        }
+        for follows in [true, false] {
+            let postbox = try XCTUnwrap(testPostbox(root.appendingPathComponent(UUID().uuidString)))
+            let data = TelegramEngine.EngineData(accountPeerId: other, postbox: postbox)
+            let setting = TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key)
+            let stored = TelegramEngine.EngineData.Item.ItemCache.Item(collectionId: 1, id: key)
+            _ = postbox.transaction(changing: [other]) { _ in Thread.sleep(forTimeInterval: 0.08) }.start()
+            _ = postbox.transaction(changing: [key]) { $0.setPreferencesEntry(key: key, value: PreferencesEntry(LimitsConfiguration.defaultValue)) }.start()
+            _ = postbox.transaction(changing: [cached]) { $0.putItemCacheEntry(id: cached, entry: CodableEntry(LimitsConfiguration.defaultValue)!) }.start()
+            XCTAssertNotNil(try XCTUnwrap(awaited(follows ? data.subscribe(setting) : data.get(setting))))
+            XCTAssertNotNil(try XCTUnwrap(awaited(follows ? data.subscribe(stored) : data.get(stored))))
+        }
+    }
+
+    private func order(of names: Set<AnyHashable>?, after change: Set<AnyHashable>) throws -> [String] {
+        let postbox = try XCTUnwrap(testPostbox(root.appendingPathComponent(UUID().uuidString))), done = expectation(description: "both")
+        done.expectedFulfillmentCount = 2
+        _ = seen.swap([])
+        _ = postbox.transaction(changing: []) { _ in Thread.sleep(forTimeInterval: 0.08) }.start()
+        _ = postbox.transaction(changing: change) { _ in self.note("change") }.start(completed: { done.fulfill() })
+        _ = postbox.first(Signal<Void, NoError> { _ in
+            self.note("read")
+            done.fulfill()
+            return EmptyDisposable
+        }, of: names).start()
+        wait(for: [done], timeout: 30)
+        return seen.with { $0 }
+    }
+
     func testAReadStartsInItsTurnAtTheLatest() {
         let queue = Queue(), started = expectation(description: "the read")
         queue.justDispatch { self.held.wait() }
