@@ -77,7 +77,9 @@ fn answers_recorded_from_swift() {
             Err(error) => format!("!{}", error.name()),
         };
         let recorded_for =
-            if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { fields.len() - 1 } else { 4 };
+            if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { fields.len() - 1 }
+            else if cfg!(target_os = "windows") { 5 }
+            else { 4 };
         assert_eq!(answer, fields[recorded_for], "{} limit {} {}", fields[0], fields[1], fields[2]);
     }
 }
