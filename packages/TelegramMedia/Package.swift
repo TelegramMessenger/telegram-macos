@@ -79,7 +79,7 @@ package = Package(
 } else {
 let platform: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
-let engineModules: [Target.Dependency] = ["Postbox", "TelegramCore", "SwiftSignalKit", "RangeSet"].map { .product(name: $0, package: "TelegramEngine") }
+let engineModules: [Target.Dependency] = ["TelegramCore", "SwiftSignalKit", "RangeSet"].map { .product(name: $0, package: "TelegramEngine") }
 let signals: Target.Dependency = .product(name: "SwiftSignalKit", package: "TelegramEngine")
 let portableTargets: [Target] = [
     .target(name: "MediaPlaybackControls", dependencies: [platform],
