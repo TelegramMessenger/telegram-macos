@@ -53,7 +53,22 @@ def load_report(path):
         sys.exit(fail(f"{path} is not valid JSON"))
     except OSError as error:
         sys.exit(fail(f"{path}: {error.strerror}"))
-    if not isinstance(report, dict) or not isinstance(report.get("runs"), dict) or "count" not in report:
+    runs = report.get("runs") if isinstance(report, dict) else None
+    def valid_run(run):
+        if not isinstance(run, dict):
+            return False
+        up, down = run.get("up"), run.get("down")
+        return (
+            isinstance(up, dict)
+            and isinstance(down, dict)
+            and isinstance(up.get("endpoint_seen"), bool)
+            and isinstance(down.get("endpoint_seen"), bool)
+            and isinstance(up.get("min_id"), int)
+            and isinstance(down.get("max_id"), int)
+        )
+
+    valid_runs = isinstance(runs, dict) and all(valid_run(run) for run in runs.values())
+    if not isinstance(report, dict) or not valid_runs or "count" not in report:
         sys.exit(fail(f"{path} is not a stress-chat report with a count and runs"))
     return report
 
