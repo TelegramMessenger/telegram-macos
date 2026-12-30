@@ -384,3 +384,44 @@ test "the same video chat title with spaces added is not sent as a rename" {
     handle("willDisappear", args: [])
     expectCall("calls.setGroupTitle", count: 0)
 }
+
+test "a link reset without an answer gives the page back after 30 seconds and a late success is still told" {
+    scenario("silentReset")
+    tap("resetLink")
+    advance(29999)
+    expect(pending == "resetLink")
+    advance(1)
+    expect(pending == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15000)
+    expectCall("ui.toast", count: 1)
+}
+
+test "ending without an answer can be tried again after 30 seconds" {
+    scenario("silentEnd")
+    handle("endCall")
+    advance(30000)
+    expect(pending == "")
+    handle("endCall")
+    expectCall("calls.endGroup", count: 2)
+}
+
+test "a late link reset leaves the spinner of an action begun since" {
+    scenario("silentBoth")
+    tap("resetLink")
+    advance(30000)
+    handle("endCall")
+    advance(15000)
+    expect(pending == "end")
+}
+
+test "a late success ends a second try of the same action" {
+    scenario("silentEnd")
+    handle("endCall")
+    advance(30000)
+    handle("endCall")
+    advance(15000)
+    expect(pending == "")
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}

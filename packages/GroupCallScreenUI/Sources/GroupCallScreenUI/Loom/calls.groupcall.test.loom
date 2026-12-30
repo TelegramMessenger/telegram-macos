@@ -3561,3 +3561,36 @@ test "the words under the buttons of a call keep the capitals of German nouns" {
     set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
     expect(element("message-btn-label").text == "Settings")
 }
+
+test "a removal that gets no answer lets the next one start after 30 seconds" {
+    scenario("silent")
+    handle("removeParticipant", args: ["101"])
+    advance(29999)
+    expect(removingPeer == "101")
+    advance(1)
+    expect(removingPeer == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("removeParticipant", args: ["101"])
+    expectCall("calls.removeParticipant", count: 2)
+}
+
+test "a late removal finishes without a word and leaves the next one alone" {
+    scenario("silent")
+    handle("removeParticipant", args: ["101"])
+    advance(30000)
+    handle("removeParticipant", args: ["102"])
+    advance(15000)
+    expect(removingPeer == "102")
+    expectCall("ui.info", count: 1)
+}
+
+test "a late success ends a second try to remove the same participant" {
+    scenario("silent")
+    handle("removeParticipant", args: ["101"])
+    advance(30000)
+    handle("removeParticipant", args: ["101"])
+    advance(15000)
+    expect(removingPeer == "")
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}
