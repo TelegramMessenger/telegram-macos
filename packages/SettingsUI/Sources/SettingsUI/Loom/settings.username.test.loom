@@ -146,3 +146,12 @@ test "a Fragment name alone leaves the own name empty" {
     expect(name == "" && !hasDraft())
     expect(!canSave)
 }
+
+test "Done shows that the name is being saved until the answer or its timeout" {
+    scenario("saveTimeout")
+    set(name: "adanew", query: nil, canSave: true)
+    handle("done")
+    expect(progress.loading)
+    advance(30000)
+    expect(!progress.loading && progress.enabled)
+}
