@@ -18,6 +18,7 @@ state decodedDefaultURL = nil
 state givenURL = ""
 state hosts = []
 state openedText = nil
+state answered = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func labeledFields() = accountInfoLayout == 1
@@ -88,7 +89,8 @@ on primary() {
         ui.shake("text")
     } else if candidate != "" && link.url == nil {
         ui.shake("url")
-    } else {
+    } else if !answered {
+        answered = true
         ui.done(["text": text, "url": link.url])
     }
 }
