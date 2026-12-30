@@ -339,21 +339,19 @@ public enum TelegramLoomPlugins {
     }
 
     private static func importModelViaXPC(data: Data, fileExtension: String) throws -> Data {
-        guard ModelPreviewRemote.shared.isAvailable else { throw LoomPluginError.unavailable("3D model import service is unavailable") }
+        guard ModelPreviewLoaders.system.isAvailable else { throw LoomPluginError.unavailable("3D model import service is unavailable") }
         let manager = FileManager.default
         let directory = manager.temporaryDirectory.appendingPathComponent("loom-model-" + UUID().uuidString, isDirectory: true)
         let tempURL = directory.appendingPathComponent("model").appendingPathExtension(fileExtension)
-        do {
-            try manager.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        } catch { throw LoomPluginError.unavailable("Could not prepare the 3D model for import") }
         defer { try? manager.removeItem(at: directory) }
         do {
+            try manager.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             try data.write(to: tempURL, options: .withoutOverwriting)
         } catch { throw LoomPluginError.unavailable("Could not prepare the 3D model for import") }
         let semaphore = DispatchSemaphore(value: 0)
         var outcome: Result<Data, ModelPreviewRemoteError> = .failure(.timeout)
         let deadline = DispatchTime.now() + ModelPreviewRemote.clientTimeout
-        _ = ModelPreviewRemote.shared.importModel(path: tempURL.path, fileExtension: fileExtension, trust: .plugin, deadline: deadline) { result, finish in
+        _ = ModelPreviewLoaders.system.importModel(path: tempURL.path, fileExtension: fileExtension, trust: .plugin, deadline: deadline) { result, finish in
             outcome = result
             finish()
             semaphore.signal()
