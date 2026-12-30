@@ -1184,10 +1184,15 @@ class BuildTests(unittest.TestCase):
             if command[0] == "cargo" and not self.built:
                 self.built.append("cargo")
 
+        def build_app(*_, **__):
+            program = self.output / build.PROGRAM("Telegram")
+            self.write(program, "app")
+            program.chmod(0o755)
+
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), contextlib.redirect_stdout(io.StringIO()), \
                 patch.multiple(build, run=cargo_outputs(self.ready.parent, run), call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
                                app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
-                               build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
+                               build_app=build_app,
                                build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda *_: [],
                                inputs=lambda *_: "same", native_builds=lambda _: []):
             build.main()
@@ -3117,6 +3122,7 @@ class RecordTests(unittest.TestCase):
             source.write_text("one")
             for file in (source, product):
                 product.write_text("made")
+                product.chmod(0o755)
                 build.unchanged.finish(record, build.unchanged.inputs([source.parent], [product.parent]), [product.parent], product)
                 self.assertEqual(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])), str(product))
                 file.write_text("another")
@@ -3228,7 +3234,7 @@ class UnchangedTests(unittest.TestCase):
         if command[:2] == ("swift", "build"):
             self.builds += 1
             self.during()
-            self.write(self.output / "Telegram", self.source.read_text())
+            self.write(self.output / "Telegram", self.source.read_text()).chmod(0o755)
             for made in ("core-xprojects/ffmpeg/build/libavcodec.a", "packages/Loom/target/release/libloom_gpui.so", "skins/OfficialSkins/default.tgskin"):
                 self.write(self.tree / made)
 
