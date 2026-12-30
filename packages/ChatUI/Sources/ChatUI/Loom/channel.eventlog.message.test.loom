@@ -20,6 +20,10 @@ test "only finite active restrictions have a local short expiry" {
     expect(plainText(memberSpans(["kind": "restriction", "member": ["id": "9", "title": "Ana", "username": "a"], "flags": 5, "until": 1796000000])) == "Banned Ana (@a)")
 }
 
+test "a cleared member tag is a removal" {
+    expect(plainText(memberSpans(["kind": "rank", "member": ["id": "9", "title": "Ana"], "prevRank": "Host", "rank": nil])) == "Ana\n- Title")
+}
+
 test "rights use the original order and an unchanged rank has no diff" {
     expect(plainText(memberSpans(["kind": "promotion", "member": ["id": "9", "title": "Ana", "username": "a"], "prevRank": "Mod", "rank": "Mod", "prevFlags": 16, "flags": 9])) == "changed privileges for Ana (@a):\n+ Change Info\n+ Delete Messages\n- Ban Users")
     expect(plainText(memberSpans(["kind": "promotion", "member": ["id": "9", "title": "Ana", "username": "a"], "prevRank": "Mod", "prevFlags": 1, "flags": 1])) == "changed custom title for (@a): admin")
