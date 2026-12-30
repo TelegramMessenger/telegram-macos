@@ -938,7 +938,7 @@ public enum QrCard {
 
         func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (_ image: LoomPixelImage?, _ animated: Bool) -> Void) -> LoomImageRequest? {
             if let gift = session?.gift(for: name, prefix: "qrStudio:giftBg:"), let giftImages, let backdrop = UniqueGiftBackgroundContent(gift: gift.gift) {
-                return giftImages.loadImage(giftImages.backdrop(backdrop, giftCenterY: size.height * 0.5, cornerRadius: 16), size: size, scale: scale, update: update)
+                return giftImages.loadImage(giftImages.backdrop(backdrop, style: .item(giftCenterY: size.height * 0.5, cornerRadius: 16)), size: size, scale: scale, update: update)
             }
             let cacheKey = "\(name)@\(Int((scale * 10).rounded()))"
             if let cached = self.cache[cacheKey] {

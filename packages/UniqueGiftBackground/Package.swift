@@ -2,12 +2,6 @@
 
 import PackageDescription
 
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1" && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
-#else
-let portableOnly = true
-#endif
-
 let deps: [(String, String)] = [
     ("PlatformServices", "../PlatformServices"),
     ("SharedCore", "../SharedCore"),
@@ -24,7 +18,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
-    ] + (portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]) + deps.map { .package(name: $0.0, path: $0.1) },
+    ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "UniqueGiftBackground",
@@ -41,6 +35,6 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-            ] + (portableOnly ? [] : [.product(name: "PlatformRasterMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))])),
+            ]),
     ]
 )
