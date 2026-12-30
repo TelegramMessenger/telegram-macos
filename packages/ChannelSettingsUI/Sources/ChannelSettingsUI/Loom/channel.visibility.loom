@@ -107,6 +107,7 @@ func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from
 func usernameStatus(u) = l10n(u.active ? "Username.Active" : "Username.NotActive")
 func barState() = ["title": typeOptions() ? "Modal.Save" : "Navigation.Done", "enabled": doneEnabled(), "loading": busy == "save"]
 func scoped(key) = key + (isGroup() ? ".Group" : ".Channel")
+func visibilityDraft() = [selected, edited ? username : nil, forwarding, joinToSend, approve]
 
 on appear() {
     titleKey = typeOptions() ? (isChannel ? "PeerInfo.ChannelType" : "PeerInfo.GroupType") : (isChannel ? "Telegram.ChannelVisibilityController.Channel" : "Telegram.ChannelVisibilityController.Group")
@@ -197,6 +198,7 @@ on saveVisibility(current, name) {
         saveStarted = saveStarted + 1
         let started = saveStarted
         let resultType = effective()
+        let draft = visibilityDraft()
         let limit = after(saveReplyTimeout / 1000) {
             if saveRun == run && busy == "save" {
                 saveRun = saveRun + 1
@@ -217,7 +219,7 @@ on saveVisibility(current, name) {
             if saveRun != run { return }
             let upgraded = await peers.setVisibility(peerId, request)
             limit.cancel()
-            if saveStarted == started {
+            if saveStarted == started && visibilityDraft() == draft {
                 saved = true
                 try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
             }

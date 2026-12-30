@@ -526,6 +526,20 @@ test "a late success is left alone once a newer save has begun" {
     expect(busy == "save" && !saved)
 }
 
+test "a late success leaves a newer unsaved choice open" {
+    scenario("silentSave")
+    set(peerId: "100")
+    tap("private")
+    tap("public")
+    tap("forwarding")
+    handle("done")
+    advance(31000)
+    tap("forwarding")
+    advance(20000)
+    expect(allowed() && !saved)
+    expectCall("ui.request", args: [["saved", "", "public"]], count: 0)
+}
+
 test "a refusal after the limit is silent" {
     scenario("silentRefusal")
     set(peerId: "100")
