@@ -324,7 +324,9 @@ on cropDrag(dx, dy, ended, x, y) {
 
 on cropDoubleTap(x, y) {
     if crop.inside(x - 2, y - 2, rx, ry, rw, rh) {
+        let before = rect(rx, ry, rw, rh)
         emit("setRect", 0, 0, w, h, aspect, true)
+        if before != rect(rx, ry, rw, rh) { emit("statusChanged", ["reframed": true]) }
     }
 }
 
@@ -431,6 +433,7 @@ on canvasCommand(command) {
             items = previous.items
             selectedItem = previous.selected
             revision = revision + 1
+            emit("statusChanged", ["reframed": true])
         }
     } else if command == "save" || command == "openCutout" || command == "openDraw" || command == "copy" {
         if savedCrop != nil {
