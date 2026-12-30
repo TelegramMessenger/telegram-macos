@@ -281,8 +281,7 @@ test "the year menu marks the year on screen, also a date without a year" {
 }
 
 test "a suggested birthday is saved only by its button" {
-    set(suggested: true, height: 394, initialDate: 612316800, now: 1770897600, lowYear: 1900, canBeNoYear: true)
-    handle("appear")
+    scenario("suggested")
     expect(displayYear == 1989 && displayMonth == 5 && selectedDayNumber == 28)
     tap("day.27")
     expectCall("ui.done", count: 0)
@@ -295,8 +294,7 @@ test "a suggested birthday is saved only by its button" {
 }
 
 test "hiding the year of a suggested birthday keeps its day and month" {
-    set(suggested: true, height: 394, initialDate: 612316800, now: 1770897600, lowYear: 1900, canBeNoYear: true)
-    handle("appear")
+    scenario("suggested")
     tap("previous")
     expect(displayMonth == 4)
     expect(element("hideYear").text == "Hide the Year")
