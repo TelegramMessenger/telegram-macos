@@ -39,7 +39,9 @@ enum WidgetValidatorReplyWire {
         guard let values else { LoomWireBytes.append(absent, to: &bytes); return true }
         guard values.count <= Limits.maxOpsPerBatch, values.count <= (Limits.maxReplyBytes - bytes.count - 4) / 8 else { return false }
         LoomWireBytes.append(UInt32(values.count), to: &bytes)
-        for value in values { LoomWireBytes.append(UInt64(bitPattern: Int64(value)), to: &bytes) }
+        var raw = [UInt8](repeating: 0, count: values.count * 8)
+        for (index, value) in values.enumerated() { for byte in 0..<8 { raw[index * 8 + byte] = UInt8(truncatingIfNeeded: value >> (byte * 8)) } }
+        bytes.append(contentsOf: raw)
         return true
     }
 
@@ -85,10 +87,8 @@ enum WidgetValidatorReplyWire {
             if field == absent { return nil }
             let count = Int(field)
             guard count <= Limits.maxOpsPerBatch, count <= remaining / 8 else { throw Failure.invalid }
-            var values: [Int] = []
-            values.reserveCapacity(count)
-            for _ in 0..<count { values.append(Int(Int64(bitPattern: try read(UInt64.self)))) }
-            return values
+            defer { offset += count * 8 }
+            return (0..<count).map { index in (0..<8).reduce(0) { $0 | Int(bytes[offset + index * 8 + $1]) << ($1 * 8) } }
         }
 
         mutating func reply() throws -> WidgetValidatorReply {
