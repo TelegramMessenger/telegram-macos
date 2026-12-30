@@ -206,7 +206,7 @@ class TerminalExitTests(unittest.TestCase):
                     "Page\tControl\tAnswer", "first\t-\tno controls",
                     f"second\t-\t{answer}", "third\t-\tno controls",
                 ])
-                self.assertCountEqual(statuses, [17, 0, 17, 0] * 2 if case == "cut-open" else [17, 17, 0, 0, 0, 0])
+                self.assertEqual(statuses, [17, 0, 17, 0] + ([17, 0, 17, 0] if case == "cut-open" else [0, 0]))
 
     def test_partial_terminal_batch_with_good_exit_remains_resumable(self):
         result, statuses, _ = self.run_survey("partial", ("a", "b"))
