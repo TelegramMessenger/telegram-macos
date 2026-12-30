@@ -543,11 +543,13 @@ def copy_file(source, output):
         shutil.copy2(source, output / source.name)
 
 
-def copy_links(products, build, output):
-    for link in sorted(products.iterdir()):
-        if not link.is_symlink() or link.resolve().is_relative_to(build.resolve()):
+def copy_links(products, build, output, resources=()):
+    declared = {file.name: file for file in resources}
+    for path in sorted(products.iterdir()):
+        source = path if path.is_symlink() else declared.get(path.name)
+        if source is None or source.resolve().is_relative_to(build.resolve()):
             continue
-        copy_file(link, output)
+        copy_file(source, output)
 
 
 def named_files(tree, pattern):
@@ -1331,7 +1333,8 @@ class App:
                     shutil.copytree(bundle, output / bundle.name)
         if self.script:
             self.copy_helper_files(output)
-            copy_links(products, self.tree / ".build", output)
+            resources = getattr(load(self.script), "resources", None) if SYSTEM == "Linux" else None
+            copy_links(products, self.tree / ".build", output, resources() if callable(resources) else ())
         for file in self.files:
             copy_file(file, output)
         for pattern in self.data:

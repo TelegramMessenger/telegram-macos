@@ -919,6 +919,38 @@ class TelegramPackageTests(unittest.TestCase):
             for name in ("sent.mp3", "opening.m4a", "voip_connecting.mp3", "voip_busy.caf", "voip_end.caf", "voip_fail.caf", "voip_ringback.caf"):
                 self.assertEqual((output / name).read_bytes(), (REPOSITORY / "Resources/audio" / name).read_bytes())
 
+    @unittest.skipIf(os.name == "nt", "Linux resource symlinks")
+    def test_linux_packages_current_resources_when_a_restored_build_has_regular_copies(self):
+        build = package.load(HOST / "build.py")
+        with tempfile.TemporaryDirectory(prefix="Linux resources ") as folder:
+            root = Path(folder)
+            (root / "package.json").write_text(json.dumps({"script": "build.py", "engine": "stage.py", "programs": [], "licenses": {}, "smoke": []}))
+            countries, skins, sound = root / "PhoneCountries.txt", root / "OfficialSkins", root / "sent.mp3"
+            skins.mkdir()
+            countries.write_bytes(b"current countries")
+            (skins / "day.tgskin").write_bytes(b"current skin")
+            sound.write_bytes(b"sound")
+            internal = root / ".build/helper"
+            with patch.multiple(build, SYSTEM="Linux", HELPERS={}, helper_files=lambda: [], resources=lambda: [countries, skins, sound, internal]), \
+                    patch.multiple(package, SYSTEM="Linux", load=lambda _: build, run=MagicMock()):
+                app = package.App(root)
+                products, output = root / ".build/release", root / "packed"
+                (products / skins.name).mkdir(parents=True)
+                output.mkdir()
+                (products / countries.name).write_bytes(b"stale")
+                (products / skins.name / "local").write_bytes(b"keep")
+                (products / "unrelated").write_bytes(b"private")
+                internal.write_bytes(b"internal")
+                (products / internal.name).write_bytes(b"restored")
+                (products / "internal").symlink_to(internal)
+                build.place_resources(None, None, products)
+                app.collect(output, *app.build("release"))
+            self.assertEqual({p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file()},
+                             {"PhoneCountries.txt", "OfficialSkins/day.tgskin", "sent.mp3"})
+            self.assertEqual((output / countries.name).read_bytes(), countries.read_bytes())
+            self.assertEqual((output / skins.name / "day.tgskin").read_bytes(), b"current skin")
+            self.assertEqual((products / countries.name).read_bytes(), b"stale")
+            self.assertEqual((products / skins.name / "local").read_bytes(), b"keep")
 
     def test_the_app_and_every_helper_of_the_build_script_are_packed(self):
         app = package.App(HOST)
