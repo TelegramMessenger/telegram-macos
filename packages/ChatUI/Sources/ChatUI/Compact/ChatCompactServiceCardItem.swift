@@ -57,7 +57,7 @@ extension ChatLoomDrawnCard {
 class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactPassiveRow {
     let firstMessage: EngineRawMessage?
     let historyChannelCommentButton: Bool?
-    let header: ChatServicePayloads.SuggestpostHeader?
+    let header: ChatServicePayloads.GiftData.UniqueAttributes?
     let itemType: ChatItemType = .Full(rank: nil, rankType: .none, header: .normal)
 
     static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
@@ -78,7 +78,7 @@ class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactPassiveRow 
     }
 
     init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: EngineRawMessage,
-         header: ChatServicePayloads.SuggestpostHeader?, channelCommentButton: Bool?) {
+         header: ChatServicePayloads.GiftData.UniqueAttributes?, channelCommentButton: Bool?) {
         self.firstMessage = message
         self.header = header
         self.historyChannelCommentButton = channelCommentButton
@@ -98,7 +98,7 @@ class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactPassiveRow 
     override var accessibilityRole: PlatformAccessibilityRole? { .staticText }
     override var accessibilityLabel: String? {
         guard let header else { return nil }
-        return ([header.attributes.header.value.string] + header.attributes.attributes.map {
+        return ([header.header.value.string] + header.attributes.map {
             $0.name.value.string + " " + $0.value.value.string
         }).joined(separator: ", ")
     }
@@ -118,7 +118,7 @@ class ChatCompactServiceCardItem: ChatHistoryMessageItem, ChatCompactPassiveRow 
         guard ChatLoomDrawnRecord.validRect(frame) else { return nil }
         card.open(ChatLoomDrawnCard.Kind.suggestPostHeader.rawValue, frame: frame, radius: 20, clips: true)
         ChatLoomDrawnCard.cardBackground(blur: shouldBlurService, presentation: presentation, size: frame.size, into: &card)
-        guard ChatLoomDrawnCard.suggestPostHeader(header, size: frame.size, into: &card) else { return nil }
+        guard ChatCompactGiftCardItem.addAttributes(header, top: 0, width: frame.width, to: &card) else { return nil }
         return card
     }
 

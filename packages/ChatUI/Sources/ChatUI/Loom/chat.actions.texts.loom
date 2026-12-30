@@ -1,3 +1,4 @@
+import amounts from "telegram:amounts"
 import dates from "telegram:dates"
 meta background = "clear"
 meta acceptsFocus = false
@@ -27,6 +28,61 @@ func suggestPublish(f) {
     ]
 }
 
+func suggestButton(key, command) = ["title": l10n(key), "command": command]
+
+func suggestRows(f) {
+    let decline = suggestButton("JoinRequests.Actions.Decline", "_suggest_decline")
+    return f.answered || !f.incoming ? [] : f.admin && !f.canPost ? [[decline]] : [
+        [decline, suggestButton("JoinRequests.Actions.Approve", "_suggest_approve")],
+        [suggestButton("SuggestPostPanel.Title.Suggest", "_suggest_changes")]
+    ]
+}
+
+func suggestedPrice(f) = f.currency == "ton" ? formatUnits(f.value, 9) + " TON"
+    : replace(l10nPlural("Star.List.Item.Count", f.value), str(f.value), amounts.stars(f.value, f.nanos))
+
+func suggestedPriceLine(f) = l10n("Chat.Service.SuggestPost.Header.Label.Price") + ": " + suggestedPrice(f)
+
+func suggestedTexts(f) = suggestPublish(f.currency == nil ? f : mergeRecord(f, [
+    "percent": str(f.commission / 10) + "%", "ton": amounts.ton(round(f.value * f.commission / 1000), 2), "stars": f.value + f.nanos / 1000000000
+]))
+
+func suggestedHeader(sender, value, timestamp, currency) = [
+    "title": sender == nil ? l10n("Chat.Service.SuggestPost.Header.Title.You") : l10n("Chat.Service.SuggestPost.Header.Title", sender),
+    "price": l10n("Chat.Service.SuggestPost.Header.Label.Price"),
+    "priceValue": value > 0 ? (currency == "TON" ? formatUnits(value, 9) + " TON" : l10nPlural("Star.List.Item.Count", value)) : l10n("Chat.Service.SuggestPost.Header.Price.Free"),
+    "time": l10n("Chat.Service.SuggestPost.Header.Label.Time"),
+    "timeValue": timestamp > 0 ? dates.dateWithoutYear(timestamp) : l10n("Chat.Service.SuggestPost.Header.Time.Anytime")
+]
+
+func suggestedShortage(f) = f.balance != nil && (f.balance < f.value || (f.balance == f.value && (f.balanceNanos ?? 0) < f.nanos))
+
+func suggestedTopUp(f) = ["action": "topUp", "currency": f.currency, "amount": f.currency == "ton" ? f.value - f.balance : f.value + (f.nanos > 0 ? 1 : 0)]
+
+func suggestedDate(f, charged, terms) = [
+    "action": "date", "title": l10n("Chat.SuggestPost.Publish.AcceptTitle"), "now": l10n("Chat.SuggestPost.Publish.ActionNow"), "agreed": charged ? nil : terms,
+    "info": charged ? l10n("Chat.SuggestPost.Publish.InfoFree") + "\n" + suggestedPriceLine(f) : suggestedTexts(f).info
+]
+
+func suggestedQuestion(f, charged, terms, publish) = [
+    "action": "ask", "title": l10n("Chat.SuggestPost.Publish.ConfirmHeader"), "agreed": terms, "publish": publish,
+    "text": charged ? l10n("Chat.SuggestPost.Publish.ConfirmInfoFree", f.author) + "\n\n" + suggestedPriceLine(f) : suggestedTexts(f).confirmText,
+    "ok": charged ? l10n("StarGift.Offer.PayButton", suggestedPrice(f)) : l10n("Chat.SuggestPost.Publish.ConfirmButton")
+]
+
+func approvalStep(f) {
+    let charged = !f.admin && f.currency != nil
+    let terms = [f.currency, f.value, f.nanos, f.timestamp, charged]
+    let publish = f.timestamp != nil || (f.agreed != nil && f.agreed != terms) ? nil : f.publish
+    return f.answered || !f.incoming || (f.admin && !f.canPost) ? nil
+        : charged && suggestedShortage(f) ? suggestedTopUp(f)
+        : f.timestamp == nil && publish == nil ? suggestedDate(f, charged, terms)
+        : f.agreed != terms && (charged || f.timestamp != nil) ? suggestedQuestion(f, charged, terms, publish)
+        : ["action": "approve", "timestamp": publish == 0 ? nil : publish]
+}
+
+func declineStep(f) = f.answered || !f.incoming ? nil : ["action": "decline", "comment": f.comment == "" ? nil : f.comment]
+
 func joinError(f) = [
     "generic": ["text": l10n("UnknownError")],
     "tooMuchUsers": ["text": l10n("Group.UsersTooMuchError")],
@@ -42,6 +98,10 @@ func attachDisclaimer(f) = [
 ]
 
 on suggestPublish(f) { spec = suggestPublish(f) }
+on suggestHeader(f) { spec = suggestedHeader(f.sender, parseDouble(split(f.text, ":")[1]) ?? 0, parseDouble(split(f.text, ":")[2]) ?? 0, split(f.text, ":")[3]) }
+on suggestButtons(f) { spec = suggestRows(f) }
+on approveSuggested(f) { spec = approvalStep(f) }
+on declineSuggested(f) { spec = declineStep(f) }
 func suggestDateText(timestamp) = l10n("Chat.SuggestPost.Publish.DateConfirm", dates.dateWithoutYear(timestamp))
 
 on suggestDate(f) { spec = suggestDateText(f.date) }

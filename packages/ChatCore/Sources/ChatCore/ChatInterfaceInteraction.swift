@@ -1461,60 +1461,18 @@ public final class ChatInteraction {
                 }
                 closeOneTimeKeyboard()
             })
-        } else if let attribute = keyboardMessage.suggestPostAttribute, !isLogInteraction {
-            let schedulingAnalyticsContext = captureAnalyticsContext().restricting(peerId: keyboardMessage.id.peerId)
-            let context = self.context, peer = presentation.peer, amount = attribute.amount
-            return ReplyMarkupInteractions(proccess: { [weak self] button, progress in
+        } else if keyboardMessage.suggestPostAttribute != nil, !isLogInteraction {
+            let answer = SuggestedPostAnswer(context: context, id: keyboardMessage.id, analyticsContext: captureAnalyticsContext().restricting(peerId: keyboardMessage.id.peerId))
+            return ReplyMarkupInteractions(proccess: { [weak self] button, _ in
                 guard case let .url(url) = button.action else { return }
                 switch url {
-                case SuggestedPostMessageAttribute.commandApprove:
-                    func approve(timestamp: Int32? = nil) {
-                        _ = context.engine.messages.monoforumPerformSuggestedPostAction(id: keyboardMessage.id, action: .approve(timestamp: timestamp)).start()
-                    }
-                    if let peer, !peer.groupAccess.canPostMessages { return approve() }
-                    let comission = context.appConfiguration.getGeneralValue("ton_suggested_post_commission_permille", orElse: 850)
-                    var facts: [String: Value] = [
-                        "percent": .string("\(comission.decemial.string)%"),
-                        "author": .string(keyboardMessage.author?.displayTitle ?? ""),
-                    ]
-                    if let amount {
-                        switch amount.currency {
-                        case .ton:
-                            facts["currency"] = .string("ton")
-                            facts["ton"] = .string(suggestedPostTonShare(amount.amount.value, share: comission.decemial / 100.0))
-                        case .stars:
-                            facts["currency"] = .string("stars")
-                            facts["stars"] = .int(Int(amount.amount.totalValue))
-                        }
-                    }
-                    let spec = ChatPresentationDocument.actions.record("suggestPublish", facts)
-
-                    if attribute.timestamp == nil {
-                        showDateSelector(
-                            context: context,
-                            mode: .publishDate(title: spec?["acceptTitle"]?.asString ?? "", doneTitleKey: "Chat.SuggestPost.Publish.DateConfirm", info: spec?["info"]?.asString ?? "", action: spec?["now"]?.asString ?? "", callback: {
-                                schedulingAnalyticsContext.withChatPresentation { approve() }
-                            }),
-                            analyticsContext: schedulingAnalyticsContext,
-                            selectedAt: { date, _ in approve(timestamp: Int32(date.timeIntervalSince1970)) }
-                        )
-                    } else {
-                        LoomAppUI.ask(spec?["confirmText"]?.asString ?? "", title: spec?["confirmTitle"]?.asString, ok: spec?["confirmOk"]?.asString, for: context.window) { answer in if answer.ok { approve() } }
-                    }
-
+                case SuggestedPostMessageAttribute.commandApprove: answer.approve()
                 case SuggestedPostMessageAttribute.commandDecline:
-                    LoomScreens.open("chat.declinesuggestpost", context: context, presentation: .modal, onResult: { result in
-                        let comment = result.asString ?? ""
-                        _ = context.engine.messages.monoforumPerformSuggestedPostAction(id: keyboardMessage.id, action: .reject(comment: comment.isEmpty ? nil : comment)).start()
-                    })
-
-                case SuggestedPostMessageAttribute.commandChanges:
-                    self?.beginEditingMessage(keyboardMessage)
-                default:
-                    break
+                    LoomScreens.open("chat.declinesuggestpost", context: answer.context, presentation: .modal, onResult: { answer.decline($0.asString ?? "") })
+                case SuggestedPostMessageAttribute.commandChanges: self?.beginEditingMessage(keyboardMessage)
+                default: break
                 }
             })
-            
         }
 
         return ReplyMarkupInteractions(proccess: { _, _ in })
