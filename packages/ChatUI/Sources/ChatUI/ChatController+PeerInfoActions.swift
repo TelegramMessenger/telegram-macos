@@ -133,7 +133,6 @@ extension ChatController {
         chatInteraction.toggleSidebar = { [weak self] in
             guard let self, self.canShowEntertainmentSidebar else { return }
             DeviceSettings.toggleSidebarShown(self.context.bindings.panes?.showsEmoji != true)
-            self.chatInteraction.update({ $0.withToggledSidebarEnabled(true).withToggledSidebarShown(DeviceSettings.sidebarShown) })
             self.context.bindings.panes?.focusEmoji(DeviceSettings.sidebarShown, animated: true)
         }
 

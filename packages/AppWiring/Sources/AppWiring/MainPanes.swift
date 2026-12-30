@@ -355,6 +355,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     }
 
     public func updateTrailing(animated: Bool = false, replacementIsPop: Bool = false) {
+        defer { chat?.chatInteraction.update { $0.withToggledSidebarShown(showsEmoji) } }
         let sideWidth = LoomSkinHost.token("peerSidebarWidth", screen: "chat.screen")
         if let sideWidth, sideWidth > 0, let chat, chat.mode == .history, chat.isLoaded() {
             let header = chat.genericView.bubblesView, width = CGFloat(sideWidth)
