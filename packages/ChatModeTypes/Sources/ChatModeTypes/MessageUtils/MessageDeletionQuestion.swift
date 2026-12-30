@@ -1,5 +1,5 @@
 import ChatPermissions
-import LoomCore
+import LoomApp
 import TelegramContext
 import TelegramCore
 
