@@ -67,6 +67,7 @@ try ("// {marker} " + schema).write(to: output, atomically: true, encoding: .utf
              patch.object(module.files, "unpack", wraps=module.files.unpack) as unpack:
             output, companion = module.generated_api(cache)
         calls = [call.args for call in runner.call_args_list]
+        self.program = next((call[0] for call in calls if call[0] != "swift"), None)
         counts = {
             "archive": unpack.call_count,
             "show": sum(call[0] == "swift" and "--show-bin-path" in call for call in calls),
@@ -98,6 +99,25 @@ class GeneratorRevisionTests(unittest.TestCase):
         after = self.generate(self.fixture.new)
         self.assert_revision(after, "new")
         self.assertEqual(after[2], {"archive": 1, "show": 1, "build": 1, "generate": 1})
+
+    def test_restored_program_from_an_older_pin_is_rebuilt_before_regeneration(self):
+        self.assert_revision(self.generate(self.fixture.old), "old")
+        previous = self.fixture.root / "previous"
+        shutil.copy2(self.fixture.program, previous)
+        self.assert_revision(self.generate(self.fixture.new), "new")
+        program = self.fixture.program
+        built = program.stat()
+        previous.replace(program)
+        os.utime(program, ns=(built.st_atime_ns, built.st_mtime_ns))
+
+        warm = self.generate(self.fixture.new)
+        self.assert_revision(warm, "new")
+        self.assertEqual(warm[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
+        self.fixture.put(self.fixture.scheme, "b = B;\n")
+        repaired = self.generate(self.fixture.new)
+        self.assert_revision(repaired, "new", "b = B;\n")
+        self.assertEqual(repaired[2], {"archive": 0, "show": 1, "build": 1, "generate": 1})
+        self.assert_revision(self.generate(self.fixture.new), "new", "b = B;\n")
 
     def test_unchanged_pin_reuses_and_changed_scheme_regenerates(self):
         self.assert_revision(self.generate(self.fixture.old), "old")

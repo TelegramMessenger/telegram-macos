@@ -939,6 +939,7 @@ class SchemeTests(FolderTests):
         self.commands = []
         (self.root / "cache/generator").mkdir(parents=True)
         self.put("cache/generator/revision.stamp", stage.generator_stamp(b"fixture"))
+        self.put("cache/generator/program.stamp", stage.generator_stamp(b"fixture"))
         self.put("cache/generator/build-system/SwiftTL/Package.swift", b"fixture")
         self.put("cache/generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift", b"fixture")
         self.program = self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
@@ -1005,6 +1006,20 @@ class SchemeTests(FolderTests):
         self.assertEqual(stamp.read_bytes(), saved)
         self.assertEqual((output / "Api.swift").read_bytes(), b"api")
         self.assertFalse((self.root / "cache/generator/revision.stamp").exists())
+
+    def test_a_legacy_program_is_checked_only_when_the_api_needs_regenerating(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        stamp = self.root / "cache/generator/program.stamp"
+        stamp.unlink()
+        self.commands.clear()
+        self.generate()
+        self.assertEqual(self.commands, [])
+        self.assertFalse(stamp.exists())
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        self.generate()
+        self.assertEqual(len(self.commands), 2)
+        self.assertEqual(stamp.read_bytes(), stage.generator_stamp(self.program.read_bytes()))
 
     def test_empty_restored_swifttl_is_rebuilt_only_when_needed(self):
         self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
