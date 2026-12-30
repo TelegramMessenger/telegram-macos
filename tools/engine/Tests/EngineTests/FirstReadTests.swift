@@ -206,6 +206,33 @@ final class FirstReadTests: FolderTests {
         }
     }
 
+    func testAWriteReachesTheQueueBeforeALaterOneGetsItsNumber() {
+        let queue = Queue(), asked = DispatchSemaphore(value: 0), done = expectation(description: "both writes")
+        done.expectedFulfillmentCount = 2
+        func write(_ name: String, whileAsking: @escaping () -> Void = {}) {
+            queue.takePlace { place in
+                whileAsking()
+                return {
+                    queue.dispatchTurn(userInteractive: false, at: place) {
+                        self.note(name)
+                        done.fulfill()
+                    }
+                }
+            }
+        }
+        Thread.detachNewThread {
+            write("first") {
+                asked.signal()
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+        }
+        asked.wait()
+        write("second")
+
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(seen.with { $0 }, ["first", "second"])
+    }
+
     func testTheLaterDraftAndTheLaterVisibilityStay() throws {
         let shown = PeerChatListInclusion.ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil)
         let orders: [String: (Postbox, @escaping () -> Void, @escaping () -> Void) -> Void] = [

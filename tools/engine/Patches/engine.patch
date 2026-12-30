@@ -1847,7 +1847,7 @@
 -                self.queue.justDispatchWithQoS(qos: DispatchQoS.userInteractive, f)
              } else {
 -                self.queue.justDispatch(f)
-+                self.queue.dispatchTurn(userInteractive: userInteractive, at: place ?? self.queue.takePlace(), f)
++                self.queue.dispatchTurn(userInteractive: userInteractive, at: place, f)
              }
              return EmptyDisposable
          }
@@ -1884,7 +1884,7 @@
      public func setCanBeginTransactions(_ value: Bool, afterTransactionIfRunning: @escaping () -> Void = {}) {
          let storageBox = self.mediaBox.storageBox
          self.impl.with { impl in
-@@ -6449,24 +6469,13 @@
+@@ -6449,24 +6469,16 @@
          }
      }
  
@@ -1904,11 +1904,16 @@
 +    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, changing entries: Set<AnyHashable>? = nil, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
          return Signal<T, NoError> { subscriber in
              let disposable = MetaDisposable()
-+            let place = self.queue.takePlace(), write = self.waiting(at: place, changing: entries, f)
- 
-             self.impl.with { impl in
+-
+-            self.impl.with { impl in
 -                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, f, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
-+                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, at: place, write, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
++            self.queue.takePlace { [impl = self.impl] place in
++                let write = self.waiting(at: place, changing: entries, f)
++                return {
++                    impl.with { impl in
++                        disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, at: place, write, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
++                    }
++                }
              }
  
              return disposable
@@ -2186,13 +2191,17 @@
          memcpy(self.memory, buffer.memory, buffer.length)
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
-@@ -6,10 +6,25 @@
+@@ -6,10 +6,36 @@
  private let globalDefaultQueue = Queue(queue: DispatchQueue.global(qos: .default), specialIsMainQueue: false)
  private let globalBackgroundQueue = Queue(queue: DispatchQueue.global(qos: .background), specialIsMainQueue: false)
  
 +private final class Turns {
-+    var place = 0
++    private var last = 0
 +    var asked: [(place: Int?, start: () -> Void)] = []
++    func takePlace() -> Int {
++        self.last += 1
++        return self.last
++    }
 +}
 +
  public final class Queue {
@@ -2203,16 +2212,23 @@
 +    private var askedByFirst: [() -> Void]?
 +    private var servesFirst = false
 +    private let turns = Atomic(value: Turns())
-+    public func takePlace() -> Int {
-+        return self.turns.with { turns in
-+            turns.place += 1
-+            return turns.place
++    public func takePlace(_ ask: (Int) -> () -> Void) {
++        let isCurrent = self.isCurrent()
++        let start = self.turns.with { turns -> () -> Void in
++            let start = ask(turns.takePlace())
++            if !isCurrent {
++                self.nativeQueue.async(execute: start)
++            }
++            return start
++        }
++        if isCurrent {
++            start()
 +        }
 +    }
      
      public var queue: DispatchQueue {
          get {
-@@ -49,7 +64,7 @@
+@@ -49,7 +75,7 @@
      
      public func isCurrent() -> Bool {
          if self.specialIsMainQueue {
@@ -2221,7 +2237,7 @@
                  return true
              }
              return DispatchQueue.getSpecific(key: QueueSpecificKey) === self.specific
-@@ -81,6 +96,64 @@
+@@ -81,6 +107,65 @@
          self.nativeQueue.async(group: nil, qos: qos, flags: [.enforceQoS], execute: f)
      }
      
@@ -2248,18 +2264,19 @@
 +            self.askedByFirst?.append(f)
 +            return
 +        }
-+        self.turns.with { turns in
-+            let later = turns.asked.firstIndex { ($0.place ?? 0) > place ?? .max }
-+            turns.asked.insert((place, f), at: later ?? turns.asked.count)
-+        }
 +        let turn: () -> Void = {
 +            self.serveFirst()
 +            self.turns.with { $0.asked.removeFirst() }.start()
 +        }
-+        if userInteractive {
-+            self.justDispatchWithQoS(qos: .userInteractive, turn)
-+        } else {
-+            self.justDispatch(turn)
++        self.turns.with { turns in
++            let place = readsForFirst ? nil : place ?? turns.takePlace()
++            let later = turns.asked.firstIndex { ($0.place ?? 0) > place ?? .max }
++            turns.asked.insert((place, f), at: later ?? turns.asked.count)
++            if userInteractive {
++                self.justDispatchWithQoS(qos: .userInteractive, turn)
++            } else {
++                self.justDispatch(turn)
++            }
 +        }
 +    }
 +    
