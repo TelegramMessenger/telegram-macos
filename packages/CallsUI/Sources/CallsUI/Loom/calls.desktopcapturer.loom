@@ -14,6 +14,7 @@ state captureSources = ["ready": false, "mode": "screen", "camerasLoaded": false
                         "cameraAccess": false, "sharingAccess": false]
 state selection = nil
 state chosenSource = nil
+state answered = false
 state savedConsidered = false
 state captureHovered = ""
 state previewSeen = false
@@ -75,14 +76,20 @@ on muteChanged(defaultMuted) {
 }
 
 on windowKey(name) {
-    if name == "escape" { ui.done() }
+    if name == "escape" && !answered {
+        answered = true
+        ui.done()
+    }
 }
 
 on button(id) {
+    if answered { return }
     if id == "cancel" {
+        answered = true
         ui.done()
     }
     if id == "share" && selection.available && selection.id != "" {
+        answered = true
         ui.done(["id": selection.id, "microphone": !muted])
     }
 }
