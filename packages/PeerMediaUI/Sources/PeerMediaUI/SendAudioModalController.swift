@@ -121,21 +121,14 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func search(_ query: String, visibility: Signal<LoomTelegramReadVisibility, NoError>) -> Signal<LoomAppDataUpdate, NoError> {
-        sections[.search] = nil
-        let initial: Signal<LoomAppDataUpdate, NoError> = .single(LoomAppDataUpdate(["query": .string(query), "tracks": .null]))
-        guard !query.isEmpty else { return initial }
+        let pending = LoomAppDataUpdate(["query": .string(query), "tracks": .null])
+        guard !query.isEmpty else { sections[.search] = nil; return .single(pending) }
         let local = visibleMessages(query: query, loadMore: pages(searchMore, "chats"), visibility: visibility)
         let remote = botMusic(query: query, loadMore: pages(searchMore, "global"))
-        return initial |> then(combineLatest(local, remote) |> deliverOnMainQueue |> mapToSignal { [self] local, remote in
-            guard var results = local else { return .complete() }
-            var ids = Set(results.map(\.id))
-            let chatCount = ids.count
-            for file in remote {
-                let message = localMessage(file, tags: [.music])
-                if ids.insert(message.id).inserted { results.append(message) }
-            }
-            return .single(LoomAppDataUpdate(["query": .string(query), "chatCount": .int(chatCount), "tracks": .list(records(results, section: .search))]))
-        })
+        return sendAudioSearchResults(chats: local, global: remote, id: \.id) |> map { [self] results in
+            guard let results else { sections[.search] = nil; return pending }
+            return LoomAppDataUpdate(["query": .string(query), "chatCount": .int(results.chatCount), "tracks": .list(records(results.tracks, section: .search))])
+        }
     }
 
     private func visibleMessages(query: String, loadMore: Signal<Void, NoError>, visibility: Signal<LoomTelegramReadVisibility, NoError>) -> Signal<[EngineRawMessage]?, NoError> {
@@ -145,7 +138,7 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
         return combineLatest(messages, visibility) |> map { messages, visibility in messages?.filter { $0.media.first is TelegramMediaFile && visibility.isVisible($0.id.peerId) } }
     }
 
-    private func botMusic(query: String, loadMore: Signal<Void, NoError>) -> Signal<[TelegramMediaFile], NoError> {
+    private func botMusic(query: String, loadMore: Signal<Void, NoError>) -> Signal<[EngineRawMessage], NoError> {
         guard query.count >= 3, let bot = context.appConfiguration.data?["music_search_username"] as? String, !bot.isEmpty else { return .single([]) }
         return context.engine.peers.resolvePeerByName(name: bot, referrer: nil) |> mapToSignal { [engine = context.engine] result -> Signal<[ChatContextResult], NoError> in
             guard case let .result(peer) = result else { return .complete() }
@@ -154,10 +147,10 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
                 engine.messages.requestChatContextResults(botId: peer.id, peerId: engine.account.peerId, query: query, offset: offset) |> map { $0?.results }
                     |> `catch` { _ -> Signal<ChatContextResultCollection?, NoError> in .single(nil) }
             }
-        } |> map { results in
+        } |> deliverOnMainQueue |> map { [self] results in
             results.compactMap {
-                if case let .internalReference(reference) = $0 { return reference.file }
-                return nil
+                guard case let .internalReference(reference) = $0, let file = reference.file else { return nil }
+                return localMessage(file, tags: [.music])
             }
         }
     }
