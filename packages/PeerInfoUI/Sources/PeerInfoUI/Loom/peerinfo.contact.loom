@@ -89,10 +89,10 @@ ContactEditor(title: l10n("PeerInfo.ContactActions.Edit"), avatar: user.avatar ?
               invalid: invalid, actions: contactActions(contactName()), info: l10n("UserInfo.SetPhoto.BlockInfo", contactName()), saving: saving) {
     slot field(id, size) {
         if id == "firstName" {
-            TextInput(size: size, text: $first, fill: "#00000000").limit(typedName.personLimit()).id("firstName").fillWidth().disabled(saving)
+            TextInput(size: size, text: $first, fill: "#00000000").limit(typedName.personLimit()).id("firstName").fillWidth().accessibility(l10n("ContactEditor.FirstName")).disabled(saving)
                 .onChange { invalid = false }.onTap { ui.focus("lastName") }
         } else if id == "lastName" {
-            TextInput(size: size, text: $last, fill: "#00000000").limit(typedName.personLimit()).id("lastName").fillWidth().disabled(saving)
+            TextInput(size: size, text: $last, fill: "#00000000").limit(typedName.personLimit()).id("lastName").fillWidth().accessibility(l10n("ContactEditor.LastName")).disabled(saving)
                 .onChange { invalid = false }.onTap { emit("primary") }
         } else {
             PlainTextInput(text: $note, fill: "#00000000").rich(["entities": entities, "transforms": true, "counter": true, "emoji": true, "play": "loop"])
