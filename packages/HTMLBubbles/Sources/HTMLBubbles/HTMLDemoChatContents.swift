@@ -159,7 +159,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
         return appendState(makeState(html, outgoing: outgoing, keys: keys, conversationId: conversationId, selfContained: false))
     }
 
-    private func makeState(_ html: String, outgoing: Bool, keys: [String], conversationId: String?, selfContained: Bool, summary: HTMLBubbleSummary? = nil) -> HTMLBubbleState {
+    private func makeState(_ html: String, outgoing: Bool, keys: [String], conversationId: String?, selfContained: Bool, summary: HTMLPreview? = nil) -> HTMLBubbleState {
         let state = HTMLBubbleState(html: html, outgoing: outgoing, activeKeys: keys, conversationId: conversationId, engine: chat.engine, selfContained: selfContained, summary: summary)
         if let client = multiplayerClient {
             multiplayerState = state

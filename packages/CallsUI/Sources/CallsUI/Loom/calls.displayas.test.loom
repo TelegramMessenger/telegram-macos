@@ -174,6 +174,23 @@ test "a scheduled call says who will be notified" {
     expect(startsWith(element("schedule-desc").text, "Members of the group will be notified that the video chat starts in "))
 }
 
+test "the schedule note keeps the hours beyond a full day" {
+    scenario("tenSeconds")
+    tap("schedule")
+    set(scheduleDate: state("now") + 86399)
+    expect(element("schedule-desc").text == "Subscribers of the channel will be notified that the live stream starts in 23:59:59.")
+    set(scheduleDate: state("now") + 86400)
+    expect(element("schedule-desc").text == "Subscribers of the channel will be notified that the live stream starts in 1 day.")
+    set(scheduleDate: state("now") + 86401)
+    expect(element("schedule-desc").text == "Subscribers of the channel will be notified that the live stream starts in 24:00:01.")
+    set(scheduleDate: state("now") + 172799)
+    expect(element("schedule-desc").text == "Subscribers of the channel will be notified that the live stream starts in 47:59:59.")
+    set(scheduleDate: state("now") + 172800)
+    expect(element("schedule-desc").text == "Subscribers of the channel will be notified that the live stream starts in 2 days.")
+    set(data: [...data, "isSupergroup": true], scheduleDate: state("now") + 604799)
+    expect(element("schedule-desc").text == "Members of the group will be notified that the video chat starts in 167:59:59.")
+}
+
 test "the time field of a scheduled video chat has a name beside the date" {
     scenario("tenSeconds")
     tap("schedule")

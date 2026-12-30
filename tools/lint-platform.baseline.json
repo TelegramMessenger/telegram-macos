@@ -1,5 +1,5 @@
 {
-  "total": 11,
+  "total": 8,
   "services": {
     "workspace": 0,
     "pasteboard": 0,
@@ -19,7 +19,7 @@
     "search-index": 0,
     "application": 0,
     "input": 0,
-    "settings": 11,
+    "settings": 8,
     "timers": 0
   },
   "files": {
@@ -27,10 +27,8 @@
     "packages/FeatureScreensUI/Sources/AppRecovery/CrashReportStore.swift": {"settings": 2},
     "packages/HTMLBubbles/Sources/HTMLBubbles/HTMLBubbleState.swift": {"settings": 1},
     "packages/HTMLBubbles/Sources/HTMLBubbles/HTMLTwidgetFeed.swift": {"settings": 1},
-    "packages/LoomAppKit/Sources/LoomAppKit/TextEditor.swift": {"settings": 1},
     "packages/LoomAppKit/Sources/LoomAppKit/Window.swift": {"settings": 1},
     "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/CallCaptions/CallCaptionsSession.swift": {"settings": 1},
-    "packages/TelegramCoreBackend/Sources/TelegramEngineBackend/LoomAppDataAppBackend.swift": {"settings": 2},
     "packages/TelegramHost/Sources/TelegramStart/StartAccounts.swift": {"settings": 1}
   }
 }

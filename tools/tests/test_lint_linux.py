@@ -499,6 +499,20 @@ let package = Package(name: "Base", targets: [library])
                 with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
                     self.assertEqual(handle.read(), text)
 
+    def test_rejects_invalid_module_lists_and_totals_without_rewriting_the_baseline(self):
+        baseline = Path(self.root, lint.BASELINE)
+        cases = [(1, None), (1, "A"), (1, {"A": True}), (1, [42]), (2, ["A", []]),
+                 (True, ["A"]), (False, []), (1.0, ["A"]), (1.5, ["A"])]
+        for total, names in cases:
+            data = json.dumps({"total": total, "modules": {"Base": names}}).encode()
+            for mode in ("--ci", "--update-baseline"):
+                with self.subTest(total=total, names=names, mode=mode):
+                    baseline.write_bytes(data)
+                    code, output = self.run_lint(mode)
+                    self.assertEqual(code, 2)
+                    self.assertTrue(output.startswith(f"error: {lint.BASELINE}:"), output)
+                    self.assertEqual(baseline.read_bytes(), data)
+
     def test_nested_native_headers_invalidate_dependents(self):
         self.package("Wallet", [target("Library", kind="binary", path="Library.xcframework"), target("Wallet", {"byName": ["Library", None]})])
         self.write(lint.ALLOW, json.dumps({"linux_libraries": {"Wallet/Library": "written in Rust"}}))

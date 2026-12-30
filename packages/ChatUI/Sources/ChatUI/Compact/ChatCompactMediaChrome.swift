@@ -110,7 +110,7 @@ extension ChatHistoryMessageRow {
                 return list.interaction.native?.showMenu(key: key) ?? false
             })
         }
-        if chatInteraction.presentation.canReplyInRestrictedMode, canReply(message) {
+        if chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.disableSelectAbility, canReply(message) {
             actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
                 self?.historyRowActions.reply() ?? false
             })

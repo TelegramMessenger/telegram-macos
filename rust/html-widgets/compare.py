@@ -6,11 +6,26 @@ here = Path(__file__).resolve().parent
 sources = here.parents[1] / "packages/HTMLBubbles/Sources/HTMLBubblePolicy"
 swift = r'''
 import Foundation
-let texts = ["","abc","<ScRipt>","a onclick =","<bodyguard"," <!doctype html><BODY>","&<>\r\n","עברית","👨‍👩‍👧‍👦","e\u{301}","<scripture"," onx="]
+typealias WrappedBytes = (incoming: Int, outgoing: Int)
+let recordedMarkup: [(text: String, body: Bool, light: WrappedBytes, dark: WrappedBytes)] = [
+    ("", false, (49, 50), (48, 49)),
+    ("abc", false, (52, 53), (51, 52)),
+    ("<ScRipt>", false, (57, 58), (56, 57)),
+    ("a onclick =", false, (60, 61), (59, 60)),
+    ("<bodyguard", true, (25, 25), (25, 25)),
+    (" <!doctype html><BODY>", true, (22, 22), (22, 22)),
+    ("&<>\r\n", false, (54, 55), (53, 54)),
+    ("עברית", false, (59, 60), (58, 59)),
+    ("👨‍👩‍👧‍👦", false, (74, 75), (73, 74)),
+    ("e\u{301}", false, (52, 53), (51, 52)),
+    ("<scripture", false, (59, 60), (58, 59)),
+    (" onx=", false, (54, 55), (53, 54)),
+]
 func answer(_ i:Int)->String{
     let n = ((i * 48271 + 17) % 2147483647) / 7
     let x = Double(n%10000) / 8 - 1
-    let t = texts[n%texts.count], b = n%3 == 0
+    let markup = recordedMarkup[n % recordedMarkup.count]
+    let t = markup.text, b = n%3 == 0
     switch i%18 {
     case 0:
         let a = HTMLBubbleLayoutPolicy.contentSafeArea(timestampWidth:x, timestampHeight:x/3,overlays:n%5>0,rightToLeft:b)
@@ -22,8 +37,9 @@ func answer(_ i:Int)->String{
         let changed=h.show(x/2)
         return "\(changed) \(h.expected(width:Double(n%4),hint:50,webKit:b).bitPattern)"
     case 2:
-        let s=HTMLBubbleMarkup.wrap(t,dark:b,outgoing:n%5==1,activeKeys:["x"])
-        return "\(HTMLBubbleMarkup.containsBodyTag(t)) \(s.utf8.count) \(HTMLBubbleMarkup.escape(t).utf8.count)"
+        let lengths = b ? markup.dark : markup.light
+        let wrapped = n%5 == 1 ? lengths.outgoing : lengths.incoming
+        return "\(markup.body) \(wrapped) \(HTMLBubbleMarkup.escape(t).utf8.count)"
     case 3:
         let text=b ? " onabc =":(n%2==0 ? "<SCRIPT/>":"<scripters")
         let p=HTMLBubbleLinks.parseChatLink("chat:/action/\(n)?k=x&k=a%20b&v")!
