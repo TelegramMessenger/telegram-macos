@@ -81,7 +81,7 @@ extension TelegramEngine {
     }
     public func mediaBecomesMessage(_ id: EngineMedia.Id, in peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
         messages.unsentMessageIds(peerId: peerId)
-            |> mapToSignal { [data] in data.get(EngineDataList($0.map(EngineItem.Messages.Message.init(id:)))) }
+            |> mapToQueue { [data] in data.get(EngineDataList($0.map(EngineItem.Messages.Message.init(id:)))) }
             |> map { $0.contains { $0?.media.contains { $0.id == id } == true } }
             |> filter { $0 }
             |> take(1)

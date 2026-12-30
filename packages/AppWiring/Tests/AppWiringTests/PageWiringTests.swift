@@ -572,7 +572,13 @@ final class PageWiringTests: WiringTestCase {
             XCTAssertEqual(empty?.slotValue("question"), "")
             empty = nil
             XCTAssertNotNil(resources.completedResourceStoragePath(id: keptPoll(in: peer)), "the message is not in the chat yet")
-            _ = Sender.enqueue(media: sent, caption: ChatTextInputState(), context: context, peerId: peer, replyId: nil, threadId: nil, atDate: date).start()
+            let messages = context.engine.messages, server = messages.unsentMessageIds(peerId: peer).start(next: { ids in
+                if endsFirst { _ = messages.debugApplySampleUpdates { $0.deleteMessages(Array(ids), forEachMedia: nil) }.start() }
+            })
+            defer { server.dispose() }
+            for media in [sent, [TelegramMediaMap(latitude: 41.9, longitude: 12.5, heading: nil, accuracyRadius: nil, venue: nil)]] {
+                _ = Sender.enqueue(media: media, caption: ChatTextInputState(), context: context, peerId: peer, replyId: nil, threadId: nil, atDate: date).start()
+            }
             waitUntil("The message takes the place of the draft") { resources.completedResourceStoragePath(id: keptPoll(in: peer)) == nil }
         }
     }
