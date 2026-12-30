@@ -153,3 +153,23 @@ test "statistics that arrive after the deadline replace the error" {
     expect(statisticsFailed == false)
     expect(displayedStatistics(statisticsFailed, data, lastStatistics).overview.members.current == 123)
 }
+
+test "top members use the peer record's raw title flag" {
+    expect(rankingPeerIds([
+        "posters": [["id": "2", "messageCount": 3], ["id": "1", "messageCount": 2], ["id": "5", "messageCount": 0]],
+        "admins": [["id": "2", "deletedCount": 1, "kickedCount": 0, "bannedCount": 0]],
+        "inviters": [["id": "3", "inviteCount": 2]]
+    ]) == ["1", "2", "3"])
+    expect(rankedPosters([
+        "posters": [["id": "1", "messageCount": 2], ["id": "2", "messageCount": 3], ["id": "4", "messageCount": 1]]
+    ], [
+        "1": [["id": "1", "title": "Deleted Account", "hasTitle": false]],
+        "2": [["id": "2", "title": "Alice", "hasTitle": true]]
+    ]) == [["id": "2", "messageCount": 3]])
+    expect(rankedAdmins([
+        "admins": [["id": "2", "deletedCount": 0, "kickedCount": 1, "bannedCount": 0], ["id": "1", "deletedCount": 1, "kickedCount": 0, "bannedCount": 0]]
+    ], ["1": [["hasTitle": false]], "2": [["hasTitle": true]]]) == [["id": "2", "deletedCount": 0, "kickedCount": 1, "bannedCount": 0]])
+    expect(rankedInviters([
+        "inviters": [["id": "3", "inviteCount": 2]]
+    ], ["3": [["id": "3", "title": "Deleted Account", "hasTitle": false]]]) == [])
+}
