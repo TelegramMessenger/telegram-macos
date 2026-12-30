@@ -104,7 +104,8 @@ func canChange(row) = row.kind != "quickReplySettings"
 func canSelect(row) = row.kind != "quickReplySettings" && row.kind != "mediaRow"
 func forward(start) = findIndex(rows, (row, i) => i >= start && canChange(row))
 func backward(start) = reduce(rows, -1, (found, row, i) => i <= start && canChange(row) ? i : found)
-func target(start, step) = step > 0 ? (forward(start) >= 0 ? forward(start) : start) : (backward(start) >= 0 ? backward(start) : start)
+func firstFound(indexes, fallback) = first(filter(indexes, i => i >= 0)) ?? fallback
+func target(start, step) = step > 0 ? firstFound([forward(start), forward(0)], start) : firstFound([backward(start), backward(count(rows) - 1)], start)
 func selectionTarget(step) = selected == ""
     ? (step > 0 ? forward(0) : backward(count(rows) - 1))
     : target(nextIndex(selected, step), step)
