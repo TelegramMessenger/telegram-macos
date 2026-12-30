@@ -128,3 +128,16 @@ test "a nested comment reports its own screen and is handed back once" {
     expectCall("ui.request", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "an optional comment of only spaces and empty lines is sent as no comment" {
+    set(page: ["kind": "comment", "id": "c1", "optional": true], comment: "  \n ")
+    tap("send")
+    expectCall("ui.request", args: [["choose", ["id": "c1", "text": ""]]], count: 1)
+}
+
+test "spaces around the comment of a report are not sent and do not count to its limit" {
+    set(page: ["kind": "comment", "id": "c1", "optional": true], comment: " " + padEnd("", 128, "a") + " ")
+    tap("send")
+    expectCall("ui.shake", count: 0)
+    expectCall("ui.request", args: [["choose", ["id": "c1", "text": padEnd("", 128, "a")]]], count: 1)
+}
