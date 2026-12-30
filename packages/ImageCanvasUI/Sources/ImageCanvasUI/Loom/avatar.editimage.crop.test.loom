@@ -336,6 +336,14 @@ test "Fixed crops use exact media ratios and keep other covers at their original
     expect(preset == "3x4")
 }
 
+test "Expanding a restored crop reports the changed framing" {
+    set(sourceWidth: 600, sourceHeight: 400, savedCrop: ["x": 100, "y": 50, "w": 300, "h": 200])
+    handle("canvasSize", args: [608, 408])
+    handle("cropDoubleTap", args: [200, 150])
+    expect(rw == 600 && rh == 400)
+    expectEvent("statusChanged", args: [["reframed": true]], count: 1)
+}
+
 test "restoring a crop keeps the saved bounds until the preset changes" {
     set(w: 320, h: 240, aspect: "2x3")
     handle("restoreRect", args: [40, 50, 100, 80, "2x3", false])
@@ -453,6 +461,13 @@ test "a pasted picture, its move and its removal are edits, a click on it is not
     expectEvent("statusChanged", args: [["reframed": true]], count: 2)
     handle("canvasCommand", args: ["deleteSelectedImage"])
     expectEvent("statusChanged", args: [["reframed": true]], count: 3)
+}
+
+test "Undo of a previously saved paste reports the changed photo" {
+    set(items: [["id": "a"]], selectedItem: "a", undoStack: [["items": [], "selected": ""]])
+    handle("canvasCommand", args: ["undo"])
+    expect(count(items) == 0)
+    expectEvent("statusChanged", args: [["reframed": true]], count: 1)
 }
 
 test "clicking a pasted image keeps Redo and adds no undo step" {
