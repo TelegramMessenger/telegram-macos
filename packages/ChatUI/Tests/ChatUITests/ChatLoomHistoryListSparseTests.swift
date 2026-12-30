@@ -15,13 +15,6 @@ import XCTest
 @testable import ChatUI
 
 final class ChatLoomHistoryListSparseTests: XCTestCase {
-    final class StubRowItem: HostedRowItem {
-        private let idValue: AnyHashable, heightValue: CGFloat
-        init(id: Int, height: CGFloat) { self.idValue = AnyHashable(id); self.heightValue = height; super.init(NSMakeSize(400, height)) }
-        override var stableId: AnyHashable { idValue }
-        override var height: CGFloat { heightValue }
-    }
-
     static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, LoomView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
         let document = try LoomScreenSource.bundled(id: name, bundle: ChatUIResources.bundle).bundledDocument()
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())
@@ -45,7 +38,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         let post: Value = ["id": "124", "kind": "post", "actor": actor, "hasMessage": true]
         view.runtime.set("data", ["complete": true, "events": [event, post]])
         view.runtime.handle("change", ["data"])
-        list.set(newestFirst: [StubRowItem(id: 1, height: 52)], animated: false, drawnWidth: width)
+        list.set(newestFirst: [FlowRow(1, height: 52)], animated: false, drawnWidth: width)
         view.updateNow()
         return (list, view)
     }
@@ -80,13 +73,15 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
     }
 
     func testRowPositionsIncrementalInsertAndRemoveMatchFullRebuild() {
-        var order = Array(10 ... 30), positions = ChatLoomHistoryList.RowPositions(order)
+        var order = Array(10 ... 30)
+        var positions = ChatLoomHistoryList.RowPositions(order)
         assertPositionsMatchOrder(positions, order, line: #line)
         insert([31, 32], at: order.count, &positions, &order)
         insert([33, 34, 35], at: order.count - 3, &positions, &order)
         remove(2, at: order.count - 5, &positions, &order)
         XCTAssertFalse(positions.applyInsert(at: 0, inserted: [5], tail: order[...], total: order.count + 1))
-        var sparse = [1, 10_000, 20_000], sparsePositions = ChatLoomHistoryList.RowPositions(sparse)
+        var sparse = [1, 10_000, 20_000]
+        var sparsePositions = ChatLoomHistoryList.RowPositions(sparse)
         insert([30_000], at: 2, &sparsePositions, &sparse)
         remove(1, at: 1, &sparsePositions, &sparse)
     }
@@ -96,10 +91,10 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
     func testARowThatThePageRefusedComesBackAndTheNextMessageFindsItsPlace() throws {
         UITestBootstrap.install()
         let (list, view, width, _) = try Self.makeAttachedList()
-        var items: [HostedRowItem] = [StubRowItem(id: 1, height: 44)]
+        var items: [HostedRowItem] = [FlowRow(1, height: 44)]
         list.set(newestFirst: items, animated: false, drawnWidth: width)
         for id in 2 ... 3 {
-            items.insert(StubRowItem(id: id, height: 44), at: 0)
+            items.insert(FlowRow(id, height: 44), at: 0)
             list.set(newestFirst: items, animated: false, drawnWidth: width, inserted: [items[0].stableId])
             view.runtime.set("rows", .list(rows(view).dropLast()))
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
@@ -110,7 +105,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
     func testSparseMutationsThemeSwitchRowViewsAndUserInfoMetrics() throws {
         UITestBootstrap.install()
         let (list, view, width, _) = try Self.makeAttachedList()
-        var items: [HostedRowItem] = (0 ..< 210).map { StubRowItem(id: 210 - $0, height: CGFloat(44 + ($0 % 4) * 8)) }
+        var items: [HostedRowItem] = (0 ..< 210).map { FlowRow(210 - $0, height: CGFloat(44 + ($0 % 4) * 8)) }
         list.set(newestFirst: items, animated: false, drawnWidth: width)
 
         func verifySync(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -123,17 +118,17 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         verifySync("initial")
         XCTAssertTrue(view.subviews.isEmpty)
 
-        items.insert(StubRowItem(id: 1001, height: 64), at: 0)
+        items.insert(FlowRow(1001, height: 64), at: 0)
         list.set(newestFirst: items, animated: false, drawnWidth: width, inserted: [items[0].stableId])
         verifySync("insert signal")
         XCTAssertGreaterThan(LoomTableRow.insertion(rows(view).last!), 0)
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         XCTAssertEqual(LoomTableRow.insertion(rows(view).last!), 0)
 
-        items.insert(StubRowItem(id: 1002, height: 72), at: 1); list.set(newestFirst: items, animated: false, drawnWidth: width); verifySync("head=1 insert")
-        items[0] = StubRowItem(id: 1001, height: 96); list.set(newestFirst: items, animated: false, drawnWidth: width); verifySync("edit")
+        items.insert(FlowRow(1002, height: 72), at: 1); list.set(newestFirst: items, animated: false, drawnWidth: width); verifySync("head=1 insert")
+        items[0] = FlowRow(1001, height: 96); list.set(newestFirst: items, animated: false, drawnWidth: width); verifySync("edit")
         items.remove(at: 1); list.set(newestFirst: items, animated: false, drawnWidth: width); verifySync("head=1 delete")
-        items[0] = StubRowItem(id: 1001, height: 52); items.removeSubrange(2 ..< 5); list.set(newestFirst: items, animated: false, drawnWidth: width); verifySync("multi delete+edit")
+        items[0] = FlowRow(1001, height: 52); items.removeSubrange(2 ..< 5); list.set(newestFirst: items, animated: false, drawnWidth: width); verifySync("multi delete+edit")
         items.remove(at: 0); list.set(newestFirst: items, animated: false, drawnWidth: width); verifySync("head=0 delete")
         let rev = list.lastDrawnRevision
         list.reload(items: [items[0], items[1], items[2]])
@@ -141,7 +136,8 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         verifySync("batched reload")
 
         for (palette, baseTheme) in [(darkPalette, LoomTheme.dark), (dayClassicPalette, LoomTheme.light)] {
-            var lookups = 0, t = baseTheme
+            var lookups = 0
+            var t = baseTheme
             t.images = { _ in lookups += 1; return nil }
             view.theme = t
             list.updateAttachedReference(generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper()))
@@ -203,11 +199,14 @@ extension ChatHistoryMediaModeTests {
         view.updateNow()
         func revisions() -> [Int?] { (view.runtime.value(of: "rows")?.asList ?? []).map { LoomTableRow.identity($0)?.revision } }
         let before = revisions()
+        XCTAssertEqual(before.count, items.count)
 
         view.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
         for item in items { _ = item.makeSize(800, oldWidth: 400) }
         list.set(newestFirst: items, animated: false, drawnWidth: ChatLoomHistoryList.DrawnWidth(points: 800, epoch: 2, isSettled: true))
         view.updateNow()
-        for (new, old) in zip(revisions(), before) { XCTAssertNotEqual(new, old) }
+        let after = revisions()
+        XCTAssertEqual(after.count, items.count)
+        for (new, old) in zip(after, before) { XCTAssertNotEqual(new, old) }
     }
 }

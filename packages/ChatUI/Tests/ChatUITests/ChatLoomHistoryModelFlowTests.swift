@@ -13,7 +13,7 @@ import LoomAppKit
 @testable import ChatUI
 @testable import ChatCore
 
-private final class FlowRow: HostedRowItem {
+final class FlowRow: HostedRowItem {
     var rowHeight: CGFloat
     var measured: [CGFloat] = []
     var anchor: HostedRowResizeAnchor?
