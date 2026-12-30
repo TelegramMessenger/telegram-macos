@@ -65,3 +65,15 @@ test "the place of an added pack goes to a pack that is not shown yet" {
     handle("packAdded", args: ["pack1"])
     expect(count(shownPacks) == 2 && shownPacks[0].id == "4" && shownPacks[1].id == "3")
 }
+
+test "refreshing an empty row offers only packs not added in this session" {
+    scenario("none")
+    handle("packAdded", args: ["pack1"])
+    expect(count(shownPacks) == 0)
+    set(packs: [
+        ["id": "1", "shortName": "pack1", "title": "Cats", "thumbnail": "", "installed": true],
+        ["id": "2", "shortName": "pack2", "title": "Dogs", "thumbnail": ""]
+    ])
+    handle("change", args: ["packs"])
+    expect(count(shownPacks) == 1 && shownPacks[0].id == "2")
+}

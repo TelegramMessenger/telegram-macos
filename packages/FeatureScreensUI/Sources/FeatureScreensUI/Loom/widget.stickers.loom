@@ -17,10 +17,11 @@ state addedPacks = []
 
 func cellWidth(packs) = 290 / max(1, count(packs))
 func sample(items, seed) = map(slice(sortBy(range(count(items)), i => random(seed + i)), 0, 3), i => items[i])
+func freshPacks() = filter(packs, pack => !contains(addedPacks, pack.shortName) && !any(shownPacks, shown => shown.id == pack.id))
 
 on change(name) {
     if name == "packs" && count(shownPacks) == 0 {
-        shownPacks = sample(packs, floor(app.now() * 1000))
+        shownPacks = sample(freshPacks(), floor(app.now() * 1000))
     }
 }
 
@@ -28,7 +29,7 @@ on packAdded(shortName) {
     let index = findIndex(shownPacks, pack => pack.shortName == shortName)
     if index >= 0 {
         addedPacks = addedPacks + [shortName]
-        let fresh = filter(packs, pack => !contains(addedPacks, pack.shortName) && !any(shownPacks, shown => shown.id == pack.id))
+        let fresh = freshPacks()
         if count(fresh) > 0 {
             shownPacks[index] = fresh[floor(random(floor(app.now() * 1000)) * count(fresh))]
         } else {
