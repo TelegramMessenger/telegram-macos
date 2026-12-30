@@ -101,8 +101,9 @@ on change(name) {
             videoRecorder.stopCapture()
         } else if status.kind == "madeThumbnail" {
             videoRecorder.saveThumbnail()
-        } else if status.kind == "failed" {
+        } else if status.kind == "failed" || status.kind == "noCamera" || status.kind == "noMicrophone" || status.kind == "permissionDenied" {
             videoRecorder.fail()
+            if phase == "idle" { ui.toast(status.kind == "noCamera" ? l10n("StoryCreationController.VideoNoteCameraUnavailable") : status.kind == "noMicrophone" ? l10n("Chat.Input.Dictation.Error.NoInput") : status.kind == "permissionDenied" ? l10n("RequestAcces.Error.HaveNotAccess.VideoMessages") : l10n("StoryCreationController.VideoNoteRecordingFailed")) }
             finish("failed")
         } else if status.kind == "stopped" {
             finish("stopped")

@@ -1,9 +1,9 @@
 import Foundation
 
-public enum PlatformCameraFailure: Error, Equatable {
+public enum PlatformCameraFailure: String, Error, Equatable {
     case permissionDenied
     case deviceRemoved
-    case unavailable
+    case unavailable, noCamera, noMicrophone
 }
 
 public enum PlatformCameraEvent: Equatable {
