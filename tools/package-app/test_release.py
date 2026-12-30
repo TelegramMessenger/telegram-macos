@@ -139,7 +139,7 @@ class ReleaseTests(unittest.TestCase):
             ([("Telegram", launcher, 0o100), good[1]], "Telegram without owner read"),
             (good + [("Telegram", launcher, 0o644)], "Telegram without owner execute"),
             (good + [("Telegram.bin", binary, 0o644)], "Telegram.bin without owner execute"),
-            (good + [("Telegram.bin", None, 0o755)], "regular Linux entry point Telegram.bin"),
+            (good + [("Telegram.bin", None, 0o755)], "is not a package"),
             ([("target", launcher, 0o644), ("Telegram", ("Telegram/target",), 0o755), good[1]], "Telegram without owner execute"),
             (good + [("target", binary, 0o644), ("Telegram.bin", ("Telegram/target",), 0o755)], "Telegram.bin without owner execute"),
         ]
@@ -573,6 +573,34 @@ class ReleaseTests(unittest.TestCase):
                             self.run_script(package)
                         signer.assert_not_called()
                     self.assertFalse((self.folder / "versions.xml").exists())
+
+    def test_conflicting_archive_file_types_are_refused_before_signing(self):
+        zip_package = self.package("conflict.zip", windows_program(0x8664))
+        with zipfile.ZipFile(zip_package, "a") as archive:
+            directory = zipfile.ZipInfo("conflict/Telegram.exe/")
+            directory.external_attr = 0x10
+            archive.writestr(directory, b"")
+
+        tar_package = self.folder / "conflict.tar.gz"
+        information = {"CFBundleShortVersionString": "13.5", "CFBundleVersion": "283875",
+                       "SUFeedURL": "https://example.org/versions.xml", "SUPublicEDKey": self.key}
+        with tarfile.open(tar_package, "w:gz") as archive:
+            for path, data, mode in [("conflict/Info.plist", plistlib.dumps(information), 0o644),
+                                     ("conflict/Telegram", b"#!/bin/sh\n", 0o755),
+                                     ("conflict/Telegram.bin", linux_program(62), 0o755)]:
+                member = tarfile.TarInfo(path)
+                member.mode, member.size = mode, len(data)
+                archive.addfile(member, io.BytesIO(data))
+            directory = tarfile.TarInfo("conflict/Info.plist")
+            directory.type = tarfile.DIRTYPE
+            archive.addfile(directory)
+
+        for package in (zip_package, tar_package):
+            with self.subTest(package=package.name), patch.object(release, "signer", side_effect=self.stand_in) as signer:
+                with self.assertRaisesRegex(SystemExit, "is not a package"):
+                    self.run_script(package)
+                signer.assert_not_called()
+        self.assertFalse((self.folder / "versions.xml").exists())
 
     def test_a_file_instead_of_the_app_directory_is_refused_before_signing(self):
         package = self.folder / "root-file.tar.gz"

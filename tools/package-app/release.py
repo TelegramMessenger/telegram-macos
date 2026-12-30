@@ -91,12 +91,18 @@ def beginnings(path, wanted):
 
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as archive:
+            kinds = {}
             for member in archive.infolist():
                 mode = member.external_attr >> 16
                 directory = (member.is_dir() or
                              (member.create_system == 3 and stat.S_ISDIR(mode)) or
                              (member.create_system == 0 and bool(member.external_attr & 0x10)))
                 parts = parts_in_root(member.filename, member.create_system == 3 and stat.S_ISLNK(mode), directory)
+                canonical = tar_path(parts)
+                kind = "directory" if directory else "file"
+                if canonical in kinds and kinds[canonical] != kind:
+                    raise ValueError("archive contains conflicting file types")
+                kinds[canonical] = kind
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(member) as file:
                         found[parts[1]] = file.read(1 << 16)
@@ -104,6 +110,7 @@ def beginnings(path, wanted):
             problem = "is a ZIP archive for Linux; the updater needs a tar archive"
         return found, problem
     entries = {}
+    kinds = {}
     special = None
     with tarfile.open(path) as archive:
         for member in archive:
@@ -111,6 +118,10 @@ def beginnings(path, wanted):
             if special is None and member.isdev():
                 special = member.name
             canonical = tar_path(parts)
+            kind = "directory" if member.isdir() else "file"
+            if canonical in kinds and kinds[canonical] != kind:
+                raise ValueError("archive contains conflicting file types")
+            kinds[canonical] = kind
             if canonical is not None:
                 if member.isfile():
                     entries[canonical] = member
