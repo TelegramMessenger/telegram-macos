@@ -241,7 +241,7 @@ SettingsPage(ready: options.ready, sections: [
 ]) {
     slot row(r) {
         if r.kind == "forum" {
-            Row(id: "forum", enabled: false) { RowIcon(name: "theme:Icon_Profile_Topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false) }
+            Row(id: "forum", enabled: false) { RowIcon(name: "theme:Icon_Profile_Topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false).accessibility(l10n("PeerInfo.Forum"), role: "switch", value: true).id("forum.switch") }
         } else {
             CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("CreateGroup.NameHolder"), limit: typedName.titleLimit()) {
                 slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).id("name").fillWidth().accessibility(l10n("CreateGroup.NameHolder")).onChange { if creating { name = submitted } else { ui.publish("change_title") } } }

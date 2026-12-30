@@ -519,3 +519,8 @@ test "an old public link check cannot time out the next group link" {
     advance(30000)
     expect(!hasValidation() && !element("retryUsername").exists)
 }
+
+test "the switch of the forum row has an id to carry its name" {
+    scenario("forum")
+    expect(element("forum.switch").exists)
+}
