@@ -125,6 +125,7 @@ def main():
     parser.add_argument("--check", action="store_true")
     arguments = parser.parse_args()
     changed = []
+    unreadable = False
     for path in tracked():
         full = os.path.join(ROOT, path)
         if not os.path.isfile(full) or os.path.islink(full):
@@ -135,8 +136,13 @@ def main():
             rewrite = rewrite_swift
         else:
             continue
-        with open(full, encoding="utf-8") as handle:
-            text = handle.read()
+        try:
+            with open(full, encoding="utf-8") as handle:
+                text = handle.read()
+        except UnicodeDecodeError:
+            print(f"error: {path} is not UTF-8", file=sys.stderr)
+            unreadable = True
+            continue
         if "TGUIKit" not in text:
             continue
         updated = rewrite(text)
@@ -149,9 +155,9 @@ def main():
     for path in changed:
         print(path)
     if arguments.check:
-        return 1 if changed else 0
+        return 1 if changed or unreadable else 0
     print(f"tguikit-imports: rewrote {len(changed)} files", file=sys.stderr)
-    return 0
+    return 1 if unreadable else 0
 
 
 if __name__ == "__main__":
