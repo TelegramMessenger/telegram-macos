@@ -499,6 +499,32 @@ class LicenceTests(unittest.TestCase):
         source.write_bytes(b"marker /* embedded licence */ end")
         self.assertEqual(package.licence_text(self.root, "LIC*#marker"), b"/* embedded licence */\n")
 
+    def test_pacman_matches_one_partial_search_by_resolved_path(self):
+        first = self.root / "lib first.so"
+        alias = self.root / "subdir" / ".." / first.name
+        second = self.root / "second.so"
+        missing = self.root / "missing.so"
+        lines = f"{second} is owned by second-lib 2-1\n{first} is owned by first-lib 1:3-1\n"
+        with patch("shutil.which", return_value="pacman"), patch("subprocess.run") as search:
+            search.return_value = subprocess.CompletedProcess([], 1, lines)
+            owners = package.pacman_owners([first, alias, missing, second])
+        self.assertEqual(owners, {first: "first-lib", alias: "first-lib", second: "second-lib"})
+        search.assert_called_once()
+        self.assertEqual(search.call_args.args[0], ["pacman", "--color", "never", "-Qo", "--",
+                                                    str(first), str(missing), str(second)])
+        self.assertEqual(search.call_args.kwargs["env"]["LC_ALL"], "C")
+
+    def test_pacman_reads_plain_licence_fields_even_when_colour_is_configured(self):
+        def query(command, **options):
+            self.assertEqual(command[:3], ["pacman", "--color", "never"])
+            return subprocess.CompletedProcess(command, 0, "Licenses        : GPL2  LGPL3" if "-Qi" in command else "")
+
+        notice = Path("/usr/share/licenses/spdx/GPL-2.0-or-later.txt")
+        with patch("subprocess.run", side_effect=query), patch.object(package, "pacman_spdx_files", return_value=[notice]) as lookup, \
+                patch("shutil.copy2"):
+            self.assertTrue(package.copy_pacman_licences("libidn2", self.output, set()))
+        self.assertEqual([entry.args[0] for entry in lookup.call_args_list], ["GPL2", "LGPL3"])
+
     def test_pacman_resolves_legacy_names_and_requires_the_spdx_exception(self):
         common = self.root / "spdx"
         exception = common / "exceptions/Linux-syscall-note.txt"
