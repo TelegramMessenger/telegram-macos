@@ -66,6 +66,9 @@ on rowMenu(m) { ui.menu("rowMenuPick", rowMenus.rowMenu(m), "rowMenuHover") }
 on rowMenuPick(id) { emit("rowMenuPick", id) }
 on rowMenuHover(id) { emit("rowMenuHover", id) }
 
+func openedTopic(row) = row.withoutDraft == nil ? row
+    : [...row.withoutDraft, "title": row.title, "label": row.label, "myNotes": row.myNotes, "peerless": row.peerless, "next": row.next]
+
 func forumTitleGap(chat, status, mark, state) = max(0, 3 + rowFields.titleReserve(chat, status, mark, state))
 
 component ForumTitleLine(chat, active) {
@@ -277,7 +280,7 @@ ScrollView {
             } else if row.directoryHeight != nil {
                 SavedMediaDirectory(height: row.directoryHeight)
             } else {
-                ForumSidebarRow(chat: row, active: row.id == selected, edge: row.next != "" && (row.next == selected || row.next == contextMenuRow))
+                ForumSidebarRow(chat: row.id == selected ? openedTopic(row) : row, active: row.id == selected, edge: row.next != "" && (row.next == selected || row.next == contextMenuRow))
             }
         }
     }
