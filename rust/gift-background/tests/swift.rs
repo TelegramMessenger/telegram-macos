@@ -2,7 +2,7 @@ mod glyphs;
 
 use std::str::SplitWhitespace;
 
-use telegram_gift_background::{Background, COLOR_STOPS, Ellipse, Glyph, Gradient, Pattern, Rect};
+use telegram_gift_background::{Backdrop, Background, COLOR_STOPS, Ellipse, Glyph, Gradient, Pattern, Rect, Style};
 
 fn numbers<const N: usize>(words: &mut SplitWhitespace) -> [f64; N] {
     std::array::from_fn(|_| words.next().unwrap().parse().unwrap())
@@ -20,6 +20,10 @@ fn convert(name: &str, [red, green, blue]: [f64; 3]) -> [f64; 3] {
         "square" => [red * red, green * green, blue * blue],
         _ => panic!("{name}"),
     }
+}
+
+fn hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3))
 }
 
 fn area(words: &mut SplitWhitespace) -> (Ellipse, Rect) {
@@ -75,11 +79,9 @@ fn answer(line: &str) -> (String, String) {
         glyph_alpha,
         frames: &frames,
     });
-    let answer = background.render().map_or("none".into(), |pixels| {
-        let hash =
-            pixels.bgra.iter().fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3));
-        format!("{} {} {} {hash}", pixels.width, pixels.height, pixels.bytes_per_row)
-    });
+    let answer = background
+        .render()
+        .map_or("none".into(), |pixels| format!("{} {} {} {}", pixels.width, pixels.height, pixels.bytes_per_row, hash(&pixels.bgra)));
     (answer, expected.into())
 }
 
@@ -89,6 +91,69 @@ fn every_picture_has_the_bytes_of_swift() {
     let wrong: Vec<&str> = lines
         .filter(|line| {
             let (answer, expected) = answer(line);
+            answer != expected
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn style(words: &mut SplitWhitespace) -> Style {
+    match words.next().unwrap() {
+        "i" => {
+            let [gift_center_y, corner_radius] = numbers(words);
+            Style::Item { gift_center_y, corner_radius }
+        }
+        "m" => {
+            let [pattern_center_y, corner_radius] = numbers(words);
+            Style::Message { pattern_center_y, corner_radius }
+        }
+        "h" => {
+            let [pattern_center_y] = numbers(words);
+            Style::Header { pattern_center_y }
+        }
+        "p" => {
+            let [x, y, avatar_size, default_height, gradient_x, gradient_y] = numbers(words);
+            Style::Profile { avatar_center: [x, y], avatar_size, default_height, gradient_center: [gradient_x, gradient_y] }
+        }
+        kind => panic!("{kind}"),
+    }
+}
+
+fn styled(line: &str) -> (String, String) {
+    let (input, expected) = line.split_once(" result ").unwrap();
+    let mut words = input.split_whitespace();
+    let (_, conversion, mode) = (words.next(), words.next().unwrap(), words.next().unwrap());
+    let [width, height, scale] = numbers(&mut words);
+    let style = style(&mut words);
+    assert_eq!(words.next(), Some("colors"));
+    let [center, edge, pattern] = std::array::from_fn(|_| color(&mut words));
+    assert_eq!(words.next(), Some("glyph"));
+    let glyph = Some(words.next().unwrap()).filter(|name| *name != "none" && mode != "placeholder").map(glyphs::glyph);
+    let backdrop = Backdrop {
+        style,
+        width,
+        height,
+        scale,
+        fill: (mode != "pattern").then(|| convert(conversion, edge)),
+        gradient: (mode == "full").then(|| colors(center, edge, conversion)),
+        pattern: glyph
+            .as_ref()
+            .map(|(width, height, alpha)| (convert(conversion, pattern), Glyph { width: *width, height: *height, alpha })),
+    };
+    let size: Vec<usize> = expected.split_whitespace().skip(1).take(2).map(|word| word.parse().unwrap()).collect();
+    let mut bgra = vec![0; size.iter().product::<usize>() * usize::from(!size.is_empty())];
+    let answer = backdrop
+        .render_into(&mut bgra)
+        .map_or("none".into(), |(width, height, bytes_per_row)| format!("{width} {height} {bytes_per_row} {}", hash(&bgra)));
+    (answer, expected.into())
+}
+
+#[test]
+fn every_style_has_the_bytes_of_swift() {
+    let wrong: Vec<&str> = include_str!("styles.txt")
+        .lines()
+        .filter(|line| {
+            let (answer, expected) = styled(line);
             answer != expected
         })
         .collect();

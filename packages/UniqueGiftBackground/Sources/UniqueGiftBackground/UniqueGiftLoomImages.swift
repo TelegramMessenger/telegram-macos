@@ -4,7 +4,6 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import UniqueGiftRenderer
 import LoomUI
 
 public final class UniqueGiftLoomImages: LoomLayeredImageSource {
@@ -25,7 +24,6 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
         let patternId: Int64?
         let style: UniqueGiftBackgroundStyle
         let fades: Bool
-        var patternOnly = false
     }
 
     private struct Keys {
@@ -42,13 +40,12 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
         }
 
         func keys(size: CGSize, scale: CGFloat, space: LoomColorSpace) -> Keys {
-            if let keys, keys.full.geometry.size == size, keys.full.scale == scale, keys.full.colorSpace === space {
+            if let keys, keys.full.size == size, keys.full.scale == scale, keys.full.colorSpace === space {
                 return keys
             }
-            var geometry = backdrop.style.geometry(size: size)
-            if backdrop.patternOnly { geometry.patternOnly = true }
-            let full = UniqueGiftBackgroundKey(geometry: geometry, colors: backdrop.colors, glyphId: backdrop.patternId, scale: scale, renderSpace: space)
-            let plain = backdrop.patternId == nil ? full : UniqueGiftBackgroundKey(geometry: geometry, colors: backdrop.colors, glyphId: nil, scale: scale, renderSpace: space)
+            let full = UniqueGiftBackgroundKey(style: backdrop.style, size: size, colors: backdrop.colors, glyphId: backdrop.patternId, scale: scale, renderSpace: space)
+            var plain = full
+            plain.glyphId = nil
             let keys = Keys(full: full, plain: plain)
             self.keys = keys
             return keys
@@ -180,38 +177,16 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
     }
 
     public static func name(_ content: UniqueGiftBackgroundContent, style: UniqueGiftBackgroundStyle, fades: Bool = false) -> String {
-        var name = colorsName(content)
-        name += fades ? ",f," : ",,"
-        func append(_ value: CGFloat) {
-            name += ","
+        let parts = style.parts
+        var name = colorsName(content) + (fades ? ",f," : ",,") + parts.kind
+        for value in parts.values {
             if value == value.rounded(), abs(value) < 1_000_000 {
-                name += String(Int(value))
+                name += ",\(Int(value))"
             } else {
-                name += "\(Double(value))"
+                name += ",\(Double(value))"
             }
         }
-        switch style {
-        case let .item(giftCenterY, cornerRadius, patternOnly):
-            name += "i"
-            append(giftCenterY)
-            append(cornerRadius)
-            name += patternOnly ? ",1" : ",0"
-        case let .message(patternCenterY, cornerRadius):
-            name += "m"
-            append(patternCenterY)
-            append(cornerRadius)
-        case let .header(patternCenterY):
-            name += "h"
-            append(patternCenterY)
-        case let .profile(avatarCenter, avatarSize, defaultHeight, gradientCenter):
-            name += "p"
-            append(avatarCenter.x)
-            append(avatarCenter.y)
-            append(avatarSize)
-            append(defaultHeight)
-            append(gradientCenter.x)
-            append(gradientCenter.y)
-        }
+        if case .item = style { name += parts.patternOnly ? ",1" : ",0" }
         return name
     }
 
@@ -251,14 +226,14 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
             style = .message(patternCenterY: values[0], cornerRadius: values[1])
         case "h", "hp":
             guard values.count == 1 else { return nil }
-            style = .header(patternCenterY: values[0])
+            style = .header(patternCenterY: values[0], patternOnly: parts[5] == "hp")
         case "p" where values.count == 6:
             style = .profile(avatarCenter: CGPoint(x: values[0], y: values[1]), avatarSize: values[2], defaultHeight: values[3], gradientCenter: CGPoint(x: values[4], y: values[5]))
         default:
             return nil
         }
         let colors = UniqueGiftColors(centerRGB: center, edgeRGB: edge, patternRGB: pattern)
-        return Backdrop(colors: colors, patternId: patternId == 0 ? nil : patternId, style: style, fades: parts[4] == "f", patternOnly: parts[5] == "hp")
+        return Backdrop(colors: colors, patternId: patternId == 0 ? nil : patternId, style: style, fades: parts[4] == "f")
     }
 
     private static var cachedColorSpace: LoomColorSpace?
@@ -327,7 +302,7 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
                 load.delivered = true
                 if plain == full { ready?(); return nil }
             }
-        } else if !full.geometry.patternOnly,
+        } else if !full.style.parts.patternOnly,
                   let placeholder = full.render(glyph: nil, placeholder: true) {
             update(placeholder, false)
         }

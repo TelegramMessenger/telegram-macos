@@ -9,11 +9,11 @@ let portableOnly = true
 #endif
 
 let deps: [(String, String)] = [
-    ("UniqueGiftRenderer", "../UniqueGiftRenderer"),
     ("PlatformServices", "../PlatformServices"),
     ("SharedCore", "../SharedCore"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramContext", "../TelegramContext"),
+    ("TelegramRust", "../TelegramRust"),
 ]
 
 let package = Package(
@@ -40,7 +40,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ] + (portableOnly ? [] : [.product(name: "PlatformRasterMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))])),
     ]
 )

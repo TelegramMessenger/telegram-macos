@@ -26,7 +26,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
         .target(name: "AssetBytes", linkerSettings: [.linkedFramework("AVFoundation")]),
@@ -87,10 +87,7 @@ let package = Package(
             ]),
         .testTarget(
             name: "PlatformGiftMacTests",
-            dependencies: [
-                .product(name: "GiftBackgroundTestSupport", package: "UniqueGiftRenderer"),
-                .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
-            ]),
+            dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(
             name: "PlatformMac",
             dependencies: [

@@ -98,7 +98,6 @@ SUITES = [
     {"package": "EntertainmentUI", "suite": "PickerLifecycleTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "SettingsUI", "suite": "SettingsStateTests", "rust_bridge": True, "submodules": []},
-    {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
     {"package": "CallVideoLayer", "suite": "CallVideoCoreTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallRulesTests", "rust_bridge": True, "submodules": []},

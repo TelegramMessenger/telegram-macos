@@ -4,14 +4,14 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramUtils
 import TelegramContext
-import UniqueGiftRenderer
+import PlatformServices
 
 public final class UniqueGiftPatternGlyphs {
     public static let shared = UniqueGiftPatternGlyphs()
 
     private static let queue = Queue(name: "org.telegram.uniqueGiftPatternGlyphs", qos: .userInitiated)
 
-    private let glyphs = UniqueGiftGlyphCache(capacity: 64, idleTimeout: 10.0 * 60.0)
+    private let glyphs = MemoryCache<Int64, UniqueGiftGlyph>(maximumCount: 64, idleTimeout: 10.0 * 60.0, expiresOnUse: false, sweepInterval: 60.0, sweepLeeway: .seconds(5), sweepQueue: .main, clock: { Date.timeIntervalSinceReferenceDate })
     private var loading: [Int64: (disposable: Disposable, subscribers: Bag<(UniqueGiftGlyph?) -> Void>)] = [:]
 
     public func cachedGlyph(fileId: Int64) -> UniqueGiftGlyph? {
@@ -91,8 +91,7 @@ public final class UniqueGiftPatternGlyphs {
             guard let file = file else {
                 return .complete()
             }
-            let pixelSize = CGFloat(UniqueGiftBackgroundRenderer.glyphPixelSize)
-            let size = NSMakeSize(pixelSize, pixelSize)
+            let size = NSMakeSize(96, 96)
             let aspectSize = file.dimensions?.size.aspectFitted(size) ?? size
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: aspectSize, scale: 1.0)
             return UniqueGiftPatternGlyphs.glyph(from: chatMessageAnimatedSticker(engine: engine, file: file.packFileReference, small: false, scale: 1.0, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker) |> map { data in

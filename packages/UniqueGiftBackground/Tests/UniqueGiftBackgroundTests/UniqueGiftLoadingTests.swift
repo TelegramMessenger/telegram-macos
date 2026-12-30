@@ -26,7 +26,7 @@ final class UniqueGiftLoadingTests: XCTestCase {
     }
 
     private func drawn(_ content: UniqueGiftBackgroundContent, _ style: UniqueGiftBackgroundStyle, glyph: UniqueGiftGlyph? = nil) throws -> [UInt8] {
-        let key = UniqueGiftBackgroundKey(geometry: style.geometry(size: size), colors: content.colors, glyphId: nil, scale: 1, renderSpace: UniqueGiftBackgroundKey.renderSpace(nil))
+        let key = UniqueGiftBackgroundKey(style: style, size: size, colors: content.colors, glyphId: nil, scale: 1, renderSpace: UniqueGiftBackgroundKey.renderSpace(nil))
         return try XCTUnwrap(key.render(glyph: glyph)).rgba()
     }
 
@@ -34,18 +34,21 @@ final class UniqueGiftLoadingTests: XCTestCase {
         let styles: [UniqueGiftBackgroundStyle] = [
             .item(giftCenterY: 12.25, cornerRadius: 8), .message(patternCenterY: 18, cornerRadius: 10.5), .header(patternCenterY: 14),
             .profile(avatarCenter: CGPoint(x: 30, y: 16.5), avatarSize: 20, defaultHeight: 32, gradientCenter: CGPoint(x: 28, y: 12)),
+            .header(patternCenterY: 14, patternOnly: true), .item(giftCenterY: 12.25, cornerRadius: 8, patternOnly: true),
         ]
         for style in styles {
             for fades in [false, true] {
                 let name = UniqueGiftLoomImages.name(content, style: style, fades: fades)
                 XCTAssertTrue(images().handles(name))
-                XCTAssertEqual(try pictures(images(), name, count: fades ? 1 : 2).last?.rgba(), try drawn(content, style), name)
+                XCTAssertEqual(try pictures(images(), name, count: fades || style.parts.patternOnly ? 1 : 2).last?.rgba(), try drawn(content, style), name)
                 XCTAssertEqual(images().backdrop(content, style: style, fades: fades), name)
                 UniqueGiftBackgroundCache.shared.removeAll()
             }
         }
         XCTAssertEqual(UniqueGiftLoomImages.name(content, style: styles[0]), "uniqueGiftBackdrop:3a80d0,204060,f0e0d0,0,,i,12.25,8,0")
         XCTAssertEqual(UniqueGiftLoomImages.name(content, style: styles[2], fades: true), "uniqueGiftBackdrop:3a80d0,204060,f0e0d0,0,f,h,14")
+        XCTAssertEqual(UniqueGiftLoomImages.name(content, style: styles[4]), "uniqueGiftBackdrop:3a80d0,204060,f0e0d0,0,,hp,14")
+        XCTAssertEqual(UniqueGiftLoomImages.name(content, style: styles[5]), "uniqueGiftBackdrop:3a80d0,204060,f0e0d0,0,,i,12.25,8,1")
     }
 
     func testBrokenNamesHaveNoPicture() {

@@ -3,8 +3,10 @@
 mod geometry;
 mod glyph;
 mod paint;
+mod style;
 
 pub use geometry::Rect;
+pub use style::{Backdrop, Style};
 
 use geometry::Canvas;
 use paint::{Fill, Radial, Tint};
