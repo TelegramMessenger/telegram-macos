@@ -104,7 +104,9 @@ func resultIds() = focusedField == "search" && venuesReady() ? map(filterEq(venu
 
 on key(name, modifiers, repeated) {
     let hit = searchField.pressResult(name, modifiers, repeated, expanded() ? resultIds() : [], mark, query)
-    if hit == nil {
+    if name == "escape" && query != "" {
+        query = ""
+    } else if hit == nil {
         ui.pass()
     } else if hit.open != nil {
         emit("requestSend", hit.open)
