@@ -4204,19 +4204,6 @@
                  }
              }
              |> ignoreValues
-@@ -101,9 +102,10 @@
-         }
- 
-         public func put<T: Codable>(collectionId: Int8, id: EngineDataBuffer, item: T) -> Signal<Never, NoError> {
--            return self.account.postbox.transaction { transaction -> Void in
-+            let entryId = ItemCacheEntryId(collectionId: collectionId, key: id)
-+            return self.account.postbox.transaction(changing: [entryId]) { transaction -> Void in
-                 if let entry = CodableEntry(item) {
--                    transaction.putItemCacheEntry(id: ItemCacheEntryId(collectionId: collectionId, key: id), entry: entry)
-+                    transaction.putItemCacheEntry(id: entryId, entry: entry)
-                 }
-             }
-             |> ignoreValues
 --- a/Sources/TelegramCore/TelegramEngine/Messages/AdMessages.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/AdMessages.swift
 @@ -71,7 +71,7 @@
@@ -4491,31 +4478,6 @@
              guard let rawPeer = transaction.getPeer(rawPeerId) else {
                  return .single(false)
              }
-@@ -188,7 +188,7 @@
-     }
-     |> take(1)
-     |> mapToSignal { _ -> Signal<EnginePeerDataRefreshResult, NoError> in
--        return postbox.transaction { transaction -> (Api.InputUser?, Peer?, PeerId) in
-+        return postbox.transaction(changing: []) { transaction -> (Api.InputUser?, Peer?, PeerId) in
-             guard let rawPeer = transaction.getPeer(rawPeerId) else {
-                 if rawPeerId == accountPeerId {
-                     return (.inputUserSelf, transaction.getPeer(rawPeerId), rawPeerId)
---- a/Sources/TelegramCore/TelegramEngine/Preferences/TelegramEnginePreferences.swift
-+++ b/Sources/TelegramCore/TelegramEngine/Preferences/TelegramEnginePreferences.swift
-@@ -13,11 +13,11 @@
-         }
- 
-         public func get(id: EngineDataBuffer) -> Signal<EnginePreferencesEntry?, NoError> {
--            return self.account.postbox.transaction { $0.getPreferencesEntry(key: id) }
-+            return self.account.postbox.transaction(changing: []) { $0.getPreferencesEntry(key: id) }
-         }
- 
-         public func updateWithMessages<T>(id: EngineDataBuffer, _ update: @escaping (EnginePreferencesEntry?, (EngineMessage.Id) -> EngineMessage?, (EngineMessage.Id, Int64?) -> OpaqueChatInterfaceState?) -> (EnginePreferencesEntry?, T)) -> Signal<T, NoError> {
--            return self.account.postbox.transaction { transaction in
-+            return self.account.postbox.transaction(changing: [id]) { transaction in
-                 let (replacement, result) = update(transaction.getPreferencesEntry(key: id), { transaction.getMessage($0).map(EngineMessage.init) }) { id, threadId in
-                     let state = threadId.map { transaction.getPeerChatThreadInterfaceState(id.peerId, threadId: $0) } ?? transaction.getPeerChatInterfaceState(id.peerId)
-                     return state.flatMap(_internal_decodeStoredChatInterfaceState)
 --- a/Sources/TelegramCore/TelegramEngine/Stickers/CachedStickerPack.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Stickers/CachedStickerPack.swift
 @@ -66,7 +66,7 @@
@@ -4567,17 +4529,6 @@
          var cachedFiles: [Int64: TelegramMediaFile] = [:]
          for fileId in fileIds {
              if let file = transaction.getMedia(MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)) as? TelegramMediaFile {
---- a/Sources/TelegramCore/TelegramEngine/Utils/EngineStoredData.swift
-+++ b/Sources/TelegramCore/TelegramEngine/Utils/EngineStoredData.swift
-@@ -10,7 +10,7 @@
- 
-     public func withStoredData<Result>(_ body: @escaping (borrowing EngineStoredData) -> Result) -> Signal<Result, NoError> {
-         let decode = self.account.postbox.seedConfiguration.decodeDisplayPeerAsRegularChat
--        return self.account.postbox.transaction { transaction in
-+        return self.account.postbox.transaction(changing: []) { transaction in
-             return body(EngineStoredData(transaction: transaction, decodeDisplayPeerAsRegularChat: decode))
-         }
-     }
 --- a/Sources/TelegramCore/Themes.swift
 +++ b/Sources/TelegramCore/Themes.swift
 @@ -3,7 +3,7 @@
