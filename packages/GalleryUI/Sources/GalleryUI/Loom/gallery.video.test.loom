@@ -373,19 +373,6 @@ test "closing the ad menu gives back the time held at opening" {
     expect(state("data").adDeadline == 130)
 }
 
-test "reloading the same ad keeps its deadline and releases a cancelled menu" {
-    handle("adChanged", args: [["id": "ad-1", "title": "Lab"], 100, 15, 60])
-    handle("adMenuOpen", args: [1, 1, 105])
-    set(idleDeferredByMenu: true)
-    handle("adChanged", args: [["id": "ad-1", "title": "Lab"], 110, 30, 90])
-    expect(state("data").adDeadline == 120 && state("data").adMinDuration == 15)
-    expect(state("data").adPausedAt == nil && count(state("adMenus")) == 0 && !menuOpened() && !state("idleDeferredByMenu"))
-    advance(59999)
-    expectCall("ui.publish", args: [["nextAd"]], count: 0)
-    advance(1)
-    expectCall("ui.publish", args: [["nextAd"]], count: 1)
-}
-
 test "a stale menu cannot touch a replacement ad or its pause" {
     handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
     handle("adMenuOpen", args: [1, 1, 105])
@@ -541,6 +528,36 @@ test "an ad gives way after its longest time, counted from the last one shown" {
     handle("adChanged", args: [["title": "Lab 3"], 135, 10, 20])
     handle("adChanged", args: [nil])
     advance(30000)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+}
+
+test "a page that appears again keeps the last moment of its ad and lets go of its menus" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 30])
+    handle("adMenuOpen", args: [1, 1, 105])
+    handle("optionsMenuOpen")
+    set(controlsHidden: false, idleDeferredByMenu: true, disablingAds: true)
+    handle("pageAppeared", args: [108])
+    expect(!menuOpened() && !disablingAds && state("data").adPausedAt == nil && state("data").adDeadline == 118)
+    advance(1000)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    handle("pageAppeared", args: [110])
+    expect(state("data").adDeadline == 118 && adRemaining() == 8)
+    advance(19999)
+    expectCall("ui.publish", args: [["nextAd"]], count: 0)
+    advance(1)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+    handle("pageAppeared", args: [131])
+    advance(60000)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+}
+
+test "a page that appears again after the last moment of its ad leaves it at once" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 30])
+    handle("pageAppeared", args: [140])
+    advance(1)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+    advance(60000)
     expectCall("ui.publish", args: [["nextAd"]], count: 1)
 }
 

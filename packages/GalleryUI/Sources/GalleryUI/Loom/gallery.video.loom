@@ -60,6 +60,7 @@ state adMenuNumber = 0
 state adGeneration = 0
 state adTimer = nil
 state adLimit = nil
+state adEndsAt = nil
 
 func pointerHidesControls(pointer) {
     let outside = !pointer.insideVideo && !pointer.insideControls && !pointer.rootHidden
@@ -76,7 +77,10 @@ func setControlsHidden(hidden) {
 func restartIdle() {
     idleDeferredByMenu = false
     idleTimer.cancel()
-    idleTimer = after(1) { ui.publish(["controlsIdle"]) }
+    idleTimer = after(1) {
+        idleTimer = nil
+        ui.publish(["controlsIdle"])
+    }
 }
 
 on controlsAttached(pointerOnMedia) {
@@ -103,6 +107,7 @@ on controlsIdle(pointer) {
 on controlsSuspended() {
     idleDeferredByMenu = false
     idleTimer.cancel()
+    idleTimer = nil
 }
 func resumeIdleAfterMenu() {
     if idleDeferredByMenu && !menuOpened() { restartIdle() }
@@ -245,28 +250,33 @@ on adTick(now) {
     if delay != nil { adTimer = after(delay) { emit("adTick", app.now()) } }
 }
 
-func sameAd(ad) = ad != nil && data.ad != nil && ad.id != nil && data.ad.id == ad.id
-
-on adChanged(ad, now, shortest, longest) {
-    let unchanged = sameAd(ad)
-    if unchanged {
-        let pausedAt = data.adPausedAt
-        data = [...data, "ad": [...ad, "generation": data.ad.generation], "adPausedAt": nil]
-        adMenus = []
-        if pausedAt != nil { data = [...data, "adDeadline": data.adDeadline + max(0, now - pausedAt)] }
-        emit("adTick", now)
-        resumeIdleAfterMenu()
-    } else {
-        adLimit.cancel()
-        adTimer.cancel()
-        adGeneration = adGeneration + 1
-        data = [...data, "ad": ad == nil ? nil : [...ad, "generation": adGeneration], "adPausedAt": nil]
-        if ad != nil {
-            data = [...data, "adDeadline": now + shortest, "adMinDuration": shortest]
-            emit("adTick", now)
-            adLimit = after(longest) { ui.publish(["nextAd"]) }
+func limitAd(now) {
+    adLimit.cancel()
+    if adEndsAt != nil {
+        adLimit = after(max(0, adEndsAt - now)) {
+            adEndsAt = nil
+            ui.publish(["nextAd"])
         }
     }
+}
+
+func resumeAd(now) {
+    if data.adPausedAt != nil {
+        data = [...data, "adDeadline": data.adDeadline + max(0, now - data.adPausedAt), "adPausedAt": nil]
+        emit("adTick", now)
+    }
+}
+
+on adChanged(ad, now, shortest, longest) {
+    adTimer.cancel()
+    adGeneration = adGeneration + 1
+    data = [...data, "ad": ad == nil ? nil : [...ad, "generation": adGeneration], "adPausedAt": nil]
+    if ad != nil {
+        data = [...data, "adDeadline": now + shortest, "adMinDuration": shortest]
+        emit("adTick", now)
+    }
+    adEndsAt = ad == nil ? nil : now + longest
+    limitAd(now)
 }
 
 func isCurrentAd(ad) = hasAd() && data.ad.generation == ad
@@ -284,11 +294,29 @@ on adMenuOpen(menu, ad, now) {
 on adMenuClose(menu, now) {
     if contains(map(adMenus, "menu"), menu) {
         adMenus = filter(adMenus, item => item.menu != menu)
-        if data.adPausedAt != nil && count(filter(adMenus, item => isCurrentAd(item.ad))) == 0 {
-            data = [...data, "adDeadline": data.adDeadline + max(0, now - data.adPausedAt), "adPausedAt": nil]
-            emit("adTick", now)
-        }
+        if count(filter(adMenus, item => isCurrentAd(item.ad))) == 0 { resumeAd(now) }
         resumeIdleAfterMenu()
+    }
+}
+
+on pageAppeared(now) {
+    let idling = idleTimer != nil || idleDeferredByMenu
+    idleTimer.cancel()
+    seekTimer.cancel()
+    adTimer.cancel()
+    adLimit.cancel()
+    idleTimer = nil
+    seekTimer = nil
+    adTimer = nil
+    adLimit = nil
+    adMenus = []
+    optionsMenuOpened = false
+    disablingAds = false
+    settleSeek()
+    if idling { restartIdle() }
+    if now != nil {
+        limitAd(now)
+        if data.adPausedAt != nil { resumeAd(now) } else { emit("adTick", now) }
     }
 }
 
@@ -844,3 +872,4 @@ ZStack(alignment: .topLeading) {
     }
 }
 .fillWidth().fillHeight()
+.onAppear { emit("pageAppeared", adEndsAt == nil ? nil : app.now()) }
