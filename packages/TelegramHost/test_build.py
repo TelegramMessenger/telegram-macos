@@ -848,7 +848,14 @@ class BuildTests(unittest.TestCase):
             self.write(path, "one")
         self.git("add", "packages", "rust")
         libraries = [(*build.BRIDGE, "")]
-        rebuild = Mock(side_effect=lambda _: self.write("rust/app/build/libloom_bridge.a", "built"))
+        archive = self.root / "rust/app/build/libloom_bridge.a"
+
+        def compile_bridge(script):
+            contents = "".join((self.root / path).read_text() for path in inputs)
+            if not archive.exists() or archive.read_text() != contents:
+                archive.write_text(contents)
+
+        rebuild = Mock(side_effect=compile_bridge)
         with patch.multiple(build, HELPER_LIBRARIES=libraries, RUST=[], rust_library=self.rust_library, bash=rebuild):
             self.assertEqual(self.helpers(libraries=libraries), ["PhotoService", "FilmService"])
             self.write("packages/Loom/rust/compiler/README.md", "documentation")
@@ -858,6 +865,20 @@ class BuildTests(unittest.TestCase):
             self.check()
             self.assertEqual(self.helpers(libraries=libraries), [])
             rebuild.assert_called_once()
+            with patch.object(build, "native_link_inputs", side_effect=AssertionError("warm archive read")):
+                self.assertEqual(self.helpers(libraries=libraries), [])
+                self.check()
+            for name in ("swift", "manifest_title"):
+                with self.subTest(test=name):
+                    rebuild.reset_mock()
+                    path = f"rust/app-manifest/tests/{name}.rs"
+                    self.write(path, "#[test] fn check() {}")
+                    self.git("add", path)
+                    with self.assertRaisesRegex(SystemExit, "older: loom_bridge[.]"):
+                        self.check()
+                    self.assertEqual(self.helpers(libraries=libraries), [])
+                    rebuild.assert_called_once_with(build.BRIDGE[0])
+                    self.check()
             for path in inputs:
                 with self.subTest(path=path):
                     rebuild.reset_mock()
@@ -869,6 +890,13 @@ class BuildTests(unittest.TestCase):
                     self.check()
                     self.assertEqual(self.helpers(libraries=libraries), [])
                     rebuild.assert_called_once_with(build.BRIDGE[0])
+            previous = stamp.saved(archive.parent)[0]
+            stamp.finish(archive.parent, previous)
+            with self.assertRaisesRegex(SystemExit, "older: loom_bridge"):
+                self.check()
+            rebuild.reset_mock()
+            self.assertEqual(self.helpers(libraries=libraries), [])
+            rebuild.assert_called_once_with(build.BRIDGE[0])
 
     def test_only_the_helpers_linked_to_a_rust_library_follow_its_compiler_flags(self):
         script = "films/build.sh"
