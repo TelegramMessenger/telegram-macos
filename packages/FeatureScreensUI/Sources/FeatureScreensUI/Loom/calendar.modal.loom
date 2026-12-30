@@ -188,7 +188,7 @@ Surface(role: "page") {
             dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, firstWeekday: dates.firstWeekday(appLocale), options: modalOptions, gridWidth: 356, backingScale: backingScale, transitionDirection: transitionDirection, bottomPadding: 10) {
                 slot header(grid, title) {
                     TextButton(title: title, size: 15, weight: "medium", color: "text", scale: 1.03, image: "theme:Icon_GeneralNext:accent", imageRight: true, mirrorImage: true)
-                        .id("year").onTap { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }.onMenu { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }
+                        .id("year").onTap { ui.menu("yearPicked", dates.yearItems(grid?.today, modalOptions, displayYear)) }.onMenu { ui.menu("yearPicked", dates.yearItems(grid?.today, modalOptions, displayYear)) }
                 }
                 slot week(week, index, width) {
                     let firstDay = findIndex(week, day => inRange(day))
