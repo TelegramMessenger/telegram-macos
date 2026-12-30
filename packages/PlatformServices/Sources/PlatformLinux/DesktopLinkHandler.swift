@@ -25,6 +25,8 @@ public struct DesktopLinkHandler {
 
     func register(scheme: String) {
         guard environment["SNAP"]?.isEmpty != false, !files.fileExists(atPath: flatpakInfo) else { return }
+        let entryPath = installedDesktopFile == nil ? directory("XDG_DATA_HOME", fallback: "/.local/share") + "/applications/" + Self.entryName(scheme) : nil
+        let previousEntry = entryPath.flatMap { files.contents(atPath: $0) }
         let type = "x-scheme-handler/" + scheme
         guard let id = installedDesktopFile ?? writeDesktopFile(Self.entryName(scheme), type: type) else { return }
         let path = listPath, exists = (try? files.attributesOfItem(atPath: path)) != nil
@@ -35,7 +37,16 @@ public struct DesktopLinkHandler {
         guard defaults.isEmpty || !wasRegistered, !list.applications(for: type, in: .removed).contains(id) else { return }
         list.set([id] + defaults.filter { $0 != id }, for: type, in: .defaults)
         if !wasRegistered { list.set(added + [id], for: type, in: .added) }
-        DesktopEntryText.write(list.data, to: path)
+        guard write(list.data, to: path) else {
+            if let entryPath {
+                if let previousEntry {
+                    _ = write(previousEntry, to: entryPath)
+                } else {
+                    try? files.removeItem(atPath: entryPath)
+                }
+            }
+            return
+        }
     }
 
     private static func entryName(_ scheme: String) -> String { "org.telegram.LinkHandler.\(scheme).desktop" }

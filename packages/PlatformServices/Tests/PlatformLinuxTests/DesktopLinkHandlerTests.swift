@@ -229,6 +229,23 @@ final class DesktopLinkHandlerTests: XCTestCase {
         }
     }
 
+    func testAProtectedMimeappsListDoesNotLeaveADesktopEntryBehind() throws {
+        try write("text/html=firefox.desktop", to: list)
+        try files.setAttributes([.posixPermissions: 0o444], ofItemAtPath: list)
+        try XCTSkipIf(getuid() == 0, "root may write to every file")
+        defer { try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: list) }
+
+        handler().register(scheme: "tg")
+
+        XCTAssertFalse(files.fileExists(atPath: entry))
+        XCTAssertEqual(try read(list), "text/html=firefox.desktop")
+
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: list)
+        handler().register(scheme: "tg")
+        XCTAssertTrue(files.fileExists(atPath: entry))
+        XCTAssertTrue(try read(list).contains(id))
+    }
+
     func testTheWorkspaceRegistersThroughItsHandlerOrItsBase() {
         let bus = SilentPortalWorkspaceBus()
         let inner = PortalWorkspace(bus: bus, base: Platform.current.workspace)
