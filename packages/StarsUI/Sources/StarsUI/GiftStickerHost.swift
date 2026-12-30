@@ -17,7 +17,7 @@ import LoomUI
 import LoomTelegram
 import TelegramEngineBackend
 
-public final class GiftCardsLoom: LoomPageBackend {
+public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     private weak var context: (any AccountContextProtocol)?
     private var cards: [String: (file: TelegramMediaFile?, peer: EnginePeer?)] = [:]
     private var inventory: ProfileGiftsContext?
@@ -64,6 +64,8 @@ public final class GiftCardsLoom: LoomPageBackend {
         senders = profileGrid ? LoomPeerAvatars.make(account: context.account, fallback: fallback, placeholderFont: { _ in .avatar(8) }) : nil
         self.backdrops = UniqueGiftLoomImages(context: context, fallback: senders ?? fallback)
     }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = (layers, images) }
 
     public func reset() {
         cards = [:]
