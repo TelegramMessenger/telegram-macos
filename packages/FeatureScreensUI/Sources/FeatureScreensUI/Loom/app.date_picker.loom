@@ -75,6 +75,7 @@ func periodTitles() = [
 ]
 func periodTitle(p) = findIndex(periods(), x => x == p) >= 0 ? periodTitles()[findIndex(periods(), x => x == p)] : l10n("Timer.Never")
 func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i, "checked": periods()[i] == period])
+func timeFieldName() = l10n("VoiceOver.Common.Time")
 
 on change(name) {
     if name == "peer" {
@@ -162,7 +163,7 @@ FillScreen(bottom: 0) {
                         .onTap { ui.pickDay("dayPicked", "day", day.start) }
                     if mode != "date" { Label(text: l10n("ScheduleController.at"), role: .row).lineLimit(1).offset(y: 0.5).opacity(mode == "schedule" ? 1 : 0) }
                     ZStack {
-                        GlassTimeField(time: time, width: pickerWidth()).id("time.picker").onChange { emit("pick", newValue) }
+                        GlassTimeField(time: time, width: pickerWidth()).id("time.picker").accessibility(timeFieldName()).onChange { emit("pick", newValue) }
                     }.frame(width: pickerWidth(), height: 30).id("time")
                 }.pixelCenter().frame(height: 30).id("pickers")
                 if mode == "schedule" {
