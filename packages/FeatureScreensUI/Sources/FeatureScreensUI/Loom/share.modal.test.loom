@@ -709,3 +709,61 @@ test "the line of a secret chat keeps the capital of a German noun" {
     set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
     expect(contains(element("500").text, "Secret Chat"))
 }
+
+test "a number with Command sends to the chat in that place of the list" {
+    set(isForward: true, multipleSelection: false, comment: "Look")
+    handle("key", args: ["cmd4", ["cmd"], true])
+    handle("key", args: ["cmd5", ["cmd"], false])
+    expectCall("share.selectRecipient", count: 0)
+    handle("key", args: ["cmd4", ["cmd"], false])
+    handle("key", args: ["cmd4", ["cmd"], false])
+    expectCall("share.selectRecipient", args: ["recipientDone", "400", "", "Look", [], "numberShortcut"], count: 1)
+    expectCall("ui.pass", count: 0)
+}
+
+test "a number ticks and unticks a chat where several are chosen" {
+    handle("key", args: ["cmd3", ["cmd"], false])
+    focus("comment")
+    handle("key", args: ["cmd4", ["cmd"], false])
+    expect(count(tokens) == 2 && tokens[0].id == "300" && tokens[1].id == "400")
+    handle("key", args: ["cmd3", ["cmd"], false])
+    expect(count(tokens) == 1 && tokens[0].id == "400")
+    handle("key", args: ["cmd2", ["cmd"], false])
+    expect(count(destinations) == 1 && last(destinations).kind == "forum")
+    expectCall("share.selectRecipient", count: 0)
+}
+
+test "a number counts the found chats, not the headings, and waits for the answer to the search" {
+    set(isForward: true, multipleSelection: false, query: "li", items: ["ready": true, "query": "", "rows": [mergeRecord(items.rows[2], ["section": "recent"]), mergeRecord(items.rows[3], ["section": "recent"])], "communityChildren": [:], "scope": ""])
+    handle("key", args: ["cmd1", ["cmd"], false])
+    expectCall("share.selectRecipient", count: 0)
+    set(items: ["ready": true, "query": "li", "rows": items.rows, "communityChildren": [:], "scope": ""])
+    expect(keyboardRows()[0].kind == "separator")
+    handle("key", args: ["cmd2", ["cmd"], false])
+    expectCall("share.selectRecipient", args: ["recipientDone", "400", "", "", [], "numberShortcut"], count: 1)
+}
+
+test "Command 0 sends to Saved Messages, also from a search and with a comment" {
+    set(comment: "Later")
+    set(items: ["ready": true, "query": "", "rows": [mergeRecord(items.rows[2], ["id": "peer:1", "peerId": "1", "title": "Ada", "isSelf": true])] + items.rows, "communityChildren": [:], "scope": ""])
+    handle("change", args: ["items"])
+    handle("togglePeer", args: ["400", "Bob", true, ""])
+    set(query: "bob", items: ["ready": true, "query": "bob", "rows": [], "communityChildren": [:], "scope": ""])
+    handle("change", args: ["items"])
+    handle("key", args: ["cmd0", ["cmd"], true])
+    expectCall("share.selectRecipient", count: 0)
+    handle("key", args: ["cmd0", ["cmd"], false])
+    handle("key", args: ["cmd0", ["cmd"], false])
+    expectCall("share.selectRecipient", args: ["recipientDone", "1", "", "Later", [], "savedMessagesShortcut"], count: 1)
+}
+
+test "Command 0 ticks Saved Messages in a choice of chats and does nothing where they aren't offered" {
+    set(alwaysEnableDone: true)
+    handle("key", args: ["cmd0", ["cmd"], false])
+    expect(count(tokens) == 0)
+    set(items: ["ready": true, "query": "", "rows": [mergeRecord(items.rows[2], ["id": "peer:1", "peerId": "1", "title": "Ada", "isSelf": true])] + items.rows, "communityChildren": [:], "scope": ""])
+    handle("change", args: ["items"])
+    handle("key", args: ["cmd0", ["cmd"], false])
+    expect(count(tokens) == 1 && tokens[0].id == "1")
+    expectCall("share.selectRecipient", count: 0)
+}
