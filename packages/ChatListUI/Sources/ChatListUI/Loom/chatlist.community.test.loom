@@ -403,6 +403,12 @@ test "Group previews name their sender above a one-line preview" {
     expect(element("302").text == "News 22:41 Channel post")
 }
 
+test "clearing a hashtag restores community chats" {
+    handle("globalSearch", args: ["#news", "40", false])
+    handle("search", args: [""])
+    expect(searching && !tagged && externalPeer == "" && filter == "chats")
+}
+
 test "A skin's title buttons move back to the title row and give search the full width" {
     set(data: [
         "title": nil, "ready": true, "selected": nil, "frozen": false, "compact": false,

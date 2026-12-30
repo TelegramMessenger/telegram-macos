@@ -178,7 +178,7 @@ on search(text) {
     mark = nil
     query = text
     page = 0
-    if !searching {
+    if !searching || (tagged && text == "") {
         externalPeer = ""
         tagged = false
         filter = "chats"
