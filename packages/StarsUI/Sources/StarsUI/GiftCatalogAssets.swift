@@ -1,9 +1,7 @@
 import ChatModeTypes
-import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -183,7 +181,7 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
         case "marketplace":
             LoomScreens.present("stars.marketplace", context: context, native: ["gift": gift, "peerId": peerId], window: window)
         case "unavailable":
-            let transaction = StarsContext.State.Transaction(flags: [.isGift], id: "", count: .init(amount: .init(value: 0, nanos: 0), currency: .stars), date: 0, peer: .unsupported, title: "", description: "", photo: nil, transactionDate: nil, transactionUrl: nil, paidMessageId: nil, giveawayMessageId: nil, media: [], subscriptionPeriod: nil, starGift: .generic(gift), floodskipNumber: nil, starrefCommissionPermille: nil, starrefPeerId: nil, starrefAmount: nil, paidMessageCount: nil, premiumGiftMonths: nil, adsProceedsFromDate: nil, adsProceedsToDate: nil)
+            let transaction = StarsContext.State.Transaction.giftPlaceholder(.generic(gift), flags: [.isGift], description: "")
             if let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(context.peerId.toInt64()))], native: ["transaction": transaction, "purpose": Star_TransactionPurpose.unavailableGift]) { LoomScreens.present(modal, for: window) }
         case "preparedAuction":
             if preview.id == gift.id, let prepared {

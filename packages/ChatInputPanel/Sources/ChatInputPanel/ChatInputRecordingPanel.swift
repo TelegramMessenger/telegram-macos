@@ -749,10 +749,6 @@ final class ChatInputRecordingPanel {
         showRecordingFailure(prompt, for: parent)
     }
 
-    private func showRecordingFailure() {
-        showRecordingFailure(recordingFeedback("failure", requested: true), for: parent)
-    }
-
     private func showRecordingFailure(_ prompt: Value?, for parent: HandlerWindow?) {
         guard let parent, let prompt, case .record = prompt else { return }
         LoomAsk.present(for: parent, spec: prompt, appName: appName, images: nil) { _ in }
@@ -787,7 +783,7 @@ final class ChatInputRecordingPanel {
             } else {
                 self.isResuming = false
                 self.applyPreview(preview)
-                self.showRecordingFailure()
+                self.showRecordingFailure(recordingFeedback("failure", requested: true), for: parent)
             }
         }))
     }
@@ -804,7 +800,7 @@ final class ChatInputRecordingPanel {
         case .failed:
             isResuming = false
             loadPreview()
-            showRecordingFailure()
+            showRecordingFailure(recordingFeedback("failure", requested: true), for: parent)
         }
     }
 

@@ -49,7 +49,7 @@ on appear() {
 }
 
 func gridHeight() = suggested ? 310 : height
-func canAdd() = suggested && !finished && selectedDay != nil && selectedDay <= now
+func canAdd() = suggested && !finished && selectedDay != nil && selectedDay <= now && dates.dayParts(selectedDay).monthStart == month
 func options() = ["lowYear": lowYear, "canBeNoYear": canBeNoYear, "onlyFuture": onlyFuture, "limit": limit]
 func monthPrevious(year, monthNumber, today, opts) = dates.previous(year, monthNumber, today, opts)
 func monthNext(year, monthNumber, today, opts) = dates.next(year, monthNumber, today, opts)

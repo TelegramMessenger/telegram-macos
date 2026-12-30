@@ -37,6 +37,10 @@ def loom(root, *arguments):
         report = json.loads(result.stdout.decode("utf-8", "replace"))
     except ValueError:
         raise RuntimeError("tools/loom/loom check gave no report: " + result.stderr.decode("utf-8", "replace").strip()[-1500:]) from None
+    issues = report.get("issues", []) if isinstance(report, dict) else None
+    if not isinstance(issues, list) or not all(isinstance(issue, dict) and all(isinstance(issue.get(name), str) for name in ("file", "severity", "message"))
+                                               and all(type(issue.get(name, 0)) is int for name in ("line", "column")) for issue in issues):
+        raise RuntimeError("tools/loom/loom check gave a report of the wrong shape")
     if "issues" not in report or (report.get("ok") is False and report.get("error") and not report.get("issues")):
         raise RuntimeError("tools/loom/loom check: " + str(report.get("error", "no findings in the report")))
     if result.returncode and not (result.returncode == 1 and report.get("ok") is False

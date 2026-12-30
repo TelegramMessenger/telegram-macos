@@ -8,68 +8,62 @@ func sampleBuffer(from object: AnyObject) -> CMSampleBuffer? {
     return (object as! CMSampleBuffer)
 }
 
-private final class MacVideoSampleQueue: PlatformSampleQueue {
-    let layer: AVSampleBufferDisplayLayer
+private class MacSampleQueue: PlatformSampleQueue {
+    let output: any AVQueuedSampleBufferRendering
 
-    init(layer: AVSampleBufferDisplayLayer) {
-        self.layer = layer
+    init(output: any AVQueuedSampleBufferRendering) {
+        self.output = output
     }
 
     var isReadyForMoreMediaData: Bool {
-        if #available(macOS 14.0, *) {
-            return layer.sampleBufferRenderer.isReadyForMoreMediaData
-        } else {
-            return layer.isReadyForMoreMediaData
-        }
+        output.isReadyForMoreMediaData
     }
 
     func enqueue(_ sample: AnyObject) {
         guard let buffer = sampleBuffer(from: sample) else { return }
-        if #available(macOS 14.0, *) {
-            layer.sampleBufferRenderer.enqueue(buffer)
-        } else {
-            layer.enqueue(buffer)
-        }
+        output.enqueue(buffer)
     }
 
     func flush() {
-        if #available(macOS 14.0, *) {
-            layer.sampleBufferRenderer.flush()
-        } else {
-            layer.flush()
-        }
+        output.flush()
     }
 
     func flushAndRemoveImage() {
-        layer.flushAndRemoveImage()
+        output.flush()
     }
 
     func stopRequestingMediaData() {
-        if #available(macOS 14.0, *) {
-            layer.sampleBufferRenderer.stopRequestingMediaData()
-        } else {
-            layer.stopRequestingMediaData()
-        }
+        output.stopRequestingMediaData()
     }
 
     func requestMediaDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
-        if #available(macOS 14.0, *) {
-            layer.sampleBufferRenderer.requestMediaDataWhenReady(on: queue, using: block)
-        } else {
-            layer.requestMediaDataWhenReady(on: queue, using: block)
-        }
+        output.requestMediaDataWhenReady(on: queue, using: block)
     }
 }
 
-private final class MacAudioSampleQueue: PlatformAudioSampleQueue {
+private final class MacVideoSampleQueue: MacSampleQueue {
+    let layer: AVSampleBufferDisplayLayer
+
+    init(layer: AVSampleBufferDisplayLayer) {
+        self.layer = layer
+        if #available(macOS 14.0, *) {
+            super.init(output: layer.sampleBufferRenderer)
+        } else {
+            super.init(output: layer)
+        }
+    }
+
+    override func flushAndRemoveImage() {
+        layer.flushAndRemoveImage()
+    }
+}
+
+private final class MacAudioSampleQueue: MacSampleQueue, PlatformAudioSampleQueue {
     let renderer: AVSampleBufferAudioRenderer
 
     init(renderer: AVSampleBufferAudioRenderer) {
         self.renderer = renderer
-    }
-
-    var isReadyForMoreMediaData: Bool {
-        renderer.isReadyForMoreMediaData
+        super.init(output: renderer)
     }
 
     var isMuted: Bool {
@@ -80,27 +74,6 @@ private final class MacAudioSampleQueue: PlatformAudioSampleQueue {
     var volume: Float {
         get { renderer.volume }
         set { renderer.volume = newValue }
-    }
-
-    func enqueue(_ sample: AnyObject) {
-        guard let buffer = sampleBuffer(from: sample) else { return }
-        renderer.enqueue(buffer)
-    }
-
-    func flush() {
-        renderer.flush()
-    }
-
-    func flushAndRemoveImage() {
-        renderer.flush()
-    }
-
-    func stopRequestingMediaData() {
-        renderer.stopRequestingMediaData()
-    }
-
-    func requestMediaDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
-        renderer.requestMediaDataWhenReady(on: queue, using: block)
     }
 }
 
@@ -137,11 +110,7 @@ final class MacSampleSynchronizer: PlatformSampleSynchronizer {
         self.videoQueueImpl = MacVideoSampleQueue(layer: layer)
         self.seekFrameDisplay = makeMacVideoFrameDisplay(for: layer)
         synchronizer.setRate(0.0, time: CMTime(seconds: 0.0, preferredTimescale: 44000))
-        if #available(macOS 14.0, *) {
-            synchronizer.addRenderer(layer.sampleBufferRenderer)
-        } else {
-            synchronizer.addRenderer(layer)
-        }
+        synchronizer.addRenderer(videoQueueImpl.output)
     }
 
     deinit {

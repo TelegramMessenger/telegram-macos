@@ -1,5 +1,3 @@
-import ChatModeTypes
-import FeatureNavigation
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -10,7 +8,26 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramUtils
+
+final class GiftOfferRequest: LoomScreenLibrary, LoomPageBackend {
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .sendGiftOffer(inputPeerId, inputSlug, inputCurrency, inputAmount, inputDuration, inputFee) = write.fields else { return false }
+        guard let id = Int64(inputPeerId).map(EnginePeer.Id.init), let duration = Int32(exactly: inputDuration) else {
+            call.fail("invalid")
+            return true
+        }
+        let currency: CurrencyAmount.Currency = inputCurrency == "TON" ? .ton : .stars
+        if StarGift.UniqueGift.resaleOnlyForStars, currency == .ton {
+            call.fail("failed")
+            return true
+        }
+        let offer = CurrencyAmount(amount: StarsAmount(value: Int64(inputAmount), nanos: 0), currency: currency)
+        call.waiveTimeout()
+        _ = (backend.engine.payments.sendStarGiftOffer(peerId: id, slug: inputSlug, amount: offer, duration: duration, allowPaidStars: inputFee.map(Int64.init))
+        |> deliverOnMainQueue).startStandalone(error: { _ in call.fail("failed") }, completed: { call.reply(.null) })
+        return true
+    }
+}
 
 private func listingPrice(_ gift: StarGift.UniqueGift) -> CurrencyAmount? {
     gift.resellAmounts?.first { $0.currency == (gift.resellForTonOnly ? .ton : .stars) }
@@ -336,7 +353,8 @@ extension GiftPresentation {
         case .giftTrait(let key): showModels(sectionName: key, call: call)
         case .giftValue(let key): showValue(key, call)
         case .giftAuthor:
-            giftAuthor(state.gift.releasedBy, context) { [weak self] peer, about in self?.authorMenu(peer, about, call) }
+            _ = resolveScreen(call)
+            showGiftAuthorMenu(state.gift.releasedBy, context, call: call) { [weak self] in self?.openPeer($0, toChat: true) }
         default: return false
         }
         return true
@@ -373,12 +391,7 @@ extension GiftPresentation {
             if case .noPaymentNeeded = error { return .single(nil) }
             return .fail(error)
         }
-        let giftId: Int64
-        switch next.gift {
-        case let .generic(gift): giftId = gift.id
-        case let .unique(gift): giftId = gift.id
-        }
-        let traits = context.engine.payments.starGiftUpgradePreview(giftId: giftId) |> castError(BotPaymentFormRequestError.self)
+        let traits = context.engine.payments.starGiftUpgradePreview(giftId: next.gift.id) |> castError(BotPaymentFormRequestError.self)
         call.complete(combineLatest(traits, form), value: { [weak self] attributes, form in
             if let attributes { self?.showNext(next, attributes, form) }
             return .bool(attributes != nil)

@@ -513,6 +513,14 @@ def toolchain_clang():
     return str(Path(swift).with_name("clang.exe")) if swift else "clang"
 
 
+def print_summary(lines: list[str]) -> None:
+    report = "\n".join(lines)
+    print(report)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as file:
+            file.write(report + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build and test the portable parser targets and their sandboxed helper on Linux or Windows.")
     parser.add_argument("suites", nargs="*", help="only these suites")
@@ -534,6 +542,10 @@ def main():
     if options.submodules:
         if paths:
             print("\n".join(sorted(paths)))
+        return 0
+    if not entries:
+        print_summary([f"## Isolated parsers on {PLATFORM.capitalize()}", "",
+                       f"No parser suites assigned to shard {options.shard} of {options.shards}."])
         return 0
     missing = {path for path in paths if not any((ROOT / path).glob("*"))}
     if needs_bridge and not (ROOT / "packages/Loom/rust/bridge/Cargo.toml").is_file():
@@ -568,10 +580,7 @@ def main():
     if sys.platform == "linux":
         lines += ["", "Prerequisites in this job:", ""]
         lines += [f"- {name}: {'available' if present else 'missing'}" for name, present in sandbox().items()]
-    print("\n".join(lines))
-    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(summary, "a") as file:
-            file.write("\n".join(lines) + "\n")
+    print_summary(lines)
     return int(failed)
 
 

@@ -122,6 +122,16 @@ scenario "voice" {
     state(rows: [["k": 1, "h": 180, "r": 0]])
 }
 
+scenario "similar-channels" {
+    width(460)
+    height(200)
+    library("app.rowData", ["value": ["svc": true, "kind": "service", "layers": [],
+        "similar": ["x": 20, "y": 32, "w": 420, "h": 146, "more": 27, "channels": [
+            ["id": "101", "image": "icon.menuCocoon", "title": "Lab Notes", "subscribers": 812],
+            ["id": "102", "image": "icon.menuCocoon", "title": "The Long Experiment With a Long Name", "subscribers": 48200]]]]])
+    state(rows: [["k": 7, "h": 184, "r": 0]])
+}
+
 scenario "file" {
     height(80)
     library("app.rowData", ["value": ["texts": [], "boxes": [], "audio": ["kind": "file", "g": 1, "id": 7, "thumb": false, "cw": 220, "ch": 44, "cx": 10, "cy": 8, "top": 0, "bg": "#3390ec", "fg": "#ffffff", "cut": false,

@@ -13,7 +13,6 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramHelpers
-import TelegramTheme
 import TelegramUtils
 
 public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
@@ -181,13 +180,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
             return "paid"
         } |> `catch` { error in
             manager.finishAllTransactions()
-            switch error {
-            case .network: return .single("network")
-            case .notAllowed: return .single("notAllowed")
-            case .cantMakePayments: return .single("cantMakePayments")
-            case .cancelled: return .single("storeCancelled")
-            case .generic, .assignFailed: return .single("unknown")
-            }
+            return .single(error.loomCode)
         }
         #else
         return .single("cancelled")

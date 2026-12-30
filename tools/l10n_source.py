@@ -284,6 +284,16 @@ def swift_code_tokens(source: str) -> Iterator[Token]:
     return walk(_tokenize(source)[0])
 
 
+def loom_token_groups(source: str) -> Iterator[list[Token]]:
+    def walk(tokens: list[Token]) -> Iterator[list[Token]]:
+        yield tokens
+        for token in tokens:
+            for expression in token.interpolation:
+                yield from walk(expression)
+
+    return walk(_tokenize(source, loom=True)[0])
+
+
 def comment_starts(source: str, loom: bool = False) -> Iterator[tuple[int, str]]:
     end = 0
     line = 1

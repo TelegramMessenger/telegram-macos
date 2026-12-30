@@ -1,7 +1,6 @@
 import ChatModeTypes
 import PlatformServices
 import Foundation; import FeatureNavigation
-import Colors
 import UniqueGiftBackground
 import TelegramCore
 import SwiftSignalKit
@@ -13,7 +12,6 @@ import InlineStickerLayer
 import TelegramUtils
 import InputDataUI
 import TelegramMedia
-import FoundationUtils
 import InputView
 import AppAnalytics
 import LoomCore
@@ -327,7 +325,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         avatars.update([state.owner, sender, wearer].compactMap { $0?._asPeer() })
     }
 
-    private func resolveScreen(_ call: LoomCall?) -> LoomScreenController? {
+    func resolveScreen(_ call: LoomCall?) -> LoomScreenController? {
         if let screen = call?.ownerScreen {
             screenRef = screen
             return screen
@@ -537,15 +535,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     func applyUpgrade(_ converted: ProfileGiftsContext.State.StarGift, reference: StarGiftReference) {
         updateState { current in
             current.gift = converted.gift
-            current.purpose = .starGift(.init(
-                gift: converted.gift, convertStars: converted.convertStars, text: converted.text, entities: converted.entities,
-                nameHidden: converted.nameHidden, savedToProfile: converted.savedToProfile, converted: true, fromProfile: false,
-                upgraded: true, prepaidUpgradeHash: nil, transferStars: converted.transferStars, canExportDate: converted.canExportDate,
-                reference: converted.reference, sender: nil, saverId: nil, canTransferDate: converted.canTransferDate,
-                canResaleDate: converted.canResaleDate, dropOriginalDetailsStars: converted.dropOriginalDetailsStars,
-                canUpgrade: converted.canUpgrade, number: converted.number, isRefunded: false, canCraftAt: converted.canCraftAt,
-                craftChancePermille: converted.gift.unique?.craftChancePermille, upgradeStars: nil
-            ))
+            current.purpose = profileGiftPurpose(converted, sender: nil, refunded: false, upgraded: true)
             current.canUpgradeNext = true
             current.converted = true
             current.upgradeForm = nil
@@ -620,7 +610,8 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                             "peerId": .string(String(peer.id.toInt64())), "slug": .string(uniqueGift.slug),
                             "minOfferStars": uniqueGift.minOfferStars.map { .int(Int($0)) } ?? .null, "debug": .bool(context.debug),
                         ],
-                    ]
+                    ],
+                    native: ["page": GiftOfferRequest()]
                 ) {
                     LoomScreens.present(controller, for: window)
                 }
@@ -836,7 +827,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         }, completed: { call.send(event, []) })
     }
 
-    private func openPeer(_ peer: EnginePeer, toChat: Bool) {
+    func openPeer(_ peer: EnginePeer, toChat: Bool) {
         closeModal(noMorph: true)
         if toChat {
             context.pushChat(peer.id)
@@ -850,14 +841,6 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         if let sender = state.headerGiftSender {
             openPeer(sender, toChat: false)
         }
-    }
-
-    func authorMenu(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ call: LoomCall) {
-        guard let screen = resolveScreen(call) else { return }
-        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
-        screen.loomView?.showMenu(giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { [weak self] in
-            self?.openPeer(peer, toChat: true)
-        })
     }
 
     func openTablePeer(target: String, call: LoomCall) {
@@ -913,8 +896,8 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     var headerAssets: LoomRecord {
         let backdrop = state.gift.unique?.backdrop
         let tint = state.isStandaloneOnchainPreview ? backdrop?.last : backdrop?.first
-        var assets: LoomRecord = ["assets": previewAssets(), "glassTint": .string(tint.map(StarGiftLoomFormat.hex) ?? ""),
-            "craftGlassTint": .string(backdrop?.first.map(StarGiftLoomFormat.hex) ?? ""),
+        var assets: LoomRecord = ["assets": previewAssets(), "glassTint": .string(tint.map { LoomColorHex.clampedSRGB($0) } ?? ""),
+            "craftGlassTint": .string(backdrop?.first.map { LoomColorHex.clampedSRGB($0) } ?? ""),
             "tintLightness": .double(Double(tint?.sRGB.lightness ?? 1)),
             "backdropLightness": backdrop?.first.map { .double(Double($0.lightness)) } ?? .null]
         if let generic = state.gift.generic, generic.upgradeVariantsCount != nil, upgradePreview != nil {

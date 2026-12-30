@@ -1,5 +1,3 @@
-import EmojiCatalog
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
