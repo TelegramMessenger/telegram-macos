@@ -1,0 +1,8 @@
+test "a file whose name has a dot but no extension gets no badge" {
+    expect(newsFileExtBadge("Report v1.2 final") == "")
+    expect(newsFileExtBadge("Dr. Smith notes") == "")
+    expect(newsFileExtBadge("report.pdf") == "PDF")
+    expect(newsFileExtBadge("Annual report 2025.docx") == "DOCX")
+    expect(newsFileExtBadge("archive.tar.gz") == "GZ")
+    expect(newsFileExtBadge(".gitignore") == "")
+}
