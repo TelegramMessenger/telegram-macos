@@ -2,5 +2,8 @@
 name = "telegram-export-archive"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.91"
 publish = false
+
+[dependencies]
+telegram-digests = { path = "../digests" }

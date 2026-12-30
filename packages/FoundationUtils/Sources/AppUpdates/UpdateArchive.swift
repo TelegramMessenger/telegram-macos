@@ -26,7 +26,7 @@ enum UpdateArchive {
     private static let chunk = 1 << 20
 
     static func openIntact(_ archive: URL, item: UpdateItem, publicKey: Data) -> FileHandle? {
-        guard var verifier = Ed25519.Verifier(signature: item.signature, publicKey: publicKey),
+        guard let verifier = Ed25519.Verifier(signature: item.signature, publicKey: publicKey),
               let file = Platform.current.regularFiles.openReadOnly(archive.path, maximumBytes: item.length) else { return nil }
         var length: Int64 = 0
         while let data = try? file.read(upToCount: chunk), !data.isEmpty {

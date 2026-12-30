@@ -3,17 +3,17 @@ use std::array::from_fn;
 use std::ops::{BitAnd, BitXor, Not};
 
 const LANES: usize = 8;
-const BLOCK: usize = 16;
+pub const BLOCK: usize = 16;
 const BLOCKS: usize = LANES * 4;
 const ROUNDS: usize = 14;
 
-pub const GROUP: usize = BLOCKS * BLOCK;
+const GROUP: usize = BLOCKS * BLOCK;
 
-type Row = [[u16; LANES]; 8];
-type State = [Row; 4];
+type Row<const LANES: usize> = [[u16; LANES]; 8];
+type State<const LANES: usize> = [Row<LANES>; 4];
 
 pub struct Aes256 {
-    round_keys: [State; ROUNDS + 1],
+    round_keys: [State<1>; ROUNDS + 1],
 }
 
 impl Aes256 {
@@ -35,23 +35,77 @@ impl Aes256 {
                 bytes[place + index] = bytes[place + index - 32] ^ word[index];
             }
         }
-        let mut round_keys = [[[[0; LANES]; 8]; 4]; ROUNDS + 1];
+        let mut round_keys = [[[[0; 1]; 8]; 4]; ROUNDS + 1];
         for (key, bytes) in round_keys.iter_mut().zip(bytes.as_chunks::<BLOCK>().0) {
-            *key = repeated(bytes);
+            *key = spread(&[*bytes; 4]);
         }
         wipe(&mut bytes);
         Self { round_keys }
     }
 
     pub fn apply(&self, nonce: [u8; 8], offset: u64, data: &mut [u8]) {
+        self.apply_from(nonce, offset / GROUP as u64, (offset % GROUP as u64) as usize, data);
+    }
+
+    pub fn apply_counter(&self, counter: &[u8; BLOCK], data: &mut [u8]) {
+        let [nonce, block] = [0, 8].map(|start| from_fn(|index| counter[start + index]));
+        let block = u64::from_be_bytes(block);
+        let skipped = (block % BLOCKS as u64) as usize * BLOCK;
+        self.apply_from(nonce, block / BLOCKS as u64, skipped, data);
+    }
+
+    pub fn encrypt_chain(&self, vector: &[u8; BLOCK], data: &mut [[u8; BLOCK]]) {
+        let mut keys = self.round_keys.map(|key| packed(&key));
+        let mut previous = *vector;
+        for block in data {
+            let mut blocks = [[0; BLOCK]; 4];
+            blocks[0] = from_fn(|index| block[index] ^ previous[index]);
+            let mut planes = packed(&spread::<1>(&blocks));
+            encrypt_block(&mut planes, &keys);
+            let mut rows: State<1> = from_fn(|row| planes.map(|bits| [(bits >> (row * 16)) as u16]));
+            let mut words = [0; BLOCK];
+            gather(&mut rows, &mut words);
+            previous = from_fn(|index| words[index / 4].to_le_bytes()[index % 4]);
+            *block = previous;
+        }
+        wipe(keys.as_flattened_mut());
+    }
+
+    pub fn decrypt_chain(&self, vector: &[u8; BLOCK], data: &mut [[u8; BLOCK]]) {
+        let (mut previous, mut plain) = (*vector, [0; GROUP / 4]);
+        for part in data.chunks_mut(BLOCKS) {
+            let mut blocks = [[0; BLOCK]; BLOCKS];
+            blocks[..part.len()].copy_from_slice(part);
+            let mut rows = spread(&blocks);
+            self.decrypt(&mut rows);
+            gather(&mut rows, &mut plain);
+            for ((block, secret), words) in part.iter_mut().zip(blocks).zip(plain.as_chunks::<4>().0) {
+                *block = from_fn(|index| words[index / 4].to_le_bytes()[index % 4] ^ previous[index]);
+                previous = secret;
+            }
+        }
+        wipe(&mut plain);
+    }
+
+    fn decrypt(&self, rows: &mut State<LANES>) {
+        add_key(rows, &self.round_keys[ROUNDS]);
+        for (round, key) in self.round_keys[..ROUNDS].iter().enumerate().rev() {
+            unshift_and_restore(rows);
+            add_key(rows, key);
+            if round > 0 {
+                unmix(rows);
+            }
+        }
+    }
+
+    fn apply_from(&self, nonce: [u8; 8], mut group: u64, mut skipped: usize, data: &mut [u8]) {
         let mut stream = [0; GROUP / 4];
-        let (mut group, mut skipped) = (offset / GROUP as u64, (offset % GROUP as u64) as usize);
         let mut rest = data;
         while !rest.is_empty() {
             self.fill(nonce, group, &mut stream);
             let (part, later) = rest.split_at_mut(rest.len().min(GROUP - skipped));
             combine(part, &stream, skipped);
-            (rest, group, skipped) = (later, group + 1, 0);
+            (rest, group, skipped) = (later, group.wrapping_add(1), 0);
         }
         wipe(&mut stream);
     }
@@ -59,8 +113,8 @@ impl Aes256 {
     fn fill(&self, nonce: [u8; 8], group: u64, stream: &mut [u32; GROUP / 4]) {
         let mut counter = [0; BLOCK];
         counter[..8].copy_from_slice(&nonce);
-        counter[8..].copy_from_slice(&(group * BLOCKS as u64).to_be_bytes());
-        let mut rows = repeated(&counter);
+        counter[8..].copy_from_slice(&group.wrapping_mul(BLOCKS as u64).to_be_bytes());
+        let mut rows = spread::<1>(&[counter; 4]).map(|row| row.map(|[bits]| [bits; LANES]));
         for (plane, lanes) in rows[3].iter_mut().take(5).enumerate() {
             for (lane, bits) in lanes.iter_mut().enumerate() {
                 *bits ^= match plane {
@@ -70,13 +124,7 @@ impl Aes256 {
                 };
             }
         }
-        add_key(&mut rows, &self.round_keys[0]);
-        for key in &self.round_keys[1..ROUNDS] {
-            substitute_and_shift(&mut rows);
-            rows = mixed(&rows, key);
-        }
-        substitute_and_shift(&mut rows);
-        add_key(&mut rows, &self.round_keys[ROUNDS]);
+        encrypt(&mut rows, &self.round_keys);
         gather(&mut rows, stream);
     }
 }
@@ -85,6 +133,42 @@ impl Drop for Aes256 {
     fn drop(&mut self) {
         wipe(self.round_keys.as_flattened_mut().as_flattened_mut().as_flattened_mut());
     }
+}
+
+#[inline(always)]
+fn encrypt(rows: &mut State<LANES>, keys: &[State<1>; ROUNDS + 1]) {
+    add_key(rows, &keys[0]);
+    for key in &keys[1..ROUNDS] {
+        substitute_and_shift(rows);
+        *rows = mixed(rows, key);
+    }
+    substitute_and_shift(rows);
+    add_key(rows, &keys[ROUNDS]);
+}
+
+fn packed(rows: &State<1>) -> [u64; 8] {
+    from_fn(|plane| (0..4).map(|row| u64::from(rows[row][plane][0]) << (row * 16)).sum())
+}
+
+fn encrypt_block(planes: &mut [u64; 8], keys: &[[u64; 8]; ROUNDS + 1]) {
+    *planes = from_fn(|plane| planes[plane] ^ keys[0][plane]);
+    for (round, key) in keys.iter().enumerate().skip(1) {
+        substitute(planes);
+        let shifted = planes.map(|bits| {
+            let row = |row: u32| u64::from(((bits >> (row * 16)) as u16).rotate_right(row * 4)) << (row * 16);
+            row(0) | row(1) | row(2) | row(3)
+        });
+        *planes =
+            from_fn(|plane| key[plane] ^ if round < ROUNDS { mixed_plane(&shifted, plane) } else { shifted[plane] });
+    }
+}
+
+#[inline(always)]
+fn mixed_plane(planes: &[u64; 8], plane: usize) -> u64 {
+    let sum = |plane: usize| planes[plane] ^ planes[plane].rotate_right(16);
+    let lower = if plane == 0 { 0 } else { sum(plane - 1) };
+    let high = if matches!(plane, 0 | 1 | 3 | 4) { sum(7) } else { 0 };
+    lower ^ high ^ planes[plane].rotate_right(16) ^ sum(plane).rotate_right(32)
 }
 
 fn combine(data: &mut [u8], stream: &[u32; GROUP / 4], skipped: usize) {
@@ -100,25 +184,15 @@ fn combine(data: &mut [u8], stream: &[u32; GROUP / 4], skipped: usize) {
 }
 
 fn substituted(word: [u8; 4]) -> [u8; 4] {
-    let mut planes = [0u8; 8];
-    for (plane, bits) in planes.iter_mut().enumerate() {
-        *bits = (0..4).map(|index| (word[index] >> plane & 1) << index).sum();
-    }
+    let mut planes = from_fn(|index| word.get(index).copied().map_or(0, u16::from));
+    transpose(&mut planes);
     substitute(&mut planes);
-    from_fn(|index| (0..8).map(|plane| (planes[plane] >> index & 1) << plane).sum())
-}
-
-fn repeated(block: &[u8; BLOCK]) -> State {
-    from_fn(|row| {
-        from_fn(|plane| {
-            let bits = |column: usize| u16::from(block[column * 4 + row] >> plane & 1) * (0xf << (column * 4));
-            [(0..4).map(bits).sum(); LANES]
-        })
-    })
+    transpose(&mut planes);
+    from_fn(|index| planes[index] as u8)
 }
 
 #[inline(never)]
-fn substitute_and_shift(rows: &mut State) {
+fn substitute_and_shift(rows: &mut State<LANES>) {
     let [first, second, third, fourth] = rows;
     in_every_lane(first, substitute);
     in_every_lane(second, |planes| {
@@ -136,7 +210,7 @@ fn substitute_and_shift(rows: &mut State) {
 }
 
 #[inline(always)]
-fn in_every_lane(row: &mut Row, change: impl Fn(&mut [u16; 8])) {
+fn in_every_lane<const LANES: usize>(row: &mut Row<LANES>, change: impl Fn(&mut [u16; 8])) {
     for lane in 0..LANES {
         let mut planes = [0; 8];
         for plane in 0..8 {
@@ -157,7 +231,7 @@ fn shift<const BITS: u32>(planes: &mut [u16; 8]) {
 }
 
 #[inline(never)]
-fn mixed(rows: &State, key: &State) -> State {
+fn mixed(rows: &State<LANES>, key: &State<1>) -> State<LANES> {
     let [a, b, c, d] = rows;
     let mut mixed = [[[0; LANES]; 8]; 4];
     mix_row(&mut mixed[0], [a, b, c, d], &key[0]);
@@ -168,23 +242,87 @@ fn mixed(rows: &State, key: &State) -> State {
 }
 
 #[inline(always)]
-fn mix_row(mixed: &mut Row, [own, next, third, fourth]: [&Row; 4], key: &Row) {
+fn mix_row(mixed: &mut Row<LANES>, [own, next, third, fourth]: [&Row<LANES>; 4], key: &Row<1>) {
     for lane in 0..LANES {
         let high = own[7][lane] ^ next[7][lane];
         for plane in 0..8 {
             let lower = if plane == 0 { 0 } else { own[plane - 1][lane] ^ next[plane - 1][lane] };
             let reduced = if matches!(plane, 0 | 1 | 3 | 4) { lower ^ high } else { lower };
             let others = next[plane][lane] ^ third[plane][lane] ^ fourth[plane][lane];
-            mixed[plane][lane] = reduced ^ others ^ key[plane][lane];
+            mixed[plane][lane] = reduced ^ others ^ key[plane][0];
         }
     }
 }
 
-fn add_key(rows: &mut State, key: &State) {
-    let key = key.as_flattened().as_flattened();
-    for (lane, key) in rows.as_flattened_mut().as_flattened_mut().iter_mut().zip(key) {
-        *lane ^= key;
+fn add_key(rows: &mut State<LANES>, key: &State<1>) {
+    for (lanes, [bits]) in rows.as_flattened_mut().iter_mut().zip(key.as_flattened()) {
+        for lane in lanes {
+            *lane ^= bits;
+        }
     }
+}
+
+#[inline(never)]
+fn unshift_and_restore(rows: &mut State<LANES>) {
+    let [first, second, third, fourth] = rows;
+    in_every_lane(first, restore);
+    in_every_lane(second, |planes| {
+        shift::<12>(planes);
+        restore(planes);
+    });
+    in_every_lane(third, |planes| {
+        shift::<8>(planes);
+        restore(planes);
+    });
+    in_every_lane(fourth, |planes| {
+        shift::<4>(planes);
+        restore(planes);
+    });
+}
+
+#[inline(always)]
+fn restore(planes: &mut [u16; 8]) {
+    undo_affine_map(planes);
+    substitute(planes);
+    undo_affine_map(planes);
+}
+
+#[inline(always)]
+fn undo_affine_map(planes: &mut [u16; 8]) {
+    let [a, b, c, d, e, f, g, h] = *planes;
+    *planes = [!(c ^ f ^ h), d ^ g ^ a, !(e ^ h ^ b), f ^ a ^ c, g ^ b ^ d, h ^ c ^ e, a ^ d ^ f, b ^ e ^ g];
+}
+
+#[inline(never)]
+fn unmix(rows: &mut State<LANES>) {
+    for lane in 0..LANES {
+        for row in 0..2 {
+            let [a, b, c, d, e, f, g, h] = from_fn(|plane| rows[row][plane][lane] ^ rows[row + 2][plane][lane]);
+            let quadrupled = [g, g ^ h, a ^ h, b ^ g, c ^ g ^ h, d ^ h, e, f];
+            for (plane, bits) in quadrupled.into_iter().enumerate() {
+                rows[row][plane][lane] ^= bits;
+                rows[row + 2][plane][lane] ^= bits;
+            }
+        }
+    }
+    *rows = mixed(rows, &[[[0]; 8]; 4]);
+}
+
+#[inline(never)]
+fn spread<const LANES: usize>(blocks: &[[u8; BLOCK]]) -> State<LANES> {
+    let mut rows = [[[0; LANES]; 8]; 4];
+    for (lane, blocks) in blocks.as_chunks::<4>().0.iter().enumerate() {
+        for (row, planes) in rows.iter_mut().enumerate() {
+            for (index, lanes) in planes.iter_mut().enumerate() {
+                let [low, high] = [0, 8].map(|column| blocks[index % 4][column + index / 4 * 4 + row]);
+                lanes[lane] = u16::from_le_bytes([low, high]);
+            }
+        }
+    }
+    for row in &mut rows {
+        in_every_lane(row, transpose);
+    }
+    rows
 }
 
 #[inline(always)]
@@ -206,7 +344,7 @@ fn transpose(planes: &mut [u16; 8]) {
 }
 
 #[inline(never)]
-fn gather(rows: &mut State, stream: &mut [u32; GROUP / 4]) {
+fn gather<const LANES: usize>(rows: &mut State<LANES>, stream: &mut [u32]) {
     for row in rows.iter_mut() {
         in_every_lane(row, transpose);
     }
@@ -329,9 +467,15 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Aes256, BLOCKS, GROUP};
-    use crate::seal::hexadecimal;
+    use super::{
+        Aes256, BLOCKS, GROUP, LANES, State, gather, mixed, restore, spread, substitute, substitute_and_shift, unmix,
+        unshift_and_restore,
+    };
     use std::array::from_fn;
+
+    fn hexadecimal(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
 
     fn bytes<const COUNT: usize>(digits: &str) -> [u8; COUNT] {
         from_fn(|place| u8::from_str_radix(&digits[place * 2..][..2], 16).expect("a digit"))
@@ -371,5 +515,45 @@ mod tests {
                 assert_eq!(part, whole[start..end]);
             }
         }
+    }
+
+    #[test]
+    fn substitution_matches_its_definition() {
+        let multiplied = |mut left: u8, right: u8| {
+            (0..8).fold(0, |product, bit| {
+                let sum = if right >> bit & 1 == 1 { product ^ left } else { product };
+                left = left << 1 ^ if left >> 7 == 1 { 0x1b } else { 0 };
+                sum
+            })
+        };
+        for byte in 0..=255 {
+            let inverse = (1..=255).find(|&other| multiplied(byte, other) == 1).unwrap_or(0u8);
+            let expected = (0..5).fold(0x63, |sum, bits| sum ^ inverse.rotate_left(bits));
+            let mut planes: [u16; 8] = from_fn(|plane| u16::from(byte >> plane & 1));
+            let read = |planes: [u16; 8]| (0..8).fold(0, |byte, plane| byte | ((planes[plane] & 1) as u8) << plane);
+            substitute(&mut planes);
+            assert_eq!(read(planes), expected);
+            restore(&mut planes);
+            assert_eq!(read(planes), byte);
+        }
+    }
+
+    #[test]
+    fn every_step_of_a_round_is_undone() {
+        let blocks: Vec<[u8; 16]> =
+            (0..BLOCKS).map(|block| from_fn(|byte| ((block * 16 + byte) * 37 + 13) as u8)).collect();
+        let start: State<LANES> = spread(&blocks);
+        let mut rows = start;
+        substitute_and_shift(&mut rows);
+        assert_ne!(rows, start);
+        unshift_and_restore(&mut rows);
+        assert_eq!(rows, start);
+        let mut rows = mixed(&start, &[[[0]; 8]; 4]);
+        assert_ne!(rows, start);
+        unmix(&mut rows);
+        assert_eq!(rows, start);
+        let (mut rows, mut words) = (start, [0; GROUP / 4]);
+        gather(&mut rows, &mut words);
+        assert!(words.iter().flat_map(|word| word.to_le_bytes()).eq(blocks.into_iter().flatten()));
     }
 }
