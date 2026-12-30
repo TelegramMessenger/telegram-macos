@@ -447,3 +447,23 @@ test "a group name of only spaces is not an unsaved change" {
     set(name: "   ")
     expect(!hasDraft())
 }
+
+test "the auto-delete menu marks the time that is set" {
+    handle("select", args: ["timer"])
+    expectCall("ui.menu", args: ["timerPicked", timerMenu(86400)], count: 1)
+    expect(count(where(timerMenu(86400), "checked", true)) == 1)
+    expect(where(timerMenu(86400), "checked", true)[0].id == 86400)
+    handle("timerPicked", args: [604800])
+    handle("select", args: ["timer"])
+    expectCall("ui.menu", args: ["timerPicked", timerMenu(604800)], count: 1)
+    expect(where(timerMenu(604800), "checked", true)[0].title == "1 week")
+}
+
+test "a time outside the list is offered with its mark, and Off marks nothing" {
+    expect(count(timerMenu(3888000)) == count(timerMenu(86400)) + 1)
+    expect(where(timerMenu(3888000), "checked", true)[0].id == 3888000)
+    expect(where(timerMenu(2592000), "checked", true)[0].id == 2592000)
+    expect(count(where(timerMenu(2592000), "title", "1 month")) == 1)
+    expect(count(where(timerMenu(0), "checked", true)) == 0)
+    expect(count(where(timerMenu(0), "id", 0)) == 0)
+}
