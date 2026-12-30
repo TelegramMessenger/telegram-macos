@@ -140,6 +140,9 @@ source_key() {
     local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py tools/loom/compiler.py
                  rust ':(exclude,glob)rust/*/compare*.py') package input
     for package in "${packages[@]:1}"; do for input in "${inputs[@]}"; do paths+=("packages/$package/$input"); done; done
+    if [[ "$bridge" = libloom_bridge.dylib && ( "${LOOM_PORTABLE:-}" != 1 || -n "${TELEGRAM_ENGINE:-}" ) ]]; then
+        paths+=(packages/PlatformMac/Package.swift packages/PlatformMac/Sources/PlatformColorMac)
+    fi
     {
         printf '%s\0' "$bridge"
         if [ "${CARGO_ENCODED_RUSTFLAGS+x}" ]; then
