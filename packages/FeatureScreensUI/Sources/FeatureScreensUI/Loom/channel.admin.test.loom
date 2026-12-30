@@ -336,3 +336,9 @@ test "a group is not handed over to a deleted account" {
     set(info: ["kind": "group", "creator": true, "guardBot": false, "mask": ["changeInfo"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false, "deleted": true]])
     expect(!element("transfer").exists)
 }
+
+test "the switch of a group of rights says its group and how many are on" {
+    expect(element("messages.switch").exists && element("changeInfo.switch").exists)
+    expect(rightSwitchName("Manage Messages", "2/3") == "Manage Messages, 2/3")
+    expect(rightSwitchName("Change Channel Info", "") == "Change Channel Info")
+}
