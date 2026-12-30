@@ -1,7 +1,10 @@
 import importlib.machinery
 import importlib.util
 import io
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -49,6 +52,37 @@ class TgdevTests(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 mod.send({}, 1)
             self.assertEqual(client.close.call_count, 1)
+
+    def test_a_broken_inspector_file_is_named_without_a_traceback(self):
+        shape = "must be a JSON object with a token and a socket path"
+        cases = {
+            None: "cannot read inspector file",
+            b"": "cannot read inspector file",
+            b"{": "cannot read inspector file",
+            b"\xff\xfe{": "cannot read inspector file",
+            b"[]": shape,
+            b"null": shape,
+            b'{"socket": "s"}': shape,
+            b'{"token": "t"}': shape,
+            b'{"token": "t", "socket": 5}': shape,
+            b'{"token": 5, "socket": "s"}': shape,
+        }
+        for content, reason in cases.items():
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "inspector.json")
+                if content is not None:
+                    with open(path, "wb") as handle:
+                        handle.write(content)
+                result = subprocess.run([sys.executable, "-B", str(TOOL), "ping"], env=dict(os.environ, TGDEV_INFO=path),
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                error = result.stderr.decode("utf-8")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+                self.assertNotIn("Traceback", error)
+                self.assertEqual(len(error.splitlines()), 1)
+                self.assertTrue(error.startswith("tgdev: "), error)
+                self.assertIn(path, error)
+                self.assertIn(reason, error)
 
 
 if __name__ == "__main__":
