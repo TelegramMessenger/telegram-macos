@@ -11,7 +11,7 @@ let loom2D: [Target.Dependency] = portableOnly ? [] : [.product(name: "Loom2D", 
 let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : loom2D + [
     .product(name: "PlatformMac", package: "PlatformMac"),
     .product(name: "Loom3D", package: "Loom"),
-    .product(name: "LoomAssetServer", package: "Loom"),
+    .product(name: "LoomAssetCore", package: "Loom"),
 ]
 
 let package = Package(
