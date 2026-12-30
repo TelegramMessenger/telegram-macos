@@ -183,6 +183,8 @@ move_autostart() {
         desktop_seen=
         found_exec=
         found_try=
+        found_name=
+        found_type=
         while IFS= read -r line || [ -n "$line" ]; do
             key=${line%"$cr"}
             ending=${line#"$key"}
@@ -193,11 +195,14 @@ move_autostart() {
             if [ "$section" = '[Desktop Entry]' ]; then
                 normalized=$key
                 case $key in
-                    Exec*|TryExec*|Hidden*|X-GNOME-Autostart-enabled*)
+                    Exec*|TryExec*|Hidden*|X-GNOME-Autostart-enabled*|Name*|Type*)
                         normalized=$(printf '%s\n' "$key" | LC_ALL=C sed 's/[[:blank:]]*=[[:blank:]]*/=/; s/[[:blank:]]*$//') ;;
                 esac
                 case $normalized in
                     Hidden=true|X-GNOME-Autostart-enabled=false) exit 1 ;;
+                    Name=Telegram) found_name=yes ;;
+                    Type=Application) found_type=yes ;;
+                    Name=*|Type=*) [ "$previous" != "$autostart" ] || exit 1 ;;
                     Exec=*)
                         [ -z "$found_exec" ] && [ "$normalized" = "$old_exec" ] || exit 1
                         found_exec=yes
@@ -210,6 +215,9 @@ move_autostart() {
             fi
             printf '%s%s\n' "$key" "$ending"
         done < "$autostart"
+        if [ "$previous" = "$autostart" ]; then
+            [ "$found_name:$found_type" = yes:yes ] || exit 1
+        fi
         [ "$found_exec:$found_try" = yes:yes ]
     ) || return 0
     temporary=$(mktemp "$autostart.XXXXXX")
@@ -226,9 +234,22 @@ case ${1-} in
         [ "$autostart_try" != "$icon/Telegram" ] || rm -f "$autostart"
         exit 0 ;;
     --moved)
-        old_try=$(desktop_try_exec "$entry") || exit 0
+        previous=$entry
+        if [ ! -e "$entry" ] && [ ! -L "$entry" ]; then
+            [ -f "$autostart" ] && [ ! -L "$autostart" ] || exit 0
+            previous=$autostart
+        fi
+        old_try=$(desktop_try_exec "$previous") || exit 0
         listed=$(printf '%b' "$old_try")
         [ -n "$listed" ] || exit 0
+        if [ "$previous" = "$autostart" ]; then
+            case $here in *=*) exit 0 ;; esac
+            old_folder=${listed%/*}
+            [ ! -e "$old_folder" ] && [ ! -L "$old_folder" ] || exit 0
+            cr=$(printf '\r')
+            move_autostart
+            exit 0
+        fi
         if runnable "$listed"; then
             # Узнаём только такую же оболочку пакета и сохраняем чужие программы.
             runnable "$here/Telegram.bin" && cmp -s -- "$listed" "$here/Telegram" || exit 0

@@ -2432,6 +2432,60 @@ int main(int argc, char **argv) {
                 self.assertEqual(entry.read_text(), expected)
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_autostart_follows_a_moved_package_without_a_menu_entry(self):
+        desktop = json.loads((HOST / "package.json").read_text(encoding="utf-8"))["desktop"]
+        package.add_menu_entry(HOST, desktop, self.output)
+        for program in ("Telegram", "Telegram.bin"):
+            self.put(f"output/{program}").chmod(0o755)
+        old = self.output
+        self.output = self.root / "Moved Telegram"
+        shutil.copytree(old, self.output)
+        menu = self.root / "data/applications/telegram.desktop"
+        original = (f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={old}/Telegram\n"
+                    f'Exec="{old}/Telegram"\nTerminal=false\n')
+        entry = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop", original)
+
+        def check(expected):
+            result = self.script("add-to-menu", "--moved")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(entry.read_text(), expected)
+
+        check(original)
+        other = old.rename(self.root / "Another copy")
+        old.symlink_to(self.root / "missing", target_is_directory=True)
+        check(original)
+        old.unlink()
+        self.link("data/applications/telegram.desktop", "missing")
+        check(original)
+        self.assertTrue(menu.is_symlink())
+        menu.unlink()
+        foreign = f"[Desktop Entry]\nTryExec={other}/Telegram\n"
+        menu.write_text(foreign)
+        check(original)
+        self.assertEqual(menu.read_text(), foreign)
+        menu.unlink()
+        for changed in (original + "Hidden=true\n", original + "X-GNOME-Autostart-enabled=false\n",
+                        original.replace("Name=Telegram", "Name=Other"), original.replace("Type=Application", "Type=Link"),
+                        original.replace('Exec="', 'Exec=custom "'), original + f"TryExec={old}/Telegram\n"):
+            with self.subTest(entry=changed):
+                entry.write_text(changed)
+                check(changed)
+        entry.write_text(original)
+        linked = entry.rename(self.root / "linked.desktop")
+        entry.symlink_to(linked)
+        check(original)
+        self.assertTrue(entry.is_symlink())
+        linked.replace(entry)
+        destination = self.output
+        self.output = destination.rename(self.root / "a=b 50%")
+        check(original)
+        self.output = self.output.rename(destination)
+        moved = original.replace(str(old), str(self.output))
+        check(moved)
+        check(moved)
+        self.assertFalse(menu.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_autostart_follows_a_moved_release(self):
         release = os.environ.get("TELEGRAM_TEST_RELEASE")
         generator = Path("/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator")
