@@ -93,6 +93,7 @@ mod compact_stream;
 mod caption_offsets;
 mod caption_wire;
 mod clipboard_latin;
+mod clipboard_links;
 mod mention_order;
 mod agent_markup;
 mod file_rules;
@@ -412,6 +413,7 @@ loom_bridge::border! {
     answer telegram_sticker_key_paths = sticker::key_paths;
     answer telegram_formula_font = formulas::font;
     answer telegram_formula_draw = formulas::draw;
+    answer telegram_clipboard_links = clipboard_links::read;
     answer telegram_clipboard_latin1 = clipboard_latin::decode;
     answer telegram_clipboard_utf16 = clipboard_latin::decode_utf16;
 }
