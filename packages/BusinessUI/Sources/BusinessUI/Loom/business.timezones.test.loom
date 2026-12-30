@@ -31,6 +31,13 @@ test "decimal half-hour searches find zones on either side of UTC" {
     expectCall("ui.done", args: [["id": "America/St_Johns", "offset": -12600, "title": "St. John's", "utc": "UTC-3:30"]], count: 1)
 }
 
+test "an exact UTC offset comes before longer prefixes" {
+    set(query: "UTC-1", data: ["ready": true, "selected": nil, "timezones": [
+        ["id": "Pacific/Honolulu", "title": "Honolulu", "utcOffset": -36000],
+        ["id": "Atlantic/Azores", "title": "Azores", "utcOffset": -3600]]])
+    expect(count(found()) == 2 && first(found()).id == "Atlantic/Azores")
+}
+
 test "a time zone search that matches nothing says so in words" {
     set(data: ["ready": false, "timezones": [], "selected": nil], query: "harbour")
     expect(!element("empty").exists)
