@@ -60,7 +60,7 @@ extension PaymentSheet {
         modal.adoptAnalyticsPresentation(analytics)
         var deliver = screen.onResult
         screen.onResult = { [analytics] result in
-            guard ["paid", "cancelled", "failed"].contains(result.text) else { return }
+            guard ["paid", "cancelled", "failed", "pending"].contains(result.text) else { return }
             analytics.withPresentation {
                 let callback = deliver
                 deliver = nil

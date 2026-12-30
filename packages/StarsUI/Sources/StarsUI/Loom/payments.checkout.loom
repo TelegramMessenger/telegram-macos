@@ -11,6 +11,7 @@ requires account
 import paymentSheet
 import payments
 import markdown from "telegram:markdown"
+import "telegram:refusals"
 import app
 import format
 import navigate
@@ -27,6 +28,7 @@ state tipText = ""
 state accepted = false
 state phase = ""
 state canClose = true
+state limit = nil
 state finished = false
 state methodToSave = nil
 state payButton = ["enabled": false]
@@ -90,7 +92,6 @@ on change(name) {
 }
 
 on refreshButton() {
-    canClose = phase != "submitting"
     payButton = [
         "enabled": phase != "" || finished || form.status == "ready",
         "loading": phase != "" || finished,
@@ -185,16 +186,21 @@ on acceptLiability() {
 
 on submit(liability) {
     phase = "submitting"
+    canClose = false
+    limit = after(saveReplyTimeout / 1000) { canClose = true }
     emit("refreshButton")
     payments.submitPayment(tip, liability)
 }
 
 on payment(status, detail, message) {
     if phase == "submitting" && !finished {
+        limit.cancel()
         if status == "verify" {
+            canClose = false
             app.paymentVerification()
         } else {
             phase = ""
+            canClose = true
             if status == "paid" {
                 finished = true
                 ui.done("paid")
@@ -210,9 +216,9 @@ on payment(status, detail, message) {
 }
 
 on close() {
-    if phase != "submitting" && !finished {
+    if canClose && !finished {
         finished = true
-        ui.done("cancelled")
+        ui.done(phase == "submitting" ? "pending" : "cancelled")
     }
 }
 

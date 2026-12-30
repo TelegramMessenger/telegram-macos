@@ -43,3 +43,55 @@ test "the question after a new card is about the card" {
     handle("saveMethod")
     expectCall("payments.savePaymentMethod", args: [3], count: 1)
 }
+
+test "a payment without an answer lets the window close after 30 seconds and is not sent twice" {
+    scenario("pending")
+    advance(29999)
+    expect(!canClose)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(canClose && payButton.loading)
+    handle("change", args: ["form"])
+    expect(canClose)
+    handle("primary")
+    expectCall("payments.submitPayment", count: 1)
+    handle("close")
+    expectCall("ui.done", args: ["pending"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a payment that is tried again waits its own 30 seconds" {
+    scenario("pending")
+    advance(20000)
+    handle("payment", args: ["retry"])
+    expect(canClose && !payButton.loading)
+    handle("submit", args: [false])
+    advance(29999)
+    expect(!canClose)
+    advance(1)
+    expect(canClose)
+}
+
+test "a payment that the bank asks about stays open while the bank is asked" {
+    scenario("pending")
+    handle("payment", args: ["verify"])
+    advance(60000)
+    expect(!canClose)
+    handle("payment", args: ["paid"])
+    expectCall("ui.done", args: ["paid"], count: 1)
+}
+
+test "a bank that asks after 30 seconds keeps the window open again" {
+    scenario("pending")
+    advance(30000)
+    expect(canClose)
+    handle("payment", args: ["verify"])
+    expect(!canClose)
+    handle("close")
+    advance(60000)
+    expect(!canClose)
+    expectCall("ui.done", count: 0)
+    handle("payment", args: ["paid"])
+    expectCall("ui.done", args: ["paid"], count: 1)
+}

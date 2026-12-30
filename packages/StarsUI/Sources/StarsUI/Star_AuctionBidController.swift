@@ -106,13 +106,12 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
                 default: return .fail(.generic)
                 }
             } |> mapToSignal { engine.payments.sendStarsPaymentForm(formId: $0.id, source: source) }
-        }
+        } |> deliverOnMainQueue |> afterNext { [context] _ in context.starsContext.load(force: true) }
         guard let purchase = starGiftPurchaseSignal(count: 1, session: session, closesSessionOnCompletion: false, make: { payment }) else { call.fail("busy"); return true }
         call.waiveTimeout()
         var replied = false
-        call.onCancel((purchase |> deliverOnMainQueue).start(next: { [context] _ in
+        call.onCancel((purchase |> deliverOnMainQueue).start(next: { _ in
             replied = true
-            context.starsContext.load(force: true)
             call.reply(.null)
         }, error: { error in
             let failure = StarsPaymentFormFailure(error).auctionArguments

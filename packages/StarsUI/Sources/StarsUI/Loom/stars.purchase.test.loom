@@ -60,3 +60,22 @@ test "the badge, the question and the button of a subscription write the price a
     expect(contains(descriptionFor(checkout, "Bot"), "**" + element("badge").text + "**"))
     expect(contains(payTitle(checkout, ""), element("badge").text))
 }
+
+test "a payment without an answer lets the window close after 30 seconds and tells its result later" {
+    set(checkout: ["kind": "bot", "item": "Sample Invoice", "merchant": ["kind": "bot", "title": "Example Merchant"], "count": 250, "balance": 500, "balanceNanos": 0])
+    tap("pay")
+    advance(29999)
+    tap("close")
+    expect(!canClose)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(canClose && paying)
+    tap("pay")
+    expectCall("payments.payStars", count: 1)
+    tap("close")
+    expect(detached)
+    expectCall("ui.done", count: 1)
+    handle("payment", args: [["status": "paid"]])
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.done", args: [["status": "paid"]], count: 1)
+}
