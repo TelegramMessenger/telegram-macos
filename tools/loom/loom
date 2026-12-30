@@ -33,6 +33,9 @@ run_loom_binary() {
     exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "${key:-}" "$@"
 }
 if [ -n "${LOOM_BIN:-}" ]; then run_loom_binary "$LOOM_BIN" "$@"; fi
+usable_cli() {
+    [[ -f "$1" && -s "$1" && -x "$1" ]]
+}
 sh "$root/tools/loom/require-engine.sh" "$root"
 mkdir -p "$build/module-cache" "$build/cache" "$build/config" "$build/security"
 stamp="$build/loomc-telegram.stamp"
@@ -164,7 +167,7 @@ if [ -f "$stamp" ] && [ -f "$stamp.key" ] && [ -f "$bridge_file" ] && [ -s "$bri
         full="$(source_key full)"
         if [ "$saved" = "$full" ]; then key="$full"; fi
     fi
-    if [ -x "$stamped_bin" ] && [ -n "$key" ] && [ "$saved" = "$key" ]; then
+    if usable_cli "$stamped_bin" && [ -n "$key" ] && [ "$saved" = "$key" ]; then
         run_loom_binary "$stamped_bin" "$@"
     fi
 fi
@@ -173,6 +176,7 @@ if [ "${LOOM_CLI_NO_BUILD:-0}" = 1 ]; then
     exit 3
 fi
 full="${full:-$(source_key full)}"
+rm -f "$stamp"
 : > "$stamp.key"
 "$rust/build.sh" >&2
 key="$(standalone_key built)" || key="$full"
@@ -188,8 +192,10 @@ compile_log="$(mktemp "$build/loom-build.XXXXXXXX")"
 : > "$stamp.$$"
 trap 'rm -f "$compile_log" "$stamp.$$"' EXIT
 if ! swift build -j 4 "${build_args[@]}" --product loomc-telegram -Xswiftc -num-threads -Xswiftc 4 -Xswiftc -DLOOM_DIAGNOSTICS >"$compile_log" 2>&1 ||
-   ! bin="$(swift build "${build_args[@]}" --show-bin-path 2>>"$compile_log")"; then
+   ! bin="$(swift build "${build_args[@]}" --show-bin-path 2>>"$compile_log")" ||
+   ! usable_cli "$bin/loomc-telegram"; then
     cat "$compile_log" >&2
+    if [ -n "${bin:-}" ]; then printf 'Swift did not produce an executable loomc-telegram at %s\n' "$bin" >&2; fi
     if [[ " $* " == *" --json "* ]]; then
         printf '%s\n' '{"ok":false,"error":"Loom CLI build failed; see stderr"}'
     fi
