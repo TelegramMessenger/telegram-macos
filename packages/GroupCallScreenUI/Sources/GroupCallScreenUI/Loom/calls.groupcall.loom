@@ -1190,6 +1190,17 @@ func videoMirror(endpoint, mode) = any(call.activeVideos, v => v.endpoint == end
 func videoNative(endpoint, mode) = any(call.activeVideos, v => v.endpoint == endpoint && v.mode == mode && v.native == true)
 func videoBackdrop(endpoint, mode) = videoNative(endpoint, mode) ? "clear" : "background"
 
+component PausedVideo(isScreencast) {
+    Surface() {
+        VStack(spacing: 8, alignment: .center) {
+            Spacer()
+            Icon("theme:Icon_VoiceChat_PausedVideo:white")
+            Label(l10n(isScreencast ? "VoiceChat.Screencast.Paused" : "VoiceChat.Video.Paused"), role: "textMedium", tone: "onColor")
+            Spacer()
+        }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
+}
+
 component VideoTile(t) {
     let showPinControls = (tileFocused(t) && count(data.videoTiles) != 1) || tilePinned(t)
     let hovered = hoveredTile == t.endpoint
@@ -1213,13 +1224,7 @@ component VideoTile(t) {
                 }.frame(height: t.h / 2).offset(y: t.h / 4).fillWidth()
             }.fillWidth().fillHeight() }.fillWidth().fillHeight()
         } else if tilePaused(t) {
-            Surface() {}.fillWidth().fillHeight()
-            VStack(spacing: 8, alignment: .center) {
-                Spacer()
-                Icon("theme:Icon_VoiceChat_PausedVideo:white")
-                Label(l10n(t.isScreencast ? "VoiceChat.Screencast.Paused" : "VoiceChat.Video.Paused"), role: "textMedium", tone: "onColor")
-                Spacer()
-            }.fillWidth().fillHeight().id("video-paused-" + t.endpoint)
+            PausedVideo(isScreencast: t.isScreencast).id("video-paused-" + t.endpoint)
         } else {
             CallVideoMedia(source: "gcVideo:main:" + t.endpoint, fill: videoBackdrop(t.endpoint, "main")).scaleX(videoMirror(t.endpoint, "main")).accessibility(role: "none").id("video-media-" + t.endpoint)
         }
@@ -1326,7 +1331,9 @@ component InviteRow(id, icon, title, drawLine = true) {
 component VerticalParticipantRow(p) {
     let active = memberActive(p)
     CallClip(shape: "tile") { ZStack(alignment: .topLeading) {
-        if p.endpoint != "" {
+        if p.endpoint != "" && (p.endpoint == p.videoEndpoint ? p.cameraPaused : p.screenPaused) == true {
+            PausedVideo(isScreencast: p.endpoint != p.videoEndpoint).id("row-paused-" + p.key)
+        } else if p.endpoint != "" {
             CallVideoMedia(source: "gcVideo:list:" + p.endpoint, fill: videoBackdrop(p.endpoint, "list")).scaleX(videoMirror(p.endpoint, "list")).accessibility(role: "none")
         } else {
             Surface() {}.fillWidth().fillHeight()
