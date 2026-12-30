@@ -11,6 +11,7 @@ meta widthState = "width"
 meta heightState = "height"
 meta width = width
 meta height = height
+meta holdsInput = true
 
 import crop from "./imagecanvas.crop.loom"
 import ui
