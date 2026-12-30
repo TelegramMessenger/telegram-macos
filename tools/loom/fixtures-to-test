@@ -124,6 +124,7 @@ def has_leading_bom(value):
 def loom_record(value, where):
     if not value:
         return "[:]"
+    check_record_keys(value, where)
     fields = []
     escaped = {}
     for key, item in value.items():
@@ -135,7 +136,6 @@ def loom_record(value, where):
     if escaped:
         if not fields or len(value) > 256 or has_leading_bom(value):
             return loom_json(value, where)
-        check_record_keys(value, where)
         fields.insert(0, "..." + loom_json(escaped, where))
     return "[" + ", ".join(fields) + "]"
 
