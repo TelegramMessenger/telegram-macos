@@ -1025,26 +1025,23 @@ ZStack(alignment: .topLeading) {
                 }
             }.rowHeight(row.height)
             if memberKey != "" && count(sidebarMembers) > 0 && header.editing != true {
-                let desktop = desktopMembers()
-                let headH = desktop ? 56 : 62
-                let itemH = desktop ? 58 : 64
                 ProfileSectionSurface(part: "break", height: 9)
                 ZStack {
-                    ProfileSectionSurface(part: "section", height: headH)
-                    RowBackdrop(variant: .detail, height: headH, press: "highlight") {
-                        HStack(spacing: desktop ? 27 : 30, alignment: .top) {
-                            TintedIcon(name: "td_profile_row_common_groups", ink: memberFacts.text, size: desktop ? 32 : 35).id("sidebarMembersIcon")
-                            TintedLabel(text: upper(counts.grouped(l10n("CommunityView.Members_other", memberFacts.memberCount ?? count(sidebarMembers)), memberFacts.memberCount ?? count(sidebarMembers))), font: 14, ink: memberFacts.text, weight: "semibold").lineLimit(1).id("sidebarMembersTitle").margin(top: desktop ? 7 : 8)
+                    ProfileSectionSurface(part: "section", height: memberHeaderHeight)
+                    RowBackdrop(variant: .detail, height: memberHeaderHeight, press: "highlight") {
+                        HStack(spacing: memberPhoto + memberRowGap - memberHeaderIcon - 2, alignment: .top) {
+                            TintedIcon(name: "td_profile_row_common_groups", ink: memberFacts.text, size: memberHeaderIcon).id("sidebarMembersIcon")
+                            TintedLabel(text: upper(counts.grouped(l10n("CommunityView.Members_other", memberFacts.memberCount ?? count(sidebarMembers)), memberFacts.memberCount ?? count(sidebarMembers))), font: 14, ink: memberFacts.text, weight: "semibold").lineLimit(1).id("sidebarMembersTitle").margin(top: floor((memberHeaderIcon - 18) / 2))
                             Spacer()
-                        }.padding(leading: desktop ? 20 : 22, trailing: 9, top: desktop ? 10 : 11).fillWidth()
+                        }.padding(leading: memberRowInset + 2, trailing: 9, top: floor((memberHeaderHeight - memberHeaderIcon) / 2) - 2).fillWidth()
                     }.id("sidebarMembersHeader")
                         .onTap { ui.publish(["sidebarMember", "members"]) }.accessibility(l10n("PeerInfo.Members"), role: "button")
-                }.frame(height: headH).fillWidth()
+                }.frame(height: memberHeaderHeight).fillWidth()
                 for participant in sidebarMembers key participant.id {
                     ZStack {
-                        ProfileSectionSurface(part: "section", height: itemH)
+                        ProfileSectionSurface(part: "section", height: memberRowHeight)
                         SidebarMember(row: participant, facts: memberFacts)
-                    }.frame(height: itemH).fillWidth()
+                    }.frame(height: memberRowHeight).fillWidth()
                 }
             }
         }.fillWidth().loadMore(token: count(memberFacts.rows))

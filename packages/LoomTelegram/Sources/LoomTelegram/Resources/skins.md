@@ -101,6 +101,12 @@ The integer keys in `style.tokens` follow these ranges.
 | profileAvatarSize | 60–120 | Diameter of the compact cover photo in points. Defaults to 120. |
 | profileGiftGlass | 0–1 | Use glass for orbiting profile gifts. Defaults to 1. |
 | profileMediaList | 0–1 | Open media categories from a list on the profile. Defaults to 0 for inline media tabs. |
+| memberRowHeight | 48–80 | Height of a member in the profile of a group, 64 by default |
+| memberPhoto | 32–56 | Picture of that member, 51 by default |
+| memberRowInset | 8–28 | Space at both sides of that row, 20 by default |
+| memberRowGap | 8–24 | Space between the picture and the name, 16 by default |
+| memberHeaderHeight | 48–72 | Height of the row Members above them, 62 by default |
+| memberHeaderIcon | 20–40 | Icon of that row; its title stands above the names, 35 by default |
 | profileFieldLayout | 0–1 | Present contact information in the compact field order. Defaults to 0. |
 | profileColoredBody | 0–1 | Whether a coloured profile tints the info cards and shared media below the header. The default is 1; set 0 for a header-only coloured cover. |
 | profileCardWidth | 320–1600 | Widest profile card (peer info rows and cards), 674 by default; set it high with pageInset 0 for an edge-to-edge profile column |
