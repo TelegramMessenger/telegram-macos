@@ -24,7 +24,6 @@ SERVICES = REPO / "packages/PlatformServices"
 WALLET_ENGINE = REPO / "packages/WalletEngine" / ("wallet_engineFFI.xcframework" if sys.platform == "darwin" else "Sources/wallet_engineFFI")
 PATCH = HERE / "Patches/engine.patch"
 GENERATOR_CHANGE = "52a7bbfe556a16a4d1f94b7f1f655c329ba38bf1"
-# Keep the existing cache key for the last pure-Swift generator.
 GENERATOR_REVISION = GENERATOR_CHANGE[:10] + "^"
 GENERATOR_FETCH = f"git -C submodules/telegram-ios fetch --depth=2 --filter=blob:none origin {GENERATOR_CHANGE}"
 GENERATOR_COMPANION = "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
