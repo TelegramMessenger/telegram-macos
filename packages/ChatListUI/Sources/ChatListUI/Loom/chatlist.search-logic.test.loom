@@ -56,6 +56,10 @@ test "a link result only appears in tabs that match its peer type" {
         "inLinkPeer": ["id": "30", "title": "MiniApp", "username": "miniapp", "hasWebApp": true]], false, [], false)[1].id == "local.30")
 }
 
+test "community search matches a public handle" {
+    expect(last(buildActiveRows(["target": "community", "query": "@garden", "communityPeers": [["id": "8", "title": "Park", "username": "garden"]]], false, [], false)).peerId == "8")
+}
+
 test "Saved Messages is found when a space follows its name" {
     expect(buildActiveRows(["target": "common", "query": "saved messages ", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[1].id == "saved")
     expect(buildActiveRows(["target": "common", "query": "messages", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[0].kind == "empty")
