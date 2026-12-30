@@ -155,3 +155,22 @@ test "the size under a language says what a press does and for which language" {
     expect(!statusControl(rowForLanguage("en")).interactive)
     expect(!statusControl(["language": "fr", "name": "French", "variants": [], "bytes": 30000000, "state": "paused", "progress": 0.25, "downloadGivenUp": true]).interactive)
 }
+
+test "Pause picked from a menu pauses the download" {
+    handle("actionPicked", args: [["language": "de", "target": "status", "action": "pause"]])
+    expectCall("transcription.pause", args: ["de"])
+}
+
+test "Pause picked after the download finished leaves the languages alone" {
+    scenario("germanFinished")
+    handle("actionPicked", args: [["language": "de", "target": "status", "action": "pause"]])
+    expectCall("transcription.setSelection", count: 0)
+    expectCall("transcription.download", count: 0)
+}
+
+test "Pause picked after the download paused doesn't start it again" {
+    scenario("germanPaused")
+    handle("actionPicked", args: [["language": "de", "target": "status", "action": "pause"]])
+    expectCall("transcription.download", count: 0)
+    expectCall("transcription.setSelection", count: 0)
+}
