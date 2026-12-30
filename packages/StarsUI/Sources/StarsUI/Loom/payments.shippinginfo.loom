@@ -11,6 +11,7 @@ import payments
 import time
 import ui
 import "./payments.shared.loom"
+import "telegram:refusals"
 
 state address1 = nil
 state address2 = ""
@@ -169,10 +170,15 @@ on primary() {
             canClose = false
             button = ["loading": true]
             try {
-                let id = await payments.validate(request)
-                finished = true
-                canClose = true
-                ui.done(id)
+                let id = await race(payments.validate(request), time.sleep(saveReplyTimeout))
+                if id == true {
+                    settle()
+                    ui.info(refusal("timeout"))
+                } else {
+                    finished = true
+                    canClose = true
+                    ui.done(id)
+                }
             } catch err {
                 settle()
                 if err != "cancelled" {

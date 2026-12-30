@@ -88,3 +88,31 @@ test "a street and a city of only spaces are not accepted, and spaces around a f
     handle("primary")
     expect(state("request").info.address1 == "1 Infinite Loop" && state("request").info.city == "Cupertino")
 }
+
+test "an address without an answer can be sent again after 30 seconds" {
+    scenario("silent")
+    handle("primary")
+    advance(29999)
+    expect(!canClose && button.loading)
+    advance(1)
+    expect(canClose && !button.loading && city == "Cupertino")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("payments.validate", count: 2)
+    expectCall("ui.done", args: [2], count: 1)
+    advance(30000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "an address changed while it is checked doesn't say that the connection is gone" {
+    scenario("silent")
+    handle("primary")
+    advance(10000)
+    type("city", "Dubai")
+    expect(request == nil && canClose)
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+}
