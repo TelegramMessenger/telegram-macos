@@ -472,7 +472,11 @@ on canvasCommand(command) {
         emit("statusChanged", status())
         emit("canvasOutput", command, currentEdit())
     } else if command.setDimensions != nil && fixedSize == nil {
-        emit("setRect", rx, ry, rw, rh, command.setDimensions, true)
+        if command.setDimensions == "none" {
+            aspect = "none"
+        } else {
+            emit("setRect", rx, ry, rw, rh, command.setDimensions, true)
+        }
         revision = revision + 1
         emit("statusChanged", status())
         emit("statusChanged", ["reframed": true])
