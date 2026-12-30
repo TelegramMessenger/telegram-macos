@@ -52,7 +52,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
                 return ["id": .string(String(filter.folderId)), "icon": .string(icon.settingsImage), "iconWidth": .int(Int(sidebarFolderImage(icon.emoticon.iconName).size.width)),
                         "tagColor": .string(filter.data?.color.map { theme.colors.peerColors(Int($0.rawValue)).bottom.hexString } ?? ""),
                         "all": .bool(filter.isAllChats), "shared": .bool(filter.data?.isShared == true), "count": .int(count),
-                        "title": .optionalString(filter.customTitle?.text), "entities": .list(filter.entities.compactMap(SidebarEmoji.init).map(sidebarLoomValue))]
+                        "title": .optionalString(filter.customTitle?.text), "animated": .bool(filter.enableAnimations), "entities": .list(filter.entities.compactMap(SidebarEmoji.init).map(sidebarLoomValue))]
             }
             update(["ready": true, "sidebar": .bool(counted.1), "showTags": .bool(tags), "filters": .list(rows),
                     "suggested": .list(featured.enumerated().map { ["index": .int($0), "title": .string($1.title.text), "text": .string($1.description)] })])
