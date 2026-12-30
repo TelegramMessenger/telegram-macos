@@ -95,13 +95,15 @@ on rowMenu(m, key) {
 }
 on rowMenuPick(id) {
     if id[0] == "selectChats" {
-        let chat = first(filter(rows.pinned + rows.rest, row => row.id == id[1]))
+        let chat = listedChat(id[1])
         if chat != nil {
             marked = [:]
             mark(chat, id[2])
         }
     } else { app.rowMenuChoice(id, false) }
 }
+
+func listedChat(id) = first(filter(rows.pinned + rows.rest, row => row.id == id))
 
 func markedKeys() = filter(keys(marked), key => marked[key] != nil)
 
@@ -116,7 +118,7 @@ on markChat(chat) {
     if marked[chat.id] != nil {
         marked[chat.id] = nil
         if count(markedKeys()) == 0 { marked = nil }
-    } else { mark(chat, chat.swipe != nil) }
+    } else { mark(chat, chat.swipe != nil || listedChat(chat.id).swipe != nil) }
 }
 
 on chatInputSelectionTap(name) {
@@ -1550,8 +1552,20 @@ component ChatListSelection() {
     let countText = l10n("News.Settings.FoldersCount", str(count(ids)))
     let actions = [selectionButton("read", bannerViewport() < 310 ? l10n("ChatList.Swiping.Read") : read, read + ", " + countText, count(ids), true),
         selectionButton(action, archive, archive, 0, markedCan(action))]
+    let leave = selectionButton("cancel", cancel, cancel, 0, true)
     Surface(role: .card) {
-        ChatSelectionActions(key: "chats", actions: actions, cancel: selectionButton("cancel", cancel, cancel, 0, true), width: bannerViewport(), height: 44, label: countText)
+        if narrowForm {
+            let choices = filter(actions + [leave], choice => choice.enabled)
+            HStack(spacing: 0) {
+                for choice in choices key choice.name {
+                    PlainButton { MenuGlyph(name: choice.name == "cancel" ? "menu_close_multiple" : "menu_" + choice.name, ink: "accentIcon", size: 20) }
+                        .spacing(0).frame(width: floor(bannerViewport() / count(choices)), height: 44).hoverColor(.highlight)
+                        .accessibility(choice.label, role: "button").onTap { emit("chatInputSelectionTap", choice.name) }.id("chats." + choice.name)
+                }
+            }.accessibility(countText, role: "groupWithChildren")
+        } else {
+            ChatSelectionActions(key: "chats", actions: actions, cancel: leave, width: bannerViewport(), height: 44, label: countText)
+        }
     }.fillWidth()
 }
 

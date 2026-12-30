@@ -834,6 +834,26 @@ test "Archive waits until every chosen chat can move, whichever was chosen first
     expectEvent("applyToChats", args: ["archive", ["83"]])
 }
 
+test "the narrowed list can archive several chosen chats and shows what each button does" {
+    set(tokens: ["chatRowHeight": 62], viewportWidth: 340, rows: ["width": 380, "head": [], "pinned": [], "rest": [
+        ["id": "anna", "kind": "chat", "title": "Anna", "peerId": "91", "avatar": "peer:1", "swipe": ["topic": false]],
+        ["id": "boris", "kind": "chat", "title": "Boris", "peerId": "92", "avatar": "peer:2", "swipe": ["topic": false]],
+        ["id": "own", "kind": "chat", "title": "Saved Messages", "peerId": "93", "avatar": "peer:3"]
+    ]])
+    handle("rowMenuPick", args: [["selectChats", "anna", true]])
+    set(minimised: true, viewportWidth: 66)
+    expect(element("chats.read").frame.width == 22 && element("chats.archive").frame.width == 22 && element("chats.cancel").frame.width == 22)
+    expect(element("chats.archive").frame.x == element("chats.read").frame.x + 22 && element("chats.cancel").frame.x == element("chats.read").frame.x + 44)
+    tap("own")
+    expect(element("marked-own").exists && !element("chats.archive").exists)
+    tap("own")
+    tap("boris")
+    expect(element("marked-boris").exists)
+    tap("chats.archive")
+    expectEvent("applyToChats", args: ["archive", ["91", "92"]])
+    expect(!element("chats.cancel").exists)
+}
+
 test "the chats chosen in the Archive can leave it together" {
     set(rows: ["width": 380, "head": [], "pinned": [], "rest": [["id": "first", "kind": "chat", "title": "first", "peerId": "91", "archived": true, "swipe": ["topic": false]], ["id": "second", "kind": "chat", "title": "second", "peerId": "92", "archived": true, "swipe": ["topic": false]]]])
     handle("rowMenuPick", args: [["selectChats", "first", false]])
