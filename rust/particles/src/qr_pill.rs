@@ -124,6 +124,7 @@ struct DustSeed {
 type DustKey = [u64; 5];
 type DustCache = Option<(DustKey, Vec<Option<(i64, Option<DustSeed>)>>)>;
 thread_local! { static DUST: std::cell::RefCell<DustCache> = const { std::cell::RefCell::new(None) }; }
+#[allow(clippy::approx_constant)] // 6.283 mirrors the Swift reference's turn value in the recorded frames
 fn dust_seed(k: i64, s: State, w: f64, h: f64, start: f64) -> Option<DustSeed> {
     let born = start + k as f64 / 90.;
     let r = |salt| hash(k as i32, salt);
@@ -256,6 +257,7 @@ struct ShatterSeed {
     size: f64,
 }
 thread_local! { static SHATTER: std::cell::RefCell<Option<(u64,u64,Vec<ShatterSeed>)>> = const { std::cell::RefCell::new(None) }; }
+#[allow(clippy::approx_constant)] // 6.283 mirrors the Swift reference's turn value in the recorded frames
 fn shatter_seeds(w: f64, front: f64) -> Vec<ShatterSeed> {
     let h = 24.;
     let count = (70. + 230. * front / w.max(1.)) as i32;
