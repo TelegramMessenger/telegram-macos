@@ -589,27 +589,7 @@ public struct LoomSkinPackage: Codable {
 
     public func document(_ id: String, replacing: Bool = false) -> Document? {
         guard let bytes = (replacing ? replacements : screens)[id],
-              let document = try? Document(data: bytes), Self.permits(document, replacing: replacing) else { return nil }
-        return document
-    }
-
-    public static func permits(_ document: Document, replacing: Bool) -> Bool {
-        var checked = document
-        if !replacing {
-            for index in checked.nodes.indices where checked.nodes[index].kind == .media {
-                guard checked.nodes[index].prop(.image) == .constant(.string("skin.status")) else { return false }
-                checked.nodes[index].kind = .image
-            }
-        }
-        let inputs: Set<NodeKind> = [.textField, .searchField, .tokenField, .codeField, .colorPicker, .timePicker]
-        guard !document.nodes.contains(where: { inputs.contains($0.kind) }),
-              document.nodes.count <= 2048, document.exprs.count <= 8192, document.state.count <= 128,
-              document.sources.count <= 8, document.actions.count <= 512, document.vectors.isEmpty,
-              document.meta.allSatisfy({ $0.key == "contractVersion" }),
-              LoomRuntimeLimits.fitsValueBudget(document.state.map(\.initial)),
-              LoomSandboxViews.viewViolation(checked, profile: .pluginBackground) == nil,
-              LoomSandboxViews.surfaceViolation(checked, profile: .pluginBackground) == nil,
-              LoomScreenContract(document).events.isEmpty else { return false }
-        return document.functions.allSatisfy { !replacing && ["skin.account", "skin.open", "skin.switchAccount", "skin.night", "skin.status", "skin.show"].contains($0) }
+              LoomPageRules.violation(bytes, set: replacing ? "skinReplacement" : "skin") == nil else { return nil }
+        return try? Document(data: bytes)
     }
 }
