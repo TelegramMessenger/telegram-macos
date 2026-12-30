@@ -253,3 +253,16 @@ test "a late limit change compares both slider values against the new limit" {
     handle("select", args: ["max_limit", 7])
     expect(!hasDraft())
 }
+
+test "a picked reaction is written with its own emoji, and the picker marks the paid one" {
+    set(peerId: "100", allowed: [["builtin": "👍"]], maximum: nil, paid: true, paidId: "90", available: [["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true], ["reaction": ["builtin": "👎"], "fileId": "11", "isEnabled": true], ["reaction": ["stars": true], "fileId": "12", "isEnabled": true]])
+    handle("change", args: ["available"])
+    handle("open", args: ["add"])
+    expectCall("ui.request", args: [["pick", "picked", "add-title", ["12", "10"]]], count: 1)
+    handle("picked", args: ["11", "🔥"])
+    expectCall("ui.request", args: [["toggle", "emojies", "11", "👎", false]], count: 1)
+    handle("picked", args: ["55", "🔥"])
+    expectCall("ui.request", args: [["toggle", "emojies", "55", "🔥", false]], count: 1)
+    handle("picked", args: ["12", "🔥"])
+    expectCall("ui.request", args: [["toggle", "emojies", "90", "⭐", true]], count: 1)
+}
