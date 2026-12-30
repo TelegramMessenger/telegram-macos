@@ -311,6 +311,7 @@ impl AdjustmentFilter {
     }
 
     #[inline(always)]
+    #[allow(clippy::approx_constant)] // mirrors the Swift warmth reference's 3.14159 literal
     fn warmed(&self, color: [f32; 3]) -> [f32; 3] {
         let light = (0.299 * color[0] + 0.587 * color[1]) + 0.114 * color[2];
         let amount = self.warmth_abs * (light * 3.14159_f32).sin();
