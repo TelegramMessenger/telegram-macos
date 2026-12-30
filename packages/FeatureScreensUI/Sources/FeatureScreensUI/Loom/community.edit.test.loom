@@ -134,3 +134,15 @@ test "the community name is locked while it is being saved" {
     set(saving: true)
     expect(element("title").disabled)
 }
+
+test "a community photo can be cancelled at zero progress and picked again" {
+    set(communityId: "9", data: [...data, "upload": ["progress": 0, "image": "picked:1"]])
+    handle("open", args: ["photo"])
+    expectCall("community.cancelPhotoUpload", args: ["9"], count: 1)
+    expectCall("community.pickPhoto", count: 0)
+    set(data: [...data, "upload": nil])
+    handle("open", args: ["photo"])
+    expectCall("community.pickPhoto", args: ["9", "communityEditPhotoFailed"], count: 1)
+    handle("communityEditPhotoFailed")
+    expectCall("ui.info", count: 1)
+}

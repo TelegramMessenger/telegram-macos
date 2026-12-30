@@ -103,6 +103,7 @@ func choices() = [setting, p2p, discovery, hideReadTime, gifts, showGiftButton, 
     groupedExceptions ? data.exceptionsChanged : data.exceptionRevision]
 func hasDraft() = opened != nil && !saved && choices() != opened
 func modesLocked() = data.kind == "voiceMessages" && !data.premium
+func canChangePhoto() = !data.uploading && busy == ""
 func photoSection() = data.kind == "profilePhoto" && (setting == "contacts" || setting == "nobody" || count(data.exceptionUsers.disable) > 0)
 
 on change(name) {
@@ -141,11 +142,11 @@ on open(id) {
     } else if id == "p2p.disable" || id == "p2p.enable" {
         account.privacyExceptions(id, exceptionPickerTitle(data.kind, id == "enable" || id == "p2p.enable"))
     } else if id == "publicPhoto" {
-        if !data.uploading {
-            ui.menu("photo", [["title": l10n("EditAvatar.PhotoOrVideo"), "id": "file", "icon": "menu_shared_media"], ["title": l10n("EditAvatar.Customize"), "id": "customize", "icon": "menu_view_sticker_set"]])
+        if canChangePhoto() {
+            ui.menu("photo", accountPhotoMenu())
         }
     } else if id == "removePhoto" {
-        if busy == "" { ui.confirm("removePhoto", nil, l10n("Privacy.ResetPhoto.Confirm"), l10n("Modal.Remove")) }
+        if canChangePhoto() { ui.confirm("removePhoto", nil, l10n("Privacy.ResetPhoto.Confirm"), l10n("Modal.Remove")) }
     } else if id == "hideReadTime" {
         if hideTimeOption() { hideReadTime = !hideReadTime }
     } else if id == "premium" {
@@ -157,9 +158,9 @@ on gift(key) {
     if data.premium { gifts[key] = !gifts[key] } else { navigate.premium("settings", false) }
 }
 
-on photo(id) { account.pickAvatar(id) }
+on photo(id) { if canChangePhoto() { account.pickAvatar(id) } }
 on removePhoto() {
-    if busy == "" {
+    if canChangePhoto() {
         busy = "removePhoto"
         var reply = nil
         try { reply = await race(account.removeFallbackPhoto(), time.sleep(saveReplyTimeout)) } catch err { reply = err }
@@ -328,7 +329,7 @@ component RuleBody() {
         if photoSection() {
             SectionGap()
             Card {
-                Row(id: "publicPhoto") {
+                Row(id: "publicPhoto", enabled: canChangePhoto()) {
                     RowIcon(name: "icon.contactSetPhoto")
                     RowTitle(text: l10n(data.hasFallbackPhoto ? "PrivacySettingsController.UpdatePublicPhoto" : "PrivacySettingsController.SetPublicPhoto"), color: "accent")
                     Spacer()
@@ -336,9 +337,9 @@ component RuleBody() {
                 }
                 if data.fallbackAvatar != nil {
                     RowSeparator()
-                    Row(id: "removePhoto", height: 42) {
+                    Row(id: "removePhoto", height: 42, enabled: canChangePhoto()) {
                         Avatar(image: avatarLetters(data.fallbackAvatar, 12), size: 30)
-                        RowTitle(text: l10n("PrivacySettingsController.RemovePublicPhoto"), color: "red").padding(leading: 8)
+                        RowTitle(text: l10n("PrivacySettingsController.RemovePublicPhoto"), color: "red", enabled: canChangePhoto()).padding(leading: 8)
                         Spacer()
                         if busy == "removePhoto" { RowSpinner() }
                     }.busy(busy == "removePhoto")

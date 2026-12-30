@@ -185,3 +185,41 @@ test "a birthday added here says so when there is no answer" {
     advance(30000)
     expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
 }
+
+test "a public photo being uploaded cannot start a second picker" {
+    set(data: ["kind": "profilePhoto", "initial": ["setting": "contacts"], "uploading": true])
+    handle("change", args: ["data"])
+    handle("open", args: ["publicPhoto"])
+    expectCall("ui.menu", count: 0)
+    set(data: [...data, "uploading": false])
+    handle("open", args: ["publicPhoto"])
+    expectCall("ui.menu", count: 1)
+    handle("photo", args: ["file"])
+    expectCall("account.pickAvatar", args: ["file"], count: 1)
+}
+
+test "reopening during a public photo upload cannot remove the old picture" {
+    set(data: ["kind": "profilePhoto", "initial": ["setting": "contacts"], "hasFallbackPhoto": true, "fallbackAvatar": "old", "uploading": true])
+    handle("change", args: ["data"])
+    handle("open", args: ["removePhoto"])
+    expectCall("ui.confirm", count: 0)
+    handle("removePhoto")
+    expectCall("account.removeFallbackPhoto", count: 0)
+}
+
+test "a public photo confirmation checks for a newer upload before removal" {
+    set(data: ["kind": "profilePhoto", "initial": ["setting": "contacts"], "hasFallbackPhoto": true, "fallbackAvatar": "old", "uploading": false])
+    handle("change", args: ["data"])
+    handle("open", args: ["removePhoto"])
+    expectCall("ui.confirm", count: 1)
+    set(data: [...data, "uploading": true])
+    handle("change", args: ["data"])
+    handle("removePhoto")
+    expectCall("account.removeFallbackPhoto", count: 0)
+    set(data: [...data, "uploading": false])
+    handle("change", args: ["data"])
+    handle("open", args: ["removePhoto"])
+    expectCall("ui.confirm", count: 2)
+    handle("removePhoto")
+    expectCall("account.removeFallbackPhoto", count: 1)
+}

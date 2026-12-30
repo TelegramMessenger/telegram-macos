@@ -2,63 +2,39 @@ import Foundation
 import SwiftSignalKit
 
 final class EditAccountAvatarAcquisition: Disposable {
-    private final class Selection<Value> {
-        let canPresent: () -> Bool
-        let selected: (Value) -> Void
-
-        init(canPresent: @escaping () -> Bool, selected: @escaping (Value) -> Void) {
-            self.canPresent = canPresent
-            self.selected = selected
-        }
-    }
-
-    private var selection: AnyObject?
-    private var operationId: UUID?
+    private var selection: UUID?
     private var presentationId = UUID()
     private var isActive = true
-    private var isDisposed = false
+    private(set) var isDisposed = false
 
     func setActive(_ active: Bool) {
-        self.isActive = active
-        if !active {
-            self.presentationId = UUID()
-            self.reset()
-        }
+        isActive = active
+        if !active { reset() }
     }
 
     func presentationCheck(_ predicate: @escaping () -> Bool) -> () -> Bool {
-        let presentationId = self.presentationId
-        return { [weak self] in
-            guard let self, self.isActive, !self.isDisposed, self.presentationId == presentationId else { return false }
-            return predicate() && self.isActive && !self.isDisposed && self.presentationId == presentationId
-        }
+        guard isActive, !isDisposed else { return { false } }
+        reset()
+        let id = presentationId
+        return { [weak self] in self?.presentationId == id && predicate() && self?.presentationId == id }
     }
 
     private func reset() {
-        _ = 0
-        self.operationId = nil
-        self.selection = nil
+        presentationId = UUID()
+        selection = nil
     }
 
     func start<Value>(canPresent: @escaping () -> Bool, selected: @escaping (Value) -> Void) -> ((Value) -> Void)? {
-        guard self.isActive, !self.isDisposed else { return nil }
-        let operationId = UUID()
-        self.operationId = operationId
-        self.selection = nil
-        guard self.isActive, !self.isDisposed, self.operationId == operationId else { return nil }
-        guard canPresent(), self.isActive, !self.isDisposed, self.operationId == operationId else {
-            if self.operationId == operationId { self.reset() }
-            return nil
-        }
-        self.selection = Selection(canPresent: canPresent, selected: selected)
+        guard isActive, !isDisposed else { return nil }
+        let request = UUID()
+        selection = request
+        guard canPresent(), selection == request else { return nil }
         return { [weak self] value in
-            guard let self, self.isActive, !self.isDisposed, self.operationId == operationId, let selection = self.selection as? Selection<Value> else { return }
-            let canPresent = selection.canPresent()
-            guard self.isActive, !self.isDisposed, self.operationId == operationId else { return }
-            self.reset()
-            if canPresent {
-                selection.selected(value)
-            }
+            guard let self, self.selection == request else { return }
+            let present = canPresent()
+            guard self.selection == request else { return }
+            self.selection = nil
+            if present { selected(value) }
         }
     }
 

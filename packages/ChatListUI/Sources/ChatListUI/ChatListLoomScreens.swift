@@ -1,16 +1,15 @@
-import Foundation; import ImageDecodeXPC
+import Foundation
+import FoundationUtils
 import FeatureNavigation
 import HiddenChats
 import InAppSettings
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramMediaImages
 import TelegramScreenBackend
 import TelegramUtils
 
@@ -171,24 +170,18 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
 
 final class CreationPhoto: LoomBoundLibrary {
     let context: any AccountContextProtocol
-    private let media: LoomMediaImages, complete: ((EnginePeer.Id) -> Void)?, publish: ((Value) -> Void)?
-    private let loading = MetaDisposable()
-    private var selection: (key: String, data: Data)?
-    private var picking = false
+    private let photo: ChatPhoto, complete: ((EnginePeer.Id) -> Void)?, publish: ((Value) -> Void)?
     var missing: [(EnginePeer.Id, AddChannelMemberError)] = []
-    private weak var page: LoomScreenController?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
         (self.context, complete, publish) = (context, arguments.native("onComplete"), arguments.native("publish"))
-        media = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        photo = ChatPhoto(context)
     }
-
-    deinit { loading.dispose() }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["linkPrefix"] = .string(context.meUrlDisplayPrefix)
-        screen.images = LoomPeerAvatars.make(account: context.account, fallback: media)
+        screen.images = LoomPeerAvatars.make(account: context.account, fallback: photo.images)
     }
 
     func finish(_ result: Value) {
@@ -196,85 +189,24 @@ final class CreationPhoto: LoomBoundLibrary {
         DispatchQueue.main.async { complete(EnginePeer.Id(raw)) }
     }
 
-    private func discard() {
-        loading.set(nil)
-        if let selection { media.remove([selection.key]) }
-        selection = nil
-    }
-
-    private func preview(_ url: URL) {
-        let source = isolatedImageSignal(url) |> deliverOnMainQueue |> afterDisposed { removeFile(at: url.path) }
-        loading.set(source.start(next: { [weak self] image in
-            guard let self, let page, let image, let data = try? Data(contentsOf: url) else { return }
-            let id = arc4random64()
-            let key = "channel-photo-" + String(id)
-            if let selection { media.remove([selection.key]) }
-            selection = (key, data)
-            media.update([key: .localPhoto(id: id, data: data, dimensions: image.size, placeholder: image)])
-            _ = page.handle("pickedPhoto", [.string(LoomMediaImages.name(key))])
-        }))
-    }
-
-    private func pick() {
-        guard !picking else { return }
-        picking = true
-        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window) { [weak self] paths in
-            guard let self, let path = paths?.first else {
-                self?.picking = false
-                return
-            }
-            let image = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String, NoError> in
-                guard let image else { return .complete() }
-                return putToTemp(image: image, compress: true)
-            } |> deliverOnMainQueue
-            var prepared = false
-            loading.set(image.start(next: { [weak self] path in
-                prepared = true
-                let input = URL(fileURLWithPath: path)
-                var previewingInput = false
-                let close = { self?.picking = false; if !previewingInput { removeFile(at: path) } }
-                isolatedEditorImage(contentsOf: input) { image in
-                    guard let image, let context = self?.context else { return close() }
-                    let editor = LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true], native: ["url": input, "image": image], style: .alert, onClose: close) { result in
-                        guard let output = result.fileURL else { return }
-                        previewingInput = output == input
-                        self?.preview(output)
-                    }
-                    if editor == nil { close() }
-                }
-            }, completed: { [weak self] in if !prepared { self?.picking = false } }))
-        }
-    }
-
     func attach(_ screen: LoomScreenController) {
-        page = screen
-        screen.onPublish = { [weak self] value in
+        screen.onPublish = { [weak self, weak screen] value in
             guard let self else { return }
             switch value {
-            case .string("pickPhoto"): pick()
-            case .string("removePhoto"): discard()
+            case .string("pickPhoto"): photo.pick { _ = screen?.handle("pickedPhoto", [.string($0)]) }
+            case .string("removePhoto"): photo.cancel()
             case .string("inactiveChannels"): AppActions.perform(.featureShowInactiveChannels, context, (.create, nil))
             default:
-                if case let .list(items) = value, items.count == 2, let raw = Int64(items[0].text),
-                   let selection, items[1].text == LoomMediaImages.name(selection.key) {
-                    uploadAvatar(selection.data, context: context, peerId: EnginePeer.Id(raw))
+                if case let .list(items) = value, items.count == 2, let raw = Int64(items[0].text) {
+                    let id = EnginePeer.Id(raw)
+                    let visible = HiddenChatsContext.context(for: context.account).visibility |> map { $0.isVisible(id) }
+                    photo.upload(items[1].text, to: id, visible: visible) { [weak context = self.context] in
+                        if let context { LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }
+                    }
                 }
                 publish?(value)
                 if case let .list(items) = value, let raw = items.first.flatMap({ Int64($0.text) }) { context.openPrivacyLimited(EnginePeer.Id(raw), missing) }
             }
         }
     }
-}
-
-private func uploadAvatar(_ data: Data, context: any AccountContextProtocol, peerId: EnginePeer.Id) {
-    let engine = context.engine
-    let path = NSTemporaryDirectory() + "tg_avatar_" + String(arc4random64()) + ".jpg"
-    guard (try? data.write(to: URL(fileURLWithPath: path), options: .atomic)) != nil else { return }
-    let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64())
-    let upload = engine.peers.updatePeerPhoto(peerId: peerId, photo: engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)), mapResourceToAvatarSizes: { resource, representations in
-        mapResourceToAvatarSizes(engine: engine, resource: resource, representations: representations)
-    }) |> afterDisposed { removeFile(at: path) } |> deliverOnMainQueue
-    _ = upload.startStandalone(error: { [weak context] _ in
-        if let context { LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }
-    })
 }

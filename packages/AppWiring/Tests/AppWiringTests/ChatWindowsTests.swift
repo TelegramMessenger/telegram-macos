@@ -222,6 +222,18 @@ final class ChatWindowsTests: WiringTestCase {
         waitUntil("A private space keeps the name out of the title") { made[0].title == appName + account }
     }
 
+    func testAnAvatarUploadCannotReachAChatOutsideTheActiveSpace() throws {
+        let context = try account(), hidden = HiddenChatsContext.context(for: context.account), slot = HiddenSlot(try folder())
+        hidden.enterPrivate(slot: slot)
+        defer { hidden.leavePrivate(); HiddenChatsEntry.shared.setSlot(slot.index, occupied: false) }
+        XCTAssertFalse(hidden.current.isVisible(friend))
+        let refused = expectation(description: "refused before progress")
+        let upload = uploadAvatarPhoto(context: context, peerId: friend, path: slot.directory.appendingPathComponent("unused.jpg").path)
+        let work = upload.start(next: { _ in XCTFail("visible upload") }, error: { _ in refused.fulfill() }, completed: { XCTFail("accepted") })
+        wait(for: [refused], timeout: 2)
+        work.dispose()
+    }
+
     func testTheMainWindowNamesTheOpenChatUnlessItIsHidden() throws {
         try open(accounts: 1)
         let context = parents[0], lock = context.sharedContext.lock, hidden = HiddenChatsContext.context(for: context.account), slot = HiddenSlot(try folder())

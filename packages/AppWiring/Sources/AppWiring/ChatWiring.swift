@@ -7,6 +7,7 @@ import ChatUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
+import HiddenChats
 import ImageCanvasUI
 import ImageDecodeXPC
 import InAppSettings
@@ -70,59 +71,28 @@ public func avatarPhotoResource(_ path: String) -> EngineMediaResource {
     EngineMediaResource(LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max)))
 }
 
+private func avatarVisible(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id?) -> Signal<Bool, NoError> {
+    guard let peerId else { return .single(true) }
+    return HiddenChatsContext.context(for: context.account).visibility |> map { $0.isVisible(peerId) }
+}
+
 public func uploadAvatarPhoto(context: any AccountContextProtocol, peerId: EnginePeer.Id?, path: String) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> {
-    let resource = avatarPhotoResource(path)
-    let sizes: (EngineMediaResource, [TelegramMediaImageRepresentation]) -> Signal<[Int: Data], NoError> = { mapResourceToAvatarSizes(engine: context.engine, resource: $0, representations: $1) }
-    if let peerId {
-        return context.engine.peers.updatePeerPhoto(peerId: peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: resource), mapResourceToAvatarSizes: sizes)
-    }
-    return context.engine.accountData.updateAccountPhoto(resource: resource, videoResource: nil, videoStartTimestamp: nil, markup: nil, mapResourceToAvatarSizes: sizes)
+    ChatPhoto.sendPhoto(context, to: peerId.map(ChatPhoto.Target.peer) ?? .account, path: path, visible: avatarVisible(context, peerId))
 }
 
 private func editAvatar(context: any AccountContextProtocol, peerId: EnginePeer.Id?, path: String, image: ImageDecodeImage?) {
-    let upload = MetaDisposable()
-    func apply(_ signal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>) {
-        upload.set((signal |> deliverOnMainQueue).start(next: { result in
-            if peerId == nil, case .complete = result {
-                LoomAppUI.toast(L.chatService.suggestSuccess, for: context.window)
-            }
-        }, error: { _ in
-            LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
-        }, completed: {
+    let target = peerId.map(ChatPhoto.Target.peer) ?? .account
+    func apply(_ input: ChatPhoto.Input) {
+        ChatPhoto.editing(context, target: target).upload(input, to: target, visible: avatarVisible(context, peerId), completed: {
             if let peerId { resetPeerPhotos(account: context.account.id, peerId: peerId) }
-        }))
+            else { LoomAppUI.toast(L.chatService.suggestSuccess, for: context.window) }
+        }, failed: { LoomAppUI.toast(L.unscoped.unknownError, for: context.window) })
     }
     if let image {
-        _ = (putToTemp(image: image, compress: true) |> deliverOnMainQueue).start(next: { path in
-            let url = URL(fileURLWithPath: path)
-            isolatedEditorImage(contentsOf: url) { image in
-                guard let image else { return }
-                LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true, "doneString": .string(L.modal.`set`)], native: ["url": url, "image": image], style: .alert) { result in
-                    if let path = result.fileURL?.path { apply(uploadAvatarPhoto(context: context, peerId: peerId, path: path)) }
-                }
-            }
-        })
+        let crop = ChatPhoto.crop(.single(image), context: context, button: L.modal.`set`, canPresent: { true })
+        _ = crop.startStandalone(next: { apply(.photo($0)) })
     } else {
-        selectVideoAvatar(context: context, path: path, localize: "", signal: { state in
-            apply(state |> castError(UploadPeerPhotoError.self) |> mapToSignal { state in
-                switch state {
-                case .error: return .fail(.generic)
-                case .start, .progress: return .never()
-                case let .complete(thumb, video, keyFrame):
-                    let peers = context.engine.peers
-                    func temporary(_ path: String) -> EngineMediaResource {
-                        EngineMediaResource(LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max), isUniquelyReferencedTemporaryFile: true))
-                    }
-                    return peers.updatePeerPhoto(
-                        peerId: peerId ?? context.peerId,
-                        photo: peers.uploadedPeerPhoto(resource: temporary(thumb)),
-                        video: peers.uploadedPeerVideo(resource: temporary(video)) |> map(Optional.init),
-                        videoStartTimestamp: keyFrame,
-                        mapResourceToAvatarSizes: { mapResourceToAvatarSizes(engine: context.engine, resource: $0, representations: $1) }
-                    )
-                }
-            })
-        })
+        selectVideoAvatar(context: context, path: path, localize: "", signal: { apply(.video($0)) })
     }
 }
 
@@ -148,12 +118,10 @@ private func openSuggestedPhotoEditor(context: any AccountContextProtocol, image
 }
 
 private func setPeerPhotoFromPanel(context: any AccountContextProtocol, peerId: EnginePeer.Id) {
-    FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts, allowMultiple: false, for: context.window, completion: { paths in
-        guard let path = paths?.first else { return }
-        isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
-            editAvatar(context: context, peerId: peerId, path: path, image: image)
-        }
-    })
+    ChatPhoto.choose(in: context.window, video: true) { result in
+        guard let (path, image) = result else { return }
+        editAvatar(context: context, peerId: peerId, path: path, image: image)
+    }
 }
 
 private func editImage(

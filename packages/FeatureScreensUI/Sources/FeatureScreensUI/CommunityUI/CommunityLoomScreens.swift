@@ -1,7 +1,6 @@
 import ChatModeTypes
 import FeatureNavigation
 import FoundationUtils
-import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
 import Localization
@@ -13,7 +12,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramMediaImages
 import TelegramScreenBackend
 import TelegramUtils
 
@@ -61,23 +59,22 @@ func communityViewSnapshot(context: any AccountContextProtocol, communityId: Eng
 }
 
 final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
-    private final class Upload {
-        let state = ValuePromise<Value>(.null, ignoreRepeated: true), task = MetaDisposable()
-    }
-    private static var uploads: [String: Upload] = [:]
-    private let context: any AccountContextProtocol, id: EnginePeer.Id, key: String, upload: Upload, picker = MetaDisposable()
+    private let context: any AccountContextProtocol, id: EnginePeer.Id, picker = MetaDisposable()
+    private lazy var photo = ChatPhoto.editing(context, target: .peer(id))
     private var links: [EnginePeer.Id] = [], requests: CommunityPeerLinkRequestsContext?
     private static let rights = Dictionary(uniqueKeysWithValues: [AdminRight.changeInfo, .manageLinkedPeers, .banUsers, .addAdmins].map { ($0.name, $0.flag) })
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let id = (arguments.state["communityId"] ?? arguments.state["peerId"]).flatMap(EnginePeer.Id.init(loomArgument:)) else { return nil }
-        (self.context, self.id, key) = (context, id, "\(context.account.id.int64):\(id.toInt64())")
-        upload = Self.uploads[key] ?? Upload()
+        (self.context, self.id) = (context, id)
     }
 
     deinit { picker.dispose() }
 
-    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
+    func attach(_ screen: LoomScreenController) {
+        _ = screen.hostObject("page") { self }
+        if screen.screenId == "community.edit" { screen.images = LoomPeerAvatars.make(account: context.account, fallback: photo.images) }
+    }
 
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         let values: Signal<LoomAppDataUpdate, NoError>
@@ -86,7 +83,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
             values = communityViewSnapshot(context: context, communityId: id, refresh: true) |> deliverOnMainQueue |> map { [weak self] in self?.overview($0) ?? .emptyUpdate }
         case .communityEdit:
             let limit = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?["community_peers_limit"] as? Double).map(Int.init) ?? 100 }
-            values = combineLatest(queue: .mainQueue(), communityViewSnapshot(context: context, communityId: id, refresh: true, editing: true), upload.state.get(), limit)
+            values = combineLatest(queue: .mainQueue(), communityViewSnapshot(context: context, communityId: id, refresh: true, editing: true), photo.state, limit)
                 |> map { [weak self] in self?.settings($0, $1, limit: $2) ?? .emptyUpdate }
         case .communities: return (communities(backend) |> deliverOnMainQueue).start(next: emit).dispose
         case let .communityRequests(_, revision): values = deferred { [weak self] in self?.joinRequests(backend, revision: revision) ?? .never() }
@@ -109,8 +106,14 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
         switch action.fields {
         case .refreshCommunity: step = { [context, id] in context.account.viewTracker.forceUpdateCachedPeerData(peerId: id) }
         case let .pickCommunityChat(_, title, event): step = { [weak self] in self?.pickChat(title, event, call) }
-        case let .pickCommunityPhoto(_, event): step = { [weak self] in self?.pickPhoto(event, call) }
-        case .cancelCommunityPhoto: step = { [upload, key] in upload.task.set(nil); Self.finish(upload, key) }
+        case let .pickCommunityPhoto(_, event):
+            step = { [photo, id] in
+                let failed = { call.send(event, []) }
+                photo.pick(failed: failed) { [weak photo] name in
+                    photo?.upload(name, to: id, visible: backend.visibility |> map { $0.isVisible(id) }, failed: failed)
+                }
+            }
+        case .cancelCommunityPhoto: step = photo.cancel
         case .moreCommunityRequests: step = { [weak self] in self?.requests?.loadMore() }
         default: return false
         }
@@ -272,7 +275,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
         ], native: data.peers.values.map { $0._asPeer() })
     }
 
-    private func settings(_ data: CommunityViewSnapshot, _ upload: Value, limit: Int) -> LoomAppDataUpdate {
+    private func settings(_ data: CommunityViewSnapshot, _ upload: ChatPhoto.Progress?, limit: Int) -> LoomAppDataUpdate {
         let community = data.community
         links = data.cachedData?.linkedPeers.map(\.peerId) ?? []
         return LoomAppDataUpdate([
@@ -290,7 +293,8 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
                     ])
                 }),
             ] } ?? .null,
-            "upload": upload, "limit": .int(limit), "localizationRevision": .int(ObjectIdentifier(appCurrentLanguage).hashValue),
+            "upload": upload.map { ["image": $0.image.map(Value.string) ?? .null, "progress": .double(Double($0.fraction))] } ?? .null,
+            "limit": .int(limit), "localizationRevision": .int(ObjectIdentifier(appCurrentLanguage).hashValue),
         ], native: data.peers.values.map { $0._asPeer() } + [community].compactMap { $0 })
     }
 
@@ -309,51 +313,5 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
     private func pickChat(_ title: String, _ event: String, _ call: LoomCall) {
         let picked = LoomPeerPicker.present(window: context.hostWindow, context: context, title: title, source: .communityChats(excludePeerIds: links), limit: 1)
         picker.set((picked |> take(1) |> deliverOnMainQueue).start(next: { if let id = $0.first { call.send(event, [.peerKey(id)]) } }))
-    }
-
-    private static func finish(_ upload: Upload, _ key: String) {
-        upload.state.set(.null)
-        uploads[key] = nil
-    }
-
-    private func pickPhoto(_ event: String, _ call: LoomCall) {
-        let context = context, id = id, upload = upload, key = key
-        let images = call.ownerScreen.map { screen -> LoomPickedImages in
-            if let images = screen.images as? LoomPickedImages { return images }
-            let images = LoomPickedImages(fallback: screen.images)
-            screen.images = images
-            return images
-        }
-        let failed = { Self.finish(upload, key); call.send(event, []) }
-        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window) { paths in
-            guard let path = paths?.first else { return }
-            let prepared = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String?, NoError> in
-                image.map { (putToTemp(image: $0, compress: true) |> map(Optional.some) |> then(.single(nil))) |> take(1) } ?? .single(nil)
-            }
-            upload.task.set((prepared |> deliverOnMainQueue).start(next: { path in
-                guard let path else { return failed() }
-                let url = URL(fileURLWithPath: path)
-                isolatedEditorImage(contentsOf: url) { image in
-                    guard let image else { removeFile(at: path); return failed() }
-                    LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true], native: ["url": url, "image": image], style: .alert, onClose: { removeFile(at: path) }) { result in
-                        guard let url = result.fileURL else { return }
-                        var picture: String?
-                        let clean = { if let picture { images?.remove(picture) }; picture = nil; Self.finish(upload, key) }
-                        let sent = isolatedImageSignal(url) |> deliverOnMainQueue |> map { image -> EngineMediaResource in
-                            picture = image.flatMap { images?.add($0) }
-                            upload.state.set(["progress": 0, "image": .optionalString(picture)])
-                            return EngineMediaResource(LocalFileReferenceMediaResource(localFilePath: url.path, randomId: Int64.random(in: .min ... .max)))
-                        } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource in
-                            context.engine.peers.updatePeerPhoto(peerId: id, photo: context.engine.peers.uploadedPeerPhoto(resource: resource), mapResourceToAvatarSizes: {
-                                mapResourceToAvatarSizes(engine: context.engine, resource: $0, representations: $1)
-                            })
-                        }
-                        Self.uploads[key] = upload
-                        upload.task.set((sent |> deliverOnMainQueue).start(next: { if case let .progress(progress) = $0 { upload.state.set(["progress": .double(Double(progress)), "image": .optionalString(picture)]) } else { clean() } },
-                                                                          error: { _ in clean(); failed() }, completed: clean))
-                    }
-                }
-            }))
-        }
     }
 }

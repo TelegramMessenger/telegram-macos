@@ -252,3 +252,16 @@ test "the channel description counter ignores padding and counts interior spaces
     expectCall("ui.shake", args: ["about"], count: 1)
     expectCall("peers.createChannel", count: 0)
 }
+
+test "a removed channel picture is never sent with the new channel" {
+    scenario("slow")
+    handle("pickedPhoto", args: ["picked:1"])
+    handle("photoMenu", args: ["update"])
+    expect(photo == "picked:1")
+    handle("photoMenu", args: ["remove"])
+    handle("done")
+    advance(500)
+    expectCall("ui.publish", args: ["removePhoto"], count: 1)
+    expectCall("ui.publish", args: [["55", "picked:1"]], count: 0)
+    expectCall("ui.done", args: ["55"], count: 1)
+}

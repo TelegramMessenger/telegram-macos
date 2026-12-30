@@ -31,8 +31,10 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        if case .removeFallbackPhoto = write.fields { backend.complete(call, backend.engine.accountData.removeFallbackPhoto(reference: nil)); return true }
-        return media.write(write, call, backend)
+        guard case .removeFallbackPhoto = write.fields else { return media.write(write, call, backend) }
+        guard !media.photo.isUploading else { call.fail("cancelled"); return true }
+        backend.complete(call, backend.engine.accountData.removeFallbackPhoto(reference: nil))
+        return true
     }
 
     private final class Store {
@@ -102,7 +104,7 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") else { return nil }
         let images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        let media = ProfileMedia(context: context)
+        let media = ProfileMedia(context: context, target: .publicPhoto)
         let kind = input.kind
         (self.images, self.media, self.kind) = (images, media, kind)
         let flow = AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>(engine: context.engine)
@@ -129,9 +131,11 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
             store?.fallbackPhoto = (cachedData as? CachedUserData)?.fallbackPhoto
             publish()
         }))
-        media.fallbackUpload = { [weak store] active in
-            store?.uploading = active
-            publish()
+        if kind == .profilePhoto {
+            store.disposables.add((media.photo.state |> map { $0 != nil } |> distinctUntilChanged).start(next: { [weak store] active in
+                store?.uploading = active
+                publish()
+            }))
         }
         observe = { update in
             store.push = update

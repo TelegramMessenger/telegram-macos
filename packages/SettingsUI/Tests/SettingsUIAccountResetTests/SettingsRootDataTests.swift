@@ -12,7 +12,7 @@ import NetworkPrimitives
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+@testable import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
 import XCTest
@@ -27,6 +27,49 @@ final class SettingsRootDataTests: XCTestCase {
     override func tearDown() {
         OfflineAccount.removeAccountDirectory(URL(fileURLWithPath: root))
         super.tearDown()
+    }
+
+    func testAnAcceptedPhotoSurvivesItsPageAndCanBeReplacedAndCancelled() throws {
+        let context = try openContext()
+        var page: ProfileMedia? = ProfileMedia(context: context)
+        weak var first = page
+        var stops = 0, failures = 0
+        page?.photo.upload(.video(.single(.progress(0.25)) |> then(.never()) |> afterDisposed { stops += 1 }), to: .account) { failures += 1 }
+        page = nil
+        XCTAssertNil(first)
+        let reopened = ProfileMedia(context: context), other = ProfileMedia(context: context, target: .publicPhoto)
+        let state = reopened.photo.state
+        XCTAssertEqual(try OfflineAccount.first(state |> filter { $0?.fraction == 0.25 })?.stage, "converting")
+        XCTAssertNil(try OfflineAccount.first(other.photo.state))
+        reopened.photo.upload(.video(.never() |> afterDisposed { stops += 1 }), to: .account) { failures += 1 }
+        XCTAssertEqual(stops, 1)
+        XCTAssertEqual(try OfflineAccount.first(state |> filter { $0 != nil })?.fraction, 0)
+        reopened.photo.cancel()
+        XCTAssertEqual(stops, 2)
+        XCTAssertNil(try OfflineAccount.first(state))
+        reopened.photo.upload(.video(.single(.error)), to: .account) { failures += 1 }
+        wait { failures == 1 }
+        XCTAssertNil(try OfflineAccount.first(state))
+    }
+
+    func testLocalLogoutStopsPhotoConversion() throws {
+        try checkPhotoLogout { try OfflineAccount.first(logoutFromAccount(id: $0.account.id, accountManager: $0.accountManager, alreadyLoggedOutRemotely: false)) }
+    }
+
+    func testNetworkLogoutStopsPhotoConversion() throws {
+        try checkPhotoLogout { $0.account.network.loggedOut?() }
+    }
+
+    private func checkPhotoLogout(_ logout: (OfflineContext) throws -> Void) throws {
+        let context = try openContext(), photo = ProfileMedia(context: context, target: .publicPhoto).photo
+        var stops = 0
+        photo.upload(.video(.single(.progress(0.25)) |> then(.never()) |> afterDisposed { stops += 1 }), to: .publicPhoto) { XCTFail("failed") }
+        defer { photo.cancel() }
+        _ = try OfflineAccount.first(photo.state |> filter { $0?.fraction == 0.25 })
+        try logout(context)
+        wait { stops == 1 }
+        XCTAssertNil(try OfflineAccount.first(photo.state))
+        XCTAssertEqual(stops, 1)
     }
 
     func testLeavingSettingsEndsTheWaitForAPrivacySearchResult() throws {

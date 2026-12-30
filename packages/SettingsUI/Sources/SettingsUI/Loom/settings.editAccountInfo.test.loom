@@ -490,3 +490,15 @@ test "a birthday with no answer gives the row back after 30 seconds" {
     expect(savingBirthday == "")
     expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
 }
+
+test "tapping the profile picture cancels a transfer and offers a new choice after it stops" {
+    set(profile: [...profile, "uploadProgress": 0, "uploadStage": "photo"])
+    handle("change", args: ["profile"])
+    handle("photo")
+    expectCall("account.cancelAvatar", count: 1)
+    expectCall("ui.menu", count: 0)
+    set(profile: [...profile, "uploadProgress": nil])
+    handle("change", args: ["profile"])
+    handle("photo")
+    expectCall("ui.menu", count: 1)
+}

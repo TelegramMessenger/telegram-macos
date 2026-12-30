@@ -1,1 +1,6 @@
 func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
+
+func accountPhotoMenu() = [
+    ["id": "file", "title": l10n("EditAvatar.PhotoOrVideo"), "icon": "menu_shared_media"],
+    ["id": "customize", "title": l10n("EditAvatar.Customize"), "icon": "menu_view_sticker_set"]
+]

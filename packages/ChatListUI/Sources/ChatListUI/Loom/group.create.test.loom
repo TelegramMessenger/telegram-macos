@@ -467,3 +467,21 @@ test "a time outside the list is offered with its mark, and Off marks nothing" {
     expect(count(where(timerMenu(0), "checked", true)) == 0)
     expect(count(where(timerMenu(0), "id", 0)) == 0)
 }
+
+test "the new group publishes only the replacement photo and only after creation" {
+    scenario("slow")
+    handle("appear")
+    set(name: "Makers")
+    handle("pickedPhoto", args: ["picked:1"])
+    handle("photoMenu", args: ["update"])
+    expectCall("ui.publish", args: ["pickPhoto"], count: 1)
+    expect(photo == "picked:1")
+    handle("pickedPhoto", args: ["picked:2"])
+    handle("done")
+    handle("photoMenu", args: ["remove"])
+    expectCall("ui.publish", args: ["removePhoto"], count: 0)
+    expectCall("ui.publish", args: [["55", "picked:2"]], count: 0)
+    advance(500)
+    expectCall("ui.publish", args: [["55", "picked:2"]], count: 1)
+    expectCall("ui.publish", args: [["55", "picked:1"]], count: 0)
+}

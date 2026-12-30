@@ -286,10 +286,7 @@ on photo() {
     if data.uploadProgress != nil {
         account.cancelAvatar()
     } else {
-        ui.menu("photoOption", [
-            ["id": "file", "title": l10n("EditAvatar.PhotoOrVideo"), "icon": "menu_shared_media"],
-            ["id": "customize", "title": l10n("EditAvatar.Customize"), "icon": "menu_view_sticker_set"]
-        ])
+        ui.menu("photoOption", accountPhotoMenu())
     }
 }
 

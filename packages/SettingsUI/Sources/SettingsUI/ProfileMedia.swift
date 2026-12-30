@@ -1,7 +1,5 @@
 import LoomTelegramAPI
 import FeatureNavigation
-import FoundationUtils
-import ImageDecodeXPC
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -10,7 +8,6 @@ import Foundation; import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
@@ -19,10 +16,10 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
         self.init(context: context)
     }
 
-    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = picked }
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = avatars }
 
     public func attach(_ screen: LoomScreenController) {
-        if LoomSkinHost.token("accountInfoLayout", screen: "settings.editAccountInfo") == 1 { attachAccountPicker(context, screen: screen, images: picked) }
+        if LoomSkinHost.token("accountInfoLayout", screen: "settings.editAccountInfo") == 1 { attachAccountPicker(context, screen: screen, images: avatars) }
     }
 
     static func pickAccountAvatar(context: any AccountContextProtocol, call: LoomCall, kind: String, videoTitle: String) {
@@ -49,9 +46,11 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
         switch action.fields {
         case .disposeAvatar:
             acquisition.dispose()
-            photoAction.dispose()
+            editor.dispose()
         case let .setAvatarActive(active): acquisition.setActive(active)
-        case .cancelAvatar: cancelPhoto()
+        case .cancelAvatar:
+            editor.set(nil)
+            photo.cancel()
         case let .profileLimit(kind, length):
             AppActions.perform(.featureShowPremiumLimit, context, (kind == "about" ? .about(length) : .caption(length), nil))
         case let .pickAvatar(kind, videoTitle):
@@ -66,7 +65,7 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
         case .pickBirthday:
             guard let (window, canPresent) = presentation(call), canPresent() else { return true }
             let current = birthday?.dateForPicker ?? Date()
-            let anchored = fallbackUpload == nil
+            let anchored = target == .account
             let source: LoomModalSource = anchored ? call.ownerScreen?.loomView.map { .element("birthday", in: $0) } ?? .automatic : .automatic
             LoomScreens.open("calendar.picker", context: context, state: ["initialDate": .int(Int(current.timeIntervalSince1970)),
                 "lowYear": 1900, "canBeNoYear": true, "height": 310], window: context.window, source: source, onClose: { [weak window] in
@@ -92,31 +91,22 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    struct Upload {
-        var progress: CGFloat
-        var image: LoomPixelImage? = nil
-        var stage = "photo"
-    }
-
     let context: any AccountContextProtocol
     let avatars: any LoomPeerAvatarSource
-    let picked: LoomPickedImages
-    let photoAction = EditAccountPhotoAction()
-    let acquisition = EditAccountAvatarAcquisition()
-    private let upload = Promise<Upload?>(nil)
-    var fallbackUpload: ((Bool) -> Void)?
-    private var currentUpload: Upload?
-    private var uploadName: String?
-    private var uploadImage: LoomPixelImage?
+    let photo: ChatPhoto
+    private let target: ChatPhoto.Target
+    private let editor = MetaDisposable()
+    private let acquisition = EditAccountAvatarAcquisition()
     private var nameColors: Value?
     private(set) var peer: TelegramUser?
     private(set) var birthdayPrivacy: SelectivePrivacySettings?
     private(set) var birthday: TelegramBirthday?
 
-    init(context: any AccountContextProtocol) {
+    init(context: any AccountContextProtocol, target: ChatPhoto.Target = .account) {
         self.context = context
-        self.avatars = LoomPeerAvatars.make(account: context.account, fallback: nil)
-        self.picked = LoomPickedImages(limit: 1, fallback: avatars)
+        self.target = target
+        photo = ChatPhoto.editing(context, target: target)
+        avatars = LoomPeerAvatars.make(account: context.account, fallback: photo.images)
     }
 
     func presentation(_ call: LoomCall) -> (PlatformWindow, () -> Bool)? {
@@ -128,7 +118,7 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func observe(_ data: Signal<(TelegramUser?, CachedUserData?, EnginePeer?), NoError>) -> Signal<Value, NoError> {
-        combineLatest(data, context.privacy, appearanceSignal, upload.get())
+        combineLatest(data, context.privacy, appearanceSignal, photo.state)
         |> deliverOnMainQueue
         |> map { [weak self] profile, privacy, appearance, upload in
             guard let self, let peer = profile.0 else { return .null }
@@ -142,11 +132,6 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
                 self.nameColorIsDark = appearance.presentation.colors.isDark
                 self.nameColors = settingsPeerColorFacts(peer: .user(peer), context: self.context, isDark: self.nameColorIsDark)
             }
-            if self.uploadImage !== upload?.image {
-                if let name = self.uploadName { self.picked.remove(name) }
-                self.uploadImage = upload?.image
-                self.uploadName = upload?.image.map { self.picked.add($0) }
-            }
             return self.record(peer: peer, cache: cache, channel: channel, upload: upload, privacy: privacy?.birthday)
         }
         |> distinctUntilChanged
@@ -154,7 +139,7 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
 
     private var nameColorIsDark = false
 
-    private func record(peer: TelegramUser, cache: CachedUserData?, channel: EnginePeer?, upload: Upload?, privacy: SelectivePrivacySettings?) -> Value {
+    private func record(peer: TelegramUser, cache: CachedUserData?, channel: EnginePeer?, upload: ChatPhoto.Progress?, privacy: SelectivePrivacySettings?) -> Value {
         let limits = context.premiumLimits
         let birthdayPrivacy: Value = switch privacy {
         case .enableEveryone: .string("enableEveryone")
@@ -189,149 +174,50 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
             "channel": channel.map { .record(LoomPeerRecord.name($0)) } ?? Value.null,
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
             "nameColors": nameColors ?? .list([]),
-            "uploadProgress": (upload?.progress).map { .double(Double($0)) } ?? Value.null,
+            "uploadProgress": (upload?.fraction).map { .double(Double($0)) } ?? Value.null,
             "uploadStage": (upload?.stage).map(Value.string) ?? Value.null,
-            "uploadImage": uploadName.map(Value.string) ?? Value.null,
+            "uploadImage": upload?.image.map(Value.string) ?? Value.null,
         ]
     }
 
     func pickPhoto(kind: String, videoTitle: String, window: PlatformWindow, canPresent: @escaping () -> Bool) {
+        editor.set(nil)
         let canPresent = acquisition.presentationCheck(canPresent)
         if kind == "file" {
-            guard let selected = acquisition.start(canPresent: canPresent, selected: { [weak self] (paths: [String]?) in
-                guard let self, let path = paths?.first,
-                      let decoded = self.acquisition.start(canPresent: canPresent, selected: { [weak self] (image: LoomPixelImage?) in
-                    guard let self else { return }
-                    if let image {
-                        self.updatePhoto(.single(image), window: window, canPresent: canPresent)
-                    } else {
-                        AppActions.perform(.featureSelectVideoAvatar, self.context, (path, videoTitle, { [weak self] signal in
-                            guard canPresent() else { return }
-                            self?.updateVideo(signal)
-                        }, nil))
-                    }
-                }) else { return }
-                isolatedImage(contentsOf: URL(fileURLWithPath: path), completion: decoded)
+            guard let selected = acquisition.start(canPresent: canPresent, selected: { [weak self] (result: (String, LoomPixelImage?)?) in
+                guard let self, let (path, image) = result else { return }
+                if let image {
+                    self.updatePhoto(.single(image), canPresent: canPresent)
+                } else {
+                    AppActions.perform(.featureSelectVideoAvatar, self.context, (path, videoTitle, { [weak self] signal in
+                        guard canPresent() else { return }
+                        self?.upload(.video(signal))
+                    }, nil))
+                }
             }) else { return }
-            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts, allowMultiple: false, for: window, completion: selected)
+            ChatPhoto.choose(in: window, video: true, canPresent: canPresent, selected: selected)
         } else if kind == "customize" {
             guard let selected = acquisition.start(canPresent: canPresent, selected: { [weak self] (chosen: (photo: Signal<LoomPixelImage, NoError>?, video: Signal<VideoAvatarState, NoError>?)) in
                 guard canPresent() else { return }
-                if let photo = chosen.photo { self?.updatePhoto(photo, window: window, canPresent: canPresent) }
-                if let video = chosen.video { self?.updateVideo(video) }
+                if let photo = chosen.photo { self?.updatePhoto(photo, canPresent: canPresent) }
+                if let video = chosen.video { self?.upload(.video(video)) }
             }) else { return }
             AppActions.perform(.featureShowAvatarConstructor, context, (window, { selected(($0, nil)) }, { selected((nil, $0)) }))
         }
     }
 
-    func cancelPhoto() {
-        photoAction.cancel()
-        setUpload(nil)
+    private func updatePhoto(_ image: Signal<LoomPixelImage, NoError>, canPresent: @escaping () -> Bool) {
+        let crop = ChatPhoto.crop(image, context: context, canPresent: canPresent)
+        editor.set(crop.start(next: { [weak self] in self?.upload(.photo($0)) }))
     }
 
-    private func setUpload(_ value: Upload?) {
-        if (currentUpload == nil) != (value == nil) { fallbackUpload?(value != nil) }
-        currentUpload = value
-        upload.set(.single(value))
-    }
-
-    private func updatePhoto(_ image: Signal<LoomPixelImage, NoError>, window: PlatformWindow, canPresent: @escaping () -> Bool) {
-        startUpload { [context, weak self] isCurrent in
-            image |> take(1) |> mapToSignal { image in
-                putToTemp(image: image, compress: true) |> take(1)
-            } |> mapToSignal { path in
-                isolatedImageSignal(URL(fileURLWithPath: path)) |> map { (path, $0) }
-            } |> deliverOnMainQueue |> mapToSignal { path, image -> Signal<URL, NoError> in
-                guard isCurrent(), canPresent(), let image else { return .complete() }
-                return Signal { subscriber in
-                    let active = Atomic(value: true)
-                    let editor = LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true],
-                        native: ["url": URL(fileURLWithPath: path), "image": image], window: context.window, style: .alert, onClose: {
-                            if active.swap(false) { subscriber.putCompletion() }
-                        }) { result in
-                            guard let url = result.fileURL, active.swap(false) else { return }
-                            subscriber.putNext(url)
-                            subscriber.putCompletion()
-                        }
-                    guard editor != nil else { subscriber.putCompletion(); return EmptyDisposable }
-                    return ActionDisposable {
-                        _ = active.swap(false)
-                    }
-                }
-            } |> castError(UploadPeerPhotoError.self) |> mapToSignal { path -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
-                guard isCurrent() else { return .complete() }
-                self?.setUpload(Upload(progress: 0))
-                let resource = LocalFileReferenceMediaResource(localFilePath: path.path, randomId: arc4random64())
-                if self?.fallbackUpload != nil {
-                    return Self.uploadFallback(context, photo: resource)
-                }
-                return context.engine.accountData.updateAccountPhoto(resource: EngineMediaResource(resource), videoResource: nil, videoStartTimestamp: nil, markup: nil, mapResourceToAvatarSizes: { resource, representations in
-                    mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
-                })
-            }
+    private func upload(_ input: ChatPhoto.Input) {
+        guard !acquisition.isDisposed else { return }
+        editor.set(nil)
+        photo.upload(input, to: target) { [weak context] in
+            if let context { LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }
         }
     }
 
-    private func updateVideo(_ signal: Signal<VideoAvatarState, NoError>) {
-        startUpload { [context, weak self] isCurrent in
-            prepareAvatarVideoImages(signal, includeCompleted: true)
-            |> deliverOnMainQueue
-            |> take(until: { value in
-                switch value.0 {
-                case .error, .complete: return SignalTakeAction(passthrough: true, complete: true)
-                default: return SignalTakeAction(passthrough: true, complete: false)
-                }
-            })
-            |> castError(UploadPeerPhotoError.self)
-            |> mapToSignal { state, image -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> in
-                guard isCurrent() else { return .complete() }
-                switch state {
-                case .error:
-                    return .fail(.generic)
-                case .start:
-                    self?.setUpload(Upload(progress: 0, image: image, stage: "converting"))
-                    return .single(.progress(0))
-                case let .progress(value):
-                    return .single(.progress(value))
-                case let .complete(thumb, video, keyFrame):
-                    self?.setUpload(Upload(progress: 0, image: self?.currentUpload?.image ?? image, stage: "video"))
-                    let thumbResource = LocalFileReferenceMediaResource(localFilePath: thumb, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: true)
-                    let videoResource = LocalFileReferenceMediaResource(localFilePath: video, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: true)
-                    if self?.fallbackUpload != nil {
-                        return Self.uploadFallback(context, photo: thumbResource, video: videoResource, start: keyFrame)
-                    }
-                    return context.engine.peers.updatePeerPhoto(peerId: context.peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(thumbResource)), video: context.engine.peers.uploadedPeerVideo(resource: EngineMediaResource(videoResource)) |> map(Optional.init), videoStartTimestamp: keyFrame, mapResourceToAvatarSizes: { resource, representations in
-                        mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
-                    })
-                }
-            }
-        }
-    }
-
-    private static func uploadFallback(_ context: any AccountContextProtocol, photo: LocalFileReferenceMediaResource, video: LocalFileReferenceMediaResource? = nil, start: Double? = nil) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> {
-        context.engine.accountData.updateFallbackPhoto(resource: EngineMediaResource(photo), videoResource: video.map { EngineMediaResource($0) }, videoStartTimestamp: start, markup: nil, mapResourceToAvatarSizes: { resource, representations in
-            mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
-        })
-    }
-
-    private func startUpload(_ signal: (@escaping () -> Bool) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>) {
-        photoAction.start { isCurrent in
-            setUpload(nil)
-            return (signal(isCurrent) |> deliverOnMainQueue).start(next: { [weak self] status in
-                guard isCurrent(), let self else { return }
-                switch status {
-                case .complete:
-                    self.setUpload(nil)
-                case let .progress(progress):
-                    self.setUpload(Upload(progress: CGFloat(progress), image: self.currentUpload?.image, stage: self.currentUpload?.stage ?? "photo"))
-                }
-            }, error: { [weak self] _ in
-                guard isCurrent(), let self else { return }
-                self.setUpload(nil)
-                LoomAppUI.toast(L.unscoped.unknownError, for: self.context.window)
-            }, completed: { [weak self] in
-                if isCurrent() { self?.setUpload(nil) }
-            })
-        }
-    }
+    deinit { editor.dispose() }
 }
