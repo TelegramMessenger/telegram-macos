@@ -74,17 +74,14 @@ extension ShareHost {
 
     private func loadPresencesAndSelf(_ peerIds: [EnginePeer.Id]) -> Signal<([EnginePeer.Id: PeerStatusStringResult], EngineRawPeer, [EnginePeer.Id: EngineCachedPeerData]), NoError> {
         let engine = context.engine, statusTheme = PeerStatusStringTheme(activeTheme.colors), unique = Array(Set(peerIds))
-        let facts = engine.data.get(EngineDataMap(unique.map { Item.Peer.RenderedPeer(id: $0) }), EngineDataMap(unique.map { Item.Peer.Presence(id: $0) }), EngineDataMap(unique.map { Item.Peer.CachedData(id: $0) })) |> mapToSignal { values in
-            engine.data.get(EngineDataMap(values.2.values.flatMap { (($0 as? CachedGroupData)?.participants?.participants ?? []).map { Item.Peer.Presence(id: $0.peerId) } })) |> map { (values.0, values.1, values.2, $0) }
-        }
-        return combineLatest(facts, engine.loadedPeer(context.peerId) |> map { $0._asPeer() }) |> take(1) |> map { [context] values, selfPeer in
-            var presences: [EnginePeer.Id: PeerStatusStringResult] = [:]
-            for case let (id, rendered?) in values.0 {
-                let cached = values.2[id] ?? nil
-                let main = rendered.chatMainPeer, peer = (main?._asPeer() as? TelegramChannel)?.isMonoForum == true ? rendered.chatOrMonoforumMainPeer : main
-                presences[id] = stringStatus(peer: peer, presence: values.1[id] ?? nil, participantPresences: ((cached as? CachedGroupData)?.participants?.participants ?? []).compactMap { values.3[$0.peerId] ?? nil }, memberCount: (cached as? CachedChannelData)?.participantsSummary.memberCount, timeDifference: context.timeDifference, theme: statusTheme)
+        let views = engine.combinedView(keys: unique.map { EngineRawPostboxViewKey.peer(peerId: $0, components: .all) })
+        return combineLatest(views, engine.loadedPeer(context.peerId) |> map { $0._asPeer() }) |> take(1) |> map { [context] values, selfPeer in
+            var presences: [EnginePeer.Id: PeerStatusStringResult] = [:], cachedData: [EnginePeer.Id: EngineCachedPeerData] = [:]
+            for case let view as EngineRawPeerView in values.views.values {
+                cachedData[view.peerId] = view.cachedData
+                presences[view.peerId] = stringStatus(for: view, context: context, theme: statusTheme)
             }
-            return (presences, selfPeer, values.2.compactMapValues { $0 })
+            return (presences, selfPeer, cachedData)
         }
     }
 
