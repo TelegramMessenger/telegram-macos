@@ -217,6 +217,13 @@ test "tableCellCorners covers all 16 side masks" {
     expect(tableCellCorners(15) == ["bl": 5, "br": 5, "rounded": true, "tl": 5, "tr": 5])
 }
 
+test "A local fragment waits for its article section" {
+    set(doc: ["pageUrl": "https://example.org/a", "isComplete": false, "links": [:], "anchors": [:], "blocks": []])
+    handle("link", args: ["#part"])
+    expect(pendingAnchor == "part")
+    expectCall("ui.publish", count: 0)
+}
+
 test "only slideshows with several slides advance" {
     set(doc: ["blocks": [["id": "b0", "kind": "divider"], ["id": "s1", "kind": "slideshow", "slides": [1]], ["id": "s2", "kind": "slideshow", "slides": [1, 2]]]])
     expect(count(activeSlideshows()) == 1)

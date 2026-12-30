@@ -317,7 +317,7 @@ on link(target) {
 
 on openUrl(url, webpageId) {
     let parsed = parseLink(url)
-    let localFragment = parsed.base == "" && doc.anchors[parsed.anchor] != nil
+    let localFragment = parsed.base == "" && (doc.anchors[parsed.anchor] != nil || doc.isComplete == false)
     if linksToTop(url, parsed) {
         emit("scrollToAnchor", "", true)
     } else if parsed.anchor != "" && (localFragment || (doc.pageUrl != "" && parsed.base == doc.pageUrl)) {
