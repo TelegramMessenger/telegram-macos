@@ -207,3 +207,27 @@ test "return starts at the first result after clearing and retyping the search" 
     handle("key", args: ["return"])
     expectCall("ui.done", args: ["1"], count: 1)
 }
+
+test "return starts at the first viewer after a look at Contacts or another order" {
+    set(story: ["channel": false, "premium": true, "timestamp": 100, "expiresAt": 200, "audience": nil, "views": ["seen": 30, "reacted": 12]], query: "an",
+        page: ["total": 2, "loaded": 2, "rows": [
+            ["id": "v1", "peerId": "1", "kind": "view", "name": "Ann", "timestamp": 100],
+            ["id": "v2", "peerId": "2", "kind": "view", "name": "Anton", "timestamp": 100]
+        ]])
+    focus("search")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "v2")
+    handle("select", args: ["mode", 1])
+    expect(mode == 1 && mark == nil)
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: ["1"], count: 1)
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "v2")
+    handle("sorted", args: ["recent"])
+    expect(sort == "recent" && mark == nil)
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: ["1"], count: 2)
+    expectCall("ui.done", args: ["2"], count: 0)
+}
