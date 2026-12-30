@@ -223,7 +223,9 @@ on adMenu() {
     if hasAd() {
         let generation = data.ad.generation
         menuAd = generation
-        let options = ["open": "adMenuOpen", "close": "adMenuClose"] + (generation == nil ? [:] : ["token": generation])
+        let options = generation == nil
+            ? ["open": "adMenuOpen", "close": "adMenuClose"]
+            : ["open": "adMenuOpenToken", "close": "adMenuCloseToken", "token": generation]
         ui.menu("adMenuPick", adMenuItems(), "", options)
     }
 }
@@ -254,7 +256,7 @@ on adChanged(ad, now, shortest, longest) {
     }
 }
 
-on adMenuOpen(token) {
+func openAdMenu(token) {
     let generation = token ?? (hasAd() ? data.ad.generation : nil)
     adMenuActive = adMenuActive + [generation]
     if generation != nil { emit("adHeldFor", app.now(), generation) }
@@ -263,7 +265,7 @@ on adMenuOpen(token) {
     }
 }
 
-on adMenuClose(token) {
+func closeAdMenu(token) {
     let generation = token ?? first(adMenuActive)
     let index = findIndex(adMenuActive, item => item == generation)
     if index >= 0 { adMenuActive = slice(adMenuActive, 0, index) + slice(adMenuActive, index + 1, count(adMenuActive)) }
@@ -273,6 +275,11 @@ on adMenuClose(token) {
         resumeIdleAfterMenu()
     }
 }
+
+on adMenuOpen() { openAdMenu(nil) }
+on adMenuOpenToken(token) { openAdMenu(token) }
+on adMenuClose() { closeAdMenu(nil) }
+on adMenuCloseToken(token) { closeAdMenu(token) }
 
 func holdAd(now, generation) {
     if hasAd() && data.ad.generation == generation && data.adPausedAt == nil && data.adDeadline > now {

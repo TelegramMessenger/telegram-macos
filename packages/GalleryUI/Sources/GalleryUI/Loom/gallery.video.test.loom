@@ -385,12 +385,12 @@ test "the menu of an ad that was replaced leaves the time of the new one alone" 
 
 test "a stale close cannot release a replacement ad menu" {
     handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
-    handle("adMenuOpen", args: [1])
+    handle("adMenuOpenToken", args: [1])
     handle("adChanged", args: [["title": "Lab 2"], 110, 15, 60])
-    handle("adMenuOpen", args: [2])
-    handle("adMenuClose", args: [2])
+    handle("adMenuOpenToken", args: [2])
+    handle("adMenuCloseToken", args: [2])
     expect(state("adMenuOpened") && state("data").ad.generation == 2 && state("data").adPausedAt != nil)
-    handle("adMenuClose", args: [1])
+    handle("adMenuCloseToken", args: [1])
     expect(!state("adMenuOpened") && state("data").adPausedAt == nil)
 }
 
