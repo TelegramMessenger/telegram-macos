@@ -94,6 +94,14 @@ test "Sent, edited and added-by dates are written from raw timestamps" {
     expect(contains(addedByTitle(["you": false, "name": "Ann", "date": 1797435130]), " at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute)))
 }
 
+test "Rows that only state a date or a wait are inert, a task row still opens its menu" {
+    expect(sevenBlock(["edited": ["date": 1797435130, "primary": false], "now": 1797435130, "processing": true])[0].inert == true)
+    expect(sevenBlock(["edited": ["date": 1797435130, "primary": false], "now": 1797435130, "processing": true])[1].inert == true)
+    expect(timeBlock(["assistantLayout": true, "sentAt": 1797435130, "now": 1797435130, "incoming": true])[0].inert == true)
+    expect(todoMenu([:], ["othersCanComplete": true, "completedAt": 1797435130, "completed": true])[0].inert == true)
+    expect(zeroBlock(["protected": true, "todo": ["text": "Book", "othersCanComplete": true]])[0].inert == nil)
+}
+
 test "HLS downloads use raw quality keys even when two titles have the same resolution" {
     handle("menu", args: [["mode": "history", "chatMode": "history", "media": ["kind": "file", "hls": ["title": "Save Video", "options": [
         ["original": true, "title": "Original (30 MB)"],
