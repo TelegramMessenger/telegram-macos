@@ -90,3 +90,61 @@ test "a cancelled reassign unlocks the button without an error" {
     expectCall("ui.done", count: 0)
     expect(!submitting && canReassign)
 }
+
+test "a reassign without an answer keeps the choice and frees it after 30 seconds" {
+    scenario("silent")
+    tap("boost.1")
+    handle("primary")
+    advance(29999)
+    expect(state("canReassign") == false)
+    advance(1)
+    expect(state("canReassign") == true)
+    expect(state("selected") == ["boost.1"])
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("boost.4")
+    expect(state("selected") == ["boost.1", "boost.4"])
+}
+
+test "a reassign accepted after the wait is still shown" {
+    scenario("silent")
+    tap("boost.1")
+    handle("primary")
+    advance(45000)
+    expectCall("ui.toast", args: ["1 boost is reassigned from 1 other channel."], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("boosts.apply", count: 1)
+}
+
+test "a reassign refused after the wait adds no second error" {
+    scenario("silentRejected")
+    tap("boost.1")
+    handle("primary")
+    advance(45000)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "no error follows a late success when reassign was pressed again" {
+    scenario("silentThenRefused")
+    tap("boost.1")
+    handle("primary")
+    advance(30000)
+    handle("primary")
+    advance(20000)
+    expectCall("boosts.apply", count: 2)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a late success of an earlier choice doesn't close the page over the next one" {
+    scenario("silent")
+    tap("boost.1")
+    handle("primary")
+    advance(30000)
+    tap("boost.4")
+    handle("primary")
+    advance(15000)
+    expectCall("boosts.apply", count: 2)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+}

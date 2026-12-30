@@ -130,3 +130,43 @@ test "the number of missing boosts has its thousands separator" {
     set(status: ["level": 1, "count": 1, "floor": 0, "next": 1235, "boosted": false, "slots": []])
     expect(contains(more(), formatNumber(1234)) && count(formatNumber(1234)) > 4)
 }
+
+test "a boost without an answer frees the button after 30 seconds" {
+    scenario("silent")
+    handle("accept")
+    advance(29999)
+    expect(applying)
+    advance(1)
+    expect(!applying)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("boosts.boost", count: 1)
+}
+
+test "a boost accepted after the wait is still shown" {
+    scenario("silent")
+    handle("accept")
+    advance(45000)
+    expect(status.boosted)
+    expect(status.count == 8)
+    expectCall("ui.confetti", count: 1)
+    expectCall("boosts.boost", count: 1)
+}
+
+test "a boost refused after the wait adds no second error" {
+    scenario("silentRefused")
+    handle("accept")
+    advance(45000)
+    expectCall("ui.info", count: 1)
+}
+
+test "no error follows a late success when the button was pressed again" {
+    scenario("silentThenRefused")
+    handle("accept")
+    advance(30000)
+    handle("accept")
+    advance(20000)
+    expectCall("boosts.boost", count: 2)
+    expectCall("ui.confetti", count: 1)
+    expectCall("ui.info", count: 1)
+    expect(!applying)
+}
