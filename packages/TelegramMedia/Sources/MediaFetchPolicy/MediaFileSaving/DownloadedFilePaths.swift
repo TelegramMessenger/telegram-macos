@@ -11,14 +11,18 @@ import TelegramTheme
 private let downloadsCopyQueue = Queue(name: "org.telegram.DownloadsCopy", qos: .userInitiated)
 private let automaticDownloadsCopyQueue = Queue(name: "org.telegram.AutomaticDownloadsCopy", qos: .utility)
 
-private final class SavedCopy {
-    private static let all = Atomic<[[AnyHashable]: SavedCopy]>(value: [:])
+final class SavedCopy {
+    static let running = Atomic<[[AnyHashable]: () -> SavedCopy?]>(value: [:])
     let lock = NSLock()
     var path: DownloadedPath?
 
     static func of(_ id: EngineMedia.Id, _ account: EnginePeer.Id) -> SavedCopy {
-        let new = SavedCopy()
-        return all.modify { $0.merging([[account, id]: new]) { known, _ in known } }[[account, id]] ?? new
+        var copy = SavedCopy()
+        _ = running.modify {
+            copy = $0[[account, id]]?() ?? copy
+            return $0.filter { $0.value() != nil }.merging([[account, id]: { [weak copy] in copy }]) { $1 }
+        }
+        return copy
     }
 }
 
@@ -94,11 +98,11 @@ func restoreDownloadFolder(_ folder: String, standard: String = AutomaticMediaDo
 public func copyToDownloads(_ file: TelegramMediaFile, engine: TelegramEngine, saveAnyway: Bool = false, automatic: Bool = false, home: String = NSHomeDirectory()) -> Signal<String?, NoError>  {
     guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
     let queue = automatic ? automaticDownloadsCopyQueue : downloadsCopyQueue
+    let copy = SavedCopy.of(file.fileId, engine.account.peerId)
     return combineLatest(queue: queue, downloadFilePath(file, engine), downloadedFilePaths(engine)) |> map { (expanded, paths) in
         guard lockdownFileRule(file, scope: .extended) != .never, case (let boxPath, let folder, let name)? = expanded else { return nil }
         let lockdown = LockdownMode.effectiveRule(for: .riskyFiles) != .allow
         let risky = lockdown && needsPreviewWarning(file)
-        let copy = SavedCopy.of(file.fileId, engine.account.peerId)
         copy.lock.lock()
         defer { copy.lock.unlock() }
         let saved = copy.path.map(paths.withAddedPath) ?? paths
@@ -115,10 +119,9 @@ public func copyToDownloads(_ file: TelegramMediaFile, engine: TelegramEngine, s
             return path
         }
         let lastModified = FileManager.default.modificationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? FileManager.default.creationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
-        let fileSize = EngineMediaBoxContent.contentSize(path: boxPath) ?? file.size ?? 0
-        let path = DownloadedPath(id: file.fileId, downloadedPath: adopted, size: Int64(fileSize), lastModified: downloadedPathTimestamp(lastModified))
+        let path = DownloadedPath(id: file.fileId, downloadedPath: adopted, size: Int64(EngineMediaBoxContent.contentSize(path: boxPath) ?? file.size ?? 0), lastModified: downloadedPathTimestamp(lastModified))
         copy.path = path
-        _ = updateDownloadedFilePaths(engine, { $0.withAddedPath(path) }).start()
+        _ = updateDownloadedFilePaths(engine, { $0.withAddedPath(path) }).start(completed: { withExtendedLifetime(copy) {} })
         return adopted
     }
 }

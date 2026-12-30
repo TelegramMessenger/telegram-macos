@@ -96,6 +96,7 @@ final class CopyToDownloadsTests: XCTestCase {
                 XCTAssertEqual(Set(try read(combineLatest([automatic, false, false].map { copyToDownloads(file, engine: engine, automatic: $0) }))), [folder.appendingPathComponent("report\(id).pdf").path])
             }
             XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix("report") }.sorted(), ["report1.pdf", "report2.pdf"])
+            XCTAssertTrue(waitUntil { SavedCopy.running.with { $0.values.allSatisfy { $0() == nil } } })
         }
     }
 
@@ -115,7 +116,6 @@ final class CopyToDownloadsTests: XCTestCase {
             defer { unlock() }
             let probe = locked.appendingPathComponent(".write-probe")
             if (try? Data().write(to: probe)) != nil {
-                try? manager.removeItem(at: probe)
                 throw XCTSkip("host allows writes into denied directory")
             }
             #else
@@ -135,8 +135,7 @@ final class CopyToDownloadsTests: XCTestCase {
         XCTAssertNil(try read(copyToDownloads(file, engine: engine, saveAnyway: !automatic, automatic: automatic)))
         let copy = URL(fileURLWithPath: try XCTUnwrap(read(copyToDownloads(file, engine: engine))))
         XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), "report")
-        let files = try manager.subpathsOfDirectory(atPath: copy.deletingLastPathComponent().deletingLastPathComponent().path)
-        XCTAssertEqual(files.filter { $0.hasSuffix(name) }.count, 1)
+        XCTAssertEqual(try manager.subpathsOfDirectory(atPath: copy.deletingLastPathComponent().deletingLastPathComponent().path).filter { $0.hasSuffix(name) }.count, 1)
     }
 
     #if os(Windows)
@@ -156,11 +155,9 @@ final class CopyToDownloadsTests: XCTestCase {
     }
 
     private func denyDirectoryWrites(at path: String) throws -> () -> Void {
-        let systemRoot = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
-        let icacls = URL(fileURLWithPath: systemRoot + "\\System32\\icacls.exe")
         func run(_ arguments: [String]) throws -> Int32 {
             let process = Process()
-            process.executableURL = icacls
+            process.executableURL = URL(fileURLWithPath: (ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows") + "\\System32\\icacls.exe")
             process.arguments = arguments
             process.standardOutput = Pipe()
             process.standardError = Pipe()
