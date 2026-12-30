@@ -102,7 +102,7 @@ class ScreenRegistryLintTests(unittest.TestCase):
                 self.assertIn(reason, output)
 
     def test_a_binding_that_is_not_a_class_name_is_reported_without_a_traceback(self):
-        for binding in (["ToyUI.ToySession"], {"class": "ToyUI.ToySession"}, 7, True):
+        for binding in (["ToyUI.ToySession"], {"class": "ToyUI.ToySession"}, 7, True, [], {}, 0, False):
             with self.subTest(binding=binding):
                 self.catalog([{"name": "ui"}, {"name": "toy", "binding": binding}])
                 status, output = self.run_lint("--ci")
