@@ -1,5 +1,4 @@
 import Colors
-import InlineStickerLayer
 import InputDataUI
 import LoomAppKit
 import LoomCore

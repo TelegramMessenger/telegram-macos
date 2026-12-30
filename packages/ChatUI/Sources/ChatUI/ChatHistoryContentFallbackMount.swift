@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineText
 import PlatformServices
 import HostedRows
 import InputDataUI

@@ -1,6 +1,6 @@
 import PlatformServices
 import ChatHistoryModel
-import InlineStickerLayer
+import InlineText
 import InputDataUI
 import InputTextView
 import LoomCore

@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineText
 import Foundation; import InputTextView
 import LoomCore
 import LoomUI

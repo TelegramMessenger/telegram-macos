@@ -114,6 +114,8 @@ let package = Package(
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+                .product(name: "InlineStickers", package: "InlineStickerLayer"),
+                .product(name: "InlineText", package: "InlineStickerLayer"),
                 richTextCore,
                 .product(name: "InputView", package: "InputView"),
             ] + ["BubbleText", "ChatCompactRules", "ChatDrawnRules", "LinkProgressHit", "ReactionsLayout", "RichMessageLayout"].map { .product(name: $0, package: "ChatCompactRows") } + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },

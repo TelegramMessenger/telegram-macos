@@ -8,7 +8,6 @@ import LoomTelegram
 import TelegramTheme
 import ColorPalette
 import TelegramUtils
-import InlineStickerLayer
 import InputDataUI
 import ChatModeTypes
 @testable import ChatListUI
