@@ -53,6 +53,7 @@ state lastVolume = 0.8 from store.watch("lastVolume", 0.8)
 
 state controlsHidden = true
 state idleTimer = nil
+state idleDeferredByMenu = false
 state optionsMenuOpened = false
 state adMenuOpened = false
 
@@ -68,6 +69,7 @@ func setControlsHidden(hidden) {
     controlsHidden = hidden
 }
 func restartIdle() {
+    idleDeferredByMenu = false
     idleTimer.cancel()
     idleTimer = after(1) { ui.publish(["controlsIdle"]) }
 }
@@ -88,11 +90,18 @@ on controlsIdle(pointer) {
     if pointer.leftDown {
         restartIdle()
     } else {
+        idleDeferredByMenu = optionsMenuOpened || adMenuOpened
         setControlsHidden(idleHidesControls(pointer))
         if controlsHidden { ui.publish(["hideCursor"]) }
     }
 }
-on controlsSuspended() { idleTimer.cancel() }
+on controlsSuspended() {
+    idleDeferredByMenu = false
+    idleTimer.cancel()
+}
+func resumeIdleAfterMenu() {
+    if idleDeferredByMenu && !optionsMenuOpened && !adMenuOpened { restartIdle() }
+}
 
 on playbackChanged(value) { data = [...data, ...value] }
 
@@ -219,6 +228,7 @@ on adMenuOpen() {
 
 on adMenuClose() {
     adMenuOpened = false
+    resumeIdleAfterMenu()
     ui.publish(["adMenuShown", false])
 }
 
@@ -229,7 +239,10 @@ on optionsMenu(options) {
 
 on optionsMenuOpen() { optionsMenuOpened = true }
 
-on optionsMenuClose() { optionsMenuOpened = false }
+on optionsMenuClose() {
+    optionsMenuOpened = false
+    resumeIdleAfterMenu()
+}
 
 func videoRateSlider(rate) = ["min": 0.2, "max": 2.5, "mid": 1, "value": rate, "icon": "menu_speed"]
 

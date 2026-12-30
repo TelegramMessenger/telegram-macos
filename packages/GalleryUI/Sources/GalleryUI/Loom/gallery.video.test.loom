@@ -278,6 +278,55 @@ test "controls reopened during their fade wait a full idle second again" {
     expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
 }
 
+test "closing options after idle gives a stationary pointer a new second" {
+    handle("controlsAttached", args: [true])
+    handle("optionsMenuOpen")
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    handle("controlsIdle", args: [["menu": true]])
+    expect(element("controlsPanel").exists)
+    handle("optionsMenuClose")
+    advance(950)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    advance(60)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
+    handle("controlsIdle", args: [["insideVideo": true]])
+    expect(!element("controlsPanel").exists)
+}
+
+test "after the ad menu closes the fresh pointer check still protects the controls" {
+    handle("controlsAttached", args: [true])
+    handle("adMenuOpen")
+    advance(1010)
+    handle("controlsIdle", args: [["menu": true]])
+    handle("adMenuClose")
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
+    handle("controlsIdle", args: [["insideControls": true]])
+    expect(element("controlsPanel").exists)
+    expectCall("ui.publish", args: [["hideCursor"]], count: 0)
+}
+
+test "an early menu close keeps the original pointer deadline" {
+    handle("controlsAttached", args: [true])
+    handle("optionsMenuOpen")
+    advance(500)
+    handle("optionsMenuClose")
+    advance(510)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+}
+
+test "closing a menu after focus loss cannot restart idle" {
+    handle("controlsAttached", args: [true])
+    handle("adMenuOpen")
+    advance(1010)
+    handle("controlsIdle", args: [["menu": true]])
+    handle("controlsSuspended")
+    handle("adMenuClose")
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+}
+
 test "losing focus cancels the idle deadline" {
     handle("controlsAttached", args: [true])
     advance(500)
