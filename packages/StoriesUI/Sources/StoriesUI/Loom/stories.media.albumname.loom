@@ -51,7 +51,7 @@ on submit(id) {
 
 on primary() {
     if !finished && !saving {
-        if trim(name) == "" {
+        if trim(name) == "" || utf16(name) > 16 {
             ui.shake("name")
         } else if renaming && name == opened {
             finished = true
@@ -80,9 +80,11 @@ on failed() {
 }
 
 on secondary() {
-    if hasDraft() {
-        ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
-    } else { emit("discarded") }
+    if !finished {
+        if hasDraft() {
+            ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
+        } else { emit("discarded") }
+    }
 }
 
 on discarded() {

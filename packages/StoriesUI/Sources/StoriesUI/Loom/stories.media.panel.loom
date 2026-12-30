@@ -47,7 +47,7 @@ func withSelection(pinned, selection) = pinned + filter(selection, id => !contai
 
 on pinSelection() {
     let selection = panel.selection
-    if count(selection) > 0 {
+    if mutation == nil && !panel.archived && count(selection) > 0 {
         let next = withSelection(data.pinnedIds, selection)
         if count(next) > data.pinLimit {
             ui.toast(l10n("StoryMedia.Tooltip.Limit_other", data.pinLimit))
@@ -67,12 +67,18 @@ on archived() {
 }
 
 on deleteReady(ids, token) {
-    pendingDelete = ["ids": ids, "token": token]
-    ui.confirm("deleteConfirmed", nil, l10n("StoryMedia.DeleteConfirm_other", count(ids)), l10n("Modal.Delete"))
+    if mutation == nil && count(ids) > 0 {
+        pendingDelete = ["ids": ids, "token": token]
+        ui.confirm("deleteConfirmed", nil, l10n("StoryMedia.DeleteConfirm_other", count(ids)), l10n("Modal.Delete"))
+    }
 }
 
 on deleteConfirmed() {
-    stories.mediaDeleteStories(pendingDelete.ids, pendingDelete.token)
+    let request = pendingDelete
+    pendingDelete = ["ids": [], "token": ""]
+    if mutation == nil && count(request.ids) > 0 {
+        stories.mediaDeleteStories(request.ids, request.token)
+    }
 }
 
 ZStack(alignment: .topLeading) {

@@ -45,3 +45,16 @@ test "Raw folders acquire the All chip and track selection and the album limit" 
     set(data: ["folders": [], "selected": -1, "access": true, "albumsLimit": 2])
     expect(count(chips()) == 0)
 }
+
+test "album actions ignore unavailable add, missing albums, unavailable share, and busy mutations" {
+    set(data: ["folders": [["id": 1, "title": "Trips"]], "selected": -1, "access": true, "albumsLimit": 1, "hasAddress": false, "ink": nil], mutation: nil)
+    handle("open", args: [-2, "add"])
+    handle("albumMenu", args: [["share", 1]])
+    handle("albumMenu", args: [["rename", 99]])
+    handle("albumMenu", args: [["delete", 99]])
+    set(mutation: ["action": "deleteAlbum", "album": 1, "story": nil])
+    handle("albumMenu", args: [["rename", 1]])
+    handle("albumMenu", args: [["delete", 1]])
+    expectCall("ui.publish", count: 0)
+    expectCall("stories.mediaPrepareDelete", count: 0)
+}
