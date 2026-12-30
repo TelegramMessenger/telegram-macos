@@ -119,6 +119,11 @@ test "a waiting bought gifts link ignores taps and sweeps once the 0.1 s tick pa
     expectCall("gifts.acquired", count: 0)
 }
 
+test "An upcoming auction shows hours beyond one day" {
+    expect(countdownText(144000) == "40:00:00")
+    expect(countdownText(172800) == "2 days")
+}
+
 test "the bid badge centres the star and label in at least 100 points" {
     expect(badgeLayout("50").width == 100)
     expect(badgeLayout("50").inset == 18)
@@ -138,7 +143,7 @@ test "bid colours, countdowns, amounts and rank widths come from the document" {
     expect(countdownText(0) == "00:00")
     expect(countdownText(65) == "01:05")
     expect(countdownText(3725) == "1:02:05")
-    expect(countdownText(90000) == "1 day")
+    expect(countdownText(90000) == "25:00:00")
     expect(countdownText(1209600) == "2 weeks")
     expect(rankWidth(1) == 24)
     expect(rankWidth(123456) > 24)
@@ -148,7 +153,7 @@ test "bid colours, countdowns, amounts and rank widths come from the document" {
 
 test "the time left of an auction is the shared clock with its sign" {
     expect(countdownText(0) == "00:00" && countdownText(59) == "00:59" && countdownText(60) == "01:00" && countdownText(3599) == "59:59")
-    expect(countdownText(3600) == "1:00:00" && countdownText(86399) == "23:59:59" && countdownText(86400) == "1 day" && countdownText(183600) == "2 days")
+    expect(countdownText(3600) == "1:00:00" && countdownText(86399) == "23:59:59" && countdownText(86400) == "1 day" && countdownText(183600) == "51:00:00")
     expect(countdownText(604800) == "1 week" && countdownText(1209600) == "2 weeks" && countdownText(-5) == "-00:05" && countdownText(-65) == "-01:05")
 }
 
