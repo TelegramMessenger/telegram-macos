@@ -3303,7 +3303,7 @@ component ReactionsBar(barWidth, barHeight, barX, barY, bubble, tailRect, size) 
     }.frame(width: size[0], height: size[1]).shadow(color: "#000000", radius: 2, opacity: 0.2).accessibility(role: "none")
 }
 component SwapSuggestions(width, rows) {
-    ScrollView(.horizontal, wheel: "horizontal") {
+    ScrollView(.horizontal, wheel: "pass") {
         List(.horizontal, spacing: 0) {
             for item in rows key item.id {
                 ZStack {
