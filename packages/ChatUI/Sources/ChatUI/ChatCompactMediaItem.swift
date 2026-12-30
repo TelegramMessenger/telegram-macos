@@ -173,7 +173,8 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
                                                      chat: list?.chat ?? ChatCompactChrome.chat(parent, interaction: interaction)) else { return nil }
         let overlay = captionMessage == nil || Self.invertsMedia(captionMessage)
         guard let look = ChatHistoryStatus.look(.init(incoming: incoming, overlay: overlay, media: true), presentation: presentation) else { return nil }
-        self.markupSource = ChatCompactChrome.markupSource(EngineMessage(parent), entry: first, presentation: presentation, isIncoming: incoming).source
+        self.markupSource = ChatCompactChrome.markupSource(EngineMessage(parent), entry: first, presentation: presentation,
+                                                          isIncoming: incoming, isLogInteraction: interaction.isLogInteraction).source
         var chrome: ChatCompactChrome.Layout?
         if bubbled {
             guard var layout = ChatCompactChrome.layout(parent, itemType: type, interaction: interaction, presentation: presentation,

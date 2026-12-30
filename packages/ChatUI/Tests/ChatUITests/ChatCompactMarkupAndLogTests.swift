@@ -15,13 +15,30 @@ final class ChatCompactMarkupSupportTests: ChatUITestCase {
         let styled = ReplyMarkupButton(title: "Tonplay", titleWhenForwarded: nil, action: .url("https://telegram.me/tonplay/dapp"), style: .init(color: .primary, iconFileId: 5_368_324_170_671_202_286))
         let (msg, entry) = makeEntry(styled)
         XCTAssertTrue(ChatCompactChrome.markupSupported(EngineMessage(msg)))
-        let rebuilt = ChatCompactChrome.markupSource(EngineMessage(msg), entry: entry, presentation: theme, isIncoming: false)
+        let rebuilt = ChatCompactChrome.markupSource(EngineMessage(msg), entry: entry, presentation: theme, isIncoming: false, isLogInteraction: false)
         XCTAssertTrue(rebuilt.supported && rebuilt.source?.rows.first?.first?.title.string == clown_space + "Tonplay")
         XCTAssertEqual(try XCTUnwrap(rebuilt.source.flatMap { ChatCompactChrome.markup($0, width: 280, scale: 2) }).rows.first?.count, 1)
         XCTAssertFalse(ChatCompactChrome.markupSupported(EngineMessage(makeEntry(.init(title: "Approve", titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)).0)))
         let (login, row) = makeEntry(.init(title: "Log in", titleWhenForwarded: nil, action: .urlAuth(url: "https://example.com", buttonId: 1), style: nil))
-        let button = ChatCompactChrome.markupSource(EngineMessage(login), entry: row, presentation: theme, isIncoming: false).source?.rows.first?.first
+        let button = ChatCompactChrome.markupSource(EngineMessage(login), entry: row, presentation: theme, isIncoming: false, isLogInteraction: false).source?.rows.first?.first
         XCTAssertTrue(try XCTUnwrap(button?.icon) === theme.chat.serviceIcon(.actionUrl, theme: theme))
+    }
+
+    func testSuggestedPostMarkupIsHiddenFromAdminLog() throws {
+        try cardContext { _, author, _ in
+            func id(_ value: Int64) -> EnginePeer.Id { .init(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(value)) }
+            let channel = makeChatTestChannel(id: id(71), title: "News", info: .broadcast(.init(flags: [])), flags: [.isCreator])
+            let direct = makeChatTestChannel(id: id(72), title: "News", info: .group(.init(flags: [])), flags: [.isMonoforum], linkedMonoforumId: channel.id)
+            let post = cardMessage(chat: direct, media: [], peers: [channel]).withUpdatedAuthor(author).withUpdatedFlags([.Incoming]).withUpdatedAttributes([
+                SuggestedPostMessageAttribute(amount: .init(amount: .init(value: 500, nanos: 0), currency: .stars), timestamp: 1_797_508_800, state: nil)
+            ])
+            let entry = ChatHistoryEntry.MessageEntry(post, post.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+            let regular = ChatCompactChrome.markupSource(EngineMessage(post), entry: entry, presentation: theme, isIncoming: true, isLogInteraction: false)
+            XCTAssertEqual(regular.source?.rows.map(\.count), [2, 1])
+            let log = ChatCompactChrome.markupSource(EngineMessage(post), entry: entry, presentation: theme, isIncoming: true, isLogInteraction: true)
+            XCTAssertTrue(log.supported)
+            XCTAssertNil(log.source)
+        }
     }
 }
 
