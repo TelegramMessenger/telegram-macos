@@ -157,6 +157,7 @@ func chatListGramBadgeHidesUnreadCounter(hasGramBadge: Bool, unreadCount: Int32?
     return hasGramBadge && unreadCount == 1
 }
 
+protocol ChatListCustomMenuRow {}
 public class ChatListRowItem: ChatListRow {
     
 
@@ -730,7 +731,7 @@ public class ChatListRowItem: ChatListRow {
     
     public static func toggleMuted(context: any AccountContextProtocol, peerId: EnginePeer.Id, isMuted: Bool, threadId: Int64?, threadData: MessageHistoryThreadData?) {
         if isMuted {
-            _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: threadId).start()
+            _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: threadId, shownMuted: true).start()
             return
         }
         let entries: [(String, PeerMuteRules.Change, Bool)] = [
@@ -750,12 +751,15 @@ public class ChatListRowItem: ChatListRow {
 
     public func togglePinned() {
         guard let peerId else { return }
-        ChatListRowItem.togglePinned(context: context, peerId: peerId, mode: self.mode, filter: filter, associatedGroupId: associatedGroupId)
+        ChatListRowItem.togglePinned(context: context, peerId: peerId, shownPinned: isPinned, mode: self.mode, filter: filter, associatedGroupId: associatedGroupId)
     }
 
-    public static func togglePinned(context: any AccountContextProtocol, peerId: EnginePeer.Id, mode: ChatListRowItem.Mode, filter: ChatListFilter, associatedGroupId: EngineChatList.Group) {
+    public static func togglePinned(context: any AccountContextProtocol, peerId: EnginePeer.Id, shownPinned: Bool, mode: ChatListRowItem.Mode, filter: ChatListFilter, associatedGroupId: EngineChatList.Group) {
         switch mode {
-        case let .topic(threadId, _), let .savedMessages(threadId):
+        case let .topic(threadId, _):
+            let unchanged = context.engine.peers.getForumChannelPinnedTopics(id: peerId) |> SwiftSignalKit.filter { $0.contains(threadId) == shownPinned } |> deliverOnMainQueue
+            _ = unchanged.start(next: { _ in toggleTopicPinned(context: context, peerId: peerId, threadId: threadId) })
+        case let .savedMessages(threadId):
             toggleTopicPinned(context: context, peerId: peerId, threadId: threadId)
         case .chat:
             let location: TogglePeerChatPinnedLocation = if case .filter = filter {
@@ -763,7 +767,7 @@ public class ChatListRowItem: ChatListRow {
             } else {
                 .group(associatedGroupId._asGroup())
             }
-            _ = (context.engine.peers.toggleItemPinned(location: location, itemId: .peer(peerId)) |> deliverOnMainQueue).start(next: { result in
+            _ = (togglePinned(context.engine, location: location, peerId: peerId, shownPinned: shownPinned) |> deliverOnMainQueue).start(next: { result in
                 guard case .limitExceeded = result else { return }
                 let limit = chatListPinLimit(filter: filter, group: associatedGroupId)
                 if context.isPremium, case .pin = limit {
@@ -779,6 +783,13 @@ public class ChatListRowItem: ChatListRow {
         }
     }
     
+    static func togglePinned(_ engine: TelegramEngine, location: TogglePeerChatPinnedLocation, peerId: EnginePeer.Id, shownPinned: Bool) -> Signal<TogglePeerChatPinnedResult, NoError> {
+        return engine.peers.getPinnedItemIds(location: location) |> mapToSignal { pinned -> Signal<TogglePeerChatPinnedResult, NoError> in
+            guard pinned.contains(.peer(peerId)) == shownPinned else { return .single(.done) }
+            return engine.peers.toggleItemPinned(location: location, itemId: .peer(peerId))
+        }
+    }
+
     public func toggleArchive() {
         guard let peerId else { return }
         Self.move(context: context, peerIds: [peerId], to: associatedGroupId == .root ? .archive : .root)
@@ -812,10 +823,6 @@ public class ChatListRowItem: ChatListRow {
         }
     }
     
-    var hasCustomMenu: Bool {
-        return false
-    }
-
     func loomMenu() -> Signal<ChatListRowMenu?, NoError> {
         let context = self.context
         let screen = self.analyticsMenuScreen
@@ -879,7 +886,7 @@ public class ChatListRowItem: ChatListRow {
                 if let peerId, let signal = AppActions.perform(.chatRemoveThreadInteractively, context, (peerId, threadId, peer?.id)) { _ = signal.start() }
             case "pin":
                 select(isPinned ? .unpin : .pin)
-                if let peerId { ChatListRowItem.togglePinned(context: context, peerId: peerId, mode: mode, filter: filter, associatedGroupId: associatedGroupId) }
+                if let peerId { ChatListRowItem.togglePinned(context: context, peerId: peerId, shownPinned: isPinned, mode: mode, filter: filter, associatedGroupId: associatedGroupId) }
             case "mute":
                 select(isMuted ? .unmute : .mute)
                 if let effectivePeerId { ChatListRowItem.toggleMuted(context: context, peerId: effectivePeerId, isMuted: isMuted, threadId: threadId, threadData: mode.threadData) }

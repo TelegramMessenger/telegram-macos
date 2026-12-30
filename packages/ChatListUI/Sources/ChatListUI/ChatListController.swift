@@ -456,7 +456,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem), let event = event ?? Platform.current.input.currentEvent else {
             return
         }
-        if let row = item as? ChatListRowItem, !row.hasCustomMenu {
+        if let row = item as? ChatListRowItem, !(row is ChatListCustomMenuRow) {
             loomMenuDisposable.set((row.loomMenu() |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak loomRows] menu in
                 guard let self, let loomRows, let menu, let loomView = loomRows.screen.loomView else { return }
                 let options = self.menuOptions(loomRows, view: loomView, key: key, event: event)

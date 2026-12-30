@@ -221,7 +221,7 @@ func searchPeerMenu(peer: EnginePeer, context: any AccountContextProtocol, targe
                 ChatListRowMenu.mute(id, context: context, peerId: notificationPeerId, threadId: nil)
             case "pin":
                 _ = (storePeer |> mapToSignal { _ in snapshotSignal } |> deliverOnMainQueue).start(next: { current in
-                    ChatListRowItem.togglePinned(context: context, peerId: peerId, mode: .chat, filter: .allChats, associatedGroupId: EngineChatList.Group(current.folders.pinGroupId))
+                    ChatListRowItem.togglePinned(context: context, peerId: peerId, shownPinned: state.isPinned, mode: .chat, filter: .allChats, associatedGroupId: EngineChatList.Group(current.folders.pinGroupId))
                 })
             case "folder":
                 guard let filterId = ChatListRowMenu.argument(id)?.asInt,
