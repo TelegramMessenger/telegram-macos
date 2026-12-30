@@ -205,6 +205,14 @@ test "canvas resize rounds each axis and reapplies the crop constraints" {
     expect(state("aspect") == "square")
 }
 
+test "A smaller canvas keeps the chosen landscape ratio" {
+    set(w: 640, h: 480)
+    handle("setRect", args: [80, 80, 160, 90, "16x9", true])
+    handle("resizeArea", args: [320, 240])
+    handle("resizeArea", args: [160, 120])
+    expect(rh >= 40 && abs(rw * 9 - rh * 16) < 0.001)
+}
+
 test "layout fits the photo into the canvas and rescales the crop on resize" {
     handle("layout", args: [400, 400, 600, 400, false])
     expect(state("w") == 392 && state("h") == 262 && state("cw") == 400 && state("ch") == 400)
