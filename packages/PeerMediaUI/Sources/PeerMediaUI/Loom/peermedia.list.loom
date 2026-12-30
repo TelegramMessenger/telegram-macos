@@ -264,7 +264,7 @@ func matchesPage(link, pageURL) = pageURL != nil && (link.webURL == pageURL || p
 func leadsToMessage(row) = row.kind == "link" && first(row.links) == nil && !row.hasPage
 
 func openSharedLink(row, tapped) {
-    let link = tapped ?? find(row.links, item => matchesPage(item, row.pageURL)) ?? first(row.links)
+    let link = tapped ?? find(row.links, item => row.pageURL != nil && (item.url == row.pageURL || item.webURL == row.pageURL)) ?? find(row.links, item => matchesPage(item, row.pageURL)) ?? first(row.links)
     let preview = tapped == nil || count(row.links) == 1 || matchesPage(link, row.pageURL)
     if listSelecting() { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
     else if row.instant && preview { ui.publish(["action": "instant", "id": row.id]) }
