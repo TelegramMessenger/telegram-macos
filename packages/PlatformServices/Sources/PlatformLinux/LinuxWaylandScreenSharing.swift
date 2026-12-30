@@ -10,7 +10,7 @@ public final class LinuxWaylandScreenSharing: PlatformListedScreenSharing {
 
     public static func isWaylandSession(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         guard environment["WAYLAND_DISPLAY"]?.isEmpty == false else { return false }
-        return environment["XDG_SESSION_TYPE"].map { $0.hasPrefix("wayland") } ?? true
+        return environment["XDG_SESSION_TYPE"]?.hasPrefix("wayland") ?? (environment["DISPLAY"]?.isEmpty != false)
     }
 
     private let lock = NSLock()
