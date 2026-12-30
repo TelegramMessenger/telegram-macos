@@ -11,6 +11,8 @@ requires account
 
 import format
 import peers
+import time
+import "telegram:refusals"
 import ui
 
 state hash = ""
@@ -31,9 +33,13 @@ on primary() {
         phase = "submitted"
         button = ["loading": true]
         try {
-            let result = await peers.joinInvite(hash)
+            let result = await race(peers.joinInvite(hash), time.sleep(saveReplyTimeout))
             let status = result.status
-            if phase == "submitted" {
+            if phase == "submitted" && result == true {
+                phase = "preview"
+                button = ["loading": false]
+                ui.info(refusal("timeout"))
+            } else if phase == "submitted" {
                 phase = "finished"
                 if status == "requestSent" { ui.toast(l10n("RequestJoin.Sent")) }
                 if status == "tooMuchUsers" { ui.info(l10n("Group.UsersTooMuchError")) }

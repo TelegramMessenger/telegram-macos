@@ -1,6 +1,7 @@
 {
   "state": {},
   "scenarios": {
+    "silent": {"libraries": {"savedMessages.setTagTitle": {"value": null, "delayMs": 45000}}},
     "label": {"state": {"label": "Travel"}}
   }
 }

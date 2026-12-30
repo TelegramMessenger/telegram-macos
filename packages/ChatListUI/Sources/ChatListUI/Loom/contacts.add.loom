@@ -15,6 +15,8 @@ import contacts
 import typedName from "telegram:typedName"
 import navigate
 import text
+import time
+import "telegram:refusals"
 import ui
 
 state firstName = ""
@@ -79,8 +81,12 @@ on primary() {
             button = ["loading": true]
             let blankNote = trim(note) == ""
             try {
-                let peerId = await contacts.import(["firstName": name.first, "lastName": name.last, "phone": phone, "note": blankNote ? "" : note, "noteEntities": blankNote ? [] : noteEntities])
-                if peerId != nil {
+                let peerId = await race(contacts.import(["firstName": name.first, "lastName": name.last, "phone": phone, "note": blankNote ? "" : note, "noteEntities": blankNote ? [] : noteEntities]), time.sleep(saveReplyTimeout))
+                if peerId == true {
+                    saving = false
+                    button = ["loading": false]
+                    ui.info(refusal("timeout"))
+                } else if peerId != nil {
                     saved = true
                     navigate.chat(peerId)
                     ui.done()

@@ -114,3 +114,14 @@ test "a note of only spaces and empty lines is not a draft and is not saved with
     handle("primary")
     expectCall("contacts.import", args: [["firstName": "Anna", "lastName": "Kovalenko", "phone": "+380501234567", "note": "", "noteEntities": []]], count: 1)
 }
+
+test "a new contact with no answer gives the button back after 30 seconds" {
+    scenario("silent")
+    handle("primary")
+    advance(29999)
+    expect(saving)
+    advance(1)
+    expect(!saving && button.loading == false && firstName == "Ada")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}
