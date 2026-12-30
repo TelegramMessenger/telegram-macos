@@ -512,6 +512,10 @@ def main():
         sys.exit(f"{cache} is not a directory: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
     with stage_lock(cache):
+        for name in ("unfinished", "patch.stamp"):
+            marker = extended(cache / name)
+            if marker.is_dir():
+                sys.exit(f"{marker} is a directory: choose another folder")
         if options.save:
             if not (cache / "base").is_dir() or not (output / "Sources").is_dir():
                 sys.exit(f"{output} has no staged engine: run stage.py without --save first")
