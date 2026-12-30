@@ -36,6 +36,13 @@ test "a crop that was not changed closes without a question" {
     expectCall("ui.done", args: [nil], count: 1)
 }
 
+test "A window resize shows exactly the video region that Done returns" {
+    set(stillWidth: 16, stillHeight: 9, width: 1008, height: 720)
+    handle("place", args: [rect(0.25, 0.25, 0.0625, 60 / 540)])
+    set(width: 528, height: 480)
+    expect(current(480, 270) == points(result().crop, 480, 270))
+}
+
 test "a drawn crop that was flipped or turned back closes without a question" {
     set(stillWidth: 16, stillHeight: 9, selection: ["x": 0.123, "y": 0.234, "w": 0.345, "h": 0.456])
     handle("appear")

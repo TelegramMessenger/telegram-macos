@@ -85,7 +85,7 @@ func locked(r, c, k, W, H) = k > 0 ? (c == "t" || c == "b" ? lockedVertical(r, c
 func step(r, c, k, W, H) = locked(clamped(r, c, k, W, H), c, k, W, H)
 func settleFrom(r, next, c, k, W, H, n) = next == r || n <= 0 ? next : settleFrom(next, step(next, c, k, W, H), c, k, W, H, n - 1)
 func settle(r, c, k, W, H) = settleFrom(r, step(r, c, k, W, H), c, k, W, H, 12)
-func current(W, H) = box != nil && box.W == W && box.H == H ? box.r : settle(points(selectedCrop(), W, H), "", ratio(aspect, W, H), W, H)
+func current(W, H) = box != nil && box.W == W && box.H == H ? box.r : points(selectedCrop(), W, H)
 func boxed(r, W, H) = ["r": r, "W": W, "H": H]
 func highlighted(r, W, H) = rect(max(1, r.x), max(1, r.y), min(r.w, W - 2), min(r.h, H - 2))
 
