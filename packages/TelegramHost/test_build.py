@@ -2230,6 +2230,32 @@ class ResourceStagingTests(unittest.TestCase):
                 copy.assert_called_once_with(engine, target)
             self.assertEqual(target.read_bytes(), b"edit")
 
+    def test_windows_only_recopies_changed_resource_files(self):
+        source = self.checkout("checkout", "original") / "Resources/data"
+        flat = source / "PhoneCountries.txt"
+        folder = source / "countries"
+        nested = folder / "flag.png"
+        extra = self.output / folder.name / "custom.png"
+        with patch.multiple(build, SYSTEM="Windows", files=lambda *_: [flat, folder]):
+            build.place_resources(None, None, self.output)
+            extra.write_bytes(b"keep")
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.place_resources(None, None, self.output)
+                copy.assert_not_called()
+                for file in (flat, nested):
+                    target = self.output / file.relative_to(source)
+                    before = file.stat()
+                    file.write_bytes(b"modified")
+                    os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))
+                    build.place_resources(None, None, self.output)
+                    copy.assert_called_once_with(file, target)
+                    self.assertEqual(target.read_bytes(), b"modified")
+                    copy.reset_mock()
+                (self.output / folder.name / nested.name).unlink()
+                build.place_resources(None, None, self.output)
+                copy.assert_called_once_with(nested, self.output / folder.name / nested.name)
+            self.assertEqual(extra.read_bytes(), b"keep")
+
     def test_windows_resource_copies_keep_their_existing_behavior(self):
         current = self.checkout("checkout", "source")
         with patch.object(build, "SYSTEM", "Windows"):

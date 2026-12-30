@@ -1244,12 +1244,18 @@ class TelegramPackageTests(unittest.TestCase):
                                     artifact = output / filename
                                     artifact.parent.mkdir(parents=True, exist_ok=True)
                                     artifact.touch()
+                                    if filename == "loom_gpui.dll":
+                                        (output / "loom_gpui.dll.lib").write_bytes(b"import library")
                                     return json.dumps({"reason": "compiler-artifact", "manifest_path": str(manifest), "filenames": [str(artifact)]})
                             elif command[:2] == ("swift", "build"):
                                 variables.update(options)
                                 raise ReachedSwift()
                             else:
                                 self.fail(f"Unexpected command: {command}")
+
+                        def stage(source, destination):
+                            if destination.name == "loom_gpui.lib":
+                                destination.write_bytes(source.read_bytes())
 
                         with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--scratch", scratch, "--jobs", "1", "--unchecked"]), \
                                 patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
@@ -1258,7 +1264,8 @@ class TelegramPackageTests(unittest.TestCase):
                                 patch.object(build, "bash") as bash, \
                                 patch.object(build, "call_engine", return_value=engine / "calls/lib"), patch.object(build, "app_information", return_value={"SOURCE": "DEBUG"}), \
                                 patch.object(build, "windows_resource", return_value=engine / "Telegram.res"), \
-                                patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), patch.object(build.shutil, "copyfile") as copy, \
+                                patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), \
+                                patch.object(build.shutil, "copyfile", side_effect=stage) as copy, \
                                 self.assertRaises(ReachedSwift):
                             build.main()
                         self.assertEqual(outputs, {native: selected_native, build.WINDOW: selected})
