@@ -10,6 +10,15 @@ final class AccountPeerObservationTests: XCTestCase {
         makeTestUser(firstName: name, flags: premium ? [.isPremium] : [])
     }
 
+    private func blocks(of count: Int, _ observe: () -> Disposable) -> Int {
+        observe().dispose()
+        let before = liveBlocks()
+        let observers = (0..<count).map { _ in observe() }
+        let after = liveBlocks()
+        observers.forEach { $0.dispose() }
+        return after - before
+    }
+
     func testPremiumObserverAllocationBudget() {
         Queue.mainQueue().sync {
             let peers = ValuePromise<EnginePeer?>(.user(user("A", premium: true)))
@@ -20,15 +29,10 @@ final class AccountPeerObservationTests: XCTestCase {
                     return .never()
                 }, updatePeer: { _, _ in updates += 1 }, updateTrial: { _ in })
             }
-            observe().dispose()
-            let count = 128
-            let before = liveBlocks()
-            let observers = (0..<count).map { _ in observe() }
-            let after = liveBlocks()
-            observers.forEach { $0.dispose() }
+            let count = 128, blocks = blocks(of: count, observe)
             peers.set(nil)
             XCTAssertEqual(updates, count + 1)
-            XCTAssertLessThan(after - before, 35 * count)
+            XCTAssertLessThan(blocks, 35 * count)
         }
     }
 
@@ -149,15 +153,10 @@ final class AccountPeerObservationTests: XCTestCase {
             func observe() -> Disposable {
                 observeAccountPeer(peers.get(), trial: { trial.get() }, updatePeer: { _, _ in }, updateTrial: { _ in updates += 1 })
             }
-            observe().dispose()
-            let count = 128
-            let before = liveBlocks()
-            let observers = (0..<count).map { _ in observe() }
-            let after = liveBlocks()
-            observers.forEach { $0.dispose() }
+            let count = 128, blocks = blocks(of: count, observe)
             trial.set(Trial(remainingCount: 7))
             XCTAssertEqual(updates, count + 1)
-            XCTAssertLessThan(after - before, 26 * count)
+            XCTAssertLessThan(blocks, 26 * count)
         }
     }
 

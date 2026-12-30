@@ -110,6 +110,21 @@ final class ContentFilterTests: XCTestCase {
         XCTAssertNil(SearchTheme(.grayBackground, nil, theme.placeholder, .text, .grayText).iconColor)
     }
 
+    private func filtered(_ original: [UInt8], by filter: ContentFilter, width: Int, height: Int, bytesPerRow bpr: Int, _ message: String) -> [UInt8] {
+        let weights = filter.matrix.map { row in row.map { Int(($0 * 1024).rounded()) } }
+        var pixels = original
+        filter.applyBGRA(&pixels, width: width, height: height, bytesPerRow: bpr)
+        for row in 0 ..< height {
+            for col in 0 ..< width {
+                let i = row * bpr + col * 4
+                let src = [Int(original[i + 2]), Int(original[i + 1]), Int(original[i])]
+                let exp = weights.map { r in UInt8(clamping: (r[0] * src[0] + r[1] * src[1] + r[2] * src[2] + 512) / 1024) }
+                XCTAssertEqual([pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]], [exp[2], exp[1], exp[0], original[i + 3]], message)
+            }
+        }
+        return pixels
+    }
+
     func testAlignedPaddedAndUnalignedWidthsMatchRoundedMatrixAndPreservePadding() {
         let filters = [
             ContentFilter.monochrome,
@@ -119,7 +134,6 @@ final class ContentFilterTests: XCTestCase {
             ContentFilter(saturation: 0.55)
         ]
         for filter in filters {
-            let weights = filter.matrix.map { row in row.map { Int(($0 * 1024).rounded()) } }
             for width in [1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17] {
                 for pad in [0, 1, 4, 7] {
                     let height = 3, bpr = width * 4 + pad
@@ -134,15 +148,8 @@ final class ContentFilterTests: XCTestCase {
                             original[i + 3] = UInt8(truncatingIfNeeded: row * 37 + col * 13 + 1)
                         }
                     }
-                    var pixels = original
-                    filter.applyBGRA(&pixels, width: width, height: height, bytesPerRow: bpr)
+                    let pixels = filtered(original, by: filter, width: width, height: height, bytesPerRow: bpr, "w=\(width) pad=\(pad)")
                     for row in 0 ..< height {
-                        for col in 0 ..< width {
-                            let i = row * bpr + col * 4
-                            let src = [Int(original[i + 2]), Int(original[i + 1]), Int(original[i])]
-                            let exp = weights.map { r in UInt8(clamping: (r[0] * src[0] + r[1] * src[1] + r[2] * src[2] + 512) / 1024) }
-                            XCTAssertEqual([pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]], [exp[2], exp[1], exp[0], original[i + 3]], "w=\(width) pad=\(pad)")
-                        }
                         for p in 0 ..< pad {
                             XCTAssertEqual(pixels[row * bpr + width * 4 + p], 0xA5, "padding w=\(width) pad=\(pad)")
                         }
@@ -173,7 +180,6 @@ final class ContentFilterTests: XCTestCase {
             ContentFilter(saturation: 0.37, tint: 0x40C0FF)
         ]
         for filter in filters {
-            let weights = filter.matrix.map { row in row.map { Int(($0 * 1024).rounded()) } }
             for extra in [1, 2, 3] {
                 let width = 36, height = 5, bpr = 152
                 let baseCount = (height - 1) * bpr + width * 4
@@ -190,16 +196,7 @@ final class ContentFilterTests: XCTestCase {
                 for tail in 0 ..< extra {
                     original[baseCount + tail] = UInt8(0xE1 + tail)
                 }
-                var pixels = original
-                filter.applyBGRA(&pixels, width: width, height: height, bytesPerRow: bpr)
-                for row in 0 ..< height {
-                    for col in 0 ..< width {
-                        let i = row * bpr + col * 4
-                        let src = [Int(original[i + 2]), Int(original[i + 1]), Int(original[i])]
-                        let exp = weights.map { r in UInt8(clamping: (r[0] * src[0] + r[1] * src[1] + r[2] * src[2] + 512) / 1024) }
-                        XCTAssertEqual([pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]], [exp[2], exp[1], exp[0], original[i + 3]], "extra=\(extra)")
-                    }
-                }
+                let pixels = filtered(original, by: filter, width: width, height: height, bytesPerRow: bpr, "extra=\(extra)")
                 for tail in 0 ..< extra {
                     XCTAssertEqual(pixels[baseCount + tail], UInt8(0xE1 + tail), "trailing byte \(tail) extra=\(extra)")
                 }

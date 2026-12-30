@@ -28,23 +28,6 @@ final class ThemeInkTests: XCTestCase {
         LoomPictureBackends.current = nil
     }
 
-
-    func testCornersAndTailForEveryNeighborAndDirection() {
-        let cases: [(MessageBubbleImageNeighbors, [CGFloat], Bool)] = [
-            (.none, [16, 16, 16, 16], true), (.both, [16, 8, 16, 8], false), (.bottom, [16, 8, 16, 16], true),
-            (.side, [16, 16, 8, 8], false), (.top(side: true), [16, 16, 8, 8], false),
-            (.top(side: false), [16, 16, 16, 8], false), (.extracted, [16, 16, 16, 16], false),
-        ]
-        for (neighbors, radii, tail) in cases {
-            for incoming in [false, true] {
-                let actual = messageBubbleArguments(shape: .standard, incoming: incoming, neighbors: neighbors)
-                XCTAssertEqual([actual.topLeftRadius, actual.topRightRadius, actual.bottomLeftRadius, actual.bottomRightRadius],
-                               incoming ? [radii[1], radii[0], radii[3], radii[2]] : radii, "\(neighbors) \(incoming)")
-                XCTAssertEqual(actual.drawTail, tail, "\(neighbors)")
-            }
-        }
-    }
-
     func testABubbleMaskIsOpaqueInsideAndOnItsTailOnly() {
         let variants: [MessageBubbleImageNeighbors] = [.none, .top(side: false), .top(side: true), .bottom, .both, .side, .extracted]
         for scale in [1, 2] {

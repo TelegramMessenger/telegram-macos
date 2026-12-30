@@ -48,6 +48,18 @@ final class OpusDredWeightsLoaderTests: XCTestCase {
         return OpusDredWeightsLoader(directory: self.directory, expected: self.expected, runInBackground: { $0() })
     }
 
+    private func makeWaitingLoader() -> (loader: OpusDredWeightsLoader, entered: DispatchSemaphore, release: DispatchSemaphore) {
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let blob = self.blob
+        let loader = OpusDredWeightsLoader(directory: self.directory, expected: self.expected, readFile: { _ in
+            entered.signal()
+            release.wait()
+            return blob
+        })
+        return (loader, entered, release)
+    }
+
     private func start(_ loader: OpusDredWeightsLoader, _ fetch: ManualFetch, _ deadline: Deadline = Deadline()) -> CallStart {
         return CallStart(loader, fetch, deadline)
     }
@@ -263,14 +275,7 @@ final class OpusDredWeightsLoaderTests: XCTestCase {
     }
 
     func testPrefetchNeverChecksTheDiskOnTheCallingThread() {
-        let entered = DispatchSemaphore(value: 0)
-        let release = DispatchSemaphore(value: 0)
-        let blob = self.blob
-        let loader = OpusDredWeightsLoader(directory: self.directory, expected: self.expected, readFile: { _ in
-            entered.signal()
-            release.wait()
-            return blob
-        })
+        let (loader, entered, release) = self.makeWaitingLoader()
         let fetch = ManualFetch()
         loader.prefetch(fetch: { fetch.signal() })
         XCTAssertNil(loader.inMemoryWeights())
@@ -286,19 +291,12 @@ final class OpusDredWeightsLoaderTests: XCTestCase {
         }
         poll()
         wait(for: [landed], timeout: 2.0)
-        XCTAssertEqual(loader.inMemoryWeights(), blob)
+        XCTAssertEqual(loader.inMemoryWeights(), self.blob)
         XCTAssertEqual(fetch.calls, 0)
     }
 
     func testInMemoryWeightsDoNotWaitForADiskCheck() {
-        let entered = DispatchSemaphore(value: 0)
-        let release = DispatchSemaphore(value: 0)
-        let blob = self.blob
-        let loader = OpusDredWeightsLoader(directory: self.directory, expected: self.expected, readFile: { _ in
-            entered.signal()
-            release.wait()
-            return blob
-        })
+        let (loader, entered, release) = self.makeWaitingLoader()
         let checked = expectation(description: "disk check")
         var checkedWeights: Data?
         DispatchQueue.global().async {
@@ -316,8 +314,8 @@ final class OpusDredWeightsLoaderTests: XCTestCase {
         release.signal()
         wait(for: [checked], timeout: 2.0)
         XCTAssertEqual(inMemory, .some(nil))
-        XCTAssertEqual(checkedWeights, blob)
-        XCTAssertEqual(loader.inMemoryWeights(), blob)
+        XCTAssertEqual(checkedWeights, self.blob)
+        XCTAssertEqual(loader.inMemoryWeights(), self.blob)
     }
 
     func testAFailedDiskCheckIsNotRepeatedUntilADownload() {
