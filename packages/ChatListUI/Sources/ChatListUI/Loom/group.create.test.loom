@@ -494,6 +494,8 @@ test "a public link check that never finishes stops saying Checking" {
     expect(hasValidation() && validation.kind == "checking")
     advance(1)
     expect(username == "ada_news" && !hasValidation() && element("retryUsername").exists)
+    expect(element("retryUsername").frame.height >= 40)
+    expect(element("retryUsername").frame.width >= element("username").frame.width)
     tap("retryUsername")
     expectCall("peers.checkPublicName", args: ["ada_news"], count: 2)
     expectCall("peers.createGroup", count: 0)

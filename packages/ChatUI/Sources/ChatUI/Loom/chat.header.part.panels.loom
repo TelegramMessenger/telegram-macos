@@ -11,6 +11,7 @@ import "./chat.header.part.panelcontent.loom"
 import "./chat.header.part.paneldata.loom"
 import "./chat.header.part.groupcall.loom"
 import timers from "telegram:timer"
+import waitClock from "telegram:countdown"
 
 func panelHeights(m) = [
     "monoforum": 40, "search": 40, "botmanager": 40,
@@ -352,15 +353,16 @@ component HeaderBotAd(p, status, width, ns) {
         .onMenu { emit("botAdMenu", ns) }
 }
 
-func groupCallCountdownMagnitude(text) {
-    let characters = map(range(count(text)), i => substring(text, i, i + 1))
-    return parseInt(join(filter(characters, c => parseInt(c) != nil), "")) ?? 0
-}
+func groupCallWait(seconds) = abs(seconds) > 86400 && seconds % 86400 != 0
+    ? (seconds < 0 ? "-" : "") + waitClock.hms(abs(seconds)) : timers.timerText(seconds)
 
-func groupCallGlyphTransition(timer, previousSeconds) {
-    let previous = previousSeconds == nil ? timer : timers.timerText(previousSeconds)
-    return previous == timer ? "" : groupCallCountdownMagnitude(timer) < groupCallCountdownMagnitude(previous) ? "pushUp" : "push"
-}
+func groupCallWholeDays(seconds) = abs(seconds) >= 86400 && seconds % 86400 == 0
+
+func groupCallKeepsForm(timer, remaining, previousSeconds) = timer == "" || previousSeconds == nil || groupCallWholeDays(remaining) == groupCallWholeDays(previousSeconds)
+
+func groupCallGlyphTransition(timer, remaining, previousSeconds) =
+    timer == "" || previousSeconds == nil || !groupCallKeepsForm(timer, remaining, previousSeconds) || groupCallWait(previousSeconds) == timer ? ""
+        : abs(remaining) < abs(previousSeconds) ? "pushUp" : "push"
 
 func groupCallPixelFloor(value, scale) = floor(value * scale) / scale
 
@@ -418,15 +420,15 @@ func groupCallMeasureSegments(parts, font, width) {
     return reduce(parts, ["segments": [], "remaining": width, "width": 0, "height": 0], (acc, part) => groupCallSegmentStep(acc, part, font, digitWidth))
 }
 
-func groupCallTextMetrics(title, join, members, timer, titleWidth, membersWidth) {
+func groupCallTextRoom(width, timer, timerX) = max(0, timer == "" ? width - 100 : min(width - 100, timerX - 30))
+
+func groupCallTextMetrics(title, join, members, titleWidth, membersWidth) {
     let titleSize = groupCallLineSize(title, groupCallTitleFont(), titleWidth)
     let joinSize = groupCallLineSize(join, groupCallTitleFont(), 1000000)
     let membersLayout = groupCallMeasureSegments(members, groupCallMembersFont(), membersWidth)
-    let timerLayout = groupCallMeasureSegments(timer, groupCallTimerFont(), 1000000)
     return [
         "titleHeight": titleSize[1], "joinWidth": joinSize[0], "joinHeight": joinSize[1],
-        "members": membersLayout.segments, "timerSegments": timerLayout.segments,
-        "timerWidth": timerLayout.width, "timerHeight": timerLayout.height
+        "members": membersLayout.segments
     ]
 }
 
@@ -446,11 +448,14 @@ func groupCallPanel(p, motion) {
     let members = countdown ? l10n("Chat.GroupCall.Scheduled.Status", date) :
         count == 0 ? replace(l10n("Chat.GroupCall.Members_ZeroValueHolder", count), str(count), number) :
         replace(l10nPlural("Chat.GroupCall.Members", count), str(count), number)
-    let timer = countdown ? timers.timerText(remaining) : ""
-    let metrics = groupCallTextMetrics(title, join, groupCallSegments(members, number), groupCallSegments(timer, timer),
-        max(0, p.layoutWidth - 100), max(0, p.membersMeasurementWidth / 2))
+    let timer = countdown ? groupCallWait(remaining) : ""
+    let timerLayout = groupCallMeasureSegments(groupCallSegments(timer, timer), groupCallTimerFont(), 1000000)
+    let timerWidth = timerLayout.width + 10
+    let timerX = p.layoutWidth - (tickAnimation == nil ? 10 : 23) - timerWidth
+    let room = groupCallTextRoom(p.layoutWidth, timer, timerX)
+    let metrics = groupCallTextMetrics(title, join, groupCallSegments(members, number), room,
+        max(0, timer == "" ? p.membersMeasurementWidth / 2 : min(p.membersMeasurementWidth / 2, room)))
     let joinHeight = metrics.joinHeight + 8
-    let timerWidth = metrics.timerWidth + 10
     return [
         "title": title, "titleY": 20 - metrics.titleHeight,
         "members": metrics.members, "membersLabel": members, "membersY": 20,
@@ -460,12 +465,12 @@ func groupCallPanel(p, motion) {
         "joinShown": timer == "", "joinActive": !p.hasLocalCall, "join": join,
         "joinWidth": metrics.joinWidth + 14, "joinHeight": joinHeight,
         "joinY": groupCallPixelFloor((40 - joinHeight) / 2, p.textBackingScale),
-        "timer": timer, "timerSegments": metrics.timerSegments, "timerWidth": timerWidth,
-        "timerGlyphTransition": groupCallGlyphTransition(timer, previous),
+        "timer": timer, "timerSegments": timerLayout.segments, "timerWidth": timerWidth,
+        "timerGlyphTransition": groupCallGlyphTransition(timer, remaining, previous),
         "timerAxis": groupCallGradientAxis(timerWidth, 24),
-        "timerTextY": round((24 - metrics.timerHeight) / 2),
-        "timerX": p.layoutWidth - (tickAnimation == nil ? 10 : 23) - timerWidth,
-        "animateTimer": tickAnimation ?? false,
+        "timerTextY": round((24 - timerLayout.height) / 2),
+        "timerX": timerX,
+        "animateTimer": (tickAnimation ?? false) && groupCallKeepsForm(timer, remaining, previous),
     ]
 }
 
@@ -473,12 +478,12 @@ component HeaderGroupCall(p, width, ns, dim = false, motion = nil, audio = nil) 
     ZStack(alignment: .topLeading) {
         let p = p.layoutWidth == nil ? p : groupCallPanel(p, motion)
         ZStack(alignment: .topLeading) {
-            TintedLabel(text: p.title, font: "body", ink: "text", weight: "medium").lineLimit(1).frame(maxWidth: max(0, width - 100)).margin(leading: 22, top: p.titleY)
+            TintedLabel(text: p.title, font: "body", ink: "text", weight: "medium").lineLimit(1).frame(maxWidth: groupCallTextRoom(width, p.timer, p.timerX)).id(ns + "callTitle").margin(leading: 22, top: p.titleY)
             HStack(spacing: 0) {
                 for m, i in p.members key i {
                     Label(text: m.text, role: .note, tone: .secondary).lineLimit(1).textAlign(.center).frame(width: m.w).contentTransition(m.digit ? (p.rollUp ? "push" : "pushUp") : "")
                 }
-            }.margin(leading: 22, top: p.membersY).accessibility(p.membersLabel, role: "staticText")
+            }.id(ns + "callStatus").margin(leading: 22, top: p.membersY).accessibility(p.membersLabel, role: "staticText")
         }.frame(width: width, height: 40)
             .id(ns + "open")
             .onPress { emit("groupCallPressed", ns, pressed) }

@@ -367,15 +367,25 @@ def scan(repo):
     return items
 
 
+def fail(message):
+    sys.stderr.write(message + "\n")
+    return 2
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", default=DEFAULT_REPO)
     parser.add_argument("--json")
     args = parser.parse_args()
+    if not os.path.isdir(args.repo):
+        sys.exit(fail("macos_inventory.py: --repo %s is not a folder" % args.repo))
     items = scan(args.repo)
     if args.json:
-        with open(args.json, "w", encoding="utf-8") as f:
-            json.dump(items, f, indent=1)
+        try:
+            with open(args.json, "w", encoding="utf-8") as f:
+                json.dump(items, f, indent=1)
+        except OSError as error:
+            sys.exit(fail("macos_inventory.py: %s: %s" % (args.json, error.strerror)))
     counts = {}
     for item in items:
         counts[item["kind"]] = counts.get(item["kind"], 0) + 1

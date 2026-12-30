@@ -38,9 +38,9 @@ pub fn cases() -> Vec<Vec<u8>> {
             x.push(kind | ((next(&mut s) as u8) & 0xe0));
             for _ in 0..(next(&mut s) % 23) {
                 let b = next(&mut s);
-                x.push(if b % 3 == 0 {
+                x.push(if b.is_multiple_of(3) {
                     0
-                } else if b % 5 == 0 {
+                } else if b.is_multiple_of(5) {
                     1
                 } else {
                     b as u8

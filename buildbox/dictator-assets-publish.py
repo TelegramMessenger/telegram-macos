@@ -18,6 +18,10 @@ NAME_CHARACTERS = set("abcdefghijklmnopqrstuvwxyz0123456789-")
 HEX = set("0123456789abcdef")
 
 
+class InputError(Exception):
+    pass
+
+
 def digest(path):
     hasher = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -39,23 +43,44 @@ def is_fingerprint(value):
     return isinstance(value, str) and len(value) == 16 and set(value) <= HEX
 
 
+def has_size_and_digest(entry):
+    size = entry.get("bytes")
+    checksum = entry.get("sha256")
+    return type(size) is int and size >= 0 and isinstance(checksum, str) and len(checksum) == 64 and set(checksum) <= HEX
+
+
 class Asset:
     def __init__(self, sidecar):
-        with open(sidecar, "rb") as handle:
-            data = handle.read(MANIFEST_LIMIT + 1)
+        try:
+            with open(sidecar, "rb") as handle:
+                data = handle.read(MANIFEST_LIMIT + 1)
+        except OSError as error:
+            raise InputError("cannot read %s: %s" % (sidecar, error.strerror or error))
         if len(data) > MANIFEST_LIMIT:
             raise PublishError("%s is too large for a manifest" % sidecar)
         content = data[:data.rfind(SIGNATURE_PREFIX)] if SIGNATURE_PREFIX in data else data
-        self.manifest = json.loads(content)
-        self.folder = os.path.dirname(os.path.abspath(sidecar))
+        try:
+            self.manifest = json.loads(content)
+        except ValueError as error:
+            raise InputError("%s is not a JSON manifest: %s" % (sidecar, error))
+        if not isinstance(self.manifest, dict):
+            raise InputError("%s must contain a manifest object" % sidecar)
         name = self.manifest.get("name")
         stamp = self.manifest.get("fingerprint")
         if not is_name(name) or not is_fingerprint(stamp):
-            raise PublishError("%s has no valid name and fingerprint" % sidecar)
+            raise InputError("%s has no valid name and fingerprint" % sidecar)
         files = self.manifest.get("files")
-        if not isinstance(files, list) or not files or fingerprint(files) != stamp:
+        if not isinstance(files, list) or not files or not all(
+            isinstance(item, dict) and isinstance(item.get("path"), str) and has_size_and_digest(item)
+            for item in files
+        ):
+            raise InputError("%s needs a files list with valid path, bytes and sha256 fields" % sidecar)
+        archive = self.manifest.get("archive")
+        if not isinstance(archive, dict) or not isinstance(archive.get("name"), str) or not has_size_and_digest(archive):
+            raise InputError("%s needs an archive with valid name, bytes and sha256 fields" % sidecar)
+        if fingerprint(files) != stamp:
             raise PublishError("%s: the fingerprint %s doesn't match its file list" % (sidecar, stamp))
-        archive = self.manifest.get("archive") or {}
+        self.folder = os.path.dirname(os.path.abspath(sidecar))
         expected = "dictator-%s-%s.tar" % (name, stamp)
         if archive.get("name") != expected or os.path.basename(sidecar) != "dictator-%s-%s.json" % (name, stamp):
             raise PublishError("%s: the pair must be named %s and its .json" % (sidecar, expected))
@@ -83,11 +108,17 @@ class Asset:
 def assets_of(arguments):
     found = []
     if arguments.catalog:
-        with open(arguments.catalog) as handle:
-            catalog = json.load(handle)
+        try:
+            with open(arguments.catalog, encoding="utf-8") as handle:
+                catalog = json.load(handle)
+        except (OSError, ValueError) as error:
+            raise InputError("cannot read the catalog %s: %s" % (arguments.catalog, getattr(error, "strerror", None) or error))
+        layers = catalog.get("layers", {}) if isinstance(catalog, dict) else None
+        if not isinstance(layers, dict) or not all(isinstance(layer, dict) for layer in layers.values()):
+            raise InputError("the catalog %s must be an object whose layers is an object of layer objects" % arguments.catalog)
         if str(catalog.get("build")) != str(arguments.build):
             raise PublishError("the catalog is for build %s, not %s" % (catalog.get("build"), arguments.build))
-        for name, layer in sorted(catalog.get("layers", {}).items(), key=lambda item: (item[0] != "golden-base", item[0])):
+        for name, layer in sorted(layers.items(), key=lambda item: (item[0] != "golden-base", item[0])):
             if not is_name(name) or not is_fingerprint(layer.get("fingerprint")):
                 raise PublishError("the catalog names an invalid layer %r" % name)
             sidecar = os.path.join(arguments.assets, name, layer["fingerprint"], "dictator-%s-%s.json" % (name, layer["fingerprint"]))
@@ -276,6 +307,9 @@ def main():
                 except (OSError, subprocess.CalledProcessError) as error:
                     print("warning: %s %s is in the channel but not on the HTTPS mirror: %s" % (asset.name, asset.fingerprint, error))
                 write_record(record, entry)
+    except InputError as error:
+        print("dictator-assets-publish.py: %s" % " ".join(str(error).splitlines()), file=sys.stderr)
+        return 2
     except (PublishError, OSError, ValueError, subprocess.CalledProcessError) as error:
         print("error: %s" % error, file=sys.stderr)
         return 1

@@ -690,11 +690,17 @@ func repaintChrome(d) {
     }
 }
 
-on resolve(f, bar) {
+on resolve(f, bar, refreshBar) {
     let facts = panelFacts(f)
     measureBar(facts, bar)
-    let plan = screenPlacement(resolved(facts))
-    emit("screenResult", [...plan, "drawn": drawn == plan.chrome])
+    let g = resolved(facts)
+    let plan = screenPlacement(g)
+    if refreshBar && drawn == plan.chrome {
+        placeBar(g, plan, 0, "easeOut")
+        emit("screenResult", [...plan, "drawn": true, "head": barPlaced.plan])
+    } else {
+        emit("screenResult", [...plan, "drawn": drawn == plan.chrome])
+    }
 }
 
 on chrome(f, bar, move) {
