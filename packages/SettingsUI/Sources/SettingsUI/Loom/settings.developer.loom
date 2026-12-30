@@ -36,19 +36,29 @@ func devValue(id) = id == "inspector" ? settings.inspector.enabled : id == "insp
 
 func notice(title, text) { await ui.ask(["title": title, "text": text, "single": true]) }
 
+state relaunching = false
+
 on toggle(id) {
     if id == "freshLogin" {
-        try { await developer.freshLogin(!devValue(id)) }
-        catch error { notice("Fresh Login", error == "relaunch" ? "Could not restart Telegram. Please quit and open it again." : "Could not preserve your login.") } //TODOLANG
+        if !relaunching {
+            relaunching = true
+            try { await developer.freshLogin(!devValue(id)) }
+            catch error {
+                relaunching = false
+                notice("Fresh Login", error == "relaunch" ? "Could not restart Telegram. Please quit and open it again." : "Could not preserve your login.") //TODOLANG
+            }
+        }
     } else { developer.set(id, !devValue(id)) }
 }
 
 func resetApp(kind) {
     let title = kind == "database" ? "Clear Database" : "Clear Database and Cache" //TODOLANG
-    let confirmed = await ui.confirm(title, "All secret chats will be lost.", "Clear Database", true) //TODOLANG
-    if confirmed {
+    let confirmed = relaunching ? false : await ui.confirm(title, "All secret chats will be lost.", "Clear Database", true) //TODOLANG
+    if confirmed && !relaunching {
+        relaunching = true
         try { await developer.reset(kind) }
         catch error {
+            relaunching = false
             if error == "loginNotPreserved" { notice(l10n("Developer.ViewController.ResetApp"), l10n("Developer.ViewController.ResetAppLoginNotPreserved")) }
             else if error == "notSaved" { notice("Reset App", "Could not preserve your login. The database has not been cleared.") } //TODOLANG
             else if error == "relaunch" { notice("Reset App", "Could not prepare to restart Telegram. Please try again.") } //TODOLANG
