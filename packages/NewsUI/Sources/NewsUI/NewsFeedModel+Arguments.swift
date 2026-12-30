@@ -1,10 +1,8 @@
 import InputDataUI
-import Foundation
 import LockdownDialogs
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
-import TelegramUtils
 
 extension NewsFeedModel {
     func makeArguments() -> NewsArguments {

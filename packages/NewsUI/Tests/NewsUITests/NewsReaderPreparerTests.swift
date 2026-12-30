@@ -1,5 +1,4 @@
 import ChatModeTypes
-import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme

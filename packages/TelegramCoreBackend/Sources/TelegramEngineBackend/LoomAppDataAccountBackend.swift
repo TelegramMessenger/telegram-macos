@@ -201,7 +201,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
         func visiblePeer(_ value: String, _ source: (EnginePeer.Id) -> AppDataSignal) -> AppDataSignal? { peerId(value).map { visible($0, source($0)) } }
         switch requestRead.fields {
-        case .newsSettings, .newsInterests, .newsHiddenChannels: return newsSettingsRead(requestRead)
         case .connection:
             let updating = engine.account.stateManager.isUpdating |> mapToSignal { busy -> Signal<Bool, NoError> in
                 busy ? .single(true) |> delay(1, queue: .mainQueue()) : .single(false)
@@ -926,7 +925,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 call.reply(["token": .string(pending.token), "revenue": .int(revenue)])
             }, completed: { if pending.revenue == nil { call.reply(.null) } })
             call.onCancel { disposable.dispose() }
-        case .refreshNewsInterests: refreshNewsInterests(call)
         case .firstVisibleContact(let inputIds):
             let candidates = (inputIds).compactMap(peerId), contacts = engine.data.get(EngineItem.Contacts.List(includePresences: false))
             complete(call, combineLatest(contacts, hooks.visibility) |> take(1), value: { list, visibility in
@@ -965,9 +963,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 |> mapToSignal { peer in visibility |> take(1) |> map { visibility in peer.flatMap { visibility.isVisible($0.id) ? $0 : nil } } }
                 |> castError(String.self) |> mapToSignal { peer -> Signal<String, String> in peer.map { .single(String($0.id.toInt64())) } ?? .fail("notFound") },
                 value: { .string($0) }, error: { $0 })
-        case .setNewsTranslation(let inputLanguage, let inputExceptions):
-            deliver(call, engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)))
-        case .setNewsInterests(let inputIds): deliver(call, engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))))
         case .setSavedTagTitle(let inputReaction, let inputTitle):
             guard let reaction = Self.reaction(Value.record(inputReaction)) else { return call.fail("invalid") }
             complete(call, engine.stickers.setSavedMessageTagTitle(reaction: reaction, title: inputTitle.asString))

@@ -1,16 +1,12 @@
-import Foundation
 import ChatModeTypes
 import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import TelegramUtils
-import TelegramMedia
 import InlineStickerLayer
 import LoomUI; import NewsRules
 import LoomCore
 import InputDataUI
-import NewsRules
 
 private let newsCompactTextLimit = 1000
 

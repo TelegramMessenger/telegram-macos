@@ -1,5 +1,4 @@
 import AccountTestSupport
-import Foundation
 import InAppSettings
 import TelegramCore
 import XCTest

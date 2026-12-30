@@ -212,6 +212,7 @@
   "FeatureNavigation -> LoomTelegramAPI": "Answers the requests of the login question itself (#3885)",
   "FeatureNavigation -> SceneEffects": "Plays the confetti of SceneEffects for every screen, without a hook (#3885)",
   "NewsUI -> SceneEffects": "News reaction landing plays the existing emoji effect views",
+  "NewsUI -> TelegramEngineBackend": "The News settings pages answer their own requests through LoomPageBackend (#3885)",
   "SettingsUI -> LoomDeveloperClient": "Telegram's own executable serves the Loom Developer MCP server when an AI tool launches it with --loom-mcp, so installed users need no checkout",
   "WebAppUI -> LockdownDialogs": "Shows Lockdown confirmation dialogs when opening links and web apps.",
   "LoomPluginPublishing -> ContentDigest": "Creates publisher keys and signs plugin packages with Ed25519 without CryptoKit",

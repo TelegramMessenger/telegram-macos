@@ -1,4 +1,3 @@
-import Foundation
 import TelegramTheme
 import LoomCore
 import LoomUI

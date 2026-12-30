@@ -6,7 +6,6 @@ import NewsRules
 import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import TelegramContext
-import TelegramUtils
 
 public final class NewsPaneSession<Context: AccountContextProtocol> {
     private let context: Context

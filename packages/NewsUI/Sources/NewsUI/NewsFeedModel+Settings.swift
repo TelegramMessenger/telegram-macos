@@ -5,6 +5,7 @@ import LoomTelegramAPI
 import NewsRules
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import OnDeviceSpeech
 
 extension NewsPost {
@@ -25,40 +26,88 @@ public enum NewsLoomScreens {
 
 }
 
-extension NewsFeedModel: LoomScreenLibrary, LoomAppDataHost {
-    func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
-        guard case .newsView = request.fields else { return {} }
-        let mode = statePromise.get() |> map { $0.hasReader ? $0.readerMode.rawValue : $0.displayMode.rawValue } |> distinctUntilChanged |> deliverOnMainQueue
-        return mode.start(next: { update(.int($0)) }).dispose
+final class NewsSettingsPage: LoomBoundLibrary, LoomPageBackend {
+    private weak var model: NewsFeedModel?
+
+    init?(_ arguments: LoomScreenArguments) {
+        model = arguments.native["model"] as? NewsFeedModel
     }
 
-    func perform(_ request: LoomActionRequest, call: LoomCall) {
+    private func feedModel(_ call: LoomCall) -> NewsFeedModel? {
+        model ?? call.ownerScreen?.pageHost?.screen.host(NewsSettingsPage.self)?.model
+    }
+
+    func observe(_ request: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        let values: AppDataSignal
         switch request.fields {
-        case let .setNewsView(mode): if let mode = NewsDisplayMode(rawValue: mode) { changeDisplayMode(mode) }
-        default: break
+        case .newsView:
+            guard let model = feedModel(call) else { return nil }
+            values = model.statePromise.get() |> map { $0.hasReader ? $0.readerMode.rawValue : $0.displayMode.rawValue } |> distinctUntilChanged |> map { LoomAppDataUpdate(.int($0)) }
+        case .newsSettings:
+            values = backend.engine.feed.settings() |> map { value in
+                let s = value ?? .default
+                return LoomAppDataUpdate(LoomAppData.newsSettings(excludeArchive: s.excludeArchive, filterIds: s.filterIds, openAdded: s.openAdded, forYouTranslateToLanguage: s.forYouTranslateToLanguage, forYouDoNotTranslateLanguages: s.forYouDoNotTranslateLanguages))
+            }
+        case .newsInterests:
+            values = backend.engine.feed.interestCategories() |> map { value in
+                guard let c = value else { return LoomAppDataUpdate(.null) }
+                let cats = c.categories.map { LoomAppData.newsInterest(id: $0.id, title: $0.title, emoji: $0.emoji, emojiFileId: $0.emojiFileId) }
+                return LoomAppDataUpdate(LoomAppData.newsInterests(categories: cats, selectedIds: c.selectedIds))
+            }
+        case .newsHiddenChannels(let req):
+            guard let attempt = req["attempt"]?.asInt else { return nil }
+            let query = req["query"]?.asString ?? ""
+            let offset = req["offset"]?.asString ?? ""
+            values = combineLatest(backend.engine.feed.hiddenChannels(query: query.isEmpty ? nil : query, offset: offset, limit: 50), backend.visibility) |> map { page, visibility in
+                guard let page else { return LoomAppDataUpdate(LoomAppData.newsHiddenChannels(attempt: attempt, items: [], nextOffset: nil, count: 0, failed: true)) }
+                let visible = page.items.filter { visibility.isVisible($0.peer.id) }
+                let items = visible.map { LoomAppData.newsHiddenChannel(peerId: $0.peer.id.toInt64(), title: LoomTelegramReadHooks.peerDisplayTitle($0.peer._asPeer()), avatar: $0.peer.id.avatarName, username: $0.peer.addressName ?? "") }
+                return LoomAppDataUpdate(LoomAppData.newsHiddenChannels(attempt: attempt, items: items, nextOffset: page.nextOffset, count: page.count, failed: false), native: visible.map { $0.peer._asPeer() })
+            }
+        default: return nil
         }
+        return (values |> deliverOnMainQueue).start(next: emit).dispose
     }
 
-    func write(_ request: LoomWriteRequest, call: LoomCall) {
-        call.waiveTimeout()
+    func perform(_ request: LoomActionRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+        guard case let .setNewsView(mode) = request.fields, let model = feedModel(call) else { return false }
+        if let mode = NewsDisplayMode(rawValue: mode) { model.changeDisplayMode(mode) }
+        return true
+    }
+
+    func write(_ request: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch request.fields {
-        case let .setNewsArchive(include): saveSources(EngineFeedSourcesSettings(excludeArchive: !include, filterIds: feedSettings?.filterIds), call)
-        case let .setNewsFolders(ids): saveSources(EngineFeedSourcesSettings(excludeArchive: feedSettings?.excludeArchive ?? false, filterIds: ids.map(Int32.init(clamping:))), call)
+        case .refreshNewsInterests:
+            backend.complete(call, backend.engine.feed.refreshInterestCategories())
+        case let .setNewsTranslation(language, exceptions):
+            backend.deliver(call, backend.engine.feed.setForYouTranslation(toLanguage: language, doNotTranslateLanguages: exceptions.compactMap(\.asString)))
+        case let .setNewsInterests(ids):
+            backend.deliver(call, backend.engine.feed.setInterestCategories(ids: ids.map(Int32.init(clamping:))))
+        case let .setNewsArchive(include):
+            guard let model = feedModel(call) else { return false }
+            model.saveSources(EngineFeedSourcesSettings(excludeArchive: !include, filterIds: model.feedSettings?.filterIds), call)
+        case let .setNewsFolders(ids):
+            guard let model = feedModel(call) else { return false }
+            model.saveSources(EngineFeedSourcesSettings(excludeArchive: model.feedSettings?.excludeArchive ?? false, filterIds: ids.map(Int32.init(clamping:))), call)
         case let .setNewsChannelHidden(raw, hidden):
+            guard let model = feedModel(call) else { return false }
+            call.waiveTimeout()
             let peerId = EnginePeer.Id(Int64(raw))
-            _ = (context.engine.feed.setChannelHidden(peerId: peerId, hidden: hidden) |> deliverOnMainQueue).startStandalone(error: { error in
+            _ = (model.context.engine.feed.setChannelHidden(peerId: peerId, hidden: hidden) |> deliverOnMainQueue).startStandalone(error: { error in
                 call.fail(.string(error == .hiddenChannelsLimit ? "limit" : "failed"))
-            }, completed: { [weak self] in
-                if !hidden { self?.hideChannel(peerId, hidden: false) }
+            }, completed: { [weak model] in
+                if !hidden { model?.hideChannel(peerId, hidden: false) }
                 call.reply()
             })
-        default: call.fail("unsupported")
+        default: return false
         }
+        return true
     }
 }
 
 extension NewsFeedModel {
-    private func saveSources(_ sources: EngineFeedSourcesSettings, _ call: LoomCall) {
+    fileprivate func saveSources(_ sources: EngineFeedSourcesSettings, _ call: LoomCall) {
+        call.waiveTimeout()
         _ = (context.engine.feed.saveAddedSources(sources) |> deliverOnMainQueue).startStandalone(next: { [weak self] _ in
             self?.addedFeed?.reload()
             call.reply()

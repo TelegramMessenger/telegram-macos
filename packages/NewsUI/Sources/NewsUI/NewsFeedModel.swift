@@ -1,4 +1,3 @@
-import Foundation
 import FoundationUtils
 import InputDataUI
 import LoomCore
@@ -9,7 +8,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import TelegramTheme
-import TelegramUtils
 
 final class NewsFeedModel {
     struct SearchLink {

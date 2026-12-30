@@ -1,5 +1,4 @@
 import PlatformServices
-import Foundation
 import LoomCore
 import LoomUI
 import NewsRules
@@ -626,10 +625,6 @@ final class NewsFeedList {
 
     func visibleItems(inset: CGFloat = 0) -> ArraySlice<NewsRow> {
         Range(visibleRows(inset)).map { allItems[$0] } ?? []
-    }
-
-    func enumerateVisibleItems(inset: CGFloat = 0, with f: (NewsRow) -> Bool) {
-        for item in visibleItems(inset: inset) where !f(item) { return }
     }
 
     func visible() -> NewsFeedRows.Visible? {
