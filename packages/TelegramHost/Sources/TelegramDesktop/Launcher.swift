@@ -1,7 +1,9 @@
 import Foundation
+import TelegramStart
 #if os(Linux)
 import PlatformLinux
-import TelegramStart
+#elseif os(Windows)
+import PlatformWindows
 #endif
 
 let launcher: String? = Bundle.main.executablePath.map { program in
@@ -13,6 +15,9 @@ func registerAutostart() {
     #if os(Linux)
     guard let launcher, ProcessInfo.processInfo.environment["SNAP"]?.isEmpty != false, !FileManager.default.fileExists(atPath: "/.flatpak-info") else { return }
     let autostart = DesktopAutostart(executable: launcher)
+    StartServices.autostart = ({ autostart.isOn }, autostart.set)
+    #elseif os(Windows)
+    guard let launcher, let autostart = WindowsAutostart(executable: launcher) else { return }
     StartServices.autostart = ({ autostart.isOn }, autostart.set)
     #endif
 }

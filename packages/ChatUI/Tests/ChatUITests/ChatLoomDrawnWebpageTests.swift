@@ -120,10 +120,10 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
     }
 
     func testWebpageHostedLayersVideosAndStickers() {
-        for source in ["chatrich:3:wp:round.t1", "chatrich:3:wp:video.t1", "chatrich:3:wp:gsticker.t1~2", "chatrich:3:wp:sticker.t1~0", "chatrich:3:wp:tile.t1~0", "chatrich:3:wp:prize.t1~0", "chatrich:3:wp:emoji.t1~5"] {
+        for source in ["chatrich:3:wp:round.t1", "chatrich:3:wp:video.t1", "chatrich:3:wp:sticker.t1~0", "chatrich:3:wp:prize.t1~0"] {
             XCTAssertTrue(ChatLoomDrawnRich.hostsLayer(source), source)
         }
-        for source in ["chatrich:3:wp:node.t1", "chatrich:3:wp:gnode.t1~0"] {
+        for source in ["chatrich:3:wp:node.t1", "chatrich:3:wp:emoji.t1~5", "chatrich:3:wp:tile.t1~0", "chatrich:3:wp:gsticker.t1~2", "chatrich:3:wp:gnode.t1~0"] {
             XCTAssertFalse(ChatLoomDrawnRich.hostsLayer(source), source)
         }
         XCTAssertEqual(ChatLoomDrawnWebpageMedia.giftElement(backdrop: nil, media: CGRect(x: 0, y: 0, width: 120, height: 120), token: "t1").name, "wp:sticker.t1")
@@ -142,7 +142,7 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
         let host = EmptyHost()
         XCTAssertNil(ChatLoomDrawnRich.webpageStickerLayer(argument: "node.t1", host: host))
         XCTAssertNil(ChatLoomDrawnRich.webpageStickerLayer(argument: "emoji.t1~5", host: host))
-        XCTAssertTrue(ChatLoomDrawnRich.webpageStickerLayer(argument: "tile.t1~0", host: host) is ChatLoomDrawnFileStickerLayer)
+        XCTAssertNil(ChatLoomDrawnRich.webpageStickerLayer(argument: "tile.t1~0", host: host))
         XCTAssertNil(ChatLoomDrawnWebpage.stickerFile(argument: "gsticker.t1~2", host: host))
         XCTAssertNil(ChatLoomDrawnWebpage.stickerFile(argument: "tile.t1~0", host: host))
     }

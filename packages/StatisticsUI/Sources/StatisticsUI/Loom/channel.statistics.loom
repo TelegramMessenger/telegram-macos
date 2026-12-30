@@ -84,7 +84,7 @@ func channelOverview(stats) {
         ["title": "reactionsPerPost", "value": overview.reactionsPerPost],
         ["title": "reactionsPerStory", "value": overview.reactionsPerStory]
     ]
-    let visible = filter(items, item => item.percent != nil ? item.percent.total != 0 : item.value != nil && item.value.current > 0)
+    let visible = filter(items, item => item.percent != nil ? item.percent.total != 0 : item.value != nil && (item.value.current > 0 || (item.value.current == 0 && item.value.previous > 0)))
     let tiles = map(visible, (item, index) => item.percent != nil ? percentOverviewTile(item.title, item.percent, index) : overviewTile(item, index, colors))
     return overviewModel(tiles, stats.loading, 4)
 }

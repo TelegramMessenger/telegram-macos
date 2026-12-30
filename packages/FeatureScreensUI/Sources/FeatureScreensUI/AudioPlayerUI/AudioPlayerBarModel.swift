@@ -11,11 +11,11 @@ import TelegramMediaImages
 func isMusicPlaybackControllerType(_ type: APController.Type) -> Bool { type is APChatMusicController.Type || type is APProfileSavedController.Type }
 
 func effectivePlayingRate(for controller: APController) -> Double {
-    isMusicPlaybackControllerType(type(of: controller)) ? FastSettings.playingMusicRate : FastSettings.playingRate
+    isMusicPlaybackControllerType(type(of: controller)) ? DeviceSettings.playingMusicRate : DeviceSettings.playingRate
 }
 
 func setPlayingRate(_ rate: Double, for controller: APController) {
-    if isMusicPlaybackControllerType(type(of: controller)) { FastSettings.setPlayingMusicRate(rate) } else { FastSettings.setPlayingRate(rate) }
+    if isMusicPlaybackControllerType(type(of: controller)) { DeviceSettings.setPlayingMusicRate(rate) } else { DeviceSettings.setPlayingRate(rate) }
     controller.baseRate = effectivePlayingRate(for: controller)
 }
 
@@ -94,7 +94,7 @@ final class AudioPlaybackObserver: APDelegate {
     func publish(animated: Bool) {
         self.animated = animated
         update(player.currentSong.map { song in
-            AudioPlaybackFacts(track: AudioTrackFacts(song, controller: player, peerId: peerId, volume: FastSettings.volumeRate),
+            AudioPlaybackFacts(track: AudioTrackFacts(song, controller: player, peerId: peerId, volume: DeviceSettings.volumeRate),
                                timeline: AudioTimelineFacts(song.state, duration: song.duration, status: song.status, running: player.state.status == .playing, loaded: loaded?.0 ?? RangeSet(), size: loaded?.1 ?? 0), animated: animated)
         })
     }

@@ -21,6 +21,7 @@ import navigate
 import numbers from "telegram:counts"
 import ui
 import amounts from "telegram:amounts"
+import "telegram:refusals"
 
 state setup = ["ready": false] from giveaway.setup()
 state premium = ["monthly": 1, "options": []] from giveaway.premiumOptions()
@@ -43,6 +44,7 @@ state prize = ""
 state buying = false
 state canSubmit = false
 state closable = true
+state limit = nil
 state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -71,7 +73,7 @@ func draft() = [
     "mode": mode, "quantity": prizeCount(), "months": months, "starId": selectedStars,
     "recipients": map(recipients, "id"), "channels": map(channels, "id"), "countries": map(countries, "id"),
     "newSubscribers": receiver == "new", "showWinners": showWinners,
-    "prize": additionalPrizes && mode != "specific" ? prize : nil, "date": endDate,
+    "prize": additionalPrizes && mode != "specific" ? trim(prize) : nil, "date": endDate,
 ]
 func purchaseMessage(status) = [
     "failed": "Premium.Purchase.ErrorUnknown",
@@ -176,6 +178,7 @@ on link(url) {
 }
 on submit(id) { emit("primary") }
 on primary() {
+    if buying && closable { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if setup.ready && !buying {
         if additionalPrizes && mode != "specific" && trim(prize) == "" {
             ui.shake("prize")
@@ -198,11 +201,13 @@ on primary() {
 }
 on reduceQuantity() { if !buying { quantity = 25 } }
 on launch() {
+    if buying && closable { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !buying {
         buying = true
         button = ["loading": true]
         if mode == "prepaid" {
             closable = false
+            limit = after(saveReplyTimeout / 1000) { closable = true }
         } else {
             canSubmit = false
         }
@@ -211,12 +216,13 @@ on launch() {
 }
 on purchaseResult(status) {
     if buying {
+        limit.cancel()
         closable = true
         if status == "paid" {
             giveaway.celebrate()
             ui.alert(l10n("Giveaway.Alert.Created"))
             ui.done()
-        } else {
+        } else if status != "pending" {
             buying = false
             canSubmit = true
             button = ["loading": false]
@@ -367,7 +373,7 @@ Screen {
             HeaderWithCount(title: l10n(isStars ? "Giveaway.Star.Quantity.Header" : "Giveaway.Quantity.Header"),
                 detail: isStars ? "" : grouped("Giveaway.Quantity.Right_other", boosts()))
             Card(trailing: 0) {
-                StepSliderRow(value: findIndex(sizes, n => n == prizeCount()), steps: map(sizes, n => formatNumber(n)), id: isStars ? "star-winners" : "premium-quantity")
+                StepSliderRow(value: findIndex(sizes, n => n == prizeCount()), steps: map(sizes, n => formatNumber(n)), id: isStars ? "star-winners" : "premium-quantity", label: l10n(isStars ? "Giveaway.Star.Quantity.Header" : "Giveaway.Quantity.Header"))
             }
             Footer(text: l10n(isStars ? "Giveaway.Star.Quantity.Info" : "Giveaway.Quantity.Info"))
         }

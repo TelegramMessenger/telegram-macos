@@ -208,11 +208,7 @@ on removePeer(kind, id) {
 }
 
 on peerMenu(kind, id) {
-    if kind == "include" {
-        ui.menu("peerMenuPicked", [featureMenuDanger(l10n("ChatList.Filter.Include.RemoveChat"), ["include", id], "menu_delete")])
-    } else {
-        ui.menu("peerMenuPicked", [["title": l10n("ChatList.Filter.Exclude.RemoveChat"), "id": ["exclude", id]]])
-    }
+    ui.menu("peerMenuPicked", [featureMenuDanger(l10n(kind == "include" ? "ChatList.Filter.Include.RemoveChat" : "ChatList.Filter.Exclude.RemoveChat"), [kind, id], "menu_delete")])
 }
 
 on peerMenuPicked(pick) {
@@ -407,6 +403,7 @@ component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addTitle, row
     }
 }
 
+func previewRuns() = actions.titleRuns(data.title, data.titleEntities, nameAnimation)
 func folderColor() = data.color == nil || count(data.colors) == 0 ? nil : data.colors[abs(data.color) % count(data.colors)]
 
 SettingsPage(ready: data.ready, sections: [
@@ -463,7 +460,7 @@ SettingsPage(ready: data.ready, sections: [
             HStack(spacing: 3, alignment: .top) {
                 ListSectionCaption(text: l10n("ChatList.Folder.ColorTitle"))
                 if color != nil {
-                    ColorTag(spans: actions.titleRuns(data.title, data.titleEntities, true), color: color.hex).margin(top: -1, bottom: -3).id("colorTagPreview")
+                    ColorTag(spans: previewRuns(), color: color.hex).margin(top: -1, bottom: -3).id("colorTagPreview")
                 }
                 Spacer()
             }.padding(leading: headerInset, top: 4, bottom: 7, trailing: infoInset).fillWidth()

@@ -242,7 +242,8 @@ func ownStoryMenu(story) = [storyMenuPin(story)]
 func storyMenuModeration(story) {
     let canDelete = story.channel && (story.delete || story.ownItem)
     return (story.channel && story.post ? [storyMenuPin(story)] : [])
-        + (story.live ? [] : [storyMenuItem(l10n("Story.Controls.Menu.StealtMode"), "stealth", "menu_eye_slash"), storyMenuArchive(story)])
+        + (story.live || story.channel ? [] : [storyMenuItem(l10n("Story.Controls.Menu.StealtMode"), "stealth", "menu_eye_slash")])
+        + (story.live ? [] : [storyMenuArchive(story)])
         + (canDelete ? [storyMenuSep(), storyMenuDanger(l10n("Message.Context.Delete"), "delete", "menu_delete")]
             : [storyMenuItem(l10n("Story.Controls.Menu.Report"), "report", "menu_report")])
 }
@@ -792,6 +793,7 @@ component ViewerTooltip(layer) {
                     if tooltipHasButton(tooltip) {
                         Spacer()
                         TextButton(title: l10n("Story.Tooltip.Button.ViewInChat"), size: 13, weight: "medium", color: "accent", padH: 10, padV: 10, scale: 1.03)
+                            .priority(1)
                             .id("tooltipButton" + suffix)
                             .disabled(leaving)
                             .accessibilityRole(leaving ? "none" : "button")

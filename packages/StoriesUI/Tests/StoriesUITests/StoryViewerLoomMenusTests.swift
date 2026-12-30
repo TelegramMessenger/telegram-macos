@@ -1,6 +1,5 @@
 import AppKit
 import InputDataUI
-import LoomCore
 import LoomTelegram
 import LoomAppKit; import Colors
 import XCTest

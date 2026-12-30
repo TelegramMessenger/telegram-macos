@@ -117,29 +117,25 @@ extension StatisticsPage {
                 ("languagesGraph", \.languagesGraph, .pie, context.loadLanguagesGraph), ("messagesGraph", \.messagesGraph, .bars, context.loadMessagesGraph),
                 ("actionsGraph", \.actionsGraph, .lines, context.loadActionsGraph), ("topHoursGraph", \.topHoursGraph, .hourlyStep, context.loadTopHoursGraph),
                 ("topWeekdaysGraph", \.topWeekdaysGraph, .area, context.loadTopWeekdaysGraph)]
-            return context.state |> deliverOnMainQueue |> mapToSignal { state -> AppDataSignal in
+            return context.state |> deliverOnMainQueue |> map { state -> LoomAppDataUpdate in
                 guard let stats = state.stats else {
-                    return .single(LoomAppDataUpdate(["dates": .null, "overview": .record([:]), "posters": .list([]), "admins": .list([]), "inviters": .list([]),
-                                                      "charts": charts.placeholders(["growthGraph", "membersGraph"])]))
+                    return LoomAppDataUpdate(["dates": .null, "overview": .record([:]), "posters": .list([]), "admins": .list([]), "inviters": .list([]),
+                                              "charts": charts.placeholders(["growthGraph", "membersGraph"])])
                 }
                 var records: [String: Value] = [:]
                 for source in sources { records[source.id] = charts.loadGraph(source.id, stats[keyPath: source.graph], source.kind, source.load) }
-                let ids = Set(stats.topPosters.map(\.peerId) + stats.topAdmins.map(\.peerId) + stats.topInviters.map(\.peerId))
-                return engine.data.get(EngineDataMap(ids.map { EngineItem.Peer.Peer(id: $0) })) |> map { peers in
-                    func row(_ peerId: EnginePeer.Id, _ counts: [String: Int32]) -> Value {
-                        var fields = counts.mapValues(Value.integer)
-                        fields["id"] = .peerKey(peerId)
-                        fields["hasTitle"] = .bool(peers[peerId].flatMap { $0 }?.debugDisplayTitle.isEmpty == false)
-                        return .record(LoomRecord(fields))
-                    }
-                    return LoomAppDataUpdate(.record(["dates": .record(["minDate": .integer(stats.period.minDate), "maxDate": .integer(stats.period.maxDate)]),
-                                                      "overview": .record(["members": Self.statsValue(stats.members), "messages": Self.statsValue(stats.messages),
-                                                      "viewers": Self.statsValue(stats.viewers), "posters": Self.statsValue(stats.posters)]),
-                                                      "charts": .record(LoomRecord(records)),
-                                                      "posters": .list(stats.topPosters.map { row($0.peerId, ["messageCount": $0.messageCount, "averageChars": $0.averageChars]) }),
-                                                      "admins": .list(stats.topAdmins.map { row($0.peerId, ["deletedCount": $0.deletedCount, "kickedCount": $0.kickedCount, "bannedCount": $0.bannedCount]) }),
-                                                      "inviters": .list(stats.topInviters.map { row($0.peerId, ["inviteCount": $0.inviteCount]) })]))
+                func row(_ peerId: EnginePeer.Id, _ counts: [String: Int32]) -> Value {
+                    var fields = counts.mapValues(Value.integer)
+                    fields["id"] = .peerKey(peerId)
+                    return .record(LoomRecord(fields))
                 }
+                return LoomAppDataUpdate(.record(["dates": .record(["minDate": .integer(stats.period.minDate), "maxDate": .integer(stats.period.maxDate)]),
+                                                  "overview": .record(["members": Self.statsValue(stats.members), "messages": Self.statsValue(stats.messages),
+                                                  "viewers": Self.statsValue(stats.viewers), "posters": Self.statsValue(stats.posters)]),
+                                                  "charts": .record(LoomRecord(records)),
+                                                  "posters": .list(stats.topPosters.map { row($0.peerId, ["messageCount": $0.messageCount, "averageChars": $0.averageChars]) }),
+                                                  "admins": .list(stats.topAdmins.map { row($0.peerId, ["deletedCount": $0.deletedCount, "kickedCount": $0.kickedCount, "bannedCount": $0.bannedCount]) }),
+                                                  "inviters": .list(stats.topInviters.map { row($0.peerId, ["inviteCount": $0.inviteCount]) })]))
             } |> afterDisposed { withExtendedLifetime(context) {} }
         }
     }
@@ -250,18 +246,18 @@ extension StatisticsPage {
         let parts = id.split(separator: ":").map(String.init)
         guard parts.count >= 3, let peer = Int64(parts[1]).map(EnginePeer.Id.init) else { return nil }
         let account = engine.account
-        typealias Data = (interactions: StatsGraph, reactions: StatsGraph, delta: Int64, views: Int, shares: Int)
+        typealias Data = (interactions: StatsGraph, reactions: StatsGraph, delta: Int64, views: Int, shares: Int, reacted: Int)
         let stats: Signal<Data?, NoError>, load: LoomAppDataChartStore.Load
         let subject: StoryStatsPublicForwardsContext.Subject
         if parts[0] == "message", parts.count == 4, let namespace = Int32(parts[2]), let message = Int32(parts[3]) {
             let messageId = EngineMessage.Id(peerId: peer, namespace: namespace, id: message), context = MessageStatsContext(account: account, messageId: messageId)
-            stats = context.state |> map { $0.stats.map { ($0.interactionsGraph, $0.reactionsGraph, $0.interactionsGraphDelta, $0.views, $0.forwards) } }
+            stats = context.state |> map { $0.stats.map { ($0.interactionsGraph, $0.reactionsGraph, $0.interactionsGraphDelta, $0.views, $0.forwards, $0.reactions) } }
             load = context.loadDetailedGraph
             subject = .message(messageId: messageId)
         } else if parts[0] == "story", parts.count == 3, let story = Int32(parts[2]) {
             let context = StoryStatsContext(account: account, peerId: peer, storyId: story)
             stats = combineLatest(context.state, engine.messages.getStory(peerId: peer, id: story) |> take(1)) |> map { state, item in
-                state.stats.map { ($0.interactionsGraph, $0.reactionsGraph, $0.interactionsGraphDelta, item?.views?.seenCount ?? 0, item?.views?.forwardCount ?? 0) }
+                state.stats.map { ($0.interactionsGraph, $0.reactionsGraph, $0.interactionsGraphDelta, item?.views?.seenCount ?? 0, item?.views?.forwardCount ?? 0, item?.views?.reactedCount ?? 0) }
             }
             load = context.loadDetailedGraph
             subject = .story(peerId: peer, id: story)
@@ -288,15 +284,15 @@ extension StatisticsPage {
                 return .record(row)
             }
         }
-        let content = combineLatest(stats, ready) |> mapToSignal { stats, ready -> Signal<(Value, Int, [Value])?, NoError> in
+        let content = combineLatest(stats, ready) |> mapToSignal { stats, ready -> Signal<(Value, Int, Int, [Value])?, NoError> in
             guard let data = stats, ready else { return .single(nil) }
             return combineLatest(graph("interactions", data.interactions, data.delta * 1000, delta: data.delta), graph("reactions", data.reactions, data.delta))
-            |> map { (.int(data.views), data.shares, [$0, $1].compactMap { $0 }) }
+            |> map { (.int(data.views), data.shares, data.reacted, [$0, $1].compactMap { $0 }) }
         }
         let signal = combineLatest(queue: .mainQueue(), content, forwards) |> map { content, forwards -> LoomAppDataUpdate in
-            guard let (views, totalShares, chartRows) = content else { return LoomAppDataUpdate(loading) }
+            guard let (views, totalShares, reactions, chartRows) = content else { return LoomAppDataUpdate(loading) }
             let rows = forwards.forwards.map(Self.forwardRecord)
-            return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "totalShares": .int(totalShares),
+            return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "totalShares": .int(totalShares), "reactions": .int(reactions),
                 "loadingMore": .bool(forwards.isLoadingMore), "canLoadMore": .bool(forwards.canLoadMore),
                 "charts": .list(chartRows), "forwards": .list(rows.map(\.value)),
             ]), native: rows.compactMap { $0.peer?._asPeer() })

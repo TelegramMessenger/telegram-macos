@@ -352,14 +352,14 @@ extension ShareHost {
         return combineLatest(channels, engine.messages.unsentMessageIds() |> take(1) |> map { Set($0.map(\.peerId)) })
     }
 
-    static func slowModeFailure(_ peerAndData: [(TelegramChannel, CachedChannelData?)], unsentIds: Set<EnginePeer.Id>, hasComment: Bool, timestamp: Int32) -> Blocked? {
+    static func slowModeFailure(_ peerAndData: [(TelegramChannel, CachedChannelData?)], unsentIds: Set<EnginePeer.Id>, hasComment: Bool, several: Bool = false, timestamp: Int32) -> Blocked? {
         var failed: [(peerId: EnginePeer.Id, waitSeconds: Int32?, target: String, blocker: String)] = []
         for (peer, cached) in peerAndData {
             guard case let .group(info) = peer.info, info.flags.contains(.slowModeEnabled), peer.adminRights == nil, !peer.flags.contains(.isCreator) else { continue }
             if let required = cached?.boostsToUnrestrict, required > 0, let applied = cached?.appliedBoosts, applied >= required { continue }
             if let validUntil = cached?.slowModeValidUntilTimestamp, validUntil > timestamp { failed.append((peer.id, validUntil - timestamp, "token", "slowModeWait")) }
             if hasComment { failed.append((peer.id, nil, "comment", "slowModeComment")) }
-            if unsentIds.contains(peer.id) { failed.append((peer.id, nil, "token", "pendingMessages")) }
+            if several || unsentIds.contains(peer.id) { failed.append((peer.id, nil, "token", "pendingMessages")) }
         }
         guard let last = failed.last else { return nil }
         return (failed.map { String($0.peerId.toInt64()) }, last.target, String(last.peerId.toInt64()), last.waitSeconds, last.blocker)

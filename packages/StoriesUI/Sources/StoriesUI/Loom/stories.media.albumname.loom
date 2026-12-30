@@ -24,7 +24,7 @@ state saving = false
 state submitted = ""
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = !finished && opened != nil && name != opened
+func hasDraft() = !finished && opened != nil && trim(name) != trim(opened)
 
 on input(id, text) {
     if saving { name = submitted }
@@ -51,15 +51,16 @@ on submit(id) {
 
 on primary() {
     if !finished && !saving {
-        if trim(name) == "" {
+        let title = trim(name)
+        if title == "" || utf16(title) > 16 {
             ui.shake("name")
-        } else if renaming && name == opened {
+        } else if renaming && title == trim(opened) {
             finished = true
             ui.done()
         } else {
-            submitted = name
+            submitted = title
             saving = true
-            ui.publish(name)
+            ui.publish(title)
         }
     }
 }
@@ -80,9 +81,11 @@ on failed() {
 }
 
 on secondary() {
-    if hasDraft() {
-        ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
-    } else { emit("discarded") }
+    if !finished {
+        if hasDraft() {
+            ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
+        } else { emit("discarded") }
+    }
 }
 
 on discarded() {
@@ -106,7 +109,7 @@ InfoColumn(color: bgColor, blocks: [
 ]) {
     slot custom(b) {
         Card {
-            InputRow(text: $name, id: "name", placeholder: l10n(renaming ? "StoryMedia.Album.Update.Placeholder" : "StoryMedia.Album.New.Placeholder"), limit: 16)
+            InputRow(text: $name, id: "name", placeholder: l10n(renaming ? "StoryMedia.Album.Update.Placeholder" : "StoryMedia.Album.New.Placeholder"))
         }
     }
 }

@@ -5,10 +5,10 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 import motion
+import theme
 
 state progress = 0
-state percent = 0
-state smoothText = false
+state scale = 2 from theme.scale()
 state viewWidth = 0
 state reduce = false from motion.reduced()
 state dismissing = false
@@ -16,6 +16,18 @@ state dismissing = false
 func keepOpenText() = l10n("Telegram.UpgradeDatabase.Text") + ", " + l10n("Opmize.DatabaseView.KeepOpen")
 func dismissMotion(on) = on ? ["duration": 0.35, "curve": "easeIn", "delay": 0.2] : 0
 func upgradeValue(value) = value > 0 ? "\(value)%" : keepOpenText()
+func percent(part) = round(part * 100)
+func glides(from, to) = percent(from) > 0 && percent(to) > 0
+func smoothText() = scale == 1
+
+on advance(part) {
+    let next = clamp(part, 0, 1)
+    if glides(progress, next) {
+        withAnimation(0.3) { progress = next }
+    } else {
+        progress = next
+    }
+}
 
 on dismiss() {
     dismissing = true
@@ -45,7 +57,7 @@ component Card(width, fraction, value, smooth) {
                 HStack(spacing: 8, alignment: .center) {
                     DatabaseUpgradeBar(width: width - 68 - (value > 0 ? 52 : 0), fraction: fraction)
                     if value > 0 {
-                        DatabaseUpgradePercent(value: value, smooth: smooth)
+                        DatabaseUpgradePercent(value: value, smooth: smooth).id("figure")
                     }
                 }
             }
@@ -68,5 +80,5 @@ component Content(dismissing, reduce, width, fraction, value, smooth) {
 
 ZStack(alignment: .center) {
     Surface(role: "page").fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
-    Content(dismissing: dismissing, reduce: reduce, width: max(0, min(380, viewWidth - 32)), fraction: progress, value: percent, smooth: smoothText)
-}.fillWidth().fillHeight().accessibility(l10n("Telegram.UpgradeDatabase.Title"), role: "progressIndicator", value: upgradeValue(percent)).opacity(dismissing ? 0 : 1).animation(dismissMotion(dismissing)).id("upgrade")
+    Content(dismissing: dismissing, reduce: reduce, width: max(0, min(380, viewWidth - 32)), fraction: progress, value: percent(progress), smooth: smoothText())
+}.fillWidth().fillHeight().accessibility(l10n("Telegram.UpgradeDatabase.Title"), role: "progressIndicator", value: upgradeValue(percent(progress))).opacity(dismissing ? 0 : 1).animation(dismissMotion(dismissing)).id("upgrade")

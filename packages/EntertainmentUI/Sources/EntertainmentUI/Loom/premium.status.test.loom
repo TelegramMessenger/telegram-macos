@@ -288,6 +288,23 @@ test "reaction copy sends the sticker text plainly and a custom emoji with its a
     expectCall("emojiStatus.copyEmoji", args: ["b", "🔥", true])
 }
 
+test "a custom emoji becomes the quick reaction from the menu only with Premium" {
+    set(mode: "reaction", catalog: ["premium": false, "recent": [], "collectibles": [], "packs": [], "categories": []])
+    handle("showMenu", args: [["id": "0_42", "stickerText": nil, "clear": false], "emoji.recent.0_42"])
+    handle("reactionMenu", args: ["quick"])
+    expectCall("stickers.setQuickReaction", count: 0)
+    expectCall("emojiStatus.chooseMedia", args: ["chosen", "0_42", nil, "emoji.recent.0_42"], count: 1)
+    handle("chosen", args: [nil])
+    handle("showMenu", args: [["id": "0_3", "stickerText": "👍", "clear": false], "emoji.recent.0_3"])
+    handle("reactionMenu", args: ["quick"])
+    expectCall("stickers.setQuickReaction", args: [["builtin": "👍"]], count: 1)
+    set(catalog: ["premium": true, "recent": [], "collectibles": [], "packs": [], "categories": []])
+    handle("showMenu", args: [["id": "0_42", "stickerText": nil, "clear": false], "emoji.recent.0_42"])
+    handle("reactionMenu", args: ["quick"])
+    expectCall("stickers.setQuickReaction", args: [["custom": "42"]], count: 1)
+    expectCall("emojiStatus.chooseMedia", count: 1)
+}
+
 test "only the listed status durations choose an item" {
     handle("showMenu", args: [["id": "a", "customText": "🔥", "clear": false], "emoji.recent.a"])
     handle("statusMenu", args: [7200])
@@ -357,4 +374,28 @@ test "a yes removes the emoji pack once" {
     handle("packMenu", args: ["pack.7"])
     handle("packMenuPicked", args: ["remove"])
     expectCall("stickers.remove", args: ["emoji", "7"], count: 1)
+}
+
+test "Cancel keeps the recent reactions" {
+    scenario("cancelled")
+    set(mode: "reaction", catalog: ["ready": true, "premium": true, "topReactions": [["kind": "builtin", "id": "👍", "item": ["id": "0_1", "stickerText": "👍"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "reactions": nil, "packs": [], "categories": []])
+    handle("change", args: ["catalog"])
+    tap("clearRecent")
+    expectCall("ui.ask", args: [["title": "Recently Used", "text": "This action can't be undone", "ok": "Clear", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("stickers.clearReactions", count: 0)
+}
+
+test "a yes clears the recent reactions once" {
+    scenario("confirmed")
+    set(mode: "reaction", catalog: ["ready": true, "premium": true, "topReactions": [["kind": "builtin", "id": "👍", "item": ["id": "0_1", "stickerText": "👍"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "reactions": nil, "packs": [], "categories": []])
+    handle("change", args: ["catalog"])
+    tap("clearRecent")
+    expectCall("stickers.clearReactions", count: 1)
+}
+
+test "removing an emoji pack is a dangerous row of its menu" {
+    handle("packMenu", args: ["pack.7"])
+    expectCall("ui.menu", args: ["packMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_delete", "destructive": true]]], count: 1)
 }

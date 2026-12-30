@@ -39,6 +39,7 @@ func botManagerSetupX(width, p) = width - 10 - p.setupWidth
 func botManagerStopX(width, p) = botManagerSetupX(width, p) - 10 - p.stopWidth
 func botManagerTextWidth(width, p) = max(0, (p.showStop ? botManagerStopX(width, p) : botManagerSetupX(width, p)) - 66 - 10)
 func botAdHeaderY(p) = 10 + p.adHeight + 4
+func botAdSpoken(p) = join(filter([p.ad, join(map(p.text ?? [], "text"), "")], part => part != ""), ". ")
 func pendingTextWidth(width, p) = min(p.titleWidth, max(0, width - 150))
 func pendingTextX(width, p) = max(round((width - pendingTextWidth(width, p)) / 2), 30 + p.count * 15)
 func promoLabel(p) = p.title == nil && p.text == nil
@@ -256,16 +257,17 @@ func botSettingsMenuItems() = [
 
 func botRevokeQuestion() = removals.question(nil, l10n("ChatToolsActions.RemoveBotThisChatTitle"), l10n("VoiceChat.RemovePeer.Confirm.OK"))
 
-func pinnedMenuItems() = [["title": l10n("Chat.Context.Pinned.Hide"), "id": "hide", "icon": "menu_unpin"]]
+func pinnedMenuItems(p) = [["title": l10n(p.unpins ? "Message.Context.Unpin" : "Chat.Context.Pinned.Hide"), "id": "hide", "icon": p.unpins ? "menu_unpin" : "menu_hide"]]
 
 component HeaderBotManager(p, width, ns) {
     ZStack(alignment: .topLeading) {
         let data = headerBotManagerData(p)
-        Picture(name: partImage(ns, data.avatar)).frame(width: 30, height: 30).margin(leading: 25, top: 5).pressOpacity(1).id(ns + "avatar").onPress {}.onTap { emit("botManagerAvatar", ns) }
-        TintedLabel(text: data.title, font: "body", ink: "text", weight: "medium").lineLimit(1).frame(maxWidth: botManagerTextWidth(width, data)).margin(leading: 66, top: 6)
+        Picture(name: partImage(ns, data.avatar)).frame(width: 30, height: 30).margin(leading: 25, top: 5).pressOpacity(1).id(ns + "avatar").onPress {}
+            .accessibility(l10n("VoiceOver.Common.ProfilePhoto"), role: "button").onTap { emit("botManagerAvatar", ns) }
+        TintedLabel(text: data.title, font: "body", ink: "text", weight: "medium").lineLimit(1).frame(maxWidth: botManagerTextWidth(width, data)).margin(leading: 66, top: 6).accessibility(role: "none")
         ZStack(alignment: .bottomLeading) {
             Label(text: data.status, role: .primary, tone: .secondary).lineLimit(1).frame(maxWidth: botManagerTextWidth(width, data))
-        }.padding(leading: 66, bottom: 6).frame(width: width, height: 40)
+        }.padding(leading: 66, bottom: 6).frame(width: width, height: 40).accessibility(role: "none")
         if data.showStop {
             ActionButton(variant: .pinned, title: data.stop, width: data.stopWidth, height: data.stopHeight)
                 .margin(leading: botManagerStopX(width, data), top: round((40 - data.stopHeight) / 2))
@@ -293,13 +295,13 @@ component HeaderBotManager(p, width, ns) {
     }.frame(width: width, height: 40)
         .pressOpacity(1)
         .id(ns + "manage")
-        .accessibility(p.title, role: "button")
+        .accessibility(p.title, role: "buttonWithChildren", value: headerBotManagerData(p).status)
         .onTap { emit("manageBot", ns) }
 }
 
 component HeaderBotAd(p, status, width, ns) {
     ZStack(alignment: .topLeading) {
-        TintedLabel(text: p.ad, font: "body", ink: "text", weight: "medium").lineLimit(1).margin(leading: 20, top: 10)
+        TintedLabel(text: p.ad, font: "body", ink: "text", weight: "medium").lineLimit(1).margin(leading: 20, top: 10).accessibility(role: "none")
         ContentPill(width: p.whatWidth + 8, height: p.whatHeight + 4, variant: .badge) {
             TintedLabel(text: p.what, font: 11, ink: "text").textAlign(.center).lineLimit(1)
         }
@@ -308,7 +310,7 @@ component HeaderBotAd(p, status, width, ns) {
             .id(ns + "what").onPress {}
             .accessibility(p.what, role: "button")
             .onTap { emit("botAdMenu", ns) }
-        TintedLabel(text: p.header, font: "body", ink: "text", weight: "medium").frame(maxWidth: p.headerWidth).margin(leading: 20, top: botAdHeaderY(p))
+        TintedLabel(text: p.header, font: "body", ink: "text", weight: "medium").frame(maxWidth: p.headerWidth).margin(leading: 20, top: botAdHeaderY(p)).accessibility(role: "none")
         BotAdText(p: p, ns: ns)
         if (p.mediaCount ?? 0) > 0 {
             BotAdMedia(p: p, status: status, width: width, ns: ns)
@@ -335,7 +337,7 @@ component HeaderBotAd(p, status, width, ns) {
     }.frame(width: width, height: panelBotAdHeight(p))
         .pressOpacity(1)
         .id(ns + "open")
-        .accessibility(p.header, role: "button")
+        .accessibility(p.header, role: "buttonWithChildren", value: botAdSpoken(p))
         .onTap { emit("openBotAd", ns) }
         .onMenu { emit("botAdMenu", ns) }
 }
@@ -566,11 +568,11 @@ component HeaderPinned(p, width, ns, flat = false, textSize = 0, inset = 24) {
         .accessibility(pinnedBannerLabel(p), role: showDismiss || buttonTitle != "" ? "groupWithChildren" : "button")
         .onTap { emit("openPinned", ns) }
         .onMenu {
-            let picked = await ui.menu(pinnedMenuItems())
+            let picked = await ui.menu(pinnedMenuItems(p))
             if picked == "hide" { emit("hidePinned", ns) }
         }
         .onLongPress {
-            let picked = await ui.menu(pinnedMenuItems())
+            let picked = await ui.menu(pinnedMenuItems(p))
             if picked == "hide" { emit("hidePinned", ns) }
         }
 }

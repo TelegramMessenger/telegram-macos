@@ -90,7 +90,7 @@ enum ChatScreenHeaderLibrary {
             let translation = pinnedMessageId.message.flatMap {
                 interfaceState.translateState?.pinnedTranslationResult(for: $0, accountPeerId: chatInteraction.interactionContext.peerId)
             }
-            return .pinned(pinnedMessageId, translation, doNotChangeTable: interfaceState.chatLocation.threadId != nil)
+            return .pinned(pinnedMessageId, translation, unpins: chatInteraction.peerId.namespace == Namespaces.Peer.CloudUser || interfaceState.canPinMessageInPeer)
         }
 
         let value: ChatHeaderState.Value

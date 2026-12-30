@@ -107,9 +107,6 @@ on confirmClose() {
 }
 
 on change(slot) {
-    if slot == "data" {
-        for tab in data.tabs { if tab.request != nil { webApps.launch(tab.request) } }
-    }
     if slot == "data" && findOpen && (selectedTab() == nil || selectedTab().id != findTab || !canFind(selectedTab())) {
         emit("closeFind")
     }

@@ -46,7 +46,7 @@ test "the question before a shared folder is deleted has a delete button" {
 
 test "bold marks of a translation are not shown in the title of the notice and the name stays whole" {
     scenario("vietnamese")
-    set(folder: ["mode": "join", "name": "**Work**", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    set(folder: ["mode": "join", "name": "**Work**", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
     handle("joined", args: [["folderId": 10, "name": "**Work**", "joinedCount": 2]])
     expectCall("ui.toast", args: ["You also joined 2 new chats", "Đã thêm thư mục **Work**"], count: 1)
 }
@@ -83,4 +83,50 @@ test "a chat joined before still counts among the updates of its folder" {
     set(selected: [])
     handle("refreshButtons")
     expect(state("modalTitle") == "Add 2 chats")
+}
+
+test "copying or deleting a missing invite link and cancelled creation do nothing" {
+    set(invitations: [["id": "l1", "url": "https://t.me/addlist/1", "title": "", "peerCount": 2, "revoked": false]])
+    handle("linkMenu", args: [["action": "copy", "id": "missing"]])
+    expectCall("ui.copy", count: 0)
+    expectCall("ui.toast", count: 0)
+    set(linkToDelete: "missing")
+    handle("deleteConfirmed")
+    expectCall("folders.removeLink", count: 0)
+    set(deleting: ["l1"], linkToDelete: "l1")
+    handle("deleteConfirmed")
+    expectCall("folders.removeLink", count: 0)
+    handle("created", args: ["cancelled", nil])
+    expectCall("ui.publish", count: 0)
+}
+
+test "a second press does not leave the folder again" {
+    set(folder: ["mode": "remove", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    handle("refreshButtons")
+    handle("primary")
+    handle("primary")
+    expectCall("folders.leave", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a second answer to the question does not leave the folder again" {
+    set(folder: ["mode": "remove", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": true, "defaultSelection": nil, "peers": []])
+    handle("refreshButtons")
+    handle("primary")
+    handle("removeConfirmed")
+    handle("removeConfirmed")
+    handle("primary")
+    expectCall("folders.leave", count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.confirm", count: 1)
+}
+
+test "chats added by the link of a folder that is already there update it, a new folder is added" {
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    handle("joined", args: [["folderId": 3, "name": "Work", "joinedCount": 2]])
+    expectCall("ui.toast", args: ["You also joined 2 new chats", "Folder Work Updated"], count: 1)
+    expectCall("ui.publish", args: [["navigate", 3]], count: 1)
+    set(folder: [...folder, "localFilterId": nil])
+    handle("joined", args: [["folderId": 10, "name": "Work", "joinedCount": 2]])
+    expectCall("ui.toast", args: ["You also joined 2 new chats", "Folder Work Added"], count: 1)
 }

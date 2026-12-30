@@ -56,7 +56,7 @@ state appLocale = nil from app.locale()
 let titleLimit = 32
 
 func isFixedExpiry() = pickedDate ? expires == "custom" : expires == tempDate
-func choices() = [name, approval, isFixedExpiry() ? "custom" : expires, isFixedExpiry() ? fixedExpiry : nil, uses, feeOn ? fee : nil]
+func choices() = [initial != nil && !titleChanged() ? (initial.title ?? "") : linkName(), approval, isFixedExpiry() ? "custom" : expires, isFixedExpiry() ? fixedExpiry : nil, uses, feeOn ? fee : nil]
 func hasDraft() = !saved && opened != nil && choices() != opened
 func never() = 2147483647
 func week() = 604800
@@ -66,13 +66,15 @@ func approved() = approval && !feeOn && !isPublic()
 func expiresAt() = expires == never() ? nil : isFixedExpiry() ? fixedExpiry : floor(clock) + expires
 func editedRequest(appr, cnt) = appr == initial.approval ? nil : isPublic() && cnt == initial.count ? nil : appr
 func editedUsage(appr, cnt) = appr ? (editedRequest(appr, cnt) == true ? 0 : nil) : cnt == initial.count ? nil : cnt == never() ? 0 : cnt + (invite.joined ?? 0)
+func linkName() = trim(name)
+func titleChanged() = name != (initial.title ?? "") && linkName() != (initial.title ?? "")
 func edits(appr, cnt) = [
-    "title": name == (initial.title ?? "") ? nil : name,
+    "title": titleChanged() ? linkName() : nil,
     "expireDate": expiresAt() == initial.date ? nil : (expiresAt() ?? 0),
     "usageLimit": editedUsage(appr, cnt), "requestNeeded": editedRequest(appr, cnt)
 ]
 func hasEdits(spec) = spec.title != nil || spec.expireDate != nil || spec.usageLimit != nil || spec.requestNeeded != nil
-func creation(appr, cnt) = ["title": name == "" ? nil : name, "expireDate": expiresAt(), "usageLimit": cnt == never() ? nil : cnt,
+func creation(appr, cnt) = ["title": linkName() == "" ? nil : linkName(), "expireDate": expiresAt(), "usageLimit": cnt == never() ? nil : cnt,
     "requestNeeded": appr, "stars": feeOn ? feeAmount() : nil]
 func feeAmount() = amounts.wholeStars(fee) ?? 0
 func wholeFeeNote() = amounts.groupStars(l10n("MessagesPrivacy.Controller.EnterWholeNumber", maxFee()), maxFee())
@@ -210,10 +212,10 @@ on editSaveDeadline() {
 
 on primary() {
     if visible && chat != nil && !saved && !saving {
-        if !isEditing && isFixedExpiry() && fixedExpiry != nil && fixedExpiry <= app.now() {
+        if (!isEditing || expiresAt() != initial.date) && isFixedExpiry() && fixedExpiry != nil && fixedExpiry <= app.now() {
             ui.shake("expiry")
             ui.pickDate("datePicked", floor(app.now()) + week(), l10n("EditInvitation.ExpiryDate"), l10n("EditInvitation.Save"))
-        } else if utf16(name) > titleLimit && (!isEditing || name != (initial.title ?? "")) {
+        } else if utf16(linkName()) > titleLimit && (!isEditing || titleChanged()) {
             ui.shake("title")
         } else if feeOn && !isEditing && feeAmount() <= 0 {
             ui.shake("fee")
@@ -261,11 +263,11 @@ FormPage(sections: [
             FeeRow(value: $fee, enabled: !isEditing, amount: feeAmount(), usd: usdText(feeAmount()))
         } else if r.kind == "period" {
             let periods = periodSteps()
-            StepSliderRow(value: findIndex(periods, v => v == expires), steps: map(periods, v => periodTitle(v)), id: "period").id("period").accessibility(l10n("EditInvitation.LimitedByPeriod"))
+            StepSliderRow(value: findIndex(periods, v => v == expires), steps: map(periods, v => periodTitle(v)), id: "period", label: l10n("EditInvitation.LimitedByPeriod")).id("period")
             Row(id: "expiry") { RowTitle(text: l10n("EditInvitation.ExpiryDate")); Spacer(); ContextValue(text: expires == never() ? l10n("EditInvitation.Never") : expiryText()) }
         } else {
             let counts = countSteps()
-            StepSliderRow(value: findIndex(counts, v => v == uses), steps: map(counts, v => countTitle(v)), id: "uses").id("uses").accessibility(l10n("EditInvitation.LimitedByCount"))
+            StepSliderRow(value: findIndex(counts, v => v == uses), steps: map(counts, v => countTitle(v)), id: "uses", label: l10n("EditInvitation.LimitedByCount")).id("uses")
             Row(id: "count") { RowTitle(text: l10n("EditInvitation.NumberOfUsers")); Spacer(); ContextValue(text: countText(uses)) }
         }
     }

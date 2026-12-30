@@ -38,8 +38,6 @@ func offerMinimum() {
     return minimum >= offerMaximum || remainder == 0 ? minimum : minimum + (minimumStep - remainder)
 }
 
-func filterAmountInput(text) = join(regexFindAll(replace(replace(replace(amounts.latinDigits(text), "٫", "."), "．", "."), "，", ","), "[0-9.,]+", 17), "")
-
 func offerAmount(text) {
     let amount = amounts.typedNanotons(text)
     return amount != nil && amount >= offerMinimum() && amount <= offerMaximum ? amount : nil
@@ -64,7 +62,7 @@ func buttonFor(amount, bal, busy) = busy
         ? ["title": l10n("Edit.PostSuggestion.Action.Offer", gramsText(amount)), "enabled": bal == nil ? true : amount <= bal, "destructive": false]
         : ["title": "StarGift.Nft.OfferToBuy", "enabled": false, "destructive": false]
 
-func durationMenu() = map(durations, d => ["title": l10n("Timer.Hours_other", d / 3600), "id": d])
+func durationMenu() = map(durations, d => ["title": l10n("Timer.Hours_other", d / 3600), "id": d, "checked": d == duration])
 
 func prepare(amount) {
     preparing = true
@@ -85,7 +83,7 @@ on change(name) {
 
 on input(id, raw) {
     if id == "amount" {
-        let filtered = filterAmountInput(raw)
+        let filtered = amounts.writtenAmount(raw)
         if filtered != amountText {
             amountText = filtered
         }

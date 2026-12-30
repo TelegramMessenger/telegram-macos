@@ -237,22 +237,16 @@ open class WPLayout: Equatable {
         return content.type == "telegram_album"
     }
     
-    public var wallpaper: inAppLink? {
-        if content.type == "telegram_background" {
-            return inApp(for: content.url as NSString, context: context)
-        }
-        return nil
+    private func link(ofType type: String) -> inAppLink? {
+        content.type == type ? inApp(for: content.url as NSString, context: context) : nil
     }
+
+    public var wallpaper: inAppLink? { link(ofType: "telegram_background") }
     public var isPatternWallpaper: Bool {
         return content.file?.mimeType == "application/x-tgwallpattern"
     }
     
-    public var themeLink: inAppLink? {
-        if content.type == "telegram_theme" {
-            return inApp(for: content.url as NSString, context: context)
-        }
-        return nil
-    }
+    public var themeLink: inAppLink? { link(ofType: "telegram_theme") }
     
     public var isTheme: Bool {
         return content.type == "telegram_theme" && (content.file != nil || content.isCrossplatformTheme)
@@ -295,7 +289,7 @@ open class WPLayout: Equatable {
             "isAd": .bool(parent.adAttribute != nil),
             "ad": parent.adAttribute?.previewButtonText.map(Value.string) ?? .null,
             "instantPage": .bool(content.showsInstantViewMark),
-            "wallpaper": .bool(content.type == "telegram_background"),
+            "emojiSet": .bool(content.attributes.contains { if case let .stickerPack(set) = $0 { set.flags.contains(.isEmoji) } else { false } }),
             "theme": .bool(content.type == "telegram_theme" && (content.file != nil || content.isCrossplatformTheme)),
         ]
         for attribute in content.attributes {

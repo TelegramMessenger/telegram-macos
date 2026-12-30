@@ -26,6 +26,7 @@ state data = ["isPremium": false, "premiumIsBlocked": true, "freeLimit": 0, "pre
 state selected = []
 state submitted = false
 state leaving = false
+state unsaved = false from ui.unsaved(!submitted && count(selected) > 0)
 state button = ["title": "InactiveChannels.OK", "enabled": false]
 
 let peerPrefix = "_id_peer_"
@@ -69,8 +70,12 @@ func inactiveActivity(timestamp, now, zone) {
 }
 func localTime(timestamp) = data.timeZone == "local" ? timestamp + time.tzOffset(timestamp) : timestamp
 func activityStatus(channel) {
-    let activity = inactiveActivity(localTime(channel.lastActivityDate), localTime(data.now), data.timeZone == "local" ? "UTC" : data.timeZone)
-    return l10nPlural(activity.unit == "year" ? "InactiveChannels.InactiveYear" :
+    let start = localTime(channel.lastActivityDate)
+    let end = localTime(data.now)
+    let zone = data.timeZone == "local" ? "UTC" : data.timeZone
+    let activity = inactiveActivity(start, end, zone)
+    let days = activity.unit == "week" && activity.count <= 1 ? jdn(dateYMD(end, zone)) - jdn(dateYMD(start, zone)) : 0
+    return days > 0 && days < 7 ? l10nPlural("FormattedDate.DaysAgo", days) : l10nPlural(activity.unit == "year" ? "InactiveChannels.InactiveYear" :
         activity.unit == "month" ? "InactiveChannels.InactiveMonth" : "InactiveChannels.InactiveWeek", activity.count)
 }
 func empty() = data.channels != nil && count(data.channels) == 0

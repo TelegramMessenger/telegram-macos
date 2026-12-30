@@ -21,7 +21,7 @@ final class ApplicationServices {
 
     init(_ app: AppDelegate, setInterfaceScale: @escaping (Int) -> Void) {
         self.app = app
-        subscriptions.add((FastSettings.interfaceScaleSignal |> deliverOnMainQueue).start(next: setInterfaceScale))
+        subscriptions.add((DeviceSettings.interfaceScaleSignal |> deliverOnMainQueue).start(next: setInterfaceScale))
     }
 
     func stop() {

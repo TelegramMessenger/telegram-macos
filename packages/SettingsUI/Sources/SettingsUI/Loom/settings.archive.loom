@@ -18,12 +18,19 @@ func archiveNewChats() = settings.automaticallyArchiveAndMuteNonContacts ?? fals
 
 func field(id) = id == "unmuted" ? "keepArchivedUnmuted" : id == "folders" ? "keepArchivedFolders" : "automaticallyArchiveAndMuteNonContacts"
 
-on toggle(id) { archive.set(field(id), !(id == "unmuted" ? keepUnmuted() : id == "folders" ? keepFolders() : archiveNewChats())) }
+on toggle(id) {
+    if contains(["unmuted", "folders", "newChats"], id) {
+        let target = field(id)
+        if !contains(sending, target) && (id != "newChats" || premium) {
+            archive.set(target, !(id == "unmuted" ? keepUnmuted() : id == "folders" ? keepFolders() : archiveNewChats()))
+        }
+    }
+}
 on disabled(id) { ui.alert(l10n("Archive.NewChats.Premium"), l10n("Alert.LearnMore"), "learnPremium") }
 on learnPremium() { navigate.premium() }
 
 SettingsPage(sections: [
     ["header": l10n("Archive.UnmutedChats.Title"), "rows": [["kind": "switch", "id": "unmuted", "title": l10n("Archive.UnmutedChats.Text"), "on": keepUnmuted(), "pending": contains(sending, field("unmuted"))]], "footer": l10n("Archive.UnmutedChats.Desc")],
     ["header": l10n("Archive.Folders.Title"), "rows": [["kind": "switch", "id": "folders", "title": l10n("Archive.Folders.Text"), "on": keepFolders(), "pending": contains(sending, field("folders"))]], "footer": l10n("Archive.Folders.Desc")],
-    ["hidden": !newChatsAvailable, "header": l10n("Archive.NewChats.Title"), "rows": [["kind": "switch", "id": "newChats", "title": l10n("Archive.NewChats.Text"), "on": archiveNewChats(), "enabled": premium, "pending": contains(sending, field("newChats"))]], "footer": l10n("Archive.NewChats.Desc")]
+    ["hidden": !newChatsAvailable && !premium && !archiveNewChats(), "header": l10n("Archive.NewChats.Title"), "rows": [["kind": "switch", "id": "newChats", "title": l10n("Archive.NewChats.Text"), "on": archiveNewChats(), "enabled": premium, "pending": contains(sending, field("newChats"))]], "footer": l10n("Archive.NewChats.Desc")]
 ])

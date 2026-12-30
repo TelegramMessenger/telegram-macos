@@ -401,16 +401,23 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     func handleAppear() {
-        guard let tool = options.initialTool else { return }
-        switch tool {
-        case .text:
-            addText()
-        case .stickers:
-            showStickers(anchorId: "mode-sticker")
-        case .link:
-            editStoryLink(state.entities.last(where: { $0.storyLink != nil })?.id)
-        case let .storyPreview(point):
+        if let point = options.storyPreviewPoint {
             openStoryPreview(at: point)
+            return
+        }
+        switch options.initialTool {
+        case "text":
+            addText()
+        case "stickers":
+            showStickers(anchorId: "mode-sticker")
+        case "link":
+            editStoryLink(state.entities.last(where: { $0.storyLink != nil })?.id)
+        case "location":
+            editStoryLocation()
+        case "reaction":
+            addStoryReaction()
+        default:
+            break
         }
     }
 
@@ -994,6 +1001,14 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         guard count >= options.maximumStoryReactions else { return true }
         notify("reactionLimit")
         return false
+    }
+
+    private func addStoryReaction() {
+        guard canAddStoryReaction(), let heart = editImageCanvasEmojiImage("\u{2764}\u{FE0F}") else { return }
+        let reaction = EditImageCanvasReaction(reaction: .builtin("\u{2764}"), image: heart)
+        let entity = EditImageCanvasEntity(content: .reaction(reaction), position: newEntityPosition(verticalOnly: false), scale: 1.175 / canvas.zoom, referenceSize: image.size)
+        addEntity(entity)
+        openStoryReactionPicker(entity.id)
     }
 
     func openStoryReactionPicker(_ id: Int64) {

@@ -1,12 +1,11 @@
 import InputDataUI
+import Localization
 import LoomCore
-import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramUtils
 
 extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
 
@@ -31,8 +30,21 @@ extension AccountContextProtocol {
     public func openPrivacyLimited(_ peerId: EnginePeer.Id, _ failures: [(EnginePeer.Id, AddChannelMemberError)]) -> EnginePeer.Id? {
         let limited = failures.filter { switch $0.1 { case .bot, .botDoesntSupportGroups, .tooMuchBots: false default: true } }
         guard !limited.isEmpty else { return failures.compactMap { if case let .bot(id) = $0.1 { id } else { nil } }.first }
-        let ids = limited.map { Value.int(Int($0.0.toInt64())) }, forbidden = limited.compactMap { if case let .restricted(peer) = $0.1 { peer } else { nil } }
-        LoomScreens.open("invite.privacyLimited", context: self, state: ["peerId": .int(Int(peerId.toInt64())), "ids": .list(ids)], native: ["forbidden": forbidden], presentation: .modal)
+        let restricted = limited.compactMap { if case let .restricted(peer) = $0.1 { (id: $0.0, peer: peer) } else { nil } }
+        let ids = restricted.map { Value.int(Int($0.id.toInt64())) }, forbidden = restricted.compactMap(\.peer)
+        if !ids.isEmpty { LoomScreens.open("invite.privacyLimited", context: self, state: ["peerId": .int(Int(peerId.toInt64())), "ids": .list(ids)], native: ["forbidden": forbidden], presentation: .modal) }
+        guard let refusal = limited.first(where: { if case .restricted = $0.1 { false } else { true } })?.1 else { return nil }
+        _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStandalone(next: { [hostWindow] peer in
+            let isChannel = if case let .channel(channel)? = peer, case .broadcast = channel.info { true } else { false }
+            let key = switch refusal {
+            case .notMutualContact: isChannel ? "ChannelInfo.AddUserLeftError" : "GroupInfo.AddUserLeftError"
+            case .limitExceeded: isChannel ? "Channel.ErrorAddTooMuch" : "Group.UsersTooMuchError"
+            case .tooMuchJoined: "Invite.ChannelsTooMuch"
+            case .kicked: "Channel.AddUserKickedError"
+            default: "UnknownError"
+            }
+            LoomAppUI.infoAbove(translate(key: key, []), for: hostWindow)
+        })
         return nil
     }
 }
@@ -56,7 +68,6 @@ extension LoomAppDataAccountHooks {
             guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }
             LoomScreens.present(modal, for: call.hostWindow ?? context.hostWindow)
         }
-        restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
         requestPassword = { [weak context] title, desc, call, check in
             guard let context else { return }
             LoomScreens.present("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(desc)], native: ["check": { check($0) |> mapError { switch $0 { case .wrong: "wrong" case .generic: "" case let .custom(m): m } } } as (String) -> Signal<Never, String>], window: call.hostWindow ?? context.hostWindow)

@@ -24,6 +24,7 @@ extension ChatController {
             guard let `self` = self else {return}
             
             self.mutateState { state in
+                state.solutionRevealed.remove(messageId)
                 state.pollAnswers[messageId] = ChatPollStateData(identifiers: opaqueIdentifiers, isLoading: submit && !opaqueIdentifiers.isEmpty)
             }
             

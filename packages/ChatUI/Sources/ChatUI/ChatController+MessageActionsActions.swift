@@ -120,7 +120,7 @@ extension ChatController {
                         guard answer.ok else { return }
                         reveal()
                         if answer.checked {
-                            let _ = updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: true).start()
+                            let _ = context.engine.accountData.updateSensitiveContentEnabled(true).start()
                             let messages = self?.historyView?.originalView?.entries.compactMap { $0.message } ?? []
                             self?.mutateState { $0.mediaRevealed.formUnion(messages.map(\.id)) }
                         }

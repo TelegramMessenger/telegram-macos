@@ -164,10 +164,7 @@ enum ChatLoomDrawnWebpage {
     }
 
     static func auctionOrigin(_ layout: WPLayout) -> CGPoint {
-        guard layout.textCutout == nil else {
-            return CGPoint(x: 0, y: layout.imageInsets.top)
-        }
-        return CGPoint(x: 0, y: layout.textLayout.map { $0.layoutSize.height + layout.imageInsets.top } ?? 0)
+        CGPoint(x: 0, y: imageOrigin(layout, size: .zero).y)
     }
 
     static func textY(_ layout: WPLayout) -> CGFloat {
@@ -210,15 +207,7 @@ extension ChatLoomDrawnWebpage {
             guard let media = layout as? WPMediaLayout, let file = media.media as? TelegramMediaFile else { return nil }
             return (file, media.context)
         }
-        guard let article = layout as? WPArticleLayout, let last = parts[1].split(separator: "~").last, let value = Int64(last) else { return nil }
-        if parts[0] == "tile", let index = Int(exactly: value), article.stickerFiles.indices.contains(index) {
-            return (article.stickerFiles[index], article.context)
-        }
-        if parts[0] == "gsticker", let group = article.groupLayout, let index = Int(exactly: value), index >= 0, index < group.count,
-           let file = group.messages[index].media.first as? TelegramMediaFile {
-            return (file, article.context)
-        }
-        if parts[0] == "prize", let file = article.auctionAttribute?.gift.generic?.file {
+        if parts[0] == "prize", let article = layout as? WPArticleLayout, let file = article.auctionAttribute?.gift.generic?.file {
             return (file, article.context)
         }
         return nil
@@ -253,34 +242,5 @@ extension ChatLoomDrawnWebpage {
         itemsLock.lock()
         defer { itemsLock.unlock() }
         return items[token]?.item
-    }
-}
-
-final class ChatLoomDrawnWebpageEmojiLayer: LoomSlotArtwork {
-    private let fileId: Int64
-    private weak var context: (any AccountContextProtocol)?
-    private var sticker: InlineStickerItemLayer?
-
-    init(fileId: Int64, context: any AccountContextProtocol) {
-        self.fileId = fileId
-        self.context = context
-        super.init()
-    }
-
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        guard size.width > 0, size.height > 0, sticker?.size != size, let context else { return }
-        sticker?.removeFromSuperlayer()
-        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                             emoji: .init(fileId: fileId, file: nil, emoji: "⭐️"), size: size, playPolicy: .loop)
-        sticker.superview = host
-        layer.addSublayer(sticker)
-        self.sticker = sticker
-        sticker.isPlayable = isPlayable
-    }
-
-    override func hostChanged() { sticker?.superview = host }
-
-    override func playbackChanged() {
-        sticker?.isPlayable = isPlayable
     }
 }

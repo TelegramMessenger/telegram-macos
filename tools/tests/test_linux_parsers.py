@@ -29,6 +29,20 @@ def target(name, *dependencies, kind="regular"):
 
 
 class NativePreflightTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux-only parser runner")
+    def test_empty_shard_completes_without_toolchain(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            summary = folder / "summary.md"
+            environment = dict(os.environ, PATH=scratch, GITHUB_STEP_SUMMARY=str(summary))
+            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "PreviewRangesTests",
+                       "--shard", "2", "--shards", "2"]
+            result = subprocess.run(command, env=environment, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
+            self.assertIn("No parser suites assigned to shard 2 of 2.", result.stdout)
+            self.assertEqual(summary.read_text(encoding="utf-8"), result.stdout)
+
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("swift"), "needs native Swift on Linux")
     def test_missing_compilers_are_reported_without_traceback(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -88,7 +102,7 @@ class ClosureTests(unittest.TestCase):
         self.assertEqual(tool.closure(manifest, "CoreTests", "linux"), (["Core", "CoreTests", "Native"], ["Payload"], ["Loom"]))
         self.assertEqual(tool.closure(manifest, "CoreTests", "windows"), (["Core", "CoreTests", "Native", "Pipe"], ["Payload"], ["Loom"]))
         for suite in ["Core", "Missing"]:
-            with self.assertRaises(SystemExit):
+            with self.assertRaisesRegex(tool.ManifestError, "not a test target of Demo"):
                 tool.closure(manifest, suite, "linux")
 
     def test_follows_build_tool_plugins(self):
@@ -435,6 +449,79 @@ else:
                     result = subprocess.run(command, env=env | values, capture_output=True, text=True, timeout=15)
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                     self.assertRegex(result.stdout, rf"\| ContentDigestTests \| .* \| \d+ \| \d+ \| {verdict} \|")
+
+    def test_manifest_and_report_failures_fail_only_their_suite(self):
+        with tempfile.TemporaryDirectory(prefix="parser malformed report ") as folder:
+            root = Path(folder)
+            runner = root / "tools/test-linux-parsers"
+            runner.parent.mkdir()
+            shutil.copyfile(TOOLS / "test-linux-parsers", runner)
+            shutil.copyfile(TOOLS / "native_bash.py", runner.with_name("native_bash.py"))
+            package = root / "packages/BoundedInflate"
+            package.mkdir(parents=True)
+            (package / "Package.swift").touch()
+            fixture = root / "fixture.py"
+            fixture.write_text("""
+import json
+import os
+import sys
+from pathlib import Path
+args = sys.argv[2:]
+if args == ["--version"]:
+    print("fixture tools")
+elif "dump-package" in args:
+    marker = Path(__file__).with_name("manifest.failed")
+    if os.environ["REPORT_KIND"] == "manifest" and not marker.exists():
+        marker.touch()
+        sys.exit(1)
+    targets = [{"name": name, "type": "test", "dependencies": []}
+               for name in ("ContentDigestTests", "BoundedMemoryTests")]
+    if os.environ["REPORT_KIND"] == "missing":
+        targets.pop(0)
+    elif os.environ["REPORT_KIND"] == "regular":
+        targets[0]["type"] = "regular"
+    print(json.dumps({"name": "BoundedInflate", "targets": targets}))
+elif args[0] == "test":
+    report = Path(args[args.index("--xunit-output") + 1])
+    passed = '<testsuite><testcase name="control"/></testsuite>'
+    malformed = '<?xml version="1.0"?><testsuites><testsuite><testcase name="interrupted">'
+    if report.stem == "ContentDigestTests":
+        if os.environ["REPORT_KIND"] == "swift":
+            report.write_text(passed)
+            report.with_name(report.stem + "-swift-testing.xml").write_text(malformed)
+        else:
+            report.write_text(malformed)
+        sys.exit(int(os.environ["CHILD_CODE"]))
+    report.write_text(passed)
+else:
+    sys.exit("unexpected fixture command")
+""", encoding="utf-8")
+            prefix = [sys.executable, str(fixture)]
+            command = [sys.executable, "-B", str(runner), "--prefix",
+                       subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix),
+                       "ContentDigestTests", "BoundedMemoryTests"]
+            env = os.environ.copy()
+            summary = root / "summary.md"
+            for kind, code in (("xctest", "1"), ("xctest", "0"), ("swift", "0"),
+                               ("manifest", "0"), ("missing", "0"), ("regular", "0")):
+                with self.subTest(kind=kind, code=code):
+                    summary.unlink(missing_ok=True)
+                    result = subprocess.run(command, env=env | {"GITHUB_STEP_SUMMARY": str(summary),
+                                           "REPORT_KIND": kind, "CHILD_CODE": code}, capture_output=True,
+                                            text=True, timeout=15)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    if kind == "manifest":
+                        self.assertIn("ContentDigestTests: cannot read", result.stderr)
+                        self.assertIn("Package.swift", result.stderr)
+                    elif kind in ("missing", "regular"):
+                        self.assertIn("ContentDigestTests: not a test target of BoundedInflate", result.stderr)
+                    else:
+                        self.assertIn("cannot read ContentDigestTests test report", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    verdict = "failed" if kind in ("xctest", "swift") else "failed: manifest"
+                    self.assertRegex(result.stdout, rf"\| ContentDigestTests \| .* \| 0 \| \d+ \| {verdict} \|")
+                    self.assertRegex(result.stdout, r"\| BoundedMemoryTests \| .* \| 1 \| \d+ \| passed \|")
+                    self.assertIn("| BoundedMemoryTests |", summary.read_text(encoding="utf-8"))
 
 
 class OverlapTests(unittest.TestCase):

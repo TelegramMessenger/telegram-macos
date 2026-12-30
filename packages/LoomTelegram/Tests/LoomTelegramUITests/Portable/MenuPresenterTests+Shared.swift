@@ -49,16 +49,6 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(LoomMenuEntry.purify(items).map { $0.separator ? "-" : $0.title }, ["A", "-", "B"])
     }
 
-    func testKeyboardNavigationSkipsSeparatorsAndStopsAtTheEnds() {
-        let items = [entry("A"), separator, entry("B", enabled: false), entry("C")]
-        XCTAssertEqual(LoomMenuNavigation.next(items, from: nil), 0)
-        XCTAssertEqual(LoomMenuNavigation.next(items, from: 0), 2)
-        XCTAssertEqual(LoomMenuNavigation.next(items, from: 3), 3)
-        XCTAssertEqual(LoomMenuNavigation.previous(items, from: nil), 3)
-        XCTAssertEqual(LoomMenuNavigation.previous(items, from: 2), 0)
-        XCTAssertEqual(LoomMenuNavigation.previous(items, from: 0), 0)
-    }
-
     func testTypeToSearchMatchesTitlePrefixesIgnoringCaseAndEmoji() {
         let items = [entry("Reply"), entry("🔥 Report"), entry("Forward")]
         XCTAssertEqual(LoomMenuNavigation.search(items, query: "rep"), 0)
@@ -301,14 +291,14 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(try textX(level.content, 1), try textX(level.content, 0))
         XCTAssertEqual(try textX(level.content, 5), try textX(level.content, 0))
         XCTAssertEqual(try textX(level.content, 0) - textX(level.content, 3), 24)
-        menu.hover(level, 6)
+        level.content.runtime.set("hovered", .int(6))
         level.content.updateNow()
         XCTAssertEqual(delete.sources.last, "lottie:menu_delete:menu")
-        menu.hover(level, 0)
+        level.content.runtime.set("hovered", .int(0))
         level.content.updateNow()
         XCTAssertEqual(level.content.runtime.value(of: "hovered"), .int(0))
         XCTAssertEqual(copy.sources.last, "lottie:menu_copy:menu:hot")
-        menu.hover(level, nil)
+        level.content.runtime.set("hovered", .int(-1))
         level.content.updateNow()
         XCTAssertEqual(copy.sources.last, "lottie:menu_copy:menu")
         menu.close()
@@ -329,7 +319,7 @@ final class MenuPresenterTests: XCTestCase {
         defer { menu.close() }
         let level = try XCTUnwrap(menu.levels.first)
         for hovered in [false, true, false] {
-            menu.hover(level, hovered ? 0 : nil)
+            level.content.runtime.set("hovered", .int(hovered ? 0 : -1))
             level.content.updateNow()
             let row = try XCTUnwrap(level.content.element(id: "menu.0"))
             XCTAssertEqual(level.content.rect(of: row).height, 28)

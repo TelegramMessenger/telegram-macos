@@ -2,6 +2,11 @@ import LoomCore
 import TelegramCore
 
 public enum LoomPeerRecord {
+    public static func marks(_ peer: EngineRawPeer) -> LoomRecord {
+        ["isVerified": .bool(peer.isVerified), "isScam": .bool(peer.isScam), "isFake": .bool(peer.isFake), "isPremium": .bool(peer.isPremium),
+         "hasEmojiStatus": .bool(peer.emojiStatus != nil), "hasVerificationIcon": .bool(peer.verificationIconFileId != nil)]
+    }
+
     @inlinable
     public static func user(_ user: TelegramUser, anonymousKey: String = "anonymous") -> LoomRecord {
         [

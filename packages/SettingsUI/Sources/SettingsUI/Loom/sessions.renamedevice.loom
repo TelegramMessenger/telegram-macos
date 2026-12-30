@@ -11,19 +11,23 @@ import ui
 state name = ""
 state limit = 32
 state openedName = nil
+state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 state systemName = "" from device.systemName()
 
-func hasDraft() = openedName != nil && name != openedName
+func hasDraft() = !submitted && openedName != nil && name != openedName
 
-on appear() { openedName = name }
+on appear() { if openedName == nil { openedName = name } }
 
 func saveName() {
-    if utf16(name) > limit {
-        ui.shake("name")
-    } else {
-        device.rename(name)
-        ui.done()
+    if !submitted {
+        if utf16(name) > limit {
+            ui.shake("name")
+        } else {
+            submitted = true
+            device.rename(name)
+            ui.done()
+        }
     }
 }
 

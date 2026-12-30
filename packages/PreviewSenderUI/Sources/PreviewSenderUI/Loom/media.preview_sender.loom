@@ -337,6 +337,7 @@ on openSendMenu() {
     }
 }
 
+func effectBadgeName() = l10n("Chat.Context.MessageEffect.Add")
 func effectBadgeMenuItems() = session.historyOrThread
     ? [["id": "removeEffect", "title": l10n("Modal.Remove"), "icon": "menu_clear_history", "destructive": true]] : []
 
@@ -762,6 +763,7 @@ ScreenFill(fill: .card) {
                 .tapOnPress()
                 .takesFocus(false).onTap { emit("openEffectMenu") }
                 .onLongPress { emit("openEffectMenu") }
+                .accessibility(effectBadgeName(), role: "button")
                 .transition("fade|fade")
                 .animation(duration: 0.2, curve: "easeOut")
                 .id("effectBadge")

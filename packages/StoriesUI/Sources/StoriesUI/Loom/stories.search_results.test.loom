@@ -11,6 +11,15 @@ test "tiles word their duration, views and date from raw values" {
     expect(storyDetails(["duration": nil, "views": nil]) == "")
 }
 
+test "unknown story totals stay out of the subtitle" {
+    set(results: ["ready": true, "loading": true, "hasCache": false, "hasMore": true, "totalCount": 0, "items": []])
+    handle("change", args: ["results"])
+    expect(subtitle == "")
+    set(results: [...results, "loading": false])
+    handle("change", args: ["results"])
+    expect(subtitle == "")
+}
+
 test "the stories found are counted with the separator of the region" {
     set(results: ["ready": true, "loading": false, "hasCache": false, "hasMore": false, "totalCount": 12345, "items": []])
     handle("change", args: ["results"])
@@ -20,6 +29,7 @@ test "the stories found are counted with the separator of the region" {
 test "the venue line spells the measured distance in the locale or falls back to the coordinate" {
     scenario("location")
     expect(venueDistance(["meters": nil], ["latitude": 1.5, "longitude": 2]) == "1.5, 2")
+    expect(venueDistance(["meters": nil], ["latitude": 55.75582612345678, "longitude": -37.61730012345678]) == "55.75583, -37.6173")
     expect(venueDistance(["meters": 3215.4], ["latitude": 1.5, "longitude": 2]) == "3.2 km away")
 }
 

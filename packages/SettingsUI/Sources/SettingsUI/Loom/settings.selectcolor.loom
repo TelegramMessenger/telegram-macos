@@ -180,7 +180,7 @@ on select(index) {
 }
 
 on done() {
-    if !saving && buying == "" {
+    if !saving && buying == "" && edited() {
         let boost = data.source == "account" ? nil : boostForSave()
         if data.source == "account" && !(data.isPremium ?? false) {
             ui.alert(l10n("SelectColor.Premium"), "", "openPremium")

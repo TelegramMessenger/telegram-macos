@@ -31,8 +31,10 @@ on appear() {
     stories.loadSearchItems()
 }
 
+func hasCount() = results.ready && (results.hasCache || results.totalCount > 0)
+
 on change(name) {
-    if name == "results" && results.ready { subtitle = counts.grouped(l10n("StorySearch.Subtitle_other", results.totalCount), results.totalCount) }
+    if name == "results" { subtitle = hasCount() ? counts.grouped(l10n("StorySearch.Subtitle_other", results.totalCount), results.totalCount) : "" }
 }
 
 on scrollEnd() {
@@ -118,7 +120,8 @@ component StoryResultsFooter(height, loading, message, action) {
     }
 }
 
-func venueDistance(venue, coordinate) = venue.meters != nil ? l10n("LocationPreview.DistanceAway", app.formatDistance(venue.meters)) : "\(coordinate.latitude), \(coordinate.longitude)"
+func rounded(degrees) = round(degrees * 100000) / 100000
+func venueDistance(venue, coordinate) = venue.meters != nil ? l10n("LocationPreview.DistanceAway", app.formatDistance(venue.meters)) : "\(rounded(coordinate.latitude)), \(rounded(coordinate.longitude))"
 
 FillScreen(bottom: 0, surface: "card") {
     if coordinate != nil {
@@ -134,7 +137,7 @@ FillScreen(bottom: 0, surface: "card") {
             }.frame(height: 60).fillWidth()
         }.padding(h: 10).frame(height: 60).fillWidth().pixelCenter("round")
             .accessibility(venue.city ?? l10n("LocationPreview.Location"), role: "staticText", value: venue.street)
-        if results.ready {
+        if hasCount() {
             SectionTitle(title: results.totalCount == 0 ? l10n("Stories.FoundList.FromLocation_ZeroValueHolder") : counts.grouped(l10n("Stories.FoundList.FromLocation_other", results.totalCount), results.totalCount), variant: .countBand)
                 .id("locationCount")
         }

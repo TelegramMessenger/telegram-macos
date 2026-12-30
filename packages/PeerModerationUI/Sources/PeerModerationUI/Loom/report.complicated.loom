@@ -23,9 +23,24 @@ state comment = ""
 state finished = false
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = !finished && comment != ""
+func photoReasons() = [
+    ["id": "spam", "text": l10n("ReportReason.Spam")],
+    ["id": "fake", "text": l10n("ReportReason.Fake")],
+    ["id": "violence", "text": l10n("ReportReason.Violence")],
+    ["id": "childAbuse", "text": l10n("ReportReason.ChildAbuse")],
+    ["id": "porno", "text": l10n("ReportReason.Porno")],
+    ["id": "copyright", "text": l10n("ReportReason.Copyright")],
+    ["id": "drugs", "text": l10n("ReportReason.Drugs")],
+    ["id": "personalDetails", "text": l10n("ReportReason.PersonalDetails")],
+    ["id": "other", "text": l10n("ReportReason.Other")]
+]
+
+func options() = page.kind == "photo" ? photoReasons() : page.options
+func question() = page.kind == "photo" ? l10n("Report.Complicated.Photo.Reason") : heading
+func hasDraft() = !finished && trim(comment) != ""
 
 on appear() {
+    if page.kind == "photo" { title = l10n("Report.Complicated.Photo.Title") }
     if page.kind == "comment" { app.analyticsScreen("report.details") }
     else if nested { app.analyticsScreen("report.option") }
 }
@@ -37,8 +52,14 @@ on finish(result) {
     }
 }
 
+on open(nextPage) {
+    ui.push("report.complicated", ["nested": true, "title": nextPage.title, "heading": nextPage.title, "info": info, "page": nextPage], "finish")
+}
+
 on choose(option) {
-    if choice == nil && !finished {
+    if page.kind == "photo" {
+        emit("open", ["kind": "comment", "title": option.text, "id": option.id, "optional": true])
+    } else if choice == nil && !finished {
         choice = option
         var response = nil
         try { response = await ui.request(["choose", option]) } catch _ {}
@@ -48,7 +69,7 @@ on choose(option) {
             if nextPage == nil {
                 emit("finish", nil)
             } else if nextPage.kind == "list" || nextPage.kind == "comment" {
-                ui.push("report.complicated", ["nested": true, "title": nextPage.title, "heading": nextPage.title, "info": info, "page": nextPage], "finish")
+                emit("open", nextPage)
             }
         }
     }
@@ -58,10 +79,11 @@ on link(url) { navigate.link(url) }
 
 on primary() {
     if page.kind == "comment" && !finished {
-        if utf16(comment) > 128 || (!page.optional && isEmpty(trim(comment))) {
+        let text = trim(comment)
+        if utf16(text) > 128 || (!page.optional && isEmpty(text)) {
             ui.shake("comment")
         } else {
-            emit("choose", ["id": page.id, "text": comment])
+            emit("choose", ["id": page.id, "text": text])
         }
     }
 }
@@ -88,13 +110,13 @@ InfoColumn(bottom: 20, blocks: [
         }.fillWidth()
     }
     slot section(s) {
-        PlainHeader(text: upper(heading))
-        if count(page.options) > 0 {
+        PlainHeader(text: upper(question()))
+        if count(options()) > 0 {
             Card {
-                for option, i in page.options key i {
+                for option, i in options() key i {
                     Row(id: "option.\(i)") { RowTitle(text: option.text).lineLimit(1); Spacer(); RowNext() }
                         .onTap { emit("choose", option) }
-                    if i + 1 < count(page.options) { RowSeparator() }
+                    if i + 1 < count(options()) { RowSeparator() }
                 }
             }
         }

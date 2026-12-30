@@ -93,7 +93,7 @@ extension ChatController {
             guard let `self` = self else {
                 return
             }
-            FastSettings.dismissPendingRequests(peerIds, for: self.chatInteraction.peerId, account: self.context.peerId)
+            AccountPreferences(self.context.account.id.int64).dismissPendingRequests(peerIds, for: self.chatInteraction.peerId)
             self.chatInteraction.update { $0.updatingHeader { $0.inviteRequestsPending = nil }.withUpdatedInviteRequestsPendingPeers(nil) }
         }
 
@@ -132,9 +132,8 @@ extension ChatController {
 
         chatInteraction.toggleSidebar = { [weak self] in
             guard let self, self.canShowEntertainmentSidebar else { return }
-            FastSettings.toggleSidebarShown(self.context.bindings.panes?.showsEmoji != true)
-            self.chatInteraction.update({ $0.withToggledSidebarEnabled(true).withToggledSidebarShown(FastSettings.sidebarShown) })
-            self.context.bindings.panes?.focusEmoji(FastSettings.sidebarShown, animated: true)
+            DeviceSettings.toggleSidebarShown(self.context.bindings.panes?.showsEmoji != true)
+            self.context.bindings.panes?.focusEmoji(DeviceSettings.sidebarShown, animated: true)
         }
 
         chatInteraction.focusInputField = { [weak self] in

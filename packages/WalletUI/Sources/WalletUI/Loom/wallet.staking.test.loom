@@ -130,3 +130,25 @@ test "staking shares the information diamond with its own height" {
     set(platform: ["arch": "arm64"])
     expect(element("staking_diamond").frame.width == 360 && element("staking_diamond").frame.height == 110)
 }
+
+test "a second press opens one stake form" {
+    handle("primary")
+    handle("primary")
+    handle("done")
+    expectCall("ui.done", args: ["stake"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+test "a position that is answered does not open a second form" {
+    scenario("position")
+    tap("unstake")
+    tap("unstake")
+    handle("primary")
+    expectCall("ui.done", args: ["unstake"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+test "a closed sheet does not open a stake form" {
+    handle("close")
+    handle("primary")
+    expectCall("ui.done", args: [""], count: 1)
+    expectCall("ui.done", args: ["stake"], count: 0)
+}

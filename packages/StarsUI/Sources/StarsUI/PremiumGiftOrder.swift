@@ -16,7 +16,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
     private var products: [PremiumGiftProduct] = []
     private var users: [EnginePeer.Id] = []
     private var promo: PremiumPromoConfiguration?
-    private var feature: LoomScreenHost?
+    private let feature = LoomInnerPage()
     private var buying = false
     var onBack: (() -> Void)?
 
@@ -31,12 +31,12 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
         products = [product]
     }
 
-    deinit { retire() }
+    deinit { feature.close(animated: true) }
 
     public func bind(_ screen: inout LoomScreenConfiguration) { screen.media = { [weak self] in self?.media($0, $1) } }
     public func attach(_ screen: LoomScreenController) {
         onBack = { [weak screen] in _ = screen?.handle("perkClosed") }
-        screen.onPublish = { [weak self] _ in self?.retire() }
+        screen.onPublish = { [weak feature] _ in feature?.close(animated: true) }
     }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
@@ -100,19 +100,19 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
         var active = true
         let finish: (String) -> Void = { [self] status in
             guard active else { return }
-            (active, buying) = (false, false)
+            (active, buying) = (false, status == "pending")
             call.reply(.string(status))
         }
+        let source = BotPaymentInvoiceSource.giftCode(users: users, currency: option.currency, amount: option.amount, option: option, text: text, entities: entities)
         let disposable: Disposable
         if product.storeProduct != nil {
             let purpose = AppStoreTransactionPurpose.giftCode(peerIds: users, boostPeer: nil, currency: option.currency, amount: option.amount, text: text, entities: entities)
             let allowed = context.engine.payments.canPurchasePremium(purpose: purpose)
-            disposable = (purchase(months, purpose, allowed, call) |> deliverOnMainQueue).start(next: finish, completed: { finish("cancelled") })
+            disposable = (purchase(product, purpose, allowed, call, source) |> deliverOnMainQueue).start(next: finish, completed: { finish("cancelled") })
         } else {
-            let source = BotPaymentInvoiceSource.giftCode(users: users, currency: option.currency, amount: option.amount, option: option, text: text, entities: entities)
             var presented = false
             disposable = (context.engine.payments.fetchBotPaymentInvoice(source: source) |> take(1) |> deliverOnMainQueue).start(next: { [context] invoice in
-                presented = LoomScreens.present("payments.checkout", context: context, native: ["source": source, "invoice": invoice], window: call.window(in: context), onResult: { finish($0 == "paid" ? "paid" : "cancelled") }) != nil
+                presented = LoomScreens.present("payments.checkout", context: context, native: ["source": source, "invoice": invoice, "onPending": { call.send("checkoutPending", []) } as () -> Void], window: call.window(in: context), onResult: { finish($0 == "paid" ? "paid" : "cancelled") }) != nil
                 if presented && active { call.send("checkoutShown", []) }
             }, error: { _ in finish("invoiceMissing") }, completed: { if !presented { finish("cancelled") } })
         }
@@ -123,10 +123,10 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
         return true
     }
 
-    private func purchase(_ months: Int, _ purpose: AppStoreTransactionPurpose, _ allowed: Signal<Bool, NoError>, _ call: LoomCall) -> Signal<String, NoError> {
+    private func purchase(_ product: PremiumGiftProduct, _ purpose: AppStoreTransactionPurpose, _ allowed: Signal<Bool, NoError>, _ call: LoomCall, _ source: BotPaymentInvoiceSource) -> Signal<String, NoError> {
         #if APP_STORE
-        guard let product = products.first(where: { $0.months == months }), let item = product.storeProduct else { return .single("cancelled") }
-        let manager = context.inAppPurchaseManager
+        guard let item = product.storeProduct else { return .single("cancelled") }
+        let manager = context.inAppPurchaseManager, key = PendingPurchases.Key(context.account, source)
         let lock = LoomScreens.modal("premium.lock", context: context)
         let window = call.window(in: context)
         let delay = (Signal<NoValue, NoError>.complete() |> delay(0.2, queue: .mainQueue())).start(completed: { [weak window] in
@@ -134,20 +134,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
         })
         return allowed |> take(1) |> deliverOnMainQueue |> mapToSignal { available -> Signal<String, NoError> in
             guard available else { return .single("cancelled") }
-            return manager.buyProduct(item, quantity: product.giftOption.storeQuantity, purpose: purpose)
-            |> take(1) |> deliverOnMainQueue |> map { _ in
-                manager.finishAllTransactions()
-                return "paid"
-            } |> `catch` { error in
-                manager.finishAllTransactions()
-                switch error {
-                case .generic, .assignFailed: return .single("unknown")
-                case .network: return .single("network")
-                case .notAllowed: return .single("notAllowed")
-                case .cantMakePayments: return .single("cantMakePayments")
-                case .cancelled: return .single("storeCancelled")
-                }
-            }
+            return manager.purchase(item, quantity: product.giftOption.storeQuantity, purpose: purpose, key: key)
         } |> afterDisposed {
             delay.dispose()
             DispatchQueue.main.async { lock?.modal?.close() }
@@ -163,15 +150,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
               let perk = PremiumValue(rawValue: String(element.image.dropFirst(prefix.count))),
               !perk.isBusiness, perk == .business || context.premiumOrder.premiumValues.contains(perk),
               let child = LoomScreens.controller("premium.features", context: context, state: ["feature": .string(perk.rawValue)], native: ["configuration": promo, "size": element.frame.size, "back": { [weak self] in self?.onBack?() } as () -> Void]) as? LoomScreenController else { return nil }
-        retire()
-        feature = child
-        DispatchQueue.main.async { [weak child] in child?.viewDidAppear(true) }
+        feature.open(child, animated: true)
         return LoomDocumentModalView.HostedControl(view: child.view)
-    }
-
-    func retire() {
-        feature?.viewWillDisappear(true)
-        if let feature { feature.window?.removeAllHandlers(for: feature) }
-        feature = nil
     }
 }

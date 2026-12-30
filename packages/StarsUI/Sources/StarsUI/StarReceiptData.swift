@@ -1,5 +1,3 @@
-import ChatModeTypes
-import FeatureNavigation
 import Foundation
 import InputDataUI
 import LoomCore
@@ -109,7 +107,7 @@ extension StarReceipt {
             "reaction": .bool(tx.flags.contains(.isReaction)), "resale": .bool(tx.flags.contains(.isStarGiftResale)),
             "auction": .bool(tx.flags.contains(.isStarGiftAuctionBid)), "pending": .bool(tx.flags.contains(.isPending)),
             "failed": .bool(tx.flags.contains(.isFailed)), "hasStarGift": .bool(tx.starGift != nil),
-            "uniqueOwner": owner, "uniqueTitle": .optionalString(unique?.title), "uniqueNumber": .optionalInt(unique?.number),
+            "uniqueOwner": owner, "uniqueTitle": .optionalString(unique?.title), "uniqueNumber": .optionalInt(unique?.number), "uniqueSlug": .optionalString(unique?.slug),
             "isTon": .bool(tx.count.currency == .ton)
         ]
         model["value"] = .int(Int(tx.count.amount.value))
@@ -159,7 +157,7 @@ extension StarReceipt {
             else { _ = payments.deleteStarGift(reference: reference).startStandalone() }
         case .presentTransfer(let event): transferUnique(event: event, call: call)
         case .giftAuthor(let anchor):
-            giftAuthor(transaction.starGift?.releasedBy, context) { [weak self] peer, about in self?.author(peer, about, anchor, call) }
+            showGiftAuthorMenu(transaction.starGift?.releasedBy, context, call: call) { call.send(anchor, [.string(String($0.id.toInt64()))]) }
         default: return false
         }
         return true
@@ -171,13 +169,6 @@ extension StarReceipt {
         previewGiftUpgrade(gift, context, call, show)
         return true
     }
-}
-
-func giftAuthor(_ id: EnginePeer.Id?, _ context: any AccountContextProtocol, _ show: @escaping (EnginePeer, EnginePeerCachedInfoItem<String?>) -> Void) {
-    typealias Item = TelegramEngine.EngineData.Item.Peer
-    guard let id else { return }
-    let details = context.engine.data.subscribe(Item.Peer(id: id), Item.AboutText(id: id))
-    _ = (details |> take(1) |> deliverOnMainQueue).startStandalone(next: { peer, about in if let peer { show(peer, about) } })
 }
 
 func previewGiftUpgrade(_ gift: StarGift.Gift, _ context: any AccountContextProtocol, _ call: LoomCall, _ show: @escaping (StarGiftUpgradePreview) -> Void) {

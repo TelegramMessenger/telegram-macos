@@ -3,14 +3,10 @@ import Foundation; import FeatureNavigation
 import UniqueGiftBackground
 import TelegramCore
 import SwiftSignalKit
-import TelegramTheme
 import TelegramContext
 import TelegramEngineBackend
-import InlineStickerLayer
-import TelegramUtils
 import InputDataUI
 import TelegramMedia
-import SceneEffects
 import AppAnalytics
 import LoomCore
 import LoomUI
@@ -59,10 +55,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
         initialPeer = arguments.native("peer")
         peer = initialPeer
         self.mediaImages = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
-        self.avatars = LoomPeerAvatars.make(account: context.account, fallback: mediaImages, placeholderFont: { $0.width >= 50 ? .avatar(20) : .avatar(6) })
-        avatars.inlineEmoji = { [weak context] id, size, tint in
-            context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
-        }
+        self.avatars = giftPeerAvatars(context: context, fallback: mediaImages) { $0.width >= 50 ? .avatar(20) : .avatar(6) }
     }
 
     func bind(_ tx: StarsContext.State.Transaction, _ peer: EnginePeer?, _ peers: [EnginePeer]) -> String {
@@ -172,14 +165,5 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
                 ])
             }
         })
-    }
-
-    func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ event: String, _ call: LoomCall) {
-        guard let view = call.origin as? LoomView else { return }
-        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
-        let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) {
-            call.send(event, [.string(String(peer.id.toInt64()))])
-        }
-        view.showMenu(items)
     }
 }

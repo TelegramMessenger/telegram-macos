@@ -48,12 +48,20 @@ public struct ChatNeuralFrame {
 }
 
 public struct ChatNeuralCloud {
-    private enum Change: Double { case step, morph }
+    private enum Change: Double { case step, excite, morph, grab, drag, calm, release }
 
     public static let morphDuration = 3.25 / 1.08
 
     private var cloud: NeuralObject
+    public private(set) var bursts = 0
+    public private(set) var tears = 0
+    public private(set) var landings = 0
+    public private(set) var engaged = false
+    public private(set) var resting = true
+    public var quiet = false
     public var side: Float?
+    public var reach: Float?
+    public var anchor: SIMD2<Float>?
 
     public init(seed: UInt64) {
         var input: [UInt8] = []
@@ -61,19 +69,34 @@ public struct ChatNeuralCloud {
         cloud = NeuralObject(telegram_neural_cloud(0, input, input.count))
     }
 
-    private var knownSide: Double { side.map(Double.init) ?? .nan }
+    private var settings: [Double] {
+        [quiet ? 1 : 0] + [side, reach, anchor?.x, anchor?.y].map { $0.map(Double.init) ?? .nan }
+    }
 
-    private mutating func change(_ change: Change, at time: Double, size: CGSize = CGSize(), radius: Float = 0) {
+    @discardableResult
+    private mutating func change(_ change: Change, at time: Double = 0, size: CGSize = CGSize(), _ point: SIMD2<Float> = .zero) -> Double {
         if !isKnownUniquelyReferenced(&cloud) { cloud = NeuralObject(telegram_neural_cloud(cloud.id, [], 0)) }
-        let input = [UInt8]([knownSide, change.rawValue, time, Double(size.width), Double(size.height), Double(radius)])
-        _ = filled(0) { telegram_neural_change(cloud.id, input, input.count, &$0, $0.count) }
+        let input = [UInt8](settings + [change.rawValue, time, Double(size.width), Double(size.height), Double(point.x), Double(point.y)])
+        guard let state = filled(48, { telegram_neural_change(cloud.id, input, input.count, &$0, $0.count) })?.numbers else { return .nan }
+        (bursts, tears, landings) = (Int(state[0]), Int(state[1]), Int(state[2]))
+        (engaged, resting) = (state[3] == 1, state[4] == 1)
+        return state[5]
     }
 
     public mutating func step(to time: Double, size: CGSize = CGSize()) { change(.step, at: time, size: size) }
-    public mutating func beginMorph(at time: Double, radius: Float) { change(.morph, at: time, radius: radius) }
+    public mutating func excite(at time: Double) { change(.excite, at: time) }
+    public mutating func beginMorph(at time: Double, radius: Float) { change(.morph, at: time, SIMD2(radius, 0)) }
+    public mutating func grab(at point: SIMD2<Float>, time: Double, size: CGSize) -> Bool { change(.grab, at: time, size: size, point) == 1 }
+    public mutating func calm() { change(.calm) }
+    public mutating func release(at time: Double) { change(.release, at: time) }
+
+    public mutating func drag(to point: SIMD2<Float>, size: CGSize) -> Float? {
+        let pull = change(.drag, size: size, point)
+        return pull.isNaN ? nil : Float(pull)
+    }
 
     public func frame(time: Double, size: CGSize) -> ChatNeuralFrame {
-        let input = [UInt8]([knownSide, time, Double(size.width), Double(size.height)])
+        let input = [UInt8](settings + [time, Double(size.width), Double(size.height)])
         return telegram_neural_frame(cloud.id, input, input.count).bytes.map(ChatNeuralFrame.init) ?? ChatNeuralFrame()
     }
 }

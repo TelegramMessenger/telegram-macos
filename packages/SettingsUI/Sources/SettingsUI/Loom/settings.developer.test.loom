@@ -29,3 +29,36 @@ test "only debug builds offer the speed limit simulator" {
     tap("simulateSpeedLimit")
     expectCall("developer.set", args: ["simulateSpeedLimit", true])
 }
+
+test "a second tap while Fresh Login saves the login asks once" {
+    handle("toggle", args: ["freshLogin"])
+    handle("toggle", args: ["freshLogin"])
+    expectCall("developer.freshLogin", args: [true], count: 1)
+}
+
+test "the database is not cleared while Fresh Login is restarting Telegram" {
+    handle("toggle", args: ["freshLogin"])
+    handle("select", args: ["clearDatabase"])
+    advance(10)
+    expectCall("ui.confirm", count: 0)
+    expectCall("developer.reset", count: 0)
+}
+
+test "a confirmed clearing is not started again from the other row" {
+    scenario("confirms")
+    handle("select", args: ["clearDatabase"])
+    advance(10)
+    handle("select", args: ["clearDatabaseAndCache"])
+    advance(10)
+    expectCall("developer.reset", args: ["database"], count: 1)
+    expectCall("developer.reset", count: 1)
+}
+
+test "Fresh Login that could not save the login can be tried again" {
+    scenario("notPreserved")
+    handle("toggle", args: ["freshLogin"])
+    advance(10)
+    expect(state("relaunching") == false)
+    handle("toggle", args: ["freshLogin"])
+    expectCall("developer.freshLogin", count: 2)
+}

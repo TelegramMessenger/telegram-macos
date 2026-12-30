@@ -246,6 +246,16 @@ test "an earlier year slides in from the left and a later one from the right" {
     expect(displayYear == 2025 && displayMonth == 2 && transitionDirection == "pushFromRight")
 }
 
+test "a suggested birthday must be visible before adding" {
+    set(suggested: true, height: 394, initialDate: 612316800, now: 1770897600, lowYear: 1900, canBeNoYear: true)
+    handle("appear")
+    tap("previous")
+    handle("addSuggested")
+    expectCall("ui.done", count: 0)
+    tap("day.27")
+    expect(canAdd())
+}
+
 test "the left and right keys follow the arrows on screen, also in a right-to-left interface" {
     expect(element("previous").frame.x < element("next").frame.x)
     handle("key", args: ["left"])
@@ -269,4 +279,53 @@ test "the week starts on the day of the region" {
     set(appLocale: ["language": "en", "dates": ["firstWeekday": 2]])
     expect(pickerWeekdays(monthGrid(2026, 2).symbols)[0] == "MON")
     expect(element("day.2").frame.y > element("day.1").frame.y)
+}
+
+test "the year menu marks the year on screen, also a date without a year" {
+    set(month: 1738368000, displayYear: 2025, displayMonth: 2, now: 1770897600, lowYear: 2024, canBeNoYear: true)
+    tap("year")
+    expectCall("ui.menu", args: ["yearPicked", [["title": "—", "id": 4, "checked": false], ["title": "2026", "id": 2026, "checked": false], ["title": "2025", "id": 2025, "checked": true], ["title": "2024", "id": 2024, "checked": false]]], count: 1)
+    set(displayYear: 1)
+    tap("year")
+    expectCall("ui.menu", args: ["yearPicked", [["title": "—", "id": 4, "checked": true], ["title": "2026", "id": 2026, "checked": false], ["title": "2025", "id": 2025, "checked": false], ["title": "2024", "id": 2024, "checked": false]]], count: 1)
+}
+
+test "a suggested birthday is saved only by its button" {
+    scenario("suggested")
+    expect(displayYear == 1989 && displayMonth == 5 && selectedDayNumber == 28)
+    tap("day.27")
+    expectCall("ui.done", count: 0)
+    expect(selectedDayNumber == 27 && !finished)
+    expect(element("add").text == "Add to My Profile" && !element("add").disabled)
+    handle("addSuggested")
+    expectCall("ui.done", args: [selectedDay], count: 1)
+    handle("addSuggested")
+    expectCall("ui.done", count: 1)
+}
+
+test "hiding the year of a suggested birthday keeps its day and month" {
+    scenario("suggested")
+    tap("previous")
+    expect(displayMonth == 4)
+    expect(element("hideYear").text == "Hide the Year")
+    handle("hideYear")
+    expect(displayYear == 4 && displayMonth == 5 && selectedDayNumber == 28)
+    expect(element("add").exists && !element("hideYear").exists)
+    expectCall("ui.done", count: 0)
+}
+
+test "a suggested birthday that hasn't come yet can't be added" {
+    set(suggested: true, height: 394, initialDate: 1799064000, now: 1770897600, lowYear: 1900, canBeNoYear: true)
+    handle("appear")
+    expect(element("add").disabled)
+    handle("addSuggested")
+    expectCall("ui.done", count: 0)
+}
+
+test "a birthday without a suggestion is still picked by its day" {
+    set(height: 310, initialDate: 612316800, now: 1770897600, lowYear: 1900, canBeNoYear: true)
+    handle("appear")
+    expect(!element("add").exists && !element("hideYear").exists)
+    tap("day.27")
+    expectCall("ui.done", count: 1)
 }

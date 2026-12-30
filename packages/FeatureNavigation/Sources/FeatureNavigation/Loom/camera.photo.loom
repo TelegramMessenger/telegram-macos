@@ -5,17 +5,21 @@ meta buttonEnabled = "canTake"
 meta returnKey = "primary"
 meta closeButton = true
 meta width = 440
+meta widthState = "width"
 meta height = 340
 meta analytics = "system.photo_picker"
 
 import ui
 
 state camera = "opening"
+state width = 440
 state canSwitch = false
 state canTake = false
 
 func message() = l10n(camera == "opening" ? "StoryCreationController.OpeningCamera"
     : camera == "accessDenied" ? "StoryCreationController.CameraAccessOff" : "StoryCreationController.NoCameraAvailable")
+
+func pictureWidth() = min(400, width - infoInset * 2)
 
 on primary() {
     if canTake {
@@ -34,7 +38,7 @@ ScrollView {
                 } else {
                     Label(text: message()).textAlign(.center).padding(h: infoInset).id("message")
                 }
-            }.fillWidth().aspect(4.0 / 3.0)
+            }.frame(width: pictureWidth(), height: pictureWidth() * 0.75)
         }
         if canSwitch && camera == "ready" { TextButton(title: l10n("Story.CreationView.SwitchCamera")).id("switch").onTap { ui.publish("switch") } }
     }.padding(h: infoInset, v: 10).fillWidth()

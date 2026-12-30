@@ -49,3 +49,17 @@ test "the new passcode fields line up with the current one" {
     set(mode: "change")
     expect(element("new").frame.x == element("current").frame.x && element("again").frame.x == element("current").frame.x)
 }
+
+test "applied saves once and ignores duplicate or post-completion callbacks" {
+    set(interactive: true)
+    handle("appear")
+    handle("done")
+    handle("checked", args: [false, false, false, false, false])
+    handle("applied", args: ["saved", 0])
+    handle("applied", args: ["saved", 0])
+    handle("applied", args: ["installedWithoutWalletProtection", 0])
+    handle("done")
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 0)
+    expectCall("passcodeSettings.checkNew", count: 1)
+}

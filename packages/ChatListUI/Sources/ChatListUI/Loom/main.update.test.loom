@@ -17,3 +17,22 @@ test "the text of a critical update is made for red from the first day" {
     handle("change", args: ["update"])
     expect(titleSpans()[0].color == "redText")
 }
+
+test "store updates can reappear after dismissal and installing while hidden shows progress" {
+    set(update: ["status": "ready", "store": true])
+    handle("change", args: ["update"])
+    expect(visible)
+    tap("install-update")
+    expect(!visible)
+    expectCall("app.installUpdateWithNotes", count: 1)
+    handle("change", args: ["update"])
+    expect(visible)
+    set(update: ["status": "unavailable"])
+    handle("change", args: ["update"])
+    expect(!visible)
+    set(update: ["status": "installing"])
+    handle("change", args: ["update"])
+    expect(visible && element("progress").exists)
+    handle("skin", args: [nil])
+    expect(!docked())
+}

@@ -549,6 +549,19 @@ import Other
         repo.package("Feature", simple("Feature", ["Lib", "Lib"]), repo.swift("Feature", "Lib"))
         self.assertIn(("Feature", "Lib"), found(repo.analyze(), "duplicate"))
 
+    def test_a_root_without_a_packages_folder_is_reported_without_a_traceback(self):
+        repo = Repo(self)
+        (repo.root / "packages").rmdir()
+        for make in (lambda: None, lambda: (repo.root / "packages").write_text("", encoding="utf-8")):
+            make()
+            for args in (("--ci",), ("--update-baseline",), ("--fix-unused",)):
+                with self.subTest(args=args):
+                    code, out = repo.run(*args)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out, "error: packages is not a folder; --root must be a checkout of this repository\n")
+        self.assertEqual(sorted(os.listdir(repo.root)), ["packages", "tools"])
+        self.assertEqual(os.listdir(repo.root / "tools"), [])
+
 
 class LottieIsolationTests(unittest.TestCase):
     def setUp(self):
@@ -835,6 +848,29 @@ class FixUnusedTests(unittest.TestCase):
         repo = self.repo
         for name in ("Lib", "Other", "Third"):
             repo.package(name, simple(name), repo.swift(name))
+
+    def test_tracked_source_directory_cannot_shrink_the_baseline(self):
+        repo = self.repo
+        directory = repo.package("Feature", simple("Feature"), repo.swift("Feature", "Foundation"))
+        source = directory / "Sources/Feature/Feature.swift"
+        original_source = source.read_bytes()
+        repo.write(lint_deps.BASELINE, {"small_package": {"Feature": ["small package"]}})
+        baseline = repo.root / lint_deps.BASELINE
+        original_baseline = baseline.read_bytes()
+        subprocess.run(["git", "init", "-q"], cwd=repo.root, check=True, capture_output=True)
+        subprocess.run(["git", "add", "packages"], cwd=repo.root, check=True, capture_output=True)
+
+        source.unlink()
+        source.mkdir()
+        code, output = repo.run("--update-baseline")
+        self.assertEqual(code, 1, output)
+        self.assertIn("packages/Feature/Sources/Feature/Feature.swift is not a regular dependency input", output)
+        self.assertEqual(baseline.read_bytes(), original_baseline)
+
+        source.rmdir()
+        source.write_bytes(original_source)
+        repo.run("--update-baseline")
+        self.assertEqual(json.loads(baseline.read_text())["small_package"]["Feature"], ["small package"])
 
     def test_sparse_sources_cannot_remove_a_needed_dependency(self):
         repo = self.repo

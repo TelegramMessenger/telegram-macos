@@ -32,3 +32,14 @@ test "joining hands back once" {
 test "Joining as somebody with only a number shows the number" {
     expect(userTitle(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
 }
+
+test "an empty voice chat renders the zero-participant label" {
+    scenario("deleted")
+    expect(element("title").text == "Deleted Account no one joined yet")
+}
+
+test "participant counts handle zero, singular, and grouped plural forms" {
+    expect(participantsText(0) == "no one joined yet")
+    expect(participantsText(1) == "1 participant")
+    expect(participantsText(1500) == "1,500 participants")
+}

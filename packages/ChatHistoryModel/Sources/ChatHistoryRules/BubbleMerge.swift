@@ -88,9 +88,20 @@ private func resolvedAnonymousAdminSignature(_ channel: TelegramChannel?, author
     return signature
 }
 
+private func sameImportedSender(_ upper: EngineRawMessage, _ lower: EngineRawMessage) -> Bool? {
+    let a = upper.forwardInfo, b = lower.forwardInfo
+    let firstImported = a?.flags.contains(.isImported) == true
+    let secondImported = b?.flags.contains(.isImported) == true
+    guard firstImported || secondImported else { return nil }
+    guard firstImported && secondImported else { return false }
+    if let author = a?.author { return author.id == b?.author?.id }
+    guard let signature = a?.authorSignature else { return false }
+    return b?.author == nil && signature == b?.authorSignature
+}
+
 public func isSameListAuthor(upper: EngineRawMessage, lower: EngineRawMessage, accountPeerId: EnginePeer.Id?) -> Bool {
     let authorId = upper.author?.id
-    guard authorId == lower.author?.id else { return false }
+    guard sameImportedSender(upper, lower) ?? (authorId == lower.author?.id) else { return false }
     let upperIncoming = accountPeerId.map(upper.effectivelyIncoming) ?? upper.flags.contains(.Incoming)
     let lowerIncoming = accountPeerId.map(lower.effectivelyIncoming) ?? lower.flags.contains(.Incoming)
     guard upperIncoming == lowerIncoming else { return false }
@@ -111,12 +122,11 @@ public func shouldMergeBubbles(upper: EngineRawMessage, lower: EngineRawMessage,
         return false
     }
 
-    let upperForward = upper.forwardInfo
-    let lowerForward = lower.forwardInfo
-    let bothImported = upperForward?.flags.contains(.isImported) == true && lowerForward?.flags.contains(.isImported) == true
+    let importedMatch = sameImportedSender(upper, lower)
+    if importedMatch == false { return false }
     if !(upperWelcome && lowerWelcome) {
-        let upperTimestamp = bothImported ? upperForward!.date : upper.timestamp
-        let lowerTimestamp = bothImported ? lowerForward!.date : lower.timestamp
+        let upperTimestamp = importedMatch == true ? upper.forwardInfo?.date ?? upper.timestamp : upper.timestamp
+        let lowerTimestamp = importedMatch == true ? lower.forwardInfo?.date ?? lower.timestamp : lower.timestamp
         if abs(Int64(upperTimestamp) - Int64(lowerTimestamp)) >= Int64(rule.window) { return false }
     }
 
@@ -131,37 +141,20 @@ public func shouldMergeBubbles(upper: EngineRawMessage, lower: EngineRawMessage,
     let upperIncoming = bubbleEffectivelyIncoming(upper, accountPeerId: accountPeerId, channel: upperChannel, sourceAuthor: upperAttrs.sourceAuthor)
     let lowerChannel = isChannelPeer ? (lower.peers[peerId] as? TelegramChannel) : nil
     let lowerAttrs = BubbleMergeAttributes(lower, needSourceRef: !useRawAuthors, needInlineMarkup: false)
-    let lowerIncoming = bubbleEffectivelyIncoming(lower, accountPeerId: accountPeerId, channel: lowerChannel, sourceAuthor: lowerAttrs.sourceAuthor)
-    if !bothImported, upperIncoming != lowerIncoming { return false }
 
     let upperAuthorId = resolvedAuthorId(upper, useRawAuthor: useRawAuthors, sourceRefPeerId: upperAttrs.sourceRefPeerId, sourceAuthor: upperAttrs.sourceAuthor)
-    let lowerAuthorId = resolvedAuthorId(lower, useRawAuthor: useRawAuthors, sourceRefPeerId: lowerAttrs.sourceRefPeerId, sourceAuthor: lowerAttrs.sourceAuthor)
-
-    var sameAuthor = upperAuthorId == lowerAuthorId && upperIncoming == lowerIncoming
-    if sameAuthor {
-        let (uSrc, lSrc) = (upperAttrs.sourceAuthor, lowerAttrs.sourceAuthor)
-        if let uSrc, let lSrc {
-            sameAuthor = uSrc.originalAuthor == lSrc.originalAuthor && uSrc.originalAuthorName == lSrc.originalAuthorName
-        } else if (uSrc == nil) != (lSrc == nil) {
-            sameAuthor = false
+    if importedMatch == nil {
+        guard upperIncoming == bubbleEffectivelyIncoming(lower, accountPeerId: accountPeerId, channel: lowerChannel, sourceAuthor: lowerAttrs.sourceAuthor) else { return false }
+        let lowerAuthorId = resolvedAuthorId(lower, useRawAuthor: useRawAuthors, sourceRefPeerId: lowerAttrs.sourceRefPeerId, sourceAuthor: lowerAttrs.sourceAuthor)
+        guard upperAuthorId == lowerAuthorId else { return false }
+        let a = upperAttrs.sourceAuthor, b = lowerAttrs.sourceAuthor
+        guard (a == nil) == (b == nil), a?.originalAuthor == b?.originalAuthor, a?.originalAuthorName == b?.originalAuthorName else { return false }
+        if isChannelPeer,
+           resolvedAnonymousAdminSignature(upperChannel, authorId: upperAuthorId, authorSignature: upperAttrs.authorSignature) !=
+           resolvedAnonymousAdminSignature(lowerChannel, authorId: lowerAuthorId, authorSignature: lowerAttrs.authorSignature) {
+            return false
         }
     }
-    if sameAuthor, isChannelPeer,
-       resolvedAnonymousAdminSignature(upperChannel, authorId: upperAuthorId, authorSignature: upperAttrs.authorSignature) !=
-       resolvedAnonymousAdminSignature(lowerChannel, authorId: lowerAuthorId, authorSignature: lowerAttrs.authorSignature) {
-        sameAuthor = false
-    }
-
-    if bothImported, let upperForward, let lowerForward {
-        if (upperForward.author != nil) == (lowerForward.author != nil), (upperForward.authorSignature != nil) == (lowerForward.authorSignature != nil) {
-            if let ua = upperForward.author, let la = lowerForward.author { sameAuthor = ua.id == la.id }
-            else if let us = upperForward.authorSignature, let ls = lowerForward.authorSignature { sameAuthor = us == ls }
-        } else {
-            sameAuthor = false
-        }
-    }
-
-    guard sameAuthor else { return false }
     if upperAttrs.hasPaidStars && lowerAttrs.hasPaidStars && upperChannel?.flags.contains(.isMonoforum) != true { return false }
     if let upperChannel, case .group = upperChannel.info, upperAuthorId == upperChannel.id, !upperIncoming { return false }
     if upperAttrs.hasInlineMarkup { return false }

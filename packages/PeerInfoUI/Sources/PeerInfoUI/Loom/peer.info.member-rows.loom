@@ -29,9 +29,9 @@ component SidebarMember(row, facts) {
     let status = memberStatusKey(row, facts)
     let rank = row.rank ?? (row.role == "member" ? "" : l10n(row.role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge"))
     let mark = peerStatus.markWidth(row, false)
-    RowBackdrop(variant: .detail, height: 64, press: "highlight") {
+    RowBackdrop(variant: .detail, height: memberRowHeight, press: "highlight") {
         HStack(spacing: 0, alignment: .center) {
-            Picture(name: row.avatar).frame(width: 51, height: 51).margin(trailing: 16)
+            Picture(name: row.avatar).frame(width: memberPhoto, height: memberPhoto).margin(trailing: memberRowGap)
             VStack(spacing: 0, alignment: .leading) {
                 HStack(spacing: 2, alignment: .center) {
                     let verification = peerStatus.markWidth(row, true)
@@ -45,6 +45,7 @@ component SidebarMember(row, facts) {
                 let color = row.role == "owner" ? "premiumViolet" : row.role == "admin" ? "green" : "secondary"
                 RankPill(text: rank, tint: color).margin(leading: 5)
             }
-        }.padding(h: 20).frame(height: 64).fillWidth()
+        }.padding(h: memberRowInset).frame(height: memberRowHeight).fillWidth()
     }.onTap { ui.publish(["sidebarMember", row.id, "profile"]) }.id("sidebarMember:" + row.id).accessibility(row.title, role: "button")
+        .onMenu { emit("openMemberMenu", row.id) }
 }

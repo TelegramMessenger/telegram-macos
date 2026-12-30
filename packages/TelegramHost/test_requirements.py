@@ -239,5 +239,20 @@ class InterruptedLinuxCacheTests(unittest.TestCase):
             self.assertEqual(requirements.interrupted_builds([folder / "absent"], "Linux"), [])
 
 
+class PathSpaceCheckTests(unittest.TestCase):
+    def test_check_reports_space_in_calls_when_ffmpeg_path_has_no_space(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ffmpeg = root / "ffmpeg"
+            calls = root / "my calls"
+            with patch.object(requirements, "check_version"), \
+                    patch.object(requirements, "linux_problems", return_value=[]), \
+                    patch.object(requirements, "checkout_problems", return_value=[]), \
+                    patch.object(requirements, "interrupted_builds", return_value=[]):
+                with self.assertRaises(SystemExit) as stopped:
+                    requirements.check(root, "Linux", None, [calls], [ffmpeg])
+            self.assertIn(f"{calls} has a space in it", stopped.exception.code)
+
+
 if __name__ == "__main__":
     unittest.main()

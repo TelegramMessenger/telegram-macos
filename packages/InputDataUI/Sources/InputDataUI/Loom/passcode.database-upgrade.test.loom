@@ -1,0 +1,35 @@
+test "the bar and the figure follow the progress and stay between 0 and 100" {
+    scenario("start")
+    expect(percent(progress) == 0 && !element("figure").exists)
+    handle("advance", args: [0.404])
+    expect(progress == 0.404 && upgradeValue(percent(progress)) == "40%" && element("figure").exists)
+    handle("advance", args: [0.405])
+    expect(upgradeValue(percent(progress)) == "41%")
+    handle("advance", args: [1.7])
+    expect(progress == 1 && upgradeValue(percent(progress)) == "100%")
+    handle("advance", args: [-1])
+    expect(progress == 0 && upgradeValue(percent(progress)) == keepOpenText() && !element("figure").exists)
+}
+
+test "only a step between two shown figures glides" {
+    expect(!glides(0, 0.4) && !glides(0.004, 0.4) && !glides(0.4, 0))
+    expect(glides(0.4, 0.45) && glides(0.45, 0.4) && glides(0.4, 1))
+}
+
+test "the figure is smoothed on a standard display only" {
+    set(scale: 1)
+    expect(smoothText())
+    set(scale: 2)
+    expect(!smoothText())
+    set(scale: 1.5)
+    expect(!smoothText())
+}
+
+test "the page leaves after its closing motion" {
+    handle("dismiss")
+    expect(dismissing)
+    advance(540)
+    expectEvent("dismissed", count: 0)
+    advance(20)
+    expectEvent("dismissed", count: 1)
+}

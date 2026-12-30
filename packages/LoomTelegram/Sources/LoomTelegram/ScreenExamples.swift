@@ -147,19 +147,18 @@ public enum LoomScreenExamples {
 
     private static func scanSources(_ sources: [String], vocabulary: LoomScreenExampleVocabulary) -> ([UInt8], [Int], [String], [[RawUse]]) {
         var input: [UInt8] = [], bases: [Int] = []
-        func append(_ strings: some Collection<String>, recordOffsets: Bool = false) {
-            input.append(littleEndian: UInt32(strings.count))
-            for string in strings {
-                let utf8 = string.utf8
-                input.append(littleEndian: UInt32(utf8.count))
-                if recordOffsets { bases.append(input.count) }
-                input.append(contentsOf: utf8)
-            }
-        }
-        append(vocabulary.components)
-        append(vocabulary.libraries)
+        ScanWire.appendUInt32(UInt32(vocabulary.components.count), to: &input)
+        for item in vocabulary.components { ScanWire.appendString(item, to: &input) }
+        ScanWire.appendUInt32(UInt32(vocabulary.libraries.count), to: &input)
+        for item in vocabulary.libraries { ScanWire.appendString(item, to: &input) }
+        ScanWire.appendUInt32(UInt32(sources.count), to: &input)
         bases.reserveCapacity(sources.count)
-        append(sources, recordOffsets: true)
+        for source in sources {
+            let utf8 = source.utf8
+            ScanWire.appendUInt32(UInt32(utf8.count), to: &input)
+            bases.append(input.count)
+            input.append(contentsOf: utf8)
+        }
         var cursor = 0
         guard let output = telegram_screen_examples_scan(0, input, input.count).bytes,
               let keyCount = ScanWire.readUInt32(output, &cursor) else {
@@ -193,6 +192,15 @@ public enum LoomScreenExamples {
 }
 
 private enum ScanWire {
+    static func appendUInt32(_ value: UInt32, to out: inout [UInt8]) {
+        for shift in [0, 8, 16, 24] as [UInt32] { out.append(UInt8(truncatingIfNeeded: value >> shift)) }
+    }
+
+    static func appendString(_ string: String, to out: inout [UInt8]) {
+        appendUInt32(UInt32(string.utf8.count), to: &out)
+        out.append(contentsOf: string.utf8)
+    }
+
     static func readUInt32(_ bytes: [UInt8], _ cursor: inout Int) -> Int? {
         guard cursor + 4 <= bytes.count else { return nil }
         defer { cursor += 4 }

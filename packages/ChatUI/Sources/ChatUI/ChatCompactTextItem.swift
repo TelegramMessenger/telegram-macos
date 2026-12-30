@@ -525,12 +525,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
     var peer: EngineRawPeer? { chrome.peer }
 
-    func openInfo() {
-        guard let peer = chrome.peer, peer.id.id._internalGetInt64Value() != 0, let message else { return }
-        context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
-        chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
-    }
-
     static func showsDate(_ interaction: ChatInteraction) -> Bool {
         interaction.mode.customChatContents.map { $0.kind.isLocalConversation } ?? true
     }
@@ -1085,18 +1079,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         })
     }
 
-    func perform(_ region: ChatLoomTextBubble.Region) -> Bool {
-        if region == .share, let source = chrome.source, let message {
-            if message.id.peerId == repliesPeerId, let thread = message.replyAttribute?.threadMessageId {
-                chatInteraction.openReplyThread(thread, false, true, .comments(origin: source))
-            } else {
-                chatInteraction.openInfo(source.peerId, true, source, nil)
-            }
-            return true
-        }
-        return performChrome(region, message: message, isSharable: isSharable, chrome: chrome)
-    }
-
     func revealRichTextSpoilers() {
         guard let id = message?.id, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(id) else { return }
         chatInteraction.revealSpoiler(id)
@@ -1169,8 +1151,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     private func copyRichCode(_ index: Int) -> Bool {
         guard mayItems, let codes = mappedRichContent()?.codes, codes.indices.contains(index) else { return false }
-        Platform.current.pasteboard.copy(codes[index])
-        LoomAppUI.toast(localizedString("Share.Link.Copied"), for: context.window)
+        LoomAppUI.copy(codes[index], for: context.window)
         return true
     }
 
@@ -1472,7 +1453,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             chrome.regions.append((.psa, rect))
             chrome.families.insert(.psa)
         }
-        if isList, message?.forwardInfo != nil { families.insert(.headers) }
+        if isList, message?.shownForward != nil { families.insert(.headers) }
         if isList, let listHeader, let listAuthor {
             guard addListHeader(listHeader, author: listAuthor, content: content, to: &chrome) else { return nil }
         }
@@ -1600,13 +1581,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         ), ink.name.map({ chrome.add("ln", author, at: $0.origin, region: .senderName) != nil }) ?? true else { return false }
         guard chrome.addAuthorBadges(verification: header.verification, verificationFrame: ink.verification, status: header.status, statusFrame: ink.status,
                                      message: message, incoming: isIncoming, bubbled: isBubbled, presentation: presentation) else { return false }
-        if let boost = header.boost {
-            guard let label = ink.boostLabel else { return false }
-            var boostMarks: [ChatLoomTextBubble.Check] = []
-            guard ChatCompactChrome.placeBoost(boost, labelOrigin: label.origin, iconFrame: ink.boostIcon,
-                                               marks: &boostMarks, add: { chrome.add("lbb", $0, at: $1) }) else { return false }
-            chrome.marks += boostMarks
-        }
+        guard ChatCompactChrome.placeBoost(header.boost, label: ink.boostLabel, icon: ink.boostIcon, suffix: "lbb", to: &chrome) else { return false }
         if let badge = header.badge, let frame = ink.badge {
             if let color = header.badgeBox {
                 guard let outline = ink.outline, let radius = ink.radius, ChatLoomTextBubble.valid(outline) else { return false }

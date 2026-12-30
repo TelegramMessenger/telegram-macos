@@ -64,7 +64,7 @@ func badgeLabel() = scam ? l10n("Mark.Scam") : fake ? l10n("Mark.Fake") : verifi
 
 InfoSheet(blocks: [
     ["kind": "preview", "gap": 10],
-    ["kind": "card", "id": "description", "text": l10n(channel ? "RequestJoin.Desc.Channel" : "RequestJoin.Desc.Group"), "markdown": "medium", "bottom": 12, "trailing": 0, "gap": 10]
+    ["kind": "card", "id": "description", "text": l10n(channel && broadcast ? "RequestJoin.Desc.Channel" : "RequestJoin.Desc.Group"), "markdown": "medium", "bottom": 12, "trailing": 0, "gap": 10]
 ]) {
     slot custom(b) {
         VStack(spacing: 0) {

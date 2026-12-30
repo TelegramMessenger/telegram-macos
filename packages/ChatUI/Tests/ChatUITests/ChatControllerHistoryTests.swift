@@ -120,9 +120,10 @@ final class OpenChat {
         settle()
     }
 
-    func push(_ peer: EngineRawPeer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryViewSignal? = nil) {
+    func push(_ peer: EngineRawPeer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryViewSignal? = nil, focus: ChatFocusTarget? = nil) {
         let location = topic.map { makeChatTestTopic(peer.id, $0) } ?? .peer(peer.id)
-        let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, native: ["location": location, "mode": mode]) as! LoomScreenController
+        let native: [String: Any?] = ["location": location, "mode": mode, "focus": focus]
+        let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, native: native.compactMapValues { $0 }) as! LoomScreenController
         self.page = page
         chat.commentsOpeningView = opening
         navigation.push(page, animated)
@@ -825,6 +826,58 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.isWaiting(for: .date))
     }
 
+    func testUnreadHistoryOpensAtItsFinalPosition() throws {
+        for (unread, pinned, tall) in [(1, true, true), (1, false, true), (1, true, false), (60, false, false), (60, true, false)] {
+            let chat = try makeChat(), news = channel(64, .broadcast(.init(flags: [])))
+            let text = String(repeating: "A long post\n", count: 80)
+            chat.seed([news], (1 ... 120).map { message($0, in: news, tags: pinned && $0 == 110 ? .pinned : [], text: $0 == (tall ? 120 : 119) ? text : nil) }, unread: Int32(unread))
+            chat.push(news)
+            XCTAssertTrue(chat.reach { chat.chat.page?.didSetReady == true && !chat.history.isEmpty })
+            let view = chat.history.surface!.surfaceView
+            func placement() throws -> [CGFloat] {
+                let row = try XCTUnwrap(chat.history.list.firstIndex { $0 is ChatLoomUnreadRowItem })
+                let scroll = chat.scroll, offset = view.visualScrollOffset(of: scroll).y
+                XCTAssertNil(view.scrollFlight(of: scroll))
+                let top = scroll.contentLead + scroll.contentInsetTop + chat.history.listHeight - chat.history.rectOf(index: row).maxY - offset
+                XCTAssertTrue(unread == 1 && !tall ? chat.isPinned && top > chat.history.frame.height / 2 : abs(top - scroll.contentInsetTop) <= 0.5, "\(top)")
+                XCTAssertEqual(scroll.contentInsetTop, pinned ? 102 : 62)
+                let message = try XCTUnwrap(chat.history.list.indices.last { $0 < row && chat.history.list[$0] is ChatHistoryMessageRow })
+                let post = scroll.contentLead + scroll.contentInsetTop + chat.history.listHeight - chat.history.rectOf(index: message).maxY - offset
+                XCTAssertEqual(post, top + chat.history.list[row].height, accuracy: 0.5)
+                return [top, post, chat.history.contentInsets.top, chat.chat.chatInteraction.bottomInset.with { $0 }]
+            }
+            let first = try placement()
+            chat.settle()
+            XCTAssertEqual(try placement(), first)
+        }
+    }
+
+    func testOpeningAtAMessageInAChannelOrTopicDoesNotScroll() throws {
+        for (topic, restore) in [(nil, false), (Int64(2), false), (nil, true)] {
+            let chat = try makeChat()
+            let peer = topic == nil ? channel(65, .broadcast(.init(flags: []))) : channel(66, .group(.init(flags: [])), flags: .isForum, rights: .all)
+            func id(_ value: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peer.id, namespace: cloud, id: value) }
+            chat.seed([peer, boris], (1 ... 120).map { message($0, in: peer, from: boris, thread: topic, tags: $0 == 110 ? .pinned : []) })
+            if let topic { chat.setTopic(topic, "Topic", in: peer) }
+            var target: Int32 = 48
+            if restore {
+                chat.open(peer)
+                chat.scrollAndSettle(by: 1200)
+                target = try XCTUnwrap(chat.chat.immediateScrollState()).messageIndex.id.id
+                chat.close()
+            }
+            chat.push(peer, topic: topic, mode: topic == nil ? .history : .thread(mode: .topic(origin: id(2))), focus: restore ? nil : ChatFocusTarget(messageId: id(target)))
+            XCTAssertTrue(chat.reach { chat.chat.page?.didSetReady == true && !chat.history.isEmpty })
+            XCTAssertTrue(chat.shown.contains(target))
+            let position = chat.top(target), inset = chat.history.contentInsets.top, lines = chat.history.positionBridge.engine.lines
+            XCTAssertEqual(lines.bottomPx, lines.scale.px(Double(chat.history.frame.height - chat.chat.chatInteraction.bottomInset.with { $0 })))
+            XCTAssertNil(chat.history.surface!.surfaceView.scrollFlight(of: chat.scroll))
+            chat.settle()
+            XCTAssertEqual(chat.top(target), position, accuracy: 0.5)
+            XCTAssertEqual(chat.history.contentInsets.top, inset)
+        }
+    }
+
     func testChatKeepsTheUnreadDividerWhileReading() throws {
         let chat = try openAnna(unread: 60)
         XCTAssertTrue(chat.shown.contains(341) && !chat.shown.contains(400), "\(chat.shown)")
@@ -1124,9 +1177,10 @@ extension ChatHistoryMediaModeTests {
         let article = InstantPage(blocks: [.heading(text: .plain("News"), level: 1), .paragraph(.plain("an article"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
         for (kind, count, stars, schedule) in [("paid forward", 2, price, nil), ("paid article", 1, price, nil), ("daily forward", 2, nil, daily), ("daily article", 1, nil, daily)] as [(String, Int, StarsAmount?, ChatInteraction.Schedule?)] {
             let chat = try openAnna(30), interaction = chat.chat.chatInteraction
-            let me = chat.context.peerId
-            FastSettings.toggleChannelMessagesMuted(anna.id, account: me)
-            defer { FastSettings.toggleChannelMessagesMuted(anna.id, account: me) }
+            DesktopSettingsBackend.open(interaction.context.engine)
+            let prefs = AccountPreferences(interaction.context.account.id.int64)
+            prefs.toggleChannelMessagesMuted(anna.id)
+            defer { DesktopSettingsBackend.close(interaction.context.account.id.int64) }
             chat.write { $0.updatePeerCachedData(peerIds: [anna.id], update: { _, _ -> EngineCachedPeerData? in stars == nil ? CachedChannelData().withUpdatedSendAsPeerId(boris.id) : CachedUserData().withUpdatedSendPaidMessageStars(stars) }) }
             XCTAssertTrue(chat.reach { chat.state.sendPaidMessageStars == stars }, kind)
             interaction.update { state in
@@ -1209,8 +1263,10 @@ extension ChatHistoryMediaModeTests {
 
     func testAnInlineResultClearsItsQueryAndLeavesTheForwardUntilItsMessageIsGone() throws {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
-        FastSettings.toggleChannelMessagesMuted(anna.id, account: chat.context.peerId)
-        addTeardownBlock { FastSettings.toggleChannelMessagesMuted(anna.id, account: chat.context.peerId) }
+        DesktopSettingsBackend.open(interaction.context.engine)
+        let prefs = AccountPreferences(interaction.context.account.id.int64)
+        prefs.toggleChannelMessagesMuted(anna.id)
+        defer { DesktopSettingsBackend.close(interaction.context.account.id.int64) }
         chat.type("@gif cat", forwarding: [forwarded], in: anna)
         interaction.sendInlineResult(cats.0, cats.1)
         XCTAssertTrue(chat.reach { chat.sent.map(\.text) == ["a cat"] })

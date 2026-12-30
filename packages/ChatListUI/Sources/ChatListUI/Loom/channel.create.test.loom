@@ -227,3 +227,28 @@ test "a refused name is scrolled back into view" {
     advance(1000)
     expect(element("name").frame.y >= 0)
 }
+
+test "a channel description of only spaces is not a draft and is not sent" {
+    set(name: "", username: "", photo: "", about: "  \n ")
+    expect(!hasDraft())
+    set(name: "Lake club")
+    handle("done")
+    expectCall("peers.createChannel", args: ["Lake club", "", ""], count: 1)
+}
+
+test "spaces around a channel description are not sent and do not count to its limit" {
+    set(name: "Lake club", about: " " + padEnd("", 255, "a") + " ")
+    handle("done")
+    expectCall("ui.shake", count: 0)
+    expectCall("peers.createChannel", args: ["Lake club", padEnd("", 255, "a"), ""], count: 1)
+}
+
+test "the channel description counter ignores padding and counts interior spaces and emoji" {
+    set(about: "  \n" + padEnd("", 252, "a") + " 🚤  ")
+    expect(descriptionRemaining() == 0)
+    set(about: "  " + padEnd("", 253, "a") + " 🚤  ")
+    expect(descriptionRemaining() == -1)
+    handle("done")
+    expectCall("ui.shake", args: ["about"], count: 1)
+    expectCall("peers.createChannel", count: 0)
+}

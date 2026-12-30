@@ -19,6 +19,9 @@ final class ChatCompactMarkupSupportTests: ChatUITestCase {
         XCTAssertTrue(rebuilt.supported && rebuilt.source?.rows.first?.first?.title.string == clown_space + "Tonplay")
         XCTAssertEqual(try XCTUnwrap(rebuilt.source.flatMap { ChatCompactChrome.markup($0, width: 280, scale: 2) }).rows.first?.count, 1)
         XCTAssertFalse(ChatCompactChrome.markupSupported(EngineMessage(makeEntry(.init(title: "Approve", titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)).0)))
+        let (login, row) = makeEntry(.init(title: "Log in", titleWhenForwarded: nil, action: .urlAuth(url: "https://example.com", buttonId: 1), style: nil))
+        let button = ChatCompactChrome.markupSource(EngineMessage(login), entry: row, presentation: theme, isIncoming: false).source?.rows.first?.first
+        XCTAssertTrue(try XCTUnwrap(button?.icon) === theme.chat.serviceIcon(.actionUrl, theme: theme))
     }
 }
 
@@ -174,6 +177,32 @@ extension ChatHistoryMediaModeTests {
                     guard case .peerInfo(_, channel.id, _, false, _, _)? = name.author.attributedString.attribute(.link, at: 0, effectiveRange: nil) as? inAppLink else { return XCTFail("The name does not open the channel's page") }
                 }
             }
+        }
+    }
+
+    func testTheBoostCountBesideAnAuthorOpensTheBoosts() throws {
+        try cardContext { context, alice, _ in
+            let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_009))
+            let group = makeChatTestChannel(id: id, title: "Group", info: .group(.init(flags: [])))
+            let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history)
+            var opened = 0
+            interaction.boostToUnrestrict = { source in
+                XCTAssertEqual(source, .basic)
+                opened += 1
+            }
+            let message = cardMessage(chat: group, media: [], peers: [alice]).withUpdatedAuthor(alice)
+                .withUpdatedFlags([.Incoming]).withUpdatedText("Hello")
+                .withUpdatedAttributes([BoostCountMessageAttribute(count: 3)])
+            let item = try XCTUnwrap(prepareRows([bubbleTestEntry(message)], interaction: interaction).first as? ChatCompactTextItem)
+            let regions = try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0)).extras.regions
+            let boost = try XCTUnwrap(regions.first { $0.region == .boost }?.frame)
+            let point = CGPoint(x: boost.midX, y: boost.midY)
+            let target = ChatLoomDrawnRowTarget(key: 1, item: item, actions: .compactMessage(item, message: message),
+                                                row: .zero, dx: 0, bubble: .zero, time: nil, texts: [], body: nil, selectables: [], regions: regions)
+            XCTAssertEqual(target.region(at: point), .boost)
+            XCTAssertTrue(target.isPressable(at: point, host: nil))
+            XCTAssertTrue(ChatLoomDrawnRegionActions.perform(.boost, target: target, local: point, root: LoomView()))
+            XCTAssertEqual(opened, 1)
         }
     }
 

@@ -67,7 +67,7 @@ test "preserves the phone fallback and zero add-account count" {
     expectCall("settingsRoot.open", args: ["addAccount"])
 }
 
-test "preserves the space between empty names and a fractional zero balance" {
+test "preserves the space between empty names and a fractional balance" {
     set(expandedPreferences: true)
     set(data: [
         "ready": true, "g": 1, "premiumBlocked": false,
@@ -82,7 +82,7 @@ test "preserves the space between empty names and a fractional zero balance" {
     expect(element("account:9007199254740993").text == "123")
     expect(!element("addAccount").exists)
     scroll(460)
-    expect(element("stars").text == "My Stars")
+    expect(element("stars").text == "My Stars 0.12")
 }
 
 test "preserves the single-space fallback and a whole Stars balance" {
@@ -595,6 +595,27 @@ test "Escape activates an unfocused Settings search" {
     expectCall("settingsRoot.open", args: ["searchFocus"])
 }
 
+test "a settings search calls a section by the name of its row in the list" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "e", results: ["items": [["id": "1", "icon": "appearance", "title": ["key": "AccountSettings.Theme"], "breadcrumbs": []],
+        ["id": "2", "icon": "general", "title": ["key": "AccountSettings.General"], "breadcrumbs": []], ["id": "3", "icon": "general", "title": ["key": "LiteMode.Title"], "breadcrumbs": []],
+        ["id": "4", "icon": "general", "title": ["key": "GeneralSettings.CallSettings.Text"], "breadcrumbs": [["key": "AccountSettings.General"]]], ["id": "5", "icon": "appearance", "title": ["text": "Dark"], "breadcrumbs": [["key": "AccountSettings.Theme"]]]], "faq": []])
+    expect(element("1").text == (element("directory-scroll").exists ? "Chat Settings" : "Appearance"))
+    expect(element("2").text == (element("directory-scroll").exists ? "Advanced" : "General"))
+    expect(element("3").text == (element("directory-scroll").exists ? "Battery and Animations" : "Power Saving"))
+    expect(element("directory-scroll").exists ? element("4").text == "Speakers and Camera" : contains(element("4").text, "Call Settings"))
+    expect(contains(element("5").text, element("directory-scroll").exists ? "Chat Settings" : "Appearance"))
+}
+
+test "a long name and username take the room of the header up to its edge" {
+    set(data: ["ready": true, "modal": true, "header": ["user": ["phone": "456"], "username": "a_username_that_is_longer_than_the_window_of_the_settings_is_wide_enough_for"]])
+    expect(!element("info-username").exists || element("info-username").frame.x + element("info-username").frame.width > element("account-qr-code").frame.x + element("account-qr-code").frame.width - 10)
+}
+
+test "a username without a phone fits below the QR button in the account cover" {
+    set(data: ["ready": true, "modal": true, "header": ["user": ["firstName": "Ada"], "username": "a_long_username_without_a_phone"]])
+    expect(!element("info-username").exists || element("info-username").frame.y >= element("account-qr-code").frame.y + element("account-qr-code").frame.height)
+}
+
 test "a settings search names what was not found" {
     set(data: ["ready": true, "modal": true], searching: true, query: "harbour", results: nil)
     expect(!element("search_empty").exists)
@@ -617,6 +638,11 @@ test "Escape leaves focused empty search alone unless its editor owns the key" {
     handle("searchEscape", args: [true, false, true])
     expect(state("searchEscapeHandled"))
     expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
+}
+
+test "A half Star is still a balance" {
+    expect(starsText(["units": 0, "nanos": 500000000]) == "0.50")
+    expect(starsText(["units": 0, "nanos": 0]) == "")
 }
 
 test "The Settings search editor clears a query before dismissing" {
@@ -865,6 +891,16 @@ test "a settings search follows every letter" {
     expect(state("resultRounds") == 2)
     set(query: "")
     expect(state("resultRounds") == 2)
+}
+
+test "a found setting shows the way to it step by step" {
+    set(data: ["ready": true], searching: true, query: "gif", results: ["recentIds": nil, "faq": [], "items": [
+        ["id": "1", "title": ["key": "AppearanceSettings.TextSize.Header"], "icon": "appearance", "breadcrumbs": [["key": "AccountSettings.DataAndStorage"], ["key": "DataAndStorage.Autoplay.Header"]]]
+    ]])
+    expect(element("1-title").text == "Text size")
+    expect(element("1-path").text == "Data and Storage > Autoplay media")
+    expect(element("1").frame.y <= element("1-title").frame.y && element("1-title").frame.y < element("1-path").frame.y)
+    expect(element("1-path").frame.y + element("1-path").frame.height <= element("1").frame.y + element("1").frame.height)
 }
 
 test "a found power saving setting has the icon of General and one a section" {

@@ -1325,7 +1325,6 @@ component WalletCardSheen() {
         Rect().gradient(colors: ["#0F83FF", "#0F83FF00"], type: "radial").frame(width: 150, height: 150).cornerRadius(75)
     }.frame(width: 380, height: 295).accessibility(role: "none")
 }
-
 component WalletDiamond(height, id = "") {
     Media("scene:diamond").tint("background").playback(["interactive": true]).frame(height: height).fillWidth().accessibility(role: "none").id(id)
 }
@@ -1335,14 +1334,16 @@ component WalletHomeStakingCard(title, detail, staked = false) {
     VStack(spacing: 0) {
         SectionGap().frame(height: 12)
         Card {
-            Row(id: "staking", height: 58) {
+            HStack(spacing: 0) {
                 WalletStakingBadge(image: "icon.walletStakingEarnings", size: 40).margin(trailing: 10)
                 VStack(spacing: 0, alignment: .leading) {
                     Label(text: title, role: .leadBold).lineLimit(1)
                     TintedLabel(text: detail, font: 13, ink: staked ? "green" : "secondary").lineLimit(2).padding(top: 2)
                 }.padding(v: 9).grow()
                 RowNext()
-            }.accessibility(title, role: "button", value: detail).onTap { emit("walletHomeStaking") }
+            }.padding(h: rowInset).frame(minHeight: 58).fillWidth().pressColor(.highlight).mask("row")
+                .id("staking").accessibility(title, role: "button", value: detail)
+                .onTap { emit("walletHomeStaking") }.onMenu { emit("menu", "staking") }
         }
     }.fillWidth()
 }

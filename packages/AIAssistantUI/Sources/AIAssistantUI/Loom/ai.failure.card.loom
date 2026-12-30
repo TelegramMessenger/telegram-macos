@@ -47,7 +47,7 @@ Surface(role: .surface, shape: .button) { VStack(spacing: 10, alignment: .leadin
                 TextButtonFrame(title: l10n("Chat.ActivityRowItem.Details"), selected: open) {
                     HStack(spacing: 4) {
                         Label(text: l10n("Chat.ActivityRowItem.Details"), role: .callout, tone: .secondary).lineLimit(1)
-                        SymbolIcon(name: "chevron.right", ink: "secondary", size: 9, weight: "semibold").rotation(open ? 90 : 0).animation(duration: 0.25, curve: "easeOut")
+                        HStack { SymbolIcon(name: "chevron.right", ink: "secondary", size: 9, weight: "semibold").rotation(open ? 90 : 0).animation(duration: 0.25, curve: "easeOut") }.flipsForRightToLeft()
                     }
                 }.frame(height: 28).pressOpacity(0.6)
                     .accessibility(l10n("Chat.ActivityRowItem.Details"), role: "button", selected: open)

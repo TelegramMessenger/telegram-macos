@@ -138,7 +138,7 @@ test "a skin's historyBottomInset puts the last row that far above the composer,
     expect(composerInset(true, 46, 0, ["composer": "bar", "tokens": ["historyBottomInset": 4]]) == 12)
 }
 
-test "drop cards preserve file first ordering and leave a gap between targets" {
+test "drop cards preserve file first ordering, and the gap and the edges belong to them" {
     set(s: ["w": 400, "h": 700])
     expect(!element("drop.file").exists)
     handle("dropOptions", args: [["media", "file"]])
@@ -146,6 +146,9 @@ test "drop cards preserve file first ordering and leave a gap between targets" {
     expect(element("drop.file").frame.x == 8 && element("drop.file").frame.y == 8)
     expect(element("drop.file").frame.width == 684 && element("drop.file").frame.height == 338)
     expect(element("drop.media").frame.y == 354)
+    expect(element("dropArea.file").frame.x == 0 && element("dropArea.file").frame.y == 0)
+    expect(element("dropArea.file").frame.width == 700 && element("dropArea.file").frame.height == 350)
+    expect(element("dropArea.media").frame.y == 350 && element("dropArea.media").frame.height == 350)
     handle("disappear")
     expect(!element("drop.file").exists && !element("drop.media").exists)
     expect(state("dropTarget") == "")
@@ -1049,6 +1052,8 @@ test "cluster assets follow document choice and route to the originating part" {
             "icons": ["voice": ["icon": "voice", "w": 20, "h": 20], "menu": ["icon": "menu", "w": 20, "h": 20],
                 "done": ["icon": "done", "w": 20, "h": 20], "forum": ["icon": "forum", "w": 20, "h": 20],
                 "panel": ["icon": "panel", "w": 20, "h": 20], "puzzle": ["icon": "", "w": 0, "h": 0]]])
+    expect(headerCluster(cluster, doc).enter == false)
+    expect(headerCluster(cluster, [...doc, "duration": 0.2]).enter == true)
     expect(headerCluster(cluster, doc).buttons[0].icon == "voice")
     expect(headerCluster(cluster, doc).buttons[1].selected)
     expect(element("cluster|call").frame.x < element("cluster|panel").frame.x)
@@ -2259,19 +2264,25 @@ test "Attachment special modes respect slow mode, the assistant and platform cap
 
 test "Attachment edit rows distinguish replacement, album file types and pending work" {
     expect(attachmentEditRows(["processing": true, "empty": true]) == [])
-    expect(attachmentEditRows(["originalImage": true])[0].id == "editMedia")
-    expect(attachmentEditRows(["originalImage": true])[1].id == "editFile")
-    expect(attachmentEditRows(["originalImage": true])[2].id == "editCurrentPhoto")
-    expect(count(attachmentEditRows(["originalFile": true])) == 2)
+    expect(attachmentEditRows(["image": true])[0].id == "editMedia")
+    expect(attachmentEditRows(["image": true])[1].id == "editFile")
+    expect(attachmentEditRows(["image": true])[2].id == "editCurrentPhoto")
+    expect(count(attachmentEditRows(["file": true])) == 2)
     expect(count(attachmentEditRows(["empty": true])) == 2)
-    expect(attachmentEditRows(["originalImage": true, "grouped": true, "image": true])[0].id == "editGalleryMedia")
-    expect(attachmentEditRows(["originalImage": true, "grouped": true, "image": true])[0].icon == "menu_edit")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true, "video": true])[0].icon == "menu_shared_media")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true, "video": true])[1].id == "editFile")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true, "music": true])[0].id == "editAudio")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true])[0].id == "editFile")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true]) == [])
+    expect(attachmentEditRows(["image": true, "grouped": true])[0].id == "editGalleryMedia")
+    expect(attachmentEditRows(["image": true, "grouped": true])[0].icon == "menu_edit")
+    expect(attachmentEditRows(["file": true, "grouped": true, "video": true])[0].icon == "menu_shared_media")
+    expect(attachmentEditRows(["file": true, "grouped": true, "video": true])[1].id == "editFile")
+    expect(attachmentEditRows(["file": true, "grouped": true, "music": true])[0].id == "editAudio")
+    expect(attachmentEditRows(["file": true, "grouped": true])[0].id == "editFile")
+    expect(attachmentEditRows(["grouped": true]) == [])
     expect(attachmentEditRows([:]) == [])
+}
+
+test "A voice message can't become a photo or a file while it is edited" {
+    expect(attachmentEditRows(["file": true, "voice": true]) == [])
+    expect(attachmentMenu(["edit": ["file": true, "voice": true]], []) == ["rows": [], "slowMode": false])
+    expect(attachmentEditRows(["file": true])[0].id == "editMedia" && attachmentEditRows(["file": true, "music": true])[1].id == "editFile")
 }
 
 test "Bot attach rows enforce per-peer type flags and preserve installed order" {
@@ -2467,12 +2478,12 @@ test "The composer plans both sides of a send transition" {
 }
 
 test "The reply keyboard shows in normal chats and persistent keyboards omit the toggle" {
-    expect(replyKeyboardAppearance(0, false, nil, nil, true) == ["shown": false, "toggle": false, "height": 0])
-    expect(replyKeyboardAppearance(1, false, "new", nil, true) == ["shown": true, "toggle": true, "height": 34])
-    expect(replyKeyboardAppearance(2, true, "new", "older", true) == ["shown": true, "toggle": false, "height": 70])
-    expect(replyKeyboardAppearance(3, false, "same", "same", true) == ["shown": false, "toggle": true, "height": 106])
-    expect(replyKeyboardAppearance(3, true, "new", nil, false) == ["shown": false, "toggle": false, "height": 106])
-    expect(replyKeyboardAppearance(3, false, "new", nil, false) == ["shown": false, "toggle": true, "height": 106])
+    expect(replyKeyboardAppearance(0, false, nil, nil, true, replyKeyboardMetrics([:])) == ["shown": false, "toggle": false, "height": 0])
+    expect(replyKeyboardAppearance(1, false, "new", nil, true, replyKeyboardMetrics([:])) == ["shown": true, "toggle": true, "height": 34])
+    expect(replyKeyboardAppearance(2, true, "new", "older", true, replyKeyboardMetrics([:])) == ["shown": true, "toggle": false, "height": 70])
+    expect(replyKeyboardAppearance(3, false, "same", "same", true, replyKeyboardMetrics([:])) == ["shown": false, "toggle": true, "height": 106])
+    expect(replyKeyboardAppearance(3, true, "new", nil, false, replyKeyboardMetrics([:])) == ["shown": false, "toggle": false, "height": 106])
+    expect(replyKeyboardAppearance(3, false, "new", nil, false, replyKeyboardMetrics([:])) == ["shown": false, "toggle": true, "height": 106])
 }
 
 test "The composer clamps the available keyboard viewport while reserving its bottom inset" {
@@ -3111,7 +3122,8 @@ test "The attach button gives way to chips, a link field, a recording and dictat
     handle("compose", args: [[...field, "chips": true], ["duration": 0]])
     expect(placements.attach.hidden)
     handle("compose", args: [[...field, "link": true], ["duration": 0]])
-    expect(placements.attach.hidden && placements.attach.frame[2] == 20)
+    expect(placements.attach.hidden && placements.field.frame[0] == 12)
+    expect(!glassRoot[0].on && glassRoot[1].on && glassRoot[1].frame[0] == 12)
     handle("compose", args: [[...field, "preview": true], ["duration": 0]])
     expect(placements.fieldbuttons.hidden && !placements.attach.hidden)
 }
@@ -3258,6 +3270,19 @@ test "A paid message scales its price in and slow mode replaces it at once witho
     handle("sendUpdate", args: [["text": true, "textCount": 1, "forwardCount": 0, "stars": 5, "timeout": 65], ["animated": false], 3])
     expect(sendSettled == nil && sendControl.active == "slow" && !sendControl.inside && !sendControl.c.paid.vis)
     expect(sendControl.c.slow.text == "01:05" && sendControl.width == slowTimerSize("01:05")[0] + 20)
+}
+
+test "The paid send button says its whole price, one star, several messages and a shortened amount" {
+    set(composerDoc: ["on": true, "w": 400, "h": 52])
+    set(composerParts: [["key": "send", "kind": "sendcluster", "role": "send", "x": 348, "y": 0, "w": 40, "h": 40, "o": 1, "st": [:]]])
+    handle("sendUpdate", args: [["text": true, "textCount": 1, "forwardCount": 0, "stars": 1], ["animated": false, "scale": 2], 1])
+    expect(sendControl.c.paid.spoken == "1 Star")
+    handle("sendUpdate", args: [["text": true, "textCount": 1, "forwardCount": 2, "stars": 5], ["animated": false, "scale": 2], 2])
+    expect(sendControl.c.paid.spoken == "15 Stars" && element("send.paid.tap").visible)
+    handle("sendUpdate", args: [["text": true, "textCount": 1, "forwardCount": 0, "stars": 1599], ["animated": false, "scale": 2], 3])
+    expect(sendControl.c.paid.price == formatCompactNumber(1599) && sendControl.c.paid.spoken == "1,599 Stars")
+    handle("sendUpdate", args: [["text": true, "timeout": 65], ["animated": false], 4])
+    expect(sendControl.c.slow.text == "01:05" && element("send.slow.tap").visible)
 }
 
 test "Editing morphs the send icon and rewriting hides its sparkles" {
@@ -3922,6 +3947,13 @@ test "an AI rewrite without a send button only marks the request as running" {
     expect(!sendControl.flags.busy)
 }
 
+test "the end of a rewrite that never ran changes nothing" {
+    handle("sendUpdate", args: [["text": true], ["animated": false], 1])
+    handle("aiRewrite", args: ["end", 0, false])
+    expect(sendControl.active == "send")
+    expect(sendControl == sendControlUpdate(sendControlRest(), composerSendState(["text": true]), ["animated": false], 1).send)
+}
+
 test "a rewrite asked for without its animation keeps the send icon" {
     scenario("composer-draft")
     handle("aiRewrite", args: ["busy"])
@@ -4365,7 +4397,7 @@ test "empty chat: the profile card keeps its picture, business link and room abo
 
 test "empty chat: the greeting sticker and the intro take their taps" {
     set(s: ["w": 600, "h": 400])
-    handle("historyEmpty", args: ["profile", ["padding": 20, "minimumWidth": 300, "obstructionGap": 16, "background": "card",
+    handle("historyEmpty", args: ["profile", ["background": "card",
          "body": ["id": "empty-peer-text", "w": 180, "h": 48, "lines": 3, "spans": ["Welcome"]],
          "sticker": ["source": "emptyPeerSticker:greeting:sample", "w": 150, "h": 150],
          "intro": ["shape": ["contours": [["path": "M0 0L200 0L200 29L0 29Z", "x": 0, "y": 0, "w": 200, "h": 29]], "w": 212, "h": 31, "textX": 10, "textY": 2],
@@ -4434,4 +4466,44 @@ test "a message over the limit names the characters to remove" {
     expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove 2 characters."]])
     handle("returnKey", args: [["length": 6000, "limit": 4096, "premium": true, "sendShortcut": true]])
     expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters."]])
+}
+
+test "the first history layout reserves the pinned bar before the message count arrives" {
+    handle("initialScreen", args: [460, 700, 62, false, [:]])
+    handle("place", args: [["w": 460, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 460, "overflow": 0, "barHeight": 62,
+        "inset": 0, "inputHeight": 52, "panels": [["key": "p", "kind": "pinned"]], "animated": false], ["w": 460, "inset": 12, "back": true], nil])
+    expect(screenPlacement(resolved(laidOut)).content == headerArea[3] && headerArea[3] == 102)
+    expect(placing.d == 0 && stack.duration == 0 && !stack.animated && stackSlotFade(stack.slots[0]) == "")
+    handle("place", args: [[...laidOut, "panels": [["key": "p", "kind": "pinned"], ["key": "t", "kind": "translate"]], "animated": true], ["w": 460, "inset": 12, "back": true], "panels"])
+    expect(stack.animated && stack.duration == panelDuration() && headerArea[3] == 138)
+    expect(stackSlotFade(stack.slots[1]) == "fade/0.2|fade/0.2")
+}
+
+test "the history and the header agree on the first layout with stacked panels" {
+    set(parts: ["a": ["kind": "report", "statusFileId": "4"]])
+    handle("initialScreen", args: [460, 700, 62, false, [:]])
+    handle("place", args: [["w": 460, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 460, "overflow": 0, "barHeight": 62,
+        "inset": 0, "inputHeight": 52, "animated": false, "panels": [["key": "a", "kind": "actions"], ["key": "g", "kind": "groupcall"],
+            ["key": "r", "kind": "pendingrequests"], ["key": "t", "kind": "translate"]]], ["w": 460, "inset": 12, "back": true], nil])
+    expect(headerArea[3] == 240 && screenPlacement(resolved(laidOut)).content == headerArea[3])
+    expect(placing.d == 0 && stack.duration == 0 && !stack.animated)
+}
+
+test "the first nonempty history shows the scroll button immediately" {
+    handle("scroll", args: [0, true, true, false])
+    handle("scroll", args: [300, nil, false, false])
+    expect(!scroller.hidden && scroller.duration == 0 && !scroller.fadesIn)
+    handle("scroll", args: [0, nil, false, false])
+    handle("scroll", args: [300, nil, false, false])
+    expect(!scroller.hidden && scroller.duration == 0.2 && scroller.fadesIn)
+}
+
+test "a partial opening batch has not reached the newest message" {
+    handle("scroll", args: [0, true, true, false, false])
+    handle("scroll", args: [50, nil, false, false, false])
+    expect(!scroller.hidden && scroller.duration == 0 && !scroller.fadesIn)
+    handle("scroll", args: [6000, nil, false, false, true])
+    expect(!scroller.hidden && !scroller.fadesIn)
+    handle("scroll", args: [50, nil, false, false, true])
+    expect(scroller.hidden && scroller.duration == 0.2)
 }

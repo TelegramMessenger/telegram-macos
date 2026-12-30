@@ -48,6 +48,15 @@ test "text and media keep their own repeat separator and inline bot order" {
     expect(stampTime(["clock": "18:05", "untilOnline": true, "text": true]) == "Scheduled until online")
 }
 
+test "a scheduled sticker of an inline bot names the bot once" {
+    expect(stampTime(["clock": "18:05", "bot": "Weather", "sticker": true, "scheduled": true]) == "Weather, 18:05")
+    expect(stampTime(["clock": "18:05", "period": 604800, "bot": "Weather", "sticker": true, "scheduled": true]) == "weekly · Weather, 18:05")
+    expect(stampTime(["clock": "18:05", "sticker": true, "scheduled": true]) == "18:05")
+    expect(stampTime(["clock": "18:05", "untilOnline": true, "bot": "Weather", "sticker": true, "scheduled": true]) == "Weather, Scheduled until online")
+    expect(stampTime(["clock": "18:05", "edit": ["primary": true, "today": true, "clock": "19:04"], "bot": "Weather", "sticker": true, "scheduled": true]) == "Weather, 19:04")
+    expect(stampTime(["clock": "18:05", "bot": "Weather", "sticker": true]) == "Weather, 18:05")
+}
+
 test "queued text takes precedence over the primary edit time" {
     handle("stamp", args: [["clock": "18:05", "text": true, "edit": ["primary": true, "today": true, "clock": "19:04"], "bot": "Weather"]])
     expect(state("text") == "19:04")
@@ -71,4 +80,25 @@ test "edit labels respect visibility, relative days and the primary time setting
 test "the dates of a message are written in the language of the app with the clock of the system" {
     handle("fullDate", args: [["timestamp": 1763380800, "editDate": 1763380860]])
     expect(state("text") == "Nov " + str(dateParts(1763380800).day) + ", 2025 at " + formatDate(1763380800, "jms") + " (Nov " + str(dateParts(1763380860).day) + ", 2025 at " + formatDate(1763380860, "jms") + ")")
+}
+
+test "an imported message says so beside the time, with the original time when it differs" {
+    handle("edit", args: [["imported": true]])
+    expect(state("text") == "imported")
+    handle("edit", args: [["imported": true, "sent": 1500000000, "timestamp": 1500000000, "now": 1800000000]])
+    expect(state("text") == "imported")
+    handle("edit", args: [["imported": true, "sent": 1500000000, "timestamp": 1500001000, "now": 1800000000]])
+    expect(state("text") == importedTime(1500000000, 1800000000) + " imported")
+    expect(contains(importedTime(1500000000, 1500172800), "17") && !contains(importedTime(1500000000, 1500172800), "day at"))
+    expect(contains(importedLabel(["sent": 1500000000], 1500000000), "today at "))
+    expect(contains(importedLabel(["sent": 1500000000], 1500086400), "yesterday at "))
+    handle("edit", args: [["today": true]])
+    expect(state("text") == "edited")
+}
+
+test "the tooltip of an imported message warns before the date" {
+    handle("tooltip", args: [["timestamp": 1500086400, "forwardDate": 1500000000, "imported": true]])
+    expect(state("text") == "This message was imported from another app. We can't guarantee it's real.\n\n" + fullDateStamp(1500086400))
+    handle("tooltip", args: [["timestamp": 1500086400, "editDate": 1500090000, "edited": true, "imported": true]])
+    expect(state("text") == fullDateStamp(1500086400) + " (" + fullDateStamp(1500090000) + ")")
 }

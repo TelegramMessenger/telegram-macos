@@ -65,6 +65,7 @@ on edited() {
     let value = schedule()
     let restored = hours.enabled && hours.saved != nil && zoneId() == hours.saved.timezone && hours.days == editable(hours.saved).days
     changed = !restored && value != hours.saved
+    if saving != nil { saving = ["loading": saving.loading == true, "enabled": changed] }
 }
 on change(name) {
     if name == "loaded" && loaded != nil && !hours.ready {
@@ -107,15 +108,18 @@ on done() {
         } catch error {
             failure = error
         }
-        saving = ["loading": false]
+        saving = ["loading": false, "enabled": changed]
         if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
     }
 }
+
+func daySwitchName(title, desc) = "\(title), \(desc)"
 
 component DayRow(title, desc, on, id, index) {
     Row(id: id, height: 48) {
         RowTitleDesc(title: title, desc: desc, descColor: on ? "accent" : "secondary"); Spacer()
         HStack(spacing: 0) { RowSwitch(on: on) }.onTap { emit("daySwitch", index) }
+            .accessibility(daySwitchName(title, desc), role: "switch", value: on).id(id + ".switch")
     }
 }
 

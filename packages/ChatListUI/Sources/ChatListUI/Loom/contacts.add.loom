@@ -24,11 +24,12 @@ state note = ""
 state noteEntities = []
 state phoneError = ""
 state saving = false
+state saved = false
 state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state button = ["loading": false]
 
-func hasDraft() = firstName + lastName + phone + note != ""
+func hasDraft() = !saved && firstName + lastName + phone + trim(note) != ""
 func phoneInput(raw) {
     let value = amounts.latinDigits(str(raw))
     let characters = map(range(count(value)), index => substring(value, index, index + 1))
@@ -37,27 +38,29 @@ func phoneInput(raw) {
 
 on input(id, raw, list) {
     if saving {
-        firstName = submitted.first
-        lastName = submitted.last
-        phone = submitted.phone
-        note = submitted.note
+        if submitted != nil {
+            firstName = submitted.first
+            lastName = submitted.last
+            phone = submitted.phone
+            note = submitted.note
+        }
         return
     }
     if id == "phone" {
         phone = app.formatPhone(phoneInput(raw))
         phoneError = ""
     }
-    if id == "note" { noteEntities = list }
+    if id == "note" { noteEntities = list ?? [] }
 }
 
 on submit(id) { emit("primary") }
 
 on primary() {
-    if !saving {
+    if !saving && !saved {
         let name = typedName.person(firstName, lastName)
         let missingName = name.first == ""
         let missingPhone = text.digits(phone) == ""
-        let longNote = utf16(note) > 128
+        let longNote = !typedName.noteFits(note)
         if missingName { ui.shake("firstName") }
         if missingPhone {
             phoneError = "Contacts.PhoneNumber.Invalid"
@@ -74,9 +77,11 @@ on primary() {
             submitted = ["first": firstName, "last": lastName, "phone": phone, "note": note]
             saving = true
             button = ["loading": true]
+            let blankNote = trim(note) == ""
             try {
-                let peerId = await contacts.import(["firstName": name.first, "lastName": name.last, "phone": phone, "note": note, "noteEntities": noteEntities])
+                let peerId = await contacts.import(["firstName": name.first, "lastName": name.last, "phone": phone, "note": blankNote ? "" : note, "noteEntities": blankNote ? [] : noteEntities])
                 if peerId != nil {
+                    saved = true
                     navigate.chat(peerId)
                     ui.done()
                 } else {
@@ -108,7 +113,7 @@ FormPage(sections: [
 ]) {
     slot row(r) {
         if r.kind != "person" {
-            RichInputRow(text: $note, id: r.id, entities: noteEntities, placeholder: l10n("AddContact.AddNotesPlaceholder"), limit: 128, counter: true, emoji: true)
+            RichInputRow(text: $note, id: r.id, entities: noteEntities, placeholder: l10n("AddContact.AddNotesPlaceholder"), limit: typedName.noteLimit(), counter: true, emoji: true)
         } else if r.id == "firstName" {
             ZStack(alignment: .topLeading) {
                 InputRow(text: $firstName, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0).padding(leading: 73)

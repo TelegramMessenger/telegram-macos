@@ -111,9 +111,9 @@ private func observeCallTermination(_ session: PCallSession) {
         Analytics.shared.send(AnalyticsEvents.callEnd(duration: duration, video: session?.isVideo ?? isVideo, reason: reason))
         guard let accountContext = host.accountContext(for: accountId) else { return }
         if let error = outcome.error {
-            _ = (accountContext.account.postbox.loadedPeerWithId(peerId) |> deliverOnMainQueue).startStandalone(next: { peer in
+            _ = (accountContext.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStandalone(next: { peer in
                 let (kind, message) = callErrorFacts(error)
-                CallNotices.show("callFailed", [kind, .string(peer.compactDisplayTitle), message], for: accountContext.window)
+                if let peer { CallNotices.show("callFailed", [kind, .string(peer._asPeer().compactDisplayTitle), message], for: accountContext.window) }
             })
         }
         if let callId = outcome.ratingCallId {

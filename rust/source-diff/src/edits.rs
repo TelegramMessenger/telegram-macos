@@ -63,6 +63,12 @@ pub(super) fn common<'a>(removed: &[&'a str], added: &[&'a str], edits: &mut Vec
     };
     let added_numbers: Vec<usize> = added.iter().map(|&line| number(line)).collect();
     let removed_numbers: Vec<usize> = removed.iter().map(|&line| number(line)).collect();
+    let added_kinds = added_numbers.iter().max().map_or(0, |&number| number + 1);
+    if removed_numbers.iter().all(|&number| number >= added_kinds) {
+        edits.extend(removed.iter().map(|&line| (Kind::Removed, line)));
+        edits.extend(added.iter().map(|&line| (Kind::Added, line)));
+        return;
+    }
     let table = Table::new(&removed_numbers, &added_numbers);
     let (mut i, mut j) = (0, 0);
     while i < removed.len() && j < added.len() {

@@ -20,7 +20,7 @@ test "Shortcut captions choose Unicode or custom emoji without duplicating it" {
     expect(describeChip(["title": "Summary", "icon": "📝", "style": "pinned", "media": ""]).text == "📝  Summary")
     expect(describeChip(["title": "Summary", "icon": "📝", "style": "pinned", "media": ""]).emoji == "" && !describeChip(["title": "Summary", "icon": "📝", "style": "pinned", "media": ""]).accent)
     expect(describeChip(["id": "catchup", "title": "Catch up", "icon": "📬", "style": "suggested", "media": "9223372036854775807"]).text == "Catch up")
-    expect(describeChip(["id": "catchup", "title": "Catch up", "icon": "📬", "style": "suggested", "media": "9223372036854775807"]).emoji == "chatActionChipEmoji:catchup:9223372036854775807")
+    expect(describeChip(["id": "catchup", "title": "Catch up", "icon": "📬", "style": "suggested", "media": "9223372036854775807"]).emoji == "frames:9223372036854775807:loop:rate=30:tint")
     expect(describeChip(["title": "Catch up", "icon": "", "style": "suggested", "media": ""]).fg == "accent" && describeChip(["title": "Summary", "icon": "", "style": "pinned", "media": ""]).fg == "text")
     expect(describeChip(["title": "ignored", "icon": "📝", "style": "add", "media": "9"]).text == "" && describeChip(["title": "ignored", "icon": "📝", "style": "add", "media": "9"]).emoji == "")
     expect(describeChip(["title": "ignored", "icon": "", "style": "add", "media": ""]).label == "New shortcut" && describeChip(["title": "ignored", "icon": "", "style": "add", "media": ""]).tw == 0)

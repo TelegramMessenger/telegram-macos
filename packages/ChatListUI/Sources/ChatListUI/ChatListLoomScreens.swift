@@ -52,13 +52,11 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
         let account = context.account, engine = context.engine, visibility = HiddenChatsContext.context(for: account).visibility
         let blocked = accounts && context.premiumIsBlocked, saved = LoomPeerAvatars.savedLookName(account.peerId, accountPeerId: account.peerId)
         func row(_ peer: EngineRawPeer, target: EnginePeer.Id? = nil, owner: Account? = nil, primary: Bool = false) -> Value {
-            let owner = owner ?? account, isSelf = owner.peerId == peer.id, shown = EnginePeer(peer)
-            return ["id": .string(String((target ?? peer.id).toInt64())), "peerId": .peerKey(peer.id), "account": .string(String(owner.id.int64)),
+            let owner = owner ?? account, isSelf = owner.peerId == peer.id
+            return .record(LoomPeerRecord.marks(peer).merging(["id": .string(String((target ?? peer.id).toInt64())), "peerId": .peerKey(peer.id), "account": .string(String(owner.id.int64)),
                     "primary": .bool(primary), "secret": .bool(target != nil), "title": .string(peer.displayTitle),
                     "forum": .bool((peer as? TelegramChannel)?.flags.contains(.isForum) == true), "isSelf": .bool(isSelf),
-                    "avatar": .string(peer.id.avatarName), "savedAvatar": .string(isSelf ? saved : ""), "premium": .bool(shown.isPremium),
-                    "isVerified": .bool(shown.isVerified), "isScam": .bool(shown.isScam), "isFake": .bool(shown.isFake),
-                    "hasEmojiStatus": .bool(peer.emojiStatus != nil), "hasVerificationIcon": .bool(peer.verificationIconFileId != nil)]
+                    "avatar": .string(peer.id.avatarName), "savedAvatar": .string(isSelf ? saved : ""), "premium": .bool(peer.isPremium)]))
         }
         func answer(_ rows: [Value], _ peers: [EngineRawPeer] = [], recent: [Value] = [], me: Value = .null, complete: Bool = true) -> LoomAppDataUpdate {
             LoomAppDataUpdate(["ready": true, "query": .string(query), "complete": .bool(complete), "accountsLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(blocked),

@@ -6,14 +6,18 @@ meta analytics = "payments.method"
 import ui
 
 state methods = []
+state chosen = false
 
 on open(id) {
+    if chosen { return }
     if id == "addNew" {
+        chosen = true
         ui.done("addNew")
     } else {
         let index = findIndex(methods, (method, index) => index == id)
         let method = methods[index]
         if method.kind == "savedCredentials" {
+            chosen = true
             ui.done(["select", index])
         } else if method.kind == "other" {
             ui.publish(["provider", index])

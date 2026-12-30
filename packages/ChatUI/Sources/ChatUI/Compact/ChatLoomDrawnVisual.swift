@@ -392,7 +392,7 @@ struct ChatLoomVisualBubble {
         if isHLSVideo(file: file) {
             let signal = HLSVideoContent.minimizedHLSQualityPreloadData(engine: context.engine, file: .message(message: MessageReference(parent), media: file),
                                                                         userLocation: .peer(parent.id.peerId), prefixSeconds: 10, autofetchPlaylist: true,
-                                                                        initialQuality: FastSettings.videoQuality)
+                                                                        initialQuality: DeviceSettings.videoQuality)
                 |> mapToSignal { fileAndRange -> Signal<Never, NoError> in
                     guard let fileAndRange else { return .complete() }
                     let resource = fileAndRange.0.media.resource
@@ -573,10 +573,10 @@ struct ChatLoomVisualBubble {
         }
 
         #if DEBUG || SAMPLE_ACCOUNT
-        if lab, image != nil, let status, let bytes = OfflineAccountSeed.stressPhotoBytes(parent.id) {
+        if lab, let bytes = image?.representations.last?.resource.size, let status {
             switch status.authentic {
             case .Fetching, .Paused:
-                cell.accessory = photoTransfer(parent, status: status.authentic, width: size.width - 10, bytes: bytes)
+                cell.accessory = photoTransfer(parent, status: status.authentic, width: size.width - 10, bytes: Int(bytes))
             default: break
             }
         }
@@ -790,7 +790,7 @@ struct ChatLoomVisualBubble {
         var links: [String: ChatLoomTextBubble.Link] = [:]
         guard let batch = ChatLoomTextBubble.hostParts(extras.parts, prefix: prefix, palette: palette, families: families,
                                                         links: &links) else { return .unsupported }
-        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
+        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: images, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
             var pictures: [LoomPixelImage] = []
             guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }
@@ -884,7 +884,7 @@ struct ChatLoomVisualBubble {
             } ?? .null
             let value = Value.record(LoomRecord(shape: Self.rowShape, values: [
                 backdropValue, .list(boxValues), .list(cellValues), attachedChrome.value, .string(kind.rawValue),
-                .list(markValues), extras.rich.isEmpty ? .null : ChatLoomDrawnElement.values(extras.rich, names: [String]()[...], key: key),
+                .list(markValues), extras.rich.isEmpty ? .null : ChatLoomDrawnElement.values(extras.rich, names: [String]()[...], key: key, images: images),
                 extras.rich.isEmpty ? .null : .list(spans), .list(partValues), pillValue, .list(plateValues),
                 .list(timerValues), .bool(true), widgetValue
             ]))

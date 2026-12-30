@@ -189,6 +189,15 @@ test "a cancelled program request is not called an error" {
     expect(bar.enabled && !bar.loading)
 }
 
+test "An existing eighteen month term has its own stop" {
+    set(data: [...data, "ready": true, "hasProgram": true, "minDuration": 18, "duration": 18])
+    expect(durations()[4] == 18 && durationTitle(18) == "18m")
+    handle("select", args: ["duration", 5])
+    expect(data.duration == 24)
+    handle("select", args: ["duration", 4])
+    expect(data.duration == 18)
+}
+
 test "a program is accepted when Telegram has what was asked" {
     expect(accepted(["commission": 100, "months": nil, "endDate": nil], ["commission": 100, "months": nil]))
     expect(!accepted(["commission": 90, "months": nil, "endDate": nil], ["commission": 100, "months": nil]))

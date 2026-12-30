@@ -71,8 +71,26 @@
       "loading": false
     }
   },
+  "libraries": {
+    "channelAdmin.update": {"value": null, "delayMs": 3600000},
+    "channelAdmin.addMember": {"value": null, "delayMs": 3600000},
+    "channelAdmin.joinRequests": {"value": null, "delayMs": 3600000},
+    "channelAdmin.addGroupAdmin": {"value": null, "delayMs": 3600000},
+    "channelAdmin.removeGroupAdmin": {"value": null, "delayMs": 3600000},
+    "channelAdmin.upgrade": {"value": null, "delayMs": 3600000}
+  },
   "scenarios": {
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "late": {"libraries": {
+      "ui.ask": {"value": {"ok": true}},
+      "channelAdmin.update": {"sequence": [{"value": null, "delayMs": 31000}, {"value": null, "delayMs": 3600000}, {"value": null, "delayMs": 10000}]}
+    }},
+    "approvals": {"libraries": {
+      "channelAdmin.joinRequests": {"sequence": [{"error": "failed", "delayMs": 100}, {"value": null, "delayMs": 100}, {"error": "failed", "delayMs": 100}, {"value": null, "delayMs": 3600000}]}
+    }},
+    "new-member": {"libraries": {
+      "channelAdmin.addMember": {"sequence": [{"value": null, "delayMs": 3600000}, {"value": null, "delayMs": 100}, {"error": "kicked", "delayMs": 100}, {"error": "generic", "delayMs": 100}, {"error": "restricted", "delayMs": 100}]}
+    }},
     "group": {
       "state": {
         "participant": {

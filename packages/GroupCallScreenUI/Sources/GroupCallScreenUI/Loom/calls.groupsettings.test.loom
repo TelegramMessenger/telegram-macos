@@ -126,6 +126,16 @@ test "the empty title takes the keyboard when the opening animation ends, unless
     expect(didFocus)
 }
 
+test "a removed output cannot be saved from the open menu" {
+    set(devices: [...devices, "output": [["id": "usb", "title": "USB"]]])
+    handle("select", args: ["output"])
+    set(devices: [...devices, "output": []])
+    handle("outputPicked", args: ["usb"])
+    expectCall("calls.setDevice", count: 0)
+    handle("outputPicked", args: [""])
+    expectCall("calls.setDevice", args: ["output", ""])
+}
+
 test "a reverted call title follows the next rename without writing" {
     handle("input", args: ["title", "Friday"])
     handle("input", args: ["title", "Weekly sync"])
@@ -144,17 +154,112 @@ test "a field that already has the keyboard keeps it" {
     expect(!didFocus)
 }
 
+test "a named key never asks the layout" {
+    expect([keyText(["code": 36, "character": "layout"]), keyText(["code": 36, "character": "layout", "option": true])] == ["↩", "⌥↩"])
+    expect([keyText(["code": 48, "character": "layout"]), keyText(["code": 48, "character": "layout", "option": true])] == ["⇥", "⌥⇥"])
+    expect([keyText(["code": 49, "character": "layout"]), keyText(["code": 49, "character": "layout", "option": true])] == ["⎵", "⌥⎵"])
+    expect([keyText(["code": 51, "character": "layout"]), keyText(["code": 51, "character": "layout", "option": true])] == ["⌫", "⌥⌫"])
+    expect([keyText(["code": 53, "character": "layout"]), keyText(["code": 53, "character": "layout", "option": true])] == ["⎋", "⌥⎋"])
+    expect([keyText(["code": 117, "character": "layout"]), keyText(["code": 117, "character": "layout", "option": true])] == ["⌦", "⌥⌦"])
+    expect([keyText(["code": 57, "character": "layout"]), keyText(["code": 57, "character": "layout", "option": true])] == ["⇪", "⌥⇪"])
+    expect([keyText(["code": 60, "character": "layout"]), keyText(["code": 60, "character": "layout", "option": true])] == ["⇧", "⌥⇧"])
+    expect([keyText(["code": 61, "character": "layout"]), keyText(["code": 61, "character": "layout", "option": true])] == ["⌥", "⌥⌥"])
+    expect([keyText(["code": 62, "character": "layout"]), keyText(["code": 62, "character": "layout", "option": true])] == ["⌃", "⌥⌃"])
+    expect([keyText(["code": 63, "character": "layout"]), keyText(["code": 63, "character": "layout", "option": true])] == ["fn", "⌥fn"])
+    expect([keyText(["code": 72, "character": "layout"]), keyText(["code": 72, "character": "layout", "option": true])] == ["🔊", "⌥🔊"])
+    expect([keyText(["code": 73, "character": "layout"]), keyText(["code": 73, "character": "layout", "option": true])] == ["🔈", "⌥🔈"])
+    expect([keyText(["code": 74, "character": "layout"]), keyText(["code": 74, "character": "layout", "option": true])] == ["🔇", "⌥🔇"])
+    expect([keyText(["code": 122, "character": "layout"]), keyText(["code": 122, "character": "layout", "option": true])] == ["F1", "⌥F1"])
+    expect([keyText(["code": 120, "character": "layout"]), keyText(["code": 120, "character": "layout", "option": true])] == ["F2", "⌥F2"])
+    expect([keyText(["code": 99, "character": "layout"]), keyText(["code": 99, "character": "layout", "option": true])] == ["F3", "⌥F3"])
+    expect([keyText(["code": 118, "character": "layout"]), keyText(["code": 118, "character": "layout", "option": true])] == ["F4", "⌥F4"])
+    expect([keyText(["code": 96, "character": "layout"]), keyText(["code": 96, "character": "layout", "option": true])] == ["F5", "⌥F5"])
+    expect([keyText(["code": 97, "character": "layout"]), keyText(["code": 97, "character": "layout", "option": true])] == ["F6", "⌥F6"])
+    expect([keyText(["code": 98, "character": "layout"]), keyText(["code": 98, "character": "layout", "option": true])] == ["F7", "⌥F7"])
+    expect([keyText(["code": 100, "character": "layout"]), keyText(["code": 100, "character": "layout", "option": true])] == ["F8", "⌥F8"])
+    expect([keyText(["code": 101, "character": "layout"]), keyText(["code": 101, "character": "layout", "option": true])] == ["F9", "⌥F9"])
+    expect([keyText(["code": 109, "character": "layout"]), keyText(["code": 109, "character": "layout", "option": true])] == ["F10", "⌥F10"])
+    expect([keyText(["code": 103, "character": "layout"]), keyText(["code": 103, "character": "layout", "option": true])] == ["F11", "⌥F11"])
+    expect([keyText(["code": 111, "character": "layout"]), keyText(["code": 111, "character": "layout", "option": true])] == ["F12", "⌥F12"])
+    expect([keyText(["code": 105, "character": "layout"]), keyText(["code": 105, "character": "layout", "option": true])] == ["F13", "⌥F13"])
+    expect([keyText(["code": 107, "character": "layout"]), keyText(["code": 107, "character": "layout", "option": true])] == ["F14", "⌥F14"])
+    expect([keyText(["code": 113, "character": "layout"]), keyText(["code": 113, "character": "layout", "option": true])] == ["F15", "⌥F15"])
+    expect([keyText(["code": 106, "character": "layout"]), keyText(["code": 106, "character": "layout", "option": true])] == ["F16", "⌥F16"])
+    expect([keyText(["code": 64, "character": "layout"]), keyText(["code": 64, "character": "layout", "option": true])] == ["F17", "⌥F17"])
+    expect([keyText(["code": 79, "character": "layout"]), keyText(["code": 79, "character": "layout", "option": true])] == ["F18", "⌥F18"])
+    expect([keyText(["code": 80, "character": "layout"]), keyText(["code": 80, "character": "layout", "option": true])] == ["F19", "⌥F19"])
+    expect([keyText(["code": 90, "character": "layout"]), keyText(["code": 90, "character": "layout", "option": true])] == ["F20", "⌥F20"])
+    expect([keyText(["code": 115, "character": "layout"]), keyText(["code": 115, "character": "layout", "option": true])] == ["↖", "⌥↖"])
+    expect([keyText(["code": 119, "character": "layout"]), keyText(["code": 119, "character": "layout", "option": true])] == ["↘", "⌥↘"])
+    expect([keyText(["code": 116, "character": "layout"]), keyText(["code": 116, "character": "layout", "option": true])] == ["⇞", "⌥⇞"])
+    expect([keyText(["code": 121, "character": "layout"]), keyText(["code": 121, "character": "layout", "option": true])] == ["⇟", "⌥⇟"])
+    expect([keyText(["code": 123, "character": "layout"]), keyText(["code": 123, "character": "layout", "option": true])] == ["←", "⌥←"])
+    expect([keyText(["code": 124, "character": "layout"]), keyText(["code": 124, "character": "layout", "option": true])] == ["→", "⌥→"])
+    expect([keyText(["code": 125, "character": "layout"]), keyText(["code": 125, "character": "layout", "option": true])] == ["↓", "⌥↓"])
+    expect([keyText(["code": 126, "character": "layout"]), keyText(["code": 126, "character": "layout", "option": true])] == ["↑", "⌥↑"])
+}
+
+test "every other key is named by the layout" {
+    expect(keyText(["code": 0, "character": "key 0"]) == "key 0")
+    expect(keyText(["code": 35, "character": "key 35"]) == "key 35")
+    expect(keyText(["code": 37, "character": "key 37"]) == "key 37")
+    expect(keyText(["code": 47, "character": "key 47"]) == "key 47")
+    expect(keyText(["code": 50, "character": "key 50"]) == "key 50")
+    expect(keyText(["code": 52, "character": "key 52"]) == "key 52")
+    expect(keyText(["code": 54, "character": "key 54"]) == "key 54")
+    expect(keyText(["code": 65, "character": "key 65"]) == "key 65")
+    expect(keyText(["code": 127, "character": "key 127"]) == "key 127")
+    expect(keyText(["code": 65535, "character": "key 65535"]) == "key 65535")
+}
+
+test "held modifiers come first in a fixed order" {
+    expect(keyText(["code": 0, "character": "a"]) == "a")
+    expect(keyText(["code": 0, "character": "a", "control": true]) == "⌃a")
+    expect(keyText(["code": 0, "character": "a", "option": true]) == "⌥a")
+    expect(keyText(["code": 0, "character": "a", "control": true, "option": true]) == "⌃⌥a")
+    expect(keyText(["code": 0, "character": "a", "shift": true]) == "⇧a")
+    expect(keyText(["code": 0, "character": "a", "control": true, "shift": true]) == "⌃⇧a")
+    expect(keyText(["code": 0, "character": "a", "option": true, "shift": true]) == "⌥⇧a")
+    expect(keyText(["code": 0, "character": "a", "control": true, "option": true, "shift": true]) == "⌃⌥⇧a")
+    expect(keyText(["code": 0, "character": "a", "command": true]) == "⌘a")
+    expect(keyText(["code": 0, "character": "a", "control": true, "command": true]) == "⌃⌘a")
+    expect(keyText(["code": 0, "character": "a", "option": true, "command": true]) == "⌥⌘a")
+    expect(keyText(["code": 0, "character": "a", "control": true, "option": true, "command": true]) == "⌃⌥⌘a")
+    expect(keyText(["code": 0, "character": "a", "shift": true, "command": true]) == "⇧⌘a")
+    expect(keyText(["code": 0, "character": "a", "control": true, "shift": true, "command": true]) == "⌃⇧⌘a")
+    expect(keyText(["code": 0, "character": "a", "option": true, "shift": true, "command": true]) == "⌥⇧⌘a")
+    expect(keyText(["code": 0, "character": "a", "control": true, "option": true, "shift": true, "command": true]) == "⌃⌥⇧⌘a")
+}
+
+test "a left modifier is named only by its flag" {
+    expect([keyText(["code": 55, "character": "layout"]), keyText(["code": 55, "character": "layout", "control": true, "shift": true])] == ["", "⌃⇧"])
+    expect([keyText(["code": 56, "character": "layout"]), keyText(["code": 56, "character": "layout", "control": true, "shift": true])] == ["", "⌃⇧"])
+    expect([keyText(["code": 58, "character": "layout"]), keyText(["code": 58, "character": "layout", "control": true, "shift": true])] == ["", "⌃⇧"])
+    expect([keyText(["code": 59, "character": "layout"]), keyText(["code": 59, "character": "layout", "control": true, "shift": true])] == ["", "⌃⇧"])
+}
+
+test "a right modifier repeats the glyph of its flag" {
+    expect(keyText(["code": 60, "character": nil, "shift": true]) == "⇧⇧")
+    expect(keyText(["code": 61, "character": nil, "option": true]) == "⌥⌥")
+    expect(keyText(["code": 62, "character": nil, "control": true]) == "⌃⌃")
+}
+
+test "a key without a character adds nothing" {
+    expect(keyText(["code": 54, "character": nil]) == "")
+    expect(keyText(["code": 54, "character": nil, "command": true]) == "⌘")
+}
+
 test "the push-to-talk shortcut joins the modifier, the keys in capitals and the mouse buttons" {
     scenario("pushToTalk")
     expect(element("shortcut").exists)
-    expect(shortcutText(["system": "⌘", "modifier": "⌘", "keys": ["k"], "mouse": [3]]) == keyLabel("⌘K + MOUSE3"))
-    expect(shortcutText(["modifier": "", "keys": ["a", "b"], "mouse": []]) == "A + B")
-    expect(shortcutText(["modifier": "⌥", "keys": [], "mouse": [3, 4]]) == keyLabel("⌥ + MOUSE3 +  + MOUSE4"))
-    expect(shortcutText(["modifier": "", "keys": [], "mouse": [5]]) == "MOUSE5")
-    expect(shortcutText(["system": "Super", "modifier": "⌘", "keys": ["k"], "mouse": []]) == "Super+K")
-    expect(shortcutText(["system": "Win", "modifier": "⌃⌘", "keys": ["k"], "mouse": []]) == "Win+" + keyLabel("⌃K"))
-    expect(shortcutText(["system": "Super", "modifier": "⌘", "keys": [], "mouse": [3]]) == "Super + MOUSE3")
-    expect(contains(element("shortcut").text, keyLabel("⌥SPACE")))
+    expect(shortcutText(["system": "⌘", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": [3]]) == keyLabel("⌘K + MOUSE3"))
+    expect(shortcutText(["modifier": nil, "keys": [["code": 0, "character": "a"], ["code": 11, "character": "b"]], "mouse": []]) == "A + B")
+    expect(shortcutText(["modifier": ["code": 58, "option": true], "keys": [], "mouse": [3, 4]]) == keyLabel("⌥ + MOUSE3 +  + MOUSE4"))
+    expect(shortcutText(["modifier": nil, "keys": [], "mouse": [5]]) == "MOUSE5")
+    expect(shortcutText(["system": "Super", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": []]) == "Super+K")
+    expect(shortcutText(["system": "Win", "modifier": ["code": 55, "control": true, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": []]) == "Win+" + keyLabel("⌃K"))
+    expect(shortcutText(["system": "Super", "modifier": ["code": 55, "command": true], "keys": [], "mouse": [3]]) == "Super + MOUSE3")
+    expect(contains(element("shortcut").text, keyLabel("⌥⎵")))
 }
 
 test "interrupted shortcut recording keeps the previous binding and allows a retry" {
@@ -164,21 +269,21 @@ test "interrupted shortcut recording keeps the previous binding and allows a ret
     handle("shortcutRecorded", args: [nil])
     expect(!editingShortcut)
     expectCall("ui.publish", count: 1)
-    expect(contains(element("shortcut").text, keyLabel("⌥SPACE")))
+    expect(contains(element("shortcut").text, keyLabel("⌥⎵")))
 
     tap("shortcutButton")
     expectCall("ui.publish", args: [["recordShortcut"]], count: 2)
-    handle("shortcutRecorded", args: [["system": "⌘", "modifier": "⌘", "keys": ["k"], "mouse": []]])
+    handle("shortcutRecorded", args: [["system": "⌘", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": []]])
     expect(!editingShortcut)
     expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌘K")]], count: 1)
 }
 
 test "a recorded shortcut is saved with the text the old Swift code stored" {
-    handle("shortcutRecorded", args: [["system": "⌘", "modifier": "⌘", "keys": ["k"], "mouse": [3]]])
+    handle("shortcutRecorded", args: [["system": "⌘", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": [3]]])
     expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌘K + MOUSE3")]], count: 1)
-    handle("shortcutRecorded", args: [["modifier": "⌥", "keys": [], "mouse": [3, 4]]])
+    handle("shortcutRecorded", args: [["modifier": ["code": 58, "option": true], "keys": [], "mouse": [3, 4]]])
     expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌥ + MOUSE3 +  + MOUSE4")]], count: 1)
-    handle("shortcutRecorded", args: [["modifier": "", "keys": ["a", "b"], "mouse": []]])
+    handle("shortcutRecorded", args: [["modifier": nil, "keys": [["code": 0, "character": "a"], ["code": 11, "character": "b"]], "mouse": []]])
     expectCall("ui.publish", args: [["saveShortcut", "A + B"]], count: 1)
 }
 
@@ -187,6 +292,20 @@ test "a typed title is sent once, when the settings close" {
     expectCall("calls.setGroupTitle", count: 0)
     handle("willDisappear", args: [])
     expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
+}
+
+test "a recording name of only spaces starts no named recording" {
+    set(recordName: "   ", recordVideo: false)
+    handle("submit", args: ["recordName"])
+    expectCall("ui.ask", count: 0)
+    handle("startRecording")
+    expectCall("calls.recordGroup", args: [true, nil, nil], count: 1)
+}
+
+test "spaces around the name of a recording are not sent" {
+    set(recordName: "  Friday talk ", recordVideo: false)
+    handle("startRecording")
+    expectCall("calls.recordGroup", args: [true, "Friday talk", nil], count: 1)
 }
 
 test "a stale recording name cannot request a stop" {
@@ -252,4 +371,16 @@ test "the device menus mark the current microphone and speaker" {
     expect(count(where(deviceMenu("output"), "checked", true)) == 1 && where(deviceMenu("output"), "checked", true)[0].id == "")
     set(devices: ["ready": true, "input": [["id": "a", "title": "AirPods"]], "output": [["id": "c", "title": "Speakers"]], "selected": ["input": "gone", "output": "gone"]])
     expect(where(deviceMenu("input"), "checked", true)[0].id == "" && where(deviceMenu("output"), "checked", true)[0].id == "")
+}
+
+test "spaces around a typed video chat title are not sent" {
+    handle("input", args: ["title", "  Friday talk "])
+    handle("willDisappear", args: [])
+    expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
+}
+
+test "the same video chat title with spaces added is not sent as a rename" {
+    handle("input", args: ["title", (call.title ?? "") + "  "])
+    handle("willDisappear", args: [])
+    expectCall("calls.setGroupTitle", count: 0)
 }

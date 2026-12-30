@@ -130,6 +130,36 @@ class SkinBranchPathsTests(unittest.TestCase):
                     self.assertIn("Экран.loom:1: skin.header", result.stdout)
                     self.assertIn("Меню.swift:1: LoomSkinHost.tabBarHidden", result.stdout)
 
+    def test_a_broken_baseline_is_reported_and_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tool = copy_tool(root)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "Host.swift").write_text("LoomSkinHost.tabBarHidden")
+            baseline = root / "tools" / "lint-skin-branches.baseline.json"
+            for text in ("{", "[]", "null", '{"Host.swift": "1"}'):
+                for option in ("--ci", "--update-baseline"):
+                    with self.subTest(text=text, option=option):
+                        baseline.write_text(text)
+                        result = subprocess.run([sys.executable, tool, option], cwd=root, capture_output=True, text=True)
+                        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                        self.assertEqual(result.stderr, "")
+                        self.assertTrue(result.stdout.startswith("error: tools/lint-skin-branches.baseline.json"), result.stdout)
+                        self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
+                        self.assertEqual(baseline.read_text(), text)
+
+    def test_a_source_that_is_not_utf8_is_still_checked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tool = copy_tool(root)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "Page.loom").write_bytes(b'Text("caf\xe9")\nskin.header\n')
+            (root / "Host.swift").write_bytes(b'let name = "caf\xe9"\nlet hidden = LoomSkinHost.tabBarHidden\n')
+            result = subprocess.run([sys.executable, tool, "--ci"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("Page.loom:2: skin.header", result.stdout)
+            self.assertIn("Host.swift:2: LoomSkinHost.tabBarHidden", result.stdout)
+
 
 import importlib.machinery
 import importlib.util
@@ -168,6 +198,16 @@ class LintSkinBranchesRegressionTests(unittest.TestCase):
             self._scan("x.loom", "other.composerPanels"),
             [(1, ".composerPanels", "reads the composer panel style")],
         )
+
+    def test_a_source_that_cannot_be_read_is_an_error_and_a_deleted_one_is_skipped(self):
+        mod = self._load_tool()
+        with patch.object(mod, "files", return_value=["x.loom"]):
+            with patch.object(Path, "read_text", side_effect=PermissionError("denied")):
+                with self.assertRaises(RuntimeError) as raised:
+                    mod.scan()
+            self.assertIn("cannot read x.loom", str(raised.exception))
+            with patch.object(Path, "read_text", side_effect=FileNotFoundError("gone")):
+                self.assertEqual(mod.scan(), {})
 
 
 if __name__ == "__main__":

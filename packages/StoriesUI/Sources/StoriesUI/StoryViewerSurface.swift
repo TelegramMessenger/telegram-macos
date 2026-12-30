@@ -102,12 +102,12 @@ final class StoryInteraction {
         var closed: Bool = false
         var lastHideMessageId: Int64? = nil
         var messageStarPrice: Int64? = nil
-        var volume: Float = FastSettings.volumeStoryRate
+        var volume: Float = DeviceSettings.volumeStoryRate
         var isSeeking = false
         var canRecordVoice: Bool = true
-        var emojiState: EntertainmentState = FastSettings.entertainmentState
+        var emojiState: EntertainmentState = DeviceSettings.entertainmentState
         var inputRecording: ChatRecordingState?
-        var recordType: RecordingStateSettings = FastSettings.recordingState
+        var recordType: RecordingStateSettings = DeviceSettings.recordingState
         var stealthMode: Stories.StealthModeState = .init(activeUntilTimestamp: nil, cooldownUntilTimestamp: nil)
         var slowMode: SlowMode?
         var canViewStats: Bool = false
@@ -147,7 +147,7 @@ final class StoryInteraction {
     private weak var drafts: AccountDrafts?
     private typealias Replies = [EnginePeer.Id: ChatTextInputState]
 
-    init(presentation: State = .init(isMuted: FastSettings.storyIsMuted), drafts: AccountDrafts? = nil) {
+    init(presentation: State = .init(isMuted: DeviceSettings.storyIsMuted), drafts: AccountDrafts? = nil) {
         self.drafts = drafts
         self.presentation = presentation
         self.presentation.inputs = drafts?[Replies.self] ?? [:]
@@ -202,17 +202,17 @@ final class StoryInteraction {
     func resetRecording() { update { $0.inputRecording = nil } }
     func hasNoSound(_ story: EngineStoryItem) -> Bool { (story.media._asMedia() as? TelegramMediaFile)?.hasNoSound ?? true }
 
-    func toggleMuted() { setVolume(presentation.isMuted ? FastSettings.volumeStoryRate : 0) }
+    func toggleMuted() { setVolume(presentation.isMuted ? DeviceSettings.volumeStoryRate : 0) }
 
     func setVolume(_ volume: Float) {
         update {
             $0.volume = volume
             $0.isMuted = $0.volume == 0
         }
-        FastSettings.storyIsMuted = presentation.isMuted
+        DeviceSettings.storyIsMuted = presentation.isMuted
     }
 
-    func keepVolume(_ volume: Float) { FastSettings.setStoryVolumeRate(volume) }
+    func keepVolume(_ volume: Float) { DeviceSettings.setStoryVolumeRate(volume) }
 
     func clearInput() {
         update { current in
@@ -744,7 +744,7 @@ public enum StoryViewerLoomLibrary {
                     self.updateStoryState(context: self.context, storyContext: self.stories, initial: self.initialId)
                     let peer = state.slice?.peer._asPeer()
                     let paidMessage = state.slice?.additionalPeerData.paidMessage
-                    let alwaysPaid = state.slice.map { FastSettings.needConfirmPaid($0.peer.id, price: Int(paidMessage?.value ?? 0)) } ?? false
+                    let alwaysPaid = state.slice.map { AccountPreferences(self.context.account.id.int64).needConfirmPaid($0.peer.id, price: Int(paidMessage?.value ?? 0)) } ?? false
                     var slowMode: SlowMode?
                     if let data = state.slice?.additionalPeerData, let timeout = data.slowModeTimeout, !data.canAvoidRestrictions {
                         let now = self.context.timestamp, until = data.slowModeValidUntilTimestamp
@@ -1697,8 +1697,8 @@ public enum StoryViewerLoomLibrary {
         }
 
         func toggleRecordType() {
-            FastSettings.toggleRecordingState()
-            interactions.update { $0.recordType = FastSettings.recordingState }
+            DeviceSettings.toggleRecordingState()
+            interactions.update { $0.recordType = DeviceSettings.recordingState }
         }
 
         static func key(_ story: EngineStoryId) -> String { "\(story.peerId.toInt64()).\(story.id)" }
@@ -1896,7 +1896,7 @@ public enum StoryViewerLoomLibrary {
                     defer { presentation.end() }
                     if (context.starsContext.currentState?.balance.value ?? chatSession.presentation.starsState?.balance.value ?? .max) >= starsPrice {
                         chatSession.update { $0.withUpdatedAlwaysPaidMessage(result == .thrid) }
-                        if result == .thrid { FastSettings.toggleCofirmPaid(peer.id, price: starsPrice) }
+                        if result == .thrid { AccountPreferences(context.account.id.int64).togglePaidConfirmation(peer.id, price: starsPrice) }
                         enqueue(origin)
                     } else {
                         purchase(starsPrice, origin)

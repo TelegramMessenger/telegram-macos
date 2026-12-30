@@ -1,4 +1,3 @@
-import Foundation
 import TelegramCore
 import XCTest
 @testable import NewsUI

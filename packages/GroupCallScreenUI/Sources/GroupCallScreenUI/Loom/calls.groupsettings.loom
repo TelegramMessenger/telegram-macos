@@ -128,7 +128,7 @@ on willAppear() { visible = true }
 on willDisappear() {
     visible = false
     if editingShortcut { emit("stopShortcut") }
-    if titleBase != nil && call.canManage && title != (call.title ?? "") { calls.setGroupTitle(title, true) }
+    if titleBase != nil && call.canManage && trim(title) != trim(call.title ?? "") { calls.setGroupTitle(trim(title), true) }
 }
 
 on primary() { ui.done() }
@@ -136,7 +136,7 @@ on key(name) {
     if name == "return" { emit("submit", focused) } else { ui.pass() }
 }
 on submit(id) {
-    if id == "recordName" && recordName != "" {
+    if id == "recordName" && trim(recordName) != "" {
         if canRecord() && call.recordingStart == nil { emit("open", "recording") }
     } else { emit("primary") }
 }
@@ -181,10 +181,12 @@ on menu(id) {
     }
 }
 on inputPicked(id) { if id == "" || any(usableInputs(), d => d.id == id) { calls.setDevice("input", id) } }
-on outputPicked(id) { calls.setDevice("output", id) }
+on outputPicked(id) {
+    if id == "" || any(devices.output, device => device.id == id) { calls.setDevice("output", id) }
+}
 
 on joinAs(id) { calls.joinGroupAs(id) }
-on startRecording() { calls.recordGroup(true, recordName != "" ? recordName : nil, recordVideo ? portrait : nil) }
+on startRecording() { calls.recordGroup(true, trim(recordName) != "" ? trim(recordName) : nil, recordVideo ? portrait : nil) }
 on stopRecording() {
     calls.recordGroup(false, "", nil)
     ui.toast(l10n("VoiceChat.Toast.Stop"))
@@ -236,10 +238,22 @@ on shortcutRecorded(names) {
 
 func shortcutMouse(text, mouse, index) = index >= count(mouse) ? text
     : shortcutMouse((text == "" ? "" : text + " + ") + "MOUSE" + str(mouse[index]) + (index < count(mouse) - 1 ? " + " : ""), mouse, index + 1)
+let keyGlyphs = [
+    "36": "↩", "48": "⇥", "49": "⎵", "51": "⌫", "53": "⎋", "117": "⌦",
+    "57": "⇪", "60": "⇧", "61": "⌥", "62": "⌃", "63": "fn",
+    "72": "🔊", "73": "🔈", "74": "🔇",
+    "122": "F1", "120": "F2", "99": "F3", "118": "F4", "96": "F5", "97": "F6", "98": "F7", "100": "F8", "101": "F9", "109": "F10",
+    "103": "F11", "111": "F12", "105": "F13", "107": "F14", "113": "F15", "106": "F16", "64": "F17", "79": "F18", "80": "F19", "90": "F20",
+    "115": "↖", "119": "↘", "116": "⇞", "121": "⇟", "123": "←", "124": "→", "125": "↓", "126": "↑",
+]
+let leftModifierKeys = [55, 56, 58, 59]
+func keyText(key) = (key.control ? "⌃" : "") + (key.option ? "⌥" : "") + (key.shift ? "⇧" : "") + (key.command ? "⌘" : "")
+    + (contains(leftModifierKeys, key.code) ? "" : keyGlyphs[str(key.code)] ?? key.character ?? "")
 func shortcutText(shortcut) {
-    let system = shortcut.system != "⌘" && contains(shortcut.modifier, "⌘") ? shortcut.system : ""
-    let modifier = system == "" ? shortcut.modifier : replace(shortcut.modifier, "⌘", "")
-    let keys = modifier + join(map(shortcut.keys, key => upper(key)), " + ")
+    let held = shortcut.modifier != nil ? keyText(shortcut.modifier) : ""
+    let system = shortcut.system != "⌘" && contains(held, "⌘") ? shortcut.system : ""
+    let modifier = system == "" ? held : replace(held, "⌘", "")
+    let keys = modifier + join(map(shortcut.keys, key => upper(keyText(key))), " + ")
     return shortcutMouse(system + (system != "" && keys != "" ? "+" : "") + keyLabel(keys), shortcut.mouse, 0)
 }
 

@@ -57,3 +57,46 @@ test "an oversized tag stays in the field and can be shortened" {
     handle("submit", args: ["label"])
     expectCall("savedMessages.setTagTitle", args: [["stars": true], "abcdefghij😀"], count: 1)
 }
+
+test "a repeat appear keeps the original tag name so edits still save" {
+    scenario("label")
+    set(reaction: ["builtin": "👍"])
+    handle("appear")
+    type("label", "s")
+    handle("appear")
+    expect(openedLabel == "Travel" && hasDraft())
+    handle("primary")
+    expectCall("savedMessages.setTagTitle", args: [["builtin": "👍"], "Travels"], count: 1)
+}
+
+test "a tag name of only spaces is not saved as a name" {
+    set(reaction: ["builtin": "👍"])
+    handle("appear")
+    type("label", "   ")
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("savedMessages.setTagTitle", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "spaces around a tag name are not saved and do not count to its limit" {
+    set(reaction: ["builtin": "👍"])
+    handle("appear")
+    type("label", " abcdefghijkl ")
+    expect(remainingUnits() == 0)
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("savedMessages.setTagTitle", args: [["builtin": "👍"], "abcdefghijkl"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a previously saved blank tag can be cleared explicitly" {
+    set(reaction: ["stars": true], label: "   ")
+    handle("appear")
+    expect(!hasDraft())
+    set(label: "")
+    expect(hasDraft())
+    handle("primary")
+    expectCall("savedMessages.setTagTitle", args: [["stars": true], nil], count: 1)
+    expectCall("ui.done", count: 1)
+}

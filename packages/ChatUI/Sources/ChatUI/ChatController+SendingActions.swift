@@ -671,7 +671,7 @@ extension ChatController {
                 "live": .bool(ChatVoiceTranscription.isLiveDictationEnabled),
                 "transcriber": .bool(chatInteraction.voiceTranscription != nil),
                 "recording": .bool(chatInteraction.presentation.recordingState != nil),
-                "shortcut": .string(ChatDictationShortcut.current.rawValue),
+                "shortcut": .string(ChatDictationShortcut.current.rawValue), "shortcutKey": .string(Shortcuts.shared.shortcuts(for: "edit_media").first?.text ?? ""),
             ]
             var actions: [String: () -> Void] = [
                 "removeEffect": { [weak self] in
@@ -768,7 +768,7 @@ extension ChatController {
                         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: schedulingAnalyticsContext.restricting(peerId: results.botId))
                         let presentation = origin.beginPresentation()
                         defer { presentation.end() }
-                        guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: peerId, threadId: controller.chatInteraction.sendingThread(), botId: results.botId, result: result, replyToMessageId: controller.chatInteraction.replySubject, replyToStoryId: nil, hideVia: false, silentPosting: FastSettings.isChannelMessagesMuted(peerId, account: context.peerId), scheduleTime: atDate.map { Int32($0.timeIntervalSince1970) }, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, postpone: false, correlationId: nil) else { return }
+                        guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: peerId, threadId: controller.chatInteraction.sendingThread(), botId: results.botId, result: result, replyToMessageId: controller.chatInteraction.replySubject, replyToStoryId: nil, hideVia: false, silentPosting: AccountPreferences(context.account.id.int64).isChannelMessagesMuted(peerId), scheduleTime: atDate.map { Int32($0.timeIntervalSince1970) }, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, postpone: false, correlationId: nil) else { return }
                         let sendObservation = controller.makeMessageSendObservation(chatAnalyticsMessageKind(result), analyticsContext: origin, scheduled: atDate != nil, silent: false)
                         let messages = [message.withUpdatedAttributes { $0.map { ($0 as? OutgoingScheduleInfoMessageAttribute)?.withUpdatedRepeatPeriod(repeatPeriod) ?? $0 } }]
                         _ = origin.preservingPresentation(customChatContents?.enqueueMessages(messages: messages) ?? Sender.enqueue(messages: messages, context: context, peerId: peerId)).start(next: { sendObservation?.complete(expectedCount: 1, ids: $0) })
@@ -1057,7 +1057,7 @@ extension ChatController {
                     let analyticsPresentation = analyticsContext.beginPresentation()
                     defer { analyticsPresentation.end() }
                     journey?.discard()
-                    guard urls.count == 1, editState.message.media.isEmpty || editState.canEditMedia else { return ChatSendPresentation.present(ChatSendPresentation.output("editAttachment"), in: context) }
+                    guard urls.count == 1, editState.takesNewMedia || editState.canEditMedia else { return ChatSendPresentation.present(ChatSendPresentation.output("editAttachment"), in: context) }
                     let replacement = self.chatInteraction.beginMediaReplacement(entry: .attachment, mode: .media, context: analyticsContext)
                     let media = Sender.generateMedia(for: MediaSenderContainer(path: urls[0].path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat)
                     self.run(.editedMedia, analyticsContext.preservingPresentation(self.chatInteraction.readingAttachment(media)).start(next: { [weak self] media, _ in
@@ -1088,7 +1088,6 @@ func chatSendMenuItems(facts: [String: Value], actions: [String: () -> Void]) ->
         "live": .bool(false),
         "transcriber": .bool(false),
         "recording": .bool(false),
-        "shortcut": .string(ChatDictationShortcut.current.rawValue),
     ]
     data.merge(facts) { $1 }
     return LoomMenuHost.items("chat.input.send.menu", bundle: ChatInputPanelBundle.bundle, data: .record(LoomRecord(data)), handler: "rows", pick: { value in
@@ -1123,7 +1122,7 @@ extension ChatInteraction {
 
     func submitDraft(_ text: String, _ attributes: [EngineMessage.Attribute], silent: Bool, schedule: Schedule?, _ origin: AnalyticsContext,
                      custom: () -> Void = {}, sent: @escaping ([EngineMessage.Id?]) -> Void = { _ in }, completed: @escaping () -> Void = {}) {
-        let delivery = Sender.deliveryAttributes(peerId, account: context.peerId, silent: silent, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod, effect: presentation.messageEffect, suggestPost: presentation.interfaceState.suggestPost, paidStars: presentation.sendPaidMessageStars)
+        let delivery = Sender.deliveryAttributes(peerId, account: context.account.id.int64, silent: silent, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod, effect: presentation.messageEffect, suggestPost: presentation.interfaceState.suggestPost, paidStars: presentation.sendPaidMessageStars)
         let draft = EnqueueMessage.message(text: text, attributes: attributes + delivery, inlineStickers: [:], mediaReference: nil,
                                            threadId: sendingThread(), replyToMessageId: replySubject, replyToStoryId: nil,
                                            localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])

@@ -4,12 +4,12 @@ import SwiftSignalKit
 import InputView
 import FeatureNavigation
 import InputDataUI
+import ChatModeTypes
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaImages
 import ChatHistoryModel
-import ChatModeTypes
 import FoundationUtils
 import PlatformServices
 import Strings
@@ -249,15 +249,15 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func upload(_ slot: String) {
-        guard pickedFiles[slot] != nil, let media = mediaBySlot[slot]?.media,
-              let upload = context.engine.uploadPollMedia(media, peerId: chatInteraction.peerId) else { return replaceMedia(slot, with: nil) }
+        guard pickedFiles[slot] != nil, let media = mediaBySlot[slot]?.media else { return replaceMedia(slot, with: nil) }
         progress(slot, 0)
-        uploadDisposables.set((upload |> deliverOnMainQueue).start(next: { [weak self] event in
+        let upload = context.engine.uploadPollMedia(media, peerId: chatInteraction.peerId)
+        uploadDisposables.set(context.sayIfRefused(upload |> deliverOnMainQueue |> afterNext { [weak self] event in
             switch event {
             case let .progress(value): self?.progress(slot, value)
             case let .result(.media(reference)): self?.replaceMedia(slot, with: .init(media: reference.media), keepsFile: true)
             }
-        }, error: { [weak self] _ in self?.replaceMedia(slot, with: nil) }), forKey: slot)
+        }, answered: { [weak self] accepted in if !accepted { self?.replaceMedia(slot, with: nil) } }), forKey: slot)
     }
 
     private func progress(_ slot: String, _ value: Float) {
@@ -423,7 +423,7 @@ private extension TelegramEngine.Resources {
 }
 
 private extension TelegramEngine {
-    func uploadPollMedia(_ media: EngineRawMedia, peerId: EnginePeer.Id) -> Signal<StandaloneUploadMediaEvent, StandaloneUploadMediaError>? {
+    func uploadPollMedia(_ media: EngineRawMedia, peerId: EnginePeer.Id) -> Signal<StandaloneUploadMediaEvent, StandaloneUploadMediaError> {
         func thumbnail(_ representations: [TelegramMediaImageRepresentation]) -> Data? {
             guard let small = representations.first else { return nil }
             return EngineMediaBoxContent.read(path: resources.resourceStoragePath(resource: EngineMediaResource(small.resource)))
@@ -433,7 +433,7 @@ private extension TelegramEngine {
             return resources.standaloneUploadedImage(peerId: peerId, text: "", source: .data(data),
                                                      thumbnailData: thumbnail(image.representations), dimensions: rep.dimensions)
         }
-        guard let file = media as? TelegramMediaFile else { return nil }
+        guard let file = media as? TelegramMediaFile else { return .fail(.generic) }
         return resources.standaloneUploadedFile(peerId: peerId, text: "", source: .resource(.standalone(resource: file.resource)),
                                                 thumbnailData: thumbnail(file.previewRepresentations) ?? file.immediateThumbnailData,
                                                 mimeType: file.mimeType, attributes: file.attributes, hintFileIsLarge: (file.size ?? 0) > 10 * 1024 * 1024)

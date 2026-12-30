@@ -21,7 +21,7 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent
 PACKAGES = PACKAGE.parent
 ROOT = PACKAGES.parent
-USER, GROUP_MEMBER = 7770002, 7770003
+ACCOUNT_PEER, USER, GROUP_MEMBER = 7770001, 7770002, 7770003
 GROUP, CHANNEL = (1 << 32) + 7770100, (2 << 32) + 7770200
 MESSAGE_LAB = (1 << 32) + 7770300
 PEERS = {"peerId": None, "chatId": None, "userId": USER, "fromPeerId": USER, "recipient": USER, "memberId": USER, "adminId": USER, "botId": USER, "groupId": GROUP, "channelId": CHANNEL}
@@ -36,6 +36,7 @@ CHANNEL_PAGES = {
     "peer.members", "peer.blocklist", "statistics.message", "invite.privacyLimited",
     "monetization.revenue", "monetization.stars", "monetization.withdraw",
 }
+NATIVE_PEER_PAGES = {"channel.eventlog", "chat.export"}
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
 NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack trace|^\d+\s+\S+\s+0x")
 STARTUP = 90
@@ -61,8 +62,25 @@ def registry(folder):
     for bundle in sorted(folder.iterdir()):
         if bundle.suffix in (".bundle", ".resources"):
             for name in ("Contents/Resources/Loom/screens.json", "Loom/screens.json"):
-                if (bundle / name).is_file():
-                    headers = {page["id"]: page for page in json.loads((bundle / name).read_text(encoding="utf-8"))}
+                manifest = bundle / name
+                if manifest.is_file():
+                    try:
+                        raw = json.loads(manifest.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError) as error:
+                        sys.exit(f"Cannot read page registry {manifest}: {error}.")
+                    if not isinstance(raw, list) or not all(isinstance(page, dict) and isinstance(page.get("id"), str) for page in raw):
+                        sys.exit(f"Cannot read page registry {manifest}: expected a list of page objects with string ids.")
+                    for page in raw:
+                        for field in ("requires", "libraries"):
+                            value = page.get(field, [])
+                            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+                                sys.exit(f"Cannot read page registry {manifest}: {page['id']}.{field} must be a list of strings.")
+                    headers = {}
+                    for page in raw:
+                        screen = page["id"]
+                        if screen in headers and inputs(headers[screen]) != inputs(page):
+                            conflicts.setdefault(screen, f"conflicting page entries in {bundle.name}")
+                        headers[screen] = page
                     for screen, page in headers.items():
                         if screen in pages and inputs(pages[screen]) != inputs(page):
                             conflicts.setdefault(screen, f"conflicting page registries in {origins[screen].name} and {bundle.name}")
@@ -202,6 +220,8 @@ def request(page, source):
         given.update(text="Good morning", toLang="es")
     if screen == "entertainment.stickers":
         given["mode"] = "common"
+    if screen == "share.modal":
+        given["link"] = "https://example.org/album"
     if screen == "invite.qr":
         given.update(link="https://t.me/+Chan", isChannel=True)
     if screen == "invite.privacyLimited":
@@ -212,7 +232,12 @@ def request(page, source):
         given["group"] = True
     if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
         given["peer"] = str(chat)
-    return {"id": screen, "state": given} | ({"peer": chat} if "peer" in slots else {})
+    sample = {"id": screen, "state": given}
+    if screen == "settings.selectcolor.parent":
+        sample["peer"] = ACCOUNT_PEER
+    elif "peer" in slots or screen in NATIVE_PEER_PAGES:
+        sample["peer"] = chat
+    return sample
 
 
 def clean(line):
@@ -591,7 +616,7 @@ def answer(result, *, discovery=False):
 def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
     wanted = {theme: [page | {"click": []} for page in pages] for theme in ("day", "night")}
     answers = defaultdict(dict)
-    failures = set()
+    failures, retried = set(), set()
     for screen, conflict in (conflicts or {}).items():
         answers[(screen,)] = dict.fromkeys(wanted, "unavailable: " + conflict)
     with ThreadPoolExecutor(jobs) as pool:
@@ -615,6 +640,9 @@ def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
                         answers[key][run.theme] = response
                         if failure:
                             failures.add(visit)
+                    if response == "unavailable" and visit not in retried:
+                        retried.add(visit)
+                        wanted[run.theme].append(page)
                     if controls and len(path) < 2:
                         wanted[run.theme].extend(page | {"click": path + [name]} for name in controls)
 
@@ -660,6 +688,12 @@ def main():
         parser.error("--jobs must be positive")
     if not 0 < options.limit <= threading.TIMEOUT_MAX:
         parser.error(f"--limit must be positive and at most {threading.TIMEOUT_MAX} seconds")
+    if options.output:
+        output = options.output.resolve()
+        if not output.parent.is_dir():
+            sys.exit(f"There is no folder for the output file: {output.parent}.")
+        if output.is_dir():
+            sys.exit(f"The output path is a folder: {output}.")
     program = (options.program or default_program()).resolve()
     if not program.parent.is_dir():
         sys.exit(f"There is no folder beside the program: {program.parent}. Pass --program with the path printed by build.py.")

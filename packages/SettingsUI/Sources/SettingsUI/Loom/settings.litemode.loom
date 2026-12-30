@@ -31,12 +31,16 @@ func toggleKey(name) {
 on toggle(id) {
     if id == "enabled" {
         settings.set("power.saving", !saving)
-    } else if id == "liquidGlass" {
+    } else if id == "liquidGlass" && !saving && info.liquidGlass {
         settings.set("power.liquid_glass", !liquidGlass)
     }
 }
 
-on select(id, index) { settings.set("power.low_battery", (index + 1) * 10) }
+on select(id, index) {
+    if id == "lowBattery" && features.battery != false && index >= 0 && index < 10 {
+        settings.set("power.low_battery", (index + 1) * 10)
+    }
+}
 
 on disabled(id) { ui.toast(l10n("LiteMode.DisableAlert")) }
 
@@ -49,7 +53,7 @@ SettingsPage(sections: [
     ["id": "keys"]
 ]) {
     slot row(r) {
-        StepSliderRow(value: round(lowBattery / 10) - 1, steps: [["label": "10"], ["label": "20"], ["label": "30"], ["label": "40"], ["label": "50"], ["label": "60"], ["label": "70"], ["label": "80"], ["label": "90"], ["label": "100"]], id: "lowBattery").id("batterySlider")
+        StepSliderRow(value: round(lowBattery / 10) - 1, steps: [["label": "10"], ["label": "20"], ["label": "30"], ["label": "40"], ["label": "50"], ["label": "60"], ["label": "70"], ["label": "80"], ["label": "90"], ["label": "100"]], id: "lowBattery", label: l10n("LiteMode.LowPower")).id("batterySlider")
     }
     slot section(s) {
         Card {

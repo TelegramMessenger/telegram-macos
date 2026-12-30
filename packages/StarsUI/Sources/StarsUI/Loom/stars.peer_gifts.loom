@@ -17,6 +17,8 @@ import "telegram:giftcard"
 state peerId = ""
 state collectionGiftsLimit = nil from account.config("stargifts_collection_gifts_limit")
 state pinnedLimit = nil from account.config("stargifts_pinned_to_top_limit")
+state wearLevel = nil from account.config("channel_emoji_status_level_min")
+state premium = nil from account.isPremium()
 state data = [
     "ready": false,
     "loading": false,
@@ -178,9 +180,16 @@ on giftMenuPicked(action) {
                 ui.toast(l10n("PeerInfo.Gifts.PinLimit", limit))
             }
         } else if action == "wear" {
-            gifts.toggleWear(gift.key)
+            let worn = gift.giftId == data.wornGiftId
+            if !worn && data.ownProfile && premium == false {
+                ui.toast(l10n("Gift.Unique.Needs.Premium"), nil, ["link": "wearPremium"])
+            } else if !worn && !data.ownProfile && (data.boostLevel ?? 0) < (wearLevel ?? 8) {
+                navigate.boost(peerId, false)
+            } else {
+                gifts.toggleWear(gift.key)
+            }
         } else if action == "copy" {
-            let link = collectibleLink(data.linkPrefix, gift.title, gift.number)
+            let link = collectibleLink(data.linkPrefix, gift.slug)
             if gift.isUnique && link != "" { ui.copy(link, l10n("Context.Alert.Copied")) }
         } else if action == "visibility" {
             gifts.toggleSaved(gift.key)
@@ -204,6 +213,8 @@ on giftMenuPicked(action) {
         }
     }
 }
+
+on wearPremium(url) { navigate.premium("emojiStatus", true) }
 
 on collectionTap(kind, id) {
     if kind == "add" {

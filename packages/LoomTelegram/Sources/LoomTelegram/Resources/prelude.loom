@@ -26,6 +26,16 @@ let profileColoredBody = 1
 let profileCompactHeader = 0
 let profileAvatarSize = 120
 let profileMediaList = 0
+let fileRowGap = 10
+let fileRowTop = 12
+let fileRowBottom = 12
+let fileRowTitleTop = 2
+let memberRowHeight = 64
+let memberPhoto = 51
+let memberRowInset = 20
+let memberRowGap = 16
+let memberHeaderHeight = 62
+let memberHeaderIcon = 35
 let profileFieldLayout = 0
 let profileGiftGlass = 1
 let walletCardFlight = 0
@@ -45,7 +55,6 @@ let messageMenuLayout = 0
 let compactPlayer = 0
 let chatDateCalendar = 0
 let datePillFullWidth = 0
-let messageShareAlways = 0
 let folderSettingsLayout = 0
 let proxySettingsLayout = 0
 let languagePackLayout = 0
@@ -53,10 +62,6 @@ let accountInfoLayout = 0
 let dataStorageLayout = 0
 let notificationSettingsLayout = 0
 let mediaSendDialog = 0
-let chatThemePanelHeight = 230
-let chatThemePreviewWidth = 70
-let chatThemePreviewHeight = 80
-let storyStripTitleSize = 10
 component Screen() {
     ScrollView { VStack(spacing: 0, alignment: .leading) { content; Spacer().frame(height: 20) } }.background(.background).fillHeight()
 }
@@ -159,8 +164,8 @@ component SegmentRow(title, subtitle, titles, selected, id, enabled = true) {
         }
     }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth().id(id)
 }
-component StepSliderRow(value, steps, id, markers = []) {
-    StepControl(value: value, steps: steps, markers: markers, variant: .row, id: id)
+component StepSliderRow(value, steps, id, markers = [], label = "") {
+    StepControl(value: value, steps: steps, markers: markers, variant: .row, id: id, label: label)
 }
 component PreciseSlider(value, id, label, spoken, editable = false) {
     Slider(value, lineWidth: 3, step: 0.1).tint(.accent).background(.secondary).borderColor(.separator).foreground(editable ? "white" : "card").frame(height: 20).fillWidth()
@@ -218,9 +223,6 @@ type PageSection { id: string?, header: string?, footer: string?, rows: [PageRow
 func previousSection(sections, index) = last(filter(slice(sections, 0, index), x => x.hidden != true))
 component SettingsPage(sections: [PageSection], ready = true, gap = sectionGap, table = false) {
     SettingsScreen { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: gap, table: table, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
-}
-component FormPage(sections: [PageSection], ready = true) {
-    Screen { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
 }
 component FillFormPage(sections: [PageSection], ready = true, bottom = 20) {
     FillScreen(bottom: bottom) { VStack(spacing: 0, alignment: .leading) { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } } }
@@ -587,13 +589,13 @@ component PromptInput(text, id, label, limit, issue) {
             .onChange { emit("input", id, text) }.onTap { emit("submit", id) }
     }
 }
-component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "", multiline = false) {
+component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "", multiline = false, label = "") {
     let nearsLimit = counter && utf16(text) >= floor(limit / 3) * 2
     FieldFrame(counter: nearsLimit && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && utf16(text) > limit, placeholder: placeholder, filled: utf16(text) > 0) {
                 slot input(fill, hint) {
-                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).lineLimit(multiline ? limit : 0).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().accessibility(placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
+                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).lineLimit(multiline ? limit : 0).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().accessibility(label != "" ? label : placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
                 }
             }
         }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
@@ -605,7 +607,7 @@ component SecretInputRow(secret, id, length = 0, placeholder = "", limit = 0, co
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && length > limit, placeholder: placeholder, filled: length > 0) {
                 slot input(fill, hint) {
-                    TextField(hint).background(fill).secure(secure).secretField(secret).limit(counter ? 0 : limit).id(id).fillWidth().onChange { emit("input", id, newValue.length) }.onTap { emit("submit", id) }
+                    TextField(hint).background(fill).secure(secure).secretField(secret).limit(counter ? 0 : limit).id(id).fillWidth().accessibility(placeholder).onChange { emit("input", id, newValue.length) }.onTap { emit("submit", id) }
                 }
             }
         }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
@@ -664,13 +666,14 @@ component AllowedInputField(placeholder, text, allow, id) {
     TextField(placeholder, text: text).allow(allow).id(id)
 }
 component SearchRow(text, id = "search", placeholder = "") {
+    let name = placeholder == "" ? l10n("SearchField.Search") : placeholder
     HStack(spacing: 0) {
-        SearchInputFrame(placeholder: placeholder == "" ? l10n("SearchField.Search") : placeholder, filled: text != "") {
+        SearchInputFrame(placeholder: name, filled: text != "") {
             slot input(hint, insets) {
                 if insets == nil {
                     SearchField(hint, text: text).id(id).fillWidth().onChange { emit("search", id, newValue) }
                 } else {
-                    SearchField("", text: text, chrome: false).padding(leading: insets[0], trailing: insets[1]).id(id).fillWidth().onChange { emit("search", id, newValue) }
+                    SearchField("", text: text, chrome: false).accessibility(name).padding(leading: insets[0], trailing: insets[1]).id(id).fillWidth().onChange { emit("search", id, newValue) }
                 }
             }
         }
@@ -701,16 +704,17 @@ component CodeInput(count) {
 component SearchInput(text, placeholder = "", loading = false) {
     SearchField(placeholder == "" ? l10n("SearchField.Search") : placeholder, text: text).loading(loading)
 }
-component BareSearchInput(text, insets, loading = false) {
-    SearchField("", text: text, chrome: false).loading(loading).padding(leading: insets[0], trailing: insets[1])
+component BareSearchInput(text, insets, placeholder = "", loading = false) {
+    SearchField("", text: text, chrome: false).accessibility(placeholder == "" ? l10n("SearchField.Search") : placeholder).loading(loading).padding(leading: insets[0], trailing: insets[1])
 }
 component BorderedSearchInput(text, placeholder = "", loading = false) {
-    SearchInputFrame(placeholder: placeholder == "" ? l10n("SearchField.Search") : placeholder, filled: text != "") {
+    let name = placeholder == "" ? l10n("SearchField.Search") : placeholder
+    SearchInputFrame(placeholder: name, filled: text != "") {
         slot input(hint, insets) {
             if insets == nil {
                 SearchField(hint, text: text).loading(loading).background(.card).border(.separator, 1, opacity: 0.75)
             } else {
-                SearchField("", text: text, chrome: false).loading(loading).padding(leading: insets[0], trailing: insets[1]).fillWidth()
+                SearchField("", text: text, chrome: false).accessibility(name).loading(loading).padding(leading: insets[0], trailing: insets[1]).fillWidth()
             }
         }
     }
@@ -722,7 +726,7 @@ component RecipientInput(placeholder, text, tokens, failed = [], fieldId = "sear
     TokenFieldFrame(focused: focusedField == fieldId) {
         TokenFieldTokens(tokens: tokens, failed: failed) {
             slot input(native) {
-                TokenField(count(native) == count(tokens) ? placeholder : "", text: text, tokens: native, failed: failed, chrome: false).id(fieldId).frame(minWidth: 80).fillWidth()
+                TokenField(count(native) == count(tokens) ? placeholder : "", text: text, tokens: native, failed: failed, chrome: false).accessibility(placeholder).id(fieldId).frame(minWidth: 80).fillWidth()
                     .onChange { if changed == "tokenTextChanged" { emit("tokenTextChanged", newValue) } else { emit("searchChanged", newValue) } }
                     .onRemove { if id != nil { emit("removeToken", id) } else if count(tokens) > 0 { emit("removeToken", tokens[count(tokens) - 1].id) } }
             }
@@ -744,7 +748,7 @@ component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, cou
         TextFieldFrame(focused: focusedField == id, error: counter && limit > 0 && utf16(text) > limit, placeholder: placeholder, filled: text != "", inline: inline, rich: true) {
             slot input(fill, hint) {
                 HStack(spacing: 0, alignment: .top) {
-                    TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).lineLimit(limit > 32 ? 28 : 0).placeholderLines(placeholderLines).id(id).fillWidth()
+                    TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).lineLimit(limit > 32 ? 28 : 0).placeholderLines(placeholderLines).id(id).fillWidth().accessibility(placeholder)
                         .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
                     content
                 }.fillWidth()
@@ -991,8 +995,8 @@ component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expire
 component Overlay(hover = "", highlight = "", animated = false, enabled = true) {
     Button { }.fillWidth().fillHeight().hoverColor(hover).pressColor(highlight).pressOpacity(1).animation(animated ? 0.25 : 0).disabled(!enabled)
 }
-component DropZones() {
-    VStack(spacing: 8) { content }.ceilShares().padding(8).fillWidth().fillHeight().transition(.fade).animation(duration: 0.25, curve: "easeOut")
+component DropZones(gap = 8) {
+    VStack(spacing: gap) { content }.ceilShares().padding(gap).fillWidth().fillHeight().transition(.fade).animation(duration: 0.25, curve: "easeOut")
 }
 component DropCard(title, desc = "", targeted = false) {
     VStack(spacing: 0) {
@@ -1096,7 +1100,7 @@ component ColorStrip(colors, selected, hex, add = true, id = "colors", transpare
                 HStack(spacing: 0) {
                     TextField("", text: hex).allow("[#0-9a-fA-F]").limit(7).background(field).accessibility(l10n("VoiceOver.Wallpaper.HexColor")).id(id + ".hex").fillWidth().onChange { emit("hex", id, newValue) }
                 }.padding(leading: 11, trailing: 36).fillWidth().fillHeight().animation(duration: 0.2, curve: "easeInOut")
-                ImageButton(image: "icon.stickerPanelClear", width: 30, height: 30).accessibility(l10n("VoiceOver.Common.Remove"), role: "button").onTap { emit("remove", id) }.margin(trailing: 5).animation(duration: 0.2, curve: "easeInOut")
+                ImageButton(image: "icon.stickerPanelClear", width: 30, height: 30).accessibility(l10n("VoiceOver.Common.Remove"), role: "button").onTap { emit("remove", id) }.margin(trailing: 5).hidden(count(colors) < 2).id(id + ".remove").animation(duration: 0.2, curve: "easeInOut")
             }.frame(height: 30).grow().background(field).cornerRadius(15, curve: "continuous").border(fieldLine, 1).hardEdges().clip().animation(duration: 0.2, curve: "easeInOut")
             ImageButton(image: "icon.wallpaperColorAdd", width: 30, height: 30).accessibility(l10n("VoiceOver.Common.Add"), role: "button").onTap { emit("add", id) }.hidden(!add || count(colors) >= 4)
         }.padding(h: 10).frame(height: 38).fillWidth()
@@ -1207,10 +1211,10 @@ component SegmentBarItem(title, selected, separator, width, height) {
         }
     }.spacing(0).frame(width: width, height: height).pressScale(1.03).pressOpacity(1).accessibility(title, role: "radioButton", value: selected ? "1" : "0")
 }
-component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, reserve = nil, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2, ink = "text@0.85", iconInk = "text@0.85", detail = "", detailInk = "secondary", sliderPreset = nil, folderMark = nil) {
+component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, reserve = nil, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2, ink = "text@0.85", iconInk = "text@0.85", detail = "", detailInk = "secondary", sliderPreset = nil, folderMark = nil, inert = false) {
     let simple = drawable == nil && custom == nil && detail == "" && (spans == nil || !contains(title, "\n")) && wrap == 0 && (!checked || checkImage == "icon.menuSelected") && badge == "" && !badgeSpace && nameMark == nil && lock == "" && accessory == nil && extra == 0 && loading == "" && afterName == nil && reserve == nil && hoverText == "" && hoverLottie == ""
     let plain = simple ? ["folderMark": folderMark, "sliderPreset": sliderPreset, "animation": lottie, "image": icon, "column": iconSpace, "submenu": submenu, "arrowSpace": arrowSpace, "shortcut": keyLabel(key), "destructive": destructive, "ink": ink, "iconInk": iconInk, "checked": checked, "spans": spans] : nil
-    MenuRowFrame(title: title, pick: pick, plain: plain, enabled: enabled, selected: selected, height: height, wrap: detail != "" ? max(wrap, 1) : wrap, value: hoverLottie == "" && hoverText != "" ? hoverText : checked || lottie == "menu_check_selected" ? l10n("VoiceOver.Common.Checked") : (nameMark.label ?? "")) {
+    MenuRowFrame(title: title, pick: pick, plain: plain, enabled: enabled && !inert, selected: selected, height: height, wrap: detail != "" ? max(wrap, 1) : wrap, value: hoverLottie == "" && hoverText != "" ? hoverText : checked || lottie == "menu_check_selected" ? l10n("VoiceOver.Common.Checked") : (nameMark.label ?? "")) {
         if drawable != nil {
             if drawable.avatar != nil {
                 MenuAvatars(images: [drawable.avatar])
@@ -1514,7 +1518,7 @@ component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink 
     } else if (item.avatar ?? "") != "" {
         MenuPeerRow(title: item.title, avatar: item.avatar, status: item.status ?? "", ring: item.ring == true, lock: item.lock == true, enabled: item.enabled != false, selected: i == selected, pick: i, lockImage: item.lockImage ?? "").id("menu." + str(i))
     } else {
-        MenuRow(title: (item.wrap ?? 0) == 0 && item.full != true && substring(shown, 30) != "" ? substring(shown, 0, 27) + "..." : shown, icon: item.image ?? "", key: item.key ?? "", checked: item.sliderPreset != nil && slide != nil ? round(slide.value * 10) == round(item.sliderPreset * 10) : item.checked == true, sliderPreset: item.sliderPreset, folderMark: item.folderMark, submenu: item.more == true || count(item.items ?? []) > 0, destructive: item.destructive == true, enabled: item.enabled != false, iconSpace: iconSpace, selected: i == selected, pick: i, lottie: item.lottie ?? "", hot: i == hovered && item.enabled != false, spans: item.spans, wrap: item.wrap ?? 0, badge: item.badge ?? "", badgeSpace: item.badgeSpace == true, nameMark: item.nameMark, lock: item.lock ?? "", lockWidth: item.lockWidth ?? 9, checkImage: item.checkImage ?? "icon.menuSelected", drawable: item.drawable, custom: item.custom, height: item.height ?? 26, accessory: item.accessory, extra: item.extra ?? 0, loading: item.loading ?? "", afterName: item.afterName, reserve: item.reserve, arrowSpace: item.arrowSpace == true, hoverText: item.hoverText ?? "", hoverLottie: item.hoverLottie ?? "", textTop: item.textTop ?? 2, spansTop: item.spansTop ?? 2, ink: item.detail != nil ? strongInk : ink, iconInk: iconInk, detail: item.detail ?? "").id("menu." + str(i))
+        MenuRow(title: (item.wrap ?? 0) == 0 && item.full != true && substring(shown, 30) != "" ? substring(shown, 0, 27) + "..." : shown, icon: item.image ?? "", key: item.key ?? "", checked: item.sliderPreset != nil && slide != nil ? round(slide.value * 10) == round(item.sliderPreset * 10) : item.checked == true, sliderPreset: item.sliderPreset, folderMark: item.folderMark, submenu: item.more == true || count(item.items ?? []) > 0, destructive: item.destructive == true, enabled: item.enabled != false, iconSpace: iconSpace, selected: i == selected, pick: i, lottie: item.lottie ?? "", hot: i == hovered && item.enabled != false, spans: item.spans, wrap: item.wrap ?? 0, badge: item.badge ?? "", badgeSpace: item.badgeSpace == true, nameMark: item.nameMark, lock: item.lock ?? "", lockWidth: item.lockWidth ?? 9, checkImage: item.checkImage ?? "icon.menuSelected", drawable: item.drawable, custom: item.custom, height: item.height ?? 26, accessory: item.accessory, extra: item.extra ?? 0, loading: item.loading ?? "", afterName: item.afterName, reserve: item.reserve, arrowSpace: item.arrowSpace == true, hoverText: item.hoverText ?? "", hoverLottie: item.hoverLottie ?? "", textTop: item.textTop ?? 2, spansTop: item.spansTop ?? 2, ink: item.detail != nil ? strongInk : ink, iconInk: iconInk, detail: item.detail ?? "", inert: item.inert == true).id("menu." + str(i))
     }
 }
 component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5, separator = "text@0.14", ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
@@ -1562,9 +1566,6 @@ component BarTitle(title, status = "", height = 64) {
         Text(title).font(.row).fontWeight("medium").color(.text).lineLimit(1).padding(bottom: 2)
         if status != "" { Text(status).font(.body).color(.secondary).lineLimit(1) }
     }.pixelCenter().frame(height: height).fillWidth()
-}
-component GlassButton(image, size = 40, width = 0, height = 0, tint = nil, tintAlpha = nil, appearance = nil, interactive = true, enabled = true) {
-    ImageButton(image: image, width: width > 0 ? width : size, height: height > 0 ? height : size, enabled: enabled, hardImage: true).glass(radius: 999, tint: tint, tintAlpha: tintAlpha, appearance: appearance, interactive: interactive)
 }
 component BarBack(image = "icon.navigationBack", glass = true) { BarImageButton(image: image, glass: glass) }
 component BarImageButton(image, glass = true, enabled = true, tint = nil) {
@@ -2971,10 +2972,8 @@ component ModalChromeHeader(header, height, titleOpacity) {
     }.frame(height: height).fillWidth().id("modal.header")
 }
 func folderDisplayPath(path) = regexMatches(path ?? "", "^([A-Za-z]:[/\\\\]|//)") ? replace(path, "/", "\\") : path
-
 func acceptInk(destructive) = destructive == true ? "redText" : "accentText"
 func plainInk(destructive) = destructive == true ? "redText" : "accent"
-
 component ModalChromeFooter(f, width, cancel = "") {
     ZStack(alignment: .topLeading) {
         Rect().frame(height: f.height).fillWidth().background(f.flowsBehind ? "clear" : (f.layout == "single" ? "listBackground" : "background")).onTap {}.accessibility(role: "none")
@@ -3135,13 +3134,14 @@ component MediaAccessory(a) {
         }
     }.frame(width: a.w, height: a.h).offset(x: a.x, y: a.y)
 }
-component LineSlider(id, value, min = 0, max = 100, step = 1, role = "settings") {
+component LineSlider(id, value, min = 0, max = 100, step = 1, role = "settings", label = "", spoken = "") {
     Slider(value, min: min, max: max, lineWidth: 5, step: step)
         .tint(.accent)
         .background(.track)
         .borderColor(.separator)
         .color(.card)
         .onChange { emit("sliderChange", id, newValue) }
+        .accessibility(label, value: spoken == "" ? str(value) : spoken)
 }
 component SkeletonBlock(radius = 5, tone = "standard") {
     Rect().background(tone == "faint" ? color(light: "#000000", dark: "#ffffff", opacity: 0.06) : (tone == "ink" ? "text@0.06" : (tone == "inkSubtle" ? "text@0.05" : color(light: "black", dark: "white", opacity: 0.07)))).cornerRadius(radius)
@@ -3801,11 +3801,11 @@ component PillLabel(text, variant = "floating") {
             .padding(h: 14, v: 8).glass(radius: 999, interactive: true)
     }
 }
-component StepControl(value, steps, markers = [], variant = "row", id = "") {
+component StepControl(value, steps, markers = [], variant = "row", id = "", label = "") {
     if variant == "accessible" {
-        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }.accessibility(role: "slider")
+        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }.accessibility(label, role: "slider")
     } else {
-        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }
+        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }.accessibility(label)
             .padding(h: variant == "inline" ? 0 : rowInset, v: variant == "inline" ? 0 : 12).fillWidth()
     }
 }
@@ -4010,129 +4010,6 @@ component ProfileBioFrame(remaining) {
         Text(str(remaining)).color(remaining < 0 ? "red" : "secondary")
     }.padding(h: 14, v: 12).fillWidth()
 }
-component ContentCard(width = 0, height = 0, targeted = false, standalone = false, fill = "card", radius = 20, variant = "list") {
-    if variant == "widget" {
-        ZStack(alignment: .topLeading) { content }.frame(width: 320, height: 320).glass(radius: 20, shadow: true, border: true, tintAlpha: 1, forceBlur: true)
-    } else if variant == "code" {
-        ZStack { content }.frame(width: 240, height: 240).background("#ffffff").cornerRadius(16, curve: "continuous")
-    } else if variant == "preview" {
-        ZStack(alignment: .topLeading) { content }.frame(width: 220).background("#ffffff33").cornerRadius(24, curve: "continuous")
-    } else if variant == "pressable" {
-        ZStack { content }.background("card").pressColor("highlight")
-    } else if variant == "dropTarget" {
-        ZStack {
-            content
-        }.fillWidth().fillHeight().background(.card).cornerRadius(18)
-            .border(targeted ? "accent" : "separator", 2)
-    } else if variant == "dialog" {
-        ZStack { content }.frame(width: width, height: height).background("listBackground").cornerRadius(7).clip()
-    } else if variant == "translation" {
-        Surface(role: "card", shape: "card") { content }.corners(standalone ? ["curve": "drawn"] : nil).clip().fillWidth()
-    } else if variant == "editorPanel" {
-        ZStack(alignment: .topLeading) { content }
-            .background("#060606f0").cornerRadius(16).clip()
-    } else if variant == "bottomColumn" {
-        VStack(spacing: 0) {
-            content
-        }.background(.card).cornerRadius(bottomLeading: 20, bottomTrailing: 20)
-    } else if variant == "outlined" {
-        VStack(spacing: 0) {
-            content
-        }.background(.card).cornerRadius(10, curve: "continuous").border(.separator, 1)
-    } else if variant == "similarChannel" {
-        ZStack(alignment: .bottomLeading) { content }.background(.card).cornerRadius(standalone ? 20 : 0).clip()
-    } else if variant == "shortcutCapture" {
-        Card { content }.shadow(color: .red, radius: 3, x: 0, y: 0, opacity: targeted ? 1 : 0)
-    } else if variant == "storyGrid" {
-        VStack(spacing: 0) { content }.frame(width: width).background(fill).cornerRadius(radius).clip()
-    } else if variant == "searchFill" {
-        Rect().frame(width: width, height: height).fill(fill).cornerRadius(radius, curve: "continuous")
-    } else {
-        VStack(spacing: 0) { content }.background(.card).cornerRadius(12, curve: "continuous").clip()
-    }
-}
-component ContentPill(fill = "card", focused = false, selectable = false, width = 0, height = 0, title = "", variant = "track") {
-    if variant == "tinted" {
-        ZStack(alignment: .topLeading) { content }.background(fill).cornerRadius(999, curve: "continuous")
-    } else if variant == "overlay" {
-        HStack(spacing: 0) {
-            content
-        }.pixelCenter("round").padding(h: 10).frame(height: 30).backdrop(material: "ultraDark").cornerRadius(15)
-    } else if variant == "search" {
-        ZStack { content }.background(.card).cornerRadius(15, curve: "continuous").border(.separator, 1, opacity: 0.75)
-    } else if variant == "chatSearch" {
-        Surface(role: .highlight, shape: .capsule) {}
-    } else if variant == "sidebarSearch" {
-        ZStack {
-            Rect().fillWidth().fillHeight().background("secondary@0.14").cornerRadius(15)
-            content
-        }
-    } else if variant == "recipient" {
-        HStack(spacing: 0) { content }.frame(height: 26).pixelCenter("round").background(selectable ? color(.accent, opacity: 0.2) : .track)
-            .cornerRadius(12.5, curve: "continuous")
-    } else if variant == "badge" {
-        ZStack {
-            content
-        }.frame(width: width, height: height)
-            .background(.accent, opacity: 0.2)
-            .cornerRadius(height / 2)
-    } else if variant == "savedSearch" {
-        HStack(spacing: 0, alignment: .center) {
-            Label(text: title, role: .textBold, tone: .onAccent).lineLimit(1)
-        }.padding(h: 18).frame(height: 36)
-            .glass(radius: 18, tint: .accent, tintAlpha: 0.88, interactive: true)
-    } else if variant == "connection" {
-        ZStack(alignment: .topLeading) { content }.frame(width: width, height: 40, alignment: .topLeading)
-            .glass(radius: 20, tintAlpha: 0.5, shadow: true, border: true)
-    } else if variant == "undo" {
-        ZStack(alignment: .center) {
-            content
-        }.fillWidth().frame(height: 44).cornerRadius(10).backdrop(material: "ultraDark")
-    } else if variant == "selection" {
-        ZStack { content }.glass(radius: 20, tint: fill == nil ? "background@0.4" : fill.background + [0.4], shadow: true, border: true)
-    } else if variant == "pickerBadge" {
-        ZStack { content }.background("accent@0.6").mask("capsule")
-    } else if variant == "boostLevel" {
-        ZStack(alignment: .leading) { content }.frame(width: width, height: 20)
-            .gradient(colors: ["#9076FF", "#B86DEA"], angle: 0).cornerRadius(4)
-    } else if variant == "banner" {
-        HStack(spacing: 0) {
-            Label(text: title, role: .textMedium, tone: .onAccent).lineLimit(1)
-            Spacer()
-        }.padding(horizontal: 20).fillWidth().frame(height: 35).background(.accent).cornerRadius(999).clip()
-            .accessibility(title, role: "button")
-    } else if variant == "topSenders" {
-        ZStack {
-            ZStack {
-                Label(text: l10n("Stars.ReactScreen.TopSenders"), role: .textMedium, tone: .onColor).offset(x: 0.25)
-            }.pixelCenter("round").padding(h: 10).frame(height: 36).gradient(colors: fill, angle: 0).cornerRadius(18, curve: "continuous").clip()
-        }.padding(h: 10).background(.card)
-    } else if variant == "action" {
-        HStack(spacing: 0) { content }.padding(horizontal: 14, vertical: 0).frame(height: 36).glass(radius: 999, appearance: "dark", interactive: true)
-    } else {
-        HStack(spacing: 10) { content }.background(.track).cornerRadius(12.5, curve: "continuous")
-    }
-}
-component TileBorderProgress(width = 80, height = 55, radius = 10, reduceMotion = false, variant = "tile") {
-    let w = width - 2
-    let h = height - 2
-    let r = clamp(radius - 1, 0, min(w, h) / 2)
-    let c = r * 0.448
-    let length = 2 * (w + h) - 1.7168 * r
-    let outline = "M\(r) 0 H\(w - r) C\(w - c) 0 \(w) \(c) \(w) \(r) V\(h - r) C\(w) \(h - c) \(w - c) \(h) \(w - r) \(h) H\(r) C\(c) \(h) 0 \(h - c) 0 \(h - r) V\(r) C0 \(c) \(c) 0 \(r) 0 Z"
-    ZStack {
-        Path(outline).border(color(.accent, 0.24), 2).frame(width: w, height: h)
-        Path(outline).border(.accent, 2).lineCap("round").dash([length * 0.32, length * 0.68]).frame(width: w, height: h)
-            .keyframes(lineDashPhase: reduceMotion ? [] : [0, -length], duration: 1.1, repeat: true, curve: "linear")
-    }.frame(width: width, height: height).margin(leading: variant == "themeCard" ? 10 : 0).hitThrough().accessibility(role: "none")
-}
-component MediaDuration(text, live = false, smooth = false, kind = "tile", variant = "standard") {
-    Text(text).font(size: 10).color(.white).lineLimit(1).smoothFonts(smooth)
-        .padding(leading: 6, trailing: 6, top: kind == "search" || smooth ? 4 : 3.5, bottom: kind == "search" || smooth ? 2 : 2.5).background(.black, opacity: 0.6)
-        .cornerRadius(live ? 8 : (kind == "search" ? 10 : 9.5), curve: kind == "search" ? "continuous" : nil)
-        .margin(leading: variant == "grid" ? 5 : 0, top: variant == "grid" ? 5 : 0)
-}
-
 func storyRingModel(count, unseen, size, active, close, live, rounded, colors, lineWidth, seenWidth, spacing, loading, upload) {
     let pi = 3.141592653589793
     let total = max(0, floor(count ?? 0))
@@ -4174,7 +4051,6 @@ func storyRingModel(count, unseen, size, active, close, live, rounded, colors, l
         "circle": progressing ? "M\(c) \(c - pr)A\(pr) \(pr) 0 1 1 \(c) \(c + pr)A\(pr) \(pr) 0 1 1 \(c) \(c - pr)" : ""
     ]
 }
-
 component StoryRing(count, unseen, size = 40, active = nil, close = false, live = false, rounded = false, colors = nil,
                     lineWidth = 2, seenWidth = 1, spacing = 1, loading = false, upload = nil) {
     let r = storyRingModel(count, unseen, size, active, close, live, rounded, colors, lineWidth, seenWidth, spacing, loading, upload)
@@ -4216,4 +4092,18 @@ component StoryRing(count, unseen, size = 40, active = nil, close = false, live 
             }
         }
     }.frame(width: size, height: size)
+}
+component BoxButton(title, color = "accent", enabled = true) {
+    TextButton(title: title, size: 14, weight: "semibold", color: enabled ? color : color + "@0.5", hover: color + "@0.08", highlight: color + "@0.14", radius: 4, height: 34, padH: 15, enabled: enabled)
+}
+func messageEmojiSource(e, rm) = "frames:\(e.k):\(rm ? "still" : e.m)"
+component MessageEmojiFrames(s, x = 0, y = 0, m = null, above = false) {
+    for e, i in s[0].em ?? [] key i {
+        let source = "frames:" + e.k + ":" + e.m + ":rate=30" + (e.c ? ":tint" : "")
+        Media(source).color(e.c ?? "text").frame(width: e.w, height: e.h)
+            .offset(x: x + e.x, y: y + e.y).animation(m).hitThrough().accessibility(role: "none").aboveNatives(above)
+    }
+}
+component ShimmerBlock(radius = 4, background = nil, color = "#748391@0.2", shine = "#748391@0.35", fill = nil, band = nil, vertical = false, within = nil, at = nil) {
+    Rect().cornerRadius(radius).gradient(type: "shimmer", colors: [color, shine, fill != nil ? fill : background == nil ? "clear" : color], outside: background, band: band, vertical: vertical, within: within, at: at)
 }

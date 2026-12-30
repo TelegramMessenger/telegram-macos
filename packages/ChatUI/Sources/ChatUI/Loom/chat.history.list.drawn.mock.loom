@@ -93,3 +93,48 @@ scenario "unavailable" {
     library("app.rowData", ["value": nil])
     state(rows: [["k": 1, "h": 44, "r": 0]])
 }
+
+scenario "inline-emoji" {
+    width(360)
+    height(160)
+    library("app.rowData", ["value": ["list": true, "tx": 20, "ty": 12, "text": [["text": "Hi 😀😀", "size": 13, "color": "text"]],
+        "tf": ["em": [
+            ["k": "fs_aaa", "m": "loop", "c": "#112233", "x": 18, "y": 1, "w": 18, "h": 18, "id": "em0"],
+            ["k": "fs_aaa", "m": "loop", "c": "#112233", "x": 38, "y": 1, "w": 18, "h": 18, "id": "em1"],
+            ["k": "fs_unk", "m": "loop", "p": true, "x": 58, "y": 1, "w": 18, "h": 18, "id": "em2"]
+        ]],
+        "blocks": [["s": [["text": "Quoted 😀", "size": 13, "color": "text"]], "x": 28, "y": 44,
+            "f": ["k": "q0", "block": "b0", "w": 212, "h": 40, "r": 0, "ink": "accent", "shown": false,
+                "em": [["k": "fs_bbb", "m": "loop", "x": 52, "y": 2, "w": 18, "h": 18, "id": "qem0"]]]]],
+        "dx": 316, "dy": 112, "time": [["text": "14:30", "size": 11, "color": "grayText"]]]])
+    state(rows: [["k": 1, "h": 140, "r": 0]])
+}
+
+scenario "voice" {
+    height(190)
+    library("app.rowData", ["value": ["audio": ["id": 7, "g": 1, "kind": "voice", "cx": 20, "cy": 10, "cw": 240, "ch": 40, "bs": 40, "ww": 120, "wx": 50, "wy": 4, "wh": 20, "dx": 50, "dy": 26,
+        "bg": "#2481cc", "fg": "#ffffff", "gc": "#808080", "du": [["text": "0:05", "size": 13, "color": "grayText"]],
+        "tc": ["x": 210, "y": 6, "w": 25, "h": 25, "c": "#2481cc@0.1", "pc": "#2481cc", "state": "expanded", "pending": false],
+        "transcript": ["w": 240, "h": 20, "textH": 20, "preview": false],
+        "l": ["g": 1, "duration": 5, "consumed": true]],
+        "texts": [["k": "tr", "x": 20, "y": 55, "f": [:], "s": [["text": "See you at five", "size": 13, "color": "text"]]]],
+        "reactions": [["id": "a", "alt": "👍", "fallback": "👍", "total": 12, "text": "12", "count": true, "tw": 24, "x": 20, "y": 90, "w": 52, "h": 26, "iw": 16, "ix": 6, "bg": "#2481cc@0.1", "fg": "#2481cc"]]]])
+    state(rows: [["k": 1, "h": 180, "r": 0]])
+}
+
+scenario "similar-channels" {
+    width(460)
+    height(200)
+    library("app.rowData", ["value": ["svc": true, "kind": "service", "layers": [],
+        "similar": ["x": 20, "y": 32, "w": 420, "h": 146, "more": 27, "channels": [
+            ["id": "101", "image": "icon.menuCocoon", "title": "Lab Notes", "subscribers": 812],
+            ["id": "102", "image": "icon.menuCocoon", "title": "The Long Experiment With a Long Name", "subscribers": 48200]]]]])
+    state(rows: [["k": 7, "h": 184, "r": 0]])
+}
+
+scenario "file" {
+    height(80)
+    library("app.rowData", ["value": ["texts": [], "boxes": [], "audio": ["kind": "file", "g": 1, "id": 7, "thumb": false, "cw": 220, "ch": 44, "cx": 10, "cy": 8, "top": 0, "bg": "#3390ec", "fg": "#ffffff", "cut": false,
+        "ic": "icon.menuCocoon", "ax": 50, "ay": 26, "ff": [["text": "Show", "size": 13, "color": "accent"]], "l": ["transfer": ["state": "local"]]]]])
+    state(rows: [["k": 1, "h": 60, "r": 0]])
+}

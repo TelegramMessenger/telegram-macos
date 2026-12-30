@@ -69,8 +69,7 @@ enum ChatContactActions {
         } else if contact.vCardData != nil {
             preview(contact, context: chatInteraction.interactionContext, cached: cached)
         } else {
-            Platform.current.pasteboard.copy(formatPhoneNumber(contact.phoneNumber))
-            LoomAppUI.toast(L.share.linkCopied, for: chatInteraction.interactionContext.window)
+            LoomAppUI.copy(formatPhoneNumber(contact.phoneNumber), for: chatInteraction.interactionContext.window)
         }
     }
 

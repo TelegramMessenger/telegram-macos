@@ -125,6 +125,28 @@ test "signature toggles update local state and notify library" {
     expectCall("channelAdmins.setSignatures", args: ["10", true, true], count: 1)
 }
 
+test "a refused signature switch goes back and says so" {
+    scenario("signaturesRefused")
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "canDelete": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": false, "showProfile": false, "admins": []])
+    handle("toggle", args: ["sign"])
+    expect(signed() && signBusy)
+    handle("toggle", args: ["show"])
+    advance(500)
+    expect(!signed() && !signBusy && !element("show").exists)
+    expectCall("channelAdmins.setSignatures", args: ["10", true, false], count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "refused author profiles go back and keep the signatures" {
+    scenario("signaturesRefused")
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "canDelete": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": true, "showProfile": false, "admins": []])
+    handle("toggle", args: ["show"])
+    expect(showOn(localShow, data.showProfile))
+    advance(500)
+    expect(signed() && !showOn(localShow, data.showProfile))
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
 test "signatures follow another administrator once a change of this page is confirmed" {
     set(peerId: "10", data: ["kind": "channel", "broadcast": true, "canDelete": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": false, "showProfile": false, "admins": []])
     handle("change", args: ["data"])

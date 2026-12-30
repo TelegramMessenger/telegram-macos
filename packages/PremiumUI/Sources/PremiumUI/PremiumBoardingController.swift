@@ -16,7 +16,6 @@ import TelegramTheme
 import TelegramUtils
 
 public final class PremiumBoardingSession: LoomBoundLibrary {
-    private let environment: LoomUIEnvironment?
     let context: any AccountContextProtocol
     let source: PremiumLogEventsSource
     let openFeatures: Bool
@@ -33,10 +32,9 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
     private var openedChat = false
     private var closeScreen: (() -> Void)?
     var feature: (value: PremiumValue, months: Int?, animated: Bool, back: () -> Void)?
-    private var pageController: LoomScreenHost?
+    private let innerPage = LoomInnerPage()
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.environment = environment.map { Self.periodEnvironment($0, presentation: presentation) }
         screen.state.merge([
             "canPay": .bool(canMakePayment),
             "hostPremiumColor": .string(LoomColorHex.clampedSRGB(presentation.colors.premium)),
@@ -52,19 +50,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         screen.media = { [weak self] element, _ in self?.media(element) }
     }
 
-    private static func periodEnvironment(_ base: LoomUIEnvironment, presentation: TelegramPresentationTheme) -> LoomUIEnvironment {
-        let selected = generateChatGroupToggleSelected(foregroundColor: presentation.colors.premium, backgroundColor: presentation.colors.underSelectedColor)
-        let unselected = generateChatGroupToggleUnselected(foregroundColor: presentation.colors.grayIcon.withAlphaComponent(0.6), backgroundColor: PlatformColor.black.withAlphaComponent(0.05))
-        return base.derived {
-            var ctx = base.refresh()
-            let fallback = ctx.theme.images
-            ctx.theme.images = { name in
-                name == "premium-boarding:radio-on" ? selected : name == "premium-boarding:radio-off" ? unselected : fallback?(name)
-            }
-            return ctx
-        }
-    }
-
     static func analytics(_ source: PremiumLogEventsSource) -> AnalyticsScreen {
         switch source {
         case .business_standalone: return .settingsBusiness
@@ -76,7 +61,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
         self.context = context
-        environment = arguments.environment
         source = arguments.native("source") ?? PremiumLogEventsSource(loomName: arguments.state["sourceName"]?.text ?? "settings")
         openFeatures = arguments.state["openFeatures"] == .bool(true)
         presentation = arguments.native("theme") ?? theme
@@ -92,7 +76,8 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
 
     deinit {
         disposables.dispose()
-        retirePage(animated: false)
+        feature = nil
+        innerPage.close(animated: false)
         presented?.end()
     }
 
@@ -126,7 +111,8 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
             }
             call.reply(.null)
         case "closeFeature":
-            retirePage(animated: true)
+            feature = nil
+            innerPage.close(animated: true)
             call.reply(.null)
         case "accept":
             guard args.count >= 2, let event = args[0].asString else { return call.reply(.null) }
@@ -162,7 +148,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
     }
 
     func page(_ element: any LoomMediaSlot) -> LoomNativeControl? {
-        guard let feature, pageController == nil else { return nil }
+        guard let feature, !innerPage.isOpen else { return nil }
         let presentationScope = analyticsContext.beginPresentation()
         defer { presentationScope.end() }
         let accept: (LoomCall) -> Void = { [weak self] call in
@@ -178,19 +164,8 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
             state: ["feature": .string(feature.value.rawValue), "offerButton": element.embedState],
             native: ["stickers": stickers, "configuration": premiumConfiguration, "size": element.frame.size, "back": feature.back, "accept": accept]) as? LoomScreenController else { return nil }
         controller.analyticsContext = analyticsContext
-        pageController = controller
-        DispatchQueue.main.async { [weak self, weak controller] in
-            if self?.pageController === controller { controller?.viewDidAppear(feature.animated) }
-        }
+        innerPage.open(controller, animated: feature.animated)
         return LoomViewSlot(controller.view)
-    }
-
-    func retirePage(animated: Bool) {
-        feature = nil
-        guard let controller = pageController else { return }
-        pageController = nil
-        controller.viewWillDisappear(animated)
-        (controller.hostWindow as? HandlerWindow)?.removeAllHandlers(for: controller)
     }
 
     private func option(for months: Int?) -> PremiumPromoConfiguration.PremiumProductOption? {

@@ -91,7 +91,7 @@ func starsBalance() = !data.ready && data.stars == nil ? "" : amounts.integer(fu
 func gramsBalance() = data.grams == nil ? nil : amounts.gramAmount(data.grams, data.decimalSeparator ?? ".", data.groupingSeparator ?? ",", 2)
 func balanceMenu() = [
     ["id": "stars", "title": l10n("AccountSettings.Stars"), "detail": starsBalance(), "image": "theme:Icon_Menu_Star_Outline:text"],
-    ["id": "ton", "title": "My Grams", "detail": gramsBalance(), "icon": "menu_gram"] //TODOLANG
+    ["id": "ton", "title": l10n("StarGift.Marketplace.MyGrams"), "detail": gramsBalance(), "icon": "menu_gram"]
 ]
 func balanceCaption() = trim(l10n("Star.Purchase.Balance", ""))
 func pixels(value) = floor(value * backingScale) / backingScale
@@ -683,7 +683,7 @@ component MarketplaceHeader() {
                 MarketplaceBalance(balanceWidth: balanceWidth, stars: stars, grams: grams)
             }.padding(top: 6, trailing: 10).fillWidth()
             ZStack { ModalChromeButton(image: "icon.glassClose", glass: data.glass, action: "close") }.frame(width: 36, height: 36)
-                .accessibility(l10n("VoiceOver.Common.Close")).id("close").offset(x: 10, y: 10)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("close").offset(x: 10, y: 10)
         }.frame(height: 50).fillWidth()
         if data.market && !offMarket {
             MarketSearch().offset(y: 60)

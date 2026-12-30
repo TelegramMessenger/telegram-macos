@@ -34,7 +34,6 @@ public struct WindowsCamera: Equatable, Sendable {
 
 public protocol WindowsCaptureSource: AnyObject {
     func audioEndpoints(_ flow: WindowsAudioFlow) -> [WindowsAudioEndpoint]
-    func communicationsEndpoint(_ flow: WindowsAudioFlow) -> String?
     func endpointsForCalls(_ flow: WindowsAudioFlow) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?)
     func cameras() -> [WindowsCamera]
     func observeDeviceChanges(_ handler: @escaping () -> Void) -> PlatformObservation
@@ -43,11 +42,6 @@ public protocol WindowsCaptureSource: AnyObject {
 
 public extension WindowsCaptureSource {
     func sampleRate(of outputID: String) -> UInt32? { nil }
-
-    func endpointsForCalls(_ flow: WindowsAudioFlow) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?) {
-        let endpoints = audioEndpoints(flow)
-        return (endpoints, endpoints.contains { $0.state == WindowsAudioEndpoint.active } ? communicationsEndpoint(flow) : nil)
-    }
 }
 
 private struct WindowsDevices: Equatable {

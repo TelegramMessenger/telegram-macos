@@ -1,3 +1,10 @@
+@testable import ChatListRules
+import InputDataUI
+import LoomCore
+import LoomTelegramAPI
+import ThemeTestSupport
+import PlatformServices
+import PlatformMac
 import AppKit
 @testable import LoomUI
 import TelegramCore
@@ -46,5 +53,142 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         sview.scrollWheel(with: try wheel(4), at: point)
         for phase in [Int64(1), 2, 3] { sview.scrollWheel(with: try wheel(0, x: -4, y: -20, momentum: phase), at: point) }
         XCTAssertTrue(sview.isRevealOpen); XCTAssertEqual(swipeList.scroll.scrollOffset.y, 0)
+    }
+
+    private let frame = CGRect(x: 0, y: 0, width: 380, height: 520)
+
+    private func makePane() throws -> (DownloadsContext, PeerListPane, LoomScreenController, LoomView, TestWindow) {
+        TestTheme.scaledOnce
+        let context = DownloadsContext(), host = PeerListPane()
+        let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: context.loomUI, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
+        page.loadViewIfNeeded(frame)
+        let pane = try XCTUnwrap(page.loomView)
+        return (context, host, page, pane, TestWindow.hosting(pane))
+    }
+
+    func testStoryMotionAfterSearchKeepsRowsWithHeader() throws {
+        let (context, host, page, pane, window) = try makePane()
+        defer { withExtendedLifetime(page) { window.close() } }
+        let body = try XCTUnwrap(ChatListLoomBody(context: context))
+        body.screen.loadViewIfNeeded(frame)
+        let view = try XCTUnwrap(body.screen.loomView)
+        let pages = LoomSections(frame: frame, count: 2, selected: 0)
+        pages.setContent(body.screen.view, at: 0)
+        host.listOverlay = LoomHostedControl(pages.view, opacity: true)
+        var time = PlatformClock.now
+        let driver = StoryRevealDriver(table: body, now: { time })
+        var state = PeerListState.initialize(false)
+        let users = ChatListLoomBench.sampleUsers(16)
+        let story = EngineStorySubscriptions.Item(peer: EnginePeer(users[0]), hasUnseen: true, hasUnseenCloseFriends: false, hasLiveItems: false, hasPending: false, storyCount: 1, unseenCount: 1, lastTimestamp: 0)
+        state.stories = EngineStorySubscriptions(accountItem: nil, items: [story], hasMoreToken: nil)
+        let args = PeerListActions(context: context, openStory: { _, _, _ in }, storyReveal: driver.model, revealStoriesState: {}, setupFilter: { _ in }, tabsMenuItems: { _, _, _ in [] }, getController: { nil }, navigationBarLeftPosition: { 72 }, contextMenu: { fatalError() }, selectSearchTag: { _ in }, setPeerAsTag: { _ in })
+        host.onListInsets = { height, bottom, animated in body.setSpace(height: height, animated: animated); body.setBottomInset(bottom) }
+        host.updateState(state, arguments: args, animated: false)
+        let entries = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(users, base: 1_700_000_000), leadingEntry: .space)
+        let actions = ChatListRowActions(context: context, openFilterSettings: { _ in }, createTopic: {}, applySharedFolderUpdates: { _ in }, openStory: { _, _, _ in })
+        body.preparation.prepare(entries, width: frame.width, animated: false) { makeChatListEntryItem($0, arguments: actions, initialSize: frame.size, groupId: .root, listMode: .plain) }
+        let dialogs: LoomDialogWindow = try XCTUnwrap(body.screen.hostObject("dialogs"))
+        let cancel = dialogs.observe { view.set("rows", $0) }
+        defer { cancel() }
+        body.flush()
+        pane.updateNow()
+        pages.view.updateNow()
+        view.updateNow()
+        let id = body.order[1], field = host.searchView.searchView
+        let bar = try XCTUnwrap(field.layer)
+        window.orderFront(nil)
+        pane.rustPage?.clock = { time }
+        host.presentSearch(LoomHostedControl(ChatListSearchField(frame: frame).searchView, opacity: true), animated: true)
+        time += 0.3
+        host.closeSearch(animated: true)
+        time += 0.3
+        pane.updateNow()
+        driver.didChange = { [frame] _, _ in withoutLayerActions { host.updateLayout(frame.size) } }
+        body.onScrollEvent = { driver.handle(StoryRevealModel.input($0, time: time)) }
+        body.onScrolled = { driver.tableDidScroll() }
+        let origin = field.convert(field.bounds, to: pane).minY
+        func check() throws {
+            pane.layoutSubtreeIfNeeded()
+            CATransaction.flush()
+            let row = try XCTUnwrap(view.attachmentLayers(id: id).first)
+            let gap = row.convert(row.bounds, to: bar).minY
+            XCTAssertEqual(gap + body.revealOffset, 40, accuracy: 0.51)
+            XCTAssertEqual(field.convert(field.bounds, to: pane).minY - origin, 75 * driver.model.fraction, accuracy: 0.51)
+        }
+        try check()
+        func pull(_ steps: [CGFloat], interval: Double) throws {
+            let target = try XCTUnwrap(view.frame(ofElement: body.order[2]))
+            for (phase, delta) in [(PlatformScrollPhase.began, CGFloat(0))] + steps.map({ (.active, $0) }) + [(.ended, 0)] {
+                time += interval
+                view.scrollWheel(with: try XCTUnwrap(TestWheel.event(delta, phase: phase, timestamp: time) as? NSEvent), at: CGPoint(x: target.midX, y: target.midY))
+                try check()
+            }
+            for _ in 0..<120 where driver.model.isAnimating && driver.model.fraction > 0 {
+                time += 1.0 / 120
+                driver.tick()
+                try check()
+            }
+        }
+        defer { driver.didChange = { _, _ in } }
+        try pull([5, 6, 8, 12, -7, -4, 20, 10], interval: 0.05)
+        XCTAssertEqual(driver.model.fraction, 1)
+        try pull([-6, -5, -9, 4, -6, -10, -10], interval: 0.08)
+        XCTAssertEqual(driver.model.fraction, 0)
+        try pull([12, 16, 28, 19], interval: 1.0 / 120)
+        XCTAssertEqual(driver.model.fraction, 1)
+        try pull([-12, -9, 6, -8, -24], interval: 1.0 / 120)
+        XCTAssertEqual(driver.model.fraction, 0)
+        XCTAssertGreaterThan(body.revealOffset, 0)
+    }
+
+    func testSearchCloseCrossfadesHostedResultsAndChats() throws {
+        let (context, host, page, root, window) = try makePane()
+        defer { withExtendedLifetime(page) { window.close() } }
+        let list = LoomSections(frame: frame, count: 1, selected: 0)
+        window.orderFront(nil)
+        host.listOverlay = LoomHostedControl(list.view, opacity: true)
+        root.handle("metrics", [90, 520, 380, 50, 90])
+        let results = LoomSections(frame: frame, count: 1, selected: 0)
+        let tabs = try XCTUnwrap(makePeerSearchTabs(context: context, section: results, frame: frame))
+        var time = Date().timeIntervalSince1970
+        root.rustPage?.clock = { time }
+        tabs.view.rustPage?.clock = { time }
+        page.onEvent = { event, _ in if event == "leaveSearch" { tabs.handle("leave") } }
+        tabs.handle("enter", [.null])
+        host.presentSearch(LoomHostedControl(tabs.view, opacity: true), animated: true)
+        func render() {
+            for view in [root, tabs.view] {
+                view.rustPage?.sync(.motion)
+                view.rustPage?.flushPendingSync()
+            }
+        }
+        render()
+        time += 0.5
+        render()
+        let chats = try XCTUnwrap(list.view.layer), panel = try XCTUnwrap(tabs.view.layer), rows = try XCTUnwrap(results.view.layer)
+        XCTAssertEqual(chats.opacity, 0)
+        XCTAssertEqual(panel.opacity * rows.opacity, 1)
+        host.closeSearch(animated: true)
+        render()
+        XCTAssertTrue(list.view.isDescendant(of: root) && results.view.isDescendant(of: root))
+        func fade(_ layer: CALayer) -> CAKeyframeAnimation? {
+            layer.animationKeys()?.compactMap { layer.animation(forKey: $0) as? CAKeyframeAnimation }.first { $0.keyPath == "opacity" }
+        }
+        let incoming = try XCTUnwrap(fade(chats)), outgoing = try XCTUnwrap(fade(panel))
+        XCTAssertEqual(incoming.beginTime, outgoing.beginTime, accuracy: 0.001)
+        XCTAssertEqual(incoming.duration, 0.2, accuracy: 0.001)
+        XCTAssertEqual(incoming.duration, outgoing.duration)
+        XCTAssertEqual(incoming.keyTimes, outgoing.keyTimes)
+        let a = try XCTUnwrap(incoming.values as? [NSNumber]).map(\.doubleValue)
+        let b = try XCTUnwrap(outgoing.values as? [NSNumber]).map(\.doubleValue)
+        XCTAssertEqual(a.count, b.count)
+        XCTAssertTrue(a.first == 0 && b.first == 1 && a.last == 1 && b.last == 0)
+        XCTAssertTrue(a.contains { $0 > 0 && $0 < 1 })
+        for (list, results) in zip(a, b) { XCTAssertEqual(list + results * Double(rows.opacity), 1, accuracy: 0.001) }
+        time += 0.21
+        render()
+        XCTAssertEqual(chats.opacity, 1)
+        XCTAssertEqual(panel.opacity, 0)
+        XCTAssertNil(fade(chats))
     }
 }

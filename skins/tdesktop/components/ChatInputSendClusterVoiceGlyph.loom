@@ -1,7 +1,7 @@
 component ChatInputSendClusterVoiceGlyph(vo, idp) {
     ZStack {
         for mode in ["voice", "video"] key mode {
-            Image("td_composer_input_" + mode).tint(vo.color).hoverTint("rowText@0.65")
+            Image("td_composer_input_" + mode).tint(vo.color).hoverTint("#8A8A8A|#DCDCDC")
                 .contentMode("fit").frame(width: 26, height: 26)
                 .opacity((mode == "video") == vo.video ? 1 : 0)
                 .animation(duration: 0.15, curve: "easeOut")

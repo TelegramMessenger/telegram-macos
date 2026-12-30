@@ -95,7 +95,7 @@ public enum ChatMenuItemSource {
 private extension TelegramEngine {
     func setChatFavorite(_ file: TelegramMediaFile, message: EngineRawMessage, gif: Bool, saved: Bool, limit: Int) {
         switch (gif, saved) {
-        case (true, true): _ = addSavedGif(postbox: account.postbox, fileReference: .message(message: MessageReference(message), media: file), limit: limit).start()
+        case (true, true): _ = stickers.addSavedGif(fileReference: .message(message: MessageReference(message), media: file), limit: limit).start()
         case (true, false): _ = stickers.removeSavedGif(id: file.fileId).start()
         case (false, true): _ = saveFavoriteSticker(file, engine: self, limit: limit).start()
         case (false, false): _ = stickers.toggleStickerSaved(file: file, saved: false).start()
@@ -210,8 +210,15 @@ private func chatMenuItemsData(for message: EngineRawMessage, textLayout: (ChatD
     }
 }
 
+extension LoomAppUI {
+    static func copy(_ text: String, notice: String = L.share.linkCopied, for window: PlatformWindow) {
+        Platform.current.pasteboard.copy(text)
+        toast(notice, for: window)
+    }
+}
+
 private func copyLayoutText(_ layout: ChatDrawnSelectableText, range: NSRange) -> Bool {
-    FastSettings.enableRTF && layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
+    DeviceSettings.enableRTF && layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
 }
 
 private func selectedText(of layout: ChatDrawnSelectableText) -> (range: NSRange, text: String)? {
@@ -485,8 +492,7 @@ func buildChatMenuItems(
         actions["selectionCopy"] = {
             guard chatInteraction.presentation.selectionState?.selectedIds == selectedIds, canCopySelection(),
                   let text = ChatSelectionCopyLoom.transcript(ordered, for: chatInteraction) else { return }
-            Platform.current.pasteboard.copy(text)
-            LoomAppUI.toast(L.context.alertCopied, for: context.window)
+            LoomAppUI.copy(text, notice: L.context.alertCopied, for: context.window)
         }
         actions["selectionForward"] = { if canForwardSelection() { chatInteraction.forwardSelectedMessages() } }
         actions["selectionSavePhotos"] = { ChatPhotoSaveAction.save(photos.map { $0.message }, chatInteraction: chatInteraction) }
@@ -527,8 +533,7 @@ func buildChatMenuItems(
         for (key, text) in [("sponsor", adAttribute.sponsorInfo), ("additional", adAttribute.additionalInfo)] {
             guard let text else { continue }
             actions["adCopy:" + key] = {
-                Platform.current.pasteboard.copy(text)
-                LoomAppUI.toast(L.context.alertCopied, for: context.window)
+                LoomAppUI.copy(text, notice: L.context.alertCopied, for: context.window)
             }
         }
         actions["adAbout"] = {
@@ -648,8 +653,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         ])
         actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: EngineMessage(message), canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
         actions["todoCopy"] = {
-            Platform.current.pasteboard.copy(task?.text ?? "")
-            LoomAppUI.toast(L.share.linkCopied, for: context.window)
+            LoomAppUI.copy(task?.text ?? "", for: context.window)
         }
         actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(EngineMessage(message), taskId: taskId)) }
         func deleteTask(confirmed: Bool) {
@@ -752,12 +756,25 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             actions["deleteOption"] = { [weak chatInteraction] in
                 chatInteraction?.deletePollOption(messageId, opaqueIdentifier)
             }
+            if let addedBy = option.addedBy, let addedPeer = data.message.peers[addedBy] {
+                facts["addedBy"] = .record([
+                    "you": .bool(addedBy == context.peerId),
+                    "name": .string(addedPeer.displayTitle),
+                    "date": .int(Int(date)),
+                ])
+                customRows["addedBy"] = { fields in
+                    [ChatPeerMenuItem(addedPeer, title: fields["title"]?.text, context: context, message: nil, wrap: 200) { [weak chatInteraction] in
+                        chatInteraction?.openInfo(addedBy, false, nil, nil)
+                    }]
+                }
+            }
         }
         facts["poll"] = .record([
             "closed": .bool(poll.isClosed),
             "quiz": .bool(poll.isQuiz),
             "voted": .bool(poll.results.voters?.contains(where: { $0.selected }) == true),
             "revotingDisabled": .bool(poll.revotingDisabled),
+            "hasPollHash": .bool(poll.pollHash != 0),
             "canStop": .bool(data.message.forwardInfo == nil && canEditMessage(data.message, chatInteraction: data.chatInteraction, context: context, ignorePoll: true)),
             "canViewStats": .bool(poll.results.canViewStats),
             "canDeleteOption": .bool(canDeleteOption),
@@ -884,8 +901,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
     if let mediaId = message.media.first?.id {
         facts["devMediaId"] = .bool(true)
         actions["copyMediaId"] = {
-            Platform.current.pasteboard.copy("\(mediaId.id)")
-            LoomAppUI.toast("Copied", for: context.window)
+            LoomAppUI.copy("\(mediaId.id)", notice: "Copied", for: context.window)
         }
     }
     #endif
@@ -909,20 +925,6 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             "date": .int(Int(date)),
             "primary": .bool(primary),
         ])
-    }
-
-    if case let .pollOption(opaqueIdentifier) = source, let poll = data.message.anyMedia as? TelegramMediaPoll,
-       let option = poll.options.first(where: { $0.opaqueIdentifier == opaqueIdentifier }), let addedBy = option.addedBy, let date = option.date, let addedPeer = data.message.peers[addedBy] {
-        facts["addedBy"] = .record([
-            "you": .bool(addedBy == context.peerId),
-            "name": .string(addedPeer.displayTitle),
-            "date": .int(Int(date)),
-        ])
-        customRows["addedBy"] = { fields in
-            [ChatPeerMenuItem(addedPeer, title: fields["title"]?.text, context: context, message: nil, wrap: 200) { [weak chatInteraction] in
-                chatInteraction?.openInfo(addedBy, false, nil, nil)
-            }]
-        }
     }
 
     if !protected, !Namespaces.Message.allEphemeral.contains(messageId.namespace), !isService, !fromAdPromo, message.isDelivered,
@@ -1034,6 +1036,12 @@ private func buildChatMenuTranslationFacts(
 
     if let state = data.message.audioTranscription, !state.text.isEmpty, !state.isPending {
         candidate("transcription", text: state.text, entities: [], source: .transcription(messageId))
+        facts["transcription"] = .record(["id": .int(Int(state.id)), "didRate": .bool(state.didRate)])
+        for (name, isGood) in [("good", true), ("bad", false)] {
+            actions["rateTranscription:" + name] = {
+                _ = context.engine.messages.rateAudioTranscription(messageId: messageId, id: state.id, isGood: isGood).start()
+            }
+        }
     }
     facts["translations"] = .record(LoomRecord(translations))
 }

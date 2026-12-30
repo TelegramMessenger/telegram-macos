@@ -77,6 +77,15 @@ test "a typed bid counts as unsaved until it is put back, also while it is being
     expect(!hasDraft())
 }
 
+test "custom bid carries the displayed slider amount" {
+    set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 500, "myMinimum": 600, "accountPeer": "7", "balance": 150, "top": []])
+    handle("change", args: ["data"])
+    handle("sliderWheel", args: [0.25])
+    expect(amount > 600)
+    handle("sliderChanged", args: [["custom": true]])
+    expectCall("ui.publish", args: [["custom": true, "customText": str(amount), "customDropSize": 3]])
+}
+
 test "the slider of a bid has nothing unsaved" {
     set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 0, "accountPeer": "7", "balance": 600, "top": []])
     handle("appear")
@@ -110,6 +119,11 @@ test "a waiting bought gifts link ignores taps and sweeps once the 0.1 s tick pa
     expectCall("gifts.acquired", count: 0)
 }
 
+test "An upcoming auction shows hours beyond one day" {
+    expect(countdownText(144000) == "40:00:00")
+    expect(countdownText(172800) == "2 days")
+}
+
 test "the bid badge centres the star and label in at least 100 points" {
     expect(badgeLayout("50").width == 100)
     expect(badgeLayout("50").inset == 18)
@@ -129,7 +143,7 @@ test "bid colours, countdowns, amounts and rank widths come from the document" {
     expect(countdownText(0) == "00:00")
     expect(countdownText(65) == "01:05")
     expect(countdownText(3725) == "1:02:05")
-    expect(countdownText(90000) == "1 day")
+    expect(countdownText(90000) == "25:00:00")
     expect(countdownText(1209600) == "2 weeks")
     expect(rankWidth(1) == 24)
     expect(rankWidth(123456) > 24)
@@ -139,8 +153,18 @@ test "bid colours, countdowns, amounts and rank widths come from the document" {
 
 test "the time left of an auction is the shared clock with its sign" {
     expect(countdownText(0) == "00:00" && countdownText(59) == "00:59" && countdownText(60) == "01:00" && countdownText(3599) == "59:59")
-    expect(countdownText(3600) == "1:00:00" && countdownText(86399) == "23:59:59" && countdownText(86400) == "1 day" && countdownText(183600) == "2 days")
+    expect(countdownText(3600) == "1:00:00" && countdownText(86399) == "23:59:59" && countdownText(86400) == "1 day" && countdownText(183600) == "51:00:00")
     expect(countdownText(604800) == "1 week" && countdownText(1209600) == "2 weeks" && countdownText(-5) == "-00:05" && countdownText(-65) == "-01:05")
+}
+
+test "new leaders update the rank of an unchanged bid" {
+    set(now: 100, data: ["round": 1, "minimum": 500, "myBid": 0, "dropSize": 2, "balance": 5000, "me": ["id": "7"], "top": [], "levels": [["amount": 700, "position": 1, "date": 50], ["amount": 600, "position": 2, "date": 45]]])
+    handle("change", args: ["data"])
+    handle("sliderWheel", args: [0.05])
+    expect(myRow().place == 1)
+    set(data: [...data, "levels": [["amount": 2000, "position": 1, "date": 99], ["amount": 700, "position": 2, "date": 50]]])
+    handle("change", args: ["data"])
+    expect(myRow().place == 2)
 }
 
 test "bid estimates use dates at a tie and respect gaps in published ranks" {
@@ -248,4 +272,20 @@ test "bought gifts that couldn't be loaded say so instead of an empty list" {
     expectCall("ui.modal", count: 0)
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
     expect(state("opening") == "")
+}
+
+test "a bid without an answer lets the window close after 30 seconds and is not placed twice" {
+    scenario("silent")
+    handle("primary")
+    advance(29999)
+    expect(!canClose)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(canClose && button.loading)
+    handle("primary")
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("gifts.submitBid", count: 1)
+    handle("close")
+    expectCall("ui.done", count: 1)
 }

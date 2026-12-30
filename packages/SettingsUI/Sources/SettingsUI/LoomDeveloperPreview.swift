@@ -6,6 +6,13 @@ import LoomTools
 public enum LoomDeveloperPreviewTarget {
     case screen(id: String, source: String)
     case demo(LoomGalleryPage)
+    case file(name: String, source: String)
+
+    func configuration() -> LoomEditorConfiguration? {
+        guard let configuration = LoomDeveloperHooks.previewConfiguration?(self) else { return nil }
+        guard case .file = self else { return configuration }
+        return configuration.trust == .untrusted && configuration.trustedSource == nil && configuration.consentKey == nil ? configuration : nil
+    }
 }
 
 extension LoomDeveloperHooks {
@@ -19,12 +26,12 @@ extension LoomDeveloperWorkspace {
         case .addon, .skin: return nil
         case .screen: return .screen(id: LoomDeveloperKind.id(key), source: editor.text)
         case .demo: return demos.page(key).map { .demo($0) }
+        case .file: return file.map { .file(name: $0.name, source: $0.source) }
         }
     }
 
     func refreshPreview(restart: Bool = false) {
-        guard window != nil, let key, let target = previewTarget(), let make = LoomDeveloperHooks.previewConfiguration,
-              let configuration = make(target) else {
+        guard window != nil, let key, let configuration = previewTarget()?.configuration() else {
             previewPane?.release()
             previewPane?.removeFromSuperview()
             previewPane = nil
@@ -35,8 +42,10 @@ extension LoomDeveloperWorkspace {
             pane.update(source: editor.text, immediately: true)
             return
         }
+        let opened = previewKey != key
         previewKey = key
         if let pane = previewPane {
+            if opened { DeveloperLoomTools.forgetApproval(of: pane) }
             pane.configure(configuration)
         } else {
             let pane = LoomPreviewPane(configuration: configuration)

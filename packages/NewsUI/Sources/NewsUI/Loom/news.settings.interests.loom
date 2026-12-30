@@ -2,6 +2,7 @@ title "News.Settings.EditInterests"
 
 meta pageTransition = "morph"
 meta button = "News.Settings.Done"
+meta host = "NewsUI.NewsSettingsPage"
 
 import ui
 import newsSettings

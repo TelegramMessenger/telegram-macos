@@ -64,6 +64,10 @@ test "editor tools and Next still target the current story" {
     expect(element("timerButton").text == "6")
     tap("toolDraw")
     expectCall("ui.publish", args: [["editTool", "draw"]])
+    tap("toolLocation")
+    expectCall("ui.publish", args: [["editTool", "location"]])
+    tap("toolReaction")
+    expectCall("ui.publish", args: [["editTool", "reaction"]])
     tap("saveButton")
     expectCall("ui.publish", args: [["saveMedia"]])
     tap("nextButton")
@@ -909,4 +913,15 @@ test "the save button shows progress for as long as the host saves the story" {
     expect(element("savingMedia").visible && !element("progressSpinner").exists)
     set(s: ["editorActive": true, "hasSource": true, "hasCanvas": false, "viewWidth": 420, "viewHeight": 700, "busy": false, "withLoomSpinner": false])
     expect(!element("savingMedia").exists)
+}
+
+test "a long Next label widens its button" {
+    scenario("longNext")
+    expect(element("nextButton").frame.width > 76)
+}
+
+test "a long collage hint takes a second line inside the window" {
+    scenario("longHint")
+    expect(element("cameraHint").frame.height == 28)
+    expect(element("cameraHint").frame.y + element("cameraHint").frame.height <= 700)
 }

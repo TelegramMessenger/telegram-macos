@@ -464,17 +464,18 @@ private func applyingUpdatingMedia(_ updating: ChatUpdatingMessageMedia, to mess
 private func resolveMessageRank(for message: EngineRawMessage, ranks: CachedChannelAdminRanks?, topicCreatorId: EnginePeer.Id?) -> (String?, AdminBadgeType) {
     var rank: String?
     var rankType: AdminBadgeType = .none
-    if let rawRank = message.author.flatMap({ ranks?.ranks[$0.id] }) {
+    let author = message.isImported ? message.forwardSender : message.author
+    if let rawRank = author.flatMap({ ranks?.ranks[$0.id] }) {
         switch rawRank {
         case let .admin(customTitle): rank = customTitle ?? L.chat.adminBadge; rankType = .admin
         case let .owner(customTitle): rank = customTitle ?? L.chat.ownerBadge; rankType = .owner
         case let .member(customTitle): rank = customTitle
         }
-    } else if let topicCreatorId, message.author?.id == topicCreatorId {
+    } else if let topicCreatorId, author?.id == topicCreatorId {
         rank = L.chat.topicBadge
         rankType = .admin
     }
-    if rank == nil, let rankAttr = message.attributes.first(where: { $0 is ParticipantRankMessageAttribute }) as? ParticipantRankMessageAttribute, !rankAttr.rank.isEmpty {
+    if rank == nil, !message.isImported, let rankAttr = message.attributes.first(where: { $0 is ParticipantRankMessageAttribute }) as? ParticipantRankMessageAttribute, !rankAttr.rank.isEmpty {
         rank = rankAttr.rank
     }
     return (rank, rankType)
@@ -762,7 +763,7 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
         let entryTranscribeState = transribeState.isEmpty ? nil : transribeState[message.id]
         let entryIsRevealed = !mediaRevealed.isEmpty && mediaRevealed.contains(message.id)
         let entryStoryReadMaxId = message.media.first is TelegramMediaStory ? storyReadId : nil
-        let entryAuthorStoryStats = peerStoryStats.isEmpty ? nil : message.author.flatMap { peerStoryStats[$0.id] }
+        let entryAuthorStoryStats = peerStoryStats.isEmpty ? nil : message.isImported ? nil : message.author.flatMap { peerStoryStats[$0.id] }
         let entryFactCheckRevealed = !factCheckRevealed.isEmpty && factCheckRevealed.contains(message.id)
         let entrySolutionRevealed = !solutionRevealed.isEmpty && solutionRevealed.contains(message.id)
         let entrySpoilerRevealed = !spoilersRevealed.isEmpty && spoilersRevealed.contains(message.id)

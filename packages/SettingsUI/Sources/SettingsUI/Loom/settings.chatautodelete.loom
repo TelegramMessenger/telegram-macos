@@ -130,8 +130,7 @@ SettingsPage(ready: ready(), sections: [
             let values = durations()
             let selected = selectedTimeout()
             Card(trailing: 0) {
-                StepSliderRow(value: findIndex(values, value => value == selected), steps: map(values, value => timeoutTitle(value)), id: "timeout")
-                    .id("timeout").accessibility(l10n("AutoremoveMessages.Header"))
+                StepSliderRow(value: findIndex(values, value => value == selected), steps: map(values, value => timeoutTitle(value)), id: "timeout", label: l10n("AutoremoveMessages.Header")).id("timeout")
             }
             Footer(text: l10n("AutoremoveMessages.Desc"))
         }

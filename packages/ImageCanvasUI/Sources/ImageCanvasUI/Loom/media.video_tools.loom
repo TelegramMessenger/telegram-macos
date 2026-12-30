@@ -11,6 +11,7 @@ meta widthState = "width"
 meta heightState = "height"
 meta width = width
 meta height = height
+meta holdsInput = true
 
 import ui
 import "./media.video.shared.loom"
@@ -92,7 +93,7 @@ on slide(id, title, value) {
         tools[id] = value
         renderPreview()
     }
-    hud = dragging == id ? title + "  " + "\(value)" : ""
+    hud = dragging == id ? title + "  " + (value == 0 ? "0" : toolValueText(value)) : ""
 }
 
 on scrub(id, phase) {
@@ -192,7 +193,8 @@ component TintSection(section, title) {
                 CanvasSwatch(color: swatch == "none" ? "none" : color, selected: tint[section + "Color"] == swatch)
                     .pressScale(1.03)
                     .id(section + "." + swatch)
-                    .accessibility(swatch == "none" ? l10n("VoiceOver.Common.Clear") : l10n("VoiceOver.Common.Color") + " " + upper(color), role: "button")
+                    .accessibility(swatch == "none" ? l10n("VoiceOver.Common.Clear") : l10n("VoiceOver.Common.Color") + " " + upper(color), role: "button",
+                        value: tint[section + "Color"] == swatch ? l10n("VoiceOver.Common.Selected") : "")
                     .onTap { emit("tintColor", section, swatch) }
             }
         }
@@ -258,16 +260,16 @@ ZStack(alignment: .top) {
             .clip()
 
         slot actions {
-            VideoGlassIcon(id: "tab.tools", image: videoIcon("Icon_EditVideoTools", tab == "tools"), label: l10n("EditVideo.ToolsController.Tools"))
+            VideoGlassIcon(id: "tab.tools", image: videoIcon("Icon_EditVideoTools", tab == "tools"), label: l10n("EditVideo.ToolsController.Tools"), selected: tab == "tools")
                 .onTap { tab = "tools" }
-            VideoGlassIcon(id: "tab.tint", image: videoIcon("Icon_EditVideoTint", tab == "tint"), label: l10n("EditVideo.ToolsController.Tint"))
+            VideoGlassIcon(id: "tab.tint", image: videoIcon("Icon_EditVideoTint", tab == "tint"), label: l10n("EditVideo.ToolsController.Tint"), selected: tab == "tint")
                 .onTap { tab = "tint" }
         }
     }
 
     if hud != "" {
         MediaPlate(kind: "solid", radius: 6) {
-            Label(text: hud, role: .title, tone: .onColor)
+            Label(text: hud, role: .title, tone: .onColor).id("hud.text")
                 .lineLimit(1)
                 .textAlign(.center)
                 .padding(h: 12)

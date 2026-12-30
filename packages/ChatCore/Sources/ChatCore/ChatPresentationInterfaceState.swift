@@ -420,7 +420,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var canSendSelectionNow = false
     public private(set) var limitConfiguration: LimitsConfiguration
     public private(set) var contentSettings: ContentSettings?
-    public private(set) var sidebarEnabled: Bool?
     public private(set) var sidebarShown: Bool?
     public private(set) var layout: SplitViewState?
     public private(set) var isEmojiSection: Bool
@@ -801,7 +800,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public init(chatLocation: ChatLocation, chatMode: ChatMode) {
         self.interfaceState = ChatInterfaceState()
         self.searchMode = .init(inSearch: false)
-        self.isEmojiSection = FastSettings.entertainmentState == .emoji
+        self.isEmojiSection = DeviceSettings.entertainmentState == .emoji
         self.chatLocation = chatLocation
         self.chatMode = chatMode
         self.canInvokeBasicActions = (delete: false, forward: false)
@@ -824,7 +823,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         canSendSelectionNow = state.canSendSelectionNow
         limitConfiguration = state.limitConfiguration
         contentSettings = state.contentSettings
-        sidebarEnabled = state.sidebarEnabled
         sidebarShown = state.sidebarShown
         layout = state.layout
         isEmojiSection = state.isEmojiSection
@@ -870,7 +868,6 @@ public final class ChatPresentationInterfaceState: Equatable {
             lhs.hidePinnedMessage == rhs.hidePinnedMessage,
             lhs.state == rhs.state,
             lhs.searchMode == rhs.searchMode,
-            lhs.sidebarEnabled == rhs.sidebarEnabled,
             lhs.sidebarShown == rhs.sidebarShown,
             lhs.layout == rhs.layout,
             lhs.recording === rhs.recording,
@@ -1040,10 +1037,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         return updating { $0.chatLocation = chatLocation }
     }
     
-    public func withToggledSidebarEnabled(_ enabled: Bool?) -> ChatPresentationInterfaceState {
-        return updating { $0.sidebarEnabled = enabled }
-    }
-
     public func withToggledSidebarShown(_ shown: Bool?) -> ChatPresentationInterfaceState {
         return updating { $0.sidebarShown = shown }
     }

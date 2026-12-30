@@ -46,6 +46,7 @@ export func headerPanels(s) {
         forum && !full ? 0 : wide && archiveField ? (folders ? 120 : 90) : archive && bar > 0 ? bar : 50
     let hasStories = !rail && !s.mini && !s.contacts && !topics && (s.otherStories || (s.ownStories && !archive))
     return [
+        "boxed": boxed,
         "folded": s.mini ? nil : headerPanels([...s, "mini": true]), "foldedRail": topics && !full ? railWidth ?? 70 : 0,
         "hasStories": hasStories, "addStory": s.mode == "plain", "archive": archive,
         "overscroll": expanded && !s.forumPeer, "premium": s.premium && s.mode == "plain" && !s.contacts,
@@ -94,7 +95,7 @@ export func headerFrames(p, w, buttons, sidebar, header, stories, scale) {
     return [
         "composeStart": [w - 40, center, 30, 30], "appsStart": [0, 0, 30, 30],
         "skin": p.oneRow ? [floor(field.lead / 2) - 15, floor((p.navigation - 30) / 2) + stories, 30, 30] : p.titled ? [lead, center, 30, 30] : [start, y, 30, 30], "skinInTitle": p.titled,
-        "width": width, "search": [leading, y, max(0, w - leading - trailing), p.oneRow ? field.height : 30],
+        "width": width, "search": [leading, y, max(0, w - leading - trailing), p.oneRow ? field.height : p.boxed ? p.navigation - p.status : 30],
         "back": [backX, p.topicBar ? center : p.mini ? 30 : p.inlineBack ? y : max(10, center), 30, 30],
         "apps": appsInTitle ? [appsX, center, 30, 30] : p.oneRow ? [w - trailing - (p.proxy ? 64 : 34), y + floor((field.height - 30) / 2), 30, 30] : [w - 44, y, 30, 30],
         "appsInTitle": appsInTitle, "compose": [width - 44, p.inlineCompose ? y : center, 30, 30],

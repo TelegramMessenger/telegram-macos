@@ -35,8 +35,7 @@ The engine's documentation is in `packages/Loom/docs/`. This guide keeps the Tel
 | [engine/3d-models.md](engine/3d-models.md) | Loom3D skeletal animation, GPU skinning, glTF 2.0 import (`LoomGLTF`), layered `.mix` blending, XPC model import (`ModelPreviewService`), and plugin `.glb`/`.gltf`/`.usdz`/`.obj` assets |
 | [engine/audio.md](engine/audio.md) | LoomAudio: sound effects, music, 2D/3D positional sound, XPC audio decode (`AudioDecodeService`) and plugin `.wav`/`.caf`/`.m4a`/`.aac` assets |
 | [tools/cli.md](tools/cli.md) | The `loom` CLI: new, check, test, shot, profile, run, find, docs; fixture tests and scenarios (split: the Telegram launcher is only here) |
-| [tools/editor.md](tools/editor.md) | The Debug editor: completion, live preview, inspector, overrides, ⌘⌥L in the app (split) |
-| [tools/demo.md](tools/demo.md) | The Demo browser, developer tools, fixtures and switch benchmark (split) |
+| [tools/editor.md](tools/editor.md) | The code editor, the live preview, permissions and the gallery (split) |
 | [screens/files-and-overrides.md](screens/files-and-overrides.md) | Screen files, compiled `.loomb`, bundles, contracts, runtime overrides, live reload (split: the contract, overrides and signing are mirrored as `docs/overrides.md`) |
 | [Language reference](../../packages/Loom/Sources/LoomCompiler/Docs/start.md) | The DSL in topic pages (start, state, language, layout, lists, overlays, input, controls, animation, testing, recipes, …; `loomc docs`) (embedded in the binary; the same file is in the engine repo) |
 | [Agent docs and tools](../../packages/Loom/Sources/LoomCompiler/Docs/agents.md) | The docs embedded in the binary (`loomc docs`), and the agent tools in the app and in `loomc tool` |

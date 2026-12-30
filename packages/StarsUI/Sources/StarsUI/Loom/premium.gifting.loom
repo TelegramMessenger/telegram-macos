@@ -60,7 +60,11 @@ func folderTitle(category) {
     return key == nil ? "" : l10n(key)
 }
 
-func names() = join(map(slice(catalog.recipients, 0, 3), peer => recipientName(peer)), ", ")
+func names() {
+    let shown = slice(catalog.recipients, 0, 3)
+    let shortNames = map(shown, peer => recipientName(peer))
+    return join(map(shown, (peer, i) => (peer.user.lastName ?? "") != "" && count(shortNames, name => name == shortNames[i]) > 1 ? recipientTitle(peer) : shortNames[i]), ", ")
+}
 func extra() = max(0, count(catalog.recipients) - 3)
 func recipientText() = gifted
     ? (count(catalog.recipients) == 1 ? l10n("Premium.Gift.Sent.One.Text", names()) : (extra() > 0 ? l10n("Premium.Gift.Sent.Multiple.MoreThanThree", names(), extra()) : l10n("Premium.Gift.Sent.Multiple.OneToThree", names())))
@@ -101,6 +105,7 @@ on change(name) {
 }
 
 on primary() {
+    if buying { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if gifted {
         ui.done()
     } else if canPurchase() {
@@ -115,12 +120,15 @@ on primary() {
     }
 }
 
+on checkoutPending() { emit("purchaseResult", "pending") }
 on checkoutShown() { emit("purchaseResult", "checkout") }
 
 on purchaseResult(status) {
     if buying && status == "checkout" {
         button["loading"] = false
         button["enabled"] = false
+    } else if buying && status == "pending" {
+        button["loading"] = true
     } else if buying {
         buying = false
         button["loading"] = false

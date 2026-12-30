@@ -9,6 +9,7 @@ meta keepsTimers = true
 meta barHeight = 0
 requires account
 
+import casing from "telegram:casing"
 import counts from "telegram:counts"
 import markdown from "telegram:markdown"
 import calls
@@ -26,6 +27,7 @@ import "./calls.groupcall.roster.loom"
 import "./calls.groupcall.tiles.loom"
 import "./calls.groupcall.spotlight.loom"
 import "./calls.groupcall.speak.loom"
+import countdown from "telegram:countdown"
 import timer from "telegram:timer"
 
 state removingPeer = ""
@@ -104,6 +106,7 @@ state draggedVolume = nil
 state volumeSlide = ["value": 1, "held": false]
 state cameraTip = nil
 state cameraTipDismissed = false
+state appLocale = nil from app.locale()
 state raisedHands = []
 state handClock = nil from time.now(250, count(raisedHands) > 0)
 state shownHands = []
@@ -130,7 +133,7 @@ state reactionStrip = nil
 state reactionPicked = false
 state seenMessageIds = []
 
-func timerText(remaining) = remaining == nil ? "" : timer.timerText(abs(remaining))
+func timerText(remaining) = remaining == nil ? "" : abs(remaining) > 86400 && abs(remaining) % 86400 != 0 ? countdown.hms(abs(remaining)) : timer.timerText(abs(remaining))
 func captionTranscript(lines) = join(map(lines, line => line.name != nil ? line.name + ": " + line.text : line.text), "\n")
 func captionText() = captionTranscript(data.captionLines)
 
@@ -314,6 +317,7 @@ func captionExclusionTop() = max(captionTop(), captionBottom() - captionMaximumH
 func speakColors() = blobState(data) == "unmuted" ? ["#33c659", "#0ba8a5"] : (blobState(data) == "disabled" ? ["#3252ef", "#c64688"] : (blobState(data) == "muted" ? ["#55b3f8", "#55adfe"] : ["surface", "surface"]))
 func blobColor() = blobState(data) == "unmuted" ? "#33c758" : (blobState(data) == "disabled" ? "#914bad" : "#397cd8")
 func speakAccessibilityLabel() = isScheduled() ? (data.canManageCall ? l10n("VoiceChat.StartNow") : (data.subscribedToScheduled ? l10n("VoiceChat.RemoveReminder") : l10n("VoiceChat.SetReminder"))) : (data.isStream ? (data.windowIsFullscreen ? l10n("VoiceOver.Common.ExitFullscreen") : l10n("VoiceOver.Common.Fullscreen")) : (cantUnmute() ? l10n("VoiceOver.Common.RaiseHand") : (data.isMuted ? l10n("VoiceOver.Common.Unmute") : l10n("VoiceOver.Common.Mute"))))
+func speakAccessibilityValue() = !isScheduled() && !data.isStream && cantUnmute() && data.raisedHand ? l10n("VoiceOver.Common.On") : ""
 func messageOrSettingsLabel() = data.commentsEnabled ? l10n("VoiceChat.Video.Stream.Message") : l10n("VoiceChat.Settings")
 func messageOrSettingsIcon() = data.commentsEnabled ? "theme:Icon_GroupCall_Message:white" : "theme:Icon_GroupCall_Settings:white"
 
@@ -746,8 +750,8 @@ on peerMenuPicked(id, peerId) {
     } else if id == "profile" || id == "about" {
         ui.publish(["openPeerInfo", peerId])
     } else if id == "lowerHand" {
-        askedToSpeak = !data.raisedHand
-        calls.raiseHand(!data.raisedHand)
+        askedToSpeak = false
+        calls.raiseHand(false)
     } else if id == "pinVideo" {
         emit("pinVideo", member.videoEndpoint)
     } else if id == "pinScreencast" {
@@ -1465,7 +1469,7 @@ component CallActionButton(id, label, showLabel, icon = "", animatedIcon = "", k
             .id(id).morphRadius()
             .accessibility(accessibilityLabel ?? label, role: "button", value: accessibilityValue)
         if showLabel {
-            Label(lower(label), role: "note", tone: "onColor").lineLimit(1).textAlign(.center)
+            Label(casing.small(label, appLocale.language), role: "note", tone: "onColor").lineLimit(1).textAlign(.center)
                 .frame(width: labelWidth).offset(x: (buttonSize - labelWidth) / 2)
                 .id(id + "-label").accessibility(role: "none")
         }
@@ -1533,7 +1537,7 @@ component ControlsBar(viewportWidth) {
                         .pressScale(0.95).pressOpacity(1).disabled(speakDisabled)
                         .onTap { emit("speakTap") }
                         .id("speak-btn")
-                        .accessibility(speakAccessibilityLabel(), role: "button")
+                        .accessibility(speakAccessibilityLabel(), role: "button", value: speakAccessibilityValue())
                 }.frame(width: 80, height: 80)
 
                 HStack(spacing: 16, alignment: .center) {
@@ -1689,7 +1693,7 @@ component SendMessageOverlay(sidebar = false) {
                     .onTap { emit("openMessageEmoji") }
                     .id("message-emoji-btn")
                     .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
-                ImageButton(image: "theme:Icon_SendMessage:accent", width: 25, height: 25, scale: 1.03).morphRadius(12.5)
+                ImageButton(image: "theme:Icon_SendMessage:accent", width: 25, height: 25, scale: 1.03).morphRadius(12.5).flipsForRightToLeft()
                     .onTap { emit("sendMessage") }
                     .id("send-message-btn")
                     .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")

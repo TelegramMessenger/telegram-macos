@@ -1,8 +1,8 @@
 let russianKeys = "йцукенгшщзфывапролдячсмить"
 let latinKeys = "qwertyuiopasdfghjklzxcvbnm"
 
-let accentedLetters = "àáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
-let plainLetters = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
+let accentedLetters = "łøàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
+let plainLetters = "loaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
 
 func plainLetter(letter) {
     let at = indexOf(accentedLetters, letter)
@@ -67,6 +67,11 @@ export func matching(items, field, query) {
     return count(rows) > 1000 ? filter(rows, item => holds(lower(item[field] ?? ""), words)) : filter(rows, item => fits(item[field], words))
 }
 
+export func savedMessages(query) {
+    let text = lower(trim(query ?? ""))
+    return text != "" && any([l10n("Peer.SavedMessages"), "saved messages"], name => startsWith(lower(name), text))
+}
+
 let modifierSymbols = ["ctrl": "⌃", "opt": "⌥", "shift": "⇧", "cmd": "⌘"]
 
 let keySymbols = [
@@ -89,3 +94,10 @@ export func shortcutLabel(text) {
     let symbols = map(split(text, "+"), part => modifierSymbols[part] ?? keySymbols[part] ?? part)
     return keyLabel(join(symbols, ""))
 }
+
+func hintWithKey(text, key) {
+    let hint = regexExtract(text, "\\s*[(（]?⌘K[)）]?") ?? ""
+    return key == nil || hint == "" ? keyLabel(text) : replace(text, hint, key == "" ? "" : replace(hint, "⌘K", shortcutLabel(key)))
+}
+
+export func searchHint(stored) = hintWithKey(l10n("ChatList.Search.Placeholder"), find(stored?.overrides ?? [], item => item.id == "quick_search")?.key)

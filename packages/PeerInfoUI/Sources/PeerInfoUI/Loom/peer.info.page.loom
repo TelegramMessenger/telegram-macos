@@ -1,4 +1,6 @@
 import "./peer.info.member-rows.loom"
+import "./peer.info.member-menu.loom"
+import removals from "telegram:removals"
 import ui
 import app
 import peers
@@ -33,6 +35,30 @@ on change(name) {
 }
 
 on loadMore(id) { if memberKey != "" { peers.loadMoreMembers(memberKey) } }
+
+func sidebarMember(id) = memberFacts.removing[id] ? nil : find(sidebarMembers, row => row.id == id)
+
+on openMemberMenu(id) {
+    let row = sidebarMember(id)
+    let items = row == nil ? [] : memberMenu(row, memberFacts)
+    if count(items) > 0 { ui.menu("memberPicked", items) }
+}
+
+on memberPicked(choice) {
+    let row = sidebarMember(choice.peer)
+    if row != nil && canPerform(row, memberFacts, choice.action) {
+        if choice.action == "remove" { emit("removeMember", row.id) }
+        else { ui.publish(["sidebarMember", row.id, choice.action]) }
+    }
+}
+
+on removeMember(id) {
+    let answer = await ui.ask(removals.member(sidebarMember(id).title, false))
+    let row = sidebarMember(id)
+    if answer.ok && row != nil && canRemove(row, memberFacts) { peers.removeMember(memberKey, id, "memberRemoveFailed") }
+}
+
+on memberRemoveFailed() { ui.info(l10n("UnknownError")) }
 
 state agentIcons = [:]
 state pressedValue = nil
@@ -1027,21 +1053,21 @@ ZStack(alignment: .topLeading) {
             if memberKey != "" && count(sidebarMembers) > 0 && header.editing != true {
                 ProfileSectionSurface(part: "break", height: 9)
                 ZStack {
-                    ProfileSectionSurface(part: "section", height: 62)
-                    RowBackdrop(variant: .detail, height: 62, press: "highlight") {
-                        HStack(spacing: 30, alignment: .top) {
-                            TintedIcon(name: "td_profile_row_common_groups", ink: memberFacts.text, size: 35).id("sidebarMembersIcon")
-                            TintedLabel(text: upper(counts.grouped(l10n("CommunityView.Members_other", memberFacts.memberCount ?? count(sidebarMembers)), memberFacts.memberCount ?? count(sidebarMembers))), font: 14, ink: memberFacts.text, weight: "semibold").lineLimit(1).id("sidebarMembersTitle").margin(top: 8)
+                    ProfileSectionSurface(part: "section", height: memberHeaderHeight)
+                    RowBackdrop(variant: .detail, height: memberHeaderHeight, press: "highlight") {
+                        HStack(spacing: memberPhoto + memberRowGap - memberHeaderIcon - 2, alignment: .top) {
+                            TintedIcon(name: "td_profile_row_common_groups", ink: memberFacts.text, size: memberHeaderIcon).id("sidebarMembersIcon")
+                            TintedLabel(text: upper(counts.grouped(l10n("CommunityView.Members_other", memberFacts.memberCount ?? count(sidebarMembers)), memberFacts.memberCount ?? count(sidebarMembers))), font: 14, ink: memberFacts.text, weight: "semibold").lineLimit(1).id("sidebarMembersTitle").margin(top: floor((memberHeaderIcon - 18) / 2))
                             Spacer()
-                        }.padding(leading: 22, trailing: 9, top: 11).fillWidth()
+                        }.padding(leading: memberRowInset + 2, trailing: 9, top: floor((memberHeaderHeight - memberHeaderIcon) / 2) - 2).fillWidth()
                     }.id("sidebarMembersHeader")
                         .onTap { ui.publish(["sidebarMember", "members"]) }.accessibility(l10n("PeerInfo.Members"), role: "button")
-                }.frame(height: 62).fillWidth()
+                }.frame(height: memberHeaderHeight).fillWidth()
                 for participant in sidebarMembers key participant.id {
                     ZStack {
-                        ProfileSectionSurface(part: "section", height: 64)
+                        ProfileSectionSurface(part: "section", height: memberRowHeight)
                         SidebarMember(row: participant, facts: memberFacts)
-                    }.frame(height: 64).fillWidth()
+                    }.frame(height: memberRowHeight).fillWidth()
                 }
             }
         }.fillWidth().loadMore(token: count(memberFacts.rows))

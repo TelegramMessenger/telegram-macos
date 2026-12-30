@@ -140,26 +140,21 @@ public func excludedUnreadCounts(account: Account, peerIds: Set<EnginePeer.Id>) 
     }
     let unreadItems = peerIds.map { EngineRawUnreadMessageCountsItem.peer(id: $0, handleThreads: true) } + [EngineRawUnreadMessageCountsItem.total(nil)]
     let notificationKey: EngineRawPostboxViewKey = .peerNotificationSettings(peerIds: peerIds)
-    return combineLatest(account.postbox.unreadMessageCountsView(items: unreadItems), account.postbox.combinedView(keys: [notificationKey]))
+    let engine = TelegramEngine(account: account)
+    return combineLatest(engine.unreadCounts(items: unreadItems), engine.combinedView(keys: [notificationKey]))
     |> mapToSignal { unread, _ -> Signal<[ExcludedUnreadCount], NoError> in
-        return account.postbox.transaction { transaction -> [ExcludedUnreadCount] in
-            let globalSettings = transaction.getGlobalNotificationSettings()
+        return engine.withStoredData { data -> [ExcludedUnreadCount] in
+            let globalSettings = data.globalNotificationSettings()
             return peerIds.compactMap { peerId -> ExcludedUnreadCount? in
                 let messageCount = unread.count(for: .peer(id: peerId, handleThreads: true)) ?? 0
-                let markedUnread = transaction.getCombinedPeerReadState(peerId)?.markedUnread ?? false
+                let markedUnread = data.readState(peerId)?.markedUnread ?? false
                 let count = max(messageCount, markedUnread ? 1 : 0)
-                guard count > 0 else {
-                    return nil
-                }
-                guard let (groupId, _) = transaction.getPeerChatListIndex(peerId), groupId == .root else {
-                    return nil
-                }
-                guard let peer = transaction.getPeer(peerId) else {
+                guard count > 0, let (groupId, _) = data.chatListIndex(peerId), groupId == .root, let peer = data.peer(peerId) else {
                     return nil
                 }
                 let contactPeerId = (peer as? TelegramSecretChat)?.regularPeerId ?? peerId
-                let tags = excludedSummaryTags(peer, isContact: transaction.isPeerContact(peerId: contactPeerId))
-                let isRemoved = PeerMuteRules.isMuted(transaction.getPeerNotificationSettings(id: peerId) as? TelegramPeerNotificationSettings, byDefault: !globalSettings.defaultIncludePeer(peer), serverNow: PeerMuteRules.serverNow())
+                let tags = excludedSummaryTags(peer, isContact: data.isContact(contactPeerId))
+                let isRemoved = PeerMuteRules.isMuted(data.notificationSettings(peerId) as? TelegramPeerNotificationSettings, byDefault: !globalSettings.defaultIncludePeer(peer), serverNow: PeerMuteRules.serverNow())
                 return ExcludedUnreadCount(count: count, isRemovedFromTotal: isRemoved, tags: tags)
             }
         }

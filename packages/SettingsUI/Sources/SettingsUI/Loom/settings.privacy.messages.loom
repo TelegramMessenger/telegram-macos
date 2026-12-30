@@ -200,8 +200,8 @@ component MessageOptions() {
                         }.fillWidth()
                         RowValue(text: amounts.starsLabel(price)).onTap { emit("edit", "price") }.accessibility(l10n("VoiceOver.Common.SetPrice"), role: "button", value: amounts.starsLabel(price))
                     }.padding(h: 24).fillWidth()
-                    LineSlider(id: "price", value: chargePosition(price, extra), min: 0, max: max(1, chargePosition(maximum, extra)), step: 1)
-                        .frame(height: 15).fillWidth().margin(leading: 24, top: 6, trailing: 24, bottom: 12).id("price").accessibility(l10n("MessagesPrivacy.ChargeforMessages.Select.Header"), value: amounts.starsLabel(price))
+                    LineSlider(id: "price", value: chargePosition(price, extra), min: 0, max: max(1, chargePosition(maximum, extra)), step: 1, label: l10n("MessagesPrivacy.ChargeforMessages.Select.Header"), spoken: amounts.starsLabel(price))
+                        .frame(height: 15).fillWidth().margin(leading: 24, top: 6, trailing: 24, bottom: 12).id("price")
                 } else {
                     PreciseSliderRow(value: sliderPosition(price, anchors(maximum), maximum), id: "price", markers: ["1", format.number(maximum)], showValue: amounts.starsLabel(price), valueDetail: "~$" + amounts.starsInDollars(price, withdrawRate), editable: true, label: l10n("MessagesPrivacy.ChargeforMessages.Select.Header"))
                 }

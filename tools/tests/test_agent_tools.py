@@ -508,6 +508,7 @@ class TgtestTests(unittest.TestCase):
     @mock.patch.object(tgtest.subprocess, "call", return_value=0)
     @mock.patch.object(tgtest, "run_package", return_value=True)
     def test_valid_options_reach_the_test_plan(self, run, bridge):
+        Path(self.package, "Package.swift").write_text('// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "Example")\n')
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(tgtest.main(["--workers", "3", "--package", self.package, "--serial", "PanelTests"]), 0)
         self.assertEqual(run.call_args.args[:5], (os.path.realpath(self.package), ["PanelTests"], 3, True, True))

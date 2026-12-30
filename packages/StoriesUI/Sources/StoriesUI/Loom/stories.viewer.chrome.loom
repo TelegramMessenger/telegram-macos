@@ -38,6 +38,7 @@ state areas = ["animated": false, "items": []]
 state music = ["on": false]
 state cap = ["on": false]
 state capOffset = 0
+state protected = false
 state loading = ["on": false, "animated": false]
 state unsupported = false
 
@@ -617,8 +618,12 @@ component CaptionBody() {
                 .margin(leading: captionX() + header.x, top: 10 + header.y)
                 .cursor("pointingHand")
                 .onTap {
-                    emit("captionCopyCode", header.index)
-                    ui.toast(l10n("Share.Link.Copied"))
+                    if protected {
+                        ui.toast(l10n("Story.Input.CantShare"))
+                    } else {
+                        emit("captionCopyCode", header.index)
+                        ui.toast(l10n("Share.Link.Copied"))
+                    }
                 }
                 .id("captionCode." + header.index)
         }

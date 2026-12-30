@@ -36,3 +36,33 @@ test "a changed price counts as unsaved until it is put back" {
     handle("input", args: ["price", "12.5"])
     expect(!hasDraft())
 }
+
+test "a price keeps the decimal mark of another keyboard and the groups of a copied one" {
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","])
+    type("price", "۲")
+    type("price", "٫")
+    type("price", "۵")
+    expect(amountText == "2.5" && validAmount(amountText) == 2500000000)
+    handle("input", args: ["price", "1,250.75"])
+    expect(amountText == "1250.75")
+}
+
+test "a second Return does not put the gift on sale again" {
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], amountText: "12.5")
+    handle("primary")
+    handle("submit", args: ["price"])
+    handle("primary")
+    expectCall("ui.done", args: [12500000000], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a refused price can be corrected and is then answered once" {
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], amountText: "0")
+    handle("primary")
+    expectCall("ui.shake", args: ["price"], count: 1)
+    expectCall("ui.done", count: 0)
+    set(amountText: "12.5")
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [12500000000], count: 1)
+}

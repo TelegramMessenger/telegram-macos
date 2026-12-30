@@ -33,6 +33,19 @@ test "Paid messages place an amount chip or a trailing stars badge and speak bot
     expect(call("streamBubble", [["name": ["w": 40], "message": "Hi", "stars": "10 Stars"]]).value == "Hi\n10 Stars")
 }
 
+test "The page writes the name, the place, the price and the admin mark of a message" {
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "rank": "1"]]).name.s[0].text == "     Ada")
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "rank": "1"]]).rank.s[0].text == "1")
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff"]]).name.s[0].text == "Ada")
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff"]]).admin == nil)
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "dim": "#808080", "blur": true]]).admin.s[0].text == l10n("Story.LiveStream.Message.Admin"))
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "price": ["alone": true, "text": "1500", "star": "icon.star"]]]).amount.s[1].text == "1500")
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "price": ["alone": true, "text": "1500", "star": "icon.star"]]]).badge == nil)
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "price": ["alone": false, "text": "1.5K", "star": "icon.star"]]]).badge.icon.y == 1)
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "price": ["alone": false, "text": "1.5K", "star": "icon.star"]]]).amount == nil)
+    expect(call("streamBubble", [["title": "Ada", "ink": "#ffffff", "price": ["alone": true, "text": "1500", "star": "icon.star"]]]).icons[0].id == "amountStar")
+}
+
 test "A pinned message drains from its remaining lifetime" {
     expect(call("streamPinned", [["title": "Ada", "date": 100, "lifetime": 60, "now": 130, "scale": 2]]).remain == 30)
     expect(call("streamPinned", [["title": "Ada", "date": 100, "lifetime": 60, "now": 130, "scale": 2]]).pw * 2 == call("streamPinned", [["title": "Ada", "date": 100, "lifetime": 60, "now": 130, "scale": 2]]).cw)

@@ -52,6 +52,7 @@ let iconDuration = 0.2
 let flightSize = 26
 let samples = map(range(10), i => i / 9)
 let letterColors = [7322096, 16766590, 13338331, 9367192, 16749490, 16478047]
+let letterColorNames = ["VoiceOver.Color.Blue", "VoiceOver.Color.Yellow", "VoiceOver.Color.Violet", "VoiceOver.Color.Green", "VoiceOver.Color.Pink", "VoiceOver.Color.Red"]
 
 func canManage() = forumInfo?.channel?.canManageTopics == true
 func iconInk(kind) = kind == "general" ? "chatBadgeMuted" : kind == "emoji" ? "accent" : ""
@@ -66,8 +67,8 @@ func flightPath(from, box) {
 func emojiId() = icon.kind == "emoji" ? icon.fileId : ""
 func fields() = ["name": name, "icon": emojiId(), "hidden": hidden]
 func creating() = saving && purpose == "create"
-func hasDraft() = saving || (titleKey != "" && (purpose == "create" ? name != originalName || emojiId() != originalIcon : edited()))
-func nameEdited() = purpose == "create" || name != originalName
+func hasDraft() = saving || (titleKey != "" && (purpose == "create" ? trim(name) != trim(originalName) || emojiId() != originalIcon : edited()))
+func nameEdited() = purpose == "create" || trim(name) != trim(originalName)
 func iconEdited() = !general && emojiId() != originalIcon
 func hiddenEdited() = purpose != "create" && hidden != originalHidden
 func edited() = nameEdited() || iconEdited() || hiddenEdited()
@@ -154,11 +155,25 @@ on pick(p) {
     }
 }
 
+func choosesColor() = purpose == "create" && icon.kind == "letter" && !saving
+func colorIndex() = findIndex(letterColors, color => color == icon.color)
+func colorName() = choosesColor() ? l10n(letterColorNames[max(0, colorIndex())]) : ""
+
+on nextColor() {
+    if choosesColor() { emit("pick", [...icon, "color": letterColors[(colorIndex() + 1) % count(letterColors)]]) }
+}
+
 on premiumLink(url) { navigate.premium("premiumEmoji") }
 
 on toggle(id) {
-    hidden = !hidden
-    syncBar()
+    if id == "hidden" && general && canManage() {
+        hidden = !hidden
+        syncBar()
+    }
+}
+
+on submit(id) {
+    if id == "name" { emit("done") }
 }
 
 on done() {
@@ -175,9 +190,10 @@ on done() {
                     originalColor = icon.color
                 } else {
                     let reply = await race(peers.editForumTopic(peer, threadId, nameEdited() ? title : nil, iconEdited() ? submitted.icon : nil, hiddenEdited() ? submitted.hidden : nil), time.sleep(saveReplyTimeout))
-                    if !saveReplyOutcome(reply).saved {
+                    let outcome = saveReplyOutcome(reply)
+                    if !outcome.saved {
                         setSaving(false)
-                        if visible { ui.info(l10n("UnknownError")) }
+                        if visible && outcome.showError { ui.info(l10n("UnknownError")) }
                         return
                     }
                 }
@@ -191,7 +207,7 @@ on done() {
                 }
             } catch err {
                 setSaving(false)
-                if visible && err != "cancelled" { ui.info(l10n(purpose == "create" ? "ForumTopic.Error.Create" : "ForumTopic.Error.Edit", err)) }
+                if visible && err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
         } else if edited() {
             ui.shake("name")
@@ -224,15 +240,18 @@ ZStack(alignment: .topLeading) {
                             .keyframes(opacity: previousIcon != nil && flight == nil ? [0, 1] : [],
                                 scale: previousIcon != nil && flight == nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
                                 duration: iconDuration, opacityCurve: "easeOut", restart: iconAppearRun)
-                    }.padding(leading: 12)
+                    }.pressScale(1.03).pressOpacity(1).disabled(!choosesColor()).onTap { emit("nextColor") }
+                        .accessibility(choosesColor() ? l10n("VoiceOver.Common.Color") : "", role: choosesColor() ? "button" : "none", value: colorName())
+                        .id("nextColor").padding(leading: 12)
                 }.pixelCenter("round").fillWidth().id("nameRow")
             }
             SectionGap()
-            Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon"))
             if general {
                 Card { SwitchRow(title: l10n("ForumTopic.Edit.General.Show"), on: !hidden, id: "hidden", enabled: canManage()) }
                 Footer(text: l10n("ForumTopic.Edit.General.Info"))
                 SectionGap()
+            } else {
+                Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon")).id("iconHeading")
             }
         }
         if !general {
@@ -248,11 +267,13 @@ ZStack(alignment: .topLeading) {
         }
     }
     if flight != nil {
-        TintedMedia(name: "forumTopic:fly:" + iconSpec(), ink: iconInk(icon.kind))
-            .frame(width: flightSize, height: flightSize).aboveNatives()
-            .keyframes(x: flight.path.x, y: flight.path.y, scale: [1, 2, 1], duration: iconDuration, curve: "linear", restart: iconAppearRun)
-            .margin(leading: iconBox.rootX + (iconBox.width - flightSize) / 2, top: iconBox.rootY + (iconBox.height - flightSize) / 2)
-            .accessibility(role: "none").hitThrough().id("flyingIcon")
+        ZStack(alignment: .topLeading) {
+            TintedMedia(name: "forumTopic:fly:" + iconSpec(), ink: iconInk(icon.kind))
+                .frame(width: flightSize, height: flightSize)
+                .keyframes(x: flight.path.x, y: flight.path.y, scale: [1, 2, 1], duration: iconDuration, curve: "linear", restart: iconAppearRun)
+                .margin(leading: iconBox.rootX + (iconBox.width - flightSize) / 2, top: iconBox.rootY + (iconBox.height - flightSize) / 2)
+                .accessibility(role: "none").hitThrough().id("flyingIcon")
+        }.fillWidth().fillHeight().layoutDirection(.leftToRight).aboveNatives().hitThrough()
     }
 }.fillWidth().fillHeight()
     .onChange(of: (general || pickerReady) && forumInfo?.ready == true) { editor = ["ready": newValue] }

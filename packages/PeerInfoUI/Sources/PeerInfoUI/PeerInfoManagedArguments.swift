@@ -37,8 +37,6 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         return manager
     }()
 
-    func addToCommunity() { pushLoomScreen("community.intro", state: ["peerId": .int(Int(peerId.toInt64()))]) }
-
     func removeFromCommunity(_ communityId: EnginePeer.Id) {
         let context = self.context, peerId = self.peerId, notice = self.notice
         LoomAppUI.ask(isBroadcastInfo ? L.peerInfo.removeChannelConfirm : L.groupInfo.removeGroupFromCommunityConfirm, title: isBroadcastInfo ? L.peerInfo.removeChannelCommunity : L.groupInfo.removeGroupFromCommunity, ok: L.groupInfo.remove, for: context.window) { answer in
@@ -77,7 +75,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         case "blocked": blocked()
         case "recentActions": eventLog()
         case "discussion", "linkedChannel": setupDiscussion()
-        case "addToCommunity": addToCommunity()
+        case "addToCommunity": pushLoomScreen("community.intro", state: ["peerId": .int(Int(peerId.toInt64()))])
         case "balance": openStats(canSeeTon: role["ton"] == .bool(true), canSeeStars: role["stars"] == .bool(true))
         case "leave", "leaveChannel": delete()
         default: super.perform(key, role)
@@ -153,24 +151,25 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         }
         let draft = (state as? PeerInfoManagedState)?.editingState
         let changes = peerInfoManagedChanges(draft, opened: opened, peer: mainPeer, cachedData: cachedData, includesBasicGroups: !isBroadcastInfo)
-        guard !changes.invalid else { return false }
+        guard !changes.invalid else { return refuseEdit(.title) }
         guard changes.changed else { dismissEdition(); return true }
         let engine = context.engine.peers
         var requests: [Signal<Never, UpdateError>] = []
         if let title = changes.title { requests.append(engine.updatePeerTitle(peerId: peerId, title: title) |> mapError { _ in .generic } |> ignoreValues) }
         if let about = changes.description { requests.append(engine.updatePeerDescription(peerId: peerId, description: about.isEmpty ? nil : about) |> mapError { _ in .generic } |> ignoreValues) }
         if let flags = draft?.signatureFlags {
-            requests.append(engine.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: flags.contains(.messagesShouldHaveSignatures), profilesEnabled: flags.contains(.messagesShouldHaveProfiles)) |> castError(UpdateError.self) |> ignoreValues)
+            requests.append(context.engine.setSignatures(flags.contains(.messagesShouldHaveSignatures), profiles: flags.contains(.messagesShouldHaveProfiles), in: peerId) |> castError(UpdateError.self) |> mapToSignal { $0 ? .complete() : .fail(.generic) })
         }
-        if let enabled = draft?.autoTranslate {
-            let request = context.engine.confirmed(engine.toggleAutoTranslation(peerId: peerId, enabled: enabled), in: peerId) { peer, _ in
-                (peer as? TelegramChannel)?.flags.contains(.autoTranslateEnabled) == enabled
-            }
-            requests.append(request |> castError(UpdateError.self) |> mapToSignal { $0 ? .complete() : .fail(.generic) })
-        }
+        if let enabled = draft?.autoTranslate { requests.append(autoTranslation(enabled)) }
         updateState { $0.savingData = true }
         submitEdits(requests, of: draft?.texts ?? [:], controller: controller) { [weak self] in self?.updateState { $0.savingData = false } }
         return true
+    }
+
+    func autoTranslation(_ enabled: Bool) -> Signal<Never, UpdateError> {
+        context.engine.confirmed(context.engine.peers.toggleAutoTranslation(peerId: peerId, enabled: enabled), in: peerId) { peer, _ in
+            (peer as? TelegramChannel)?.flags.contains(.autoTranslateEnabled) == enabled
+        } |> castError(UpdateError.self) |> mapToSignal { $0 ? .complete() : .fail(.generic) }
     }
 }
 

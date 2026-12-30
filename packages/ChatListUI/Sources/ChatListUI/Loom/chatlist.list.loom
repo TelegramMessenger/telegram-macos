@@ -212,7 +212,7 @@ component ChatTitleLine(chat, active, date, dense = false) {
                 .lineLimit(1).alignSelf(chat.monoforum ? .top : .center)
         }
         if status != "" || mark != "" {
-            if status != "" { Media(status).value(active ? 1 : 0).frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
+            if status != "" { TintedMedia(name: status, ink: active ? "listSelectionText" : "accent").frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
             else { Icon(name: active ? mark + "Active" : mark).margin(leading: 3).offset(x: mark == "icon.peerVerified" ? -1 : 0) }
         }
         if chat.muted {
@@ -408,6 +408,8 @@ func chatSpoken(chat) {
 }
 
 func hasUnreadIcons(chat) = chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
+func avatarMark(chat) = chat.gram ? "gram" : chat.mention ? "mention" : chat.reaction ? "reaction" : chat.poll ? "poll" : chat.assistant ? "assistant" : ""
+func isUnread(chat) = chat.badge != "" || hasUnreadIcons(chat)
 func previewReserve(chat) =
     (chat.badge != "" ? rowFields.badgeWidth(chat.badge) + 5 : (chat.pinned ? 20 : 0)) +
     (chat.mention || chat.gram ? 24 : 0) + (chat.reaction ? 24 : 0) +
@@ -420,6 +422,19 @@ component ChatMiniAppButton(chat, active) {
         .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", chat.id) }.onLongPress {}
         .onMenu { emit("miniAppMenu", chat.id, button.text) }
         .id("mini-app-" + chat.id).accessibility(role: "none")
+}
+
+component ChatAvatarBadge(chat, active, badge = chat.badge, side = 50, inset = 0) {
+    let mark = avatarMark(chat)
+    ZStack(alignment: .bottomTrailing) {
+        HStack(spacing: 0, alignment: .center) {
+            if mark != "" {
+                ZStack { marks.AvatarMark(mark: mark, active: active, muted: mark == "gram" ? rowFields.badgeMuted(chat) : chat.archived) }
+                    .frame(width: 20, height: 20).id("avatar-mark-" + chat.id)
+            }
+            if badge != "" { UnreadCount(variant: .avatar, text: badge, state: rowFields.badgeState(chat, active)) }
+        }
+    }.frame(width: side + 20, height: side).margin(leading: inset - 20, top: inset).zIndex(1)
 }
 
 component ChatBadges(chat, active, unread, dense = false) {
@@ -498,7 +513,7 @@ component ChatAvatarRing(chat, lottie = "", ring = rowFields.storyRing(chat), st
 }
 
 component TopicIcon(chat, active, size) {
-    TopicIconMedia(name: "chatlist-topic:" + (active ? "1" : "0") + chat.topicIcon, active: active, size: size)
+    TopicIconMedia(name: rowFields.topicSource(chat, active), active: active, size: size)
 }
 
 func menuHighlighted(chat) = contextMenuRow.id == chat.id && !chat.forum
@@ -529,11 +544,8 @@ component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", 
                 else if lottie != "" { ArchiveRowPortrait(source: lottie, animate: chat.animate, hidden: false, reveal: "", size: side) }
                 else { ChatPortrait(chat: chat, size: side).id("avatar-" + chat.id) }
                 ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, x: 0, y: 0, size: side, selecting: marking)
-                if badge != "" {
-                    ZStack(alignment: .bottomTrailing) {
-                        UnreadCount(variant: .avatar, text: badge, state: rowFields.badgeState(chat, active))
-                    }.frame(width: side, height: side).zIndex(1)
-                } else if rowFields.online(chat) && chat.topicIcon == "" {
+                if badge != "" || hasUnreadIcons(chat) { ChatAvatarBadge(chat: chat, active: active, badge: badge, side: side) }
+                else if rowFields.online(chat) && chat.topicIcon == "" {
                     ChatListDenseOnlineDot(active: active, fill: plate, size: side).id("folder-drag-mark-online-" + chat.id)
                 }
                 ChatAvatarHold(chat: chat, size: side)
@@ -549,7 +561,7 @@ component ChatAvatarMarks(chat, active, selectedRow = false, x = 10, y = 10, siz
         if rowFields.live(chat) { ZStack(alignment: .top) { Icon(name: active ? "icon.chatListLiveActive" : "icon.chatListLive") }.frame(width: size).margin(leading: x, top: y + size - 60 + rowFields.liveTop(chat)).accessibility(role: "none").id("folder-drag-mark-live-" + chat.id) }
         if (chat.timer ?? "") != "" && !chat.community && !rowFields.online(chat) && !rowFields.call(chat) {
             let timer = rowFields.timer(chat)
-            if (timer ?? "") != "" && !(rowNarrow(chat) && chat.badge != "") {
+            if (timer ?? "") != "" && !(rowNarrow(chat) && isUnread(chat)) {
                 marks.TimerBadge(peer: chat.peerId, label: timer, size: rowFields.timerFontSize(timer), smooth: smoothText).margin(leading: x + size - 18, top: y + size - 21).id("folder-drag-mark-timer-" + chat.id)
             }
         }
@@ -566,7 +578,7 @@ component ChatAvatarMarks(chat, active, selectedRow = false, x = 10, y = 10, siz
                 if active { Icon(name: "icon.chatListStarActive") } else { marks.StarBadge() }
             }.frame(width: size + 4, height: size).margin(leading: x, top: y).accessibility(role: "none").id("folder-drag-mark-star-" + chat.id)
         }
-        if rowFields.call(chat) && !rowFields.online(chat) && !(rowNarrow(chat) && chat.badge != "") {
+        if rowFields.call(chat) && !rowFields.online(chat) && !(rowNarrow(chat) && isUnread(chat)) {
             CallBadge(selected: selectedRow, compact: rowNarrow(chat), still: liteAnimations).margin(leading: x + size - 17, top: y + size - 18).id("folder-drag-mark-call-" + chat.id)
         }
     }
@@ -620,7 +632,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     let sender = chat.topics ? [] : rowFields.sender(chat, tokens, env.rtl)
     let hasSender = count(sender) > 0
     let basePreview = chat.typing == "" && !chat.topics && !hasTags && !hasSender
-    let unread = chat.badge != "" || hasUnreadIcons(chat)
+    let unread = isUnread(chat)
     let showBadges = unread || chat.pinned || chat.miniApp
     let measuredTopic = full && chat.topics && chat.typing == "" && chat.chipsBlockPlate != nil
     let topicsActive = chat.chipsTop != nil ? selectedRow && !chat.forumOpen : active
@@ -672,7 +684,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                                     Label(text: substring(chat.title, 0, 1), role: .titleMedium, tone: .onAccent)
                                 }.frame(width: side, height: side).id("avatar-" + chat.id)
                             } else { ChatPortrait(chat: chat, size: side).id("avatar-" + chat.id) }
-                            if rowFields.online(chat) && chat.topicIcon == "" && !(folded && chat.badge != "") {
+                            if rowFields.online(chat) && chat.topicIcon == "" && !(folded && unread) {
                                 ChatListDenseOnlineDot(active: active, fill: plate, size: side).id("folder-drag-mark-online-" + chat.id)
                             }
                             if chat.topicIcon == "" && ((chat.timer ?? "") != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
@@ -680,10 +692,8 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                             }
                             ChatAvatarHold(chat: chat, size: side, tap: storyTap && !folded ? "story" : "open", selecting: selecting)
                             if folded && focusPulse.id == chat.id { ChatFocusPulse(height: side, width: side, radius: side / 2) }
-                            if narrowness() > 0 && chat.badge != "" {
-                                ZStack(alignment: .bottomTrailing) {
-                                    UnreadCount(variant: .avatar, text: chat.badge, state: rowFields.badgeState(chat, active))
-                                }.frame(width: side, height: side).opacity(narrowness()).zIndex(1)
+                            if narrowness() > 0 && unread {
+                                ChatAvatarBadge(chat: chat, active: active, side: side).opacity(narrowness())
                             }
                         }.frame(width: side, height: side).margin(top: topicRow ? titleTop : ((tokens.chatRowHeight ?? rowHeight) - side) / 2)
                         if !folded {
@@ -764,7 +774,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                         else { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").id("avatar-" + chat.id) }
                     }
                     if rowFields.online(chat) && shown {
-                        marks.OnlineDot(active: active, visible: !peek && (full || chat.badge == "")).margin(leading: 45, top: 48).opacity(prefill(fill) ? 0 : 1).id("folder-drag-mark-online-" + chat.id)
+                        marks.OnlineDot(active: active, visible: !peek && (full || !unread)).margin(leading: 45, top: 48).opacity(prefill(fill) ? 0 : 1).id("folder-drag-mark-online-" + chat.id)
                     }
                     if shown && !prefill(fill) && ((chat.timer ?? "") != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
                         ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, selecting: selecting)
@@ -773,8 +783,8 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                         let storyTap = full && rowFields.storyRing(chat) != "" && (chat.storyTap ?? !chat.forumSelected)
                         ChatAvatarHold(chat: chat, size: 50, inset: 10, tap: storyTap ? "story" : "open", selecting: selecting)
                     }
-                    if shown && (rowNarrow(chat) || unhiding || slides) && chat.badge != "" {
-                        marks.AvatarUnreadBadge(text: chat.badge, state: rowFields.badgeState(chat, active)).margin(leading: 3, top: 3).opacity(peek || unhiding || slides ? 1 - fade : 1).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
+                    if shown && (rowNarrow(chat) || unhiding || slides) && unread {
+                        ChatAvatarBadge(chat: chat, active: active, inset: 10).opacity(peek || unhiding || slides ? 1 - fade : 1).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
                     }
                     if full {
                         ChatRowSummary(inset: chat.inset, fade: fade, animated: hideAnimated, reveal: textMask(fill)) {
@@ -1211,11 +1221,13 @@ func sessionLayout(labels, width, scale) {
     let available = max(1, width - 40)
     let title = sessionCaption(labels.title, available, 14, "medium", "text")
     let info = sessionCaption(labels.info, available, 13, "regular", "grayText")
-    let accept = sessionCaption(labels.accept, nil, 13, "medium", "accent")
-    let revoke = sessionCaption(labels.revoke, nil, 13, "medium", "red")
     let card = width - 10
     let half = card / 2
-    return ["height": title.height + info.height + 64, "cardWidth": card, "buttonsY": title.height + info.height + 24,
+    let buttonWidth = max(1, floor(half - 16))
+    let accept = sessionCaption(labels.accept, buttonWidth, 13, "medium", "accent")
+    let revoke = sessionCaption(labels.revoke, buttonWidth, 13, "medium", "red")
+    let buttonsY = title.height + info.height + 24
+    return ["height": buttonsY + max(20, max(accept.height, revoke.height)) + 20, "cardWidth": card, "buttonsY": buttonsY,
         "title": [...title, "x": round((card - title.width) / 2)], "info": [...info, "x": round((card - info.width) / 2)],
         "accept": [...accept, "x": floor(scale * (half - accept.width) / 2) / scale],
         "revoke": [...revoke, "x": floor(scale * (half + (half - revoke.width) / 2)) / scale]]

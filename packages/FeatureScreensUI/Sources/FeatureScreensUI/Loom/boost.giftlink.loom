@@ -16,8 +16,10 @@ import dates from "telegram:dates"
 import navigate
 import peers
 import text
+import time
 import ui
 import people from "telegram:people"
+import "telegram:refusals"
 
 state code = nil
 state me = nil from account.me()
@@ -77,9 +79,9 @@ on primary() {
         closable = false
         button["loading"] = true
         try {
-            await boosts.applyGiftCode(data.slug)
-            ui.confetti()
-            ui.toast(l10n("GiftLink.UseSuccess"))
+            let late = await race(boosts.applyGiftCode(data.slug), time.sleep(saveReplyTimeout))
+            if late == nil { ui.confetti() }
+            ui.toast(late == nil ? l10n("GiftLink.UseSuccess") : refusal("timeout"))
         } catch err {
             ui.toast(err == "premiumActive" ? l10n("PremiumBoarding.ActivateForFree.Already") : l10n("UnknownError"))
         }

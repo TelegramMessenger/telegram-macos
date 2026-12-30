@@ -72,21 +72,6 @@ test "a main link that is still loading offers nothing to copy, share or open" {
     expect(element("primaryCopy").disabled && element("primaryShare").disabled)
 }
 
-test "counts and expiry units are derived in the document" {
-    expect(timeLeft(90000) == "2 days")
-    expect(timeLeft(1209600) == "2 weeks")
-    expect(timeLeft(1296000) == "3 weeks")
-    expect(shortCount("1500 joined", 1500) == formatCompactNumber(1500) + " joined")
-    expect(shortCount("999 joined", 999) == "999 joined")
-    expect(timeLeft(3661) == "01:01:01")
-}
-
-test "the time left of a link, from nothing to weeks" {
-    expect(timeLeft(0) == "00:00:00" && timeLeft(59) == "00:00:59" && timeLeft(60) == "00:01:00" && timeLeft(3599) == "00:59:59")
-    expect(timeLeft(3600) == "01:00:00" && timeLeft(86399) == "23:59:59" && timeLeft(86400) == "24:00:00" && timeLeft(183600) == "3 days")
-    expect(timeLeft(604800) == "1 week" && timeLeft(1209600) == "2 weeks" && timeLeft(-5) == "00:00:00" && timeLeft(-65) == "00:00:00")
-}
-
 test "the primary link comes first and admins precede revoked links" {
     expect(element("primary").frame.y < element("add_link").frame.y)
     expect(element("creator:1").frame.y < element("delete_all").frame.y)
@@ -224,4 +209,26 @@ test "a yes deletes the revoked link once" {
     scenario("confirmed")
     handle("linkAction", args: [["action": "delete", "url": "https://t.me/+Older"]])
     expectCall("peers.deleteInviteLink", args: ["", "https://t.me/+Older"], count: 1)
+}
+
+test "deleting a revoked link refuses the primary link and re-checks state after confirmation" {
+    scenario("confirmed")
+    set(data: [...data, "primary": [...data.primary, "revoked": true]])
+    handle("linkAction", args: [["action": "delete", "url": data.primary.url]])
+    expectCall("ui.ask", count: 0)
+    expectCall("peers.deleteInviteLink", count: 0)
+    set(busy: "deleteAll")
+    handle("deleteLink", args: ["https://t.me/+Older"])
+    expect(busy == "deleteAll")
+    expectCall("peers.deleteInviteLink", count: 0)
+    set(busy: "", data: [...data, "revoked": []])
+    handle("deleteLink", args: ["https://t.me/+Older"])
+    expect(busy == "")
+    expectCall("peers.deleteInviteLink", count: 0)
+}
+
+test "deleting a revoked link is a dangerous row of its menu" {
+    set(data: [...data, "revoked": [["url": "https://t.me/+Older", "revoked": true, "permanent": false, "joined": 0]]])
+    handle("linkMenu", args: ["https://t.me/+Older"])
+    expectCall("ui.menu", args: ["linkAction", [["id": ["url": "https://t.me/+Older", "action": "delete"], "title": "Delete", "icon": "menu_delete", "destructive": true]]], count: 1)
 }

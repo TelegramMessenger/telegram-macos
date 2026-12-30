@@ -339,9 +339,6 @@ final class GlassGroupTests: WindowTestCase {
     }
 
     func testLazyGlassGridAndBakedGlass() throws {
-        let wasLazy = LoomHostedGlassSlot.lazyHostedGlass
-        defer { LoomHostedGlassSlot.lazyHostedGlass = wasLazy }
-        LoomHostedGlassSlot.lazyHostedGlass = true
         let listView = try makeView("ScrollView { List { for i in range(80) key i { HStack(spacing: 10) { for j in range(3) key j { ZStack { Text(\"g\\(i)-\\(j)\").id(\"t\\(i)-\\(j)\") }.frame(width: 100, height: 90).glass(radius: 16).id(\"c\\(i)-\\(j)\") } }.frame(height: 100).glassGroup().id(\"row\\(i)\") } } }.frame(width: 400, height: 300).id(\"scroll\")")
         let lScroll = try XCTUnwrap(listView.element(id: "scroll"))
         for off: CGFloat in [0, 740, 2220, 1200, 4000, 0] {
@@ -357,8 +354,7 @@ final class GlassGroupTests: WindowTestCase {
 
         let gridSrc = try uiFixture("glass-grid")
         func makeItems(_ n: Int) -> Value { .list((0..<n).map { .record(["id": .int($0)]) }) }
-        for (lazy, mode) in [(true, 0), (false, 0), (false, 1), (false, 2)] {
-            LoomHostedGlassSlot.lazyHostedGlass = lazy
+        for mode in [0, 0, 1, 2] {
             let v = try makeView(gridSrc, grouping: false)
             if mode == 0 { v.runtime.set("items", makeItems(150)); v.updateNow() }
             else if mode == 1 {
@@ -388,7 +384,6 @@ final class GlassGroupTests: WindowTestCase {
             v.scroll(sc, by: sc.contentSize.height - 300 - sc.scrollOffset.y); v.updateNow()
             XCTAssertNotNil(v.attachmentLayer(id: "t209"))
         }
-        LoomHostedGlassSlot.lazyHostedGlass = wasLazy
 
         let bakedView = try makeView(uiFixture("glass-baked"))
         let ba = try XCTUnwrap(layer(bakedView, "a").surface?.baked), bc = try XCTUnwrap(layer(bakedView, "c").surface?.baked), bp = try XCTUnwrap(layer(bakedView, "pill").surface?.baked)

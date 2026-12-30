@@ -1,13 +1,9 @@
-import ChatModeTypes
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
-import TelegramUtils
 
 extension GiftResaleAssets {
     private typealias Currency = ResaleGiftsContext.CurrencyFilter
@@ -127,7 +123,11 @@ extension GiftResaleAssets {
     }
 
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        guard case let .resaleUnlisted(offerable, offset) = write.fields, craftGiftsContext == nil, let state = resale?.currentState else { return false }
+        guard case let .resaleUnlisted(offerable, offset) = write.fields else { return false }
+        guard craftGiftsContext == nil, let state = resale?.currentState else {
+            call.reply()
+            return true
+        }
         if offerable && offset.isEmpty { unlisted.removeAll() }
         let page = context.engine.payments.getUnlistedStarGifts(giftIds: gift.map { [$0.id] } ?? state.giftIds, attributes: state.filterAttributes, offerable: offerable, offset: offset, limit: 30)
         _ = (page |> deliverOnMainQueue).startStandalone(next: { [weak self] page in
@@ -200,11 +200,11 @@ extension GiftResaleAssets {
             attributes[id] = attribute
             let crafted: Bool
             if case let .model(_, _, _, flag) = attribute { crafted = flag } else { crafted = false }
-            return ["id": .string(id), "name": .string(attribute.name), "crafted": .bool(crafted), "count": .integer(state?.attributeCount[filter] ?? 0), "rarity": attribute.rarity.craftValue]
+            return ["id": .string(id), "name": .string(attribute.name), "crafted": .bool(crafted), "count": .integer(state?.attributeCount[filter] ?? 0), "rarity": LoomAppDataAccountBackend.rarity(attribute.rarity)]
         }
         let ownedOptions: [Value] = ownedAttributes.map { id, attribute in
             attributes[id] = attribute
-            return ["id": .string(id), "name": .string(attribute.name), "rarity": attribute.rarity.craftValue]
+            return ["id": .string(id), "name": .string(attribute.name), "rarity": LoomAppDataAccountBackend.rarity(attribute.rarity)]
         }
         let sorting: String
         switch state?.sorting {

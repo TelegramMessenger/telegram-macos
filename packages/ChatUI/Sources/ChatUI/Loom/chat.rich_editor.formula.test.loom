@@ -35,3 +35,12 @@ test "a changed formula counts as unsaved, the one it opened with does not" {
     set(latex: " x^2 ")
     expect(!hasDraft())
 }
+
+test "a second press does not insert the formula again" {
+    set(latex: "x^2")
+    handle("primary")
+    handle("primary")
+    handle("submit", args: ["latex"])
+    expectCall("ui.done", args: ["x^2"], count: 1)
+    expectCall("ui.done", count: 1)
+}

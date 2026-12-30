@@ -44,6 +44,15 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         XCTAssertEqual(started.with { $0[one.path] }, ["kept.txt"])
     }
 
+    private func fill(_ path: String, with files: [URL], line: UInt = #line) {
+        let resource = LocalFileArchiveMediaResource(randomId: Int64(path.hashValue), path: path), readiness = PreviewSenderArchiveReadiness(archive: { _ in .single(.ready) })
+        defer { readiness.dispose() }
+        readiness.observe([resource], files: files)
+        let deadline = Date().addingTimeInterval(10)
+        while readiness.state(resource) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertEqual(readiness.state(resource), .ready, line: line)
+    }
+
     func testArchiveHoldsEveryPickedFileOnce() throws {
         let manager = FileManager.default
         let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -58,12 +67,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         let archive = previewArchive(id: UInt32.random(in: .min ... .max), files: files)
         defer { for path in [root.path, archive.path] { try? manager.removeItem(atPath: path) } }
         for _ in 0 ..< 2 {
-            let resource = LocalFileArchiveMediaResource(randomId: Int64(archive.path.hashValue), path: archive.path), readiness = PreviewSenderArchiveReadiness(archive: { _ in .single(.ready) })
-            defer { readiness.dispose() }
-            readiness.observe([resource], files: files)
-            let deadline = Date().addingTimeInterval(10)
-            while readiness.state(resource) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-            XCTAssertEqual(readiness.state(resource), .ready)
+            fill(archive.path, with: files)
             let entries = try manager.contentsOfDirectory(at: URL(fileURLWithPath: archive.path), includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
             let contents = entries.compactMap { (try? Data(contentsOf: $0)) ?? (try? Data(contentsOf: $0.appendingPathComponent("inside"))) }
             XCTAssertEqual(entries.count, files.count)
@@ -180,12 +184,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         for (name, target) in links { try manager.createSymbolicLink(atPath: picked.appendingPathComponent(name).path, withDestinationPath: target) }
         let files = links.map { picked.appendingPathComponent($0.0) }, archive = previewArchive(id: UInt32.random(in: .min ... .max), files: files)
         defer { for path in [root.path, archive.path] { try? manager.removeItem(atPath: path) } }
-        let resource = LocalFileArchiveMediaResource(randomId: Int64(archive.path.hashValue), path: archive.path), readiness = PreviewSenderArchiveReadiness(archive: { _ in .single(.ready) })
-        defer { readiness.dispose() }
-        readiness.observe([resource], files: files)
-        let deadline = Date().addingTimeInterval(10)
-        while readiness.state(resource) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        XCTAssertEqual(readiness.state(resource), .ready)
+        fill(archive.path, with: files)
         for name in ["folder", "file", "absolute"] { try manager.removeItem(at: picked.appendingPathComponent(name)) }
         for name in ["folder/1.jpg", "file", "absolute/1.jpg"] {
             XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: archive.path + "/" + name)), Data("photo".utf8), name)

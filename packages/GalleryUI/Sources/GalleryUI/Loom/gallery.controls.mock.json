@@ -36,6 +36,7 @@
     "hoverName": {"state": {"hover": "name"}},
     "hoverDate": {"state": {"hover": "date"}},
     "noDate": {
+      "libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 10}},
       "state": {
         "data": {
           "entry": {"kind": "photo", "videoCount": 0},

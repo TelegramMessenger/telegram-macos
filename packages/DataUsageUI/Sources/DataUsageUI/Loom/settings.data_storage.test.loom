@@ -259,3 +259,9 @@ test "a refused sensitive content switch says so" {
     handle("toggle", args: ["sensitive"])
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "the switch of a chat type says which chats it downloads for" {
+    set(groupedDownloads: true, savedSources: [:])
+    expect(element("toggle.privateChats").exists && element("toggle.channels").exists)
+    expect(sourceSwitchName("privateChats") == "Private Chats" && sourceSwitchName("groupChats") == "Group Chats" && sourceSwitchName("channels") == "Channels")
+}

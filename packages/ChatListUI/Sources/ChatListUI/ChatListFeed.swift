@@ -188,7 +188,7 @@ struct ChatListFeed {
                 hasSuspicious: !inputs.suspiciousSession.isEmpty, hasCrashReport: inputs.crashReportCard != nil,
                 suggestions: inputs.suggestions, hasMissingBalance: inputs.missingBalanceState.map { $0.balance.value > 0 && !$0.subscriptions.isEmpty } == true,
                 hasBirthdays: !inputs.birthdays.isEmpty, hasMyBirthday: inputs.myBirthday != nil, freezeTime: freezeTime,
-                systemUnsupported: FastSettings.systemUnsupported(inputs.inAppSettings.deprecatedNotice),
+                systemUnsupported: false,
                 hasFolderUpdates: folderUpdates != nil, hasAuctionBids: inputs.hasAuctionBids,
                 isPrivateHidden: hiddenVisibility.isPrivate, hiddenAddHintDismissed: hiddenVisibility.addHintDismissed,
                 shell: shell, empty: mapped.isEmpty, loading: update.list.isLoading, agents: showsOnlyAgents, simLimited: inputs.simLimited)

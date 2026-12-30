@@ -32,7 +32,6 @@
 		179E9277EEDF6EE57D278A28 /* MTProtoRustEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 65444FEC9F6C1C634AC14116 /* MTProtoRustEngine */; };
 		05976A10C30DCDC2DE7A700B /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1C475964FAD1AA5BF7E679 /* main.swift */; };
 		16B56FEBF587F29790202133 /* ChatHistoryModel in Frameworks */ = {isa = PBXBuildFile; productRef = 9650E759C3DDD8DCD577562F /* ChatHistoryModel */; };
-		2700B222273ADC94003E4018 /* HotKey in Frameworks */ = {isa = PBXBuildFile; productRef = 2700B221273ADC94003E4018 /* HotKey */; };
 		27034076282CF79E00D0156C /* SceneKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 27034075282CF79E00D0156C /* SceneKit.framework */; };
 		270375F12C9CDF20003EC235 /* duck_passcode.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270375F02C9CDF20003EC235 /* duck_passcode.tgs */; };
 		270375F22C9CDF20003EC235 /* duck_passcode.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 270375F02C9CDF20003EC235 /* duck_passcode.tgs */; };
@@ -1046,7 +1045,6 @@
 		241C84EEC6DE72CAF8FED0F1 /* AppLinksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppLinksInstall.swift; sourceTree = "<group>"; };
 		24C7402F753180B03EBFF5D3 /* ChatModeTypes */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChatModeTypes; path = packages/ChatModeTypes; sourceTree = "<group>"; };
 		264AD8A3D9AD3219E7E4D8A9 /* StarsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = StarsUI; path = packages/StarsUI; sourceTree = "<group>"; };
-		2700B21F273ADC08003E4018 /* HotKey */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HotKey; path = packages/HotKey; sourceTree = "<group>"; };
 		27034075282CF79E00D0156C /* SceneKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SceneKit.framework; path = System/Library/Frameworks/SceneKit.framework; sourceTree = SDKROOT; };
 		270375F02C9CDF20003EC235 /* duck_passcode.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = duck_passcode.tgs; sourceTree = "<group>"; };
 		270376032CA1A760003EC235 /* duck_uploads.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = duck_uploads.tgs; sourceTree = "<group>"; };
@@ -1343,7 +1341,6 @@
 		27A6978E273D1DDE00B33415 /* FFMpegBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FFMpegBinding; path = "submodules/telegram-ios/submodules/FFMpegBinding"; sourceTree = "<group>"; };
 		27A69791273D20E800B33415 /* OpusBinding */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OpusBinding; path = "submodules/telegram-ios/submodules/OpusBinding"; sourceTree = "<group>"; };
 		27A697A7273D36A200B33415 /* Localization */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Localization; path = packages/Localization; sourceTree = "<group>"; };
-		27A697AA273D3B3D00B33415 /* NumberPluralization */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NumberPluralization; path = packages/NumberPluralization; sourceTree = "<group>"; };
 		27A710B628B8C8F100E65838 /* custom_reaction.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = custom_reaction.tgs; sourceTree = "<group>"; };
 		27A7D37B2600F58900A67737 /* voip_group_unmuted.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = voip_group_unmuted.mp3; sourceTree = "<group>"; };
 		27A7D37C2600F58A00A67737 /* voip_group_recording_started.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = voip_group_recording_started.mp3; sourceTree = "<group>"; };
@@ -1998,7 +1995,6 @@
 				27D43DA1279176E0006968A6 /* libavutil.a in Frameworks */,
 				272C1830267D00350030B5FB /* CoreMediaIO.framework in Frameworks */,
 				D00746EE2577A6BE0000DF74 /* Carbon.framework in Frameworks */,
-				2700B222273ADC94003E4018 /* HotKey in Frameworks */,
 				862490BB1C10403C81783E13 /* RichTextEditorViews in Frameworks */,
 				27D43DA82791771D006968A6 /* libwebpdecoder.a in Frameworks */,
 				271D4F3427689DF0004FD034 /* WebKit.framework in Frameworks */,
@@ -2666,13 +2662,11 @@
 				2785F7FE274F707F00FDF88F /* InAppSettings */,
 				2796FF022742459500DA653C /* Svg */,
 				276651DA273D569400671FB4 /* ApiCredentials */,
-				27A697AA273D3B3D00B33415 /* NumberPluralization */,
 				27A697A7273D36A200B33415 /* Localization */,
 				27A69791273D20E800B33415 /* OpusBinding */,
 				27A6978E273D1DDE00B33415 /* FFMpegBinding */,
 				279FD2AB273C1287004F08A1 /* tgcalls */,
 				279FD29E273C10AD004F08A1 /* BuildConfig */,
-				2700B21F273ADC08003E4018 /* HotKey */,
 				27B6D0452739379900C785C7 /* Postbox */,
 				27E5C3BE27397C5200C52BA0 /* sqlcipher */,
 				27E5C3BB273975D600C52BA0 /* MurMurHash32 */,
@@ -3666,7 +3660,6 @@
 				73CE745EC0FEF1BD8F78477C /* TelegramTheme */,
 				AA6DADE92CDBC5CCCA400CEC /* SceneEffects */,
 				D0A1B2C3D4E5F60000000004 /* WalletContext */,
-				2700B221273ADC94003E4018 /* HotKey */,
 				279FD2AC273C1291004F08A1 /* TgVoipWebrtc */,
 				27A6978F273D1DE900B33415 /* FFMpegBinding */,
 				27A69792273D210400B33415 /* OpusBinding */,
@@ -7164,10 +7157,6 @@
 		19BF18CAA1E210A7A35B1223 /* ChatModeTypes */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ChatModeTypes;
-		};
-		2700B221273ADC94003E4018 /* HotKey */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = HotKey;
 		};
 		275E851E2B20C79E007A72CA /* MetalEngine */ = {
 			isa = XCSwiftPackageProductDependency;

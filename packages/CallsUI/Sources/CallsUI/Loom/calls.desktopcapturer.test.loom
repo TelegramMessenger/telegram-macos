@@ -110,3 +110,21 @@ test "Escape closes the window without a choice" {
     handle("windowKey", args: ["escape"])
     expectCall("ui.done", args: [])
 }
+
+test "a second press on Share starts one share" {
+    set(defaults: ["screen": nil])
+    handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "A"]], "windows": [], "cameraAccess": true, "sharingAccess": true]])
+    tap("share")
+    tap("share")
+    expectCall("ui.done", count: 1)
+}
+
+test "nothing is shared after Cancel or Escape" {
+    set(defaults: ["screen": nil])
+    handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "A"]], "windows": [], "cameraAccess": true, "sharingAccess": true]])
+    handle("button", args: ["cancel"])
+    handle("button", args: ["share"])
+    handle("windowKey", args: ["escape"])
+    expectCall("ui.done", args: [], count: 1)
+    expectCall("ui.done", count: 1)
+}

@@ -1,11 +1,11 @@
-test "English auction countdown matches the Swift output" {
+test "English auction countdown shows the final seconds" {
     set(now: 1000)
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1001, "auctionStart": 0])
     handle("change", args: ["data"])
-    expect(button.subtitle == "0m left")
+    expect(button.subtitle == "00:01 left")
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1059, "auctionStart": 0])
     handle("change", args: ["data"])
-    expect(button.subtitle == "0m left")
+    expect(button.subtitle == "00:59 left")
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1060, "auctionStart": 0])
     handle("change", args: ["data"])
     expect(button.subtitle == "1m left")
@@ -41,15 +41,15 @@ test "English auction countdown matches the Swift output" {
     expect(button.subtitle == "14d 0h 0m left")
 }
 
-test "Japanese auction countdown matches the Swift output" {
+test "Japanese auction countdown shows the final seconds" {
     fixture("japanese")
     set(now: 1000)
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1001, "auctionStart": 0])
     handle("change", args: ["data"])
-    expect(button.subtitle == "0分 left")
+    expect(button.subtitle == "00:01 left")
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1059, "auctionStart": 0])
     handle("change", args: ["data"])
-    expect(button.subtitle == "0分 left")
+    expect(button.subtitle == "00:59 left")
     set(data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1060, "auctionStart": 0])
     handle("change", args: ["data"])
     expect(button.subtitle == "1分 left")
@@ -104,6 +104,13 @@ test "a waiting bought gifts link ignores another tap" {
     expectCall("navigate.giftAuction", count: 1)
 }
 
+test "a missing auction has an explanation and a dismiss button" {
+    set(data: ["ready": true, "hasGift": false])
+    handle("change", args: ["data"])
+    expect(button.title == "Modal.OK")
+    expect(element("unavailable").text == "Auction doesn't exist")
+}
+
 test "the variants of an auction that is gone say so" {
     scenario("gone")
     handle("link", args: ["variants"])
@@ -133,6 +140,12 @@ test "The document builds the link spans with the gift emoji and the first chevr
     expect(auctionSpans("Plain > text 🤡", "accent", nil, nil) == [["color": "accent", "text": "Plain > text 🤡"]])
 }
 
+test "The Join button counts the last seconds" {
+    set(now: 1000, data: ["dropSize": 10, "finished": false, "startDate": 1, "endDate": 1045, "auctionStart": 0])
+    handle("change", args: ["data"])
+    expect(button.subtitle == "00:45 left")
+}
+
 test "Bold words of a translated introduction are drawn bold, without their marks" {
     expect(auctionSpans("Die **10**-höchsten Bieter erhalten **Loom**-Geschenke.\n[Mehr >]()", "white@0.8", nil, nil) == [["color": "white@0.8", "text": "Die "], ["color": "white@0.8", "weight": "medium", "text": "10"], ["color": "white@0.8", "text": "-höchsten Bieter erhalten "], ["color": "white@0.8", "weight": "medium", "text": "Loom"], ["color": "white@0.8", "text": "-Geschenke.\n"], ["color": "white@0.8", "weight": "medium", "link": "about", "text": "Mehr >"]])
 }
@@ -147,6 +160,10 @@ test "an auction that couldn't be opened isn't called gone" {
     scenario("unopened")
     handle("link", args: ["variants"])
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "auction extensions keep the seconds after a minute" {
+    expect(contains(roundDetail([["num": 1, "duration": 300, "extendWindow": 90, "extendTop": 3]], 1, 0).value, "1 minute, 30 seconds"))
 }
 
 test "a cancelled opening of the auction is no refusal" {

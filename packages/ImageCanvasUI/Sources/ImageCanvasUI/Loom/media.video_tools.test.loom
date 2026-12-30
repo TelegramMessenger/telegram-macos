@@ -88,3 +88,13 @@ test "Adjustment sliders report through their contract events" {
     handle("adjustScrub", args: ["slider.exposure", "end"])
     expect(!element("hud").exists)
 }
+
+test "the note over the video repeats the value of the row" {
+    handle("adjustScrub", args: ["slider.contrast", "start"])
+    handle("adjustChange", args: ["slider.contrast", -50])
+    expect(element("value.contrast").text == "-0.50" && element("hud").exists && element("hud.text").text == "Contrast  -0.50")
+    handle("adjustChange", args: ["slider.contrast", 25])
+    expect(element("value.contrast").text == "+0.25" && element("hud").exists && element("hud.text").text == "Contrast  +0.25")
+    handle("adjustChange", args: ["slider.contrast", 0])
+    expect(element("hud").exists && element("hud.text").text == "Contrast  0")
+}

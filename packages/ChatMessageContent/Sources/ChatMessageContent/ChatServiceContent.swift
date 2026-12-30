@@ -1,4 +1,5 @@
 import LoomCore; import ChatCore
+import FeatureNavigation
 import Foundation
 import LoomUI; import PlatformServices
 import TelegramCore
@@ -83,8 +84,13 @@ public struct ChatServiceContent {
             walletText(action)
         case .phoneNumberRequest, .suggestedPostApprovalStatus:
             composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(theme.fontSize))
-        case .suggestedBirthday:
+        case let .suggestedBirthday(birthday):
             appendLinkingAuthor(serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(theme.fontSize))
+            guard let date = birthday.dateForPicker else { return }
+            composer.append(string: ": ", color: grayTextColor, font: .normal(theme.fontSize))
+            let range = composer.append(string: birthday.formatted, color: grayTextColor, font: .medium(theme.fontSize))
+            guard authorId != context.peerId else { return }
+            composer.add(link: inAppLink.callback("", { [context] _ in context.addBirthday(height: 394, suggested: date) }), for: range, color: linkColor)
         case .unknown, .historyCleared, .phoneCall, .conferenceCall, .giftCode, .prizeStars:
             break
         }

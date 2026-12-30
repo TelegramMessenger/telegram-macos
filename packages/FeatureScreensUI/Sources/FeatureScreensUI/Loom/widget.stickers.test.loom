@@ -45,3 +45,35 @@ test "the icons make way when three names do not fit beside them" {
     expect(choiceRoom([53, 75, 102]) == ["icons": false, "widths": [61, 83, 110]])
     expect(choiceRoom([90, 100, 110]) == ["icons": false, "widths": [0, 0, 0]])
 }
+
+test "an added pack leaves the trending row when no other pack is left to show" {
+    handle("packAdded", args: ["pack2"])
+    expect(!element("pack.2").exists)
+    expect(count(shownPacks) == 2 && shownPacks[0].id == "1" && shownPacks[1].id == "3")
+    expect(element("pack.1").frame.width == 145 && element("pack.3").frame.width == 145)
+}
+
+test "the place of an added pack goes to a pack that is not shown yet" {
+    set(packs: [
+        ["id": "1", "shortName": "pack1", "title": "Cats", "thumbnail": ""],
+        ["id": "2", "shortName": "pack2", "title": "Dogs", "thumbnail": ""],
+        ["id": "4", "shortName": "pack4", "title": "Birds", "thumbnail": ""],
+        ["id": "3", "shortName": "pack3", "title": "Space", "thumbnail": ""]
+    ])
+    handle("packAdded", args: ["pack2"])
+    expect(shownPacks[0].id == "1" && shownPacks[1].id == "4" && shownPacks[2].id == "3")
+    handle("packAdded", args: ["pack1"])
+    expect(count(shownPacks) == 2 && shownPacks[0].id == "4" && shownPacks[1].id == "3")
+}
+
+test "refreshing an empty row offers only packs not added in this session" {
+    scenario("none")
+    handle("packAdded", args: ["pack1"])
+    expect(count(shownPacks) == 0)
+    set(packs: [
+        ["id": "1", "shortName": "pack1", "title": "Cats", "thumbnail": "", "installed": true],
+        ["id": "2", "shortName": "pack2", "title": "Dogs", "thumbnail": ""]
+    ])
+    handle("change", args: ["packs"])
+    expect(count(shownPacks) == 1 && shownPacks[0].id == "2")
+}

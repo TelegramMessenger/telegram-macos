@@ -59,7 +59,7 @@ func clockNeeded() {
         || (auction.endDate != nil && (now == 0 || timestamp() <= auction.endDate))
 }
 func bidButton() {
-    ["title": l10n(early() ? "Star.Auction.PlaceEarlyBid" : "Star.Auction.PlaceBid"), "enabled": preview.limited != nil]
+    auction.finished == true ? ["title": "Modal.OK", "enabled": true] : ["title": l10n(early() ? "Star.Auction.PlaceEarlyBid" : "Star.Auction.PlaceBid"), "enabled": preview.limited != nil]
 }
 
 on appear() {
@@ -68,13 +68,13 @@ on appear() {
 }
 on change(slot) {
     if slot == "rotation" || slot == "me" || slot == "traits" || slot == "limited" { preview = upgradePreview() }
-    if slot == "preview" || slot == "limited" || slot == "me" || slot == "now" {
+    if slot == "auction" || slot == "preview" || slot == "limited" || slot == "me" || slot == "now" {
         let next = bidButton()
         if button != next { button = next }
     }
 }
 on primary() {
-    if button.enabled {
+    if auction.finished == true { ui.done() } else if button.enabled {
         try { await navigate.giftAuction(giftId, nil) } catch err {
             if err != "cancelled" { ui.toast(l10n(err == "notExists" ? "Auction.Error.NotExists" : "UnknownError")) }
         }

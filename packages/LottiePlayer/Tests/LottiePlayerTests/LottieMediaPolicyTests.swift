@@ -16,4 +16,24 @@ final class LottieMediaPolicyTests: XCTestCase {
     func testAHeldFrameWinsOverEveryOtherFlag() {
         XCTAssertEqual(LottiePlayPolicy.media(loop: true, still: true, held: 7, from: 1, to: 20), .loopAt(firstStart: 7, range: 7 ... 7))
     }
+
+    func testFrameModeMatchesPlayPolicy() {
+        let cases: [(LottiePlayPolicy, Bool, String)] = [
+            (.loop, false, "loop"),
+            (.loop, true, "still"),
+            (.loopAt(firstStart: nil, range: 3 ... 9), false, "loop:from=3:to=9"),
+            (.once, false, "once:end=first"),
+            (.onceEnd, false, "once:end=last"),
+            (.toEnd(from: 4), false, "once:from=4:end=last"),
+            (.toStart(from: 4), false, "once:end=first"),
+            (.framesCount(1), false, "still"),
+            (.framesCount(5), false, "once:to=4:end=last"),
+            (.onceToFrame(8), false, "once:to=8:end=last"),
+            (.playCount(2), false, "once:count=2:end=first"),
+            (.playCount(0), false, "still"),
+        ]
+        for (policy, still, expected) in cases {
+            XCTAssertEqual(policy.frameMode(still: still), expected)
+        }
+    }
 }

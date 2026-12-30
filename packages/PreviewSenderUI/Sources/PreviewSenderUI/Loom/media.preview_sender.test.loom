@@ -832,3 +832,9 @@ test "a chat where messages cost Stars isn't offered to send media later, a spoi
     expect(sendMenuItems(true) == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"], ["id": "spoiler", "title": "Send With Spoiler", "icon": "menu_send_spoiler"]])
     expect(dialogSendItems() == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"]])
 }
+
+test "the badge of a message effect has a name for a screen reader" {
+    set(session: ["ready": true, "rows": [], "effectId": "42", "composerHeight": 40])
+    expect(element("effectBadge").exists)
+    expect(effectBadgeName() == "Add an animation effect")
+}

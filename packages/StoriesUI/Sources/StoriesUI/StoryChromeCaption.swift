@@ -169,7 +169,7 @@ extension StoryChromeView {
         case "captionLink":
             if let target = arguments.first?.asString { openCaptionLink(target) }
         case "captionCopyCode":
-            if let code = arguments.first?.asInt.flatMap(state.codeText) { state.interactions.copyToClipboard?(code) }
+            if let code = arguments.first?.asInt.flatMap(state.codeText) { Platform.current.pasteboard.copy(code) }
         default:
             return false
         }
@@ -238,11 +238,7 @@ extension StoryChromeView {
             LoomStoryCaptionRepost(name: $0.name, channel: $0.channel, group: $0.group, placeholder: L.voiceOver.commonStory, loadsText: $0.storyId != nil && arguments != nil)
         }
         state.repostDisposable.set(nil)
-        guard let content else {
-            layoutCaption()
-            return
-        }
-        if let storyId = content.storyId, let arguments {
+        if let storyId = content?.storyId, let arguments {
             state.repostDisposable.set(((arguments.actions?.loadForward(storyId) ?? Promise(nil)).get() |> deliverOnMainQueue).start(next: { [weak self] item in
                 guard let self else { return }
                 self.captionState.repost?.load(item?.text)

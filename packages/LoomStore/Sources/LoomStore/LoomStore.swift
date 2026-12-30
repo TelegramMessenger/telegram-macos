@@ -417,11 +417,7 @@ public final class LoomStore {
         locked { spaces[namespace.id] }?.keys(prefix: prefix) ?? []
     }
 
-    public func usage(_ namespace: LoomStoreNamespace) -> LoomStoreUsage {
-        usage(namespace, generation: nil)
-    }
-
-    fileprivate func usage(_ namespace: LoomStoreNamespace, generation: Int?) -> LoomStoreUsage {
+    public func usage(_ namespace: LoomStoreNamespace, generation: Int? = nil) -> LoomStoreUsage {
         let limits = configuration.limits(for: namespace.kind)
         return locked {
             if let generation, generation != (generations[namespace.id] ?? 0) {
@@ -672,11 +668,7 @@ public final class LoomStore {
 
     var observedNamespaceCount: Int { locked { observers.count } }
 
-    public func observe(_ namespace: LoomStoreNamespace, key: String?, _ handler: @escaping (String?) -> Void) -> LoomStoreObservation {
-        observe(namespace, key: key, generation: nil, handler)
-    }
-
-    fileprivate func observe(_ namespace: LoomStoreNamespace, key: String?, generation: Int?, _ handler: @escaping (String?) -> Void) -> LoomStoreObservation {
+    public func observe(_ namespace: LoomStoreNamespace, key: String?, generation: Int? = nil, _ handler: @escaping (String?) -> Void) -> LoomStoreObservation {
         let id = namespace.id
         let token: Int? = locked {
             if let generation, generation != (generations[id] ?? 0) { return nil }

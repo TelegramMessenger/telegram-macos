@@ -41,24 +41,22 @@ func translatedPercent(translated, total) {
 func translationProgress(translated, total) = total == nil || translated == nil ? "" : amounts.percentArgument(l10n("ApplyLanguage.ChangeLanguageUnofficialText1"), total > 0 ? translatedPercent(translated, total) : "0")
 
 on primary() {
-    if !applying {
+    if !applying && code != nil && code != "" {
         applying = true
         button = ["loading": true]
         try {
             await language.apply(code)
             ui.done()
         } catch err {
-            if err != "cancelled" {
-                applying = false
-                button = ["loading": false]
-                ui.info(l10n("UnknownError"))
-            }
+            applying = false
+            button = ["loading": false]
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
 }
 
 FormPage(sections: [["id": "text"]]) {
     slot section(s) {
-        LanguagePreviewText(text: official ? l10n("ApplyLanguage.ChangeLanguageOfficialText", name) : l10n("ApplyLanguage.ChangeLanguageUnofficialText1", name, translationProgress(translatedStringCount, totalStringCount))).markdown("semibold").textAlign(.center).onLink { navigate.url(platformUrl) }.padding(h: 27, top: 6, bottom: 5).fillWidth()
+        LanguagePreviewText(text: official ? l10n("ApplyLanguage.ChangeLanguageOfficialText", name) : l10n("ApplyLanguage.ChangeLanguageUnofficialText1", name, translationProgress(translatedStringCount, totalStringCount))).markdown("semibold").textAlign(.center).onLink { if platformUrl != "" { navigate.url(platformUrl) } }.padding(h: 27, top: 6, bottom: 5).fillWidth()
     }
 }

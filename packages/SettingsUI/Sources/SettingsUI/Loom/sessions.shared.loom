@@ -72,7 +72,7 @@ func joined(first, second) = join(filter([trim(first), trim(second)], part => pa
 
 func prefixWithDots(value, maxLen) = count(value) > maxLen ? substring(value, 0, maxLen - 3) + "..." : value
 
-func formatApp(appName, appVersion, platform, systemVersion) = trim(appName + " " + prefixWithDots(appVersion, 30) + ", " + platform + " " + systemVersion)
+func formatApp(appName, appVersion, platform, systemVersion) = join(filter([joined(appName, prefixWithDots(appVersion, 30)), joined(platform, systemVersion)], part => part != ""), ", ")
 
 func formatLocation(ip, country) = trim(ip + " " + country)
 

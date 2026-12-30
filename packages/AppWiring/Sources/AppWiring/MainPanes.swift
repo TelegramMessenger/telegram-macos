@@ -97,7 +97,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     public init(_ context: Context, frame: CGRect, shell: AppShell<Context>, pages: LoomNavigationHost, cursor: @escaping (PlatformCursorShape) -> LoomSplitCursor?) {
         columns = WindowColumns(frame: frame, list: { shell.root }, content: pages,
-                                settings: .init(width: { FastSettings.leftColumnWidth }, setWidth: FastSettings.updateLeftColumnWidth, isNarrow: { FastSettings.isMinimisize }, setNarrow: { FastSettings.isMinimisize = $0 }),
+                                settings: .init(width: { DeviceSettings.leftColumnWidth ?? MainSplitLoomLayout.current.sidebarWidth ?? 300 }, setWidth: DeviceSettings.updateLeftColumnWidth, isNarrow: { DeviceSettings.isMinimisize }, setNarrow: { DeviceSettings.isMinimisize = $0 }),
                                 cursor: cursor)
         (self.context, self.shell, self.pages) = (context, shell, pages)
         split.layoutTokens = LoomSkinHost.tokens
@@ -257,6 +257,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         split.updateSidebarLayout(animated: true) {
             self.layout = layout
             split.sidebarSide = layout.sidebarSide
+            columns.resizeList()
             placeFolders()
             updateChrome(for: split.state.legacy, animated: true)
         }
@@ -345,15 +346,16 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         split.state.legacy != .single && split.state.legacy != .minimisize && split.canShowTrailing(width: EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: 380)
     }
     public var offersEmoji: Bool { chat?.canShowEntertainmentSidebar == true && fitsEmoji }
-    public var showsEmoji: Bool { infoPane == nil && selected is EntertainmentSidebarPane }
+    public var showsEmoji: Bool { !hasDock() && infoPane == nil && selected is EntertainmentSidebarPane }
 
     private var selected: LoomSplitPane? {
         let topics = topicsOpen && topicsOwner === pages.controller && hasSelectedChat ? topics : nil
-        guard FastSettings.sidebarShown, hasSelectedChat, let emojiPane, emojiPane.canShow(inChat: chat?.canShowEntertainmentSidebar == true), fitsEmoji, topics == nil || prefersEmoji else { return topics }
+        guard DeviceSettings.sidebarShown, hasSelectedChat, let emojiPane, emojiPane.canShow(inChat: chat?.canShowEntertainmentSidebar == true), fitsEmoji, topics == nil || prefersEmoji else { return topics }
         return emojiPane
     }
 
     public func updateTrailing(animated: Bool = false, replacementIsPop: Bool = false) {
+        defer { chat?.chatInteraction.update { $0.withToggledSidebarShown(showsEmoji) } }
         let sideWidth = LoomSkinHost.token("peerSidebarWidth", screen: "chat.screen")
         if let sideWidth, sideWidth > 0, let chat, chat.mode == .history, chat.isLoaded() {
             let header = chat.genericView.bubblesView, width = CGFloat(sideWidth)
@@ -375,7 +377,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         if sideWidth == nil { infoRequested = false }
         infoPane = nil
         if showsDock?(animated, replacementIsPop) == true { return }
-        if FastSettings.sidebarShown, hasSelectedChat, emojiPane == nil, let pane = EntertainmentSidebarPane(context: context) {
+        if DeviceSettings.sidebarShown, hasSelectedChat, emojiPane == nil, let pane = EntertainmentSidebarPane(context: context) {
             pane.screen.observe("canSendMessages") { [weak self] _ in self?.updateTrailing(animated: true, replacementIsPop: true) }
             emojiPane = pane
             shell.entertainmentSidebarNavigationChanged = { [weak self] in self?.updateTrailing(animated: true, replacementIsPop: true) }

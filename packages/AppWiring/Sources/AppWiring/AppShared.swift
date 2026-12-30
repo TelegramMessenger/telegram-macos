@@ -147,9 +147,10 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     }
 
     open override func accountClosed(_ id: AccountRecordId) {
+        defer { DesktopSettingsBackend.removeAccount(id.int64) }
         BrowserStateContext.cleanup(id)
         if let views = Platform.current.webViews {
-            FastSettings.clear_uuid(id.int64, lastAccount: openAccounts.state?.accounts.isEmpty == true) { store, finish in
+            AccountPreferences(id.int64).clearWebProfile(lastAccount: openAccounts.state?.accounts.isEmpty == true) { store, finish in
                 if store != .shared || ApiEnvironment.isolatedTestProfile == nil { views.removeData(from: store, completion: finish) }
             }
         }

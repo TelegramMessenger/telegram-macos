@@ -14,7 +14,6 @@ import LoomCore
 import LoomUI
 import LoomTelegram
 import LoomTelegramAPI
-import SettingsRules
 import TelegramEngineBackend
 
 public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
@@ -31,7 +30,7 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
         case let .setAccountTimeout(seconds):
             backend.privacyChanges.send(backend.engine.privacy.updateAccountRemovalTimeout(timeout: Int32(seconds)), as: "accountTimeout", for: ["accountTimeout"])
             context.privacyStore?.updatePrivacySettings { $0.accountRemovalTimeout = Int32(seconds) }
-        case let .setSecretPreview(on): FastSettings.setSecretChatWebPreviewAvailable(for: context.account.id.int64, value: on)
+        case let .setSecretPreview(on): AccountPreferences(context.account.id.int64).secretChatWebPreviewAvailable = on
         case let .setSuggestions(enabled): _ = (context.engine.peers.updateRecentPeersEnabled(enabled: enabled) |> then(enabled ? (context.engine.peers.managedUpdatedRecentPeers() |> take(1)) : Signal<Void, NoError>.complete())).start()
         default: return false
         }
@@ -164,7 +163,7 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
             "sensitiveContentEnabled": content.map { .bool($0.sensitiveContentEnabled) } ?? .null,
             "suggestions": .bool(recentPeersEnabled),
             "webSessions": .bool(webSessions > 0), "webSessionCount": .int(webSessions),
-            "secretPreview": FastSettings.isSecretChatWebPreviewAvailable(for: context.account.id.int64).map(Value.bool) ?? .null,
+            "secretPreview": AccountPreferences(context.account.id.int64).secretChatWebPreviewAvailable.map(Value.bool) ?? .null,
         ] as LoomRecord)
     }
 

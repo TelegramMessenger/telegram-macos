@@ -31,7 +31,7 @@ func linked(id) = first(programs.connected, p => linkId(p.linkURL) == id)
 func menuItem(action, title, icon, peerId, linkId) = ["id": ["action": action, "peerId": peerId, "linkId": linkId], "title": l10n(title), "icon": icon, "destructive": action == "leave"]
 
 on sortMenu() {
-    ui.menu("sorted", map(["date", "revenue", "profitability"], key => ["id": key, "title": sortTitle(key)]))
+    ui.menu("sorted", map(["date", "revenue", "profitability"], key => ["id": key, "title": sortTitle(key), "checked": key == sort]))
 }
 
 on appear() { barTitle = onlyDemo ? "AffiliatePrograms.ExistingPrograms" : "" }

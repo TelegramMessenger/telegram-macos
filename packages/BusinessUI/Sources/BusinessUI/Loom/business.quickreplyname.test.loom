@@ -13,10 +13,10 @@ test "an underscore typed between words stays in the name" {
 test "the title says add for a new reply and edit for a renamed one" {
     set(initial: "")
     handle("appear")
-    expect(heading == "Business.QuickReply.Add.Info")
+    expect(heading == "Business.QuickReply.Add")
     set(initial: "hello")
     handle("appear")
-    expect(heading == "Business.QuickReply.Edit.Info")
+    expect(heading == "Business.QuickReply.EditName")
 }
 
 test "a typed shortcut counts as unsaved until it is put back" {
@@ -38,4 +38,15 @@ test "an oversized shortcut stays in the field and can be shortened" {
     handle("input", args: ["name", "abcdefghijklmnopqrstuvwxyz012345"])
     handle("primary")
     expectCall("ui.done", args: ["abcdefghijklmnopqrstuvwxyz012345"], count: 1)
+}
+
+test "submitting clears draft and ignores late edits" {
+    set(initial: "hello", name: "hello")
+    handle("appear")
+    type("name", "s")
+    handle("primary")
+    expectCall("ui.done", args: ["hellos"], count: 1)
+    expect(!hasDraft())
+    handle("input", args: ["name", "late"])
+    expect(name == "hellos")
 }

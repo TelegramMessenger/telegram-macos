@@ -45,7 +45,7 @@ on change(slot) {
 on askName(shortcut) {
     if shortcut == nil && isFull() {
         ui.toast(l10n("Premium.Limit.Reached"))
-    } else {
+    } else if shortcut == nil || any(replies.items, r => r.id == shortcut) {
         naming = ["shortcut": shortcut, "id": shortcutId(shortcut)]
         ui.modal("business.quickreplyname", ["name": shortcut ?? "", "initial": shortcut ?? "", "names": map(replies.items, "id")], "named")
     }
@@ -62,15 +62,23 @@ on named(name) {
         }
     }
 }
-on openReply(shortcut) { navigate.quickReply(shortcut, shortcutId(shortcut)) }
+on openReply(shortcut) {
+    if !editing && any(replies.items, r => r.id == shortcut) { navigate.quickReply(shortcut, shortcutId(shortcut)) }
+}
 on done() { setEditing(!editing) }
 on menu(id, isReply) {
-    if isReply || id != "add" {
-        ui.menu("rowAction", [["title": l10n("Business.QuickReply.EditName"), "id": ["editName", id, shortcutId(id)], "icon": "menu_edit"]])
+    if (isReply || id != "add") && any(replies.items, r => r.id == id) {
+        ui.menu("rowAction", [
+            ["title": l10n("Business.QuickReply.EditName"), "id": ["editName", id, shortcutId(id)], "icon": "menu_edit"],
+            ["separator": true],
+            ["title": l10n("Modal.Delete"), "id": ["remove", id, shortcutId(id)], "destructive": true, "icon": "menu_clear_history"]
+        ])
     }
 }
 on rowAction(pick) {
-    if pick[0] == "editName" && pick[2] != nil && shortcutId(pick[1]) == pick[2] { emit("askName", pick[1]) }
+    if pick[2] != nil && shortcutId(pick[1]) == pick[2] {
+        if pick[0] == "remove" { emit("remove", pick[1]) } else { emit("askName", pick[1]) }
+    }
 }
 on remove(id) {
     let target = shortcutId(id)
@@ -81,7 +89,7 @@ on remove(id) {
 }
 on reordered(from, to) {
     let size = count(replies.items)
-    if from != to && from >= 0 && to >= 0 && from < size && to < size {
+    if editing && from != to && from >= 0 && to >= 0 && from < size && to < size {
         replies["items"] = moved(replies.items, from, to)
         business.reorderQuickReplies(filter(map(replies.items, r => shortcutId(r.id)), id => id != nil))
     }

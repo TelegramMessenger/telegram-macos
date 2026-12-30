@@ -45,6 +45,7 @@
   "title": "Makers"
  },
  "scenarios": {
+  "silent": {"libraries": {"community.save": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}, "community.delete": {"value": null, "delayMs": 45000}}},
   "pending": {
    "state": {
     "data": {

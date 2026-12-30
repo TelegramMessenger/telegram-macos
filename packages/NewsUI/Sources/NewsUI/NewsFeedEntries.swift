@@ -1,12 +1,10 @@
 import Foundation
 import TelegramCore
 import TelegramTheme
-import TelegramUtils
 import Localization
 import InputDataUI
 import LoomCore
 import NewsRules
-import SwiftSignalKit
 
 struct NewsEntry: Comparable {
     enum Content: Equatable {

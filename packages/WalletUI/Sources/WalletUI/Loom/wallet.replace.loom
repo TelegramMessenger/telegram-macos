@@ -11,10 +11,11 @@ import payments
 import "./wallet.error.text.loom"
 
 state creating = false
+state importing = false
 
 on open(id) {
-    if id == "create" && !creating { creating = true; payments.createWallet() }
-    if id == "import" && !creating { ui.done("import") }
+    if id == "create" && !creating && !importing { creating = true; payments.createWallet() }
+    if id == "import" && !creating && !importing { importing = true; ui.done("import") }
 }
 on walletCreated() { payments.resetWalletTooltip() }
 on walletTooltipReset() { ui.done("created") }

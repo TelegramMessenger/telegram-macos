@@ -125,3 +125,35 @@ test "Return on a form with a gap puts the cursor where something is missing" {
     handle("checked", args: [["host": "", "port": "1080", "kind": "socks5", "passwordEmpty": true]])
     expectCall("ui.focus", args: ["host"])
 }
+
+test "editing a SOCKS5 host or port without credentials keeps them absent" {
+    set(kind: "socks5", host: "", port: "", username: nil, hasPassword: false, secretLength: 0)
+    set(host: "192.0.2.7")
+    handle("input", args: ["host", "192.0.2.7"])
+    handle("input", args: ["port", "1081"])
+    expect(username == nil && !hasPassword)
+    handle("done")
+    expectCall("proxy.check", args: ["checked", "socks5", "192.0.2.7", "1081", nil, false], count: 1)
+    handle("checked", args: [["kind": "socks5", "host": "192.0.2.7", "port": 1081, "passwordEmpty": true]])
+    expectCall("proxy.save", args: ["socks5", "192.0.2.7", "1081", nil, false], count: 1)
+    handle("select", args: ["copy"])
+    expectCall("proxy.copyLink", args: ["socks5", "192.0.2.7", "1081", nil, false], count: 1)
+}
+
+test "clearing SOCKS5 credentials drops them instead of keeping empty ones" {
+    set(kind: "socks5", host: "proxy.example.com", port: "1080", username: "user", hasPassword: false, secretLength: 0)
+    handle("input", args: ["port", "1081"])
+    expect(username == "user" && !hasPassword)
+    handle("input", args: ["password", 6])
+    expect(hasPassword && secretLength == 6)
+    set(host: "proxy2.example.com")
+    handle("input", args: ["host", "proxy2.example.com"])
+    expect(username == "user" && hasPassword && secretLength == 6)
+    handle("input", args: ["password", 0])
+    expect(!hasPassword && secretLength == 0)
+    set(username: "")
+    handle("input", args: ["username", ""])
+    expect(username == nil && !hasPassword)
+    handle("done")
+    expectCall("proxy.check", args: ["checked", "socks5", "proxy2.example.com", "1081", nil, false], count: 1)
+}

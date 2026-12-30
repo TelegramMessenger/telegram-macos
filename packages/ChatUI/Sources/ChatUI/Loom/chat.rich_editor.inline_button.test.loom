@@ -140,3 +140,51 @@ test "every action shows only its own field, and the explanation of a fixed acti
     expect(!element("url").exists && !element("user").exists)
     expect(element("label").frame.y < element("action").frame.y && element("action").frame.y < element("actionNote").frame.y)
 }
+
+test "hidden style, hidden delete, mismatched user picker, invalid action, and repeat submit are ignored" {
+    set(label: "Alice", actionKind: "copyText", actionText: "Code", isBlockPill: true, showsDelete: false)
+    handle("appear")
+    handle("open", args: ["style.link"])
+    expect(style == "none")
+    handle("open", args: ["user"])
+    expectCall("ui.pickPeer", count: 0)
+    handle("open", args: ["delete"])
+    expectCall("ui.done", count: 0)
+    handle("actionPicked", args: ["invalid"])
+    expect(actionKind == "copyText")
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}
+
+test "a button label of only spaces is saved as no label, and spaces around a label are dropped" {
+    handle("appear")
+    set(actionKind: "disabled", label: "   ")
+    handle("primary")
+    expectCall("ui.done", args: [["label": "", "actionKind": "disabled", "actionText": "", "profileId": "", "style": style]], count: 1)
+}
+
+test "spaces around a button label are not saved and do not count to its limit" {
+    handle("appear")
+    set(actionKind: "disabled", label: " " + padEnd("", 64, "a") + " ")
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("ui.done", args: [["label": padEnd("", 64, "a"), "actionKind": "disabled", "actionText": "", "profileId": "", "style": style]], count: 1)
+}
+
+test "a new button without a label is not made" {
+    set(actionText: "https://example.org")
+    handle("primary")
+    expectCall("ui.shake", args: ["label"], count: 1)
+    set(label: "  ", actionKind: "copyText", actionText: "1234")
+    handle("primary")
+    expectCall("ui.shake", args: ["label"], count: 2)
+    set(actionKind: "userProfile", profileId: "42")
+    handle("primary")
+    expectCall("ui.shake", args: ["label"], count: 3)
+    expectCall("ui.done", count: 0)
+    set(label: "Alice")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}

@@ -96,7 +96,7 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
             updates = resets.get() |> mapToSignal { [account = context.account] in accountNetworkUsageStats(account: account, reset: $0 > 0 ? [.wifi, .cellular] : []) }
             |> map { stats in
                 LoomAppDataUpdate(Self.networkUsage(since: stats.resetWifiTimestamp, wifi: [
-                    ("messages", stats.generic.wifi), ("photos", stats.image.wifi), ("videos", stats.video.wifi), ("audio", stats.audio.wifi), ("files", stats.file.wifi)]))
+                    ("messages", stats.generic.wifi), ("photos", stats.image.wifi), ("videos", stats.video.wifi), ("audio", stats.audio.wifi), ("files", stats.file.wifi), ("stickers", stats.sticker.wifi), ("voice", stats.voiceMessage.wifi), ("calls", stats.call.wifi)]))
             }
         default: return nil
         }

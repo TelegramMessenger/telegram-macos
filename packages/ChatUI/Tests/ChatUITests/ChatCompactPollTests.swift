@@ -268,12 +268,11 @@ extension ChatHistoryMediaModeTests {
             for _ in 0 ..< 3 { _ = expiredRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2) }
             XCTAssertEqual(invalidations, 0)
 
-            let openP = makeQuiz(voted: false, isQuiz: false, openAnswers: true)
-            let closedP = makeQuiz(voted: false, isQuiz: false, openAnswers: false)
-            let closedRow = try pollRow(poll: closedP, in: context)
-            let openRow = try pollRow(poll: openP, in: context)
-            XCTAssertGreaterThan(openRow.item.geometry?.height ?? 0, closedRow.item.geometry?.height ?? 0)
-            XCTAssertTrue(try XCTUnwrap(openRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)).extras.anchors.contains { $0.0 == "poll:addOption" })
+            let long = [TelegramMediaPollOption(text: String(repeating: "Long ", count: 60), entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil)]
+            let closedRow = try pollRow(poll: makeQuiz(voted: false, isQuiz: false, options: long), in: context)
+            let openRow = try pollRow(poll: makeQuiz(voted: false, isQuiz: false, openAnswers: true, options: long), in: context)
+            let add = try XCTUnwrap(openRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)?.extras.anchors.first { $0.0 == "poll:addOption" }?.1.height)
+            XCTAssertTrue(add < 60 && abs(openRow.item.height - closedRow.item.height - add) < 1)
             XCTAssertFalse(closedRow.item.activate("poll:addOption"))
 
             let botRow = try pollRow(poll: makeQuiz(voted: false), bot: true, in: context)
@@ -335,12 +334,8 @@ extension ChatHistoryMediaModeTests {
             }
 
             let rows = try (1 ... 6).map { try pollRow(poll: deadline, id: Int32($0), in: context).item }
-            let frame = CGRect(x: 0, y: 0, width: 460, height: 160)
-            let window = UITestBootstrap.window(size: frame.size, deferred: false)
+            let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 160), rows: rows.reversed())
             defer { window.close() }
-            let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
-            window.mount(list.view)
-            list.set(newestFirst: rows.reversed(), animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
             let farthest = try XCTUnwrap(rows.first)
             let key = list.key(for: farthest)
             XCTAssertNil(list.drawnRows.token(for: key))

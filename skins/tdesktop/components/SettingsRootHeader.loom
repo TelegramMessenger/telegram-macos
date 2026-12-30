@@ -5,6 +5,7 @@ component SettingsRootHeader(title, modal = false, sidebar = false, smooth = fal
             Spacer()
             ZStack(alignment: .leading) { content }.frame(width: searching ? "100%" : 0, height: 30).clip()
         }.padding(h: 14).frame(height: 46).fillWidth().margin(top: searching ? 56 : 0).opacity(searching ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+            .accessibility(role: searching ? "" : "none")
         if searching {
             Rect().frame(height: 1).fillWidth().background("shadowLine").margin(top: 56).hitThrough().accessibility(role: "none")
             HStack(spacing: 0) {

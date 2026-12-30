@@ -119,6 +119,14 @@ extension ChatHistoryMessageRow {
     }
 }
 
+extension ChatFloatingAvatarRow {
+    func openInfo() {
+        guard let peer, peer.id.id._internalGetInt64Value() != 0, let message = firstMessage else { return }
+        context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
+        chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
+    }
+}
+
 extension ChatCompactMediaChromeRow {
     func menuAndReplyActions(checkPrivateReply: Bool = true) -> [PlatformAccessibilityAction]? {
         let actions = drawnActions(markup: markup, comments: comments) { [weak self] in self?.activate($0) ?? false }
@@ -154,12 +162,6 @@ extension ChatCompactMediaChromeRow {
     }
     var isSharable: Bool { listChrome?.share ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true || mediaChrome?.botShare == true) }
 
-    func openInfo() {
-        guard let peer, let message = firstMessage else { return }
-        context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
-        chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
-    }
-
     func shareCompactMedia() -> Bool {
         guard isSharable, let message = firstMessage else { return false }
         var origin = chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId)
@@ -176,35 +178,19 @@ extension ChatCompactMediaChromeRow {
         if message?.id.peerId.namespace == Namespaces.Peer.SecretChat {
             chrome.families.insert(.secret)
         }
-        func add(_ suffix: String, _ text: ChatHostSelectableText, at point: CGPoint, region: ChatLoomTextBubble.Region? = nil) -> CGRect {
-            chrome.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: text.layoutSize, origin: point), region: region))
-            return CGRect(origin: point, size: text.layoutSize)
-        }
         let headerWidth = chromeContent.width - chromeHeaderLeading * 2
         if let original = mediaHeader,
            let ink = ChatCompactChrome.loomHeaderInk(headerWidth > 0 ? original.measured(blockWidth: headerWidth) : original,
                                                       leading: chromeContent.minX + chromeHeaderLeading, trailing: chromeBubble.maxX) {
             let header = ink.header
             if let name = ink.name {
-                if let used = ChatLoomTextBubble.textFamilies(header.author) {
-                    chrome.families.formUnion(used)
-                }
-                _ = add("ln", header.author, at: name.origin, region: .senderName)
+                _ = chrome.add("ln", header.author, at: name.origin, region: .senderName)
             }
-            if let peer = header.verification, let rect = ink.verification {
-                chrome.addVerification(peer, message: message, color: ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation), frame: rect)
-            }
-            if let status = header.status, let rect = ink.status {
-                _ = ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &chrome)
-            }
-            var boostMarks: [ChatLoomTextBubble.Check] = []
-            _ = ink.addBoost(marks: &boostMarks, add: { add("lbb", $0, at: $1) })
-            chrome.marks += boostMarks
+            _ = chrome.addAuthorBadges(verification: header.verification, verificationFrame: ink.verification, status: header.status, statusFrame: ink.status,
+                                       message: message, incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
+            _ = ChatCompactChrome.placeBoost(header.boost, label: ink.boostLabel, icon: ink.boostIcon, suffix: "lbb", to: &chrome)
             if let badge = header.badge, let frame = ink.badge {
-                if let used = ChatLoomTextBubble.textFamilies(badge) {
-                    chrome.families.formUnion(used)
-                }
-                _ = add("lb", badge, at: frame.origin)
+                _ = chrome.add("lb", badge, at: frame.origin)
                 if let color = header.badgeBox, let box = ink.badgeBox(color: color, validatingFrame: false) {
                     chrome.boxes.append(box)
                 }
@@ -216,7 +202,7 @@ extension ChatCompactMediaChromeRow {
         }
         mediaChrome.marks?.append(to: &chrome, row: self, at: chromeStamp)
         ChatCompactChrome.shareButton(bubble: chromeBubble, stamp: chromeStamp, presentation: presentation, scale: presentation.scaleFactor,
-                                      shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming).map { chrome.addShare($0) }
+                                      shares: isSharable, source: mediaChrome.source != nil, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming).map { chrome.addShare($0) }
         if isBubbled, let comments {
             if commentsOverlay {
                 _ = ChatCompactChrome.addOverlay(comments, stamp: chromeStamp, round: commentsOverlayRound, presentation: presentation, into: &chrome)

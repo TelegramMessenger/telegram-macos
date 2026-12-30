@@ -116,9 +116,9 @@ on appear() {
 
 func profileName(typed, old, next) = typed == old ? next : typed
 func bioTooLong() = utf16(about) > data.aboutLimit
-func hasBioDraft() = layout == 1 ? aboutEdited && (savingBio || bioTooLong()) : (data.aboutKnown ? about != data.about : aboutEdited)
+func hasBioDraft() = layout == 1 ? aboutEdited && (savingBio || bioTooLong()) : (data.aboutKnown ? trim(about) != data.about : aboutEdited)
 func hasDraft() = submitted != nil ? !saved
-    : data != nil && (firstName != data.firstName || lastName != data.lastName || hasBioDraft())
+    : data != nil && (typedName.person(firstName, lastName) != typedName.person(data.firstName, data.lastName) || hasBioDraft())
 
 on change(name) {
     if name == "profile" || name == "appLocale" {
@@ -178,7 +178,9 @@ on saveBio() {
 }
 
 on done() {
-    if canSave {
+    if layout == 1 {
+        emit("saveBio")
+    } else if canSave {
         let name = typedName.person(firstName, lastName)
         if bioTooLong() {
             ui.shake("about")
@@ -187,13 +189,14 @@ on done() {
             ui.shake("first_name")
         } else {
             let namesChanged = name != typedName.person(data.firstName, data.lastName)
-            let aboutChanged = data.aboutKnown ? about != data.about : aboutEdited
+            let bio = trim(about)
+            let aboutChanged = data.aboutKnown ? bio != data.about : aboutEdited
             if namesChanged || aboutChanged {
                 submitted = ["firstName": firstName, "lastName": lastName, "about": about]
                 updateSaveButton()
                 var reply = nil
                 try {
-                    reply = await race(account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? about : nil), time.sleep(saveReplyTimeout))
+                    reply = await race(account.updateProfile(namesChanged ? name.first : nil, namesChanged ? name.last : nil, aboutChanged ? bio : nil), time.sleep(saveReplyTimeout))
                 } catch err { reply = err }
                 let outcome = saveReplyOutcome(reply)
                 if outcome.saved {

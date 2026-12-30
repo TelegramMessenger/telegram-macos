@@ -111,7 +111,7 @@ extension ChatLoomDrawnWebpage {
         if layout.isStickerPreview, let imageSize = layout.imageSize {
             let rect = CGRect(origin: imageOrigin(layout, size: imageSize), size: imageSize).offsetBy(dx: container.minX, dy: container.minY)
             guard ChatLoomDrawnChrome.valid(rect),
-                  addStickerPreview(layout, frame: rect, token: token, to: &chrome) else { return false }
+                  addStickerPreview(layout, frame: rect, to: &chrome) else { return false }
         }
 
         if let auction = layout.auctionAttribute, let imageSize = layout.imageSize {
@@ -280,8 +280,8 @@ extension ChatLoomDrawnWebpageMedia {
                            token: token, slot: "wp", id: "wpMusic", to: &chrome) else { return false }
         case let .sticker(file):
             guard chrome.element(ChatLoomDrawnWebpage.staticSticker(file, id: "wpStillSticker", frame: rect, account: account, small: false)) else { return false }
-        case .liveSticker:
-            guard chrome.element(.media("wpLiveSticker", kind: "wp", argument: "sticker.\(token)", rect)) else { return false }
+        case let .liveSticker(file):
+            guard chrome.element(.sticker("wpLiveSticker", file, rect)) else { return false }
         }
         chrome.anchor("webpage:media", rect)
         return true
@@ -459,7 +459,7 @@ extension ChatLoomDrawnWebpageMedia {
                     return false
                 }
             } else if let file = media as? TelegramMediaFile, Self.isGroupSticker(file) {
-                guard chrome.element(.media("wpGroupSticker\(index)", kind: "wp", argument: "gsticker.\(token)~\(index)", frame)) else { return false }
+                guard chrome.element(.sticker("wpGroupSticker\(index)", file, frame)) else { return false }
             } else {
                 return false
             }

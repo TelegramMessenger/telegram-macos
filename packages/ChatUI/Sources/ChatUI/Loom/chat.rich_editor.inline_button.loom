@@ -27,11 +27,12 @@ state showsDelete = true
 state pickVersion = 0
 state actionDrafts = [:]
 state opened = nil
+state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 
-func fields() = [label, actionKind, actionKind == "copyText" ? actionText : trim(actionText), profileId, style]
+func fields() = [trim(label), actionKind, actionKind == "copyText" ? actionText : trim(actionText), profileId, style]
 func parkedDraft(kind) = kind != actionKind && (kind == "userProfile" ? (actionDrafts[kind][1] ?? "") != "" : (actionDrafts[kind][0] ?? "") != "")
-func hasDraft() = opened != nil && (fields() != opened || any(keys(actionDrafts), kind => parkedDraft(kind)))
+func hasDraft() = !submitted && opened != nil && (fields() != opened || any(keys(actionDrafts), kind => parkedDraft(kind)))
 func hasActionText() = actionKind == "url" || actionKind == "copyText"
 func actionLimit() = actionKind == "url" ? 1024 : 4096
 func actionTitleKey() = actionKind == "url" ? "RichTextEditor.WindowController.ActionURL" : (actionKind == "copyText" ? "RichTextEditor.WindowController.ActionCopyText" : (actionKind == "userProfile" ? "RichTextEditor.WindowController.ActionUserProfile" : "RichTextEditor.ButtonActionNotEditable"))
@@ -67,7 +68,7 @@ on menu(id) {
 }
 
 on actionPicked(choice) {
-    if choice != actionKind {
+    if !submitted && contains(["url", "copyText", "userProfile"], choice) && choice != actionKind {
         pickVersion += 1
         ui.unfocus()
         actionDrafts[actionKind] = [actionText, profileId, pickedProfileName]
@@ -80,14 +81,15 @@ on actionPicked(choice) {
 }
 
 on userPicked(id, peer, version) {
-    if version == pickVersion && actionKind == "userProfile" && peer.user != nil && id != "" {
+    if !submitted && version == pickVersion && actionKind == "userProfile" && peer.user != nil && id != "" {
         profileId = id
         pickedProfileName = people.longName(peer.user)
     }
 }
 
 on open(id) {
-    if id == "user" {
+    if submitted { return }
+    if id == "user" && actionKind == "userProfile" {
         ui.unfocus()
         ui.pickPeer("userPicked", l10n("RichTextEditor.WindowController.ChooseUser"), ["contacts", "remote", "bots"], [], pickVersion)
     } else if id == "style.none" {
@@ -98,15 +100,17 @@ on open(id) {
         style = "danger"
     } else if id == "style.success" {
         style = "success"
-    } else if id == "style.link" {
+    } else if id == "style.link" && !isBlockPill {
         style = "link"
-    } else if id == "delete" {
+    } else if id == "delete" && showsDelete {
+        submitted = true
         ui.done(nil)
     }
 }
 
 on primary() {
-    if utf16(label) > 64 {
+    if submitted { return }
+    if utf16(trim(label)) > 64 || (trim(label) == "" && contains(["url", "copyText", "userProfile"], actionKind)) {
         ui.shake("label")
     } else if hasActionText() && utf16(actionText) > actionLimit() {
         ui.shake("url")
@@ -116,22 +120,26 @@ on primary() {
         if valid == nil {
             ui.shake("url")
         } else {
-            ui.done(["label": label, "actionKind": "url", "actionText": valid, "profileId": "", "style": style])
+            submitted = true
+            ui.done(["label": trim(label), "actionKind": "url", "actionText": valid, "profileId": "", "style": style])
         }
     } else if actionKind == "copyText" {
         if actionText == "" {
             ui.shake("url")
         } else {
-            ui.done(["label": label, "actionKind": "copyText", "actionText": actionText, "profileId": "", "style": style])
+            submitted = true
+            ui.done(["label": trim(label), "actionKind": "copyText", "actionText": actionText, "profileId": "", "style": style])
         }
     } else if actionKind == "userProfile" {
         if profileId == "" {
             ui.shake("user")
         } else {
-            ui.done(["label": label, "actionKind": "userProfile", "actionText": "", "profileId": profileId, "style": style])
+            submitted = true
+            ui.done(["label": trim(label), "actionKind": "userProfile", "actionText": "", "profileId": profileId, "style": style])
         }
     } else {
-        ui.done(["label": label, "actionKind": actionKind, "actionText": "", "profileId": "", "style": style])
+        submitted = true
+        ui.done(["label": trim(label), "actionKind": actionKind, "actionText": "", "profileId": "", "style": style])
     }
 }
 

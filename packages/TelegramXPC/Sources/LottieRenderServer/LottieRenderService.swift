@@ -19,7 +19,6 @@ public enum LottieRenderService {
     }
 
     private static func warmUp() {
-        XPCFrameSurface.warmUpWrites()
         helper_bootstrap_prepare("LottieRenderService", true)
     }
 
@@ -42,6 +41,7 @@ extension LottieHelperCore {
 
 extension TLottieBridge: LottieAnimationRendering {
     package var lottieTiming: (start: Int32, end: Int32, fps: Int32) { (startFrame(), endFrame(), fps()) }
+    package var lottieSize: (width: Int32, height: Int32) { (width(), height()) }
 
     package func setColor(_ color: LottieColorValue) {
         setColor(red: color.red, green: color.green, blue: color.blue, forKeyPath: color.keyPath)
@@ -49,12 +49,5 @@ extension TLottieBridge: LottieAnimationRendering {
 
     package func renderedFrame(_ index: Int32, width: Int32, height: Int32, bytesPerRow: Int32) -> Data? {
         frameData(index: index, width: width, height: height, bytesPerRow: bytesPerRow)
-    }
-
-    package func draw(_ batch: LottieFrameBatch, onto surface: AnyObject) -> Bool {
-        XPCFrameSurface.writeFrames(to: surface, byteCount: batch.byteCount, maximumBytes: LottieRenderLimits.maximumSurfaceBytes,
-                                    width: batch.width, height: batch.height, bytesPerRow: batch.bytesPerRow, render: renderFrameIfPossible) { write in
-            batch.render(start: startFrame(), end: endFrame(), draw: write)
-        }
     }
 }

@@ -1434,6 +1434,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "color: \"accent\", expanded: true"
     },
+    "MessageEmojiFrames": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "Custom emoji in the measured glyph boxes of a message. The source supplies the playback mode and optional template tint.",
+      "parameters": ["s", "x = 0", "y = 0", "m = null", "above = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "s: [[\"em\": [[\"k\": \"demo\", \"m\": \"still\", \"x\": 0, \"y\": 0, \"w\": 16, \"h\": 16]]]]"
+    },
     "MessageText": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "Message text the host laid out and styled: spans at the host's position, with reveal keyframes, a shimmer while loading, clipping to a block and its transitions.",
@@ -2302,7 +2309,7 @@
       "family": "chat", "version": 1, "protected": false,
       "summary": "The text of a bot ad in the pinned panel of the chat header.",
       "parameters": ["p", "ns", "panelBotAdTextY"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {}, "ids": [], "roles": ["none"], "sizes": {},
       "sample": "p: nil, ns: nil, panelBotAdTextY: nil"
     },
     "PinnedThumbnail": {
@@ -3379,7 +3386,7 @@
     "LineSlider": {
       "family": "control", "version": 1, "protected": false,
       "summary": "A horizontal slider from min to max in step increments: a settings control or compact preview control; moving it emits sliderChange(id, value).",
-      "parameters": ["id", "value", "min = 0", "max = 100", "step = 1", "role = \"settings\""],
+      "parameters": ["id", "value", "min = 0", "max = 100", "step = 1", "role = \"settings\"", "label = \"\"", "spoken = \"\""],
       "allowedValues": {"role": ["settings", "preview"]},
       "events": {"sliderChange": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"intensity\", value: 60, step: 5, role: \"preview\""
@@ -3615,7 +3622,7 @@
       "family": "picker", "version": 1, "protected": false,
       "summary": "Month or year drum with a fixed center indicator and selectable nearby values.",
       "parameters": ["items", "selected", "id"],
-      "events": {"wheelChoice": [2], "wheelDelta": [3]}, "ids": [], "roles": ["button"], "sizes": {},
+      "events": {"wheelChoice": [2], "wheelDelta": [3]}, "ids": [], "roles": ["radioButton"], "sizes": {},
       "sample": "items: [[\"value\": 1, \"title\": \"January\"], [\"value\": 2, \"title\": \"February\"]], selected: 2, id: \"month\""
     },
     "CalendarDayCell": {
@@ -3813,9 +3820,9 @@
     "AssistantRowContent": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "Icon, title, activity and unread count for an assistant sidebar row. The document owns hover, media playback and actions.",
-      "parameters": ["title", "color", "glyph", "image", "liveAvatar", "selected", "unread", "detail", "busy", "indent", "isProject", "hideDetail"],
+      "parameters": ["title", "color", "glyph", "image", "liveAvatar", "selected", "unread", "detail", "busy", "indent", "isProject", "hideDetail", "detailWidth = 90"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "title: \"Chat\", color: \"text\", glyph: [\"image\": \"music.note\", \"w\": 14, \"h\": 14], image: nil, liveAvatar: nil, selected: false, unread: 1, detail: \"\", busy: false, indent: 0, isProject: false, hideDetail: false"
+      "sample": "title: \"Chat\", color: \"text\", glyph: [\"image\": \"music.note\", \"w\": 14, \"h\": 14], image: nil, liveAvatar: nil, selected: false, unread: 1, detail: \"\", busy: false, indent: 0, isProject: false, hideDetail: false, detailWidth: 90"
     },
     "VideoCaptionLine": {
       "family": "containers", "version": 1, "protected": false,
@@ -5987,9 +5994,9 @@
     },
     "ChatBadge": {
       "family": "chatList", "version": 1, "protected": false,
-      "summary": "Decorative star, gram or assistant mark for a chat row.",
+      "summary": "Decorative star, gram or assistant mark for a chat row; mention, reaction and poll are the unread marks on the avatar of a narrow row.",
       "parameters": ["active = false", "muted = false", "mutedInk = \"chatBadgeMutedIcon\"", "variant = \"star\""],
-      "allowedValues": {"variant": ["star", "gram", "assistant"]},
+      "allowedValues": {"variant": ["star", "gram", "assistant", "mention", "reaction", "poll"]},
       "events": {}, "ids": [], "roles": ["none"], "sizes": {},
       "sample": ""
     },
@@ -6112,12 +6119,33 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "size: 64, bend: 16"
     },
+    "ProfileLinkRow": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "A shared link in the profile directory. The caller supplies selection, thumbnail and text and handles clicks and menus.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "ProfileLinkTile": {
       "family": "profile", "version": 1, "protected": false,
       "summary": "A shared link thumbnail with a domain initial fallback",
       "parameters": ["initial", "thumbnail"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "initial: \"R\", thumbnail: \"\""
+    },
+    "ProfileFileTile": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "The picture of a shared file that has no preview: the icon of its kind",
+      "parameters": ["id", "name", "thumb"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "id: \"1\", name: \"Report.pdf\", thumb: \"\""
+    },
+    "ProfileMediaLoading": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "Decorative placeholders while shared files, links or other media load. The caller owns the list id.",
+      "parameters": ["kind"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "kind: \"link\""
     },
     "ProfileMediaListRow": {
       "family": "profile", "version": 1, "protected": false,
@@ -8648,6 +8676,7 @@
       "summary": "A short box of options given as one list of sections. The built-in look is a settings page. A desktop skin draws one flat box: a row of kind checks as checkboxes of its value (id, title, on), a selector with option (index, steps) as an inline step control, a folder row and the selectors without option as lines of links, and a switch as a checkbox with the footer of its section.",
       "parameters": ["sections", "ready = true"],
       "events": {"select": [1, 2], "toggle": [1], "pickFolder": [0], "menu": [1], "open": [1], "disabled": [1], "input": [2, 3], "submit": [1], "link": [1]}, "ids": [], "roles": [], "sizes": {},
+      "variants": ["sections: [[\"rows\": [[\"kind\": \"folder\", \"id\": \"folder\", \"title\": \"Folder\", \"value\": \"Downloads\"], [\"kind\": \"input\", \"id\": \"name\", \"value\": $name], [\"kind\": \"action\", \"id\": \"save\", \"title\": \"Save\", \"enabled\": false]]], [\"rows\": [[\"kind\": \"switch\", \"id\": \"encrypted\", \"title\": \"Encrypt\", \"on\": true]], \"footer\": \"[Help](help)\"]]"],
       "sample": "sections: [[\"rows\": [[\"kind\": \"checks\", \"id\": \"media\", \"value\": [[\"id\": \"photos\", \"title\": \"Photos\", \"on\": true]]]]], [\"rows\": [[\"kind\": \"selector\", \"id\": \"size\", \"title\": \"Size\", \"value\": \"10 MB\", \"option\": [\"index\": 0, \"steps\": [[\"label\": \"10 MB\"], [\"label\": \"50 MB\"]]]]]], [\"rows\": [[\"kind\": \"selector\", \"id\": \"from\", \"title\": \"From\", \"value\": \"Oldest\"], [\"kind\": \"link\", \"id\": \"more\", \"title\": \"More\"]]]]"
     },
     "ContentTile": {
@@ -10366,7 +10395,7 @@
     "StepControl": {
       "family": "control", "version": 1, "protected": false,
       "summary": "Discrete choices in a row, an inline control or a quota picker. Choosing a step emits select(id, index).",
-      "parameters": ["value", "steps", "markers = []", "variant = \"row\"", "id = \"\""],
+      "parameters": ["value", "steps", "markers = []", "variant = \"row\"", "id = \"\"", "label = \"\""],
       "allowedValues": {"variant": ["row", "inline", "quota", "accessible"]},
       "events": {"select": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "value: 1, steps: [\"A\", \"B\"]"

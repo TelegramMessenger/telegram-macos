@@ -5,13 +5,11 @@ import EmojiCatalog
 import Foundation
 import FoundationUtils
 import InAppSettings
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
-import LottiePlayer
 import PickerHitTest
 import PlatformServices
 import SwiftSignalKit
@@ -102,7 +100,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     let context: any AccountContextProtocol
     let chat: StickersPanelChat
     let lifecycle = EmojiesDataLifecycle()
-    let featuredPacks = PanelFeaturedPacks<FeaturedStickerPackItem>(isUnread: { $0.unread }, id: { AnyHashable($0.info.id) })
+    let featuredPacks = PanelFeaturedPacks()
     let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     let peerId = ValuePromise<EnginePeer.Id>(EnginePeer.Id(0), ignoreRepeated: true)
     private let viewport = StickerViewport()
@@ -127,7 +125,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     private var menuSource: (name: String, source: Source)?
     private let dragDisposable = MetaDisposable()
     private var draggedSource: (name: String, source: Source)?
-    private var cells: [String: Weak<StickersPanelCell>] = [:]
+    private let frames = PickerFrames()
     private weak var observed: (any ChatInteractionProtocol)?
     private let chatDisposable = MetaDisposable()
 
@@ -144,7 +142,11 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        let libraries = LoomLibraries([LoomTelegramLibraries.stickerPanel, LoomTelegramLibraries.ui])
+        let libraries = LoomLibraries([LoomTelegramLibraries.stickerPanel, LoomTelegramLibraries.ui, LoomTelegramLibraries.app])
+        LoomListCommand.content(libraries) { [weak self] key, _, _ in
+            guard let self else { return .null }
+            return self.media(key).map(Value.string) ?? .null
+        }
         for name in LoomMediaCommand.actions {
             libraries.implementAction(name) { args, call in if let command = LoomMediaCommand.decode(name, args) { self.perform(command, call) } }
         }
@@ -155,7 +157,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             return {}
         }
         if #available(macOS 14.0, *) { screen.state["canCreate"] = true }
-        (screen.libraries, screen.layers, screen.images) = (libraries, layers, avatars)
+        (screen.libraries, screen.images) = (libraries, avatars)
     }
 
     public func attach(_ screen: LoomScreenController) {
@@ -228,7 +230,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
                 self.categories = Dictionary((categories?.groups ?? []).map { (String($0.id), $0) }, uniquingKeysWith: { first, next in
                     self.mode == .intro && next.kind == .greeting && first.kind != .greeting ? next : first
                 })
-                update(categories?.pickerRows ?? [])
+                update(categories?.pickerRows { self.frames.category($0, context: self.context) } ?? [])
             }).dispose
         default: return {}
         }
@@ -298,7 +300,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             actionSource(name)?.resolve { self.send($0, name: name, packId: packId, silent: silent, schedule: schedule) }
         case let .premium(name):
             actionSource(name)?.resolve { file in
-                guard let anchor = self.cells[name]?.value?.anchor() else { return }
+                guard let anchor = self.anchor(name) else { return }
                 self.chat.interactions?.showStickerPremium(file, anchor)
             }
         case let .openSet(key):
@@ -323,7 +325,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             }
         case .peek:
             guard let view = call.origin as? LoomView, let window = view.hostWindow else { return }
-            let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.cells[name]?.value?.anchor() as? PlatformHost }) { [weak self] name in
+            let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.anchor(name) as? PlatformHost }) { [weak self] name in
                 self?.file(media: name)
             }
             guard let name = preview.media(at: window.pointerLocation) else { return }
@@ -336,19 +338,25 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     var analyticsScreen: AnalyticsScreen? { viewport.analyticsScreen(mode: mode.rawValue).flatMap(AnalyticsScreen.init(rawValue:)) }
-    static func categoryLayer(_ element: any LoomMediaSlot, context: any AccountContextProtocol) -> LoomHostedLayer? {
-        Source.media(element.image) { _, _, _ in nil }.map { StickersPanelCell(context: context, source: $0) }
+    private func media(_ name: String) -> String? {
+        frames.source(name, mode: context.isLite(.stickers) ? "still" : "loop") {
+            switch source(media: name) {
+            case let .file(file): return EmojiFrames.register(file: file, context: context)
+            case let .emoji(id): return EmojiFrames.register(fileId: id, context: context)
+            case let .loading(signal):
+                guard let id = name.split(separator: ":").last.flatMap({ Int64($0) }) else { return nil }
+                return EmojiFrames.register(fileId: id, context: context, resolveFile: { _ in signal })
+            default: return nil
+            }
+        }
     }
 
-    var layers: LoomHostedLayerFactory {
-        { [weak self] element in
-            guard let self else { return nil }
-            let name = element.style.image
-            guard let source = self.source(media: name) else { return nil }
-            let cell = StickersPanelCell(context: self.context, source: source)
-            if name.hasPrefix(stickerCellPrefix) { self.track(cell, name: name) }
-            return cell
-        }
+    private func cellId(_ name: String) -> String {
+        "cell." + name.dropFirst(stickerCellPrefix.count).replacingOccurrences(of: ":", with: ".")
+    }
+
+    private func anchor(_ name: String) -> LoomPresentationHost? {
+        view?.popoverAnchor(id: cellId(name))
     }
 
     func release() {
@@ -362,7 +370,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         menuDisposable.set(nil)
         draggedSource = nil
         dragDisposable.set(nil)
-        cells.removeAll()
+        frames.reset()
     }
 
     func restorePosition(_ position: LoomView.LoomScrollPosition?) {
@@ -424,11 +432,11 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
 
     func send(_ file: TelegramMediaFile, name: String, packId: String, silent: Bool, schedule: Bool) {
         if let slowMode = chat.chatInteraction?.presentationSlowMode, slowMode.hasLocked {
-            if let anchor = cells[name]?.value?.anchor() { showSlowModeTimeoutTooltip(slowMode, at: .init(host: anchor, rect: anchor.bounds)) }
+            if let anchor = anchor(name) { showSlowModeTimeoutTooltip(slowMode, at: .init(host: anchor, rect: anchor.bounds)) }
             return
         }
-        if !schedule, let chatInteraction = chat.chatInteraction, let layer = cells[name]?.value?.sticker, let anchor = cells[name]?.value?.anchor() {
-            chatInteraction.sendFlight?.launch(from: anchor, layer, mediaId: file.fileId)
+        if !schedule, let chatInteraction = chat.chatInteraction, let view, let cell = view.element(id: cellId(name)), let anchor = anchor(name) {
+            chatInteraction.sendFlight?.launch(from: anchor, view.layer(of: cell), mediaId: file.fileId)
         }
         chat.interactions?.sendSticker(file, silent, schedule, StickerGridMedia.collectionId(packId))
     }
@@ -450,7 +458,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     func actionSource(_ name: String) -> Source? {
-        Source.action(name, menu: menuSource, visible: cells[name]?.value?.sticker?.file, media: source(media: name))
+        Source.action(name, menu: menuSource, visible: nil, media: source(media: name))
     }
 
     func file(media name: String) -> TelegramMediaFile? {
@@ -460,11 +468,6 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
 
     func source(media name: String) -> Source? {
         Source.media(name) { self.asset($0, $1, $2) }
-    }
-
-    private func track(_ cell: StickersPanelCell, name: String) {
-        cells = cells.filter { _, cell in cell.value != nil }
-        cells[name] = Weak(cell)
     }
 
     private func packReference(_ key: String) -> StickerPackReference? {
@@ -701,119 +704,19 @@ fileprivate extension StickerGridSource where File == TelegramMediaFile, Pending
     }
 }
 
-private final class StickersPanelCell: LoomSlotLayer {
-    private typealias Playback = StickerPlayback<LottiePlayPolicy>
-    private static let plans: [StickerPlaybackKey: Playback] = {
-        guard let document = try? LoomScreenSource.bundled(id: "entertainment.picker.playback", bundle: .module).bundledDocument() else { return [:] }
-        let runtime = LoomRule(document: document, trust: .app)
-        guard let variants = runtime.run("loadStickerPlayback", reading: "stickerPlaybackVariants")?.asList else { return [:] }
+final class PickerFrames {
+    private let entries = LoomMediaCache<String, EmojiFrameRegistration>(capacity: 384)
 
-        var plans: [StickerPlaybackKey: Playback] = [:]
-        for value in variants {
-            guard case let .record(record) = value, let rows = record["playable"]?.asList else { continue }
-            let attached = rows.compactMap { $0.asList?.map { $0 == .bool(true) } }
-            let animation: LottiePlayPolicy
-            switch record["animation"]?.asString {
-            case "loop": animation = .loop
-            case "once": animation = .toEnd(from: 0)
-            case "last": animation = .toEnd(from: .max)
-            default: continue
-            }
-            let facts = StickerPlaybackKey(category: record["category"] == .bool(true), liteStickers: record["liteStickers"] == .bool(true),
-                                          liteEmoji: record["liteEmoji"] == .bool(true))
-            if let plan = Playback(animation: animation, attached: attached) { plans[facts] = plan }
+    func reset() { entries.reset() }
+
+    func source(_ key: String, mode: String, register: () -> EmojiFrameRegistration?) -> String? {
+        guard let entry = entries.item(key) ?? register().map({ entries.store($0, for: key) }) else { return nil }
+        return entry.source(mode: entry.kind == .stillImage ? "still" : mode) + ":tint"
+    }
+
+    func category(_ id: Int64, context: any AccountContextProtocol) -> String? {
+        source("category.\(id)", mode: context.isLite(.emoji) ? "still:end=last" : "once:end=last") {
+            EmojiFrames.register(fileId: id, context: context, explicitColor: theme.colors.grayIcon)
         }
-        return plans
-    }()
-
-    let nativeContent: LoomHostLayer = SimpleLayer()
-    var playsMedia: Bool { true }
-    private(set) var sticker: InlineStickerItemLayer?
-    private weak var view: LoomView?
-    private weak var element: (any LoomMediaSlot)?
-    private var playback: Playback?
-    private var playable = false
-    private let context: any AccountContextProtocol
-    private var source: StickerGridMedia.Source
-    private var pending: Disposable?
-    private var tint: LoomColor?
-    private var size: NSSize = .zero
-
-    init(context: any AccountContextProtocol, source: StickerGridMedia.Source) {
-        self.context = context
-        self.source = source
-        if case .loading = source {
-            pending = source.resolve { [weak self] file in
-                guard let self else { return }
-                self.source = .file(file)
-                withoutLayerActions { self.install() }
-            }
-        }
-    }
-
-    deinit { pending?.dispose() }
-
-    func attached(to host: LoomHost?) {
-        view = host as? LoomView
-        sticker?.superview = host as? PlatformHost
-        updatePlayback()
-    }
-
-    func anchor() -> LoomPresentationHost? {
-        guard let element, layer.superlayer != nil else { return nil }
-        return view?.popoverAnchor(id: element.slotId)
-    }
-
-    func setPlayable(_ playable: Bool) {
-        guard self.playable != playable else { return }
-        self.playable = playable
-        updatePlayback()
-    }
-
-    func updateSlot(_ element: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        self.element = element
-        guard size.width > 0, size.height > 0 else { return }
-        let tint = theme.colorOrNil(element.foreground)
-        guard size != self.size || tint != self.tint else { return }
-        self.size = size
-        self.tint = tint
-        install()
-    }
-
-    private var isCategory: Bool {
-        if case .category = source { return true }
-        return false
-    }
-
-    private func install() {
-        guard size.width > 0, size.height > 0 else { return }
-        sticker?.removeFromSuperlayer()
-        sticker = nil
-        playback = Self.plans[StickerPlaybackKey(category: isCategory, liteStickers: context.isLite(.stickers), liteEmoji: context.isLite(.emoji))]
-        let animation = playback?.animation ?? .loop
-        let layer: InlineStickerItemLayer
-        let tint = self.tint
-        switch source {
-        case .loading: return
-        case let .file(file):
-            if let tint {
-                layer = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: animation, tint: tint)
-            } else {
-                layer = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: animation)
-            }
-        case let .emoji(fileId):
-            layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: animation, tint: tint ?? LoomColor.clear)
-        case let .category(fileId):
-            layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: animation, getColors: { _ in tint.map { [LottieColor(keyPath: "", cgColor: $0)] } ?? [] }, ignorePreview: true)
-        }
-        layer.superview = view as? PlatformHost
-        layer.frame = size.bounds
-        self.layer.addSublayer(layer)
-        sticker = layer
-        updatePlayback()
-    }
-
-    private func updatePlayback() {
-        sticker?.isPlayable = playback?.allows(windowAttached: view?.window != nil, visible: playable) ?? false
     }
 }

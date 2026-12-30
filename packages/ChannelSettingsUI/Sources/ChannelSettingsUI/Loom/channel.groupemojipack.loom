@@ -115,7 +115,7 @@ on previewApplied(pack, remove) {
 
 component PackLink(separator) {
     ZStack(alignment: .bottomLeading) {
-        InputRow(text: $input, id: "packLink", limit: linkLimit(), prefix: urlPrefix())
+        InputRow(text: $input, id: "packLink", label: l10n("Group.EmojiPack.Title"), limit: linkLimit(), prefix: urlPrefix())
         if separator { RowSeparator(inset: 2) }
     }.fillWidth()
 }

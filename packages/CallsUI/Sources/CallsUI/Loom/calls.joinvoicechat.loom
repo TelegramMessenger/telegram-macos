@@ -25,6 +25,8 @@ func peerTitle(value) = value == nil ? ""
     : value.kind == "user" || value.kind == "bot" ? userTitle(value)
     : value.title == "" ? " " : value.title
 
+func participantsText(n) = n <= 0 ? l10n("Chat.VoiceChat.JoinLink.Participants_ZeroValueHolder") : counts.grouped(l10nPlural("Chat.VoiceChat.JoinLink.Participants", n), n)
+
 on primary() {
     if !submitted {
         submitted = true
@@ -34,7 +36,7 @@ on primary() {
 
 Screen {
     let title = callTitle ?? peerTitle(peer)
-    let count = counts.grouped(l10n("Chat.VoiceChat.JoinLink.Participants_other", participants), participants)
+    let count = participantsText(participants)
     Spacer().frame(height: sectionGap)
     VStack(spacing: 0) {
         Avatar(image: "peer:" + peerId + ":letters:20", size: 70).accessibility(role: "none").id("avatar")

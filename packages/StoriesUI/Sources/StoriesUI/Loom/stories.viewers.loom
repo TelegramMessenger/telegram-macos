@@ -85,10 +85,16 @@ on key(name, modifiers, repeated) {
 }
 on closeButton() { ui.done() }
 on loadMore(id) { stories.loadViewers() }
-on select(id, index) { if id == "mode" { mode = index } }
+on select(id, index) {
+    if id == "mode" {
+        mode = index
+        mark = nil
+    }
+}
 on sorted(value) {
     if baseTotal == nil && isBaseList() { baseTotal = page.total }
     sort = value
+    mark = nil
 }
 on premium() { ui.publish(["openPremium"]) }
 on storyOpened(id) { if opening == id { opening = "" } }

@@ -202,7 +202,7 @@ on primary() {
             try {
                 let token = await payments.tokenize([
                     "number": digits, "month": substring(expiry, 0, 2), "year": substring(expiry, 3, 5), "cvc": cvc,
-                    "name": hasHolder ? holder : nil, "country": hasCountry ? country : nil, "zip": hasZip ? zip : nil
+                    "name": hasHolder ? trim(holder) : nil, "country": hasCountry ? country : nil, "zip": hasZip ? zip : nil
                 ])
                 if token != nil {
                     pending = false

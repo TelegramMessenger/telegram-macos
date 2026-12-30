@@ -112,7 +112,7 @@ public final class TextView_Interactions {
     }
     
     public var inputDidUpdate:((Updated_ChatTextInputState)->Void) = { _ in }
-    public var processEnter:(PlatformInputEvent)->Bool = { event in return FastSettings.checkSendingAbility(for: event) }
+    public var processEnter:(PlatformInputEvent)->Bool = { event in return InterfaceRules.checkSendingAbility(for: event) }
     public var processPaste: ((PlatformPasteboard) -> Bool)?
     public var processAttriburedCopy: (NSAttributedString) -> Bool = { _ in return false }
     public var responderDidUpdate:()->Void = { }
@@ -126,15 +126,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     weak var richInputControl: LoomRichInputControl?
     private static let loomSurfaceDocument = try? LoomScreenSource.bundled(id: "input.rich.surface", bundle: .module).bundledDocument()
 
-    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil) -> LoomView? {
-        makeLoomSurface(nativeControl: nativeControl, document: document, frame: scrollView.frame, masksToBounds: true, images: nil)
-    }
-
-    func makeLoomSurface(images: LoomImageSource, masksToBounds: Bool) -> LoomView? {
-        makeLoomSurface(nativeControl: nil, document: nil, frame: scrollView.frame, masksToBounds: masksToBounds, images: images)
-    }
-
-    private func makeLoomSurface(nativeControl: (any LoomNativeControl)?, document: Document?, frame: NSRect, masksToBounds: Bool, images: LoomImageSource?) -> LoomView? {
+    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil, images: LoomImageSource? = nil, masksToBounds: Bool = true) -> LoomView? {
         guard let document = document ?? Self.loomSurfaceDocument else { return nil }
         let editor = scrollView
         let control = nativeControl ?? LoomHostedControl(editor)
@@ -142,7 +134,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         if images != nil { surfaceTheme.imageScale = System.backingScale }
         let surface = LoomView(document: document, theme: surfaceTheme, initialState: [
             "editorSize": [.double(Double(editor.frame.width)), .double(Double(editor.frame.height))],
-        ], frame: frame, images: images, media: { _, _ in control }, trust: .app, rendersInitially: false)
+        ], frame: editor.frame, images: images, media: { _, _ in control }, trust: .app, rendersInitially: false)
         surface.backgroundToken = "clear"
         surface.acceptsFocus = false
         surface.usesAppKitAccessibility = true

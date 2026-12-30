@@ -1,4 +1,4 @@
-component StepControl(value, steps, markers = [], variant = "row", id = "") {
+component StepControl(value, steps, markers = [], variant = "row", id = "", label = "") {
     let last = max(1, count(steps) - 1)
     let titles = map(steps, step => step.title ?? (step.label != nil ? "" : step))
     let titled = any(titles, title => title != "")
@@ -22,7 +22,7 @@ component StepControl(value, steps, markers = [], variant = "row", id = "") {
                 .tint("accentFill").background("#E1EAEF|#364554").padding(h: 7)
                 .frame(height: 15).fillWidth().cursor("pointingHand")
                 .onChange { emit("select", id, round(newValue)) }
-                .accessibility(role: "slider", value: titled ? titles[value] : (steps[value].label ?? str(value)))
+                .accessibility(label, role: "slider", value: titled ? titles[value] : (steps[value].label ?? str(value)))
         }.fillWidth()
         if count(markers) > 1 { Text("A").font(size: markers[1]).color(.text).accessibility(role: "none") }
     }.padding(h: inset ? rowInset : 0, v: inset ? 12 : 0).fillWidth()

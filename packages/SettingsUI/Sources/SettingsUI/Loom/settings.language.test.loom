@@ -104,6 +104,15 @@ test "a language search says nothing was found only once the list is there" {
     expect(!element("searchEmpty").exists)
 }
 
+test "regional Chinese preferences use the traditional row" {
+    set(data: [...data, "translationLanguages": [
+        ["language": "Chinese (Simplified)", "codes": ["zh"]],
+        ["language": "Chinese (Traditional)", "codes": ["zh-TW"]]]])
+    expect(findTranslationLanguage("zh-HK").codes[0] == "zh-TW")
+    expect(findTranslationLanguage("zh-MO").codes[0] == "zh-TW")
+    expect(findTranslationLanguage("zh-Hans-HK").codes[0] == "zh")
+}
+
 test "removing Simplified Chinese keeps Traditional Chinese selected" {
     set(data: ["current": "en", "baseLanguage": "en", "saved": [], "official": [], "ignoredCodes": ["zh-Hans", "zh-Hant"], "translationLanguages": [
         ["language": "Chinese (Simplified)", "codes": ["zh-CN", "zh"], "localizationKey": "Translate.Language.Chinese_Simplified"],
@@ -216,6 +225,7 @@ test "editing a language search clears its keyboard choice" {
     handle("key", args: ["down"])
     handle("key", args: ["down"])
     expect(mark.id == "ka")
+    set(applied: nil)
     set(query: "ger")
     expect(mark == nil)
     set(query: "ge")

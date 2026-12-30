@@ -679,7 +679,8 @@ private final class TelegramLoomPluginPayments: LoomPluginPaymentBackend {
             delivered = true
             complete(status)
         }
-        let sheet = LoomScreens.modal("stars.purchase", context: context, native: ["invoice": ready.invoice, "source": BotPaymentInvoiceSource.slug(request.slug), "type": StarPurchaseType.bot, "completion": { (status: StarPurchaseCompletionStatus) in
+        var submitted = false
+        let sheet = LoomScreens.modal("stars.purchase", context: context, native: ["onPayment": { submitted = true } as () -> Void, "invoice": ready.invoice, "source": BotPaymentInvoiceSource.slug(request.slug), "type": StarPurchaseType.bot, "completion": { (status: StarPurchaseCompletionStatus) in
             switch status {
             case .paid: deliver(.paid)
             case .cancelled: deliver(.cancelled)
@@ -688,7 +689,7 @@ private final class TelegramLoomPluginPayments: LoomPluginPaymentBackend {
         }])
         guard let sheet else { deliver(.failed); return }
         let onDeinit = sheet.onDeinit
-        sheet.onDeinit = { onDeinit?(); DispatchQueue.main.async { deliver(.failed) } }
+        sheet.onDeinit = { onDeinit?(); if !submitted { DispatchQueue.main.async { deliver(.failed) } } }
         Platform.current.application.activate(ignoringOtherApps: true)
         LoomScreens.present(sheet, for: context.window)
     }

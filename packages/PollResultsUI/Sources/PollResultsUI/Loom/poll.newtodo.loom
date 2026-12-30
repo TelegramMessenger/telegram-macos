@@ -52,16 +52,20 @@ on reconcile(current, mine, opened, appends) {
         let rows = filter(map(mine.tasks, t => retryTask(t, before, latest)), t => t != nil)
         let added = filter(current.tasks, t => before[str(t.taskId)] == nil)
         let titleChanged = mine.title != opened.title || (mine.titleEntities ?? []) != (opened.titleEntities ?? [])
+        let complete = mine.othersCanComplete == opened.othersCanComplete ? current.othersCanComplete : mine.othersCanComplete
         result = [...current,
             "title": titleChanged ? mine.title : current.title,
             "titleEntities": titleChanged ? mine.titleEntities : current.titleEntities,
-            "othersCanComplete": mine.othersCanComplete == opened.othersCanComplete ? current.othersCanComplete : mine.othersCanComplete,
-            "othersCanAdd": mine.othersCanAdd == opened.othersCanAdd ? current.othersCanAdd : mine.othersCanAdd,
+            "othersCanComplete": complete,
+            "othersCanAdd": complete && (mine.othersCanAdd == opened.othersCanAdd ? current.othersCanAdd : mine.othersCanAdd),
             "tasks": rows + added]
     }
 }
 
 func appending() = data.mode == "append"
+func moved(list, from, to) = from < to
+    ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list))
+    : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
 func taskLimit() = max(0, data.taskLimit)
 func canAddTask() = count(tasks) < taskLimit()
 func taskLimitMessage() = l10n("GlobalSearch.Empty.Title.LimitReached")
@@ -84,15 +88,16 @@ func invalid(text, limit) {
     return trimmed == "" || utf16(trimmed) > limit
 }
 func ownTasks() = filter(tasks, task => task.enabled)
-func sentTasks() = filter(ownTasks(), task => task.taskId != nil || trim(task.text) != "")
+func keptTasks() = filter(tasks, task => task.taskId != nil || trim(task.text) != "")
+func sentTasks() = filter(keptTasks(), task => task.enabled)
 func invalidFields() = (!appending() && invalid(checklistTitle, data.titleLimit) ? ["title"] : []) + map(filter(count(sentTasks()) > 0 ? sentTasks() : ownTasks(), task => invalid(task.text, data.taskTextLimit)), "id")
-func canSave() = data.ready && count(sentTasks()) > 0 && count(invalidFields()) == 0
+func canSave() = data.ready && count(keptTasks()) <= taskLimit() && count(sentTasks()) > 0 && count(invalidFields()) == 0
 func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": sentTasks(), "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
 func initialOthersCanComplete() = data.othersCanComplete ?? true
 func initialOthersCanAdd() = data.othersCanAdd ?? true
-func taskContent(rows) = map(filter(rows, task => task.taskId != nil || task.text != ""), task => [task.taskId, task.text, task.entities ?? []])
+func taskContent(rows) = map(filter(rows, task => task.taskId != nil || trim(task.text) != ""), task => [task.taskId, trimmedInput(task.text, task.entities ?? [])])
 func hasDraft() = data.ready && (
-    checklistTitle != (data.title ?? "") || titleEntities != data.titleEntities ||
+    trimmedInput(checklistTitle, titleEntities ?? []) != trimmedInput(data.title ?? "", data.titleEntities ?? []) ||
     othersCanComplete != initialOthersCanComplete() ||
     (othersCanComplete && othersCanAdd != initialOthersCanAdd()) ||
     taskContent(tasks) != taskContent(data.tasks)
@@ -241,13 +246,13 @@ on paste(id, text) {
         pasted = pasteTasks(text, available + 1, data.taskTextLimit + 1)
     }
     if count(pasted) > 0 {
-        let lines = map(slice(pasted, 0, available), line => substring(line, 0, data.taskTextLimit))
+        let lines = map(slice(pasted, 0, available), line => sendablePrefix(line, data.taskTextLimit))
         tasks[idx].text = lines[0]
         tasks[idx].entities = []
         tasks = tasks + map(slice(lines, 1, count(lines)), (line, i) => ["id": "task." + str(nextTaskId + i), "text": line, "entities": [], "enabled": true, "taskId": nil])
         nextTaskId += count(lines) - 1
         button.enabled = canSave()
-        if count(pasted) > available || any(pasted, line => count(line) > data.taskTextLimit) { ui.toast(taskLimitMessage()) }
+        if count(pasted) > available || any(pasted, line => utf16(line) > data.taskTextLimit) { ui.toast(taskLimitMessage()) }
     } else {
         ui.pass()
     }
@@ -292,19 +297,26 @@ on close() {
     ui.done()
 }
 
-component TaskInput(task, number) {
+component TaskInput(task, number, movable) {
     let trail = 47 + (premium ? 24 : 0)
     ZStack(alignment: .topTrailing) {
-        HStack(spacing: 0) {
-            TextFieldFrame(focused: focusedField == task.id, placeholder: l10n("NewTodo.Input.Task.Placeholder"), filled: task.text != "", inline: true, rich: true) {
-                slot input(fill, hint) {
-                    RichFieldInput(placeholder: hint, value: task.text, options: ["entities": task.entities, "transforms": false, "counter": task.enabled, "emoji": task.enabled && premium], limit: data.taskTextLimit, id: task.id, fill: fill).fillWidth()
-                        .disabled(!task.enabled).opacity(task.enabled ? 1 : 0.5)
-                        .onChange { emit("input", task.id, newValue.text ?? newValue, newValue.entities ?? task.entities) }
-                        .onTap { emit("submit", task.id) }
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                TextFieldFrame(focused: focusedField == task.id, placeholder: l10n("NewTodo.Input.Task.Placeholder"), filled: task.text != "", inline: true, rich: true) {
+                    slot input(fill, hint) {
+                        RichFieldInput(placeholder: hint, value: task.text, options: ["entities": task.entities, "transforms": false, "counter": task.enabled, "emoji": task.enabled && premium], limit: data.taskTextLimit, id: task.id, fill: fill).fillWidth()
+                            .disabled(!task.enabled).opacity(task.enabled ? 1 : 0.5)
+                            .onChange { emit("input", task.id, newValue.text ?? newValue, newValue.entities ?? task.entities) }
+                            .onTap { emit("submit", task.id) }
+                    }
                 }
+            }.padding(leading: rowInset + (movable ? 30 : 0), top: 12, bottom: 12, trailing: trail).fillWidth()
+            if movable {
+                HStack(spacing: 0) {
+                    Icon(name: "icon.resort")
+                }.padding(leading: rowInset).pixelCenter("round").fillHeight().id("handle." + task.id)
             }
-        }.padding(leading: rowInset, top: 12, bottom: 12, trailing: trail).fillWidth()
+        }.fillWidth()
         if task.enabled {
             ImageButton(image: "icon.recentDismiss", width: 24, height: 24)
                 .id("remove." + task.id)
@@ -312,7 +324,7 @@ component TaskInput(task, number) {
                 .accessibility(removeRowName(taskName(task, number)))
                 .margin(top: 7, trailing: 14)
         }
-    }.fillWidth()
+    }.fillWidth().moveDisabled(!movable).id("inputRow." + task.id)
 }
 
 FormPage(ready: data.ready, sections: [
@@ -339,10 +351,12 @@ FormPage(ready: data.ready, sections: [
             if taskCount > 0 || canAdd {
                 Card(trailing: canAdd ? 1 : 0) {
                     for task, i in tasks key task.id {
-                        TaskInput(task: task, number: i + 1)
+                        TaskInput(task: task, number: i + 1, movable: !appending())
                         if i < taskCount - 1 || canAdd {
-                            RowSeparator().margin(top: -1)
+                            RowSeparator(inset: appending() ? 0 : 30).margin(top: -1)
                         }
+                    }.onMove {
+                        tasks = moved(tasks, from, to)
                     }
                     if canAdd {
                         Row(id: "addTask") {

@@ -37,6 +37,7 @@ struct ChatLoomDrawnService {
         case topic
         case commonGroups
         case updateApp
+        case similar
     }
 
     enum Asset: String {
@@ -62,6 +63,7 @@ struct ChatLoomDrawnService {
     let kind: Kind
     var layers: [Layer] = []
     var headerPlan: Value?
+    var similar: LoomRecord?
     var documentLayers: Value?
     var accessibilityLabel: String?
     var regions: [(region: Region, frame: CGRect)] = []
@@ -192,7 +194,7 @@ struct ChatLoomDrawnService {
             return true
         }
         guard collect(layers, at: .zero) else { return .unsupported }
-        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
+        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: owner.images, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost) { admitted in
             let cost = admitted.cost
 
@@ -229,7 +231,13 @@ struct ChatLoomDrawnService {
                         let item = owner.rowItem?(key)
                         let id = "asset.\(asset.rawValue)"
                         if asset == .topicIcon, let row = item as? ChatLoomHistoryTopicItem {
-                            let source = Self.topicIconSource(row, key: key, color: row.color, assets: owner.serviceAssets)
+                            let file = ChatLoomDrawnServiceAssets.topic(row)?.info.icon
+                            let source: Value
+                            if let file, file != 0, let name = owner.images.frameSource(file, file: nil, playback: .still) {
+                                source = .record(["frames": .string(name), "ink": .string(ChatLoomTextBubble.color(row.color))])
+                            } else {
+                                source = Self.topicIconSource(row, key: key, color: row.color, assets: owner.serviceAssets)
+                            }
                             values.append(layer("topicIcon", rect, source: source, key: id))
                         } else {
                             let name = ChatLoomDrawnServiceAssets.name(asset, key: key, item: item)
@@ -249,6 +257,10 @@ struct ChatLoomDrawnService {
             guard let values = convert(layers) else { return .imagesRejected }
             var row = LoomRecord(shape: Self.rowShape, values: [.string(kind.rawValue), accessibilityLabel.map(Value.string) ?? .null, documentLayers ?? .list(values), .bool(true)])
             if let headerPlan { row["header"] = headerPlan }
+            if let similar, let item = owner.rowItem?(key) as? ChatLoomHistoryServiceItem, let channels = item.similar?.channels {
+                owner.images.chrome.register(channels.map { $0.peer._asPeer() }, account: item.context.account)
+                row["similar"] = .record(similar)
+            }
             let value = Value.record(row)
             let registrations = admitted.registrations
             var registered = ChatLoomTextBubble.Registered(value: value, registrations: registrations,

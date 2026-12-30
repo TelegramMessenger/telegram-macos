@@ -1,0 +1,15 @@
+test "a session with an app and a system reads as before" {
+    expect(formatApp("Telegram", "12.1", "macOS", "15.1") == "Telegram 12.1, macOS 15.1")
+    expect(formatApp("Custom", "12345678901234567890123456789012345", "Plan9", "4") == "Custom 123456789012345678901234567..., Plan9 4")
+}
+
+test "a session without an app version has no space before the comma" {
+    expect(formatApp("Telegram", "", "macOS", "15") == "Telegram, macOS 15")
+}
+
+test "a session without a platform and a system has no comma at the end" {
+    expect(formatApp("Custom", "1.0", "", "") == "Custom 1.0")
+    expect(formatApp("Custom", "1.0", "", "4") == "Custom 1.0, 4")
+    expect(formatApp("", "", "macOS", "15") == "macOS 15")
+    expect(formatApp("", "", "", "") == "")
+}

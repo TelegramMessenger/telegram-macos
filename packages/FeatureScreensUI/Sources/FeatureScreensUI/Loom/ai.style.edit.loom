@@ -29,13 +29,14 @@ state savedLimitDefault = nil from account.config("aicompose_tone_saved_limit_de
 state savedLimitPremium = nil from account.config("aicompose_tone_saved_limit_premium")
 state saving = false
 state deleting = false
+state closed = false
 state submitted = nil
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state titleKey = "AIStyleModal.NewStyleTitle"
 state button = ["title": "AIStyleModal.Create"]
 
-func fields() = ["name": name, "instructions": instructions, "displayAuthor": displayAuthor, "fileId": fileId]
+func fields() = ["name": trim(name), "instructions": trim(instructions), "displayAuthor": displayAuthor, "fileId": fileId]
 func hasDraft() = !deleting && opened != nil && opened != fields()
 func premiumLimit() = savedLimitPremium ?? 20
 func savedLimit() = isPremium ? premiumLimit() : (savedLimitDefault ?? 5)
@@ -54,22 +55,28 @@ on appear() {
 }
 
 on primary() {
-    if trim(name) == "" {
+    if saving || closed { return }
+    let trimmedName = trim(name)
+    let trimmedInstructions = trim(instructions)
+    if trimmedName == "" || utf16(trimmedName) > (titleMax ?? 12) {
         ui.shake("name")
-    } else if trim(instructions) == "" {
+    } else if trimmedInstructions == "" || utf16(trimmedInstructions) > (promptMax ?? 1024) {
         ui.shake("instructions")
     } else if fileId == "" {
         ui.shake("icon")
-    } else if !saving && styleId != "" && opened == fields() {
+    } else if styleId != "" && opened == fields() {
+        closed = true
         ui.done()
-    } else if !saving {
+    } else {
         setSaving(true)
         try {
             if styleId != "" {
                 await aiStyles.edit(styleId, accessHash, trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId)
+                closed = true
                 ui.done(["saved": true])
             } else {
                 let id = await aiStyles.create(trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId, savedLimit())
+                closed = true
                 ui.done(["saved": true, "id": id])
             }
         } catch err {
@@ -96,19 +103,20 @@ on input(id, text) {
 }
 on submit(id) { emit("primary") }
 on openPremium() { navigate.premium() }
-on pickIcon() { if !saving { ui.pickStatusEmoji("picked", "icon") } }
-on picked(id) { if !saving { fileId = id } }
-on toggle(id) { if !saving { displayAuthor = !displayAuthor } }
+on pickIcon() { if !saving && !closed { ui.pickStatusEmoji("picked", "icon") } }
+on picked(id) { if !saving && !closed && id != nil && id != "" { fileId = id } }
+on toggle(id) { if !saving && !closed { displayAuthor = !displayAuthor } }
 on open(id) {
-    if saving || !canDelete() { return }
+    if id != "delete" || saving || closed || !canDelete() { return }
     ui.confirmOption("deleteConfirmed", l10n("AIStyleModal.DeleteStyleConfirm"), l10n("Modal.Delete"), l10n("AIStyleModal.DeleteStyleForAll"), l10n("AIStyleModal.DeleteStyleHeader"), true)
 }
 on deleteConfirmed(forAll) {
-    if saving || !canDelete() { return }
+    if saving || closed || !canDelete() { return }
     deleting = true
     setSaving(true)
     try {
         await aiStyles.delete(styleId, accessHash, forAll)
+        closed = true
         ui.done(["saved": true, "deleted": true])
     } catch err {
         deleting = false

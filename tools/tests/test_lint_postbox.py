@@ -3,7 +3,10 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +17,92 @@ loader.exec_module(lint)
 
 
 class PostboxTests(unittest.TestCase):
+    def test_invalid_baseline_cannot_hide_a_new_import_or_be_rewritten(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            source = root / "packages/A/Sources/A/a.swift"
+            source.parent.mkdir(parents=True)
+            source.write_text("import Postbox\n")
+            baseline = root / "tools/lint-postbox.baseline.json"
+            baseline.parent.mkdir()
+            for payload in ('{"packages/A": NaN}', '{"packages/A": true}', '{"packages/A": 1.5}', '[]', '{"packages/A": -1}', '{"packages/A":'):
+                for mode in ("--ci", "--update-baseline"):
+                    with self.subTest(payload=payload, mode=mode):
+                        baseline.write_text(payload)
+                        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                            self.assertEqual(lint.main([mode], root), 1)
+                        self.assertIn(baseline.name, errors.getvalue())
+                        self.assertEqual(baseline.read_text(), payload)
+
+    @unittest.skipUnless(sys.platform == "linux", "требуется ограничение размера файла Linux")
+    def test_partial_baseline_write_preserves_previous_limits(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            tools = root / "tools"
+            tools.mkdir()
+            for name in ("lint-postbox", "checkout_links.py", "swift_masking.py"):
+                shutil.copyfile(Path(lint.__file__).parent / name, tools / name)
+            expected = {}
+            for index in range(24):
+                unit = f"packages/PostboxAudit{index:02}"
+                file = root / unit / "Sources/Demo.swift"
+                file.parent.mkdir(parents=True)
+                file.write_text("import Postbox\n", encoding="utf-8")
+                expected[unit] = 1
+            baseline = tools / "lint-postbox.baseline.json"
+            baseline.write_text(json.dumps({unit: 2 for unit in expected}, indent=1) + "\n", encoding="utf-8")
+            baseline.chmod(0o640)
+            previous = baseline.read_bytes()
+            files_before = set(tools.iterdir())
+            command = [sys.executable, "-B", str(tools / "lint-postbox"), "--update-baseline"]
+            result = subprocess.run(
+                ["bash", "-c", 'ulimit -f 1 && exec "$@"', "bash", *command],
+                cwd=root, env={**os.environ, "POSIXLY_CORRECT": "1"}, capture_output=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(baseline.read_bytes(), previous)
+            self.assertIn(b"cannot update", result.stderr)
+            self.assertEqual(set(tools.iterdir()), files_before)
+
+            subprocess.run(command, cwd=root, capture_output=True, check=True)
+            self.assertEqual(json.loads(baseline.read_text()), expected)
+            self.assertEqual(baseline.stat().st_mode & 0o777, 0o640)
+
+    def test_directory_at_swift_path_cannot_lower_baseline(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            tools = root / "tools"
+            tools.mkdir()
+            for name in ("lint-postbox", "checkout_links.py", "swift_masking.py"):
+                shutil.copyfile(Path(lint.__file__).parent / name, tools / name)
+            path = "packages/A/Sources/A/Example.swift"
+            source = root / path
+            source.parent.mkdir(parents=True)
+            source.write_text("import Postbox\n", encoding="utf-8")
+            subprocess.run(["git", "add", "--", path], cwd=root, check=True)
+            baseline = tools / "lint-postbox.baseline.json"
+            baseline.write_text('{"packages/A": 1}\n', encoding="utf-8")
+            original = baseline.read_bytes()
+            source.unlink()
+            source.mkdir()
+
+            command = [sys.executable, "-B", str(tools / "lint-postbox")]
+            result = subprocess.run([*command, "--update-baseline"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn(path, result.stderr)
+            self.assertEqual(baseline.read_bytes(), original)
+            subprocess.run([*command, "--ci", "packages/B"], cwd=root, capture_output=True, check=True)
+            result = subprocess.run([*command, "--ci", "packages/A"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(path, result.stderr)
+
+            source.rmdir()
+            subprocess.run([*command, "--update-baseline"], cwd=root, capture_output=True, check=True)
+            self.assertEqual(json.loads(baseline.read_bytes()), {})
+
     def test_only_real_imports_reach_the_unit_counts(self):
         imports = [
             "\ufeffimport Postbox",
@@ -308,10 +397,18 @@ class PostboxTests(unittest.TestCase):
                     return lint.main(list(arguments), root)
 
             self.assertEqual(run("--ci"), 1)
+            self.assertEqual(run("--ci", "packages/A"), 0)
+            self.assertEqual(run("--ci", "packages/B"), 1)
+            self.assertEqual(run("packages/B"), 0)
             files[2].write_text("import TelegramCore\n")
             self.assertEqual(run("--ci"), 0)
             self.assertEqual(run("--update-baseline"), 0)
             self.assertEqual(json.loads(baseline.read_text()), {"packages/A": 1, "packages/A:tests": 1})
+            extra_test = files[1].with_name("extra.swift")
+            extra_test.write_text("import Postbox\n")
+            self.assertEqual(run("--ci", "packages/A"), 1)
+            self.assertEqual(run("--ci", "packages/A:tests"), 1)
+            self.assertEqual(run("--ci", "packages/B"), 0)
 
 
 if __name__ == "__main__":

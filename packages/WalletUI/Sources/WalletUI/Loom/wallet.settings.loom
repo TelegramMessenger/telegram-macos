@@ -22,6 +22,7 @@ import "./wallet.address.loom"
 state info = ["ready": false, "phase": "wallet", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "previous": [], "pending": ""] from payments.walletKeys()
 state locale = ["language": nil, "decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state authorizing = false from app.authorizationPrompt()
+state askingDelete = false
 
 func firstWallets(addresses, groups) = map(addresses, address => first(groups[address]))
 
@@ -112,19 +113,26 @@ func shownPending() = authorizing ? "" : info.pending ?? ""
 func busy() = shownPending() != ""
 
 on open(id) {
-    if !busy() {
-        if id == "show_phrase" { navigate.showPhrase() }
-        if id == "enter_phrase" { navigate.enterPhrase() }
-        if id == "enable_backup" { payments.enableBackup() }
-        if id == "disable_backup" { payments.disableBackup() }
+    if !busy() && !askingDelete {
+        if id == "show_phrase" && walletReady() && canShowPhrase() { navigate.showPhrase() }
+        if id == "enter_phrase" && walletReady() && !canShowPhrase() { navigate.enterPhrase() }
+        if id == "enable_backup" && walletReady() && info.canEnableBackup { payments.enableBackup() }
+        if id == "disable_backup" && walletReady() && info.backupEnabled { payments.disableBackup() }
         if id == "delete_wallet" {
-            let answer = await ui.ask(["title": l10n("Wallet.SettingsController.DeleteWalletConfirmTitle"), "text": l10n("Wallet.SettingsController.DeleteWalletConfirm"), "ok": l10n("Wallet.SettingsController.DeleteAnyway"), "cancel": l10n("Wallet.SettingsController.Cancel"), "palette": "wallet"])
-            if answer.ok { navigate.deleteWallet() }
+            askingDelete = true
+            var answer = nil
+            try {
+                answer = await ui.ask(["title": l10n("Wallet.SettingsController.DeleteWalletConfirmTitle"), "text": l10n("Wallet.SettingsController.DeleteWalletConfirm"), "ok": l10n("Wallet.SettingsController.DeleteAnyway"), "cancel": l10n("Wallet.SettingsController.Cancel"), "palette": "wallet"])
+            } catch _ {}
+            askingDelete = false
+            if answer.ok && !busy() { navigate.deleteWallet() }
         }
     }
 }
 
-on previousWalletRowTap(id) { navigate.openPrevious(id) }
+on previousWalletRowTap(id) {
+    if !busy() && !askingDelete { navigate.openPrevious(id) }
+}
 
 component PreviousWalletRow(address, spoken, subtitle, id, pending) {
     WalletPreviousWalletRow(address: address, spoken: spoken, subtitle: subtitle, id: id, pending: pending)
