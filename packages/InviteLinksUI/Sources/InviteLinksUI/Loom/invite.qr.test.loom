@@ -28,3 +28,13 @@ test "copy link copies the text" {
     expectCall("ui.copy", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a second press on Share opens one share window" {
+    set(link: "https://t.me/+qr")
+    handle("primary")
+    handle("primary")
+    handle("picked", args: ["share"])
+    handle("key", args: ["return", [], false])
+    expectCall("app.shareImage", count: 1)
+    expectCall("ui.done", count: 1)
+}

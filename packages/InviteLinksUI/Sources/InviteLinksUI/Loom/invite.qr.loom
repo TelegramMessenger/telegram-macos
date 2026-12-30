@@ -11,6 +11,7 @@ import app
 
 state isChannel = false
 state link = ""
+state shared = false
 state logo = "lottie:login_airplane"
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
 
@@ -29,8 +30,11 @@ on key(name, modifiers, repeated) {
 }
 
 on primary() {
-    app.shareImage(image("logo"), 768, 768, link)
-    ui.done(nil)
+    if !shared {
+        shared = true
+        app.shareImage(image("logo"), 768, 768, link)
+        ui.done(nil)
+    }
 }
 on rightButton() { emit("qrMenu") }
 on qrMenu() { ui.menu("picked", menuItems()) }
