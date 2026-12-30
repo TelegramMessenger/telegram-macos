@@ -79,9 +79,9 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(_ data: PeerMediaUpdate, resource: (String) -> PeerMediaRowResourceState?, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, query: String) -> Value {
+    func record(_ data: PeerMediaUpdate, resource: (String) -> PeerMediaRowResourceState?, onStage: Bool, interface: ChatInteraction, theme presentationTheme: TelegramPresentationTheme, profile: ProfileColors?, query: String) -> Value {
         artwork.begin()
-        let chrome = chromeCache.prepare(theme: theme, profile: profile, tags: tags, artwork: &artwork)
+        let chrome = chromeCache.prepare(theme: presentationTheme, profile: profile, tags: tags, artwork: &artwork)
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if chrome.changed || !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -101,7 +101,7 @@ final class PeerMediaListPresentation {
                 return cached.value
             }
             let value: Value = .record(row(message, id: id, status: signature.status, complete: signature.complete, hasVideo: signature.hasVideo,
-                                           interface: interface, theme: theme, profile: profile))
+                                           interface: interface, theme: presentationTheme, profile: profile))
             let artworkKey = artworkKey(id)
             nextCache[id] = CachedRow(signature: signature, value: value, artworkKey: artwork.updates[artworkKey] == nil ? nil : artworkKey)
             return value
@@ -275,7 +275,7 @@ struct PeerMediaListChromeCache {
         theme: TelegramPresentationTheme,
         profile: ProfileColors?,
         tags: EngineMessage.Tags,
-        scale: CGFloat = Platform.current.screens.main?.backingScaleFactor ?? 2,
+        scale: CGFloat = System.backingScale,
         artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>
     ) -> (changed: Bool, revision: Int, baseRecord: [String: Value]) {
         if lastTheme === theme, lastProfile == profile, lastScale == scale {
