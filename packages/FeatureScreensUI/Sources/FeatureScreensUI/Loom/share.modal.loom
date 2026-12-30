@@ -632,7 +632,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                                     .onFocus { emit("searchFocus", focused) }
                                     .onTap { emit("returnPressed") }
                             } else {
-                                BareSearchInput(text: $searchText, insets: insets).frame(height: 30).fillWidth().id("search")
+                                BareSearchInput(text: $searchText, insets: insets, placeholder: layout.placeholder ?? searchPlaceholder()).frame(height: 30).fillWidth().id("search")
                                     .onChange { emit("searchChanged", newValue) }
                                     .onFocus { emit("searchFocus", focused) }
                                     .onTap { emit("returnPressed") }
