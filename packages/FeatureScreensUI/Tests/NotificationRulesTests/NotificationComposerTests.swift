@@ -139,6 +139,9 @@ final class NotificationComposerTests: XCTestCase {
         let general = compose(testMessage(in: family, from: ann, threadId: 1))
         XCTAssertEqual(getNotificationMessageId(userInfo: general.userInfo, for: "thread"), EngineMessage.Id(peerId: family.id, namespace: Namespaces.Message.Cloud, id: 1))
         XCTAssertNil(general.userInfo["is_thread"])
+        let implicit = compose(testMessage(in: family, from: ann, threadId: 42))
+        XCTAssertTrue(notificationIsRead(implicit.userInfo, in: family.id, threadId: 42, upTo: first, accountId: account))
+        XCTAssertFalse(notificationIsRead(implicit.userInfo, in: family.id, threadId: 1, upTo: first, accountId: account))
 
         let reply = testMessage(in: replies, from: ann, attributes: [SourceReferenceMessageAttribute(messageId: first)], peers: [family])
         for canSend in [false, true] {

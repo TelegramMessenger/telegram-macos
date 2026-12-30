@@ -6,20 +6,18 @@ import XCTest
 @testable import NotificationsCore
 
 final class DeliveredNotificationsTests: XCTestCase {
-    private let owner = AccountRecordId(rawValue: 1)
+    private let owner = AccountRecordId(rawValue: 1), account: [String: Any] = ["accountId": Int64(1)]
     private let chat = testPeerId(Namespaces.Peer.CloudUser, 1), other = testPeerId(Namespaces.Peer.CloudChannel, 2)
 
     private func id(_ peer: EnginePeer.Id, _ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: id) }
 
     private func info(_ ids: [String: EngineMessage.Id], _ extra: [String: Any] = [:]) -> [String: Any] {
-        var info = extra
-        ids.forEach { setNotificationMessageId($1, for: $0, in: &info) }
-        return info
+        ids.reduce(into: extra) { setNotificationMessageId($1.value, for: $1.key, in: &$0) }
     }
+    private var ids: [String: EngineMessage.Id] { ["reply": id(other, 5), "source": id(chat, 6), "thread": id(other, 4)] }
+    private var story: [String: Any] { account.merging(["story.peer.id": chat.id._internalGetInt64Value(), "story.peer.namespace": chat.namespace._internalGetInt32Value()]) { $1 } }
 
     func testALaunchNavigationIsMadeFromTheMessageTheTopicOrTheStory() throws {
-        let account: [String: Any] = ["accountId": Int64(1)], ids = ["reply": id(other, 5), "source": id(chat, 6), "thread": id(other, 4)]
-        let story = account.merging(["story.peer.id": chat.id._internalGetInt64Value(), "story.peer.namespace": chat.namespace._internalGetInt32Value()]) { $1 }
         XCTAssertEqual(NotificationOpening.launch(story)?.action, .story(chat))
         XCTAssertEqual(NotificationOpening.launch(info(["reply": id(other, 5)], account))?.action, .chat(other, necessary: true))
         XCTAssertEqual(NotificationOpening.launch(info(["reply": id(other, 5)], account))?.account, owner)
@@ -33,13 +31,10 @@ final class DeliveredNotificationsTests: XCTestCase {
     }
 
     func testOpeningPicksAssistantThenStoryThenMessage() {
-        let story: [String: Any] = ["accountId": Int64(1), "story.peer.id": chat.id._internalGetInt64Value(), "story.peer.namespace": chat.namespace._internalGetInt32Value()]
         XCTAssertEqual(NotificationOpening(story), .story(owner, chat))
         XCTAssertEqual(NotificationOpening(story.merging(["ai.conversation": 7]) { $1 }), .assistant(account: 1, conversation: 7))
         XCTAssertEqual(NotificationOpening(info(["reply": id(other, 5)], story)), .story(owner, chat))
-        let account: [String: Any] = ["accountId": Int64(1)]
         XCTAssertEqual(NotificationOpening(info(["reply": id(other, 5)], account)), .message(owner, id(other, 5), source: nil, thread: nil))
-        let ids = ["reply": id(other, 5), "source": id(chat, 6), "thread": id(other, 4)]
         XCTAssertEqual(NotificationOpening(info(ids, account)), .message(owner, id(other, 5), source: id(chat, 6), thread: nil))
         XCTAssertEqual(NotificationOpening(info(ids, account.merging(["is_thread": true]) { $1 })), .message(owner, id(other, 5), source: id(chat, 6), thread: id(other, 4)))
         for refused in [[:], account, info(ids), ["ai.conversation": 7]] as [[String: Any]] { XCTAssertNil(NotificationOpening(refused)) }
@@ -50,15 +45,18 @@ final class DeliveredNotificationsTests: XCTestCase {
         Platform.install(Platform.headless(notifications: center))
         defer { Platform.install(previous) }
         let now = Int32(Date().timeIntervalSince1970)
-        func item(_ name: String, _ peer: EnginePeer.Id, _ message: Int32, account: Int64 = 1, at timestamp: Int32) -> PlatformNotificationRequest {
-            PlatformNotificationRequest(identifier: name, title: "", body: "", userInfo: info(["reply": id(peer, message)], ["accountId": account, "timestamp": timestamp]))
+        func item(_ name: String, _ peer: EnginePeer.Id, _ message: Int32, account: Int64 = 1, topic: Int32? = nil, at timestamp: Int32? = nil) -> PlatformNotificationRequest {
+            let ids = ["reply": id(peer, message), "thread": topic.map { id(peer, $0) }].compactMapValues { $0 }
+            return PlatformNotificationRequest(identifier: name, title: "", body: "", userInfo: info(ids, ["accountId": account, "timestamp": timestamp ?? now]))
         }
-        center.posted = [item("read", chat, 4, at: now), item("unread", chat, 6, at: now), item("other chat", other, 4, at: now), item("other account", chat, 4, account: 2, at: now),
+        center.posted = [item("read", chat, 4, topic: 2), item("unread", chat, 6, topic: 2), item("sibling", chat, 3, topic: 1), item("plain", chat, 5), item("other chat", other, 4), item("other account", chat, 4, account: 2, topic: 2),
                         item("old", other, 9, at: now - 90_000), item("undated", other, 9, at: 0), PlatformNotificationRequest(identifier: "no message", title: "", body: "", userInfo: ["accountId": Int64(1)]), PlatformNotificationRequest(identifier: "key", title: "Touch the key", body: "")]
         let steps: [(() -> Void, Set<String>)] = [
-            ({ DeliveredNotifications.clear(self.chat, maxId: self.id(self.chat, 5), accountId: self.owner) }, ["read", "old", "undated"]),
+            ({ DeliveredNotifications.clear(self.chat, maxId: self.id(self.chat, 5), accountId: self.owner) }, ["read", "plain", "sibling", "old", "undated"]),
+            ({ DeliveredNotifications.clear(self.chat, threadId: 2, maxId: self.id(self.chat, 5), accountId: self.owner) }, ["read"]),
+            ({ DeliveredNotifications.clear(self.chat, threadId: 2, maxId: .init(peerId: self.chat, namespace: Namespaces.Message.Local, id: 5), accountId: self.owner) }, []),
             ({ DeliveredNotifications.clear([self.id(self.chat, 4), self.id(self.chat, 99)], accountId: self.owner) }, ["read"]),
-            ({ DeliveredNotifications.clear(peerIds: [self.chat], accountId: self.owner) }, ["read", "unread"]),
+            ({ DeliveredNotifications.clear(peerIds: [self.chat], accountId: self.owner) }, ["read", "plain", "unread", "sibling"]),
             ({ DeliveredNotifications.clear(peerIds: [], accountId: self.owner) }, []),
             ({ DeliveredNotifications.lock() }, Set(center.posted.map(\.identifier)).subtracting(["key"])),
         ]

@@ -95,20 +95,16 @@ public struct NotificationComposer {
         return soundPaths.first { $0.0 == sound }?.1
     }
 
-    private func withAccount(_ title: String) -> String {
-        guard severalAccounts, !screenLocked else { return title }
-        return "\(title) → \(accountPeer.addressName ?? displayTitle(accountPeer))"
-    }
+    private func withAccount(_ title: String) -> String { severalAccounts && !screenLocked ? "\(title) → \(accountPeer.addressName ?? displayTitle(accountPeer))" : title }
 
     private func userInfo(_ message: EngineMessage, of source: NotificationSource, reference: EngineMessage.Id?) -> [String: Any] {
         var info: [String: Any] = ["accountId": accountId.int64, "timestamp": Int32(Date().timeIntervalSince1970)]
         if let reference, message.id.peerId == repliesPeerId { setNotificationMessageId(reference, for: "source", in: &info) }
         if reference != nil || source.threadData != nil { info["is_thread"] = true }
-        if let threadId = (message.attributes.first { $0 is ReplyMessageAttribute } as? ReplyMessageAttribute)?.threadMessageId {
-            setNotificationMessageId(threadId, for: "thread", in: &info)
-        } else if message.threadId == 1 {
-            setNotificationMessageId(EngineMessage.Id(peerId: message.id.peerId, namespace: message.id.namespace, id: 1), for: "thread", in: &info)
-        }
+        info["threadId"] = message.threadId
+        let root = (message.attributes.first { $0 is ReplyMessageAttribute } as? ReplyMessageAttribute)?.threadMessageId
+        let general = message.threadId == 1 ? EngineMessage.Id(peerId: message.id.peerId, namespace: message.id.namespace, id: 1) : nil
+        if let thread = root ?? general { setNotificationMessageId(thread, for: "thread", in: &info) }
         if let threadData = source.threadData, let data = EngineCodableEntry(threadData)?.data { info["thread_data"] = data }
         if source.isUnseenReaction { info["reaction"] = UUID().uuidString }
         setNotificationMessageId(message.id, for: "reply", in: &info)
