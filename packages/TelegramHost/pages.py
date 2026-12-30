@@ -69,6 +69,11 @@ def registry(folder):
                         sys.exit(f"Cannot read page registry {manifest}: {error}.")
                     if not isinstance(raw, list) or not all(isinstance(page, dict) and isinstance(page.get("id"), str) for page in raw):
                         sys.exit(f"Cannot read page registry {manifest}: expected a list of page objects with string ids.")
+                    for page in raw:
+                        for field in ("requires", "libraries"):
+                            value = page.get(field, [])
+                            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+                                sys.exit(f"Cannot read page registry {manifest}: {page['id']}.{field} must be a list of strings.")
                     headers = {}
                     for page in raw:
                         screen = page["id"]
