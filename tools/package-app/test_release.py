@@ -384,6 +384,22 @@ class ReleaseTests(unittest.TestCase):
                     signer.assert_not_called()
                 self.assertEqual(package.read_bytes(), original)
 
+    def test_unreadable_notes_stop_before_signing(self):
+        package = self.package("first.tar.gz", linux_program(62))
+        notes = self.folder / "notes.txt"
+        output = self.folder / "versions.xml"
+        output.write_bytes(b"previous")
+        arguments = ["release.py", str(package), "--key", "key", "--notes", str(notes),
+                     "--address", "https://example.org/files", "--output", str(output)]
+        for data in (None, b"\xff"):
+            if data is not None:
+                notes.write_bytes(data)
+            with self.subTest(data=data), patch.object(sys, "argv", arguments), patch.object(release, "signer") as signer:
+                with self.assertRaisesRegex(SystemExit, "cannot read.*notes.txt"):
+                    release.main()
+                signer.assert_not_called()
+                self.assertEqual(output.read_bytes(), b"previous")
+
     def test_feed_output_cannot_replace_the_key_or_notes(self):
         package = self.package("first.tar.gz", linux_program(62))
         key = self.folder / "key"
