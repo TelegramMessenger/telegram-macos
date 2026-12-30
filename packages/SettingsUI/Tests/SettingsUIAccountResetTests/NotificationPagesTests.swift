@@ -1,5 +1,5 @@
 import InAppSettings
-import LoomCore
+import LoomApp
 import TelegramCore
 import TelegramMediaResources
 import XCTest

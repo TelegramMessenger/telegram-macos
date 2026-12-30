@@ -1,6 +1,6 @@
 import Foundation
 import AssistantStudio
-import LoomCore
+import LoomApp
 import LoomTools
 
 public enum LoomDeveloperPreviewTarget {

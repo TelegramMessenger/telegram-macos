@@ -1,6 +1,7 @@
 import Foundation
+import Localization
 import SwiftSignalKit
-import LoomUI; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import ColorPalette
 import ThemeSettings
 import TelegramTheme
@@ -138,7 +139,7 @@ extension SettingsAgentAppearance {
         return combineLatest(cloudThemeList(context: context), autoNightSettings(accountManager: context.sharedContext.accountManager) |> take(1)) |> deliverOnMainQueue |> map { cloudThemes, night in
             let current = theme
             var result: [SettingsAgentTheme] = locals.map { local in
-                SettingsAgentTheme(id: local.id, name: localizedString("AppearanceSettings.ColorTheme.\(local.palette.name)"), dark: local.palette.isDark, link: nil, mine: false, selected: current.cloudTheme == nil && current.colors.parent == local.palette.parent, night: nightThemeIds.contains(local.id), nightSelected: night.theme.cloud == nil && night.theme.local == local.palette.parent)
+                SettingsAgentTheme(id: local.id, name: _NSLocalizedString("AppearanceSettings.ColorTheme.\(local.palette.name)"), dark: local.palette.isDark, link: nil, mine: false, selected: current.cloudTheme == nil && current.colors.parent == local.palette.parent, night: nightThemeIds.contains(local.id), nightSelected: night.theme.cloud == nil && night.theme.local == local.palette.parent)
             }
             var all = cloudThemes
             if let active = current.cloudTheme, !all.contains(where: { $0.id == active.id }) {

@@ -1,5 +1,4 @@
 import InAppSettings; import Foundation; import PlatformServices
-import LoomCore
 import LoomTools
 import InputDataUI
 
@@ -11,11 +10,7 @@ public enum KeyboardShortcutsCatalog {
     }
 
     public static func load() -> ShortcutCatalog? {
-        (try? source.bundledDocument()).flatMap(catalog(in:))
-    }
-
-    public static func catalog(in document: Document) -> ShortcutCatalog? {
-        ShortcutCatalog(plain: document.meta["shortcuts"]?.json)
+        ShortcutCatalog(plain: (try? source.bundledDocument())?.meta["shortcuts"]?.json)
     }
 
     #if DEBUG
@@ -27,15 +22,7 @@ public enum KeyboardShortcutsCatalog {
         shortcuts.catalogProvider = { load() }
         shortcuts.install(store: Shortcuts.Store(load: { DeviceSettings.keyboardShortcuts }, save: { DeviceSettings.keyboardShortcuts = $0 }))
         #if DEBUG
-        observation = observe { shortcuts.setCatalog($0) }
+        observation = source.observeDevelopment { ShortcutCatalog(plain: $0.meta["shortcuts"]?.json).map(shortcuts.setCatalog) }
         #endif
     }
-
-    #if DEBUG
-    public static func observe(_ apply: @escaping (ShortcutCatalog) -> Void) -> AnyObject {
-        source.observeDevelopment { document in
-            if let catalog = catalog(in: document) { apply(catalog) }
-        }
-    }
-    #endif
 }
