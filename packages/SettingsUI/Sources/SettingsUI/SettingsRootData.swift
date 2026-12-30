@@ -112,7 +112,11 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     private let disposables = DisposableSet()
     private var lockdownObserver: NSObjectProtocol?
 
-    init(context: Context) { self.context = context }
+    init(context: Context) {
+        self.context = context
+        let isKnown = privacy.get() |> map { $0 != nil } |> distinctUntilChanged
+        disposables.add((combineLatest(isKnown, privacyChanges?.updates ?? .single([])) |> filter { $0 && !$1.isEmpty } |> deliverOnMainQueue).start(next: { [weak self] _ in self?.refreshPrivacy() }))
+    }
 
     deinit {
         searchRequest.dispose()
@@ -132,12 +136,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     func start() {
         _ = context.webSessions
         combineSettings()
-        refreshPrivacy()
-        if let privacyChanges {
-            disposables.add((privacyChanges.updates |> filter { !$0.isEmpty } |> deliverOnMainQueue).start(next: { [weak self] _ in self?.refreshPrivacy() }))
-        }
-        syncLocalizations.set(context.engine.localization.synchronizedLocalizationListState().start())
-        requestTwoStep()
+        refresh()
         startBots()
         lockdownObserver = LockdownMode.observe { [lockdownState] in lockdownState.set($0) }
     }
