@@ -40,3 +40,28 @@ fn a_message_given_twice_or_answering_itself() {
     assert_eq!(tree.nodes[0], Node { message: 3, parent: None, depth: 0, replies: 2, children: vec![2, 1] });
     assert_eq!((tree.nodes.len(), tree.depth, tree.truncated), (3, 1, false));
 }
+
+#[test]
+fn only_reached_branches_admit_children_in_stable_order() {
+    let messages = [
+        answer("root", None, 0),
+        answer("b", Some("root"), 2),
+        answer("a", Some("root"), 2),
+        answer("a", Some("root"), 2),
+        answer("c", Some("a"), 1),
+        answer("x", Some("absent"), 5),
+        answer("y", Some("absent"), -1),
+        answer("root", Some("c"), 7),
+    ];
+    let tree = thread(&messages, "root", 1, 200).unwrap();
+    assert_eq!(tree.root, Some(7));
+    assert_eq!(tree.nodes[0], Node { message: 7, parent: None, depth: 0, replies: 3, children: vec![2, 3, 1] });
+    assert_eq!(tree.nodes.iter().map(|n| n.message).collect::<Vec<_>>(), vec![7, 2, 3, 1]);
+    assert_eq!(tree.nodes[1].replies, 1);
+    assert_eq!(tree.nodes[2].replies, 1);
+    assert!(tree.truncated);
+    let capped = thread(&messages, "root", 8, 2).unwrap();
+    assert_eq!(capped.nodes[0].children, vec![2]);
+    assert_eq!(capped.nodes[0].replies, 3);
+    assert!(capped.truncated);
+}
