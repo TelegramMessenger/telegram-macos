@@ -18,7 +18,11 @@ let values: [Target.Dependency] = [
     .product(name: "TelegramMediaResources", package: "TelegramMediaResources"),
 ] : [.product(name: "SharedCore", package: "SharedCore")])
 let document: [Target] = portableOnly && engine.isEmpty ? [] : [
-    .target(name: "InstantPageDocument", dependencies: values + [.product(name: "LoomCore", package: "Loom"), .product(name: "MessageTypes", package: "ChatModeTypes")]),
+    .target(name: "InstantPageDocument", dependencies: values + [
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "MessageTypes", package: "ChatModeTypes"),
+        .product(name: "TelegramRust", package: "TelegramRust"),
+    ]),
     .testTarget(name: "InstantPageDocumentTests", dependencies: ["InstantPageDocument", .product(name: "LoomApp", package: "Loom")] + values),
 ]
 
@@ -26,6 +30,7 @@ let documentPackages: [Package.Dependency] = document.isEmpty ? [] : [
     .package(name: "InstantPageRendering", path: "../InstantPageRendering"),
     .package(name: "LockdownMode", path: "../LockdownMode"),
     .package(name: "Loom", path: "../Loom"),
+    .package(name: "TelegramRust", path: "../TelegramRust"),
 ]
 let systemPackages: [Package.Dependency] = !portableOnly ? [.package(name: "PlatformMac", path: "../PlatformMac")] : engine.isEmpty ? [] : [
     .package(name: "TelegramEngine", path: engine),

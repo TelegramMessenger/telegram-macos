@@ -170,6 +170,7 @@ telegram-input-context = { path = "../input-context" }
 telegram-isolated-frame = { path = "../isolated-frame" }
 telegram-isolated-session = { path = "../isolated-session" }
 telegram-link-parts = { path = "../link-parts" }
+telegram-instant-page-source = { path = "../instant-page-source" }
 
 [dev-dependencies]
 loom-motion = { path = "../../packages/Loom/rust/motion" }

@@ -12,107 +12,109 @@ fn matches_swift() {
     }
 }
 
-#[test]
-fn equivalent_links_join_and_keep_the_first_block() {
-    let link = |target, page| {
-        Part::Link(
-            Link::Url { target, webpage: Some(page), site: Some("example.org"), labels: &[Some("other.org")] },
-            vec![Part::Text("x")],
-        )
-    };
-    let first = Text::Rich { plain: "xx", parts: vec![link("é", "1:1"), link("e\u{301}", "1:2")] };
-    let second = Text::Rich { plain: "x", parts: vec![link("é", "1:3")] };
-    let runs = runs(&first).unwrap();
-    let [Value::Record(run)] = &runs.values[..] else { panic!() };
-    assert_eq!(run["text"], Value::String("xx".into()));
-    assert_eq!(run["link"], Value::String("e\u{301}".into()));
-    let blocks = [Block::Text(Paragraph::Body, first), Block::Text(Paragraph::Body, second)];
-    let media = common::media(0);
-    let source = document(&blocks, &media, false).unwrap();
-    assert_eq!(source.links, [("é".into(), "1:2".into())].into());
-    assert_eq!(source.misnamed_links, ["é".into()].into());
+fn link<'a>(target: &'a str, webpage_id: &'a str) -> Link<'a> {
+    Link { target, webpage_id, misnamed: false, contact: false, partial: false }
+}
+
+fn field<'v, 'a>(fields: &'v Fields<'a>, key: &str) -> Option<&'v Value<'a>> {
+    fields.0.iter().find(|(name, _)| *name == key).map(|(_, value)| value)
+}
+
+fn string(value: &str) -> Value<'_> {
+    Value::String(value.into())
 }
 
 #[test]
-fn refuses_nonfinite_dimensions() {
-    for width in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-        let blocks =
-            [Block::Map { latitude: 0., longitude: 0., zoom: 1, size: (width, 10.), caption: Caption::default() }];
-        assert!(matches!(document(&blocks, &common::media(0), false), Err(Refusal::InvalidSize)));
-    }
+fn equivalent_links_join_and_keep_the_first_block() {
+    let part = |target, page| Text::Link(Link { misnamed: true, ..link(target, page) }, Box::new(Text::Plain("x")));
+    let first = Text::Parts(vec![part("é", "1:1"), part("e\u{301}", "1:2")]);
+    let runs = runs(&first).unwrap();
+    let [Value::Record(run)] = &runs.values[..] else { panic!() };
+    assert_eq!(field(run, "text"), Some(&string("xx")));
+    assert_eq!(field(run, "link"), Some(&string("e\u{301}")));
+    let blocks = [Block::Text(Paragraph::Body, first), Block::Text(Paragraph::Body, part("é", "1:3"))];
+    let Value::Record(page) = document(&blocks).unwrap() else { panic!() };
+    assert_eq!(field(&page, "links"), Some(&Value::Record([("é", string("1:2"))].into())));
+    assert_eq!(field(&page, "misnamed"), Some(&Value::List(vec![string("é")])));
 }
 
 #[test]
 fn refuses_excessive_nesting() {
     let mut blocks = vec![Block::Divider];
-    let mut parts = vec![Part::Text("a")];
-    for _ in 0..129 {
+    let mut text = Text::Plain("a");
+    for depth in 0..=MAXIMUM_DEPTH {
+        assert!(document(&blocks).is_ok() && runs(&text).is_ok(), "{depth}");
         blocks = vec![Block::Details { title: Text::Empty, expanded: true, children: blocks }];
-        parts = vec![Part::Styled(Style::Bold, parts)];
+        text = Text::Styled(Style::Bold, Box::new(text));
     }
-    assert!(matches!(document(&blocks, &common::media(0), false), Err(Refusal::Nesting)));
-    assert!(matches!(runs(&Text::Rich { plain: "a", parts }), Err(Refusal::Nesting)));
+    assert_eq!(document(&blocks), Err(TooDeep));
+    assert!(runs(&text).is_err());
+}
+
+#[test]
+fn the_path_of_every_row_counts_against_the_byte_limit() {
+    let nested = |rows| {
+        (0..MAXIMUM_DEPTH).fold((0..rows).map(|_| Block::Divider).collect::<Vec<_>>(), |children, _| {
+            vec![Block::Details { title: Text::Empty, expanded: true, children }]
+        })
+    };
+    assert!(document(&nested(1_000)).is_ok());
+    assert_eq!(document(&nested(10_000)), Err(TooDeep));
 }
 
 #[test]
 fn nested_formatting_is_scoped_and_emoji_split_runs() {
-    use Part::{Emoji, Styled, Text as Leaf};
     use Style::{Bold, Script};
-    use Value::{Bool, Int, Record, String};
-    let text = Text::Rich {
-        plain: "abcdef gh",
-        parts: vec![
-            Styled(
-                Bold,
-                vec![
-                    Leaf("a"),
-                    Styled(Script, vec![Leaf("")]),
-                    Styled(Bold, vec![Leaf("b")]),
-                    Styled(Script, vec![Leaf("c"), Styled(Script, vec![Leaf("d")]), Leaf("e")]),
-                    Leaf("f"),
-                    Emoji(7, ""),
-                    Leaf("g"),
-                ],
-            ),
-            Leaf("h"),
-        ],
-    };
+    use Text::{Emoji, Parts, Plain, Styled};
+    use Value::{Bool, Int, Record};
+    let styled = |style, text| Styled(style, Box::new(text));
+    let text = Parts(vec![
+        styled(
+            Bold,
+            Parts(vec![
+                Plain("a"),
+                styled(Script, Plain("")),
+                styled(Bold, Plain("b")),
+                styled(Script, Parts(vec![Plain("c"), styled(Script, Plain("d")), Plain("e")])),
+                Plain("f"),
+                Emoji(7, ""),
+                Plain("g"),
+            ]),
+        ),
+        Plain("h"),
+    ]);
     let bold = ("bold", Bool(true));
-    let leaf = |s: &str| ("text", String(s.into()));
-    let script = |s, depth| Record(Fields::from([bold.clone(), leaf(s), ("script", Int(depth))]));
+    let leaf = |s| ("text", string(s));
+    let script = |s, depth| Record(Fields::from([leaf(s), bold.clone(), ("script", Int(depth))]));
     assert_eq!(
         runs(&text).unwrap().values,
         [
-            Record(Fields::from([bold.clone(), leaf("ab")])),
+            Record(Fields::from([leaf("ab"), bold.clone()])),
             script("c", 1),
             script("d", 2),
             script("e", 1),
-            Record(Fields::from([bold.clone(), leaf("f")])),
-            Record(Fields::from([bold.clone(), leaf(" "), ("emoji", String("7".into()))])),
-            Record(Fields::from([bold, leaf("g")])),
+            Record(Fields::from([leaf("f"), bold.clone()])),
+            Record(Fields::from([leaf(" "), bold.clone(), ("emoji", string("7"))])),
+            Record(Fields::from([leaf("g"), bold])),
             Record(Fields::from([leaf("h")])),
         ]
     );
+    assert_eq!(text.plain(), "abcdefgh");
 }
 
 #[test]
 fn nested_links_restore_the_outer_target_and_flags() {
-    let inner = Link::Url { target: "inner", webpage: Some("9:1"), site: None, labels: &[] };
-    let text = Text::Rich {
-        plain: "abc",
-        parts: vec![Part::Link(
-            Link::Contact("outer"),
-            vec![Part::Text("a"), Part::Link(inner, vec![Part::Text("b")]), Part::Text("c")],
-        )],
-    };
+    let inner = Text::Link(link("inner", "9:1"), Box::new(Text::Plain("b")));
+    let parts = Text::Parts(vec![Text::Plain("a"), inner, Text::Plain("c")]);
+    let text = Text::Link(Link { contact: true, ..link("outer", "") }, Box::new(parts));
     let runs = runs(&text).unwrap();
     let [Value::Record(a), Value::Record(b), Value::Record(c)] = &runs.values[..] else { panic!() };
     for outer in [a, c] {
-        assert_eq!(outer["link"], Value::String("outer".into()));
-        assert_eq!(outer["contact"], Value::Bool(true));
-        assert!(!outer.contains_key("instant"));
+        assert_eq!(field(outer, "link"), Some(&string("outer")));
+        assert_eq!(field(outer, "contact"), Some(&Value::Bool(true)));
+        assert_eq!(field(outer, "instant"), None);
     }
-    assert_eq!(b["link"], Value::String("inner".into()));
-    assert_eq!(b["contact"], Value::Bool(true));
-    assert_eq!(b["instant"], Value::Bool(true));
+    assert_eq!(field(b, "link"), Some(&string("inner")));
+    assert_eq!(field(b, "contact"), Some(&Value::Bool(true)));
+    assert_eq!(field(b, "instant"), Some(&Value::Bool(true)));
 }

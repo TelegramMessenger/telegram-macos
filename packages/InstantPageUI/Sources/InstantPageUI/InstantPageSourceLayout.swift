@@ -35,7 +35,7 @@ extension InstantPageSource {
                         "x": points(cell.frame.minX - half), "y": points(cell.frame.minY - half), "w": points(cell.frame.width + border), "h": points(cell.frame.height + border),
                         "tx": points(instantPageTableCellInsets.left + half), "ty": points(cell.textY + cell.baselineShift + half), "tw": points(cell.textWidth),
                         "lh": points(cell.lineHeight > 0 ? cell.lineHeight : attributes.font.size * 1.35),
-                        "runs": cell.text.map { InstantPageRuns($0, media: media).value } ?? .list([]),
+                        "runs": cell.text == nil ? .list([]) : table.runs[cell.index],
                         "align": .string(align), "filled": .bool(cell.filled), "sides": .int(Int(cell.sides.rawValue)),
                     ])
                 }),

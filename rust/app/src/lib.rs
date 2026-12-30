@@ -441,3 +441,4 @@ mod avatar_video;
 mod isolated_session;
 mod drop_target;
 mod link_parts;
+mod instant_page_source;

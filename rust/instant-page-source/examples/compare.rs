@@ -9,16 +9,14 @@ use std::{
 fn main() -> io::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("bench") {
         for count in [50, 500] {
-            let blocks: Vec<_> = (0..count).map(|i| common::make(3199 + i * 113)).collect();
-            let media = common::media(31);
+            let blocks: Vec<_> = (0..count).map(|i| common::make(3199 + i * 113, 31)).collect();
             let mut total = 0;
             let mut times = vec![];
             let iterations = 10000 / count;
             for _ in 0..8 {
                 let start = Instant::now();
                 for _ in 0..iterations {
-                    total +=
-                        black_box(telegram_instant_page_source::document(&blocks, &media, true).unwrap()).blocks.len();
+                    total += usize::from(black_box(telegram_instant_page_source::document(&blocks)).is_ok());
                 }
                 times.push(start.elapsed().as_secs_f64() * 1e6 / iterations as f64);
             }

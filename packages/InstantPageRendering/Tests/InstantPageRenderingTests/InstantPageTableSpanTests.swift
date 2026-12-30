@@ -90,6 +90,7 @@ final class InstantPageTableSpanTests: XCTestCase {
         let reader = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
                                            bordered: true, striped: true, boundingWidth: 320, media: [:], webpage: webpage)
         XCTAssertEqual(reader.cells.map { $0.text?.plainText }, ["first", "spanning", "last"])
+        XCTAssertEqual(reader.cells.map(\.index), [1, 0, 2])
         let rich = try XCTUnwrap(richMessageLayout(rows).items.compactMap { item -> InstantPageV2TableItem? in
             guard case let .table(table) = item else { return nil }
             return table

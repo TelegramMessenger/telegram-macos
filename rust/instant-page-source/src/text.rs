@@ -1,27 +1,41 @@
 use super::*;
 use telegram_characters::{canonical, is_same};
 
-#[derive(Default)]
+#[derive(Debug, Default, PartialEq)]
 pub enum Text<'a> {
     #[default]
     Empty,
     Plain(&'a str),
-    Rich {
-        plain: &'a str,
-        parts: Vec<Part<'a>>,
-    },
+    Parts(Vec<Text<'a>>),
+    Styled(Style, Box<Text<'a>>),
+    Link(Link<'a>, Box<Text<'a>>),
+    Anchor(&'a str, Box<Text<'a>>),
+    Button(Box<Text<'a>>),
+    Emoji(i64, &'a str),
+    Formula(&'a str),
+    Image(&'a str),
 }
 
-impl<'a> Text<'a> {
-    pub fn plain(&self) -> &'a str {
+impl Text<'_> {
+    fn write_plain(&self, out: &mut String) {
         match self {
-            Self::Empty => "",
-            Self::Plain(text) | Self::Rich { plain: text, .. } => text,
+            Self::Empty | Self::Image(_) => (),
+            Self::Plain(text) | Self::Emoji(_, text) | Self::Formula(text) => out.push_str(text),
+            Self::Parts(parts) => parts.iter().for_each(|part| part.write_plain(out)),
+            Self::Styled(_, inner) | Self::Link(_, inner) | Self::Anchor(_, inner) | Self::Button(inner) => {
+                inner.write_plain(out);
+            }
         }
+    }
+
+    pub fn plain(&self) -> String {
+        let mut out = String::new();
+        self.write_plain(&mut out);
+        out
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Style {
     Bold,
     Italic,
@@ -34,22 +48,13 @@ pub enum Style {
     Card,
 }
 
-pub enum Link<'a> {
-    Url { target: &'a str, webpage: Option<&'a str>, site: Option<&'a str>, labels: &'a [Option<&'a str>] },
-    Contact(&'a str),
-    Target(&'a str),
-    Ton(&'a str),
-}
-
-pub enum Part<'a> {
-    Text(&'a str),
-    Styled(Style, Vec<Part<'a>>),
-    Link(Link<'a>, Vec<Part<'a>>),
-    Anchor { name: &'a str, empty: bool, parts: Vec<Part<'a>> },
-    Button(Vec<Part<'a>>),
-    Emoji(i64, &'a str),
-    Formula(&'a str),
-    Image(Option<&'a str>),
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Link<'a> {
+    pub target: &'a str,
+    pub webpage_id: &'a str,
+    pub misnamed: bool,
+    pub contact: bool,
+    pub partial: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -73,7 +78,7 @@ struct Attributes<'a> {
     link: Option<&'a str>,
 }
 
-impl Attributes<'_> {
+impl<'a> Attributes<'a> {
     fn joins(self, other: Self) -> bool {
         self.format == other.format
             && match (self.link, other.link) {
@@ -82,8 +87,8 @@ impl Attributes<'_> {
             }
     }
 
-    fn fields(self, text: &str) -> Fields {
-        let mut run = Fields::new();
+    fn fields(self, text: &'a str) -> Fields<'a> {
+        let mut run = Fields::default();
         run.insert("text", string(text));
         for (key, set) in [
             ("bold", self.format.bold),
@@ -113,124 +118,99 @@ impl Attributes<'_> {
 
 #[derive(Default)]
 pub struct Runs<'a> {
-    pub values: Vec<Value>,
-    pub links: BTreeMap<String, (&'a str, &'a str)>,
-    pub misnamed: BTreeMap<String, &'a str>,
+    pub values: Vec<Value<'a>>,
+    pub links: BTreeMap<Cow<'a, str>, (&'a str, &'a str)>,
+    pub misnamed: BTreeMap<Cow<'a, str>, &'a str>,
     pub anchors: Vec<(&'a str, bool)>,
     pub partial: bool,
+    last: Option<Attributes<'a>>,
 }
 
 impl<'a> Runs<'a> {
-    fn append(&mut self, text: &str, style: Attributes<'a>, last: &mut Option<Attributes<'a>>) {
+    fn append(&mut self, text: &'a str, style: Attributes<'a>) {
         if text.is_empty() {
             return;
         }
-        if let Some(old) = last
+        if let Some(old) = self.last
             && old.joins(style)
             && let Some(Record(run)) = self.values.last_mut()
-            && let Some(Value::String(previous)) = run.get_mut("text")
+            && let Some(Value::String(previous)) = run.place("text")
         {
-            previous.push_str(text);
+            previous.to_mut().push_str(text);
             if style.link != old.link
                 && let Some(link) = style.link
+                && let Some(old) = run.place("link")
             {
-                run.insert("link", string(link));
+                *old = string(link);
             }
         } else {
             self.values.push(Record(style.fields(text)));
         }
-        *last = Some(style);
+        self.last = Some(style);
     }
 
-    fn walk(
-        &mut self,
-        parts: &[Part<'a>],
-        style: Attributes<'a>,
-        last: &mut Option<Attributes<'a>>,
-        depth: usize,
-    ) -> Result<(), Refusal> {
+    fn walk(&mut self, text: &Text<'a>, mut style: Attributes<'a>, depth: usize) -> Result<(), TooDeep> {
         check_depth(depth)?;
-        for part in parts {
-            match part {
-                Part::Text(text) => self.append(text, style, last),
-                Part::Styled(kind, children) => {
-                    let mut next = style;
-                    match kind {
-                        Style::Bold => next.format.bold = true,
-                        Style::Italic => next.format.italic = true,
-                        Style::Underline => next.format.underline = true,
-                        Style::Strike => next.format.strike = true,
-                        Style::Fixed => next.format.mono = true,
-                        Style::Marked => next.format.marked = true,
-                        Style::Spoiler => next.format.spoiler = true,
-                        Style::Card => next.format.card = true,
-                        Style::Script => next.format.script += 1,
-                    }
-                    self.walk(children, next, last, depth + 1)?;
+        match text {
+            Text::Empty => (),
+            Text::Plain(text) => self.append(text, style),
+            Text::Parts(parts) => {
+                for part in parts {
+                    self.walk(part, style, depth + 1)?;
                 }
-                Part::Link(link, children) => {
-                    let mut next = style;
-                    let target = match link {
-                        Link::Url { target, webpage, site, labels } => {
-                            if let Some(page) = webpage {
-                                next.format.instant = true;
-                                self.links.entry(canonical(target).into_owned()).or_insert((target, page)).1 = page;
-                            }
-                            if labels.iter().any(|label| match (label, site) {
-                                (Some(a), Some(b)) => !is_same(a, b),
-                                (a, b) => a != b,
-                            }) {
-                                self.misnamed.entry(canonical(target).into_owned()).or_insert(target);
-                            }
-                            target
-                        }
-                        Link::Contact(target) => {
-                            next.format.contact = true;
-                            target
-                        }
-                        Link::Ton(target) => {
-                            self.partial = true;
-                            target
-                        }
-                        Link::Target(target) => target,
-                    };
-                    next.link = Some(target);
-                    self.walk(children, next, last, depth + 1)?;
+            }
+            Text::Styled(kind, inner) => {
+                match kind {
+                    Style::Bold => style.format.bold = true,
+                    Style::Italic => style.format.italic = true,
+                    Style::Underline => style.format.underline = true,
+                    Style::Strike => style.format.strike = true,
+                    Style::Fixed => style.format.mono = true,
+                    Style::Marked => style.format.marked = true,
+                    Style::Spoiler => style.format.spoiler = true,
+                    Style::Card => style.format.card = true,
+                    Style::Script => style.format.script += 1,
                 }
-                Part::Anchor { name, empty, parts } => {
-                    self.anchors.push((name, *empty));
-                    self.walk(parts, style, last, depth + 1)?;
+                self.walk(inner, style, depth + 1)?;
+            }
+            Text::Link(link, inner) => {
+                if !link.webpage_id.is_empty() {
+                    style.format.instant = true;
+                    self.links.entry(canonical(link.target)).or_insert((link.target, "")).1 = link.webpage_id;
                 }
-                Part::Button(children) => {
-                    self.partial = true;
-                    self.walk(children, style, last, depth + 1)?;
+                if link.misnamed {
+                    self.misnamed.entry(canonical(link.target)).or_insert(link.target);
                 }
-                Part::Emoji(file, alt) => {
-                    *last = None;
-                    let mut run = style.fields(if alt.is_empty() { " " } else { alt });
-                    run.insert("emoji", string(file));
-                    self.values.push(Record(run));
-                }
-                Part::Formula(latex) => {
-                    self.partial = true;
-                    self.append(latex, style, last);
-                }
-                Part::Image(latex) => {
-                    self.partial = true;
-                    self.append(latex.unwrap_or(""), style, last);
-                }
+                self.partial |= link.partial;
+                style.format.contact |= link.contact;
+                style.link = Some(link.target);
+                self.walk(inner, style, depth + 1)?;
+            }
+            Text::Anchor(name, inner) => {
+                self.anchors.push((name, matches!(**inner, Text::Empty)));
+                self.walk(inner, style, depth + 1)?;
+            }
+            Text::Button(inner) => {
+                self.partial = true;
+                self.walk(inner, style, depth + 1)?;
+            }
+            Text::Emoji(file, alt) => {
+                self.last = None;
+                let mut run = style.fields(if alt.is_empty() { " " } else { alt });
+                run.insert("emoji", string(file.to_string()));
+                self.values.push(Record(run));
+            }
+            Text::Formula(latex) | Text::Image(latex) => {
+                self.partial = true;
+                self.append(latex, style);
             }
         }
         Ok(())
     }
 }
 
-pub fn runs<'a>(text: &Text<'a>) -> Result<Runs<'a>, Refusal> {
+pub fn runs<'a>(text: &Text<'a>) -> Result<Runs<'a>, TooDeep> {
     let mut result = Runs::default();
-    match text {
-        Text::Empty => (),
-        Text::Plain(s) => result.append(s, Attributes::default(), &mut None),
-        Text::Rich { parts, .. } => result.walk(parts, Attributes::default(), &mut None, 0)?,
-    }
+    result.walk(text, Attributes::default(), 0)?;
     Ok(result)
 }

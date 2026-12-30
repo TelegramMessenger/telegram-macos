@@ -4,38 +4,56 @@ mod blocks;
 mod media;
 mod text;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use media::*;
 pub use text::*;
 
-pub type Fields = BTreeMap<&'static str, Value>;
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fields<'a>(pub Vec<(&'a str, Value<'a>)>);
+
+impl<'a, const N: usize> From<[(&'a str, Value<'a>); N]> for Fields<'a> {
+    fn from(fields: [(&'a str, Value<'a>); N]) -> Self {
+        Self(fields.into())
+    }
+}
+
+impl<'a> Fields<'a> {
+    fn insert(&mut self, key: &'a str, value: Value<'a>) {
+        self.0.push((key, value));
+    }
+
+    fn place(&mut self, key: &str) -> Option<&mut Value<'a>> {
+        self.0.iter_mut().find(|(name, _)| *name == key).map(|(_, value)| value)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Value {
+pub enum Value<'a> {
     Null,
     Bool(bool),
     Int(i64),
     Double(f64),
-    String(String),
-    List(Vec<Value>),
-    Record(Fields),
+    String(Cow<'a, str>),
+    List(Vec<Value<'a>>),
+    Record(Fields<'a>),
 }
 
 use Value::{Bool, Double, Int, List, Null, Record};
 
-fn string(value: impl ToString) -> Value {
-    Value::String(value.to_string())
+fn string<'a>(value: impl Into<Cow<'a, str>>) -> Value<'a> {
+    Value::String(value.into())
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Refusal {
-    Nesting,
-    InvalidSize,
-}
+pub struct TooDeep;
 
-fn check_depth(depth: usize) -> Result<(), Refusal> {
-    if depth > 128 { Err(Refusal::Nesting) } else { Ok(()) }
+pub const MAXIMUM_DEPTH: usize = 128;
+pub const MAXIMUM_BYTES: usize = 64 << 20;
+
+fn check_depth(depth: usize) -> Result<(), TooDeep> {
+    if depth > MAXIMUM_DEPTH { Err(TooDeep) } else { Ok(()) }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,40 +83,45 @@ impl Paragraph {
     }
 }
 
+#[derive(Debug, PartialEq)]
 pub struct Article<'a> {
-    pub title: Option<&'a str>,
-    pub description: Option<&'a str>,
+    pub photo: Option<u32>,
+    pub title: &'a str,
+    pub description: &'a str,
     pub author: Option<&'a str>,
     pub date: Option<i32>,
     pub url: &'a str,
     pub webpage_id: &'a str,
-    pub photo: Option<&'a str>,
 }
 
+#[derive(Debug, PartialEq)]
 pub struct Token<'a> {
-    pub offset: i64,
-    pub length: i64,
+    pub offset: u32,
+    pub length: u32,
     pub kind: &'a str,
 }
 
+#[derive(Debug, PartialEq)]
 pub enum ItemBody<'a> {
     Text(Text<'a>),
     Blocks(Vec<Block<'a>>),
     Unknown,
 }
 
+#[derive(Debug, PartialEq)]
 pub struct Item<'a> {
-    pub number: Option<&'a str>,
+    pub number: &'a str,
     pub checked: Option<bool>,
     pub body: ItemBody<'a>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Caption<'a> {
     pub text: Text<'a>,
     pub credit: Text<'a>,
 }
 
+#[derive(Debug, PartialEq)]
 pub enum Block<'a> {
     Cover(Box<Block<'a>>),
     Text(Paragraph, Text<'a>),
@@ -106,7 +129,7 @@ pub enum Block<'a> {
     Code {
         text: Text<'a>,
         language: &'a str,
-        tokens: Option<&'a [Token<'a>]>,
+        tokens: Option<Vec<Token<'a>>>,
     },
     Divider,
     Anchor(&'a str),
@@ -127,101 +150,107 @@ pub enum Block<'a> {
     },
     Related(Text<'a>, Vec<Article<'a>>),
     Post {
-        avatar: Option<&'a str>,
+        avatar: Option<u32>,
         author: &'a str,
         date: i32,
         children: Vec<Block<'a>>,
         caption: Caption<'a>,
     },
     Image {
-        id: &'a str,
-        caption: Caption<'a>,
+        drawing: u32,
+        picture: u32,
+        size: Size,
         url: Option<&'a str>,
-        webpage: Option<&'a str>,
+        webpage_id: &'a str,
+        caption: Caption<'a>,
     },
     Video {
-        id: &'a str,
-        caption: Caption<'a>,
+        drawing: u32,
+        picture: u32,
+        size: Option<Size>,
+        file: i64,
         autoplay: bool,
+        caption: Caption<'a>,
     },
     Collage(Vec<Block<'a>>, Caption<'a>),
     Slideshow(Vec<Block<'a>>, Caption<'a>),
-    Audio(&'a str, Caption<'a>),
+    Audio {
+        picture: u32,
+        file: &'a str,
+        music: bool,
+        title: &'a str,
+        performer: &'a str,
+        caption: Caption<'a>,
+    },
     Map {
+        drawing: u32,
         latitude: f64,
         longitude: f64,
-        zoom: i32,
         size: Size,
         caption: Caption<'a>,
     },
     Embed {
+        embed: u32,
+        cover: Option<u32>,
         url: Option<&'a str>,
-        html: Option<&'a str>,
         size: Option<Size>,
-        caption: Caption<'a>,
         stretch: bool,
-        scrolling: bool,
-        cover: Option<&'a str>,
+        blocked: bool,
+        caption: Caption<'a>,
     },
     Table {
+        table: u32,
         title: Text<'a>,
-        cells: Vec<Vec<Option<Text<'a>>>>,
-        bordered: bool,
-        striped: bool,
+        cells: Vec<Text<'a>>,
     },
     Unsupported,
 }
 
 #[derive(Default)]
-pub struct Source<'a> {
-    pub blocks: Vec<Value>,
-    pub lists: Vec<Value>,
-    pub links: BTreeMap<String, String>,
-    pub misnamed_links: BTreeSet<String>,
-    pub anchors: BTreeMap<String, (usize, bool)>,
-    pub tables: BTreeMap<usize, &'a Block<'a>>,
-    pub embeds: BTreeMap<String, &'a Block<'a>>,
-    pub drawn: BTreeMap<String, Drawing<'a>>,
-    pub gallery: Vec<&'a Block<'a>>,
-    pub audio: BTreeMap<String, usize>,
-    pub highlights: Vec<(&'a str, &'a str)>,
-    pub partial: bool,
-}
-
 struct Builder<'a> {
-    source: Source<'a>,
-    media: &'a BTreeMap<&'a str, Media<'a>>,
-    blocked: bool,
+    blocks: Vec<Value<'a>>,
+    lists: Vec<Value<'a>>,
+    links: Fields<'a>,
+    misnamed: BTreeSet<&'a str>,
+    anchors: Fields<'a>,
+    tables: Vec<Value<'a>>,
+    embeds: Vec<Value<'a>>,
+    drawn: Vec<Value<'a>>,
+    gallery: Vec<Value<'a>>,
+    audio: BTreeMap<&'a str, usize>,
+    highlights: Vec<Value<'a>>,
+    partial: bool,
     block: usize,
     item: usize,
     details: usize,
     article: usize,
-    previous: &'a str,
-    anchor_keys: BTreeSet<std::borrow::Cow<'a, str>>,
-    link_keys: BTreeSet<String>,
-    misnamed_keys: BTreeSet<String>,
-    path: Vec<Value>,
+    previous: Option<&'a Text<'a>>,
+    anchor_keys: BTreeSet<Cow<'a, str>>,
+    link_keys: BTreeSet<Cow<'a, str>>,
+    misnamed_keys: BTreeSet<Cow<'a, str>>,
+    path: Vec<Value<'a>>,
+    path_bytes: usize,
 }
 
-pub fn document<'a>(
-    blocks: &'a [Block<'a>],
-    media: &'a BTreeMap<&'a str, Media<'a>>,
-    block_embeds: bool,
-) -> Result<Source<'a>, Refusal> {
-    let mut builder = Builder {
-        source: Source::default(),
-        media,
-        blocked: block_embeds,
-        block: 0,
-        item: 0,
-        details: 0,
-        article: 0,
-        previous: "",
-        anchor_keys: BTreeSet::new(),
-        link_keys: BTreeSet::new(),
-        misnamed_keys: BTreeSet::new(),
-        path: vec![],
-    };
-    builder.children(blocks, 0, None, 0)?;
-    Ok(builder.source)
+pub fn document<'a>(blocks: &'a [Block<'a>]) -> Result<Value<'a>, TooDeep> {
+    let mut page = Builder::default();
+    page.children(blocks, 0, None, 0)?;
+    if page.path_bytes > MAXIMUM_BYTES {
+        return Err(TooDeep);
+    }
+    let audio = page.audio.into_iter().map(|(file, index)| List(vec![string(file), Int(index as i64)]));
+    Ok(Record(Fields::from([
+        ("anchors", Record(page.anchors)),
+        ("audio", List(audio.collect())),
+        ("blocks", List(page.blocks)),
+        ("drawn", List(page.drawn)),
+        ("embeds", List(page.embeds)),
+        ("gallery", List(page.gallery)),
+        ("highlights", List(page.highlights)),
+        ("links", Record(page.links)),
+        ("lists", List(page.lists)),
+        ("misnamed", List(page.misnamed.into_iter().map(string).collect())),
+        ("partial", Bool(page.partial)),
+        ("tables", List(page.tables)),
+    ])))
 }
