@@ -175,6 +175,33 @@ test "compact queue keeps the panel shadow in its hover area" {
     expect(compact ? panelHover.margin == 10 && panelHover.delay == 0.3 : panelHover == nil)
 }
 
+test "a waiting track of a day or longer shows its length in hours" {
+    set(compact: false, playback: nil, tracks: ["mode": "chat", "anchor": "a", "items": [["id": "a", "title": "Tides", "artist": "June Park", "duration": 93784]]])
+    expect(element("remaining").text == "26:03:04")
+}
+
+test "a length of ten hours or more stays on one line of its row" {
+    set(compact: false, playback: nil, tracks: ["mode": "chat", "anchor": "a", "items": [
+        ["id": "a", "title": "Tides", "artist": "June Park", "duration": 93784],
+        ["id": "b", "title": "A very long title that needs all the room that the row can give to it", "artist": "June Park", "duration": 36000],
+        ["id": "c", "title": "Short", "artist": "June Park", "duration": 65]
+    ]])
+    expect(element("length.a").text == "26:03:04" && element("length.b").text == "10:00:00")
+    expect(element("length.c").frame.width == 39)
+    expect(element("length.a").frame.width > 39 && element("length.a").frame.height == element("length.c").frame.height)
+    expect(element("length.b").frame.width == element("length.a").frame.width && element("length.b").frame.x == element("length.a").frame.x)
+}
+
+test "elapsed and remaining times past a day keep counting seconds" {
+    set(compact: false)
+    set(playbackData: ["track": ["trackId": "x", "title": "Tides", "artist": "June Park", "stopped": false], "timeline": ["phase": "paused", "position": 90005.9, "length": 180010.9]])
+    handle("change", args: ["playbackData"])
+    expect(playback.played == "25:00:05" && playback.remaining == "25:00:05")
+    set(playbackData: ["track": ["trackId": "x", "title": "Tides", "artist": "June Park", "stopped": false], "timeline": ["phase": "paused", "position": 90006.9, "length": 180010.9]])
+    handle("change", args: ["playbackData"])
+    expect(playback.played == "25:00:06" && playback.remaining == "25:00:04")
+}
+
 test "track facts become labels, cover sources and times in the document" {
     set(compact: false)
     set(playbackData: ["track": ["trackId": "x", "title": "", "artist": "M83", "cover": "9", "profileCover": true, "stopped": false], "timeline": ["phase": "paused", "position": 65.9, "length": 3790.9]])

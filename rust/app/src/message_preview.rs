@@ -2,7 +2,8 @@ use loom_bridge::{LoomBridgeAnswer, bytes};
 use std::ops::Range;
 use std::str;
 use telegram_message_preview::{
-    Mark, OwnedItem, OwnedPart, coalesced as coalesce_marks, conceal as conceal_text, preview_owned,
+    Mark, OwnedItem, OwnedPart, coalesced as coalesce_marks, conceal as conceal_text,
+    preview_owned, sorted_marks,
 };
 
 struct Reader<'a> {
@@ -139,13 +140,24 @@ pub fn conceal(range_count: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Ok(text) = str::from_utf8(&input[range_bytes..]) else {
         return false;
     };
-    let mut ranges = Vec::with_capacity(count);
-    for chunk in input[..range_bytes].chunks_exact(16) {
-        let start = i64::from_ne_bytes(chunk[0..8].try_into().unwrap());
-        let end = i64::from_ne_bytes(chunk[8..16].try_into().unwrap());
-        ranges.push(Range { start, end });
-    }
-    let units = conceal_text(text, &ranges);
+    let units = if count == 0 {
+        let Some(sorted) = sorted_marks(text) else {
+            return false;
+        };
+        sorted.encode_utf16().collect()
+    } else {
+        let mut ranges = Vec::with_capacity(count);
+        for chunk in input[..range_bytes].chunks_exact(16) {
+            let start = i64::from_ne_bytes(chunk[0..8].try_into().unwrap());
+            let end = i64::from_ne_bytes(chunk[8..16].try_into().unwrap());
+            ranges.push(Range { start, end });
+        }
+        let hidden = conceal_text(text, &ranges);
+        sorted_marks(text)
+            .and_then(|_| String::from_utf16(&hidden).ok())
+            .and_then(|shown| sorted_marks(&shown))
+            .map_or(hidden, |sorted| sorted.encode_utf16().collect())
+    };
     let Some(needed) = units.len().checked_mul(2) else {
         return false;
     };
@@ -237,6 +249,19 @@ mod tests {
         let mut cout = [0u8; 8];
         assert!(conceal(1, &creq, &mut cout));
         assert!(!conceal(1, &creq, &mut cout[..6]));
+
+        let marks = format!("x{}{}z", "\u{301}".repeat(40), "\u{323}".repeat(40));
+        let sorted = format!("x{}{}z", "\u{323}".repeat(40), "\u{301}".repeat(40));
+        let shown =
+            |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_ne_bytes).collect() };
+        let mut out = vec![0; shown(&marks).len()];
+        assert!(conceal(0, marks.as_bytes(), &mut out));
+        assert_eq!(out, shown(&sorted));
+        assert!(!conceal(0, sorted.as_bytes(), &mut out));
+        assert!(!conceal(0, "простой текст".as_bytes(), &mut [0; 26]));
+        let head = [0i64, 1].map(i64::to_ne_bytes).concat();
+        assert!(conceal(1, &[&head, marks.as_bytes()].concat(), &mut out));
+        assert_eq!(out[2..], shown(&sorted)[2..]);
 
         let mut mreq = Vec::new();
         for w in [0u32, 3, 1, 0, 3, 6, 1, 0] {
