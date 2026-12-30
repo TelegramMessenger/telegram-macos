@@ -1342,10 +1342,10 @@ test "Sidebar members follow the directory and open a profile without shifting o
     ]])
     handle("change", args: ["memberFacts"])
     expect(element("sidebarMembersHeader").frame.y == 79)
-    expect(element("sidebarMembersIcon").frame.x == (memberRowHeight == 58 ? 20 : 22) && element("sidebarMembersIcon").frame.y == (memberRowHeight == 58 ? 89 : 90))
-    expect(element("sidebarMembersTitle").frame.x == (memberRowHeight == 58 ? 79 : 87) && element("sidebarMembersTitle").frame.y == (memberRowHeight == 58 ? 96 : 98))
-    expect(element("sidebarMember:4").frame.y == (memberRowHeight == 58 ? 135 : 141))
-    expect(element("sidebarMember:7").frame.y == (memberRowHeight == 58 ? 193 : 205))
+    expect(element("sidebarMembersIcon").frame.x == (element("sidebarMember:4").frame.height == 58 ? 20 : 22) && element("sidebarMembersIcon").frame.y == (element("sidebarMember:4").frame.height == 58 ? 89 : 90))
+    expect(element("sidebarMembersTitle").frame.x == (element("sidebarMember:4").frame.height == 58 ? 79 : 87) && element("sidebarMembersTitle").frame.y == (element("sidebarMember:4").frame.height == 58 ? 96 : 98))
+    expect(element("sidebarMember:4").frame.y == (element("sidebarMember:4").frame.height == 58 ? 135 : 141))
+    expect(element("sidebarMember:7").frame.y == (element("sidebarMember:4").frame.height == 58 ? 193 : 205))
     tap("sidebarMembersHeader")
     expectCall("ui.publish", args: [["sidebarMember", "members"]])
     tap("sidebarMember:4")
@@ -1359,7 +1359,7 @@ test "A member under a profile keeps the mark of a third-party verification" {
     ]])
     handle("change", args: ["memberFacts"])
     expect(element("sidebarVerification:4").frame.width == 16 && !element("sidebarVerification:5").exists)
-    expect(element("sidebarVerification:4").frame.x == (memberRowHeight == 58 ? 79 : 87))
+    expect(element("sidebarVerification:4").frame.x == (element("sidebarMember:4").frame.height == 58 ? 79 : 87))
 }
 
 test "Joined group presents mute leave and overflow at the profile layer width" {
