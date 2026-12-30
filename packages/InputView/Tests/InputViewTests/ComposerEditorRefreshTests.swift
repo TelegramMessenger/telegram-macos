@@ -350,7 +350,7 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
     }
 
     #if os(macOS)
-    func testEditableEmojiFramesStayAboveTextWithoutAnOverlayView() throws {
+    func testEditableEmojiFramesUseTheSharedPlaneAboveText() throws {
         let input = ChatInputTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 80))
         let window = NSWindow(contentRect: input.scrollView.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -365,10 +365,10 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         ])
         storage.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
         input.updateTextElements()
-
         let mounted = input.loomEditor.view
         let document = try XCTUnwrap(mounted.superview as? LoomView)
-        XCTAssertEqual(document.subviews, [mounted])
+        XCTAssertTrue(document.subviews.first === mounted)
+        XCTAssertEqual(document.subviews.dropFirst().map { NSStringFromClass(type(of: $0)) }, ["LoomCoreAnimationCA.LoomRaisedView"])
         XCTAssertEqual(input.emojiFrames.count, 1)
         let frame = try XCTUnwrap(input.emojiFrames.first)
         XCTAssertEqual(frame.key, "k42")
