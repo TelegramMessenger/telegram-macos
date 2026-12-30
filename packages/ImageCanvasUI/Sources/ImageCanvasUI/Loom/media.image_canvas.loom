@@ -64,7 +64,18 @@ state data = [
 
 on hostResized() { ui.publish(["resized"]) }
 
-on canvasChanged(snapshot) { data = snapshot }
+on canvasChanged(snapshot) {
+    let changed = snapshot.colorPickerOpen && data.currentColor != snapshot.currentColor
+    data = snapshot
+    if changed {
+        let color = rgbHex(pickerRGBA())
+        if color != pickerHexShown {
+            if pickerHex == pickerHexShown { pickerHex = color }
+            pickerHexShown = color
+            pickerSpectrumPos = nil
+        }
+    }
+}
 
 let presetColors = ["#FF453A", "#FF8A00", "#FFD60A", "#34C759", "#63E6E2", "#0A84FF", "#BF5AF2", "#FFFFFF"]
 let fontTitles = ["San Francisco", "Typewriter", "Avenir Next", "Courier New", "Noteworthy", "Georgia", "Papyrus", "Snell Roundhand"]
