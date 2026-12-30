@@ -52,7 +52,12 @@ final class MenuPresenterTests: XCTestCase {
     }
 
     func hover(_ menu: LoomMenuPresenter, _ level: LoomMenuPresenter.Level, _ row: Int?) {
-        menu.hover(level, row)
+        let target = row.flatMap { level.target($0)?.rect }.map { rect in
+            let local = CGPoint(x: rect.midX, y: rect.midY)
+            let point = level.content.convert(local, to: nil)
+            return level.window.convertToScreen(CGRect(origin: point, size: .zero)).origin
+        } ?? CGPoint(x: level.frame.minX - 1, y: level.frame.midY)
+        menu.pointerMoved(in: level, at: target)
         level.content.updateNow()
     }
 
