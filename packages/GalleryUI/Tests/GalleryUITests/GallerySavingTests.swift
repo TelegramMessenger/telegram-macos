@@ -291,10 +291,12 @@ final class GallerySavingTests: XCTestCase {
     func testCancellingAFilmDownloadEndsTheRequest() throws {
         let viewer = try open("plan.png", isLoaded: false)
         let item = try XCTUnwrap(viewer.pager.selectedItem)
+        let message = try XCTUnwrap(item.entry.message)
         var ended = 0
-        try downloadToShow(XCTUnwrap(item.entry.file), from: XCTUnwrap(item.entry.message), context: item.context, in: { viewer.window }, ended: { ended += 1 }) { _, _, _ in }
-        XCTAssertTrue(waits { running == 1 && press != nil })
-        press?("button")
+        let file = try XCTUnwrap(item.entry.file)
+        downloadToShow(file, from: message, context: item.context, in: { viewer.window }, ended: { ended += 1 }) { _, _, _ in }
+        XCTAssertTrue(waits { running == 1 })
+        messageMediaFileCancelInteractiveFetch(context: item.context, messageId: message.id, file: file)
         XCTAssertTrue(waits { running == 0 && ended == 1 })
     }
 
