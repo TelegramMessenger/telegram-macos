@@ -25,6 +25,7 @@ final class NewsTrackpadSurface: LoomViewSurface {
 
     func wear(_ theme: LoomTheme) {}
     func isGliding(_ element: Element) -> Bool { glide?.scroll === element }
+    func isScrollTouched(_ element: Element) -> Bool { touched === element }
 
     func stopGlide(of element: Element) {
         if !isMoving, isGliding(element) { endGlide() }
