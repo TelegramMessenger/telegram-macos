@@ -1754,6 +1754,17 @@ class LinuxPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "needs libfixture.so.1, which was not found"):
             package.check_package(self.output, ["App"])
 
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("ldd"), "needs Linux and ldd")
+    def test_a_failed_ldd_names_the_program_and_reports_the_error(self) -> None:
+        program = self.put("output/App", b"\x7fEL")
+        program.chmod(0o755)
+        checks = ((package.collect_libraries, ([],)), (package.check_package, ()))
+        for check, options in checks:
+            with self.subTest(check=check.__name__):
+                with self.assertRaises(SystemExit) as stopped:
+                    check(self.output, ["App"], *options)
+                self.assertIn(f"cannot inspect libraries of {program}: ldd: not a dynamic executable", str(stopped.exception))
+
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
     def test_the_package_refuses_a_library_missing_a_required_symbol(self):
         library = self.native("lib/libfixture.so.1", "int fixture(void) { return 1; }", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1")
