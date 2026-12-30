@@ -32,39 +32,34 @@ final class ChatListLoomSelectionTests: XCTestCase {
     func testKeyboardSelectionScrollsTheViewport() throws {
         let list = try KeyboardList(selected: 5, height: 1_050)
         var offsets: [CGFloat] = []; list.view.onScroll = { offsets.append($0.scrollOffset.y) }
-        for row in 6...15 { XCTAssertEqual(try list.move(1, wraps: true), "chat-\(row)"); XCTAssertEqual(list.scroll.scrollOffset.y, 0) }
+        for row in 6...15 { try list.expectMove(1, to: row, offset: 0) }
         XCTAssertTrue(offsets.isEmpty)
-        XCTAssertEqual(try list.move(1, wraps: true), "chat-16"); XCTAssertEqual(list.scroll.scrollOffset.y, 70)
-        list.view.scroll(list.scroll, toOffset: 92, animated: false)
-        XCTAssertEqual(try list.move(1, wraps: true), "chat-17"); XCTAssertEqual(list.scroll.scrollOffset.y, 140)
-
-        let insetList = try KeyboardList(selected: 7, height: 700, topInset: 90)
-        insetList.view.scroll(insetList.scroll, toOffset: 372, animated: false)
-        XCTAssertEqual(try insetList.move(-1, wraps: true), "chat-6"); XCTAssertEqual(insetList.scroll.scrollOffset.y, 350)
+        try list.expectMove(1, to: 16, offset: 70)
+        list.scrollTo(92)
+        try list.expectMove(1, to: 17, offset: 140)
 
         let nonZero = try KeyboardList(selected: 10, height: 700)
-        nonZero.view.scroll(nonZero.scroll, toOffset: 428, animated: false)
-        XCTAssertEqual(try nonZero.move(1, wraps: false), "chat-11"); XCTAssertEqual(nonZero.scroll.scrollOffset.y, 428)
-        XCTAssertEqual(try nonZero.move(-1, wraps: false), "chat-10"); XCTAssertEqual(nonZero.scroll.scrollOffset.y, 428)
+        nonZero.scrollTo(428)
+        try nonZero.expectMove(1, wraps: false, to: 11, offset: 428)
+        try nonZero.expectMove(-1, wraps: false, to: 10, offset: 428)
 
-        let hi = try KeyboardList(selected: 7, height: 700, topInset: 90)
-        hi.view.scroll(hi.scroll, toOffset: 372, animated: false)
-        ChatListKeyboardSelection.reveal("chat-7", in: hi.view, topInset: 90, highlightDirection: 1, previous: "chat-6")
-        XCTAssertEqual(hi.scroll.scrollOffset.y, 372)
-        ChatListKeyboardSelection.reveal("chat-15", in: hi.view, topInset: 90, highlightDirection: 1, previous: "chat-14")
-        XCTAssertEqual(hi.scroll.scrollOffset.y, 910)
-        ChatListKeyboardSelection.reveal("chat-13", in: hi.view, topInset: 90, highlightDirection: -1, previous: "chat-14")
-        XCTAssertEqual(hi.scroll.scrollOffset.y, 370)
+        let inset = try KeyboardList(selected: 7, height: 700, topInset: 90)
+        inset.scrollTo(372)
+        inset.expectReveal(7, after: 6, offset: 372)
+        inset.expectReveal(15, after: 14, offset: 910)
+        inset.expectReveal(13, after: 14, offset: 370)
+        inset.scrollTo(372)
+        try inset.expectMove(-1, to: 6, offset: 350)
     }
 
     func testARowOpenedByItsNumberStandsAboveTheBottomBar() throws {
         let list = try KeyboardList(selected: 1, height: 420)
         list.scroll.contentInsetBottom = 90
-        func reveal(_ row: Int) { ChatListKeyboardSelection.reveal("chat-\(row)", in: list.view, topInset: 0) }
-        reveal(4); XCTAssertEqual(list.scroll.scrollOffset.y, 0)
-        reveal(9); XCTAssertEqual(list.scroll.scrollOffset.y, 300)
-        reveal(6); XCTAssertEqual(list.scroll.scrollOffset.y, 300)
-        reveal(1); XCTAssertEqual(list.scroll.scrollOffset.y, 0)
+        list.view.updateNow()
+        list.expectReveal(4, offset: 0)
+        list.expectReveal(9, offset: 300)
+        list.expectReveal(6, offset: 300)
+        list.expectReveal(1, offset: 0)
     }
 
     func testVisibleCountersIncludeTheForumAndOnlyItsOnscreenTopicsEvenAtZero() throws {
@@ -77,13 +72,14 @@ final class ChatListLoomSelectionTests: XCTestCase {
         var items = Dictionary(uniqueKeysWithValues: zip(list.keys, topics))
         let visible = { ChatListMessageCounters.visibleThreads(in: list.view) { items[$0] } }
         XCTAssertEqual(visible(), [.init(peerId: forumId, threadId: nil), .init(peerId: forumId, threadId: topics[0].messages[0].threadId), .init(peerId: forumId, threadId: topics[1].messages[0].threadId)])
-        list.view.scroll(list.scroll, toOffset: 175, animated: false)
+        list.scrollTo(175)
         XCTAssertEqual(visible(), [.init(peerId: forumId, threadId: nil), .init(peerId: forumId, threadId: topics[2].messages[0].threadId), .init(peerId: forumId, threadId: topics[3].messages[0].threadId), .init(peerId: forumId, threadId: topics[4].messages[0].threadId)])
         let chats = ChatListLoomBench.sampleItems(users, base: 1_700_000_000)
         items = Dictionary(uniqueKeysWithValues: zip(list.keys, chats))
         XCTAssertEqual(visible(), Set(chats[2...4].map { .init(peerId: $0.renderedPeer.peerId, threadId: nil) }))
         list.view.scrollerInsets.top = 35
         list.view.setScrollInsets(top: 0, bottom: 35)
+        list.view.updateNow()
         XCTAssertEqual(visible(), [.init(peerId: chats[3].renderedPeer.peerId, threadId: nil)])
         items.removeAll()
         XCTAssertTrue(visible().isEmpty)
@@ -95,8 +91,7 @@ final class ChatListLoomSelectionTests: XCTestCase {
         defer { window.close() }
         let peers = Dictionary(uniqueKeysWithValues: zip(["chat-7", "chat-8"], ChatListLoomBench.sampleUsers(2)))
         ChatListDropTarget.register(view) { [weak view] point in view?.chatListDropTarget(atWindowPoint: point) { peers[$0].map(ChatListDropTarget.Item.peer) } }
-        view.scroll(list.scroll, toOffset: 420, animated: false)
-        view.updateNow()
+        list.scrollTo(420)
         for id in ["chat-7", "chat-8"] {
             let rect = view.rect(of: try XCTUnwrap(view.element(id: id)))
             let point = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
