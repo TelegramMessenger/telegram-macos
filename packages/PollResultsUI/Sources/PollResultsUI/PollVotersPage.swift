@@ -16,7 +16,7 @@ final class PollVotersPage: LoomBoundLibrary, LoomPageBackend {
     private var poll: TelegramMediaPoll?, results: PollResultsContext?, pages: [Data: PollResultsOptionState] = [:], canCopy = false
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let peerId = arguments.state["peerId"].flatMap(EnginePeer.Id.init(loomArgument:)),
+        guard let context = arguments.context, let peerId = arguments.peer(),
               let id = arguments.state["messageId"]?.asInt.flatMap(Int32.init(exactly:)) else { return nil }
         (self.context, self.id) = (context, EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id))
     }
@@ -67,7 +67,7 @@ final class PollVotersPage: LoomBoundLibrary, LoomPageBackend {
         let votes = Dictionary((poll.results.voters ?? []).map { ($0.opaqueIdentifier, $0.count) }, uniquingKeysWith: { first, _ in first })
         let options = poll.options.map { option -> Value in
             ["id": .string(option.opaqueIdentifier.base64EncodedString()), "text": .string(option.text), "entities": ChatTextRecords.records(option.entities, associatedMedia: [:]),
-             "votes": votes[option.opaqueIdentifier].flatMap { $0 }.map { .int(Int($0)) } ?? .null]
+             "votes": .optionalInt(votes[option.opaqueIdentifier] ?? nil)]
         }
         var peers: [EngineRawPeer] = [], records: LoomRecord = [:]
         for (option, page) in pages where (votes[option].flatMap { $0 } ?? 0) > 0 {
@@ -75,13 +75,13 @@ final class PollVotersPage: LoomBoundLibrary, LoomPageBackend {
                 guard let raw = voter.peer.peer else { return nil }
                 peers.append(raw)
                 let peer = EnginePeer(raw)
-                return ["id": .string(String(peer.id.toInt64())), "name": .string(raw.displayTitle), "date": .int(Int(voter.date)), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
+                return ["id": .peerKey(peer.id), "name": .string(raw.displayTitle), "date": .integer(voter.date), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
                         "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "emojiStatus": .bool(peer.emojiStatus != nil), "verificationIcon": .bool(peer.verificationIconFileId != nil)]
             }
-            records[option.base64EncodedString()] = ["count": page.count.map(Value.int) ?? .null, "loaded": .bool(page.hasLoadedOnce), "loading": .bool(page.isLoadingMore), "canLoadMore": .bool(page.canLoadMore), "voters": .list(voters)]
+            records[option.base64EncodedString()] = ["count": .optionalInt(page.count), "loaded": .bool(page.hasLoadedOnce), "loading": .bool(page.isLoadingMore), "canLoadMore": .bool(page.canLoadMore), "voters": .list(voters)]
         }
         let question: Value = ["text": .string(poll.text), "entities": ChatTextRecords.records(poll.textEntities, associatedMedia: [:]), "options": .list(options),
-                               "quiz": .bool(poll.isQuiz), "total": poll.results.totalVoters.map { .int(Int($0)) } ?? .null]
-        return LoomAppDataUpdate(["question": question, "canCopy": .bool(canCopy), "pages": .record(records), "now": .int(Int(Date().timeIntervalSince1970))], native: peers)
+                               "quiz": .bool(poll.isQuiz), "total": .optionalInt(poll.results.totalVoters)]
+        return LoomAppDataUpdate(["question": question, "canCopy": .bool(canCopy), "pages": .record(records)], native: peers)
     }
 }
