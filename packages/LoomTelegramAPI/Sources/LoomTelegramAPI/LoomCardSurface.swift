@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public enum LoomCardCommand {
     public enum Destination: String { case share, save, copy }

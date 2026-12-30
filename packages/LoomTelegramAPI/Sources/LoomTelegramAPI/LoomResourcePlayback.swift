@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public final class LoomResourcePlayback: LoomPlaybackSlot {
     public enum Event {

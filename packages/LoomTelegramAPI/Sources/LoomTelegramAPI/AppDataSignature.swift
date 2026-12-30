@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 enum AppDataStep {
     case identity
