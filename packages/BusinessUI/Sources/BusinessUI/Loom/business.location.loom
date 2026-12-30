@@ -72,7 +72,7 @@ on done() {
         saving = ["loading": true]
         var failure = nil
         try {
-            if (await race(business.setLocation(address, point.lat, point.lon), time.sleep(businessSaveTimeout))) == true {
+            if (await race(business.setLocation(trim(address), point.lat, point.lon), time.sleep(businessSaveTimeout))) == true {
                 failure = "timeout"
             } else {
                 ui.toast(l10n("Business.Updated"))
