@@ -369,6 +369,121 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual(self.run_tool()[0], 0)
             self.assertEqual([line.split()[0] for line in self.calls()], ["build", "build"])
 
+    def manifest_package(self, name, targets, products=(), depends=()):
+        package = self.root / "packages" / name
+        package.mkdir(exist_ok=True)
+        (package / "Package.swift").touch()
+        dependencies = []
+        for item in depends:
+            alias, path = item if isinstance(item, tuple) else (Path(item).name, item)
+            path = path if isinstance(path, Path) else self.root / "packages" / path
+            dependencies.append({"fileSystem": [{"identity": path.name.lower(), "nameForTargetDependencyResolutionOnly": alias, "path": str(path)}]})
+        self.write_manifest(name, {"targets": targets, "dependencies": dependencies,
+                                   "products": [{"name": item, "targets": [item]} for item in products]})
+
+    def target(self, name, *dependencies, kind="regular", **extra):
+        return {"name": name, "type": kind, "dependencies": list(dependencies), **extra}
+
+    def product(self, name, package="Loom", platforms=None):
+        return {"product": [name, package, None, {"platformNames": platforms} if platforms else None]}
+
+    def by_name(self, name):
+        return {"byName": [name, None]}
+
+    def loom_package(self):
+        link = [{"tool": "linker", "kind": {"linkedLibrary": {"_0": "loom_bridge"}}}]
+        self.manifest_package("Loom", [
+            self.target("CLoomBridge"),
+            self.target("LoomBridge", self.by_name("CLoomBridge")),
+            self.target("LoomCore", self.by_name("LoomBridge")),
+            self.target("LoomRustLibrary", kind="plugin"),
+            self.target("loom-plans", self.by_name("CLoomBridge"), self.by_name("LoomBridge"), kind="executable",
+                        settings=link, pluginUsages=[{"plugin": ["LoomRustLibrary", None]}]),
+            self.target("LoomPlans", self.by_name("loom-plans"), kind="plugin"),
+            self.target("LoomLayoutPlans", self.by_name("LoomCore"), pluginUsages=[{"plugin": ["LoomPlans", None]}]),
+            self.target("LoomUI", self.by_name("LoomCore"), self.by_name("LoomLayoutPlans")),
+        ], ["LoomCore", "LoomUI"])
+
+    def library(self, name, targets, *dependencies):
+        self.manifest_package(name, targets, [name], dependencies)
+        package = self.root / "packages" / name
+        (package / "describe.json").write_text(json.dumps({"products": [{"name": name, "type": {"library": ["automatic"]}}]}))
+
+    def assert_prepared(self, *names):
+        self.record(*names)
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", *["build"] * len(names)])
+
+    def assert_unprepared(self, name):
+        self.record(name)
+        with mock.patch.object(tool, "bridge_bash", side_effect=AssertionError):
+            code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("Could not inspect", output)
+        self.assertEqual([line.split()[0] for line in self.calls()], ["build"])
+
+    def neural_views(self, loom="Loom"):
+        self.loom_package()
+        self.manifest_package("TelegramRust", [self.target("TelegramRust")], ["TelegramRust"])
+        self.manifest_package("PlatformServices", [self.target("PlatformServices")], ["PlatformServices"])
+        views = [self.by_name("NeuralActivityMotion"), self.product("LoomCore"), self.product("LoomUI"), self.product("PlatformServices", "PlatformServices")]
+        self.library("NeuralActivityViews", [
+            self.target("NeuralActivityMotion", self.product("TelegramRust", "TelegramRust")),
+            self.target("NeuralActivityViews", *views),
+            self.target("NeuralActivityViewsTests", self.by_name("NeuralActivityViews"), kind="test"),
+        ], "TelegramRust", loom, "PlatformServices")
+
+    def test_an_automatic_library_prepares_the_bridge_for_a_build_tool(self):
+        self.neural_views()
+        self.bridge()
+        self.assert_prepared("NeuralActivityViews")
+
+    def test_two_libraries_that_use_loom_ui_prepare_the_bridge_once(self):
+        self.neural_views()
+        self.library("LoomWidgets", [self.target("LoomWidgets", self.product("LoomCore"), self.product("LoomUI"))], "Loom")
+        self.bridge()
+        self.assert_prepared("LoomWidgets", "NeuralActivityViews")
+
+    def test_failed_tool_bridge_is_not_retried_and_unrelated_libraries_still_build(self):
+        self.neural_views()
+        self.library("LoomWidgets", [self.target("LoomWidgets", self.product("LoomUI"))], "Loom")
+        self.library("Strings", [self.target("Strings", self.product("LoomCore"))], "Loom")
+        self.bridge(exit_code=1)
+        code, output = self.run_tool("LoomWidgets", "NeuralActivityViews", "Strings")
+        self.assertEqual(code, 1, output)
+        self.assertIn("Failed: LoomWidgets, NeuralActivityViews.", output)
+        self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", "build"])
+        dumps = (self.root / "dumps").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(dumps.count(f"dump {self.root / 'packages' / 'Loom'}"), 1)
+
+    def test_a_build_tool_behind_another_local_package_is_found(self):
+        self.loom_package()
+        self.manifest_package("Middle", [self.target("Middle", self.product("LoomUI"))], ["Middle"], ["Loom"])
+        self.library("First", [self.target("First", self.product("Middle", "Alias"))], ("Alias", "Middle"))
+        self.bridge()
+        self.assert_prepared("First")
+
+    def test_loom_core_alone_needs_no_bridge(self):
+        self.loom_package()
+        self.library("Strings", [
+            self.target("Strings"),
+            self.target("Colors", self.by_name("Strings"), self.product("LoomCore", platforms=["linux", "windows", "android"])),
+        ], "Loom")
+        self.assert_unprepared("Strings")
+
+    def test_loom_ui_of_another_path_needs_no_bridge(self):
+        self.neural_views(loom=self.root / "external/Loom")
+        self.assert_unprepared("NeuralActivityViews")
+
+    def test_loom_ui_of_tests_or_another_system_needs_no_bridge(self):
+        self.loom_package()
+        self.library("First", [
+            self.target("First", self.product("LoomCore"), self.product("LoomUI", platforms=["macos"])),
+            self.target("FirstTests", self.by_name("First"), self.product("LoomUI"), kind="test"),
+        ], "Loom")
+        self.assert_unprepared("First")
+
     def test_missing_loom_fails_only_the_linked_package(self):
         self.swift_product("First", {"executable": None}, "TelegramRust")
         errors = io.StringIO()
