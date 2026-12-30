@@ -506,7 +506,7 @@ on stageGesture(input) { ui.publish(["stageInput", input]) }
 
 on trimPointer(id, phase, value) {
     touchClip(id)
-    if phase == "press" && !trimCollapsed(id) {
+    if phase == "press" {
         trimFocus = id
     }
     videoTrim.pointer(id, phase, value)
@@ -548,6 +548,7 @@ on clipStep(delta) {
 }
 
 on trimSelect(id) {
+    trimFocus = id
     videoTrim.select(id)
 }
 
@@ -558,7 +559,7 @@ on trimKey(id, name) {
 
 on key(name) {
     if trimKeys() && (name == "left" || name == "right") {
-        emit("trimKey", trimFocus, name)
+        emit("trimKey", trimCollapsed(trimFocus) ? (trimNoteSel() ? "noteTimeline" : "timeline") : trimFocus, name)
     } else if name == "return" {
         if previewTransitioning || s.choosing {
             pendingDismiss = pendingDismiss

@@ -293,6 +293,17 @@ test "camera and collage controls use capture and device availability" {
     expect(!element("shutter").exists && !element("dualButton").exists)
 }
 
+test "Arrow keys follow the selected story timeline" {
+    set(s: ["mode": "editor", "isVideo": true, "noteTimelineVisible": true, "noteTimelineSelected": false])
+    handle("trimPointer", args: ["timeline", "press", 40])
+    handle("trimPointer", args: ["timeline", "release", 40])
+    handle("trimPointer", args: ["noteTimeline", "press", 20])
+    handle("trimPointer", args: ["noteTimeline", "release", 20])
+    set(s: ["mode": "editor", "isVideo": true, "noteTimelineVisible": true, "noteTimelineSelected": true])
+    handle("key", args: ["right"])
+    expectCall("videoTrim.key", args: ["noteTimeline", "right"])
+}
+
 test "creator modes preserve photo, adjustments and collage editing controls" {
     set(s: ["editorActive": true, "adjustmentsOpen": false, "sourceIsVideo": false])
     expect(element("saveButton").visible && !element("playButton").exists)
