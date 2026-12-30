@@ -1199,6 +1199,10 @@ class App:
             description = json.loads(manifest.read_text("utf-8"))
         except FileNotFoundError:
             sys.exit(f"package manifest not found: {manifest}")
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            sys.exit(f"cannot read package manifest {manifest}: {error}")
+        if not isinstance(description, dict):
+            sys.exit(f"cannot read package manifest {manifest}: expected a JSON object")
         self.tree = tree
         self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None
