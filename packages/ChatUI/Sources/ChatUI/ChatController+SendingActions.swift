@@ -58,12 +58,6 @@ extension ChatController {
         return false
     }
 
-    private var canSendRichDraft: Bool {
-        let presentation = chatInteraction.presentation, suggestion = presentation.interfaceState.suggestPost
-        return presentation.state == .normal && presentation.textRestriction == nil && (suggestion == nil || suggestion?.amount != nil)
-            && presentation.slowMode?.hasLocked != true && !presentation.slowModeMultipleLocked
-    }
-
     private func setEditLoadingState(_ state: EditStateLoading) {
         chatInteraction.update {
             $0.updatedInterfaceState {
@@ -311,7 +305,7 @@ extension ChatController {
                 if self.chatInteraction.presentation.textRestriction == nil {
                     self.chatInteraction.flushRichTextDraft?()
                 }
-                if let draft = self.chatInteraction.richTextDraft, self.canSendRichDraft {
+                if let draft = self.chatInteraction.richTextDraft, self.chatInteraction.presentation.canSendRichDraft {
                     let ci = self.chatInteraction
                     let outgoing = richTextOutgoing(from: draft).blocks
                     if !richTextOutgoingHasContent(outgoing) {

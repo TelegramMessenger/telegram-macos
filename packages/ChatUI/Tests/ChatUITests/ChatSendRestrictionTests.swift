@@ -128,6 +128,10 @@ final class ChatSendRestrictionTests: XCTestCase {
             XCTAssertEqual(facts["textCount"], .int(parts))
             XCTAssertEqual(facts["forwardCount"], .int(1))
         }
+        for (article, files, edit) in [(true, false, false), (true, true, false), (false, true, false), (true, false, true)] {
+            guard case let .record(facts) = ChatInputView.sendFacts(from: edit ? paid.withEditMessage(message()) : paid, hasRichDraft: article, hasStagedFiles: files) else { return XCTFail() }
+            XCTAssertEqual(facts["article"], .bool(article && !files && !edit))
+        }
     }
 
     func testDraftsEditingStickersAdminsAndNonMembers() {

@@ -517,6 +517,10 @@ public final class ChatPresentationInterfaceState: Equatable {
         return paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: chatLocation.peerId.namespace == Namespaces.Peer.SecretChat)
     }
     
+    public var canSendRichDraft: Bool {
+        state == .normal && textRestriction == nil && interfaceState.suggestPost.map { $0.amount != nil } != false && slowMode?.hasLocked != true && !slowModeMultipleLocked
+    }
+
     public var paidTextMessageCount: Int {
         sendPaidMessageStars == nil ? 0 : Sender.textMessageCount(inputForSending)
     }
