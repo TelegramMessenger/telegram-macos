@@ -23,6 +23,7 @@ state tonUsdRate = nil from account.config("ton_usd_rate")
 state affiliateEnabled = false from account.config("starref_connect_allowed")
 state platform = ["arch": "arm64"] from app.info()
 state locale = nil from app.locale()
+state starFunds = nil from account.stars()
 state data = [
     "blurEnabled": false,
     "currency": "stars",
@@ -86,7 +87,7 @@ func headerInfo() = data.source == "account"
 
 func showHeaderBalance() = data.source != "account" && data.source != "gift" && data.balance != nil
 
-func groupedBalance() = amounts.stars(data.balance ?? 0, 0)
+func groupedBalance() = amounts.stars(data.balance ?? 0, starFunds.nanos ?? 0)
 func usdText(nanotons, rate) = amounts.dollars(nanotons / 1000000000 * rate)
 func txAmountText(tx) = tx.currency == "ton" ? amounts.ton(tx.amount, 2) : amounts.stars(tx.amount, tx.nanos ?? 0)
 func tonBalanceText() = amounts.ton(data.balance ?? 0, 2)
