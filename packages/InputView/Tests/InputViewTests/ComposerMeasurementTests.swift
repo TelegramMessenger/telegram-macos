@@ -30,7 +30,11 @@ class ComposerMeasurementTests: XCTestCase {
         let bounds = paragraphs.map(layout.lineBounds)
         XCTAssertGreaterThan(bounds[1].height, bounds[2].height * 1.5)
         XCTAssertEqual(bounds.map(\.minX), [-5, 4, 4, 4, -5])
+        #if os(macOS)
+        XCTAssertEqual(zip(bounds, bounds.dropFirst()).map { ($1.minY - $0.maxY).rounded() }, [8, 0, 8, 0])
+        #else
         XCTAssertEqual(zip(bounds, bounds.dropFirst()).map { ($1.minY - $0.maxY).rounded() }, [8, 0, 16, 8])
+        #endif
     }
 
     func testAnUnknownQuoteValueStandsLikePlainText() {

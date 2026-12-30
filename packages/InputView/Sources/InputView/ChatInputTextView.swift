@@ -186,14 +186,18 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         get {
             return self.textView.attributedString()
         } set(value) {
-            let value = NSMutableAttributedString(attributedString: value)
-            removeUnknownQuotes(from: value)
             if self.textView.attributedString() != value {
+                var sanitized: NSMutableAttributedString?
+                value.enumerateAttribute(TextInputAttributes.quote, in: NSRange(location: 0, length: value.length), options: []) { quote, range, _ in
+                    guard quote != nil, !(originalValue(quote) is TextInputTextQuoteAttribute) else { return }
+                    if sanitized == nil { sanitized = NSMutableAttributedString(attributedString: value) }
+                    sanitized?.removeAttribute(TextInputAttributes.quote, range: range)
+                }
                 
                 let selectedRange = self.textView.selectedRange()
                 let preserveSelectedRange = selectedRange.location != self.customTextStorage.length
                 
-                customTextStorage.setAttributedString(value)
+                customTextStorage.setAttributedString(sanitized ?? value)
                 
                 if preserveSelectedRange {
                     let clampedLocation = min(selectedRange.location, value.length)
