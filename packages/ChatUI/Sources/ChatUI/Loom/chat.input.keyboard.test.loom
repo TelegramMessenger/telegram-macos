@@ -129,6 +129,20 @@ test "custom keyboard matches Swift" {
     expectEvent("partKeyboardPress", count: 11)
 }
 
+test "a skin sets the keys of the reply keyboard" {
+    set(stripMetrics: ["tokens": ["replyKeyHeight": 38, "replyKeyGap": 10, "replyKeyFont": 15, "replyKeyPadding": 10]])
+    handle("update", args: [["width": 400, "scale": 2, "content": [
+        "rows": [[["title": "A"], ["title": "B"]], [["title": "C"]]],
+        "track": ["token": "track"], "text": ["token": "text"], "styles": [:]
+    ], "revision": "bar"], 0])
+    expect(element("b0_0").frame.height == 38)
+    expect(element("b0_1").frame.x - element("b0_0").frame.x == 205)
+    expect(element("b1_0").frame.y - element("b0_0").frame.y == 48)
+    expect(replyKeyboardContentHeight(2, replyKeyboardMetrics(stripMetrics)) == 86)
+    expect(replyKeyboardMaxHeight(replyKeyboardMetrics(stripMetrics)) == 259)
+    set(stripMetrics: [:])
+}
+
 test "keyboard inks keep the token for the global palette" {
     expect(chatInputKbInk(["token": "track", "hex": "#3d414dff", "global": "#3d414dff"]) == "track")
     expect(chatInputKbInk(["token": "track", "hex": "#3d414dff", "global": "#e9e9e9ff"]) == "#3d414dff")

@@ -331,7 +331,7 @@ public struct LoomSkinPackage: Codable {
         "pinnedPanelHeight": 32...64, "callPanelHeight": 32...64, "requestsPanelHeight": 28...64, "translatePanelHeight": 28...64,
         "callBarHeight": 32...48, "callBarInset": 0...16,
         "composerEdge": 0...24, "composerGap": 0...20, "composerTextInset": 0...24, "composerSendAsGap": 0...16, "composerRule": 0...2, "composerIconOpacity": 0...100,
-        "composerBotMenuHeight": 24...40, "composerBotMenuInset": 0...16, "composerBotMenuGap": 0...16, "composerBotMenuPadding": 16...64, "paidStarSize": 8...24,
+        "composerBotMenuHeight": 24...40, "composerBotMenuInset": 0...16, "composerBotMenuGap": 0...16, "composerBotMenuPadding": 16...64, "replyKeyHeight": 28...48, "replyKeyGap": 0...12, "replyKeyFont": 11...17, "replyKeyPadding": 0...16, "paidStarSize": 8...24,
         "emojiPanelWidth": 280...480, "emojiPanelMinHeight": 200...640, "emojiPanelMaxHeight": 300...900, "emojiPanelHeightRatio": 30...100,
         "emojiPanelOverhang": -40...80, "emojiPanelGap": -40...40, "emojiPanelReveal": 0...1, "emojiSidebarInset": 0...16,
         "bubbleMaxWidth": 320...600, "avatarColumn": 28...56, "historyWideWidth": 0...1600, "historyColumn": 0...1200, "servicePill": 0...1, "servicePillHorizontalInset": 4...20, "forwardHeaderAccent": 0...1, "reactionFileTint": 0...1, "dateRowHeight": 24...48, "datePillTop": 0...20, "datePillBottomInset": 0...20, "unreadRowHeight": 24...64, "historyBottomInset": 0...40,

@@ -204,6 +204,10 @@ The integer keys in `style.tokens` follow these ranges.
 | composerBotMenuInset | 0–16 | Space between composerEdge and the bot menu button, 6 in a bar and 3 otherwise |
 | composerBotMenuGap | 0–16 | Space after the bot menu button, added to composerGap before the attach button, 0 in a bar and 3 otherwise |
 | composerBotMenuPadding | 16–64 | Width the bot menu button adds to its title, both sides together, 24 in a bar and 44 otherwise. Below the icon size plus 14 the button shows the title alone, centred, and its icon only when it has no title |
+| replyKeyHeight | 28–48 | Height of a button of a bot's reply keyboard, 34 by default |
+| replyKeyGap | 0–12 | Space between those buttons, across and down, 2 by default |
+| replyKeyFont | 11–17 | Font size of those buttons, 12 by default |
+| replyKeyPadding | 0–16 | Space at each side of a button's title, 4 by default |
 | paidStarSize | 8–24 | Side of the star on the paid send button of a channel with paid messages, 12 by default; the button widens with it. Draw a different star with the `chat_input_star` icon (or recolour it with a `theme.icons` role) |
 | emojiPanelWidth | 280–480 | Width of the emoji, sticker and GIF popover, 350 by default |
 | emojiPanelMinHeight, emojiPanelMaxHeight | 200–640, 300–900 | Height limits of the popover, 300 and 550 by default |
