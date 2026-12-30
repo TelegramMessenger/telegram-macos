@@ -199,3 +199,24 @@ test "a group sticker set with no reply releases Done after 30 seconds" {
     expectCall("ui.done", count: 1)
     expectCall("ui.info", count: 1)
 }
+
+test "pressing Return in the pack link field submits a resolved sticker set" {
+    set(peerId: "42", initial: ["ready": true, "pack": nil])
+    handle("input", args: ["packLink", "labstickers"])
+    set(resolution: ["shortName": "labstickers", "status": "result", "pack": ["id": "72", "kind": "stickers", "title": "Lab Stickers", "shortName": "labstickers", "count": 7, "stored": 7, "thumbnail": ""]])
+    handle("change", args: ["resolution"])
+    handle("submit", args: ["packLink"])
+    expectCall("stickers.setGroupPack", args: ["42", "72"], count: 1)
+}
+
+test "cancelling a sticker set save releases the spinner and keeps Done usable" {
+    scenario("saveFails")
+    handle("open", args: ["2"])
+    handle("done")
+    advance(25)
+    handle("done")
+    advance(25)
+    expect(!saving && !bar.loading && bar.enabled)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}

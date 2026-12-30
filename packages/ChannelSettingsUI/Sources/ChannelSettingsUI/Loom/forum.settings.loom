@@ -43,23 +43,27 @@ on toggle(id) {
 }
 
 on chooseMode(mode) {
-    if topicsEnabled() && busy == "" { emit("save", mode, true, mode) }
+    if topicsEnabled() && busy == "" && mode != displayMode() { emit("save", mode, true, mode) }
 }
 
 on save(control, isForum, mode) {
     if busy == "" {
         busy = control
-        lastMode = mode
         pending = ["isForum": isForum, "mode": mode]
         try {
             let original = peerId
             if data.legacy && isForum {
-                if data.migrationId != nil { peerId = data.migrationId }
-                else { peerId = await peers.upgradeGroup(peerId) }
+                if data.migrationId != nil {
+                    peerId = data.migrationId
+                } else {
+                    let migrated = await peers.upgradeGroup(peerId)
+                    if migrated != nil && migrated != "" { peerId = migrated }
+                }
             }
+            if original != peerId { ui.publish(peerId) }
             if original != peerId || data.channel != nil {
                 await peers.setForum(peerId, isForum, isForum && mode != "list", isForum && mode == "sidebar")
-                if original != peerId { ui.publish(peerId) }
+                lastMode = mode
             } else { ui.info(l10n("UnknownError")) }
         } catch err {
             if err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
