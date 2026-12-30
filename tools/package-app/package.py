@@ -698,17 +698,31 @@ def pacman_spdx_files(identifier: str, common: Path) -> list[Path]:
     return files if all(file.is_file() for file in files) else []
 
 
-def copy_pacman_licences(path: str, folder: Path, copied: set[str]) -> bool:
-    pacman = shutil.which("pacman")
-    if not pacman:
-        return False
+def pacman_query(*arguments):
+    return subprocess.run(["pacman", "--color", "never", *arguments], capture_output=True, text=True,
+                          env=os.environ | {"LC_ALL": "C", "COLUMNS": "0"})
 
+
+def pacman_owners(paths):
+    resolved = {path: str(Path(path).resolve()) for path in paths}
+    if not resolved or not shutil.which("pacman"):
+        return {}
+    result = pacman_query("-Qo", "--", *dict.fromkeys(resolved.values()))
+    if result.returncode not in (0, 1):
+        return {}
+    owners = {}
+    for line in result.stdout.splitlines():
+        path, marker, package = line.rpartition(" is owned by ")
+        if marker:
+            owners[path] = package.partition(" ")[0]
+    return {path: owners[real] for path, real in resolved.items() if real in owners}
+
+
+def copy_pacman_licences(owner: str, folder: Path, copied: set[str]) -> bool:
     def query(*arguments: str) -> str | None:
-        done = subprocess.run([pacman, *arguments], capture_output=True, text=True,
-                              env=os.environ | {"LC_ALL": "C", "COLUMNS": "0"})
+        done = pacman_query(*arguments)
         return done.stdout if done.returncode == 0 else None
 
-    owner = (query("-Qoq", "--", str(Path(path).resolve())) or "").strip()
     if not re.fullmatch(r"[a-zA-Z0-9@._+-]+", owner) or owner in (".", ".."):
         return False
     if owner in copied:
@@ -744,6 +758,7 @@ def library_licences(output, found, own):
     missing = []
     copied = set()
     licences = system_licences(path for name, path in found.items() if name not in own)
+    owners = pacman_owners(path for name, path in found.items() if name not in own and path not in licences)
     for name, path in found.items():
         if name in own:
             absent = [file for file in own[name] if not (output / file).is_file()]
@@ -752,7 +767,7 @@ def library_licences(output, found, own):
             continue
         target, source = licences.get(path, (None, None))
         if not source or not source.is_file():
-            if source or not copy_pacman_licences(path, folder, copied):
+            if path not in owners or not copy_pacman_licences(owners[path], folder, copied):
                 missing.append(f"no licence for {name} from {path}: name its files under libraries in package.json")
             continue
         shutil.copy2(source, folder / target)
