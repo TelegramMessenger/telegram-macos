@@ -203,6 +203,16 @@ test "pack metadata determines premium buttons and collapse without changing sid
     expect(packAction(data.sections[0]) == "" && visiblePackId(data.sections[0]) == "")
 }
 
+test "Focusing emoji search releases the old grid selection" {
+    set(data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃"]]]])
+    handle("hostWillAppear")
+    key("down")
+    expect(cursor.item.emoji == "😀")
+    handle("searchFocus", args: [true, true])
+    key("return")
+    expectCall("emojiPanel.insertEmoji", count: 0)
+}
+
 test "only custom reaction cells are locked for non-premium users in the reactions picker" {
     set(data: ["mode": "reactions", "userIsPremium": false, "ignorePremium": true])
     expect(reactionIsLocked("reactions_popular", ["placeholder": false, "stickerText": nil]))
