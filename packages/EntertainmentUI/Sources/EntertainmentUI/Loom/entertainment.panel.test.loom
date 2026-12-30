@@ -23,6 +23,16 @@ test "Tab waits for the requested page and wraps in both picker modes" {
     expectEvent("show", args: ["stickers"], count: 2)
 }
 
+test "Tab leaves the picker behind a premium preview alone" {
+    set(premium: ["width": 350, "dark": false, "sticker": "preview"])
+    handle("nextTab", args: [false])
+    handle("nextTab", args: [true])
+    expectEvent("show", count: 0)
+    set(premium: nil)
+    handle("nextTab", args: [false])
+    expectEvent("show", args: ["stickers"])
+}
+
 test "Shift+Tab goes to the page before and wraps" {
     handle("nextTab", args: [true])
     expectEvent("show", args: ["gifs"])

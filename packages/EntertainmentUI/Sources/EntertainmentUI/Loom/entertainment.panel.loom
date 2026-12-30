@@ -20,7 +20,7 @@ state swipe = nil
 state picked = false
 
 on nextTab(back) {
-    if count(data.tabs) > 1 {
+    if premium == nil && count(data.tabs) > 1 {
         emit("show", data.tabs[(page + (back == true ? count(data.tabs) - 1 : 1)) % count(data.tabs)])
     }
 }
