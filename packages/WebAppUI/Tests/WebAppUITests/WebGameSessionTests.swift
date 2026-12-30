@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomCore; import LoomUI
+import LoomUI
 import MiniAppSecurity
 import PlatformServices
 import SwiftSignalKit
@@ -115,7 +115,7 @@ final class WebGameSessionTests: WebPageTestCase {
         (LoomScreenConfiguration.missingScreen, LoomScreenConfiguration.missingLibrary) = ({ seen.append($0) }, { seen.append($0.components(separatedBy: " ")[0]) })
         webViews.host = LoomHostView(frame: .zero)
         let tab = try XCTUnwrap(WebGamePage(context: context, messageId: id, gameUrl: "https://game.example/play?x=1", browser: link()))
-        _ = (tab.controller as? LoomScreenController)?.view
+        _ = tab.controller.view
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
         view.send(.window(window))
         tab.page.menuPick(.string("share_game"))

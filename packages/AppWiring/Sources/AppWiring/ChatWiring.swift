@@ -11,7 +11,6 @@ import ImageCanvasUI
 import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
-import LoomCore
 import LoomUI
 import PeerModerationUI
 import PlatformServices

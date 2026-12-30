@@ -5,8 +5,6 @@ import ColorPalette
 import Foundation
 import InputDataUI
 import InviteLinksUI
-import LoomCore
-import LoomUI
 import PeerInfoUI
 import PlatformServices
 import StarsUI

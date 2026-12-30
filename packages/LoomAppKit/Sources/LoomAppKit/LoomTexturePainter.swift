@@ -1,6 +1,4 @@
 import MetalKit
-import LoomCore
-import LoomUI
 
 final class LoomTexturePainter: TexturePainter {
     private let surface = CAMetalLayer()

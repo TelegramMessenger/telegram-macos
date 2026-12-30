@@ -1121,10 +1121,10 @@ component OptionItem(image, title, text = "", inset = 40, infoImage = "", links 
         }.padding(leading: inset)
     }.fillWidth().accessibility(title, role: "staticText", value: text)
 }
-component Slideshow(page, count, dir = "fade", width, height, on = "white", off = "#ffffff80", id = "") {
+component Slideshow(page, count, dir = "fade", width, height, on = "white", off = "#ffffff80", id = "", rtl = false) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) { ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).contentTransition(dir) }.frame(width: width, height: height).clip()
-            .id(id + "-page").pressOpacity(1).onTap { if x < width / 2 { emit("prev", id, page) } else { emit("next", id, page) } }.accessibility(role: "group")
+            .id(id + "-page").pressOpacity(1).onTap { if (x < width / 2) != rtl { emit("prev", id, page) } else { emit("next", id, page) } }.accessibility(role: "group")
         PageDots(count: count, page: page, width: width, height: height, on: on, off: off, id: id)
     }.frame(width: width, height: height).onSwipe { if direction > 0 { emit("next", id, page) } else { emit("prev", id, page) } }.accessibility(count > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, count) : "", role: "groupWithChildren").accessibilityAction(count > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) { if action == 0 { emit("prev", id, page) } else { emit("next", id, page) } }
 }

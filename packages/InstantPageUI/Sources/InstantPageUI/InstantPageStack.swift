@@ -67,7 +67,7 @@ final class InstantPageStack {
         screen.onPublish = { [weak self] value in self?.perform(value) }
         screen.onStateUpdate = { [weak self] in self?.flushInitialAppearance() }
         screen.loomView?.nativesFollowPaintOrder = true
-        find.onResult = { [weak self] in self?.send("findResult", .record(LoomRecord($0))) }
+        find.onResult = { [weak self] in self?.send("findResult", .record($0)) }
         if let current {
             prepare(current)
             offer(current)
@@ -127,7 +127,7 @@ final class InstantPageStack {
     }
 
     private func offer(_ page: Page) {
-        send("openPage", .record(LoomRecord(page.values.merging(["key": .string(page.key)]) { $1 })))
+        send("openPage", .record(page.values.merging(["key": .string(page.key)]) { $1 }))
     }
 
     private func send(_ name: String, _ arguments: Value...) {

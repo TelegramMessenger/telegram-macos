@@ -209,19 +209,16 @@ package enum LoomAppSettingsCatalog {
         func lite(_ key: String, _ kind: LoomAppSetting.Kind, read: @escaping (LiteMode) -> Value, write: @escaping (inout LiteMode, Value) -> Void) -> LoomAppSetting {
             LoomAppSetting(key, kind, observe: observing(baseAppSettings(accountManager: accountManager) |> map { read($0.liteMode) }), write: { value in
                 _ = updateBaseAppSettingsInteractively(accountManager: accountManager) { settings in
-                    settings.updateLiteMode { mode in
-                        var mode = mode
-                        write(&mode, value)
-                        return mode
-                    }
+                    var updated = settings
+                    write(&updated.liteMode, value)
+                    return updated
                 }.startStandalone(completed: liteModeChanged)
             })
         }
         func stored(_ key: String, _ kind: LoomAppSetting.Kind, read: @escaping () -> Value, write: @escaping (Value) -> Void) -> LoomAppSetting {
             LoomAppSetting(key, kind, observe: { emit in
                 emit(read())
-                let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { _ in emit(read()) }
-                return { NotificationCenter.default.removeObserver(observer) }
+                return NotificationCenter.default.observe([UserDefaults.didChangeNotification]) { emit(read()) }.cancel
             }, write: write)
         }
         func fast(_ key: String, _ read: @escaping () -> Bool, _ write: @escaping (Bool) -> Void) -> LoomAppSetting {
@@ -249,6 +246,7 @@ package enum LoomAppSettingsCatalog {
             }),
             LoomAppSetting("app.interface_scale", .choice(FastSettings.interfaceScales.map(String.init)), observe: observing(FastSettings.interfaceScaleSignal |> map { .string(String($0)) }),
                            write: { if let percent = Int($0.text) { FastSettings.interfaceScale = percent } }),
+            stored("app.manual_interface_scale", .choice(FastSettings.interfaceScales.dropFirst().map(String.init)), read: { .string(UserDefaults.settings.string(forKey: FastSettings.manualScaleKey) ?? "100") }, write: { UserDefaults.settings.set($0.text, forKey: FastSettings.manualScaleKey) }),
             stored("app.autostart", .bool, read: { .bool(autostart?.isOn() ?? false) }, write: { value in
                 autostart?.set(value.isTruthy)
                 NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)

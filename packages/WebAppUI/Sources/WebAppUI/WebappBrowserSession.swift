@@ -420,7 +420,7 @@ final class WebappBrowserSession {
                 if let size = PremiumStatusControl.controlSize(user, false, left: false) {
                     record["status"] = .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
                 }
-                return .record(LoomRecord(record))
+                return .record(record)
             }
             self.menuApps = apps
             if !peers.isEmpty { self.images.update(peers) }
@@ -443,7 +443,7 @@ final class WebappBrowserSession {
     }
 
     private func moreMenuEvent(anchor: String, view: LoomView, window: PlatformWindow) -> PlatformInputEvent? {
-        (view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
+        (view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.pageRect(id: anchor).map { NSPoint(x: $0.midX, y: $0.midY) }
             ?? NSPoint(x: view.bounds.maxX - 25, y: 25), to: nil))
     }
 
@@ -534,7 +534,7 @@ final class WebappBrowserPageEntry {
     private let id: String
     private let context: any AccountContextProtocol
     private weak var session: WebappBrowserSession?
-    private(set) var controller: LoomScreenHost?
+    private(set) var controller: LoomScreenController?
     private(set) var page: BrowserPage?
     var findTarget: (any BrowserPageFindTarget)? { page?.findTarget }
     private let disposable = MetaDisposable()
@@ -671,7 +671,7 @@ private func analyticsMiniAppEntry(_ data: BrowserTabData.Data) -> AnalyticsEven
 }
 
 private final class WebappBrowserPageControl: LoomSlotControl {
-    private let controller: LoomScreenHost
+    private let controller: LoomScreenController
     private let instantView: InstantViewPage?
     private var appeared = false
     var nativeHost: LoomHost { controller.view }

@@ -6,7 +6,7 @@ import PlatformServices; import FoundationUtils; import TelegramTheme
 import InputView
 import LoomUI
 
-public final class ChatPlainLabel {
+public enum ChatPlainLabel {
     private static let document = (try? LoomScreenSource.bundled(id: "input.chat-label.ink", bundle: .module).bundledDocument())
         ?? Document(nodes: [Node(kind: .spacer)])
 
@@ -28,65 +28,6 @@ public final class ChatPlainLabel {
         TextInputAttributes.spoiler, TextInputAttributes.embedded, TextInputAttributes.customEmoji, TextInputAttributes.textUrl,
         TextInputAttributes.textMention, TextInputAttributes.formattedDate, .link
     ].map(\.rawValue))
-
-    private static let accessibleViews = NSHashTable<LoomView>.weakObjects()
-    private static let accessibilityObserver = NotificationCenter.default.addObserver(
-        forName: Platform.accessibilityTreeChanged, object: nil, queue: .main
-    ) { _ in
-        for view in accessibleViews.allObjects {
-            view.set("accessibilityEnabled", .bool(Platform.accessibilityTreeEnabled))
-            view.updateNow()
-        }
-    }
-
-    private let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
-    private let ink: LoomView
-    public var view: LoomView { ink }
-    public private(set) var label: TelegramTextLayout?
-
-    public init() {
-        ink = LoomView(document: Self.document, frame: .zero, trust: .app, rendersInitially: false, hostTextRegistry: registry)
-        ink.acceptsFocus = false
-        ink.backgroundToken = "clear"
-        ink.passesThroughUnpainted = true
-        ink.layer?.masksToBounds = false
-        if #available(macOS 14.0, *) {
-            ink.clipsToBounds = false
-        }
-        _ = Self.accessibilityObserver
-        Self.accessibleViews.add(ink)
-        ink.set("accessibilityEnabled", .bool(Platform.accessibilityTreeEnabled))
-    }
-
-    public func update(_ label: TelegramTextLayout) {
-        let textFilter = presentation.hostTextContentFilter
-        let filterChanged = ink.theme.hostTextContentFilter?.id != textFilter?.id
-        let changed = self.label !== label || filterChanged
-        let frame = CGRect(origin: view.frame.origin, size: label.layoutSize)
-        guard changed || view.frame != frame else { return }
-        if changed {
-            self.label = label
-            if filterChanged { ink.theme.hostTextContentFilter = textFilter }
-        }
-        ink.performPresentationUpdate {
-            if changed {
-                let content: Value
-                if let hosted = Self.hostLayout(label) {
-                    let generation = registry.register("text", hosted.withPaletteIdentity(ink.theme.identity))
-                    content = LoomHostText.spans(id: "text", generation: generation, text: label.value.string)
-                } else {
-                    registry.unregister("text")
-                    content = .list([])
-                }
-                ink.set("content", content)
-                ink.set("size", .list([.double(label.layoutSize.width), .double(label.layoutSize.height)]))
-                ink.set("visibleText", .string(label.value.string))
-                ink.set("spoken", .string(String.spokenLabel(label.value.spoken)))
-            }
-            view.frame = frame
-            ink.updateNow()
-        }
-    }
 
     public static func hostLayout(_ label: TelegramTextLayout) -> LoomHostTextLayout? {
         guard label.lineCount > 0, !label.value.markKeys.contains(TextInputAttributes.quote.rawValue) else { return nil }

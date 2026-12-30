@@ -58,7 +58,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     private weak var escapeWindow: PageWindow?
 
     private lazy var webView = makeWebView()
-    fileprivate lazy var slot = WebPageSlot(webView) { [weak self] _, theme, _ in
+    fileprivate lazy var slot = WebPageSlot(webView) { [weak self] theme in
         if let color = theme.colors["background"] { self?.webView.setBackground(PlatformColor(color)) }
     }
     private lazy var findTargetStorage = WebPageFindTarget { [weak self] in self?.webView }

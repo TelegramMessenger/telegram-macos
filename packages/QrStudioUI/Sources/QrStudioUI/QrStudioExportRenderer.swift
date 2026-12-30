@@ -2,7 +2,6 @@ import Colors; import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import LoomUI
 
 struct QrStudioExportPatternItem {
     enum Content: Equatable {
@@ -51,12 +50,7 @@ private struct QrStudioExportSprite: LoomEncodableRecord {
     let veil: String
 }
 
-private let qrStudioExportDocument: Document? = Bundle.module.url(forResource: "qr.export", withExtension: "loomb", subdirectory: "Loom")
-    .flatMap { try? Data(contentsOf: $0) }
-    .flatMap { try? Document(data: $0, limits: .bundled) }
-
 func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCanvas) -> LoomPixelImage? {
-    guard let document = qrStudioExportDocument else { return nil }
     let size = canvas.size
     let pixel = canvas.pixelSize
     let card = QrStudioExportLayout.cardRect(canvas: size, cardSize: scene.screenCard.size, screenSize: scene.screenSize, screenCard: scene.screenCard)
@@ -113,8 +107,7 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
         }
     }
 
-    let ink = LoomContextInk(document: document, trust: .app)
-    ink.prepare(state: [
+    return qrStudioInkImage("qr.export", state: [
         "width": .double(Double(size.width)), "height": .double(Double(size.height)), "fill": .string(fill),
         "backdrop": .string(images["backdrop"] == nil ? "" : "backdrop"), "backdropMode": .string(backdropMode),
         "backdropX": .double(Double(backdrop.minX)), "backdropY": .double(Double(backdrop.minY)),
@@ -123,7 +116,5 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
         "cardX": .double(Double(card.minX)), "cardY": .double(Double(card.minY)),
         "cardWidth": .double(Double(card.width)), "cardHeight": .double(Double(card.height)),
         "shadowRadius": .double(Double(11.0 * k)), "shadowOpacity": .double(scene.isLight ? 0.12 : 0.08),
-    ], size: size, theme: .light, images: images)
-
-    return ink.renderedImage(pixelWidth: Int(pixel.width), pixelHeight: Int(pixel.height), space: qrStudioSRGB, quality: .high, isOpaque: true)
+    ], size: size, images: images, pixelSize: pixel)
 }

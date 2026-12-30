@@ -10,7 +10,6 @@ import TelegramMedia
 import AppAnalytics
 import InputDataUI
 import LoomUI
-import LoomCore
 
 private var reactions: ReactionsWindowController?
 
@@ -57,23 +56,18 @@ public final class ReactionsWindowController {
         self.moveTop = moveTop
         let emojiPanel = EmojiesPanel(selectedItems: selectedItems)
         self.emojiPanel = emojiPanel
-        let geometry = ReactionPickerReveal.makeRuntime()
-        let configuration: LoomRecord
-        if let geometry,
-           geometry.handle("configure", [.string(mode.rawValue), .bool(context.peerId == peerId), .bool(ReactionsPopup.systemSupportsGlass), .bool(System.blurEnabled)]),
-           case let .record(fields)? = geometry.value(of: "configuration") {
-            configuration = fields
-        } else {
-            configuration = LoomRecord()
+        let configuration = ReactionPickerReveal.makeRuntime()?.run("configure", [.string(mode.rawValue), .bool(context.peerId == peerId), .bool(ReactionsPopup.systemSupportsGlass), .bool(System.blurEnabled)], reading: "configuration").flatMap {
+            if case let .record(fields) = $0 { return fields }
+            return nil
         }
-        let material = configuration["material"]?.asString ?? ""
+        let material = configuration?["material"]?.asString ?? ""
         self.material = material
-        if let pickerMode = configuration["mode"]?.asString.flatMap(EmojiesControllerMode.init(rawValue:)) {
+        if let pickerMode = configuration?["mode"]?.asString.flatMap(EmojiesControllerMode.init(rawValue:)) {
             self.emojies = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": .string(pickerMode.rawValue), "popupMaterial": .string(material)], native: ["panel": emojiPanel, "presentation": presentation as Any, "orderedTags": orderedTags as Any]) as? LoomScreenController
         } else {
             self.emojies = nil
         }
-        self.analyticsScreen = configuration["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:))
+        self.analyticsScreen = configuration?["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:))
         self.emojies?.loadViewIfNeeded()
         
         let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
@@ -102,11 +96,9 @@ public final class ReactionsWindowController {
 
         let initialScreenRect = initialWindow.convertToScreen(initialView.convert(initialView.bounds, to: nil))
         let work = ReactionPickerReveal.rectValue((initialWindow as? PlatformWindow)?.visibleScreenFrame ?? initialWindow.frame)
-        let rowY = source.rowY.map { Value.double($0) } ?? .null
         let sourceSize = initialView.frame.size
-        guard geometry.handle("place", [ReactionPickerReveal.rectValue(initialScreenRect), .double(sourceSize.width),
-                                        .double(sourceSize.height), rowY, .bool(moveTop), work, .bool(Hosts.current.flipsScreenY)]),
-              case let .record(placement)? = geometry.value(of: "placement"),
+        guard case let .record(placement)? = geometry.run("place", [ReactionPickerReveal.rectValue(initialScreenRect), .double(sourceSize.width),
+                                        .double(sourceSize.height), source.rowY.map { .double($0) } ?? .null, .bool(moveTop), work, .bool(Hosts.current.flipsScreenY)], reading: "placement"),
               let frame = ReactionPickerReveal.rect(placement["window"]), let barInInitial = ReactionPickerReveal.rect(placement["bar"]),
               let inset = placement["inset"]?.asFiniteDouble, case let .bool(animateNew)? = placement["animateNew"] else { return }
 
@@ -153,8 +145,7 @@ public final class ReactionsWindowController {
         for type: PlatformEventKind in [.mouseDown, .rightMouseDown, .mouseUp, .rightMouseUp] {
             parentWindow.set(type, with: self, priority: .supreme) { [weak self] event in
                 let pressed = event.kind == .mouseDown || event.kind == .rightMouseDown
-                guard geometry.handle("parentPointer", [.bool(pressed)]),
-                      case .bool(true)? = geometry.value(of: "dismissFromParent") else { return .rejected }
+                guard case .bool(true)? = geometry.run("parentPointer", [.bool(pressed)], reading: "dismissFromParent") else { return .rejected }
                 self?.close(animated: true)
                 return .invoked
             }
@@ -356,10 +347,9 @@ private final class ReactionsPopup {
 
     func carry(_ carried: [String: ReactionCarry]) {
         guard let motion, !carried.isEmpty else { return }
-        let items: [Value] = carried.map { id, carry in
+        guard motion.handle("carry", [.list(carried.map { id, carry in
             ["id": .string(id), "start": ReactionPickerReveal.rectValue(carry.start), "end": ReactionPickerReveal.rectValue(carry.end)]
-        }
-        guard motion.handle("carry", [.list(items)]) else { return }
+        })]) else { return }
         for (id, carry) in carried {
             motion.view.mirrorKeyframes(of: "carry." + id, onto: carry.layer) { [weak motion, weak layer = carry.layer] in
                 guard let motion, let layer else { return }

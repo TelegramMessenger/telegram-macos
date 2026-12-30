@@ -1,18 +1,17 @@
 import BrowserFind
-import LoomCore
 import LoomUI
 import PlatformServices
 
 final class WebPageSlot: LoomSlotView {
-    private let updated: (any LoomMediaSlot, LoomTheme, Bool) -> Void
+    private let updated: (LoomTheme) -> Void
 
-    init?(_ view: PlatformWebView, updated: @escaping (any LoomMediaSlot, LoomTheme, Bool) -> Void) {
+    init?(_ view: PlatformWebView, updated: @escaping (LoomTheme) -> Void) {
         guard let host = view.host as? LoomHost else { return nil }
         self.updated = updated
         super.init(host, opacity: true)
     }
 
-    override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { updated(element, theme, animated) }
+    override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { updated(theme) }
 }
 
 final class WebPageFindTarget: BrowserPageFindTarget {

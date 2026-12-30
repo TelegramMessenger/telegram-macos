@@ -1,13 +1,12 @@
 import Foundation
 import ImageDecodeXPC
 import Loom3D
-import LoomCore
 import LoomUI
 import ModelPreviewCore
 import PlatformServices
 
 public enum AppScenes {
-    private static var pictures: [String: LoomPixelImage?] = [:]
+    private static var pictures: [String: ImageDecodeImage?] = [:]
     public static func install() { Loom3D.modelLoader = load }
 
     public static func load(_ name: String, completion: @escaping (Data?) -> Void) {
@@ -19,7 +18,7 @@ public enum AppScenes {
         ModelPreviewLoaders.system.importModel(path: url.path, fileExtension: url.pathExtension.lowercased()) { completion(try? $0.get()) }
     }
 
-    static func picture(_ image: String) -> LoomPixelImage? {
+    static func picture(_ image: String) -> ImageDecodeImage? {
         let name = String(image.dropFirst("resource:".count))
         if let picture = LoomImage(named: name)?.cgImage { return picture }
         guard Thread.isMainThread, let url = file(name) else { return nil }

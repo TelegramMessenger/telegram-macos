@@ -102,7 +102,7 @@ public struct PlatformWebOrigin: Equatable {
 
     public init?(scheme: String, host: String, port: Int?) {
         guard !scheme.isEmpty, !host.isEmpty else { return nil }
-        (self.scheme, self.host, self.port) = (scheme, host, port == 0 ? nil : port)
+        (self.scheme, self.host, self.port) = (scheme.lowercased(), host.lowercased(), port == 0 ? nil : port)
     }
 }
 

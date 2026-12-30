@@ -831,6 +831,7 @@ test "interface scale is not on the first page without a skin that puts preferen
 test "the interface scale of the first page keeps the manual percentage and takes only its own steps" {
     set(chosenScale: "115")
     handle("scaleChoose", args: ["0"])
+    expectCall("settings.set", args: ["app.manual_interface_scale", "115"])
     expectCall("settings.set", args: ["app.interface_scale", "0"])
     expect(state("chosenScale") == "0" && state("manualScale") == "115")
     handle("scalePreview", args: [9])
