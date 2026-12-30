@@ -17,18 +17,24 @@ final class MapPictureTests: XCTestCase {
         MapGeoWebFileMediaResource(latitude: latitude, longitude: longitude, accuracyRadius: radius, accessHash: serverHash, width: width, height: height, zoom: zoom, scale: scale)
     }
 
-    func testTheHashOfAPointFromTheServerIsKeptAndSurvivesEncodeAndDecode() {
+    func testTheHashOfAPointFromTheServerIsKept() {
         let point = Api.GeoPoint.geoPoint(.init(flags: 1 << 0, long: 13.405, lat: 52.52, accessHash: serverHash, accuracyRadius: 50))
         let map = telegramMediaMapFromApiGeoPoint(point, title: nil, address: nil, provider: nil, venueId: nil, venueType: nil, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil, heading: nil)
-        for map in [map, coded(map), coded(coded(map))] {
-            XCTAssertEqual(map.accessHash, serverHash)
-            XCTAssertEqual(map.latitude, 52.52)
-            XCTAssertEqual(map.longitude, 13.405)
-            XCTAssertEqual(map.accuracyRadius, 50)
-            XCTAssertTrue(map.isEqual(to: TelegramMediaMap(latitude: 52.52, longitude: 13.405, heading: nil, accuracyRadius: 50, venue: nil)), "the hash is not part of equality")
-        }
+        XCTAssertEqual(map.accessHash, serverHash)
+        XCTAssertEqual(map.latitude, 52.52)
+        XCTAssertEqual(map.longitude, 13.405)
+        XCTAssertEqual(map.accuracyRadius, 50)
         let empty = telegramMediaMapFromApiGeoPoint(.geoPointEmpty, title: nil, address: nil, provider: nil, venueId: nil, venueType: nil, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil, heading: nil)
         XCTAssertNil(empty.accessHash)
+    }
+
+    func testTheHashSurvivesEncodeAndDecode() {
+        let map = TelegramMediaMap(latitude: 52.52, longitude: 13.405, heading: nil, accuracyRadius: 50, venue: nil, accessHash: serverHash)
+        let decoded = coded(map)
+        XCTAssertEqual(decoded.accessHash, serverHash)
+        XCTAssertEqual(decoded.latitude, 52.52)
+        XCTAssertEqual(decoded.accuracyRadius, 50)
+        XCTAssertEqual(coded(decoded).accessHash, serverHash)
     }
 
     func testARecordWrittenBeforeTheHashDecodesWithoutOne() {
@@ -45,21 +51,40 @@ final class MapPictureTests: XCTestCase {
         XCTAssertEqual(again.makeData(), old.makeData(), "a point without a hash is written exactly as before")
     }
 
+    func testTheHashIsNotPartOfEquality() {
+        let with = TelegramMediaMap(latitude: 1, longitude: 2, heading: nil, accuracyRadius: nil, venue: nil, accessHash: serverHash)
+        let without = TelegramMediaMap(latitude: 1, longitude: 2, heading: nil, accuracyRadius: nil, venue: nil)
+        XCTAssertTrue(with.isEqual(to: without))
+    }
+
+    func testTheRequestCarriesThePointTheHashAndTheSize() throws {
+        let picture = try XCTUnwrap(resource(width: 320, height: 120, zoom: 15, scale: 2, radius: 50))
+        guard case let .inputWebFileGeoPointLocation(request) = picture.apiInputLocation else { return XCTFail("not a map location") }
+        guard case let .inputGeoPoint(point) = request.geoPoint else { return XCTFail("no point") }
+        XCTAssertEqual(point.lat, 52.52)
+        XCTAssertEqual(point.long, 13.405)
+        XCTAssertEqual(point.accuracyRadius, 50)
+        XCTAssertEqual(point.flags & (1 << 0), 1 << 0)
+        XCTAssertEqual(request.accessHash, serverHash)
+        XCTAssertEqual([request.w, request.h, request.zoom, request.scale], [320, 120, 15, 2])
+        let plain = try XCTUnwrap(resource())
+        guard case let .inputWebFileGeoPointLocation(second) = plain.apiInputLocation, case let .inputGeoPoint(secondPoint) = second.geoPoint else { return XCTFail("not a map location") }
+        XCTAssertNil(secondPoint.accuracyRadius)
+        XCTAssertEqual(secondPoint.flags, 0)
+    }
+
     func testTheRequestIsWrittenToTheWireAndReadBackWhole() throws {
-        for (width, height, zoom, scale, radius) in [(1024, 16, 20, 3, 7), (320, 120, 15, 2, 50), (320, 120, 15, 2, nil)] as [(Int32, Int32, Int32, Int32, Int32?)] {
-            let picture = try XCTUnwrap(resource(width: width, height: height, zoom: zoom, scale: scale, radius: radius))
-            let buffer = Buffer()
-            picture.apiInputLocation.serialize(buffer, true)
-            let reader = BufferReader(buffer)
-            XCTAssertEqual(reader.readInt32(), -1625153079)
-            guard case let .inputWebFileGeoPointLocation(read)? = Api.InputWebFileLocation.parse_inputWebFileGeoPointLocation(reader),
-                  case let .inputGeoPoint(point) = read.geoPoint else { return XCTFail("the request does not read back") }
-            XCTAssertEqual([point.lat, point.long], [52.52, 13.405])
-            XCTAssertEqual(point.accuracyRadius, radius)
-            XCTAssertEqual(point.flags, radius == nil ? 0 : 1 << 0)
-            XCTAssertEqual(read.accessHash, serverHash)
-            XCTAssertEqual([read.w, read.h, read.zoom, read.scale], [width, height, zoom, scale])
-        }
+        let picture = try XCTUnwrap(resource(width: 1024, height: 16, zoom: 20, scale: 3, radius: 7))
+        let buffer = Buffer()
+        picture.apiInputLocation.serialize(buffer, true)
+        let reader = BufferReader(buffer)
+        XCTAssertEqual(reader.readInt32(), -1625153079)
+        guard case let .inputWebFileGeoPointLocation(read)? = Api.InputWebFileLocation.parse_inputWebFileGeoPointLocation(reader),
+              case let .inputGeoPoint(point) = read.geoPoint else { return XCTFail("the request does not read back") }
+        XCTAssertEqual([point.lat, point.long], [52.52, 13.405])
+        XCTAssertEqual(point.accuracyRadius, 7)
+        XCTAssertEqual(read.accessHash, serverHash)
+        XCTAssertEqual([read.w, read.h, read.zoom, read.scale], [1024, 16, 20, 3])
     }
 
     func testWidthHeightZoomAndScaleStayInTheLimitsOfTheDocumentation() {

@@ -12,11 +12,7 @@ import HiddenChats
 
 
 public struct ForumUI {
-    public static func open(_ peerId: EnginePeer.Id, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, navigationStyle: ViewControllerStyle? = nil) {
-        open(peerId, addition: addition, context: context, threadId: threadId, fullWidth: fullWidth, initialAction: initialAction, analyticsContext: nil, navigationStyle: navigationStyle)
-    }
-
-    public static func open(_ peerId: EnginePeer.Id, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil) {
+    public static func open(_ peerId: EnginePeer.Id, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, analyticsContext: AnalyticsContext? = nil, navigationStyle: ViewControllerStyle? = nil) {
         let origin = ForumNavigationOrigin(context: context, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }

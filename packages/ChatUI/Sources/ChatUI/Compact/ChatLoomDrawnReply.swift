@@ -213,16 +213,12 @@ final class ChatLoomReplySurface {
     }
 
     @discardableResult
-    func update(model: ChatAccessoryModel?, frame: CGRect) -> Bool {
-        update(model: model, frame: frame, textPreview: false)
-    }
-
-    @discardableResult
     func updateTextPreview(model: ReplyModel, frame: CGRect) -> Bool {
         update(model: model, frame: frame, textPreview: true)
     }
 
-    private func update(model: ChatAccessoryModel?, frame: CGRect, textPreview: Bool) -> Bool {
+    @discardableResult
+    func update(model: ChatAccessoryModel?, frame: CGRect, textPreview: Bool = false) -> Bool {
         revision += 1
         images.beginScope()
         let presentation = model.flatMap { model -> ChatLoomDrawnReply.Presentation? in

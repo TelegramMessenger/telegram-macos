@@ -42,11 +42,7 @@ public final class ChatMediaPresentation : ValueEquatable {
         return make(theme: theme, incoming: message.isIncoming(account, bubbled), bubbled: bubbled)
     }
 
-    public static func make(theme: TelegramPresentationTheme) -> ChatMediaPresentation {
-        return make(theme: theme, incoming: false, bubbled: false)
-    }
-
-    private static func make(theme: TelegramPresentationTheme, incoming: Bool, bubbled: Bool) -> ChatMediaPresentation {
+    public static func make(theme: TelegramPresentationTheme, incoming: Bool = false, bubbled: Bool = false) -> ChatMediaPresentation {
         let colors = theme.chat.bubble(incoming, bubbled)
         return ChatMediaPresentation(presentation: theme, isIncoming: incoming, isBubble: bubbled, activityBackground: colors.activityBackground, activityForeground: colors.activityForeground,
                                      text: colors.text, grayText: colors.grayText, link: colors.link, waveformBackground: colors.waveformBackground, waveformForeground: colors.waveformForeground)
