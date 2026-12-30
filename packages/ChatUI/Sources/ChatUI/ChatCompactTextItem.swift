@@ -1080,14 +1080,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     func perform(_ region: ChatLoomTextBubble.Region) -> Bool {
-        if region == .share, let source = chrome.source, let message {
-            if message.id.peerId == repliesPeerId, let thread = message.replyAttribute?.threadMessageId {
-                chatInteraction.openReplyThread(thread, false, true, .comments(origin: source))
-            } else {
-                chatInteraction.openInfo(source.peerId, true, source, nil)
-            }
-            return true
-        }
         return performChrome(region, message: message, isSharable: isSharable, chrome: chrome)
     }
 

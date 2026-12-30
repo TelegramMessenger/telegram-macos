@@ -1,6 +1,6 @@
 import FeatureNavigation
 import InputDataUI
-import Foundation; import PlatformServices
+import Foundation; import PlatformServices; import TelegramUtils
 import ChatHistoryModel
 import LoomUI
 import HostedRows
@@ -11,6 +11,12 @@ enum ChatLoomDrawnRegionActions {
     static func perform(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget, local: CGPoint, root: LoomView, host: ChatLoomHistoryList? = nil) -> Bool {
         if region == .share, target.item.chatInteraction.showsPinnedMessageSource, let message = target.item.firstMessage {
             target.item.chatInteraction.showPinnedMessage(message.id)
+            return true
+        }
+        if region == .share, let message = target.item.firstMessage, ChatCompactChrome.authorChat(message.id.peerId, accountPeerId: target.item.context.peerId),
+           let source = ChatCompactChrome.savedSource(message, interaction: target.item.chatInteraction) {
+            let interaction = target.item.chatInteraction, thread = message.id.peerId == repliesPeerId ? message.replyAttribute?.threadMessageId : nil
+            if let thread { interaction.openReplyThread(thread, false, true, .comments(origin: source)) } else { interaction.openInfo(source.peerId, true, source, nil) }
             return true
         }
         if let run = target.textRuns.last(where: { $0.region == region && $0.frame.contains(local) }) {
