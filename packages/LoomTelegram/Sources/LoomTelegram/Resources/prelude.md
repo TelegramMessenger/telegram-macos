@@ -197,7 +197,7 @@ Settings pages, chat list rows, the empty-chat widgets, the video avatar editor 
 | `TrimMarker()` | The playback position marker on a trim timeline. |
 | `TrimHandle(width:trailing:)` | A start or end handle of a trim timeline. |
 | `PlayheadDot(size:)` | A white dot that marks a chosen moment. |
-| `ActionButton(title:variant:)` | Shared action button (`primary`, `emphasized`, `cta`, `action`, `solid`, `glass`, `glassFilled`, `video`, `videoPrimary`, `sheet`, `sheetPrimary`, `dialog`, `inline`, `add`, `panel`, `prominent`, `compact`, `launch`, `info`, `editor`, `pinned`). |
+| `ActionButton(title:variant:)` | Shared action button (`primary`, `emphasized`, `cta`, `action`, `solid`, `filled`, `filledRect`, `glass`, `glassFilled`, `video`, `videoPrimary`, `sheet`, `sheetPrimary`, `dialog`, `inline`, `add`, `panel`, `prominent`, `compact`, `launch`, `info`, `editor`, `pinned`). |
 | `TintedDivider(ink:)` | A hairline in a colour that comes from data, such as a profile palette. |
 | `ProfileSurface(fill:shape:) { }` | A card or section background in a colour that comes from data, such as a profile palette. |
 | `SecretKeyIdenticon(paths:side:)` | The secret chat key image drawn from its three colour layers. |

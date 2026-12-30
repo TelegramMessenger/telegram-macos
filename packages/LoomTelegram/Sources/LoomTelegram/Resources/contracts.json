@@ -6208,7 +6208,7 @@
       "family": "control", "version": 1, "protected": false, "component": "ActionButton",
       "summary": "Text action with compact, full-width and fitted editor treatments.",
       "parameters": ["title = \"\"", "width = 0", "height = 0", "inset = 0", "labelWidth = 0", "labelHeight = 0", "enabled = true", "loading = false", "ink = \"accentText\"", "image = \"\"", "next = false", "variant = \"primary\""],
-      "allowedValues": {"variant": ["primary", "emphasized", "cta", "action", "solid", "glass", "glassFilled", "video", "videoPrimary", "sheet", "sheetPrimary", "dialog", "nav", "requirement", "inline", "add", "panel", "prominent", "compact", "launch", "info", "editor", "pinned"]},
+      "allowedValues": {"variant": ["primary", "emphasized", "cta", "action", "solid", "filled", "filledRect", "glass", "glassFilled", "video", "videoPrimary", "sheet", "sheetPrimary", "dialog", "nav", "requirement", "inline", "add", "panel", "prominent", "compact", "launch", "info", "editor", "pinned"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "title: \"Continue\""
     },
