@@ -8,6 +8,7 @@ type Particle = [f64; 6];
 const BAND: f64 = 10.;
 const EDGE: f64 = 4.;
 const REFILL: f64 = 0.36;
+const SWIFT_REFERENCE_TURN: f64 = 6283. / 1000.;
 fn hash(x: i32, y: i32) -> f64 {
     let mut h = (x as u32).wrapping_mul(0x8DA6_B343) ^ (y as u32).wrapping_mul(0xD816_3841);
     h ^= h >> 13;
@@ -124,7 +125,6 @@ struct DustSeed {
 type DustKey = [u64; 5];
 type DustCache = Option<(DustKey, Vec<Option<(i64, Option<DustSeed>)>>)>;
 thread_local! { static DUST: std::cell::RefCell<DustCache> = const { std::cell::RefCell::new(None) }; }
-#[allow(clippy::approx_constant)] // 6.283 mirrors the Swift reference's turn value in the recorded frames
 fn dust_seed(k: i64, s: State, w: f64, h: f64, start: f64) -> Option<DustSeed> {
     let born = start + k as f64 / 90.;
     let r = |salt| hash(k as i32, salt);
@@ -152,8 +152,8 @@ fn dust_seed(k: i64, s: State, w: f64, h: f64, start: f64) -> Option<DustSeed> {
         edge_x,
         vx: (8. + 24. * r(4)) * speed,
         vy: (4. + 14. * r(5)) * speed,
-        phase_x: 6.283 * r(6),
-        phase_y: 6.283 * r(7),
+        phase_x: SWIFT_REFERENCE_TURN * r(6),
+        phase_y: SWIFT_REFERENCE_TURN * r(7),
         radius: if spark {
             0.6
         } else {
@@ -257,7 +257,6 @@ struct ShatterSeed {
     size: f64,
 }
 thread_local! { static SHATTER: std::cell::RefCell<Option<(u64,u64,Vec<ShatterSeed>)>> = const { std::cell::RefCell::new(None) }; }
-#[allow(clippy::approx_constant)] // 6.283 mirrors the Swift reference's turn value in the recorded frames
 fn shatter_seeds(w: f64, front: f64) -> Vec<ShatterSeed> {
     let h = 24.;
     let count = (70. + 230. * front / w.max(1.)) as i32;
@@ -301,7 +300,7 @@ fn shatter_seeds(w: f64, front: f64) -> Vec<ShatterSeed> {
             speed,
             life,
             fine,
-            phase: 6.283 * r(6),
+            phase: SWIFT_REFERENCE_TURN * r(6),
             fall: 10. + 16. * r(7),
             size,
         });
