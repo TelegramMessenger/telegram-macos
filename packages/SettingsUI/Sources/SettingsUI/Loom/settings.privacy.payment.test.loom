@@ -33,3 +33,13 @@ test "empty selection and cancelling do not clear information" {
     expectCall("account.clearPaymentInfo", count: 0)
     expectCall("ui.done", count: 1)
 }
+
+test "cancel is ignored while clearing and does not dismiss twice" {
+    set(confirming: true, button: ["enabled": false, "loading": true])
+    handle("cancel")
+    expectCall("ui.done", count: 0)
+    set(button: ["enabled": true, "loading": false])
+    handle("cancel")
+    handle("cancel")
+    expectCall("ui.done", count: 1)
+}
