@@ -160,6 +160,31 @@ test "a custom date near a day reopens at the chosen time" {
     expectCall("ui.pickDate", args: ["customUntil", 1800108000, "Duration", "Apply"], count: 1)
 }
 
+test "the built-in duration menu ends with an own date, and the row shows it" {
+    set(durationChoices: false)
+    tap("timeout")
+    expectCall("ui.menu", args: ["durationPicked", [
+        ["id": 86400, "title": "1 day"], ["id": 604800, "title": "1 week"], ["id": 2592000, "title": "1 month"],
+        ["id": 2147483647, "title": "Forever"], ["id": "custom", "title": "Custom"]]], count: 1)
+    handle("durationPicked", args: ["custom"])
+    expectCall("ui.pickDate", args: ["customUntil", 1800086400, "Duration", "Apply"], count: 1)
+    expect(until() == forever)
+    handle("customUntil", args: [1800108000])
+    expect(until() == 1800108000)
+    expect(contains(element("timeout").text, attributionDate(1800108000)))
+    handle("durationPicked", args: ["custom"])
+    expectCall("ui.pickDate", args: ["customUntil", 1800108000, "Duration", "Apply"], count: 1)
+    handle("durationPicked", args: [604800])
+    expect(contains(element("timeout").text, "1 week"))
+}
+
+test "an own date in the built-in menu starts from the end of a running restriction" {
+    scenario("exception")
+    set(durationChoices: false, banUntil: 1800864000)
+    handle("durationPicked", args: ["custom"])
+    expectCall("ui.pickDate", args: ["customUntil", 1800864000, "Duration", "Apply"], count: 1)
+}
+
 test "an exact week picked by date stays custom until a preset is chosen" {
     set(durationChoices: true)
     handle("customUntil", args: [1800604800])
