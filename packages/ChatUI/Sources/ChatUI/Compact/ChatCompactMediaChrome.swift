@@ -179,6 +179,7 @@ extension ChatCompactMediaChromeRow {
             chrome.families.insert(.secret)
         }
         func add(_ suffix: String, _ text: ChatHostSelectableText, at point: CGPoint, region: ChatLoomTextBubble.Region? = nil) -> CGRect {
+            chrome.families.formUnion(ChatLoomTextBubble.textFamilies(text) ?? [])
             chrome.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: text.layoutSize, origin: point), region: region))
             return CGRect(origin: point, size: text.layoutSize)
         }
@@ -187,25 +188,14 @@ extension ChatCompactMediaChromeRow {
            let ink = ChatCompactChrome.loomHeaderInk(headerWidth > 0 ? original.measured(blockWidth: headerWidth) : original,
                                                       leading: chromeContent.minX + chromeHeaderLeading, trailing: chromeBubble.maxX) {
             let header = ink.header
-            if let name = ink.name {
-                if let used = ChatLoomTextBubble.textFamilies(header.author) {
-                    chrome.families.formUnion(used)
-                }
-                _ = add("ln", header.author, at: name.origin, region: .senderName)
-            }
-            if let peer = header.verification, let rect = ink.verification {
-                chrome.addVerification(peer, message: message, color: ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation), frame: rect)
-            }
-            if let status = header.status, let rect = ink.status {
-                _ = ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &chrome)
-            }
+            _ = ink.name.map { add("ln", header.author, at: $0.origin, region: .senderName) }
+            _ = chrome.addAuthorBadges(verification: header.verification, verificationFrame: ink.verification, status: header.status, statusFrame: ink.status,
+                                       message: message, incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
             var boostMarks: [ChatLoomTextBubble.Check] = []
             _ = ink.addBoost(marks: &boostMarks, add: { add("lbb", $0, at: $1) })
             chrome.marks += boostMarks
+            if let area = ink.boostArea { chrome.regions.append((.boost, area)) }
             if let badge = header.badge, let frame = ink.badge {
-                if let used = ChatLoomTextBubble.textFamilies(badge) {
-                    chrome.families.formUnion(used)
-                }
                 _ = add("lb", badge, at: frame.origin)
                 if let color = header.badgeBox, let box = ink.badgeBox(color: color, validatingFrame: false) {
                     chrome.boxes.append(box)
