@@ -3269,6 +3269,19 @@ test "A paid message scales its price in and slow mode replaces it at once witho
     expect(sendControl.c.slow.text == "01:05" && sendControl.width == slowTimerSize("01:05")[0] + 20)
 }
 
+test "The paid send button says its whole price, one star, several messages and a shortened amount" {
+    set(composerDoc: ["on": true, "w": 400, "h": 52])
+    set(composerParts: [["key": "send", "kind": "sendcluster", "role": "send", "x": 348, "y": 0, "w": 40, "h": 40, "o": 1, "st": [:]]])
+    handle("sendUpdate", args: [["text": true, "textCount": 1, "forwardCount": 0, "stars": 1], ["animated": false, "scale": 2], 1])
+    expect(sendControl.c.paid.spoken == "1 Star")
+    handle("sendUpdate", args: [["text": true, "textCount": 1, "forwardCount": 2, "stars": 5], ["animated": false, "scale": 2], 2])
+    expect(sendControl.c.paid.spoken == "15 Stars" && element("send.paid.tap").visible)
+    handle("sendUpdate", args: [["text": true, "textCount": 1, "forwardCount": 0, "stars": 1599], ["animated": false, "scale": 2], 3])
+    expect(sendControl.c.paid.price == formatCompactNumber(1599) && sendControl.c.paid.spoken == "1,599 Stars")
+    handle("sendUpdate", args: [["text": true, "timeout": 65], ["animated": false], 4])
+    expect(sendControl.c.slow.text == "01:05" && element("send.slow.tap").visible)
+}
+
 test "Editing morphs the send icon and rewriting hides its sparkles" {
     handle("sendFlags", args: [["available": true, "video": true], false])
     handle("sendUpdate", args: [["text": true], ["animated": false, "twinkle": true], 1])

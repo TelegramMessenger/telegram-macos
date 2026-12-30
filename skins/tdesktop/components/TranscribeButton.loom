@@ -11,6 +11,7 @@ component TranscribeButton(a, m = null) {
             }
         }.frame(width: a.tc.w, height: a.tc.h).margin(leading: a.tc.x, top: a.tc.y).animation(a.tc.round ? m : nil)
             .pressScale(1.03).onTap { emit("chatAudio", a.id, "transcribe") }
+            .accessibility(a.tc.label ?? "", role: "button", value: a.tc.value ?? "")
     }
     if a.dots {
         TypingDots(d: a.dots)
