@@ -34,7 +34,7 @@ state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state button = ["loading": false]
 
-func hasDraft() = initialized && ([firstName, lastName] != opened || note != "" || (canSharePhone() && sharePhone))
+func hasDraft() = initialized && ([firstName, lastName] != opened || trim(note) != "" || (canSharePhone() && sharePhone))
 func phoneNumber() = candidate.phone ?? ""
 func hasPhone() = phoneNumber() != ""
 func canSharePhone() = chat != nil && chat.needPhoneException == true
@@ -81,8 +81,9 @@ on primary() {
             saving = true
             button = ["loading": true]
             var reply = nil
+            let blankNote = trim(note) == ""
             try {
-                reply = await race(contacts.add(peerId, name.first, name.last, phoneNumber(), note, canSharePhone() && sharePhone, noteEntities), time.sleep(saveReplyTimeout))
+                reply = await race(contacts.add(peerId, name.first, name.last, phoneNumber(), blankNote ? "" : note, canSharePhone() && sharePhone, blankNote ? [] : noteEntities), time.sleep(saveReplyTimeout))
             } catch err { reply = err }
             let outcome = saveReplyOutcome(reply)
             if outcome.saved {
