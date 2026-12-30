@@ -4,16 +4,16 @@ import ui
 meta background = "clear"
 meta acceptsFocus = false
 
-state tabs = ["titles": [], "selected": 0, "label": "", "gifts": [], "giftTab": -1, "tint": nil, "inContent": true, "maxWidth": 0, "main": [], "own": false, "canEdit": false, "edge": nil] from sectionsBar.tabs()
+state tabs = ["titles": [], "selected": 0, "label": "", "gifts": [], "giftTab": -1, "tint": nil, "inContent": true, "maxWidth": 0, "mainIds": [], "own": false, "canEdit": false, "edge": nil] from sectionsBar.tabs()
 state swipe = nil from sectionsBar.position()
 state size = ["width": 0, "height": 0]
-state menuTab = -1
+state menuTab = nil
 state searching = false
 
 func giftIcon(gift) = "peerMediaTabs.gift:\(gift.file):\(gift.id)"
 func giftIcons() = map(tabs.gifts, gift => giftIcon(gift))
 func titles() = map(range(count(tabs.titles)), i => ["id": "\(i)", "title": tabs.titles[i], "icons": i == tabs.giftTab ? giftIcons() : []])
-func canSetMain(i) = i > 0 && (tabs.own || tabs.canEdit) && i < count(tabs.main) && tabs.main[i]
+func canSetMain(i) = i > 0 && (tabs.own || tabs.canEdit) && i < count(tabs.titles) && i < count(tabs.mainIds) && tabs.mainIds[i] != nil
 func shownSelected() = swipe != nil && swipe.animated && swipe.value == floor(swipe.value) ? swipe.value : tabs.selected
 func shownPosition() = swipe == nil ? shownSelected() : swipe.value
 func glassAlpha() = tabs.tint != nil ? 0.88 : 0.3
@@ -23,7 +23,9 @@ on search(shown, animated) {
     if animated { withAnimation(0.2) { searching = shown } } else { searching = shown }
 }
 on tabMenu(id) {
-    if id == "main" && canSetMain(menuTab) { sectionsBar.setMain(menuTab) }
+    if id == "main" && menuTab != nil && any(range(count(tabs.mainIds)), i => canSetMain(i) && tabs.mainIds[i] == menuTab) {
+        sectionsBar.setMain(menuTab)
+    }
 }
 on select(index) {
     tabs.selected = index
@@ -34,7 +36,7 @@ on tap() {
 }
 on menu(index) {
     if canSetMain(index) {
-        menuTab = index
+        menuTab = tabs.mainIds[index]
         ui.menu("tabMenu", [["title": l10n("ProfileTab.ContextMenu.SetAsMain"), "id": "main"]])
     }
 }

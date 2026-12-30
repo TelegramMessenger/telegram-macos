@@ -1,4 +1,5 @@
 import LoomCore
+import LoomTelegram
 import XCTest
 @testable import PeerInfoRules
 
@@ -13,18 +14,26 @@ final class PeerMediaFactsTests: XCTestCase {
 
     func testTheStripShowsGiftsAndLetsOwnersPickTheMainTab() throws {
         var facts = PeerMediaTabsFacts()
-        (facts.titles, facts.main) = (["Posts", "Gifts", "Groups"], [true, true, false])
+        (facts.titles, facts.mainIds) = (["Posts", "Gifts", "Groups"], [-6, -5, nil])
         (facts.gifts, facts.giftTab) = ([.init(id: "a", file: 77)], 1)
+        var main: [Int32] = []
+        let bar = LoomTelegramLibraries.sectionControls(
+            tabs: { _ in {} }, position: { _ in {} },
+            select: { _ in XCTFail() }, setMain: { main.append($0) }
+        )
         func picked(_ index: Int) throws -> Value? {
             let strip = try ProfileDocument.runtime("peerinfo.media.tabs.loom", state: ["tabs": facts.value])
+            strip.libraries = strip.libraries?.merged(with: bar)
             strip.handle("menu", [.int(index)])
+            strip.handle("tabMenu", ["main"])
             return strip.value(of: "menuTab")
         }
-        XCTAssertEqual(try picked(1), -1)
+        XCTAssertEqual(try picked(1), .null)
         facts.canEdit = true
-        XCTAssertEqual(try picked(1), 1)
+        XCTAssertEqual(try picked(1), -5)
         (facts.canEdit, facts.own) = (false, true)
-        XCTAssertEqual(try [0, 1, 2].map(picked), [-1, 1, -1])
+        XCTAssertEqual(try [0, 1, 2].map(picked), [.null, -5, .null])
+        XCTAssertEqual(main, [Tab.gifts.rawValue, Tab.gifts.rawValue])
         guard case let .record(fields) = facts.value else { return XCTFail() }
         XCTAssertEqual([fields["gifts"], fields["giftTab"], fields["own"], fields["canEdit"]], [[["id": "a", "file": "77"]], 1, true, false])
     }
