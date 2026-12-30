@@ -313,6 +313,19 @@ OtherHooks.run = run"""}
         start.assert_called_once_with(requests)
         self.assertEqual(program.results, {})
 
+    def test_a_worker_cannot_attribute_an_unexpected_page_to_a_request(self):
+        requests = [{"id": "a", "click": ["Save"]}, {"id": "b", "click": []}]
+        program = pages.Program("Telegram", "day", requests, 30)
+        with self.assertRaisesRegex(SystemExit, "expected page a, got b"):
+            program.follow(None, Pipe("page-opens b"), requests)
+        self.assertEqual(program.results, {})
+
+    def test_a_worker_cannot_open_more_pages_than_requested(self):
+        requests = [{"id": "a"}]
+        program = pages.Program("Telegram", "day", requests, 30)
+        with self.assertRaisesRegex(SystemExit, "unexpected page b after the last request"):
+            program.follow(None, Pipe("page-opens a", "page-closed a", "page-opens b"), requests)
+
     def test_a_retry_that_cannot_open_its_first_page_fails_the_survey(self):
         requests = [{"id": "a"}, {"id": "b"}]
         program = pages.Program("Telegram", "day", requests, 30)
