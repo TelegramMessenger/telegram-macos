@@ -23,6 +23,10 @@ state selection = nil
 state excludedAdmins = []
 state expanded = []
 state submitted = false
+state initialFilter = nil
+state unsaved = false from ui.unsaved(!submitted && initialFilter != nil && filterChoices() != initialFilter)
+
+func filterChoices() = [sort(chosenEvents()), sort(excludedAdmins)]
 
 func filterName(key) = l10n("ChannelEventFilter." + key)
 func toggle(values, id) = contains(values, id) ? filter(values, value => value != id) : values + [id]
@@ -70,6 +74,7 @@ on appear() {
     } else if events == nil {
         events = eventIds()
     }
+    if initialFilter == nil { initialFilter = filterChoices() }
 }
 
 on expand(id) { expanded = toggle(expanded, id) }
