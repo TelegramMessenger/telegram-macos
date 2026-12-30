@@ -165,7 +165,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, f).start()
     }
     private func peerSettings(_ id: EnginePeer.Id) -> Signal<TelegramPeerNotificationSettings, NoError> {
-        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: id)) |> map { $0._asNotificationSettings() }
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.StoredNotificationSettings(id: id)) |> map { $0?._asNotificationSettings() ?? TelegramPeerNotificationSettings(muteState: .default, messageSound: .default, displayPreviews: .default, storySettings: .default) }
     }
 
     func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
