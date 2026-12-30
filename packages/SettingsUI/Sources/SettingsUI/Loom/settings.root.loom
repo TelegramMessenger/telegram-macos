@@ -897,6 +897,13 @@ component ResultRow(id, title, desc, thumb, same) {
     }
 }
 
+let directorySections = [
+    "AccountSettings.Theme": ["AccountSettings.ChatSettings", "settingsAppearance"], "AccountSettings.General": ["AccountSettings.Advanced", "settingsGeneral"],
+    "LiteMode.Title": ["AccountSettings.BatteryAndAnimations", "power"], "GeneralSettings.CallSettings.Text": ["AccountSettings.SpeakersAndCamera", "calls"]
+]
+
+func directoryText(t) = t.key != nil && directorySections[t.key] != nil ? l10n(directorySections[t.key][0]) : searchText(t)
+
 component SearchDirectory() {
     let settings = searchItems(results)
     let recent = results.recentIds != nil ? count(settings) : 0
@@ -908,9 +915,10 @@ component SearchDirectory() {
                 if recent > 0 { Header(text: l10n("SettingsSearch.Recent")) }
                 if searchFoundNothing() { SearchEmpty(query: query).id("search_empty") }
                 for item, i in items key item.id {
-                    let title = searchText(item.title)
-                    let desc = join(searchPath(item), " > ")
-                    let icon = icons[item.icon]
+                    let title = directoryText(item.title)
+                    let section = directorySections[item.title.key ?? ""]
+                    let desc = section != nil ? "" : join(map(item.breadcrumbs, t => directoryText(t)), " > ")
+                    let icon = section != nil ? section[1] : icons[item.icon]
                     VStack(spacing: 0, alignment: .leading) {
                         if recent > 0 && i == recent { Header(text: l10n("AccountSettings.FAQ")) }
                         SettingsSectionRowFrame(selected: marked == item.id) {
