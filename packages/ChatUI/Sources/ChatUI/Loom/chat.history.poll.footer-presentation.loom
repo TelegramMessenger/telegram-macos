@@ -40,13 +40,17 @@ func pollFooterPlacement(m, sizes) {
 
 func pollTimeDigits(value) = value < 10 ? "0\(value)" : "\(value)"
 
+func pollDayText(hours) {
+    let days = l10n("MessageTimer.ShortDays", "\(floor(hours / 24))")
+    let extraHours = hours % 24
+    return extraHours == 0 ? days : days + " " + l10n("MessageTimer.ShortHours", "\(extraHours)")
+}
+
 func pollTimeText(remaining) {
     let hours = floor(remaining / 3600)
     let minutes = pollTimeDigits(floor((remaining % 3600) / 60))
     let seconds = pollTimeDigits(remaining % 60)
-    let days = l10n("MessageTimer.ShortDays", "\(floor(remaining / 86400))")
-    return remaining >= 86400 ? (hours % 24 == 0 ? days : days + " " + l10n("MessageTimer.ShortHours", "\(hours % 24)"))
-        : hours > 0 ? "\(hours):\(minutes):\(seconds)" : "\(minutes):\(seconds)"
+    return hours >= 24 ? pollDayText(hours) : hours > 0 ? "\(hours):\(minutes):\(seconds)" : "\(minutes):\(seconds)"
 }
 
 func pollDeadlineReading(end, now, hidden) {
