@@ -2434,6 +2434,20 @@ test "Contact edits submit both name fields together and note edits separately" 
     expect(result.invalid)
 }
 
+test "A contact's note over 128 characters is refused until it is shortened" {
+    handle("userChanges", args: [["originalFirst": "Ada", "first": "Ada", "noteChanged": true, "typedNote": padStart("", 129, "a")]])
+    expect(result.invalid && result.refused == "note")
+    handle("userChanges", args: [["originalFirst": "Ada", "first": "Ada", "noteChanged": true, "typedNote": padStart("", 128, "a")]])
+    expect(!result.invalid && result.refused == nil && result.changed && result.note)
+    handle("userChanges", args: [["originalFirst": "Ada", "first": "", "noteChanged": true, "typedNote": padStart("", 129, "a")]])
+    expect(result.invalid && result.refused == "firstName")
+}
+
+test "A long note that was not changed doesn't hold back a new name" {
+    handle("userChanges", args: [["originalFirst": "Ada", "contactFirst": "Ada", "first": "Grace", "noteChanged": false, "typedNote": padStart("", 129, "a")]])
+    expect(!result.invalid && result.changed && result.first == "Grace" && !result.note)
+}
+
 test "A contact with only a last name never sends an empty first name" {
     handle("userChanges", args: [["originalFirst": "", "first": "", "originalLast": "Smith", "last": "Jones", "noteChanged": false]])
     expect(result.changed && !result.invalid && result.first == "Jones" && result.last == "")

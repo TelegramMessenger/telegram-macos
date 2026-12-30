@@ -651,7 +651,8 @@ func profileUserChanges(d) {
     let note = !d.bot && d.noteChanged
     let rename = first != nil || last != nil
     let name = d.bot || !rename ? ["first": first, "last": last] : typedName.person(first ?? d.contactFirst, last ?? d.originalLast)
-    return [...name, "invalid": name.first == "", "changed": rename || note, "note": note]
+    let refused = name.first == "" ? "firstName" : note && !typedName.noteFits(d.typedNote) ? "note" : nil
+    return [...name, "invalid": refused != nil, "refused": refused, "changed": rename || note, "note": note]
 }
 
 on userChanges(data) { result = profileUserChanges(data) }

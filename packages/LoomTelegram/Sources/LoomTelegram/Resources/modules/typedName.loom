@@ -1,5 +1,6 @@
 func personLimit() = 64
 func titleLimit() = 128
+func noteLimit() = 128
 
 func person(first, last) {
     let given = trim(first ?? "")
@@ -11,3 +12,5 @@ func title(text) {
     let name = trim(text ?? "")
     return count(name) > titleLimit() ? "" : name
 }
+
+func noteFits(text) = utf16(text ?? "") <= noteLimit()

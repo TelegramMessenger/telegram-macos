@@ -153,7 +153,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         }
         let draft = (state as? PeerInfoManagedState)?.editingState
         let changes = peerInfoManagedChanges(draft, opened: opened, peer: mainPeer, cachedData: cachedData, includesBasicGroups: !isBroadcastInfo)
-        guard !changes.invalid else { return false }
+        guard !changes.invalid else { return refuseEdit(.title) }
         guard changes.changed else { dismissEdition(); return true }
         let engine = context.engine.peers
         var requests: [Signal<Never, UpdateError>] = []
