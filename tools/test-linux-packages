@@ -92,11 +92,69 @@ def has_product(description, product):
     return isinstance(products, list) and any(isinstance(item, dict) and item.get("name") == product for item in products)
 
 
-def requires_bridge(name, prefix, description):
+def applies(condition):
+    platforms = (condition or {}).get("platformNames")
+    return not platforms or PLATFORM in platforms
+
+
+def links_bridge(target):
+    return any(setting["kind"].get("linkedLibrary", {}).get("_0") == "loom_bridge" and applies(setting.get("condition"))
+               for setting in target.get("settings", []))
+
+
+def build_tool_links_bridge(name, prefix, manifests):
+    def manifest(folder):
+        if folder not in manifests:
+            data = package_json(folder, prefix, "dump-package")
+            targets = {target["name"]: target for target in data["targets"]}
+            products = {product["name"]: product["targets"] for product in data["products"]}
+            local = {}
+            for dependency in data["dependencies"]:
+                for source in dependency.get("fileSystem", []):
+                    path = Path(source["path"])
+                    if path.parent == ROOT / "packages":
+                        alias = source.get("nameForTargetDependencyResolutionOnly") or source["identity"]
+                        local[alias.lower()] = path.name
+            manifests[folder] = targets, products, local
+        return manifests[folder]
+
+    # A library doesn't link its dependencies, but SwiftPM builds and links its plugin tools.
+    roots, _, _ = manifest(name)
+    pending = [(name, key, False) for key, target in roots.items() if target["type"] != "test"]
+    seen = set()
+    while pending:
+        folder, wanted, tool = item = pending.pop()
+        if item in seen:
+            continue
+        seen.add(item)
+        targets, _, local = manifest(folder)
+        target = targets[wanted]
+        if tool and links_bridge(target):
+            return True
+        uses = []
+        for dependency in target["dependencies"]:
+            (kind, value), = dependency.items()
+            if not applies(value[-1]):
+                continue
+            package = value[1] if kind == "product" else None
+            if kind == "byName" and value[0] not in targets:
+                package = value[0]
+            uses.append((value[0], package, tool))
+        uses.extend((*usage["plugin"], True) for usage in target.get("pluginUsages") or [])
+        for used, package, is_tool in uses:
+            if package is None:
+                pending.append((folder, used, is_tool))
+            elif other := local.get(package.lower()):
+                _, products, _ = manifest(other)
+                pending.extend((other, part, is_tool) for part in products.get(used, []))
+    return False
+
+
+def requires_bridge(name, prefix, description, manifests):
     try:
         if not any("executable" in p["type"] or p["type"].get("library") == ["dynamic"]
                    for p in description["products"]):
-            return False
+            return any("library" in p["type"] for p in description["products"]) and build_tool_links_bridge(name, prefix, manifests)
         packages = ROOT / "packages"
         telegram_rust = False
         remaining = [package_json(name, prefix, "show-dependencies", "--format", "json")]
@@ -113,7 +171,7 @@ def requires_bridge(name, prefix, description):
             return any(setting["kind"].get("linkedLibrary", {}).get("_0") == "loom_bridge"
                        for target in manifest["targets"] if target["name"] == "TelegramRust"
                        for setting in target.get("settings", []))
-    except (KeyError, TypeError, AttributeError):
+    except (KeyError, TypeError, AttributeError, IndexError, ValueError):
         print(f"Could not inspect the SwiftPM products or dependencies for {name}; trying the regular build", flush=True)
     return False
 
@@ -187,7 +245,7 @@ def main(argv=None):
     print(version, flush=True)
     lines, failed = [f"## Whole packages on {PLATFORM.capitalize()}", "", f"- {version}", "", "| Package | Seconds | Result |", "| --- | --- | --- |"], []
     skips = {name: reason for name in names if (reason := skipped(name, listed, options.prefix))}
-    bridge_ready = None
+    bridge_ready, manifests = None, {}
     for name in names:
         print(f"Building {name}", flush=True)
         started = time.time()
@@ -199,7 +257,7 @@ def main(argv=None):
             skips.setdefault(name, f"SwiftPM did not report the {product} product. Check TELEGRAM_ENGINE and the package dependencies")
         if name in skips:
             print(f"SKIPPED in {name}: {skips[name]}", flush=True)
-        needs_bridge = bridge_ready is not True and requires_bridge(name, options.prefix, description)
+        needs_bridge = bridge_ready is not True and requires_bridge(name, options.prefix, description, manifests)
         if needs_bridge and bridge_ready is None:
             bridge_ready = prepare_bridge(bridge_prefix)
         refresh = name in listed.get("partial", {}) or name in listed.get("refreshManifest", [])
