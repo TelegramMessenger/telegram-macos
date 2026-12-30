@@ -23,3 +23,16 @@ test "a typed name counts as unsaved until it is put back" {
     set(name: "Work laptop")
     expect(!hasDraft())
 }
+
+test "saving submits once and repeat appear keeps the original baseline" {
+    scenario("named")
+    handle("appear")
+    type("name", " 2")
+    handle("appear")
+    expect(hasDraft())
+    handle("primary")
+    handle("primary")
+    expectCall("device.rename", args: ["Work laptop 2"], count: 1)
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}

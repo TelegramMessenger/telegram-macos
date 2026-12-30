@@ -169,3 +169,16 @@ test "the menu of inactive sessions marks the current time" {
     set(data: [...data, "ttlDays": 45])
     expect(count(where(ttlMenu(), "checked", true)) == 0)
 }
+
+test "picking the already active ttl does not trigger a redundant save" {
+    handle("ttlPicked", args: [180])
+    expectCall("sessions.setTtl", count: 0)
+}
+
+test "terminating other sessions is ignored when no other sessions exist" {
+    scenario("only-current")
+    handle("open", args: ["terminateOthers"])
+    expectCall("ui.confirm", count: 0)
+    handle("terminateOthersConfirmed")
+    expectCall("sessions.terminateOthers", count: 0)
+}

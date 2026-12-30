@@ -27,3 +27,12 @@ test "a switch waits until the server has its change" {
     tap("folders")
     expectCall("archive.set", args: ["keepArchivedFolders", true], count: 1)
 }
+
+test "toggle ignores unknown rows, pending writes, and non-premium newChats" {
+    set(premium: false, newChatsAvailable: true)
+    handle("toggle", args: ["newChats"])
+    handle("toggle", args: ["unknown"])
+    set(sending: ["keepArchivedUnmuted"])
+    handle("toggle", args: ["unmuted"])
+    expectCall("archive.set", count: 0)
+}

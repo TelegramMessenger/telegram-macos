@@ -93,7 +93,7 @@ on select(id) {
 }
 
 on ttlPicked(days) {
-    if busy == "" {
+    if busy == "" && days != nil && days != data.ttlDays {
         busy = "ttl"
         var reply = nil
         try { reply = await race(sessions.setTtl(days), time.sleep(saveReplyTimeout)) } catch err { reply = err }
@@ -102,10 +102,10 @@ on ttlPicked(days) {
     }
 }
 
-on open(id) { if isLoaded() && id == "terminateOthers" && busy == "" { ui.confirm("terminateOthersConfirmed", nil, l10n("RecentSessions.Confirm.TerminateOthers"), l10n("Alert.OK"), true) } }
+on open(id) { if isLoaded() && id == "terminateOthers" && busy == "" && hasOtherSessions() { ui.confirm("terminateOthersConfirmed", nil, l10n("RecentSessions.Confirm.TerminateOthers"), l10n("Alert.OK"), true) } }
 
 on terminateOthersConfirmed() {
-    if busy == "" {
+    if busy == "" && hasOtherSessions() {
         busy = "terminateOthers"
         try {
             await sessions.terminateOthers()

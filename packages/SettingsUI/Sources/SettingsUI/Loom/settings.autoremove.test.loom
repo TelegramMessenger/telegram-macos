@@ -47,3 +47,15 @@ test "a month set on another device is the month of the list, once" {
     expectCall("ui.menu", args: ["customPicked", customTimers()], count: 1)
     expect(customTimers()[9] == ["title": "1 month", "id": "2678400"])
 }
+
+test "reverting to the current timer skips commit and apply link ignores off timer" {
+    set(current: ["seconds": 86400])
+    handle("open", args: ["604800"])
+    handle("open", args: ["86400"])
+    handle("back")
+    expectCall("globalAutoremove.commit", count: 0)
+    expectCall("navigate.back", count: 1)
+    set(current: ["seconds": 0])
+    handle("link", args: ["apply"])
+    expectCall("globalAutoremove.applyToExisting", count: 0)
+}
