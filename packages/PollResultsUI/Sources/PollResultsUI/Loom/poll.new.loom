@@ -82,7 +82,7 @@ func settingsChanged() = !isAddOption() && (
     || (mode == "quiz" && hasSelectedQuizOption())
 )
 func hasDraft() = settingsChanged() || trim(question) != "" || trim(description) != "" || (mode == "quiz" && trim(explanation) != "")
-    || any(options, o => o.text != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
+    || any(options, o => trim(o.text) != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
 
 func canSubmit() = count(longFields()) == 0 && (isAddOption()
     ? (count(options) > 0 && trim(options[count(options) - 1].text) != "")
@@ -572,7 +572,8 @@ component PollSettingRow(id, icon, title, desc, on) {
         RowIcon(name: icon)
         RowTitleDesc(title: title, desc: desc, descColor: "secondary").padding(trailing: 18)
         Spacer()
-        RowSwitch(on: on)
+        RowSwitch(on: on, controlled: true).onTap { emit("open", id) }
+            .accessibility(title, role: "switch", value: on).id(id + ".switch")
     }
 }
 
@@ -619,7 +620,8 @@ FormPage(sections: [
                 Spacer().frame(width: 34)
                 RowTitle(text: r.title)
                 Spacer()
-                RowSwitch(on: r.on)
+                RowSwitch(on: r.on, controlled: true).onTap { emit("open", r.id) }
+                    .accessibility(r.title, role: "switch", value: r.on).id(r.id + ".switch")
             }
         }
     }

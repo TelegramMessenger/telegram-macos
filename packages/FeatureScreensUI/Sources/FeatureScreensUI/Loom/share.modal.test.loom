@@ -767,3 +767,14 @@ test "Command 0 ticks Saved Messages in a choice of chats and does nothing where
     expect(count(tokens) == 1 && tokens[0].id == "1")
     expectCall("share.selectRecipient", count: 0)
 }
+
+test "A price in francs keeps the name of its currency in the note of a collectible username" {
+    scenario("collectibleFrancs")
+    expect(contains(element("share_collectible").text, "(~1'234.56 CHF)."))
+    expect(contains(element("share_collectible").text, "1,000.0001") && !contains(element("share_collectible").text, "1,000.00019"))
+}
+
+test "A price in reais keeps its thousands and its centavos in the note of a collectible username" {
+    scenario("collectibleReais")
+    expect(contains(element("share_collectible").text, "(~R$ 1.234,56)."))
+}

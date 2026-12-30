@@ -187,11 +187,12 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertFalse(Sender.canHaveSpoiler(round))
         XCTAssertFalse(Sender.canHaveSpoiler(voice))
 
-        let voiceMsg = makeMessage(9, attributes: [AudioTranscriptionMessageAttribute(id: 1, text: "hi", isPending: false, didRate: false, error: nil)], media: [voice])
+        let voiceMsg = makeMessage(9, text: "caption", attributes: [AudioTranscriptionMessageAttribute(id: 1, text: "hi", isPending: false, didRate: false, error: nil)], media: [voice])
         let paid = makeMessage(10, media: [TelegramMediaPaidContent(amount: 1, extendedMedia: [])])
         XCTAssertEqual([voiceMsg, paid].map { ChatEditState(message: $0) }.map { [$0.takesNewMedia, $0.canEditMedia] }, [[false, false], [false, false]])
         XCTAssertNotNil(LocalVoiceTranscript.voiceFile(in: voiceMsg))
-        XCTAssertEqual(LocalVoiceTranscript.finishedCloud(in: voiceMsg, resourceId: "r1")?.text, "hi")
+        XCTAssertNil(LocalVoiceTranscript.finishedCloud(in: voiceMsg, resourceId: "r1"))
+        XCTAssertEqual(LocalVoiceTranscript.finishedCloud(in: voiceMsg.withUpdatedText(""), resourceId: "r1"), .init(resourceId: "r1", text: "hi", words: []))
         XCTAssertTrue(MessageEntryAdditionalData(localVoiceTranscription: .revealed(.init(resourceId: "r1", text: "hi", words: []))).showsTranscript)
         XCTAssertFalse(MessageEntryAdditionalData(localVoiceTranscription: .collapsed(.init(resourceId: "r1", text: "hi", words: []))).showsTranscript)
 

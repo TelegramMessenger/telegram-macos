@@ -290,11 +290,10 @@ final class LottieHooksTests: XCTestCase {
         var empty: [String] = []
         let drawn = expectation(description: "icons")
         drawn.expectedFulfillmentCount = icons.count
-        for icon in icons {
-            LoomMediaControl.menuIcons.load(icon, color: .black, scale: 2) { picture in
-                if picture?.pixels.contains(where: { $0 != 0 }) != true { empty.append(icon.rawValue) }
-                drawn.fulfill()
-            }
+        LoomMediaControl.menuIcons.registerNames { name, size, picture in
+            XCTAssertEqual(size, CGSize(width: 18, height: 18))
+            if picture?.pixels.contains(where: { $0 != 0 }) != true { empty.append(name) }
+            drawn.fulfill()
         }
         wait(for: [drawn], timeout: 120)
         XCTAssertEqual(empty, [])

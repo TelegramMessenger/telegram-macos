@@ -189,7 +189,7 @@ final class StoryCreationActionsTests: XCTestCase {
     func testAMirroredReactionPlateTurnsTheSameWay() throws {
         let url = URL(fileURLWithPath: #filePath + "/../../../Sources/StoriesUI/Loom/stories.viewer.chrome.loomb").standardizedFileURL
         let area: Value = ["id": "area", "kind": "reaction", "x": 100, "y": 200, "w": 100, "h": 40, "rotation": 45, "flipped": true, "dark": false, "count": 0, "sticker": ""]
-        let host = LoomLayerHost(document: try Document(data: LoomScreenBuild.binary(at: url, profile: .telegram)), initialState: ["areas": ["items": [area]]], size: CGSize(width: 360, height: 640))
+        let host = LoomLayerHost(document: try Document(data: LoomScreenBuild.binary(at: url, profile: .telegram)), initialState: ["areas": ["items": [area]]], size: CGSize(width: 360, height: 640), trust: .app)
         XCTAssertEqual([246, 190].map { host.element(at: CGPoint(x: 176, y: $0), where: { $0.style.id == "area.cover" }) != nil }, [true, false])
     }
 

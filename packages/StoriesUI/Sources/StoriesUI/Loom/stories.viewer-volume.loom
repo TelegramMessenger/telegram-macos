@@ -1,10 +1,23 @@
 state volume = 1.0
 state volumeLabel = ""
-state speakerHovered = false
+state speakerPlay = 0
+state speakerPlaying = false
+state menuIcons = [:]
 state items = []
 
 on menu(data) {
     items = [["title": l10n("VoiceOver.Common.Volume"), "enabled": false, "slider": ["value": data.volume, "onChange": "change"]]]
+}
+
+on enterSpeaker() {
+    if volume > 0 && !speakerPlaying && menuIconPlays("menu_speaker", menuIcons) {
+        speakerPlay = speakerPlay + 1
+        speakerPlaying = true
+    }
+}
+
+on menuIconEnded(row, play) {
+    if row == "speaker" && speakerPlay == play { speakerPlaying = false }
 }
 
 on pointer(x) {
@@ -29,7 +42,7 @@ on release() {
 
 ZStack(alignment: .topLeading) {
     ZStack(alignment: .topLeading) {
-        StoryVolumeTrack(volume: volume, hovered: speakerHovered)
+        StoryVolumeTrack(volume: volume, playback: ["row": "speaker", "play": menuIcons.still ? 0 : speakerPlay, "templates": menuIcons.templates])
         Spacer().frame(width: 159, height: 26).margin(leading: 29)
             .layoutDirection(.leftToRight)
             .onPress { if pressed { emit("pointer", x) } else { emit("release") } }
@@ -39,5 +52,5 @@ ZStack(alignment: .topLeading) {
             .accessibilityAdjustable(increment: { emit("step", 1) }, decrement: { emit("step", -1) })
             .id("volume")
     }.frame(width: 190, height: 26).margin(leading: 5, top: 6)
-        .onHover { speakerHovered = hovering }
+        .onHover { if hovering { emit("enterSpeaker") } }
 }.frame(width: 200, height: 38)

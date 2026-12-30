@@ -50,3 +50,38 @@ test "Disconnect All waits until there is a website to disconnect" {
     expectCall("webSessions.removeAll", count: 1)
     expect(!element("logout-3").disabled)
 }
+
+test "a Disconnect that gets no answer gives the button back and still goes through" {
+    scenario("silent")
+    tap("logout-1")
+    advance(29999)
+    expect(pending == ["1"])
+    advance(1)
+    expect(pending == [] && element("logout-1").exists)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15000)
+    expect(!element("logout-1").exists)
+    expectCall("webSessions.remove", count: 1)
+}
+
+test "a late refusal of the first Disconnect leaves the second one waiting" {
+    scenario("twoTries")
+    tap("logout-1")
+    advance(30000)
+    tap("logout-1")
+    advance(15000)
+    expect(pending == ["1"])
+    expectCall("ui.info", count: 1)
+    advance(30000)
+    expect(pending == [] && !element("logout-1").exists)
+}
+
+test "Disconnect All that gets no answer gives the buttons back" {
+    scenario("silent")
+    handle("logoutAllConfirmed")
+    advance(30000)
+    expect(pending == [] && !element("logout-1").disabled)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("logoutAllConfirmed")
+    expectCall("webSessions.removeAll", count: 2)
+}

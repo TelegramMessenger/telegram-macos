@@ -39,6 +39,7 @@
     }
   },
   "scenarios": {
+    "silent": {"libraries": {"peers.joinInvite": {"value": {"status": "joined", "peer": "42"}, "delayMs": 45000}}},
     "pending": {
       "state": {
         "phase": "joining",

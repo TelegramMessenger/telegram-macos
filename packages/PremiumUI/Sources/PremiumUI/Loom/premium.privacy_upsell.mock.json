@@ -4,6 +4,7 @@
     "readTime": {"width": 340, "state": {"readTime": true, "animateShimmer": true}},
     "unlisted": {"libraries": {"premiumPrivacy.update": {"value": true}}},
     "listed": {"libraries": {"premiumPrivacy.update": {"value": false}}},
+    "silent": {"libraries": {"premiumPrivacy.update": {"sequence": [{"value": false, "delayMs": 45000}, {"value": false}]}}},
     "refused": {"libraries": {"premiumPrivacy.update": {"value": null}}}
   }
 }

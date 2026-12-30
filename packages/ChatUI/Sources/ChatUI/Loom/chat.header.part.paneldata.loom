@@ -9,6 +9,8 @@ func headerIconY(height, imageHeight, scale) = floor((height - imageHeight) / 2 
 func headerActionButton(id, title, color) =
     ["id": id, "title": title, "color": color, "icon": "", "highlight": ""]
 
+func headerNamesContact(p) = p.kind == "contact" && !p.canBlock && !p.autoArchived && p.peerTitle != nil
+
 func headerContactButtons(p) {
     let title = !p.canBlock && p.peerTitle != nil ? l10n("PeerInfo.AddUserToContact", p.peerTitle) : l10n("PeerInfo.AddContact")
     return (!p.autoArchived ? [headerActionButton("add", title, "text")] : [])
@@ -49,6 +51,7 @@ func headerActionsData(p, width) {
     let status = hasStatus ? headerReportStatus(p.statusFileId) : []
     return p.kind == nil ? p : [
         "buttons": headerActionButtons(p),
+        "named": headerNamesContact(p),
         "dismiss": p.kind != "photo",
         "dismissWidth": p.dismissIcon.width,
         "dismissY": headerIconY(height, p.dismissIcon.height, p.dismissIcon.scale),
@@ -85,12 +88,12 @@ func headerFeeName(name) = count(name) > 30 ? substring(name, 0, 27) + "..." : n
 
 func headerFeeData(p) {
     let key = p.monoforum ? "Chat.Header.RemoveFee.Monoforum.Text" : "Chat.Header.RemoveFee.Text"
-    let label = p.amount == nil ? "" : l10n(key, headerFeeName(p.peerTitle), "🤡  " + amounts.stars(p.amount, 0))
-    let parts = split(label, "🤡")
+    let label = p.amount == nil ? "" : l10n(key, "{{peer}}", "🤡  " + amounts.stars(p.amount, 0))
+    let parts = p.amount == nil ? [] : map(split(label, "🤡"), part => replace(part, "{{peer}}", headerFeeName(p.peerTitle)))
     return p.amount == nil ? p : [
         "spans": count(parts) > 1
             ? [["text": parts[0]], ["text": "🤡", "emoji": "image:star_small"], ["text": headerAfterFirst(parts, "🤡")]]
-            : [["text": label]],
+            : [["text": join(parts, "")]],
         "text": join(parts, "")
     ]
 }

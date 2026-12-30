@@ -58,6 +58,7 @@ func changed(id) = rights()[id] != editor.rights[id] ? rights()[id] : nil
 func changes() = ["changeInfo": changed("changeInfo"), "manageLinkedPeers": changed("manageLinkedPeers"), "banUsers": changed("banUsers"), "addAdmins": changed("addAdmins")]
 func save(value) {
     phase = "updating"
+    button["loading"] = true
     try {
         let late = await race(peers.setCommunityAdmin(communityId, editor.id, value, editor.role == "admin"), time.sleep(saveReplyTimeout))
         received(late == nil ? nil : refusal("timeout"))
@@ -71,6 +72,7 @@ func received(error) {
             ui.done()
         } else {
             phase = "idle"
+            button["loading"] = false
             ui.info(error)
         }
     }

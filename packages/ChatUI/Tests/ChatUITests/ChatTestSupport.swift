@@ -80,6 +80,7 @@ final class AssistantContents: ChatCustomContentsProtocol {
     let kind: ChatCustomContentsKind
     let messageLimit: Int? = nil
     var streaming = false
+    var hasStagedFiles = false
     private(set) var enqueued: [EnqueueMessage] = []
     var tokenize: ((String) -> String?)?
     func pasteToken(for text: String) -> String? { tokenize?(text) }

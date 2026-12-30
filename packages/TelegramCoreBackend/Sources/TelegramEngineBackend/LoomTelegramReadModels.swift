@@ -67,7 +67,7 @@ private func projectPeer(_ peer: EnginePeer, id: Value, includeInitials: Bool = 
     }
     return TelegramReadRecords.peer(id: id, kind: kind, title: title, username: username, avatars: avatars)
 }
-private func channelKind(_ channel: TelegramChannel) -> String {
+func channelKind(_ channel: TelegramChannel) -> String {
     if case .broadcast = channel.info { return "channel" }
     return "group"
 }
@@ -721,14 +721,7 @@ func project(_ value: ResolvePeerResult) -> Value {
     case let .result(peer): return .record(["status": "ready", "peer": projectOptional(peer, project)])
     }
 }
-func project(_ value: AddressNameAvailability) -> Value {
-    switch value {
-    case .available: return "available"
-    case .invalid: return "invalid"
-    case .taken: return "taken"
-    case .purchaseAvailable: return "purchaseAvailable"
-    }
-}
+func project(_ value: AddressNameAvailability) -> Value { .string(String(describing: value)) }
 func project(_ value: AddressNameValidationStatus) -> Value {
     switch value {
     case .checking: return "checking"

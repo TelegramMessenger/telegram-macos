@@ -34,10 +34,10 @@ import LoomUI
 import MediaRecorder
 import ModelPreviewGLTF
 import PlatformServices
-import SettingsUI
 import SwiftSignalKit
 import TelegramContext
 @_spi(Testing) import TelegramCore
+import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMedia
 import TelegramMediaImages
@@ -121,6 +121,12 @@ final class AccountMediaTests: XCTestCase {
 
     private var contexts: [StartContext] = []
     private var box: EngineRawMediaBox { Self.account.postbox.mediaBox }
+
+    func testQRStudioOpensWithTemporaryContactWhenPrivacyDoesNotArrive() {
+        let engine = TelegramEngine(account: Self.account)
+        let targets = [Signal<AccountPrivacySettings?, NoError>.never(), .single(nil)].map { LoomShareArtwork.target(engine, Self.account.peerId, $0) }
+        XCTAssertEqual(Self.outcome(combineLatest(targets) |> map { $0.map { $0?.1 ?? false } }, 8).value, [true, true])
+    }
 
     override class func setUp() {
         usual = Platform.current

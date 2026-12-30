@@ -15,3 +15,28 @@ test "Volume tracks the initial value and snaps only pointer changes" {
     handle("step", args: [1])
     expect(state("volume") == 1)
 }
+
+test "Entering again while the speaker is playing lets it finish" {
+    handle("enterSpeaker")
+    handle("enterSpeaker")
+    expect(state("speakerPlay") == 1)
+    handle("menuIconEnded", args: ["speaker", 1])
+    handle("enterSpeaker")
+    expect(state("speakerPlay") == 2)
+    handle("menuIconEnded", args: ["speaker", 2])
+    set(menuIcons: ["still": true])
+    handle("enterSpeaker")
+    expect(!state("speakerPlaying"))
+}
+
+test "A muted or static speaker is not played" {
+    set(volume: 0)
+    handle("enterSpeaker")
+    expect(state("speakerPlay") == 0 && !state("speakerPlaying"))
+    set(volume: 0.5, menuIcons: ["still": false, "templates": ["menu_speaker"]])
+    handle("enterSpeaker")
+    expect(state("speakerPlay") == 0 && !state("speakerPlaying"))
+    set(menuIcons: ["still": false, "templates": []])
+    handle("enterSpeaker")
+    expect(state("speakerPlay") == 1)
+}

@@ -73,7 +73,6 @@ func runPortalRequest<Response, Value>(
         return observation
     }
     let response = listen(expectedHandle)
-    handles.setExpectedObservation(response)
     let loss = onServiceLoss { [weak panel] in panel?.complete(failure) }
     panel.keep(loss)
     guard panel.isOpen else { return }
@@ -84,8 +83,8 @@ func runPortalRequest<Response, Value>(
             loss.cancel()
             return unavailable()
         }
-        if let old = handles.switchTo(actualHandle: handle), panel.isOpen {
-            old.cancel()
+        if handles.switchTo(actualHandle: handle, from: expectedHandle), panel.isOpen {
+            response.cancel()
             _ = listen(handle)
         }
         if let close {
@@ -96,31 +95,21 @@ func runPortalRequest<Response, Value>(
 
 private final class PortalHandleState {
     private let lock = NSLock()
-    private var expectedHandle: String?
-    private var activeHandle: String?
-    private var expectedObservation: PlatformObservation?
+    private var handle: String
 
     init(expectedHandle: String) {
-        self.expectedHandle = expectedHandle
-    }
-
-    func setExpectedObservation(_ observation: PlatformObservation) {
-        lock.withLock { expectedObservation = observation }
+        self.handle = expectedHandle
     }
 
     func accepts(handle: String) -> Bool {
-        lock.withLock { activeHandle == handle || (activeHandle == nil && expectedHandle == handle) }
+        lock.withLock { self.handle == handle }
     }
 
-    func switchTo(actualHandle: String) -> PlatformObservation? {
+    func switchTo(actualHandle: String, from expectedHandle: String) -> Bool {
         lock.withLock {
-            let changed = actualHandle != expectedHandle
-            expectedHandle = nil
-            activeHandle = actualHandle
-            guard changed else { return nil }
-            let old = expectedObservation
-            expectedObservation = nil
-            return old
+            guard handle == expectedHandle, actualHandle != expectedHandle else { return false }
+            handle = actualHandle
+            return true
         }
     }
 }

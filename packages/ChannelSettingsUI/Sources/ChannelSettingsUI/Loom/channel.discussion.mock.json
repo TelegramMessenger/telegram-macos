@@ -30,6 +30,7 @@
   "groups": []
  },
  "scenarios": {
+    "silentLink": {"libraries": {"peers.setDiscussionLink": {"value": true, "delayMs": 45000}}},
   "linkedNoUnlink": {
    "state": {
     "linked": {

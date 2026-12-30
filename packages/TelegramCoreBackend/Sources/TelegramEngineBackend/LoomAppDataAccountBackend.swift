@@ -474,9 +474,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case let .stickerPackById(inputId, inputAccessHash):
             guard let id = Int64(inputId), let hash = Int64(inputAccessHash) else { return nil }
-            return engine.stickers.loadedStickerPack(reference: .id(id: id, accessHash: hash), forceActualized: false) |> mapToSignal { result -> AppDataSignal in
-                guard case let .result(info, items, _) = result else { return .complete() }
-                return .single(packUpdate { $0(info._parse(), items.first, Int32(items.count)) })
+            return stickerPackContents(.id(id: id, accessHash: hash), engine: engine) |> mapToSignal { result -> AppDataSignal in
+                result.map { pack in .single(packUpdate { $0(pack.info, pack.items.first, Int32(pack.items.count)) }) } ?? .complete()
             }
         case let .resolveStickerPack(shortName):
             return engine.stickers.loadedStickerPack(reference: .name(shortName), forceActualized: false) |> map { result in
@@ -561,13 +560,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { files in LoomAppDataUpdate(files[id].map { .string(String($0.fileId.id)) } ?? .null) }
         case .statusEmoji, .topicEmoji:
             let reference: StickerPackReference = read == .topicEmoji ? .iconTopicEmoji : .iconStatusEmoji
-            return engine.stickers.loadedStickerPack(reference: reference, forceActualized: false) |> mapToSignal { pack -> AppDataSignal in
-                switch pack {
-                case .fetching: return .complete()
-                case .none: return .single(LoomAppDataUpdate(.list([])))
-                case let .result(_, items, _): return .single(LoomAppDataUpdate(.list(items.map { .string(String($0.file._parse().fileId.id)) })))
-                }
-            }
+            return stickerPackContents(reference, engine: engine) |> map { pack in LoomAppDataUpdate(.list((pack?.items ?? []).map { .string(String($0.file._parse().fileId.id)) })) }
         case .featuredStickers:
             return combineLatest(engine.account.viewTracker.featuredStickerPacks(), installedPackIds(Namespaces.ItemCollection.CloudStickerPacks)) |> map { featured, installed in
                 packUpdate(installed) { pack in
@@ -893,14 +886,16 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
     public func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
-        let write = requestWrite.operation
         if hooks.features?.write(requestWrite, call, self) == true || hooks.page(call)?.write(requestWrite, call, self) == true { return }
-        if let key = write.hostKey {
+        if let key = requestWrite.operation.hostKey {
             if let host = hooks.host(key, call) { host.write(requestWrite, call: call); return }
-            switch write {
+            switch requestWrite.fields {
             case .colorOffer, .openSettingsWallet, .openSettingsHelp: call.reply()
             case .confirmColorGift: call.reply(false)
             case .payColorGift, .applyColors: call.fail("cancelled")
+            case .installSet(let id):
+                guard let id = Int64(id), let info = stickerPackInfos.with({ $0[id]?.info }), info.id.namespace == Namespaces.ItemCollection.CloudStickerPacks else { return call.fail("invalid") }
+                complete(call, installStickerPack(.id(id: info.id.id, accessHash: info.accessHash), engine: engine))
             default: call.fail("unavailable")
             }
             return
@@ -950,7 +945,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let banned = if case .setBanned(_, _, true) = requestWrite.fields { true } else { false }
             let rights = banned ? TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max) : nil
             let manager = hooks.context?.peerChannelMemberCategoriesContextsManager
-            let signal = write == .addMember ? manager.map { $0.addMember(peerId: id, memberId: member) |> castError(RemovePeerMemberError.self) } : manager?.updateMemberBannedRights(peerId: id, memberId: member, bannedRights: rights)
+            let signal = requestWrite.operation == .addMember ? manager.map { $0.addMember(peerId: id, memberId: member) |> castError(RemovePeerMemberError.self) } : manager?.updateMemberBannedRights(peerId: id, memberId: member, bannedRights: rights)
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("failed") }) { [weak self] in self?.complete(call, signal ?? .complete()) }
         case .importContact(let inputFirstName, let inputLastName, let inputPhone, let note, let inputNoteEntities):

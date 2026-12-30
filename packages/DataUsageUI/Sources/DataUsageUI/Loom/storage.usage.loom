@@ -50,7 +50,7 @@ func raised(c, m) = c < m && c > 0 ? m : c
 func lowered(cs, m, minus) = map(cs, c => raised(c, m) > 0 ? raised(c, m) - minus : raised(c, m))
 func spread(cs, m) = lowered(cs, m, floor(sum(map(cs, c => raised(c, m) - c)) / count(cs)))
 func optimized(cs) = spread(cs, floor(sum(cs) * 0.01))
-func badge(k, size, used) = [["text": amounts.percent(size / used, 2), "weight": "medium"], ["text": "  "], ["text": title(k)], ["text": "  "], ["text": sizeText(size), "weight": "bold", "color": tint(k)]]
+func badge(k, size, used) = [["text": size > 0 && size / used < 0.0001 ? "<" + amounts.percent(0.0001, 2) : amounts.percent(size / used, 2), "weight": "medium"], ["text": "  "], ["text": title(k)], ["text": "  "], ["text": sizeText(size), "weight": "bold", "color": tint(k)]]
 func pieItems(keys, sizes, used, rows) = map(optimized(sizes + [used != 0 ? 0 : (data.total == 0 ? 1000 : data.total)]), (n, i) => i < count(keys) ? ["id": keys[i], "count": n, "color": tint(keys[i]), "badge": used > 0 && contains(rows, keys[i]) ? badge(keys[i], sizes[i], used) : nil, "particle": "icon.storageUsage.particle." + keys[i]] : ["id": "empty", "count": n, "color": "listGray@0.2", "badge": nil, "particle": nil])
 func pieText(used) = data.peer != "" ? "" : used != 0 ? sizeText(used) : l10n("StorageUsage.SelectedMedia.Empty")
 
@@ -94,6 +94,9 @@ func pageMotion(step) = step > 0 ? "slideRight/0.35/spring|slideLeft/0.35/spring
 on change(name) {
     if name == "data" {
         bar = ["title": data.editing ? "Navigation.Done" : "Navigation.Edit", "hidden": !data.editing && !hasTabs()]
+        if data.hasStats {
+            unselected = filter(unselected, k => contains(everyId(others()), k))
+        }
         if count(unselected) > 0 {
             let missing = any(others(), id => contains(unselected, id))
             if missing != contains(unselected, "other") { unselected = flipped(unselected, "other") }

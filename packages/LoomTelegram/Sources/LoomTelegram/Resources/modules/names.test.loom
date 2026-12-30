@@ -72,6 +72,12 @@ test "a list finds names with accents and a very long one is still searched" {
     expect(count(matching(jsonParse("[" + join(range(1000), ",{\"name\":\"Обсуждение, приём и учёт\"},") + "]"), "name", "учёт")) == 999)
 }
 
+test "Sharp s matches the uppercase spelling in either direction" {
+    expect(fits("Straße", typed("STRASSE")))
+    expect(fits("STRASSE", typed("Straße")))
+    expect(count(matching(range(1000) + [["name": "Straße"]], "name", "STRASSE")) == 1)
+}
+
 test "Topic search folds stroked letters along with accents" {
     expect(fits("Łódź", typed("Lodz")))
     expect(fits("Søren", typed("Soren")))

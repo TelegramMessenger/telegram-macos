@@ -148,6 +148,10 @@ test "a late zoom reply cannot replace the last day selected on the same chart" 
     expect(state("chartDetails").interactionsGraph.data.x[0] == 1795262400)
 }
 
+test "one more follower keeps a nonzero percentage" {
+    expect(overviewTile(["title": "followers", "value": ["current": 50001, "previous": 50000]], 0, [:]).detail == "+1 (<" + replace("0.01%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) + ")")
+}
+
 test "zooming out keeps an earlier reply from reopening the chart" {
     scenario("overlappingZoom")
     handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])

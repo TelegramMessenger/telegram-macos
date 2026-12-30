@@ -146,7 +146,7 @@ fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
             decoded.push(byte);
         }
     }
-    matches(decoded)
+    matches(decoded) && !label.contains(char::is_whitespace)
 }
 
 #[cfg(test)]

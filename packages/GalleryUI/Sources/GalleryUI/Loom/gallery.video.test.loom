@@ -278,6 +278,55 @@ test "controls reopened during their fade wait a full idle second again" {
     expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
 }
 
+test "closing options after idle gives a stationary pointer a new second" {
+    handle("controlsAttached", args: [true])
+    handle("optionsMenuOpen")
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    handle("controlsIdle", args: [["menu": true]])
+    expect(element("controlsPanel").exists)
+    handle("optionsMenuClose")
+    advance(950)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    advance(60)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
+    handle("controlsIdle", args: [["insideVideo": true]])
+    expect(!element("controlsPanel").exists)
+}
+
+test "after the ad menu closes the fresh pointer check still protects the controls" {
+    handle("controlsAttached", args: [true])
+    handle("adMenuOpen")
+    advance(1010)
+    handle("controlsIdle", args: [["menu": true]])
+    handle("adMenuClose")
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
+    handle("controlsIdle", args: [["insideControls": true]])
+    expect(element("controlsPanel").exists)
+    expectCall("ui.publish", args: [["hideCursor"]], count: 0)
+}
+
+test "an early menu close keeps the original pointer deadline" {
+    handle("controlsAttached", args: [true])
+    handle("optionsMenuOpen")
+    advance(500)
+    handle("optionsMenuClose")
+    advance(510)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+}
+
+test "closing a menu after focus loss cannot restart idle" {
+    handle("controlsAttached", args: [true])
+    handle("adMenuOpen")
+    advance(1010)
+    handle("controlsIdle", args: [["menu": true]])
+    handle("controlsSuspended")
+    handle("adMenuClose")
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+}
+
 test "losing focus cancels the idle deadline" {
     handle("controlsAttached", args: [true])
     advance(500)
@@ -439,6 +488,12 @@ test "Additional ad details can stand alone" {
     expect(adMenuItems()[0].items == [["id": "additionalInfo", "title": "Lab LLC", "wrap": 300]])
 }
 
+test "The preview clears a bar dragged to the top" {
+    set(viewWidth: 640, viewHeight: 360, controlsHidden: false)
+    handle("dragControls", args: [0, -500, true])
+    expect(previewY(84) >= panelY() + controlsHeight())
+}
+
 test "scrub preview fits the source and swaps axes on quarter turns" {
     set(data: ["previewFrame": ["sequence": 0, "width": 100, "height": 56]])
     expect(element("previewCard").frame.width == 100 && element("previewCard").frame.height == 56)
@@ -460,6 +515,22 @@ test "live captions keep the highlighted word, undo and picture-in-picture behav
     expect(!element("videoCaption").exists)
     set(data: mergeRecord(data, ["captionInset": 0, "isPipMode": true]))
     expect(!element("videoCaption").exists && !element("undoVideoCaptions").exists)
+}
+
+test "Live captions clear controls dragged to the top" {
+    set(viewWidth: 640, viewHeight: 360, controlsHidden: false)
+    handle("dragControls", args: [0, -500, true])
+    handle("playbackChanged", args: [["captionFrame": ["width": 300, "size": 22, "text": "Live captions", "x": 35, "wordWidth": 42]]])
+    expect(element("videoCaption").frame.y >= panelY() + controlsHeight())
+}
+
+test "Live captions clear the preview when it moves under the controls" {
+    set(viewWidth: 640, viewHeight: 360, controlsHidden: false)
+    handle("dragControls", args: [0, -500, true])
+    handle("playbackChanged", args: [["captionFrame": ["width": 300, "size": 22, "text": "Live captions", "x": 35, "wordWidth": 42],
+        "previewFrame": ["sequence": 0, "width": 150, "height": 84]]])
+    expect(element("previewCard").exists)
+    expect(element("videoCaption").frame.y >= previewY(84) + 84)
 }
 
 test "the bar's buttons drive the player in every look" {

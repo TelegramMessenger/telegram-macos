@@ -119,6 +119,7 @@ extension ChatHistoryMediaModeTests {
             let row = ChatLoomHistoryItems.message(CGSize(width: 460, height: 0), entry: bubbleTestEntry(item, isRead: false), interaction: chat.interaction, presentation: theme)
             XCTAssertEqual(try XCTUnwrap(row as? ChatCompactTextItem).accessibilityCustomActions?.map(\.name), expected)
         }
+        XCTAssertEqual(ChatLoomHistoryItems.message(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message(cloud, incoming: true), isRead: false), interaction: ChatInteraction(chatLocation: chat.interaction.chatLocation, context: chat.interaction.interactionContext, disableSelectAbility: true), presentation: theme).accessibilityCustomActions?.map(\.name), [menuTitle])
         for (index, (message, allowed)) in cases.enumerated() {
             let entry = bubbleTestEntry(message, isRead: false), label = "case \(index)"
             let row = ChatLoomHistoryItems.message(CGSize(width: 460, height: 0), entry: entry, interaction: chat.interaction, presentation: theme)
@@ -126,7 +127,7 @@ extension ChatHistoryMediaModeTests {
             if row is ChatCompactTextItem { XCTAssertEqual(row.accessibilityCustomActions?.map(\.name), allowed ? [menuTitle, L.voiceOver.messageContextReply] : [menuTitle], label) }
             if !(message.media.first is TelegramMediaPoll) { XCTAssertEqual(row.accessibilityCustomActions?.contains { $0.name == L.voiceOver.messageContextReply }, allowed, label) }
             if !(row is ChatCompactMediaItem) { XCTAssertEqual(actions.reply(), allowed, label) }
-            let data = ChatMenuItemsData(chatInteraction: chat.interaction, message: message, accountPeer: chat.me, resourceData: nil, chatMode: .history, chatLocation: chat.interaction.chatLocation, disableSelectAbility: false, isLogInteraction: false, pinnedMessage: nil, peer: nil, peerId: chat.groupId, isStickerSaved: nil, dialogs: [], recentUsedPeers: [], favoritePeers: [], isGifSaved: false, updatingMessageMedia: [:], additionalData: .init(), file: nil, image: nil, textLayout: nil, availableReactions: nil, notifications: nil, cachedData: nil, savedStickersCount: 0, savedGifsCount: 0, groupedMessages: nil, folders: [], folderPeers: { _ in .single([]) }, isMediaStory: false, isRead: true, canViewAuthor: false)
+            let data = ChatMenuItemsData(chatInteraction: chat.interaction, message: message, accountPeer: chat.me, resourceData: nil, chatMode: .history, chatLocation: chat.interaction.chatLocation, pinnedMessage: nil, peer: nil, peerId: chat.groupId, isStickerSaved: nil, dialogs: [], recentUsedPeers: [], favoritePeers: [], isGifSaved: false, updatingMessageMedia: [:], additionalData: .init(), file: nil, image: nil, textLayout: nil, availableReactions: nil, notifications: nil, cachedData: nil, savedStickersCount: 0, savedGifsCount: 0, groupedMessages: nil, folders: [], folderPeers: { _ in .single([]) }, isMediaStory: false, isRead: true, canViewAuthor: false)
             let menu = buildChatMenuItems(data: data, selectedMessages: [], entry: entry, textLayout: nil, useGroupIfNeeded: true, fromAdPromo: false, source: .general, translationOrigin: chat.interaction.captureAnalyticsContext())
             let reply = menu.first { $0.title == translate(key: "Message.Context.Reply1", []) }
             XCTAssertTrue(!menu.isEmpty && (reply != nil) == allowed, label)

@@ -9,7 +9,6 @@ import InputView
 import RichTextEditorCore
 import TelegramMedia
 import TelegramContext
-import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
 import InAppSettings
@@ -103,11 +102,12 @@ public final class ChatInputView {
         }
     }
 
-    private var messageEffect: (key: String, artwork: LoomAnimatedEmoji)?
+    private var messageEffect: (key: String, registration: FrameSourceRegistration)?
     private var selectedMessageEffect: AvailableMessageEffects.MessageEffect?
     private let messageEffectArtworkDisposable = MetaDisposable()
     private var messageEffectMedia: String? { didSet { if let oldValue { LoomMediaData.remove(id: oldValue) } } }
     private weak var messageEffectFlight: PlatformHost?
+    private var messageEffectFlightRequest: EmojiFirstFrameRequest?
     private var messageEffectPreviewGeneration = UUID()
 
     public let document: ChatInputDocumentHost
@@ -154,7 +154,7 @@ public final class ChatInputView {
         guard !isTranscribing else { return }
         let plan = sendButton.update(ChatInputView.sendFacts(
             from: presentation ?? chatInteraction.presentation,
-            hasRichDraft: hasRichDraft ?? (chatInteraction.richTextDraft != nil || container.hasStagedFiles),
+            hasRichDraft: hasRichDraft ?? (chatInteraction.richTextDraft != nil),
             canStopIncomingStreamingMessage: canStopIncomingStreamingMessage
         ), animated: animated)
         guard plan["layout"] == .bool(true) else { return }
@@ -195,11 +195,6 @@ public final class ChatInputView {
             return [enhance.anchor?(view).map { loomD($0) } ?? .null, loomD(backingScaleFactor)]
         }
         document.onEffectEnd = { [weak self] in self?.stopMessageEffect() }
-        let partLayers = document.view.hostedLayers
-        document.view.hostedLayers = { [weak self] element in
-            if let badge = self?.messageEffect, element.style.image == badge.key { return badge.artwork }
-            return partLayers?(element)
-        }
         composer.placeRecording = { [weak self] in self?.recordingPanel?.place($0, motion: $1) }
         composer.bind(document: document, updatePlaceholder: { [weak self] in self?.updatePlaceholder() })
         self.stateProvider = ChatInputStateProvider(chatInteraction: chatInteraction, document: document)
@@ -277,7 +272,7 @@ public final class ChatInputView {
             if self.container.setRichDraft(shownPage, theme: self.currentChatTheme ?? theme) {
                 self.inputDidUpdateLayout(animated: true)
             }
-            self.refreshSendButton(hasRichDraft: shownPage != nil || self.container.hasStagedFiles, animated: true)
+            self.refreshSendButton(hasRichDraft: shownPage != nil, animated: true)
             if page != nil { self.deletedRichDraft = nil }
             self.updateRichDraftKeyHandlers()
         }))
@@ -406,7 +401,7 @@ public final class ChatInputView {
             "silentAvailable": .bool(silent && !event.isARepeat && ChatSilentSendShortcut.isAvailable(for: interaction)),
             "sendShortcut": .bool(silent || InterfaceRules.checkSendingAbility(for: event)),
             "transcribing": .bool(transcription?.isActive == true), "length": .int(length), "limit": .int(Int(interaction.maxInputCharacters)),
-            "premium": .bool(context.isPremium), "premiumBlocked": .bool(context.premiumIsBlocked), "files": .bool(container.hasStagedFiles),
+            "premium": .bool(context.isPremium), "premiumBlocked": .bool(context.premiumIsBlocked), "files": .bool(interaction.mode.customChatContents?.hasStagedFiles == true),
             "forwards": .bool(!interaction.presentation.interfaceState.forwardIdsForSending.isEmpty), "editing": .bool(interaction.presentation.state == .editing)
         ]], document: document, cache: false)
         switch plan["action"]?.asString {
@@ -659,6 +654,8 @@ public final class ChatInputView {
     private func cancelMessageEffectPreview() {
         messageEffectPreviewGeneration = UUID()
         messageEffectArtworkDisposable.set(nil)
+        messageEffectFlightRequest?.cancel()
+        messageEffectFlightRequest = nil
         stopMessageEffect()
         messageEffectFlight?.removeFromSuperview()
         messageEffectFlight = nil
@@ -689,9 +686,12 @@ public final class ChatInputView {
         let interaction = chatInteraction
         let context = interaction.interactionContext
         let file = messageEffect.effect.effectSticker._parse()
-        let badgeKey = "effect:" + UUID().uuidString
-        let sticker = InlineStickerItemLayer(account: context.account, file: file, size: NSMakeSize(16, 16), playPolicy: .onceEnd)
-        self.messageEffect = (badgeKey, LoomAnimatedEmoji(sticker, respectsLiteMode: false))
+        guard let registered = EmojiFrames.register(file: file, context: context) else {
+            document.planningRuntime.handle("selectEffect", ["", true, false, false, .bool(animated)])
+            return
+        }
+        let badgeKey = registered.source(.onceEnd)
+        self.messageEffect = (badgeKey, registered.registration)
         document.onEffectMenu = { [weak self, weak interaction] key, accessibility in
             guard let self, self.messageEffect?.key == key, let interaction, self.chatInteraction === interaction else { return }
             var event = Platform.current.input.currentEvent
@@ -714,8 +714,13 @@ public final class ChatInputView {
         guard let fromRect = messageEffect.fromRect, let window else { return }
         let request = MessageEffectPreviewRequest(generation: messageEffectPreviewGeneration, badgeKey: badgeKey, window: window, chatLocation: state.chatLocation)
         let frame = messageEffectBadgeFrame
-        let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                           emoji: .init(fileId: file.fileId.id, file: file, emoji: ""), size: frame.size)
+        let layer = SimpleLayer()
+        layer.frame = CGRect(origin: .zero, size: frame.size)
+        layer.contentsScale = backingScaleFactor
+        messageEffectFlightRequest = EmojiFrames.firstFrame(key: registered.key, size: frame.size, scale: backingScaleFactor) { [weak layer] image in
+            guard let image else { return }
+            DispatchQueue.main.async { layer?.contents = image }
+        }
         let toRect = view.rect(document.canvasRect(forComposer: frame), toHost: nil)
         messageEffectFlight = window.fly(layer, from: NSPoint(x: fromRect.midX, y: fromRect.midY), to: NSPoint(x: toRect.midX, y: toRect.midY), completion: { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
@@ -1036,12 +1041,15 @@ public final class ChatInputView {
         canStopIncomingStreamingMessage: Bool = false
     ) -> Value {
         let input = value.inputForSending
+        let hasStagedFiles = value.chatMode.customChatContents?.hasStagedFiles == true
         var request: Value = .null
         if case let .contextRequestResult(peer, data)? = value.inputQueryResult {
             request = ["name": peer.addressName.map(Value.string) ?? .null, "text": .string(input.inputText), "data": .bool(data != nil)]
         }
         return [
-            "request": request, "restricted": .bool(value.textRestriction != nil), "draft": .bool(hasRichDraft),
+            "request": request, "restricted": .bool(value.textRestriction != nil), "draft": .bool(hasRichDraft || hasStagedFiles),
+            "article": .bool(hasRichDraft && !hasStagedFiles && value.canSendRichDraft),
+            "suggestsEdit": .bool(value.interfaceState.suggestsEdit),
             "timeout": value.slowMode?.timeout.map { .int(Int($0)) } ?? .null, "boostRestricted": .bool(value.restrictedByBoosts),
             "boosts": .int(Int(value.boostNeed)), "edit": .bool(value.interfaceState.editState != nil), "editing": .bool(value.state == .editing),
             "text": .bool(!input.inputText.isEmpty), "textCount": .int(value.paidTextMessageCount),

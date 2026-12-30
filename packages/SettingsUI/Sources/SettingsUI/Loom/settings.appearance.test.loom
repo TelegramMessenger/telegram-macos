@@ -572,3 +572,17 @@ test "focus reveals after local appearance data is ready" {
     handle("change", args: ["data"])
     expectCall("ui.reveal", args: ["theme_text_size"], count: 1)
 }
+
+test "another theme can be chosen while one from the cloud is still loading and the last choice wins" {
+    scenario("slowTheme")
+    handle("open", args: ["day"])
+    handle("open", args: ["day"])
+    expectCall("themes.pickTheme", count: 1)
+    handle("open", args: ["nightAccent"])
+    expectCall("themes.pickTheme", args: ["nightAccent", false], count: 1)
+    advance(1)
+    expect(busy == "nightAccent")
+    expectCall("ui.info", count: 0)
+    advance(45000)
+    expect(busy == "")
+}

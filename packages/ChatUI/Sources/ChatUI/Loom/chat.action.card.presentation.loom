@@ -96,7 +96,7 @@ func proceeds(f) = price(f, floor(f.value * f.commission / 1000))
 
 func undervalued(f) {
     let offered = dollars(f, f.value)
-    let higher = f.worth == nil || offered <= 0 ? 0 : floor(f.worth / 100.0 / offered * 100) - 100
+    let higher = f.worth == nil || offered <= 0 ? 0 : floor(f.worth / offered) - 100
     return higher > 20 ? "\n\n" + l10n("ChatService.GiftOffer.ValueHigher", "\(higher)%") : ""
 }
 

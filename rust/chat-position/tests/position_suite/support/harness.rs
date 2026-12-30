@@ -117,3 +117,12 @@ pub fn assert_approx(actual: f64, expected: f64, accuracy: f64, msg: &str) {
 pub fn default_tolerance() -> f64 {
     TOLERANCE_PT
 }
+
+pub fn row_hits(engine: &PositionEngine) -> Vec<RowHit> {
+    let mut hits = Vec::new();
+    engine.first_row(-engine.offset_px()..Px::MAX, |hit| {
+        hits.push(hit);
+        false
+    });
+    hits
+}

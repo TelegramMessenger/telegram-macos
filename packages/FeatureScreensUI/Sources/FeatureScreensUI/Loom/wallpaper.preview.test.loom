@@ -55,6 +55,17 @@ test "Share accepts a complete color in the open drawer" {
     expectCall("ui.shake", count: 0)
 }
 
+test "folding and reopening Colors preserves the incomplete swatch" {
+    set(data: [...data, "wallpaperKind": "color", "initialKind": "color", "argb": [4278190080]])
+    handle("toggleColor")
+    set(hexText: "#12AB")
+    handle("toggleColor")
+    handle("toggleColor")
+    expect(hexText == "#12AB")
+    handle("apply")
+    expectCall("wallpaperPreview.apply", count: 0)
+}
+
 test "Apply leaves an incomplete wallpaper color open" {
     set(data: [...data, "argb": [4278190080]])
     handle("toggleColor")
@@ -219,4 +230,71 @@ test "a wallpaper of one colour offers no cross in the colour drawer" {
     expect(element("colors.remove").visible)
     set(data: [...data, "argb": [4280391411]])
     expect(!element("colors.remove").visible && element("colors.hex").visible)
+}
+
+test "the cross asks before a half typed color is dropped" {
+    set(data: [...data, "ready": true, "wallpaperKind": "color", "initialKind": "color", "argb": [4278190080]])
+    handle("change", args: ["data"])
+    tap("toggle-color")
+    set(hexText: "#")
+    type("colors.hex", "12AB")
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a folded half typed color is still asked about" {
+    set(data: [...data, "ready": true, "wallpaperKind": "color", "initialKind": "color", "argb": [4278190080]])
+    handle("change", args: ["data"])
+    tap("toggle-color")
+    set(hexText: "#")
+    type("colors.hex", "12AB")
+    tap("toggle-color")
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "the window is told about a half typed color" {
+    set(data: [...data, "ready": true, "wallpaperKind": "color", "initialKind": "color", "argb": [4278190080]])
+    handle("change", args: ["data"])
+    tap("toggle-color")
+    set(hexText: "#")
+    type("colors.hex", "12AB")
+    tap("toggle-color")
+    expectCall("ui.unsaved", args: [true])
+}
+
+test "an untouched color closes at once" {
+    set(data: [...data, "ready": true, "wallpaperKind": "color", "initialKind": "color", "argb": [4278190080]])
+    handle("change", args: ["data"])
+    tap("toggle-color")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    tap("dismiss")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "an untouched color closes at once with the colors folded" {
+    set(data: [...data, "ready": true, "wallpaperKind": "color", "initialKind": "color", "argb": [4278190080]])
+    handle("change", args: ["data"])
+    tap("toggle-color")
+    tap("toggle-color")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    tap("dismiss")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "the same color typed in lower case closes at once" {
+    set(data: [...data, "ready": true, "wallpaperKind": "color", "initialKind": "color", "argb": [4289379276]])
+    handle("change", args: ["data"])
+    tap("toggle-color")
+    set(hexText: "#")
+    type("colors.hex", "aabbcc")
+    tap("toggle-color")
+    expect(hexText == "#AABBCC")
+    tap("dismiss")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
 }

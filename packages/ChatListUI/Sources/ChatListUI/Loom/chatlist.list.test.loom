@@ -1050,3 +1050,126 @@ test "a long refusal stays inside the session card" {
     expect(element("session-accept").frame.x + element("session-accept").frame.width < element("session-revoke").frame.x)
     expect(element("session-revoke").frame.y + element("session-revoke").frame.height <= element("session-card").frame.y + element("session-card").frame.height)
 }
+
+test "Show as Messages is sent once while it waits and can be pressed again after 30 seconds" {
+    scenario("silent")
+    handle("disableForum", args: ["-100"])
+    handle("disableForum", args: ["-100"])
+    expectCall("peers.setForum", count: 1)
+    advance(29999)
+    expect(disablingForum)
+    advance(1)
+    expect(!disablingForum)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("disableForum", args: ["-100"])
+    expectCall("peers.setForum", count: 2)
+}
+
+test "a new login that gets no answer can be answered again after 30 seconds" {
+    scenario("lateLogin")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(29999)
+    expect(reviewing)
+    advance(1)
+    expect(!reviewing)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
+
+test "a refused login that is answered after 30 seconds is carried through" {
+    scenario("lateLogin")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(30000)
+    expectCall("ui.modal", count: 0)
+    advance(15000)
+    expectCall("ui.modal", count: 1)
+}
+
+test "a late acceptance from the first login review is ignored after another acceptance" {
+    scenario("lateLogin")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-accept")
+    advance(30000)
+    tap("login-accept")
+    advance(15000)
+    expect(reviewing)
+    expectCall("ui.toast", count: 0)
+    advance(30000)
+    expect(!reviewing)
+    expectCall("ui.toast", count: 1)
+}
+
+test "an immediate login answer confirms the current review" {
+    scenario("immediateLogin")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(0)
+    expect(!reviewing)
+    expectCall("ui.modal", count: 1)
+}
+
+test "a late answer to the first press leaves the second one waiting" {
+    scenario("twoLogins")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(30000)
+    tap("login-revoke")
+    advance(15000)
+    expect(reviewing)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.modal", count: 0)
+    advance(15000)
+    expect(!reviewing)
+    expectCall("ui.info", count: 2)
+    advance(15000)
+    expectCall("ui.modal", count: 1)
+    expectCall("ui.info", count: 2)
+}
+
+test "a late accepted login does not confirm after a revoke retry" {
+    scenario("sameTwice")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-accept")
+    advance(30000)
+    tap("login-revoke")
+    expectCall("session.review", count: 2)
+    advance(15000)
+    expect(reviewing)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.modal", count: 0)
+    advance(15000)
+    expect(!reviewing)
+    expectCall("ui.info", count: 2)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.modal", count: 0)
+}
+
+test "a second refusal of a login says nothing once the first one is through" {
+    scenario("sameTwice")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(30000)
+    tap("login-revoke")
+    advance(15000)
+    expect(!reviewing)
+    expectCall("ui.modal", count: 1)
+    advance(45000)
+    expectCall("session.review", count: 2)
+    expectCall("ui.info", count: 1)
+}
+
+test "the answer to a refused login leaves the wait for an accepted one alone" {
+    scenario("sameTwice")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(30000)
+    tap("login-accept")
+    expectCall("session.review", count: 2)
+    advance(15000)
+    expect(reviewing)
+    expectCall("ui.modal", count: 1)
+    advance(15000)
+    expect(!reviewing)
+    expectCall("ui.info", count: 2)
+}

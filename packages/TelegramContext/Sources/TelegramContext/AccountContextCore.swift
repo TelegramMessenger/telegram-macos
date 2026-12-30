@@ -333,3 +333,20 @@ final class ServerTimeDifferenceCache {
         }
     }
 }
+
+public func stickerPackContents(_ reference: StickerPackReference, engine: TelegramEngine) -> Signal<(info: StickerPackCollectionInfo, items: [StickerPackItem])?, NoError> {
+    engine.stickers.loadedStickerPack(reference: reference, forceActualized: false) |> mapToSignal { pack -> Signal<(info: StickerPackCollectionInfo, items: [StickerPackItem])?, NoError> in
+        switch pack {
+        case .fetching: return .complete()
+        case .none: return .single(nil)
+        case let .result(info, items, _): return .single((info._parse(), items))
+        }
+    }
+}
+
+public func installStickerPack(_ reference: StickerPackReference, engine: TelegramEngine) -> Signal<EngineItemCollectionId, Void> {
+    stickerPackContents(reference, engine: engine) |> take(1) |> castError(Void.self) |> mapToSignal { pack -> Signal<EngineItemCollectionId, Void> in
+        guard let pack else { return .fail(Void()) }
+        return engine.stickers.addStickerPackInteractively(info: pack.info, items: pack.items) |> map { _ in pack.info.id } |> castError(Void.self)
+    }
+}

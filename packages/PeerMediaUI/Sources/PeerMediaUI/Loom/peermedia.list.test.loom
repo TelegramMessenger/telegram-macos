@@ -213,6 +213,13 @@ test "music ignores blank tags and file names" {
     expect(trackSubtitle(["performer": "  "]) == nil)
 }
 
+test "a track of a day or longer keeps its hours, minutes and seconds" {
+    expect(trackSubtitle(["performer": "June Park", "duration": 86399]) == "23:59:59 • June Park")
+    expect(trackSubtitle(["performer": "June Park", "duration": 86400]) == "24:00:00 • June Park")
+    expect(trackSubtitle(["performer": "June Park", "duration": 93784.6]) == "26:03:04 • June Park")
+    expect(trackSubtitle(["performer": "June Park", "duration": 604800]) == "168:00:00 • June Park")
+}
+
 test "a song with no performer or size keeps its file name and has no caption" {
     set(data: ["ready": true, "loading": false, "selecting": false, "rows": [
         ["id": "untitled", "kind": "music", "fileName": "Untitled.wav", "duration": 90, "thumb": ""]
@@ -377,6 +384,14 @@ test "focus alone keeps the list in place and a new search resets it once" {
     set(data: [...data, "loading": false])
     expect(element("searchEmpty").exists)
     expectCall("scroll.toOffset", args: ["shared", 0, false], count: 1)
+}
+
+test "Link headings follow the same clock as file captions" {
+    set(appLocale: ["language": "en-US"])
+    set(data: [...data, "timeDifference": 60])
+    set(data: [...data, "midnight": 1704067200 - dateParts(1704067200).tzOffset])
+    expect(sharedLink(["postedAt": data.midnight + 20, "links": [], "title": "News"], data.midnight - 20).day == "")
+    expect(sharedLink(["postedAt": data.midnight + 20, "links": [], "title": "News"], nil).day == formatDate(data.midnight - 40, "MMMMd", appLocale.language))
 }
 
 test "shared links use the skin loading row height" {

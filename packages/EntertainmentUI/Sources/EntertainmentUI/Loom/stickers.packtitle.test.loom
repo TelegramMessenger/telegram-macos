@@ -65,3 +65,39 @@ test "spaces around a new set name do not count to its limit" {
     expectCall("ui.shake", count: 0)
     expectCall("ui.request", args: [["submit", padEnd("", 64, "a")]], count: 1)
 }
+
+test "the set name is locked while it is being saved" {
+    handle("appear")
+    set(name: "Loom", saving: true)
+    expect(element("title").disabled)
+}
+
+test "a set name that gets no answer gives the button and the field back" {
+    scenario("silent")
+    set(name: "Loom")
+    handle("primary")
+    advance(31000)
+    expect(!saving && !button["loading"] && !element("title").disabled && name == "Loom")
+    expectCall("ui.info", count: 1)
+}
+
+test "a set name saved after the limit still closes the window" {
+    scenario("silent")
+    set(name: "Loom")
+    handle("primary")
+    advance(31000)
+    advance(20000)
+    expectCall("ui.done", args: ["Loom"], count: 1)
+}
+
+test "a late answer is left alone once the name was sent again" {
+    scenario("silent")
+    set(name: "Loom")
+    handle("primary")
+    advance(31000)
+    set(name: "Looms")
+    handle("primary")
+    advance(20000)
+    expectCall("ui.done", count: 0)
+    expect(saving)
+}

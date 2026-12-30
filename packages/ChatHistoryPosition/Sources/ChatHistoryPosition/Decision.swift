@@ -12,6 +12,7 @@ public struct Decision {
     public var mode: ModeSummary
     public var bottomSlackPx: Px
     public var changesGeometry: Bool
+    public var removedKeys: [RowKey] = []
     public var appliedIntents: [IntentId]
     public var holdRelease: HoldRelease?
     public var instantReason: InstantReason?

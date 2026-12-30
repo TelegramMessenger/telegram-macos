@@ -100,6 +100,22 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(try restored.frame == bodyFrame && XCTUnwrap(mv.subviews.firstIndex { $0 === restored }) < XCTUnwrap(mv.subviews.firstIndex { $0 === rep }))
     }
 
+    func testASenderPreviewOfAReplyWithALinkKeepsItsNameQuoteAndCard() throws {
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
+        let group = makeChatTestGroup(id: id, title: "Group", participantCount: 3)
+        let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: "photo", websiteName: "Telegram", title: "Link Preview", text: "In the color of the name.", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)
+        let page = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(content))
+        guard case let .MessageEntry(message, _, _, renderType, type, month, data) = tagEntry(nil, renderType: .bubble, replyTo: cardMessage(id: 9, chat: group, media: []).withUpdatedText("Reply to your message")) else { return XCTFail() }
+        let linked = message.withUpdatedMedia([page])
+        let interaction = ChatInteraction(chatLocation: .peer(id), context: try sharedCardAccount(), isLogInteraction: true, disableSelectAbility: true)
+        let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: .MessageEntry(linked, linked.index, true, renderType, type, month, data), interaction: interaction, presentation: theme, channelCommentButton: nil, preview: .sender))
+        _ = item.makeSize(460, oldWidth: 0)
+        XCTAssertNotNil(item.chrome.header)
+        XCTAssertNotNil(item.previewReply)
+        XCTAssertNotNil(item.webpageLayout)
+        XCTAssertNotNil(item.textRowLayout(width: item.width, textOffset: 0), "the preview draws its rows from this layout")
+    }
+
     func testReplySurfaceProtectedRepliesAndThumbnails() throws {
         let text = "A reply that is much longer than the bubble and has to be cut at the end of its only line, whatever the width is"
         let group = makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0)), title: "Group", participantCount: 3)

@@ -1,6 +1,7 @@
 title "CommunityAdd.Title"
 meta presentation = "modal"
 meta button = "CommunityAdd.Confirm"
+meta buttonState = "button"
 meta returnKey = "primary"
 meta closeButton = true
 meta width = 360
@@ -21,6 +22,7 @@ state chats = [] from peers.get([peerId])
 state memberCount = nil from peers.memberCount(peerId)
 state visible = true
 state phase = "idle"
+state button = ["loading": false]
 
 on open(id) {
     if phase == "idle" && (id == "visible" || id == "hidden") {
@@ -31,10 +33,12 @@ on open(id) {
 on primary() {
     if phase == "idle" && count(chats) > 0 {
         phase = "saving"
+        button = ["loading": true]
         try {
             let result = await race(peers.linkCommunity(communityId, peerId, visible), time.sleep(saveReplyTimeout))
             if result == true || result.status == "rejected" {
                 phase = "idle"
+                button = ["loading": false]
                 ui.info(result.text ?? l10n("CommunityAdd.ErrorGeneric"))
             } else {
                 phase = "finished"
@@ -42,6 +46,7 @@ on primary() {
             }
         } catch error {
             phase = "idle"
+            button = ["loading": false]
             let key = ["peersTooMuch": "CommunityAdd.ErrorLimitReached", "adminRequired": "CommunityAdd.ErrorAdminRequired"][error]
             ui.info(l10n(key ?? "CommunityAdd.ErrorGeneric"))
         }

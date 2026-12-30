@@ -1,0 +1,25 @@
+test "the rule returns every string of the warning" {
+    handle("warn", args: ["voice", nil, false])
+    expect(result.title == "Warning!")
+    expect(result.ok == "OK")
+    expect(result.third == "App Data Storage")
+    expect(result.info == "There wasn't enough free disk space to save your voice message, so it wasn't sent. Free up some space and record it again.")
+}
+
+test "space keeps the number and names less than one gigabyte" {
+    expect(warning("space", 0, false).info == "Your Mac is running low on disk space. Please free up some space by removing unnecessary files or changing your cache settings.\n\nFree space available: ~Less than 1 GB")
+    expect(warning("space", 4, false).info == "Your Mac is running low on disk space. Please free up some space by removing unnecessary files or changing your cache settings.\n\nFree space available: ~4 GB")
+}
+
+test "voice truncates what was sent" {
+    expect(voiceText(65.9) == "There wasn't enough free disk space to save your whole voice message, so only the first 01:05 of it was sent.")
+    expect(clock(floor(3599.9)) == "59:59")
+    expect(clock(3661) == "1:01:01")
+}
+
+test "video rounds what was saved up" {
+    expect(videoText(nil, false) == "Your video message couldn't be saved, so it wasn't sent. Check that your Mac has enough free disk space and record it again.")
+    expect(videoText(4.2, true) == "Your video message couldn't be saved completely, so only 00:05 of it was sent. Check that your Mac has enough free disk space.")
+    expect(videoText(4.2, false) == "Your video message couldn't be saved completely, so only 00:05 of it is left. You can still send or delete it. Check that your Mac has enough free disk space.")
+    expect(clock(ceil(3599.2)) == "1:00:00")
+}

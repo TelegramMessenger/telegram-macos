@@ -504,10 +504,12 @@ def run(args):
         try:
             d.deadline = min(end, started + 100)
             d.start(1 if "arrivals" in chosen else 0, history())
-            d.read(lambda p: p.messages(LAST) and p.find("editable-content") and p.find("tabs")
-                   and not p.find("qr-airplane") and settled(p), 18)
+            def ready(p):
+                return (p.messages(LAST) and p.find("editable-content") and p.find("tabs")
+                        and not p.find("qr-airplane") and settled(p))
+            d.expect(ready, "startup not ready: missing settled history or chat controls", 18)
             d.wait(1)
-            d.read()
+            d.expect(ready, "startup not ready after settling: history or chat controls changed", 3)
         except (Failure, ValueError, OSError, subprocess.SubprocessError) as error:
             startup_error = " ".join(str(error).split())[:320] or type(error).__name__
             raise

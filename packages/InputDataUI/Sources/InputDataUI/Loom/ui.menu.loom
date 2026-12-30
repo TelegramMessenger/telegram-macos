@@ -6,6 +6,31 @@ state hovered = -1
 state scrolls = false
 state slide = nil
 state skin = [:]
+state menuIcons = [:]
+state plays = [:]
+state playing = [:]
+state lastPlay = 0
+
+func rowIcons(item) = [item.lottie, item.hoverLottie, item.lottieOn, item.lottieOff]
+
+on enterMenuRow(row) {
+    if !playing[row] {
+        lastPlay = lastPlay + 1
+        plays[row] = lastPlay
+        playing[row] = true
+    }
+}
+
+on leaveMenuRow(row, play) {
+    if plays[row] == play {
+        plays[row] = nil
+        playing[row] = nil
+    }
+}
+
+on menuIconEnded(row, play) {
+    if plays[row] == play { playing[row] = false }
+}
 
 on subtitleTitle(m) {
     let ink = m.destructive == true ? "red" : "text"
@@ -35,10 +60,27 @@ on menuSlide(pick, value) {
     emit("menuRow", pick, "slider", value)
 }
 
+component MenuBody() {
+    Menu(items: items, icons: menuIcons, plays: plays, selected: selected, hovered: hovered, slide: slide, padding: skin.padding ?? 5, separator: skin.separator ?? "text@0.14", ink: skin.text ?? "text@0.85", iconInk: skin.icon ?? "text@0.85", strongInk: skin.text ?? "text")
+        .onChange(of: items) {
+            for row in keys(plays) {
+                let i = parseInt(row)
+                if i >= count(newValue) || rowIcons(oldValue[i]) != rowIcons(newValue[i]) {
+                    plays[row] = nil
+                    playing[row] = nil
+                }
+            }
+        }
+        .onChange(of: menuIcons) {
+            plays = [:]
+            playing = [:]
+        }
+}
+
 if scrolls {
     ScrollView {
-        Menu(items: items, selected: selected, hovered: hovered, slide: slide, padding: skin.padding ?? 5, separator: skin.separator ?? "text@0.14", ink: skin.text ?? "text@0.85", iconInk: skin.icon ?? "text@0.85", strongInk: skin.text ?? "text")
+        MenuBody()
     }.loadMore(id: "menu", threshold: 200, token: count(items))
 } else {
-    Menu(items: items, selected: selected, hovered: hovered, slide: slide, padding: skin.padding ?? 5, separator: skin.separator ?? "text@0.14", ink: skin.text ?? "text@0.85", iconInk: skin.icon ?? "text@0.85", strongInk: skin.text ?? "text")
+    MenuBody()
 }

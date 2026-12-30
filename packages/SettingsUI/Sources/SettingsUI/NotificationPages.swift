@@ -155,7 +155,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { NotificationSoundSettings.extract(from: $0).maxSavedCount } |> distinctUntilChanged
     }
     private func change(_ f: @escaping (inout Global) -> Void) {
-        _ = updateGlobalNotificationSettingsInteractively(postbox: context.account.postbox) { value in
+        _ = context.engine.updateGlobalNotificationSettingsInteractively { value in
             var value = value
             f(&value)
             return value

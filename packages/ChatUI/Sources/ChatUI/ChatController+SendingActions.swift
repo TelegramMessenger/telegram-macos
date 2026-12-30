@@ -57,12 +57,6 @@ extension ChatController {
         return false
     }
 
-    private var canSendRichDraft: Bool {
-        let presentation = chatInteraction.presentation, suggestion = presentation.interfaceState.suggestPost
-        return presentation.state == .normal && presentation.textRestriction == nil && (suggestion == nil || suggestion?.amount != nil)
-            && presentation.slowMode?.hasLocked != true && !presentation.slowModeMultipleLocked
-    }
-
     private func setEditLoadingState(_ state: EditStateLoading) {
         chatInteraction.update {
             $0.updatedInterfaceState {
@@ -84,9 +78,8 @@ extension ChatController {
 
         let afterSentTransition: (Bool, Bool, ChatInterfaceState) -> Void = { [weak self] flushInput, sentOffer, sent in
             self?.chatInteraction.update({ presentation in
-                let suggestsEdit = presentation.interfaceState.suggestPost.map { $0.mode != .new } == true
-                let keepsEdit = !flushInput && !suggestsEdit && presentation.interfaceState.editState?.inputState.inputText.isEmpty == false
-                let keepsOffer = !flushInput && !sentOffer && !suggestsEdit && !presentation.interfaceState.inputState.inputText.isEmpty
+                let keepsEdit = !flushInput && !presentation.interfaceState.suggestsEdit && presentation.interfaceState.editState?.inputState.inputText.isEmpty == false
+                let keepsOffer = !flushInput && !sentOffer && !presentation.interfaceState.suggestsEdit && !presentation.interfaceState.inputState.inputText.isEmpty
                 let keepsInput = keepsEdit || ((!flushInput || presentation.textRestriction != nil) && presentation.interfaceState.editState == nil && !presentation.interfaceState.inputState.inputText.isEmpty)
                 return presentation.updatedInputQueryResult { keepsInput ? $0 : nil }.updatedInterfaceState { current in
                     var value = current.withUpdatedMessageEffect(nil)
@@ -284,7 +277,7 @@ extension ChatController {
                 if self.chatInteraction.presentation.textRestriction == nil {
                     self.chatInteraction.flushRichTextDraft?()
                 }
-                if let draft = self.chatInteraction.richTextDraft, self.canSendRichDraft {
+                if let draft = self.chatInteraction.richTextDraft, self.chatInteraction.presentation.canSendRichDraft {
                     let ci = self.chatInteraction
                     let outgoing = richTextOutgoing(from: draft).blocks
                     if !richTextOutgoingHasContent(outgoing) {
@@ -350,9 +343,8 @@ extension ChatController {
                                 let destinationReply = chatInteraction.replySubject
                                 let destinationThreadId = chatInteraction.sendingThread(forwarding: true)
                                 var makeTextSignal: (AnalyticsContext) -> Signal<Never, NoError> = { _ in .complete() }
-                                let isSuggestEditing = presentation.interfaceState.suggestPost.map { $0.mode != .new } == true
 
-                                if let state = presentation.interfaceState.editState, !isSuggestEditing {
+                                if let state = presentation.interfaceState.editState, !presentation.interfaceState.suggestsEdit {
                                     submission?.discard()
                                     editMessage(state, atDate)
                                     return

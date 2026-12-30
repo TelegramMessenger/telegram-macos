@@ -85,6 +85,23 @@ test "the link label moves above the page and the picture stays under the text" 
     expect(plan.body.y == 76 && plan.picture.y == 176 && last(plan.lines).y < plan.body.y)
 }
 
+test "the picker preview is the export card at its width with its own darkness" {
+    handle("preview", args: ["t", ["site": "Telegram", "headline": "Messenger", "summary": "", "below": false, "large": true], [100, 50], 283.5, false])
+    expect(plan == [...cardPlan("t", ["site": "Telegram", "headline": "Messenger", "summary": "", "below": false, "large": true], [100, 50], [283.5 * 1080 / 620, 283.5 * 1920 / 620]), "previewDark": false])
+    handle("preview", args: ["t", ["site": "Telegram", "headline": "Messenger", "summary": "", "below": true, "large": false], [100, 50], 309.5, true])
+    expect(plan == [...cardPlan("t", ["site": "Telegram", "headline": "Messenger", "summary": "", "below": true, "large": false], [100, 50], [309.5 * 1080 / 620, 309.5 * 1920 / 620]), "previewDark": true])
+    handle("preview", args: ["t", ["site": "Telegram", "headline": "", "summary": "", "below": true, "large": true], nil, 61.5, false])
+    expect(plan == [...cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": true, "large": true], nil, [61.5 * 1080 / 620, 61.5 * 1920 / 620]), "previewDark": false])
+    handle("preview", args: ["t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], nil, 6200.25, true])
+    expect(plan == [...cardPlan("t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], nil, [6200.25 * 1080 / 620, 6200.25 * 1920 / 620]), "previewDark": true])
+}
+
+test "a preview's darkness wins over the badge style, which an exported card follows" {
+    expect(cardDark(["previewDark": true], "white") && !cardDark(["previewDark": false], "black"))
+    handle("card", args: ["t", ["site": "Telegram", "headline": "", "summary": "", "below": false, "large": true], nil, [1080, 1920]])
+    expect(plan.previewDark == nil && cardDark(plan, "black") && !cardDark(plan, "white") && !cardDark(plan, "transparent") && !cardDark(plan, "custom"))
+}
+
 test "wrapped text keeps the direction of its paragraph" {
     expect(readsRightToLeft("بيت hello") && !readsRightToLeft("hello بيت") && !readsRightToLeft(".NET") && !readsRightToLeft(""))
     expect(steer("hello", true) == fromCodepoints([8207]) + "hello" && steer("بيت", true) == "بيت" && steer("بيت", false) == fromCodepoints([8206]) + "بيت")

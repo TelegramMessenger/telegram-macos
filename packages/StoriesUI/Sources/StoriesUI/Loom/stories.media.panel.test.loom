@@ -62,3 +62,15 @@ test "pinning ignores archived or busy state and delete confirmation fires once"
     handle("deleteConfirmed")
     expectCall("stories.mediaDeleteStories", args: [[1], "tok"], count: 1)
 }
+
+test "pin and delete belong to the buttons that are pressed" {
+    scenario("done")
+    set(data: [...data, "pinnedIds": [], "pinLimit": 3], panel: ["selection": [1, 2], "onStage": true, "ink": "text", "archived": false], mutation: ["action": "archive", "story": nil])
+    expect(element("pin").disabled)
+    expect(element("delete").disabled)
+    set(mutation: nil)
+    tap("pin")
+    expectCall("stories.mediaSetPinned", args: ["pinned", [1, 2], [1, 2]], count: 1)
+    tap("delete")
+    expectCall("stories.mediaPrepareDeleteStories", args: [[1, 2]], count: 1)
+}

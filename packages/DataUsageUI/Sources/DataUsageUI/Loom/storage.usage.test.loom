@@ -71,6 +71,10 @@ test "a cache without chats or media has nothing to edit" {
     expect(bar.hidden)
 }
 
+test "a small selected cache category has a positive share" {
+    expect(badge("photos", 20000, 1000000000)[0].text == "<" + replace("0.01%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+}
+
 test "Return edits a chats-only list and Done still works when the last tab disappears" {
     set(data: [...data, "tabs": ["peers"]])
     handle("change", args: ["data"])
@@ -208,4 +212,15 @@ test "the check box of a kind of data says its kind and its size" {
     expect(element("category.videos.check").exists && element("category.other.check").exists)
     expect(categoryCheckName("videos", 1500000) == "Videos, 1.5 MB")
     expect(categoryCheckName("other", 0) == "Other, 0 B")
+}
+
+test "a kind of data that is gone is no longer kept as excluded" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]]])
+    handle("pickCategory", args: ["photos"])
+    expect(unselected == ["videos"])
+    set(data: [...data, "total": 500000000, "categories": [["id": "photos", "bytes": 500000000]]])
+    handle("change", args: ["data"])
+    expect(unselected == [])
+    handle("clearAll")
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Entire Cache"], count: 1)
 }

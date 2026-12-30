@@ -589,13 +589,13 @@ component PromptInput(text, id, label, limit, issue) {
             .onChange { emit("input", id, text) }.onTap { emit("submit", id) }
     }
 }
-component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "", multiline = false, label = "") {
+component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "", multiline = false, label = "", disabled = false) {
     let nearsLimit = counter && utf16(text) >= floor(limit / 3) * 2
     FieldFrame(counter: nearsLimit && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && utf16(text) > limit, placeholder: placeholder, filled: utf16(text) > 0) {
                 slot input(fill, hint) {
-                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).lineLimit(multiline ? limit : 0).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().accessibility(label != "" ? label : placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
+                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).lineLimit(multiline ? limit : 0).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().disabled(disabled).accessibility(label != "" ? label : placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
                 }
             }
         }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
@@ -1211,7 +1211,26 @@ component SegmentBarItem(title, selected, separator, width, height) {
         }
     }.spacing(0).frame(width: width, height: height).pressScale(1.03).pressOpacity(1).accessibility(title, role: "radioButton", value: selected ? "1" : "0")
 }
-component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, reserve = nil, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2, ink = "text@0.85", iconInk = "text@0.85", detail = "", detailInk = "secondary", sliderPreset = nil, folderMark = nil, inert = false) {
+func menuIconSource(name, play) = "frames:menu." + name + ":once:end=first:tint:rate=60:play=" + str(play ?? 0)
+func menuIconPlays(name, icons) = (name ?? "") != "" && !icons.still && !contains(icons.templates ?? [], name)
+func menuIconPlayback(row, plays, icons) = ["row": row, "play": icons.still ? 0 : (plays[row] ?? 0), "still": icons.still, "templates": icons.templates]
+
+component MenuGlyph(name, ink, playback = nil, size = 18, enabled = true) {
+    ZStack {
+        if contains(playback.templates ?? [], name) {
+            TemplateIcon(name: name, ink: ink, width: size, height: size)
+        } else {
+            Media(menuIconSource(name, playback.play)).frame(width: size, height: size).color(ink).disabled(!enabled)
+                .onChange { if playback.row != nil && newValue.event != "load" { emit("menuIconEnded", playback.row, playback.play) } }
+        }
+    }.frame(width: size, height: size)
+}
+component MenuRowGlyph(name, ink, playback = nil, hot = false, size = 18, enabled = true) {
+    MenuGlyph(name: name, ink: ink, playback: playback, size: size, enabled: enabled)
+        .onChange(of: hot) { if newValue && menuIconPlays(name, playback) { emit("enterMenuRow", playback.row) } }
+        .onDisappear { if (playback.play ?? 0) > 0 { emit("leaveMenuRow", playback.row, playback.play) } }
+}
+component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, reserve = nil, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2, ink = "text@0.85", iconInk = "text@0.85", detail = "", detailInk = "secondary", sliderPreset = nil, folderMark = nil, inert = false, iconPlay = nil) {
     let simple = drawable == nil && custom == nil && detail == "" && (spans == nil || !contains(title, "\n")) && wrap == 0 && (!checked || checkImage == "icon.menuSelected") && badge == "" && !badgeSpace && nameMark == nil && lock == "" && accessory == nil && extra == 0 && loading == "" && afterName == nil && reserve == nil && hoverText == "" && hoverLottie == ""
     let plain = simple ? ["folderMark": folderMark, "sliderPreset": sliderPreset, "animation": lottie, "image": icon, "column": iconSpace, "submenu": submenu, "arrowSpace": arrowSpace, "shortcut": keyLabel(key), "destructive": destructive, "ink": ink, "iconInk": iconInk, "checked": checked, "spans": spans] : nil
     MenuRowFrame(title: title, pick: pick, plain: plain, enabled: enabled && !inert, selected: selected, height: height, wrap: detail != "" ? max(wrap, 1) : wrap, value: hoverLottie == "" && hoverText != "" ? hoverText : checked || lottie == "menu_check_selected" ? l10n("VoiceOver.Common.Checked") : (nameMark.label ?? "")) {
@@ -1230,7 +1249,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                 Media(drawable.source + (hot ? ":hot" : "")).frame(width: drawable.width, height: drawable.height)
             }
             Spacer().frame(width: menuIconGap)
-        } else if lottie != "" { Media("lottie:" + lottie + (hot ? ":menu:hot" : ":menu")).frame(width: 18, height: 18).color(enabled ? (destructive ? "red" : iconInk) : "secondary@0.75") Spacer().frame(width: menuIconGap) } else if icon != "" { Image(icon).frame(width: 18, height: 18).contentMode("stretch").opacity(enabled ? 1 : 0.4) Spacer().frame(width: menuIconGap) } else if iconSpace { Spacer().frame(width: 18 + menuIconGap) }
+        } else if lottie != "" { MenuRowGlyph(name: lottie, ink: enabled ? (destructive ? "red" : iconInk) : "secondary@0.75", playback: iconPlay, hot: hot, enabled: enabled) Spacer().frame(width: menuIconGap) } else if icon != "" { Image(icon).frame(width: 18, height: 18).contentMode("stretch").opacity(enabled ? 1 : 0.4) Spacer().frame(width: menuIconGap) } else if iconSpace { Spacer().frame(width: 18 + menuIconGap) }
         if loading == "" && (reserve != nil || hoverText != "") {
             ZStack(alignment: .leading) {
                 if reserve != nil { MenuReserve(reserve: reserve) }
@@ -1252,7 +1271,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                         HStack(spacing: 0) {
                             if hoverLottie != "" {
                                 Spacer().frame(width: 2)
-                                Media("lottie:" + hoverLottie + ":menu:receipt" + (hot ? ":hot" : "")).frame(width: 16, height: 16).color("text")
+                                MenuRowGlyph(name: hoverLottie, ink: "text", playback: iconPlay, hot: hot, size: 16, enabled: enabled)
                                 Spacer().frame(width: 2)
                             }
                             Text(hoverText).font(.body).fontWeight("medium").color("text").lineLimit(1).smoothFonts().padding(top: 2)
@@ -1354,8 +1373,7 @@ component MenuSpeedTrack(fraction, normal) {
         }.padding(h: -6).fillWidth()
     }.padding(h: 10).frame(height: 26).fillWidth()
 }
-component MenuSliderRow(lottie, muted, slider, hot = false, label = "", pick = -1, slide = nil) {
-    let speed = lottie == "menu_speed"
+component MenuSliderRow(slider, speed = false, hot = false, label = "", pick = -1, slide = nil) {
     let span = slider.max - slider.min
     let level = slide != nil && slide.pick == pick ? slide.value : slider.value
     let valueText = speed ? fixed(level, 1) + "x" : "\(round(level * 100))%"
@@ -1366,10 +1384,7 @@ component MenuSliderRow(lottie, muted, slider, hot = false, label = "", pick = -
         if speed {
             MenuSpeedGauge(fraction: (level - slider.min) / span)
         } else {
-            ZStack {
-                Media("lottie:" + lottie + (hot ? ":menu:hot" : ":menu")).frame(width: 18, height: 18).color("text").opacity(level > 0 ? 1 : 0)
-                Media("lottie:" + muted + (hot ? ":menu:hot" : ":menu")).frame(width: 18, height: 18).color("text").opacity(level > 0 ? 0 : 1)
-            }.frame(width: 18, height: 18)
+            ZStack { content }.frame(width: 18, height: 18)
         }
         ZStack(alignment: .topLeading) {
             if speed {
@@ -1492,9 +1507,9 @@ component MenuSeparator(color = "text@0.14") {
     VStack(spacing: 0) { Rect().background(color).frame(height: 1).fillWidth().hardEdges() }.padding(leading: 14, trailing: 14, top: 2, bottom: 2).fillWidth()
 }
 component MenuSpeedRow(slider, hot = false, label = "", pick = -1, slide = nil) {
-    MenuSliderRow(lottie: "menu_speed", muted: "menu_speed", slider: slider, hot: hot, label: label, pick: pick, slide: slide)
+    MenuSliderRow(slider: slider, speed: true, hot: hot, label: label, pick: pick, slide: slide)
 }
-component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
+component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink = "text@0.85", iconInk = "text@0.85", strongInk = "text", iconPlay = nil) {
     let labelArgs = item.labelArgs ?? []
     let label = item.labelKey == nil ? item.label ?? ""
         : count(labelArgs) == 0 ? l10n(item.labelKey)
@@ -1506,7 +1521,11 @@ component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink 
     if item.row == "slider" && item.lottieOn == "menu_speed" {
         MenuSpeedRow(slider: item.slider, hot: i == hovered, label: label, pick: item.pick, slide: slide).id("menu." + str(i))
     } else if item.row == "slider" {
-        MenuSliderRow(lottie: item.lottieOn, muted: item.lottieOff, slider: item.slider, hot: i == hovered, label: label, pick: item.pick, slide: slide).id("menu." + str(i))
+        let level = slide != nil && slide.pick == item.pick ? slide.value : item.slider.value
+        MenuSliderRow(slider: item.slider, hot: i == hovered, label: label, pick: item.pick, slide: slide) {
+            MenuRowGlyph(name: item.lottieOn, ink: "text", playback: iconPlay, hot: i == hovered && level > 0).opacity(level > 0 ? 1 : 0)
+            MenuRowGlyph(name: item.lottieOff, ink: "text", playback: iconPlay, hot: i == hovered && level <= 0).opacity(level > 0 ? 0 : 1)
+        }.id("menu." + str(i))
     } else if item.follow != nil {
         Text(shown).font(size: 13, weight: .semibold, design: .rounded).monospaced().color(.text).lineLimit(1).smoothFonts().textAlign(.center).padding(leading: 24, bottom: 4).fillWidth().frame(height: 24).id("menu." + str(i))
     } else if item.row == "tones" {
@@ -1518,10 +1537,10 @@ component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink 
     } else if (item.avatar ?? "") != "" {
         MenuPeerRow(title: item.title, avatar: item.avatar, status: item.status ?? "", ring: item.ring == true, lock: item.lock == true, enabled: item.enabled != false, selected: i == selected, pick: i, lockImage: item.lockImage ?? "").id("menu." + str(i))
     } else {
-        MenuRow(title: (item.wrap ?? 0) == 0 && item.full != true && substring(shown, 30) != "" ? substring(shown, 0, 27) + "..." : shown, icon: item.image ?? "", key: item.key ?? "", checked: item.sliderPreset != nil && slide != nil ? round(slide.value * 10) == round(item.sliderPreset * 10) : item.checked == true, sliderPreset: item.sliderPreset, folderMark: item.folderMark, submenu: item.more == true || count(item.items ?? []) > 0, destructive: item.destructive == true, enabled: item.enabled != false, iconSpace: iconSpace, selected: i == selected, pick: i, lottie: item.lottie ?? "", hot: i == hovered && item.enabled != false, spans: item.spans, wrap: item.wrap ?? 0, badge: item.badge ?? "", badgeSpace: item.badgeSpace == true, nameMark: item.nameMark, lock: item.lock ?? "", lockWidth: item.lockWidth ?? 9, checkImage: item.checkImage ?? "icon.menuSelected", drawable: item.drawable, custom: item.custom, height: item.height ?? 26, accessory: item.accessory, extra: item.extra ?? 0, loading: item.loading ?? "", afterName: item.afterName, reserve: item.reserve, arrowSpace: item.arrowSpace == true, hoverText: item.hoverText ?? "", hoverLottie: item.hoverLottie ?? "", textTop: item.textTop ?? 2, spansTop: item.spansTop ?? 2, ink: item.detail != nil ? strongInk : ink, iconInk: iconInk, detail: item.detail ?? "", inert: item.inert == true).id("menu." + str(i))
+        MenuRow(title: (item.wrap ?? 0) == 0 && item.full != true && substring(shown, 30) != "" ? substring(shown, 0, 27) + "..." : shown, icon: item.image ?? "", key: item.key ?? "", checked: item.sliderPreset != nil && slide != nil ? round(slide.value * 10) == round(item.sliderPreset * 10) : item.checked == true, sliderPreset: item.sliderPreset, folderMark: item.folderMark, submenu: item.more == true || count(item.items ?? []) > 0, destructive: item.destructive == true, enabled: item.enabled != false, iconSpace: iconSpace, selected: i == selected, pick: i, lottie: item.lottie ?? "", hot: i == hovered && item.enabled != false, iconPlay: iconPlay, spans: item.spans, wrap: item.wrap ?? 0, badge: item.badge ?? "", badgeSpace: item.badgeSpace == true, nameMark: item.nameMark, lock: item.lock ?? "", lockWidth: item.lockWidth ?? 9, checkImage: item.checkImage ?? "icon.menuSelected", drawable: item.drawable, custom: item.custom, height: item.height ?? 26, accessory: item.accessory, extra: item.extra ?? 0, loading: item.loading ?? "", afterName: item.afterName, reserve: item.reserve, arrowSpace: item.arrowSpace == true, hoverText: item.hoverText ?? "", hoverLottie: item.hoverLottie ?? "", textTop: item.textTop ?? 2, spansTop: item.spansTop ?? 2, ink: item.detail != nil ? strongInk : ink, iconInk: iconInk, detail: item.detail ?? "", inert: item.inert == true).id("menu." + str(i))
     }
 }
-component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5, separator = "text@0.14", ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
+component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5, separator = "text@0.14", ink = "text@0.85", iconInk = "text@0.85", strongInk = "text", icons = nil, plays = nil) {
     VStack(spacing: 0) {
         let seps = filter(range(count(items)), j => items[j].separator == true)
         let starts = [0] + map(seps, s => s + 1)
@@ -1529,7 +1548,7 @@ component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5
         let blocks = map(range(0, count(starts)), b => ["start": starts[b], "end": ends[b], "lit": any(slice(items, starts[b], ends[b]), x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)])
         let lit = reduce(blocks, [], (all, block) => all + map(range(block.start, block.end + 1), i => block.lit))
         for i in range(0, count(items)) key i {
-            if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: lit[i], slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk) }
+            if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: lit[i], slide: slide, iconPlay: menuIconPlayback(str(i), plays, icons), ink: ink, iconInk: iconInk, strongInk: strongInk) }
         }
     }.padding(top: padding, bottom: padding).fillWidth()
 }
@@ -1669,7 +1688,15 @@ component ModalHeader(title = "", subtitle = "", close = true, closeImage = "ico
     }.frame(height: height).fillWidth()
 }
 component ModalChromeButton(image, glass = true, action = "") {
-    if glass { ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: true).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } }.glass(radius: 999, appearance: "chrome", interactive: true) } else { ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: true).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } } }
+    ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: true)
+        .backdrop(glass ? ["material": "glass", "radius": 999, "appearance": "chrome", "interactive": true] : nil)
+        .onTap {
+            if action == "done" { emit("done") }
+            else if action == "cancel" { emit("cancel") }
+            else if action == "close" { emit("close") }
+            else if action == "right" { emit("right") }
+            else if action == "extra" { emit("extra") }
+        }
 }
 component ModalTextChrome(title, glass = true, action = "") {
     if glass { TextButton(title: title, size: 13, weight: "medium", color: "text", padH: 28, height: 36, scale: 1.03).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } }.glass(radius: 999, appearance: "chrome", interactive: true) } else { TextButton(title: title, size: 13, weight: "medium", color: "text", padH: 28, height: 36, scale: 1.03).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } } }
@@ -2614,7 +2641,8 @@ component SegmentPicker(titles, selected, overlapping = false, position = nil) {
         Segments(titles: titles, selected: selected, position: position).onChange { emit("select", newValue) }
     }
 }
-component TintedMedia(name, ink = "text") { Media(name).color(ink) }
+component TintedMedia(name, ink = "text", tint = nil) { Media(name).color(ink).tint(tint) }
+func frameSourceSettled(event) = event == "load" || event == "failed"
 component TintedIcon(name, ink = "", size = nil) {
     Image(name).tint(ink).contentMode("fit").frame(width: size, height: size).accessibility(role: "none")
 }

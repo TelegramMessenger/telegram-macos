@@ -6,7 +6,7 @@ import LoomCompiler
 import LoomTelegram
 @testable import LoomUI
 import Loom2D
-@testable import Loom3D
+import Loom3D
 
 final class AudioPluginTests: XCTestCase {
     var engine: LoomAudioEngine!
@@ -318,14 +318,12 @@ final class AudioPluginTests: XCTestCase {
 
     func testScene3DNodesUseTheEnvironmentAndCameraListener() throws {
         Loom3D.install()
-        Loom3D.headless = true
         let (v, p) = try view("""
         Scene3D(camera: .perspective(fov: 50, position: [0, 0, 10], target: [0, 0, 0])) {
             Mesh(.box).position([4, 0, 0]).sound("builtin:hum", loop: true).id("box")
         }.frame(width: 400, height: 300).audio(range: 40, spatial: .hrtf)
         """)
-        let scene = try XCTUnwrap(v.plugin(LoomScenePlugin.self))
-        scene.updateCamera(dt: 0)
+        v.advancePageScene(by: 1.0 / 60)
         p.tick()
         let voice = try XCTUnwrap(p.session.voices.first { $0.active })
         XCTAssertTrue(voice.is3D)
@@ -353,7 +351,6 @@ final class AudioGalleryTests: XCTestCase {
         LoomAudio.install()
         Loom2D.install()
         Loom3D.install()
-        Loom3D.headless = true
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Fixtures")
         for id in ["audio-effects", "audio-music", "audio-2d", "audio-3d", "audio-pause", "haptics"] {
             let source = try String(contentsOf: fixtures.appendingPathComponent("\(id).loom"), encoding: .utf8)
@@ -370,6 +367,7 @@ final class AudioGalleryTests: XCTestCase {
             }
             XCTAssertTrue(LoomAudioPlugin.applies(to: doc), id)
             let p = try XCTUnwrap(v.plugin(LoomAudioPlugin.self), id)
+            v.advancePageScene(by: 1.0 / 60)
             p.tick()
             switch id {
             case "audio-music", "audio-pause":

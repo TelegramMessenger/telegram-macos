@@ -13,6 +13,8 @@ import navigate
 import typedName from "telegram:typedName"
 import peers
 import ui
+import time
+import "telegram:refusals"
 import scroll
 import timer from "telegram:timer"
 import people from "telegram:people"
@@ -33,7 +35,9 @@ state members = [] from peers.get(peerIds)
 state username = ""
 state photo = ""
 state autoremove = nil
-state validation = nil from peers.checkPublicName(utf16(username) >= 5 ? username : "")
+state expiredName = ""
+state checkTimer = nil
+state validation = nil from peers.checkPublicName(utf16(username) >= 5 && expiredName != username ? username : "")
 state revokeTarget = ""
 state revoking = ""
 state revoked = false
@@ -51,7 +55,17 @@ func joinedNames(names) = count(names) < 2 ? "" : names[0] + " & " + join(slice(
 func suggestedName(names) = last(filter(map(range(count(names) + 1), n => joinedNames(slice(names, 0, n))), text => count(text) <= typedName.titleLimit()))
 
 func needsSlot() = requiresUsername && !revoked && count(options.channels) > 0
-func hasValidation() = hasPublicNameValidation(username, validation)
+func hasValidation() = expiredName != username && hasPublicNameValidation(username, validation)
+func checkingName() = hasValidation() && validation.kind == "checking" ? username : ""
+func watchCheck() {
+    checkTimer.cancel()
+    let checked = checkingName()
+    if checked != "" {
+        checkTimer = after(30) {
+            if checkingName() == checked { expiredName = checked }
+        }
+    }
+}
 func canEditUsername() = requiresUsername && !needsSlot()
 func timeout() = autoremove != nil ? autoremove : privacy.timeout
 func timerTitle(seconds) = (seconds ?? 0) == 0 ? l10n("PrivacySettings.GlobalTimer.Never") : timer.periodTitle(seconds)
@@ -90,9 +104,15 @@ on done() {
             submitted = name
             bar = ["loading": true]
             try {
-                let id = await peers.createGroup(title, peerIds, timeout(), requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
-                created = true
-                ui.publish([id, photo])
+                let id = await race(peers.createGroup(title, peerIds, timeout(), requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum), time.sleep(saveReplyTimeout))
+                if id == true {
+                    creating = false
+                    bar = ["loading": false]
+                    ui.info(refusal("timeout"))
+                } else {
+                    created = true
+                    ui.publish([id, photo])
+                }
             } catch err {
                 creating = false
                 bar = ["loading": false]
@@ -232,7 +252,7 @@ SettingsPage(ready: options.ready, sections: [
         if s.id == "revoke" {
             RevokeChannelsSection(channels: sortRevocableChannels(options.channels, linkPrefix), revoking: revoking)
         } else if s.id == "username" {
-            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), placeholder: l10n("CreateGroup.Requires.Username.Placeholder"))
+            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), expiredName: $expiredName, placeholder: l10n("CreateGroup.Requires.Username.Placeholder"))
         } else {
             Card {
                 if remainingMembers() > 0 {
@@ -249,3 +269,5 @@ SettingsPage(ready: options.ready, sections: [
     }
     if options.ready { SectionGap() }
 }.busy(creating)
+    .onChange(of: username) { expiredName = "" }
+    .onChange(of: checkingName()) { watchCheck() }

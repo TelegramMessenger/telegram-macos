@@ -98,7 +98,7 @@ func backdropPath(items) = join(map(items, item => rotatedRectPath([item.rect[0]
 
 func schemeLength(link) = startsWith(lower(link), "https://") ? 8 : (startsWith(lower(link), "http://") ? 7 : 0)
 
-func withoutSlash(value) = endsWith(value, "/") ? substring(value, 0, count(value) - 1) : value
+func withoutSlash(value) = endsWith(value, "/") && !contains(value, "?") && !contains(value, "#") ? substring(value, 0, count(value) - 1) : value
 
 func firstLine(payload) = regexExtract(payload, "[^\\n\\r]+")
 

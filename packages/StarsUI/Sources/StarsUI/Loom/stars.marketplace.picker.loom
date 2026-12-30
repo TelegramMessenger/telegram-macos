@@ -65,7 +65,10 @@ on toggleCrafted() {
 }
 
 func allIds() = map(items, "id")
-func allChecked() = query == "" ? count(checked) == count(items) : all(visible(), item => contains(checked, item.id))
+func allChecked() {
+    let rows = query == "" ? items : visible()
+    return count(rows) > 0 && (query == "" ? count(checked) == count(items) : all(rows, item => contains(checked, item.id)))
+}
 func changed() = count(checked) != count(initial) ? true
     : initialAll ? false
     : checked == initial ? false : sort(checked) != sort(initial)
@@ -111,6 +114,7 @@ on toggle(id) {
 on selectAll() {
     if query != "" {
         let ids = map(visible(), "id")
+        if count(ids) == 0 { return }
         let others = filter(checked, id => !contains(ids, id))
         checked = allChecked() ? others : others + ids
         useUnchecked = false
@@ -182,7 +186,7 @@ component PillContent(icon, check, label) {
 component Pill(id, icon = "", check = false, label) {
     ButtonFrame {
         GlassChip(glass: glass, radius: 16, fill: "card") { PillContent(icon: icon, check: check, label: label) }
-    }.id(id).pressScale(1.03).pressOpacity(1).accessibility(label, role: "button").onTap { emit("pill", id) }
+    }.id(id).disabled(id == "selectAll" && count(visible()) == 0).pressScale(1.03).pressOpacity(1).accessibility(label, role: "button").onTap { emit("pill", id) }
 }
 
 component PickerRow(item, last) {

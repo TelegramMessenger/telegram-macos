@@ -65,7 +65,7 @@ public final class ChatInputRootGlassLoomHost {
     var visibleFrames: Value {
         guard let document, visibleFrame(.text, in: document.view) != nil else { return .null }
         return .list([Slot.attach, .text, .voice].map { slot in
-            visibleFrame(slot, in: document.view).map { ChatInputRootPlanner.rectValue(document.composerRect(forCanvas: $0)) } ?? .null
+            visibleFrame(slot, in: document.view).map { ChatInputRootPlanner.rectValue(document.canvasRect(forComposer: $0)) } ?? .null
         })
     }
 

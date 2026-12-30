@@ -180,6 +180,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         LottieRemoteHooks.install()
         AppHooks.prepareMenuIcons()
+        LoomMediaControl.menuIcons.registerNames(Platform.current.application.registerNativeImage)
         DispatchQueue.global(qos: .utility).async {
             mirrorEnglishCatalog(into: containerUrl)
         }

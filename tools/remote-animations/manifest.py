@@ -173,8 +173,30 @@ def load(path):
         return json.load(handle)
 
 
+def fail(message):
+    sys.stderr.write('manifest.py: %s\n' % message)
+    sys.exit(2)
+
+
+def load_or_fail(path, strict):
+    name = os.path.relpath(path, ROOT).replace(os.sep, '/')
+    try:
+        manifest = load(path)
+    except UnicodeDecodeError:
+        fail('%s is not UTF-8' % name)
+    except ValueError:
+        fail('%s is not valid JSON' % name)
+    except OSError as error:
+        fail('%s: %s' % (name, error.strerror))
+    if strict:
+        schema = schema_problems(manifest)
+        if schema:
+            fail('%s: %s' % (name, schema[0]))
+    return manifest
+
+
 def generate(args):
-    previous = load(MANIFEST)
+    previous = load_or_fail(MANIFEST, True)
     known = {(entry['name'], entry['sha256']): entry.get('messageId', 0) for entry in previous['entries']}
     entries = []
     for name, path in bundled_files().items():
@@ -261,7 +283,7 @@ def problems(manifest):
 
 
 def check(args):
-    failures = problems(load(MANIFEST))
+    failures = problems(load_or_fail(MANIFEST, False))
     for failure in failures:
         print(failure)
     sys.exit(1 if failures else 0)

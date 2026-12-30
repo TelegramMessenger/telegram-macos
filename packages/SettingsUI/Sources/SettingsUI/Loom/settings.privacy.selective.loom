@@ -252,6 +252,7 @@ component RuleBody() {
                     RowTitle(text: l10n("PrivacySettingsController.Gift.ShowGiftIcon"), enabled: data.premium)
                     Spacer()
                     RowSwitch(on: showGiftButton, enabled: data.premium)
+                        .accessibility(l10n("PrivacySettingsController.Gift.ShowGiftIcon"), role: "switch", value: showGiftButton).id("showGiftButton.switch")
                 }.onTap { if data.premium { showGiftButton = !showGiftButton } else { navigate.premium("settings", false) } }
             }
             Label(text: l10n("PrivacySettingsController.Gift.ShowGiftIcon.Info"), role: .callout, tone: .muted)
@@ -352,7 +353,7 @@ component RuleBody() {
                 Row(id: "hideReadTime") {
                     RowTitle(text: l10n("PrivacySettings.HideReadTime"))
                     Spacer()
-                    RowSwitch(on: hideReadTime)
+                    RowSwitch(on: hideReadTime).accessibility(l10n("PrivacySettings.HideReadTime"), role: "switch", value: hideReadTime).id("hideReadTime.switch")
                 }
             }
             Footer(text: l10n("PrivacySettings.HideReadTime.Info"), tight: true).markdown(false)

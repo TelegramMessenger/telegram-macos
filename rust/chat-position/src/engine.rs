@@ -176,11 +176,14 @@ impl PositionEngine {
         None
     }
 
+    pub(crate) fn skips_rows(&self, transaction: &PositionTransaction) -> bool {
+        transaction.cause == TransactionCause::Loading && self.geometry.count() > 0 && transaction.intents.is_empty()
+    }
+
     pub fn apply(&mut self, transaction: &PositionTransaction, snapshot: Snapshot) -> Decision {
         let mut out = self.begin(snapshot);
         let offset_before = self.offset;
-        if transaction.cause == TransactionCause::Loading && self.geometry.count() > 0 && transaction.intents.is_empty()
-        {
+        if self.skips_rows(transaction) {
             return self.finish(&mut out, snapshot, offset_before, true);
         }
         let mut s = snapshot;

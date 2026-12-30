@@ -12,6 +12,7 @@ import app
 import themes
 import time
 import ui
+import "telegram:refusals"
 
 state name = ""
 state initialized = false
@@ -281,9 +282,14 @@ on primary() {
             creating = true
             button = ["loading": true]
             try {
-                await themes.create(submitted)
-                app.exportTheme(submitted)
-                created = true
+                if await race(themes.create(submitted), time.sleep(saveReplyTimeout)) == true {
+                    creating = false
+                    button = ["loading": false]
+                    ui.info(refusal("timeout"))
+                } else {
+                    app.exportTheme(submitted)
+                    created = true
+                }
             } catch err {
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
                 creating = false

@@ -156,3 +156,18 @@ test "missing post access and an explicit empty list do not request placeholders
     expect(postGraphs(nil) == [])
     expect(postGraphs(["ready": false, "charts": []]) == [])
 }
+
+test "post statistics that never arrive offer to try again" {
+    set(postId: "message:1:0:5", data: ["ready": false, "forwards": []])
+    handle("appear")
+    advance(19999)
+    expect(!element("retryStatistics").exists)
+    advance(1)
+    advance(250)
+    expect(element("statisticsLoadError").text == "The statistics didn't load. Try again.")
+    tap("retryStatistics")
+    advance(50)
+    expectCall("stats.post", args: ["0"], count: 1)
+    expectCall("stats.post", args: ["message:1:0:5"], count: 2)
+    expect(!element("retryStatistics").exists)
+}

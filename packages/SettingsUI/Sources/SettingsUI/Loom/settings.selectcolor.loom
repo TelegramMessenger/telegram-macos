@@ -11,6 +11,8 @@ import navigate
 import selectColor
 import text
 import ui
+import time
+import "telegram:refusals"
 import "telegram:giftcard"
 import "./settings.color.shared.loom"
 import "./settings.selectcolor.purchase.shared.loom"
@@ -22,6 +24,7 @@ state screenWidth = 600
 state profileBox = nil
 state bar = ["title": "SelectColor.Apply", "enabled": false, "loading": false]
 state saving = false
+state applied = false
 state buying = ""
 state buyControl = ""
 state offer = nil
@@ -70,8 +73,8 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 func previewSample() = [
     "messages": [
-        ["id": 0, "author": 0, "text": l10n("SelectColor.Message1"), "time": 18 * 3600 + 18 * 60, "incoming": false, "hidden": true, "group": 0],
-        ["id": 1, "author": 0, "text": l10n("SelectColor.Message2"), "time": 18 * 3600 + 20 * 60, "incoming": true, "replyTo": 0, "group": 0,
+        ["id": 0, "author": 0, "text": l10n("SelectColor.Message1"), "time": 18 * 3600 + 18 * 60, "incoming": false, "hidden": true],
+        ["id": 1, "author": 0, "text": l10n("SelectColor.Message2"), "time": 18 * 3600 + 20 * 60, "incoming": true, "replyTo": 0,
          "webpage": ["type": "photo", "title": l10n("SelectColor.Message2.Preview.Title"), "text": l10n("SelectColor.Message2.Preview.Text")]]
     ],
     "textInset": 28,
@@ -94,7 +97,8 @@ func showProfile() = data.destination == "all" || data.destination == "profile"
 func showGifts() = data.source == "account" && (count(visibleGifts()) > 0 || data.destination != "all")
 func nameIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User") : l10n("SelectColor.Icon.Info.Channel")
 func profileIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User.Profile") : (data.source == "channel" ? l10n("SelectColor.Icon.Info.Channel.Profile") : l10n("SelectColor.Icon.Info.Group.Profile"))
-func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? counts.grouped(l10n("Peer.Status.Member_other", data.subscribers), data.subscribers) : counts.grouped(l10n("Peer.Status.Subscribers_other", data.subscribers), data.subscribers)) : l10n("Peer.Status.recently")
+func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? counts.grouped(l10n("Peer.Status.Member_other", data.subscribers), data.subscribers) : counts.grouped(l10n("Peer.Status.Subscribers_other", data.subscribers), data.subscribers))
+    : data.source == "group" ? l10n("Peer.Status.group") : data.source == "channel" ? l10n("Peer.Status.channel") : l10n("Peer.Status.recently")
 func profileTextColor() = data.profileCover == nil ? "text" : data.profileCover.ink + "ff"
 func profileSubtextColor() = data.profileCover == nil ? "listGray" : data.profileCover.ink + "66"
 func statusShown(s) = s != nil && (s.verified || s.scam || s.fake || s.premium || s.emoji)
@@ -102,6 +106,7 @@ func statusWidth(s) = statusShown(s) ? 20 + (s.scam || s.fake ? 20 : 0) + (s.ver
 func statusMedia(s) = statusShown(s) ? "selectColorStatus:" + (data.profileCover == nil ? "accent" : data.profileCover.ink) + ":" + s.key : ""
 func picks() = draft != nil && draft.base == data.selection ? draft.selection : data.selection ?? [:]
 func choose(next) {
+    if saving { return }
     let status = next.status ?? ""
     let previous = picks()
     let statusFile = status == (previous.status ?? "") ? previous.statusFile
@@ -152,7 +157,7 @@ func patternMedia(cover, pattern) = "selectColorPattern:" + (cover != nil ? "cov
 func noGiftsText() = data.destination == "all" ? l10n("SelectColor.NoGifts") : (data.destination == "profile" ? l10n("SelectColor.NoGifts.Profile") : l10n("SelectColor.NoGifts.Name"))
 func successText() = data.source == "account" ? l10n("SelectColor.Success.Appearance.User") : (data.source == "group" ? l10n("SelectColor.Success.Appearance.Group") : l10n("SelectColor.Success.Appearance.Channel"))
 func edited() = data.wallpaperEdited || data.emojiPackEdited || any(["nameColor", "nameIcon", "profileColor", "profileIcon", "status"], field => pickedField(field))
-func hasDraft() = !saving && buying == "" && edited()
+func hasDraft() = !applied && buying == "" && edited()
 func doneBar() = ["title": "SelectColor.Apply", "enabled": !saving && buying == "" && edited(), "loading": saving || buying == "done"]
 
 func filteredCollections() {
@@ -189,25 +194,23 @@ on done() {
         } else if data.source == "account" || data.boostReady != false {
             saving = true
             bar = doneBar()
-            try {
-                let result = await selectColor.apply()
-                if result == "gift" {
-                    buying = "done"
-                    saving = false
-                    await prepareBuy("done")
-                } else if result == "none" {
-                    saving = false
-                    bar = doneBar()
-                } else {
-                    ui.toast(successText())
-                    ui.done()
-                }
-            } catch err {
-                if err != "cancelled" {
-                    saving = false
-                    bar = doneBar()
-                    ui.toast(l10n("UnknownError"))
-                }
+            var reply = nil
+            try { reply = await race(selectColor.apply(), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+            if reply == "gift" {
+                buying = "done"
+                saving = false
+                await prepareBuy("done")
+            } else if reply == "none" {
+                saving = false
+                bar = doneBar()
+            } else if reply == nil {
+                applied = true
+                ui.toast(successText())
+                ui.done()
+            } else if reply != "cancelled" {
+                saving = false
+                bar = doneBar()
+                ui.toast(reply == true ? refusal("timeout") : l10n("UnknownError"))
             }
         }
     }

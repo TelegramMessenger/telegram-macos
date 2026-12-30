@@ -480,3 +480,7 @@ scenario "pending" {
 scenario "error" {
     library("calls.removeParticipant", ["error": "failed"])
 }
+
+scenario "silent" {
+    library("calls.removeParticipant", ["value": nil, "delayMs": 45000])
+}

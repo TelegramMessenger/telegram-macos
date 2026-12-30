@@ -8,6 +8,8 @@ import premiumPrivacy
 import navigate
 import peers
 import ui
+import time
+import "telegram:refusals"
 import people from "telegram:people"
 
 state readTime = false
@@ -31,13 +33,25 @@ func peerName(peer) =
 on updatePrivacy() {
     if !saving {
         saving = true
+        emit("replyDeadline")
         let unlisted = await premiumPrivacy.update(readTime, peerId)
-        if unlisted != nil {
+        time.cancelAwaits()
+        saving = false
+        if unlisted == nil {
+            ui.info(l10n("UnknownError"))
+        } else {
             ui.toast(readTime ? l10n("Premium.ShowStatus.Success.ReadTime") :
                 unlisted ? l10n("Premium.ShowStatus.Success.LastSeen.Unlisted", peerName(peer), l10n("PrivacySettingsController.NeverShareWith")) : l10n("Premium.ShowStatus.Success.LastSeen"))
+            ui.done()
         }
-        ui.done()
     }
+}
+
+on replyDeadline() {
+    try { await time.sleep(saveReplyTimeout) } catch _ { return }
+    time.cancelAwaits()
+    saving = false
+    ui.info(refusal("timeout"))
 }
 
 on subscribe() {

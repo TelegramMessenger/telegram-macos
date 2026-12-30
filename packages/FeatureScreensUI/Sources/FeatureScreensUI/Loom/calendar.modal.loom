@@ -3,6 +3,7 @@ import messages
 import ui
 import app
 import time
+import "telegram:refusals"
 
 requires account
 meta host = "FeatureScreensUI.CalendarPage"
@@ -39,6 +40,7 @@ state trailingCalendar = [:] from messages.calendar(adjacentMonth(41) == nil ? "
 state selecting = false
 state rangeAnchor = nil
 state awaitingEndpoint = false
+state clears = 0
 state start = nil
 state end = nil
 state heading = "MessageCalendar.Title"
@@ -273,6 +275,7 @@ on key(name) {
 }
 
 on yearPicked(year) {
+    if year == displayYear { return }
     let target = dates.yearTarget(year, displayYear, displayMonth, month, selectedDayNumber, now, appLocale.language, modalOptions, nil)
     if target != nil {
         transitionDirection = target.direction
@@ -352,12 +355,21 @@ on clearPrepared(plan) {
 on clearConfirmed(everyone) {
     if canClear() {
         busy = "clearing"
-        try {
-            let reply = await messages.clearCalendarRange(peerId, start, end, everyone ?? false)
-            let result = reply ?? ["outcome": "cancelled", "count": 0]
+        clears = clears + 1
+        let own = clears
+        let sent = [start, end]
+        let limit = after(saveReplyTimeout / 1000) {
+            if own == clears && busy == "clearing" {
+                busy = ""
+                ui.info(refusal("timeout"))
+            }
+        }
+        var reply = nil
+        try { reply = await messages.clearCalendarRange(peerId, start, end, everyone ?? false) } catch e {}
+        limit.cancel()
+        let result = reply ?? ["outcome": "cancelled", "count": 0]
+        if own == clears && (busy == "clearing" || busy == "" && sent == [start, end] && result.outcome != "cancelled") {
             emit("clearFinished", result.outcome, result.count)
-        } catch e {
-            emit("clearFinished", "cancelled", 0)
         }
     }
 }

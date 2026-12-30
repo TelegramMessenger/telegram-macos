@@ -5,7 +5,6 @@ import TelegramCore
 import RichTextEditorViews
 import RichTextEditorCore
 import TelegramMediaResources
-import InlineStickerLayer
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -176,11 +175,16 @@ final class RichTextEditorCoordinator {
                         media: @escaping (String) -> EngineRawMedia?, teardownOtherMedia: ((LoomHost) -> Void)? = nil) {
         editor.canvas.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
         editor.canvas.hostPasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
-        editor.canvas.emojiLayerProvider = { [weak context] id, size in
+        editor.canvas.emojiFrameProvider = { [weak context] id, _ in
             guard let context, let fileId = Int64(id) else { return nil }
-            let emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: emoji(id), emoji: "")
-            let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size)
-            return EditorEmojiLayer(layer, hosted: { layer.superview = $0 as? PlatformHost }, setPlayable: { layer.isPlayable = $0 })
+            let known = emoji(id)
+            let still = context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
+            guard let reg = EmojiFrames.register(fileId: fileId, file: known, context: context,
+                                                 textColor: theme().colors.text,
+                                                 resolveFile: { [weak context] fid in context?.inlinePacksContext.load(fileId: fid) ?? .single(nil) }) else { return nil }
+            let mode = EmojiFramePlayback.loop.mode(still: still || reg.kind == .stillImage)
+            return EditorEmojiFrame(key: reg.key, mode: mode, tint: reg.tint?.loomSRGBHex(uppercase: false),
+                                    placeholder: reg.placeholder, dimensions: known?.dimensions?.size, registration: reg.registration)
         }
         editor.registerSyntaxHighlighter { language, code, completion in
             let colors = SyntaxterTheme(colors: generateSyntaxThemeParams(theme(), bubbled: false, isIncoming: false))

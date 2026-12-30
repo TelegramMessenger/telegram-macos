@@ -1,99 +1,128 @@
-use loom_bridge::border;
-use telegram_menu_icons::{Layout, Pixels};
+#![cfg(test)]
 
-border! {
-    fill telegram_menu_icons_capture = capture;
-    fill telegram_menu_icons_expand = expand;
+use loom_motion::{FrameAsk, FrameInfo, FrameShown, FrameStore, MediaEvent, frame_key};
+use std::collections::BTreeSet;
+use telegram_frame_source::parse_named_key;
+
+const ICON: &str = "frames:menu.menu_smile:once:end=first:tint:rate=60:play=";
+
+#[derive(Default)]
+struct Menu {
+    store: FrameStore,
+    opens: usize,
+    requested: BTreeSet<usize>,
 }
 
-pub fn capture(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let width = (id & 0xF_FFFF) as usize;
-    let height = ((id >> 20) & 0xF_FFFF) as usize;
-    let stride = (id >> 40) as usize;
-    let Some(layout) = Layout::new(width, height, stride) else {
-        return false;
-    };
-    let Some(plane_len) = width.checked_mul(height) else {
-        return false;
-    };
-    let Some(bytes_len) = height.checked_mul(stride) else {
-        return false;
-    };
-    let Some(needed) = plane_len.checked_add(bytes_len).and_then(|n| n.checked_add(5)) else {
-        return false;
-    };
-    if output.len() != needed {
-        return false;
-    }
-    let Some((plane, pixels)) = layout.capture(input) else {
-        return false;
-    };
-    output[5..5 + plane_len].copy_from_slice(&plane);
-    match pixels {
-        Pixels::Mask(color) => {
-            output[0] = 0;
-            output[1..5].copy_from_slice(&color);
+impl Menu {
+    fn draw(&mut self, time: f64, play: usize) -> [FrameShown; 2] {
+        self.store.begin(1, time, true, false);
+        let rows = [play, 0].map(|count| format!("{ICON}{count}"));
+        let shown = [
+            self.store.show(1, 1, &rows[0], 36, 36),
+            self.store.show(1, 2, &rows[1], 36, 36),
+        ];
+        self.store.end(1);
+        while let Some(ask) = self.store.take_ask() {
+            match ask {
+                FrameAsk::Open { key } => {
+                    self.opens += 1;
+                    let named = parse_named_key(&key).unwrap();
+                    assert_eq!(
+                        (named.prefix.as_str(), named.name.as_str()),
+                        ("menu", "menu_smile")
+                    );
+                    self.store.opened(
+                        &key,
+                        FrameInfo {
+                            width: 36,
+                            height: 36,
+                            frames: 12,
+                            rate: 60,
+                            tintable: true,
+                        },
+                    );
+                }
+                FrameAsk::Frames {
+                    request,
+                    frame,
+                    first,
+                    count,
+                    step,
+                } => {
+                    assert_eq!((frame.width, frame.height), (36, 36));
+                    let mut pixels = Vec::new();
+                    for i in 0..count {
+                        let index = first + i * step;
+                        self.requested.insert(index);
+                        pixels.extend(std::iter::repeat_n(index as u8, 36 * 36 * 4));
+                    }
+                    assert!(self.store.deliver(request, 36 * 4, &pixels));
+                }
+                FrameAsk::Close { .. } => panic!("a visible icon was closed"),
+            }
         }
-        Pixels::Bytes(bytes) => {
-            output[0] = 1;
-            output[1..5].fill(0);
-            output[5 + plane_len..needed].copy_from_slice(&bytes);
+        shown
+    }
+}
+
+#[test]
+fn the_icon_rests_on_its_first_frame_and_plays_once_on_each_entry() {
+    let mut menu = Menu::default();
+    for tick in 0..60 {
+        menu.draw(tick as f64 / 60., 0);
+    }
+    assert_eq!(menu.requested, BTreeSet::from([0]));
+    for play in 1..=2 {
+        let mut frames = BTreeSet::new();
+        let mut ends = 0;
+        for tick in 0..60 {
+            let [active, idle] = menu.draw(play as f64 + tick as f64 / 60., play);
+            assert!(active.tintable && idle.tintable);
+            assert_eq!(idle.index, Some(0));
+            assert!(!idle.moves && idle.events.is_empty());
+            frames.insert(active.index.unwrap());
+            ends += active
+                .events
+                .iter()
+                .filter(|event| matches!(event, MediaEvent::Ended { frame: 11 }))
+                .count();
+            if tick > 12 {
+                assert_eq!(active.index, Some(0));
+                assert!(!active.moves);
+            }
+        }
+        assert!(frames.len() > 3);
+        assert_eq!(ends, 1);
+    }
+    assert_eq!(menu.opens, 1);
+    assert_eq!(menu.requested.len(), 12);
+}
+
+#[test]
+fn disabled_menu_animations_request_only_the_tintable_first_frame() {
+    let mut menu = Menu::default();
+    for tick in 0..120 {
+        let rows = menu.draw(tick as f64 / 60., 0);
+        if tick > 2 {
+            assert!(rows.iter().all(|row| row.tintable
+                && !row.moves
+                && row.index == Some(0)
+                && row.events.is_empty()));
         }
     }
-    true
+    assert_eq!(menu.opens, 1);
+    assert_eq!(menu.requested, BTreeSet::from([0]));
 }
 
-pub fn expand(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let color = [id as u8, (id >> 8) as u8, (id >> 16) as u8, 255];
-    let width = ((id >> 24) & 0xF_FFFF) as usize;
-    let height = ((id >> 44) & 0xF_FFFF) as usize;
-    if height == 0 || !output.len().is_multiple_of(height) {
-        return false;
-    }
-    let stride = output.len() / height;
-    let Some(layout) = Layout::new(width, height, stride) else {
-        return false;
-    };
-    let pixels = Pixels::Mask(color);
-    let Some(bytes) = layout.bytes(&pixels, input) else {
-        return false;
-    };
-    if bytes.len() != output.len() {
-        return false;
-    }
-    output.copy_from_slice(&bytes);
-    true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn capture_and_expand_round_trip_and_validate() {
-        let source = [200, 100, 50, 255, 0, 0, 0, 0, 100, 50, 25, 128, 0, 0, 0, 0];
-        let key = 1u64 | (2u64 << 20) | (8u64 << 40);
-        let mut captured = [0u8; 5 + 2 + 16];
-        assert!(capture(key, &source, &mut captured));
-        assert_eq!(captured[0], 0);
-        assert_eq!(&captured[1..5], &[200, 100, 50, 255]);
-        assert_eq!(&captured[5..7], &[255, 128]);
-
-        let expand_key = 200u64 | (100u64 << 8) | (50u64 << 16) | (1u64 << 24) | (2u64 << 44);
-        let mut expanded = [0u8; 16];
-        assert!(expand(expand_key, &captured[5..7], &mut expanded));
-        assert_eq!(expanded, source);
-
-        let mixed = [8, 21, 46, 128, 16, 42, 90, 255];
-        let mixed_key = 2u64 | (1u64 << 20) | (8u64 << 40);
-        let mut mixed_out = [0u8; 5 + 2 + 8];
-        assert!(capture(mixed_key, &mixed, &mut mixed_out));
-        assert_eq!(mixed_out[0], 1);
-        assert_eq!(&mixed_out[7..15], &mixed);
-
-        assert!(!capture(key, &source[..8], &mut captured));
-        assert!(!capture(key, &source, &mut captured[..10]));
-        assert!(!expand(expand_key, &captured[5..6], &mut expanded));
-        assert!(!expand(expand_key, &captured[5..7], &mut expanded[..15]));
+#[test]
+fn only_the_menu_frame_key_goes_to_the_menu_resolver() {
+    assert_eq!(frame_key(&format!("{ICON}0")), Some("menu.menu_smile"));
+    for other in [
+        "lottie:menu_smile",
+        "lottie:menu_smile:menu",
+        "lottie:menu_smile:menu:hot",
+        "lottie:menu_lighting:once",
+    ] {
+        assert_eq!(frame_key(other), None);
     }
 }

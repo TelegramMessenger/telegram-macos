@@ -18,6 +18,18 @@
   },
   "scenarios": {
     "username": {},
+    "francs": {
+      "state": {"item": {"amount": 123456, "currency": "CHF"}},
+      "libraries": {"format.currency": {"value": "1'234.56 CHF"}}
+    },
+    "reais": {
+      "state": {"item": {"amount": 123456, "currency": "BRL"}},
+      "libraries": {"format.currency": {"value": "R$ 1.234,56"}}
+    },
+    "pesos": {
+      "state": {"item": {"amount": 5000, "currency": "CLP"}},
+      "libraries": {"format.currency": {"value": "$ 5.000"}}
+    },
     "phone": {
       "state": {"item": {"kind": "phoneNumber", "subject": "88812345678", "cryptoAmount": 500000000000, "amount": 100000, "url": ""}},
       "libraries": {"peers.peer": {"value": {"id": "2", "kind": "channel", "title": "Saved", "firstName": "", "lastName": "", "avatar": "", "deleted": false}}}

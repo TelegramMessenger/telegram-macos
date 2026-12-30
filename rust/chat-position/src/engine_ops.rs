@@ -51,7 +51,13 @@ impl PositionEngine {
         out.resolution = resolution;
         let was_gliding = self.navigation.is_some_and(|n| n.is_gliding());
         let (governing, source) = self.governing_plan(&fresh, resolution);
-        let suspends = was_gliding && (governing == Governing::Navigation || !t.ops.is_empty());
+        let mut ops = t.ops.as_slice();
+        while let [RowOp::Update { key, height_px, order: Some(order), .. }, rest @ ..] = ops
+            && self.geometry.update_order_if_same_height(*key, *height_px, *order)
+        {
+            ops = rest;
+        }
+        let suspends = was_gliding && (governing == Governing::Navigation || !ops.is_empty());
         let base = if suspends { self.clamp_to_range(s.presented_offset_px) } else { self.offset };
         out.suspended = suspends;
         let pin_row_before = if self.is_pinned() && change.is_none() {
@@ -69,7 +75,7 @@ impl PositionEngine {
             self.reexpress(ch, &mut tracked);
             self.current_lines = ch.new;
         }
-        self.apply_ops(&t.ops, &mut tracked, base, out);
+        self.apply_ops(ops, &mut tracked, base, out);
         self.write_back(&tracked, out);
         if let Some(window) = t.window {
             if window != self.edges {
@@ -128,7 +134,8 @@ impl PositionEngine {
                                 && after.height_px() == before.height_px()
                                 && self.geometry.count() - after.index() == count_before - before.index()
                             {
-                                let sy = clamp_i128((after.top_px() as i128) + (after.height_px() as i128) - (w as i128));
+                                let sy =
+                                    clamp_i128((after.top_px() as i128) + (after.height_px() as i128) - (w as i128));
                                 out.set_anchor(DecisionAnchor::Point(ScreenAnchor::new(
                                     after.key(),
                                     after.index(),
@@ -149,7 +156,7 @@ impl PositionEngine {
         if follows_newest {
             self.select_pin_follow(&tracked, out);
         }
-        out.decision.changes_geometry = !t.ops.is_empty() || change.is_some() || self.slack != slack_before;
+        out.decision.changes_geometry = !ops.is_empty() || change.is_some() || self.slack != slack_before;
     }
 
     pub(crate) fn rescale(&mut self, scale: PixelScale, s: &mut Snapshot) {
@@ -327,10 +334,13 @@ impl PositionEngine {
                     let single = if keys.len() == 1 { Some(keys[0]) } else { None };
                     self.remove_deleted_arrivals(single);
                 }
-                RowOp::Update { key, height_px, location, .. } => {
-                    let Some((old, new)) = self.geometry.replace_height(*key, *height_px) else {
+                RowOp::Update { key, height_px, order, location, .. } => {
+                    let Some((old, new)) = self.geometry.update(*key, *height_px, *order) else {
                         continue;
                     };
+                    if order.is_some() && old == new {
+                        continue;
+                    }
                     let took_place =
                         *location == ChangeLocation::Start && (tracked.mode_handed_over || tracked.instant_handed_over);
                     Self::map_points(tracked, *key, |a| {

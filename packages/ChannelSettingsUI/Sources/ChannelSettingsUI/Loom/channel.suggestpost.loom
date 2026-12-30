@@ -5,6 +5,7 @@ meta analytics = "peer_info.direct_messages"
 meta ready = "ready"
 meta priority = "medium"
 
+import "telegram:refusals"
 import account
 import peers
 import chats
@@ -12,6 +13,10 @@ import ui
 import format
 import amounts from "telegram:amounts"
 
+state attempt = 0
+state started = 0
+state pendingSaves = 0
+state editRevision = 0
 state peerId = nil
 state data = nil from peers.peer(peerId)
 state monoforum = nil from peers.peer(data?.monoforumId ?? "")
@@ -57,18 +62,19 @@ on change(name) {
     if loaded() { ready = true }
 }
 func setCharge(amount) {
-    let restored = data?.directMessages == true && amount == (monoforum?.paidMessageStars ?? 0)
+    editRevision += 1
+    let restored = pendingSaves == 0 && data?.directMessages == true && amount == (monoforum?.paidMessageStars ?? 0)
     editedStars = restored ? nil : amount
     if restored { customPrice = nil }
 }
 on sliderChange(id, index) {
-    if groupedCharges && enabled() && id == "price" { setCharge(sliderPrice(round(index), extraIndex())) }
+    if !bar.loading && groupedCharges && enabled() && id == "price" { setCharge(sliderPrice(round(index), extraIndex())) }
 }
 on editPrice() {
     if groupedCharges && enabled() { ui.modal("settings.privacy.messages.price", ["maximum": maximumStars(), "commission": commissionRate ?? 850], "priceSelected") }
 }
 on priceSelected(amount) {
-    if amount != nil && amount > 0 && amount <= maximumStars() {
+    if !bar.loading && amount != nil && amount > 0 && amount <= maximumStars() {
         customPrice = amount
         setCharge(amount)
     }
@@ -94,7 +100,7 @@ func info() {
 }
 
 on update(id, value) {
-    if id == "price" {
+    if !bar.loading && id == "price" {
         setCharge(floor(value * maximumStars()))
     }
 }
@@ -104,19 +110,38 @@ on done() {
         ui.done()
     } else if loaded() && !bar.loading {
         bar = ["loading": true]
+        attempt += 1
+        let mine = attempt
+        started = mine
+        let sent = editRevision
+        pendingSaves += 1
+        let limit = after(saveReplyTimeout / 1000) {
+            attempt += 1
+            bar = ["loading": false]
+            ui.info(refusal("timeout"))
+        }
         try {
             await chats.setDirectMessages(peerId, enabled(), stars())
-            ui.done()
+            pendingSaves -= 1
+            limit.cancel()
+            if started == mine && editRevision == sent { ui.done() }
         } catch _ {
-            bar = ["loading": false]
-            ui.info(l10n("UnknownError"))
+            pendingSaves -= 1
+            limit.cancel()
+            if mine == attempt {
+                bar = ["loading": false]
+                ui.info(l10n("UnknownError"))
+            }
         }
     }
 }
 
 on toggle(id) {
-    editedEnabled = !enabled()
-    restoredSwitch = editedEnabled == (data?.directMessages == true)
+    if !bar.loading {
+        editRevision += 1
+        editedEnabled = !enabled()
+        restoredSwitch = pendingSaves == 0 && editedEnabled == (data?.directMessages == true)
+    }
 }
 
 component ChannelChargeSlider() {

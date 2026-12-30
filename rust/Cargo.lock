@@ -42,24 +42,21 @@ name = "loom-bridge"
 version = "0.1.0"
 dependencies = [
  "loom-animation-clock",
- "loom-ascii-3d",
  "loom-asset-values",
  "loom-audio-mixer",
  "loom-audio-payload",
  "loom-charts",
  "loom-code-editor",
  "loom-compiler",
- "loom-game",
  "loom-glass",
  "loom-gltf",
  "loom-model-payload",
  "loom-model-poses",
  "loom-motion",
+ "loom-page-rules",
+ "loom-physics",
  "loom-physics-2d",
- "loom-physics-ffi",
  "loom-pixels",
- "loom-raster-3d",
- "loom-regex",
  "loom-render",
  "loom-runtime",
  "loom-shader-program",
@@ -69,7 +66,6 @@ dependencies = [
  "loom-svg",
  "loom-terrain-particles",
  "loom-text-tools",
- "loom-tiled-import",
  "loom-tools",
  "loom-vectors",
  "loom-wire-bytes",
@@ -168,19 +164,21 @@ name = "loom-numbers"
 version = "0.1.0"
 
 [[package]]
+name = "loom-page-rules"
+version = "0.1.0"
+dependencies = [
+ "loom-compiler",
+ "loom-runtime",
+ "loom-strings",
+]
+
+[[package]]
 name = "loom-physics"
 version = "0.1.0"
 
 [[package]]
 name = "loom-physics-2d"
 version = "0.1.0"
-
-[[package]]
-name = "loom-physics-ffi"
-version = "0.1.0"
-dependencies = [
- "loom-physics",
-]
 
 [[package]]
 name = "loom-pixels"
@@ -206,6 +204,7 @@ dependencies = [
  "loom-raster-3d",
  "loom-runtime",
  "loom-scene-3d",
+ "loom-strings",
  "loom-text-tools",
  "loom-vectors",
 ]
@@ -1072,6 +1071,7 @@ dependencies = [
  "loom-bridge",
  "loom-compiler",
  "loom-mini-app-rules",
+ "loom-motion",
  "loom-runtime",
  "loom-wire-bytes",
  "movie-file",
@@ -1123,6 +1123,7 @@ dependencies = [
  "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
+ "telegram-html-widgets",
  "telegram-image-blur",
  "telegram-image-wire",
  "telegram-images",
@@ -1141,7 +1142,6 @@ dependencies = [
  "telegram-media-checks",
  "telegram-media-mix",
  "telegram-mention-order",
- "telegram-menu-icons",
  "telegram-message-parts",
  "telegram-message-preview",
  "telegram-message-search",

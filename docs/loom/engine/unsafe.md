@@ -42,7 +42,7 @@ Lines of Swift in `Sources/` that use an unsafe API or touch a raw base address,
 | `LoomWireBytes` | 4 | Appending integers and word arrays to `Data` (writes only) |
 | `LoomAudio` | 2 | Copying checked sample arrays into `AVAudioPCMBuffer` channels ([below](#parsers-and-helper-processes)) |
 | `LoomCMSVerifierServer` | 2 | Passing signature bytes to the Security framework |
-| `LoomFuzz`, `LoomBenchSupport`, benches | 4 + 5 + 8 | Test and benchmark harnesses |
+| Historical: `LoomFuzz` and former Swift benchmarks | 4 + 5 + 8 | Test and benchmark harnesses |
 
 No unsafe API is used in `LoomCompiler`, `LoomGLTF`, `LoomModelPayload`, `LoomAudioPayload`, `LoomAssetClient`, `LoomAssetWire`, `LoomPayloadTransport`, `LoomServiceSandbox`, `LoomNavigation`, `LoomDeformables`, `LoomCommandLine` or `loomc`.
 

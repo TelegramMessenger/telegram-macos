@@ -30,7 +30,7 @@ func recipient() = selected ?? owner
 func canPickRecipient() = any(targets ?? [], t => t.id != recipient().id)
 func targetTitle(title) = count(title) > 20 ? substring(title, 0, 17) + "..." : title
 func targetStatus(peer) = peer.kind == "user" || peer.kind == "bot" ? l10n("Chat.SendAs.PersonalAccount") : peer.kind == "group" ? l10n("Peer.Status.group") : l10n("Peer.Status.channel")
-func targetRow(peer) = ["title": targetTitle(peer.title), "id": peer.id, "avatar": peer.avatar, "status": targetStatus(peer), "ring": peer.id == recipient().id]
+func targetRow(peer) = ["title": count(targets ?? [], t => targetTitle(t.title) == targetTitle(peer.title)) > 1 ? peer.title : targetTitle(peer.title), "id": peer.id, "avatar": peer.avatar, "status": targetStatus(peer), "ring": peer.id == recipient().id]
 func commissionText() = amounts.permille(commission)
 func substitute(template, placeholder, value) = text.replacing(template, placeholder, value) ?? template
 func displayLink(url) = utf16(url) <= 16384 ? url : substring(url, 0, 16384)

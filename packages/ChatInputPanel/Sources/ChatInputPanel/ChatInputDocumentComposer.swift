@@ -61,7 +61,6 @@ final class ChatInputDocumentComposer {
 
     var hasChips: Bool { chipsProvider != nil }
     var chatState: ChatState { chatInteraction.presentation.state }
-    var hasStagedFiles: Bool { stagedFilesProvider != nil }
 
     init?(frame frameRect: NSRect, chatInteraction: ChatInteraction, textInteractions: TextView_Interactions) {
         guard let attach = ChatInputAttachModel(chatInteraction: chatInteraction),

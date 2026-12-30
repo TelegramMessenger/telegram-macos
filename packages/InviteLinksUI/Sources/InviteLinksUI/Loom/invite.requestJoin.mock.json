@@ -13,6 +13,7 @@
     }
   },
   "scenarios": {
+    "silent": {"libraries": {"peers.joinInvite": {"value": {"status": "requestSent"}, "delayMs": 45000}}},
     "pending": {
       "state": {
         "phase": "submitted",

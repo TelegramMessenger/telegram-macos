@@ -1,91 +1,92 @@
-import Colors; import Foundation; import LoomUI; import PlatformServices
+import Foundation
+import enum LoomCore.Value
+import LoomUI
+import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class HostedEmojiLayer {
-    private let attachment: EditorEmojiLayer
-    private let renderSize: CGSize
-    private(set) var canvasFrame: CGRect
-    private var placedFrame: CGRect
-    private var playable = false
+struct HostedEmojiFrame {
+    let id: String
+    let emoji: EditorEmojiFrame
+    var canvasFrame: CGRect
+    var mediaFrame: CGRect
 
-    init(_ attachment: EditorEmojiLayer, canvasFrame: CGRect, overlay: LoomPresentationHost) {
-        self.attachment = attachment
-        self.canvasFrame = canvasFrame
-        placedFrame = canvasFrame
-        renderSize = canvasFrame.size
-        attachment.setPlayable(false)
-        attachment.layer.frame = canvasFrame
-        if let layer = attachment.layer.appKitLayer { overlay.layer?.addSublayer(layer) }
-        attachment.hosted(overlay)
-    }
-
-    deinit {
-        if playable { attachment.setPlayable(false) }
-        attachment.hosted(nil)
-        attachment.layer.removeFromSuperlayer()
-    }
-
-    func place(at frame: CGRect) {
-        canvasFrame = frame
-        let renderFrame = CGRect(origin: frame.origin, size: renderSize)
-        if placedFrame != renderFrame {
-            placedFrame = renderFrame
-            attachment.layer.frame = renderFrame
+    static func fitted(dimensions: CGSize?, in rect: CGRect) -> CGRect {
+        let target: CGSize
+        if let dims = dimensions, dims.width > 0, dims.height > 0 {
+            let scale = min(rect.width / dims.width, rect.height / dims.height)
+            target = CGSize(width: dims.width * scale, height: dims.height * scale)
+        } else {
+            let side = min(rect.width, rect.height)
+            target = CGSize(width: side, height: side)
         }
-    }
-
-    func update(visible: CGRect, prefetched: CGRect) {
-        let hidden = !prefetched.intersects(canvasFrame)
-        if attachment.layer.isHidden != hidden { attachment.layer.isHidden = hidden }
-        let next = !hidden && visible.intersects(canvasFrame)
-        if playable != next {
-            playable = next
-            attachment.setPlayable(next)
-        }
+        return CGRect(x: rect.midX - target.width / 2, y: rect.midY - target.height / 2, width: target.width, height: target.height)
     }
 }
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
     func syncEmojiViews() {
-        if emojiLayers.isEmpty && !root.containsTextLayout(where: { $0.hasAttachments }) {
+        if emojiFrames.isEmpty && !root.containsTextLayout(where: { $0.hasAttachments }) {
             return
         }
-        var present = Set<String>()
-        present.reserveCapacity(emojiLayers.count)
-        let managesLayers = emojiLayerProvider != nil || !emojiLayers.isEmpty
-        if managesLayers {
-            Platform.current.compositor.begin(animated: false)
-        }
-        defer { if managesLayers { Platform.current.compositor.commit() } }
+        var nextFrames: [String: HostedEmojiFrame] = [:]
+        var nextOrder: [String] = []
+        nextFrames.reserveCapacity(emojiFrames.count)
 
-        func process(layout: BlockLayout, canvasOrigin: CGPoint) {
+        root.forEachVisibleTextLayout { layout, _, _, origin in
             guard layout.hasAttachments else { return }
             for item in layout.emojiAttachments() {
-                let canvasRect = item.rect.offsetBy(dx: canvasOrigin.x, dy: canvasOrigin.y)
+                let canvasRect = item.rect.offsetBy(dx: origin.x, dy: origin.y)
                     .insetBy(dx: -item.renderBoost / 2, dy: -item.renderBoost / 2)
-                present.insert(item.instanceID)
-                if let layer = emojiLayers[item.instanceID] {
-                    layer.place(at: canvasRect)
-                } else if let attachment = emojiLayerProvider?(item.id, canvasRect.size) {
-                    emojiLayers[item.instanceID] = HostedEmojiLayer(attachment, canvasFrame: canvasRect, overlay: emojiOverlay)
+                if var existing = emojiFrames[item.instanceID], existing.id == item.id {
+                    existing.canvasFrame = canvasRect
+                    existing.mediaFrame = HostedEmojiFrame.fitted(dimensions: existing.emoji.dimensions, in: canvasRect)
+                    nextFrames[item.instanceID] = existing
+                    nextOrder.append(item.instanceID)
+                } else if let created = emojiFrameProvider?(item.id, canvasRect.size) {
+                    let mediaRect = HostedEmojiFrame.fitted(dimensions: created.dimensions, in: canvasRect)
+                    nextFrames[item.instanceID] = HostedEmojiFrame(id: item.id, emoji: created, canvasFrame: canvasRect, mediaFrame: mediaRect)
+                    nextOrder.append(item.instanceID)
                 }
             }
         }
-
-        root.forEachVisibleTextLayout { layout, _, _, origin in
-            process(layout: layout, canvasOrigin: origin)
-        }
-        for (iid, _) in emojiLayers where !present.contains(iid) { emojiLayers[iid] = nil }
-        cullEmojiLayers()
+        let oldFrames = emojiFrames
+        emojiFrames = nextFrames
+        emojiOrder = nextOrder
+        cullEmojiFrames()
+        withExtendedLifetime(oldFrames) {}
     }
 
-    func cullEmojiLayers() {
-        guard !emojiLayers.isEmpty else { return }
+    func cullEmojiFrames() {
+        let hidden = view.isHiddenOrHasHiddenAncestor
         let prefetched = (scrolledRect ?? bounds).insetBy(dx: -emojiCullMargin, dy: -emojiCullMargin)
-        let playableWindow = view.window.map { $0.isKeyWindow || !$0.canBecomeKey } == true
-        let visible = playableWindow && !emojiOverlay.isHiddenOrHasHiddenAncestor ? emojiOverlay.visibleRect : .zero
-        Platform.current.compositor.batch(animated: false) { for host in emojiLayers.values { host.update(visible: visible, prefetched: prefetched) } }
+        var values: [Value] = []
+        if !hidden && !emojiOrder.isEmpty {
+            values.reserveCapacity(emojiOrder.count)
+            for iid in emojiOrder {
+                guard let host = emojiFrames[iid], prefetched.intersects(host.canvasFrame) else { continue }
+                var fields: [String: Value] = [
+                    "id": .string(iid), "k": .string(host.emoji.key), "m": .string(host.emoji.mode),
+                    "x": .double(host.mediaFrame.minX), "y": .double(host.mediaFrame.minY),
+                    "w": .double(host.mediaFrame.width), "h": .double(host.mediaFrame.height),
+                ]
+                if let tint = host.emoji.tint { fields["c"] = .string(tint) }
+                if host.emoji.placeholder { fields["p"] = .bool(true) }
+                values.append(.record(fields))
+            }
+        }
+        var changed = false
+        if lastEmojiArea != bounds {
+            lastEmojiArea = bounds
+            view.set("area", .list([.double(bounds.minX), .double(bounds.minY), .double(bounds.width), .double(bounds.height)]))
+            changed = true
+        }
+        if lastEmojiValues != values {
+            lastEmojiValues = values
+            view.set("emojis", .list(values))
+            changed = true
+        }
+        if changed { view.updateNow() }
     }
 }

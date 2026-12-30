@@ -108,6 +108,15 @@ test "website tabs without a favicon show a host initial or error" {
     expect(siteInitial(nil, false) == "!")
 }
 
+test "a website tab is marked with the first letter of the site, not of www" {
+    expect(siteInitial("www.bbc.com", false) == "B")
+    expect(siteInitial("WWW.Example.org", false) == "E")
+    expect(siteInitial("www.com", false) == "W")
+    expect(siteInitial("www.com.", false) == "W")
+    expect(siteInitial("www.bbc.com.", false) == "B")
+    expect(siteInitial("wwwhat.dev", false) == "W")
+}
+
 test "a failed page keeps its selected tab interactive" {
     set(data: ["fullscreen": false, "tabs": [["id": "failed", "selected": true, "origin": ["kind": "website", "title": "Example"], "siteIcon": "", "pageError": true]]])
     expect(element("error").exists)

@@ -6,6 +6,8 @@
     "peers.forum": {"value": {"ready": true, "channel": {"isForum": true, "displayForumAsSidebar": false, "displayForumAsTabs": true}}}
   },
   "scenarios": {
+    "silent": {"libraries": {"peers.setForum": {"value": null, "delayMs": 45000}}},
+    "silentUpgrade": {"libraries": {"peers.forum": {"value": {"ready": true, "legacy": true, "channel": null}}, "peers.upgradeGroup": {"value": "84", "delayMs": 45000}}},
     "migrated": {"libraries": {"peers.forum": {"value": {"ready": true, "legacy": true, "migrationId": "84", "channel": null}}}},
     "saveFailsAfterUpgrade": {"libraries": {
       "peers.forum": {"value": {"ready": true, "legacy": true, "channel": null}},

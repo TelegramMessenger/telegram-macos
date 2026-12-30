@@ -5,6 +5,7 @@ import TelegramTheme
 import LoomCore
 import LoomUI
 import LoomTelegram
+import TelegramUtils
 
 public protocol LoomMenuSizingAccessory: AnyObject { func panelWidth(for menuWidth: @autoclosure () -> CGFloat) -> CGFloat? }
 private weak var shownLoomMenu: LoomMenuHost?
@@ -197,6 +198,11 @@ public enum LoomMenuDocument {
         guard let resolver = LoomSkinHost.menuResolver, resolver.overrideURL(id: "ui.menu") == nil else { return bundled }
         return bundled.map { resolver.resolve(id: "ui.menu", bundled: $0).0 }
     }
+    public static var iconSettings: Value {
+        let templates = TelegramVectorIcons.activeSkin?.table.names.filter { $0.hasPrefix("menu_") } ?? []
+        return .record(["still": .bool(isLite(.menu_animations)), "templates": .list(templates.map(Value.string))])
+    }
+
     static func styled(_ context: LoomUIContext) -> LoomUIContext { LoomSkinHost.menuResolver == nil ? context : LoomSkinHost.style?("ui.menu", context, .bundled) ?? context }
 
     static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, style: LoomMenuPresenter.Style, followsTheme: Bool, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, make: @escaping (Document, LoomUIContext, [String: Value]) -> LoomView) -> (LoomMenuPresenter, () -> CGFloat) {
@@ -208,7 +214,7 @@ public enum LoomMenuDocument {
         }
         var current = document, prepared: LoomView?
         let rows = skinned(entries)
-        func makeView(_ items: Value) -> LoomView { make(current, context, ["items": items, "skin": skin]) }
+        func makeView(_ items: Value) -> LoomView { make(current, context, ["items": items, "skin": skin, "menuIcons": iconSettings]) }
         func measuredWidth() -> CGFloat {
             let menu = prepared ?? makeView(.list(rows.map { $0.data }))
             prepared = menu
@@ -226,6 +232,7 @@ public enum LoomMenuDocument {
                 skin = skinState(dark: theme.colors.isDark)
                 for view in levels.allObjects {
                     view.set("skin", skin)
+                    view.set("menuIcons", iconSettings)
                     view.update(theme: context)
                     Hosts.current.setAppearance(theme.colors.appearance, of: view.window)
                 }

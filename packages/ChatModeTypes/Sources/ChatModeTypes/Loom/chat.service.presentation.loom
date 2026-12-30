@@ -276,15 +276,23 @@ func topicChangeText(author, byAccount, change, marker) {
     : byAccount ? l10n("Chat.Service.Group.TopicEdited.You.Title", title) : l10n("Chat.Service.Group.TopicEdited.Title", author, title)
 }
 
+func topicMessageText(f, change, name, marker) {
+    return f.created ? marker != nil ? l10n("Chat.Service.Group.TopicCreated.Icon", marker, shortTopicTitle(name))
+        : l10n("Chat.Service.Group.TopicCreated", name, name)
+        : topicChangeText(name, f.byAccount, change, marker)
+}
+
 on topic(f) {
     let change = first(f.changes)
     let icon = f.created ? f.icon : change.kind == "icon" ? change.value : nil
     let marker = icon != nil ? "~~\(icon)~~" : nil
-    let text = f.created ? marker != nil ? l10n("Chat.Service.Group.TopicCreated.Icon", marker, shortTopicTitle(f.title))
-        : l10n("Chat.Service.Group.TopicCreated", f.title, f.title)
-        : topicChangeText(f.author, f.byAccount, change, marker)
-    let position = marker != nil ? indexOf(text, marker) : -1
-    let start = position >= 0 ? utf16(substring(text, 0, position)) : nil
+    let name = f.created ? f.title : f.author
+    let text = topicMessageText(f, change, name, marker)
+    // Keep the original text. Mask matching names only to locate the icon at the same UTF-16 offset.
+    let probe = marker != nil && contains(name, marker)
+        ? topicMessageText(f, change, replace(name, "~", "_"), marker) : text
+    let position = marker != nil ? indexOf(probe, marker) : -1
+    let start = position >= 0 ? utf16(substring(probe, 0, position)) : nil
     output = ["text": text, "created": f.created, "icon": icon,
         "iconStart": start, "iconLength": start != nil ? utf16(marker) : nil]
 }
@@ -305,7 +313,7 @@ func appendTodoItem(previous, item) {
 }
 
 func assembleTodo(f) {
-    let selected = reduce(f.items, ["text": "", "length": 0, "positions": []], (previous, item) => appendTodoItem(previous, item))
+    let selected = f.missing ? ["text": l10n("Chat.Context.Todo.TaskFallback"), "positions": []] : reduce(f.items, ["text": "", "length": 0, "positions": []], (previous, item) => appendTodoItem(previous, item))
     let authorText = replaceServiceToken(f.template, "{author}", f.author)
     let template = f.title != nil ? replaceServiceToken(authorText, "{task}", "'\(f.title)'") : authorText
     let index = indexOf(template, "{values}")
@@ -335,7 +343,7 @@ on todo(f) {
     let items = f.append ? f.items : filter(f.items, item => contains(marked, item.id))
     let template = todoTemplate(f.append, count(f.items), done, undone, f.byAccount)
     output = template != nil && template != "" ? assembleTodo([
-        "template": template, "items": items, "author": f.author, "title": f.append ? f.title : nil
+        "template": template, "items": items, "missing": !f.append && count(items) == 0, "author": f.author, "title": f.append ? f.title : nil
     ]) : nil
 }
 

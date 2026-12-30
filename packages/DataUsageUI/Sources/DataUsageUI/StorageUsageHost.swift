@@ -62,23 +62,26 @@ private weak var openLowDiskWarning: LowDiskWarningOwner?
 
 public func showOutOfMemoryWarning<Context: AccountContextProtocol>(freeSpace: UInt64, context: Context) {
     guard openLowDiskWarning == nil else { return }
-    showLowDiskWarning(L.system.memoryWarningText(freeSpace == 0 ? L.system.memoryWarningLessThen1GB : L.system.memoryWarningFreeSpace(Int(freeSpace))), context: context)
+    showLowDiskWarning("space", .int(Int(freeSpace)), context: context)
 }
 
 public func showVoiceNotStoredWarning<Context: AccountContextProtocol>(sentDuration: Double?, context: Context) {
-    showLowDiskWarning(sentDuration.map { L.system.memoryWarningVoiceCut(.durationTransformed(elapsed: Int($0))) } ?? L.system.memoryWarningVoiceLost, context: context)
+    showLowDiskWarning("voice", sentDuration.map(Value.double) ?? .null, context: context)
 }
 
 public func showVideoNotStoredWarning<Context: AccountContextProtocol>(duration: Double?, isSent: Bool, context: Context) {
-    let length = duration.map { String.durationTransformed(elapsed: Int($0.rounded(.up))) }
-    showLowDiskWarning(length.map { isSent ? L.system.memoryWarningVideoCut($0) : L.system.memoryWarningVideoKept($0) } ?? L.system.memoryWarningVideoLost, context: context)
+    showLowDiskWarning("video", duration.map(Value.double) ?? .null, isSent: isSent, context: context)
 }
 
-private func showLowDiskWarning<Context: AccountContextProtocol>(_ info: String, context: Context) {
+private func showLowDiskWarning<Context: AccountContextProtocol>(_ kind: String, _ value: Value, isSent: Bool = false, context: Context) {
+    guard let document = try? LoomScreenSource.bundled(id: "storage.notices", bundle: .module).bundledDocument(),
+          case let .record(text)? = LoomRule(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app).run("warn", [.string(kind), value, .bool(isSent)], reading: "result"),
+          let title = text["title"]?.asString, let info = text["info"]?.asString, let ok = text["ok"]?.asString, let third = text["third"]?.asString
+    else { preconditionFailure("Could not evaluate storage.notices") }
     let owner = LowDiskWarningOwner()
     openLowDiskWarning = owner
     Analytics.shared.screens.showStandalone(.appLowDiskSpace, owner: owner)
-    showModalAlert(for: context.window, data: ModalAlertData(title: L.system.memoryWarningHeader, info: info, ok: L.system.memoryWarningOK, mode: .confirm(text: L.system.memoryWarningDataAndStorage, isThird: true)), completion: { result in
+    showModalAlert(for: context.window, data: ModalAlertData(title: title, info: info, ok: ok, mode: .confirm(text: third, isThird: true)), completion: { result in
         if result.selected[0] == true { LoomScreens.open("storage.usage", context: context, presentation: .push) }
     }, onDeinit: { Analytics.shared.screens.hideStandalone(owner: owner) })
 }

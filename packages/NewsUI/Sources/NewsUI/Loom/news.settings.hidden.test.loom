@@ -67,3 +67,27 @@ test "formats raw channel usernames with leading @" {
     expect(contains(element("hidden_11").text, "@news_chan"))
     expect(!contains(element("hidden_12").text, "@"))
 }
+
+test "an Unhide that gets no answer gives the button back and still goes through" {
+    scenario("silent")
+    handle("unhide", args: [10])
+    advance(29999)
+    expect(contains(removing, 10))
+    advance(1)
+    expect(removing == [] && element("hidden_10").exists)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15000)
+    expect(!element("hidden_10").exists)
+}
+
+test "a late refusal of the first Unhide leaves the second one waiting" {
+    scenario("twoTries")
+    handle("unhide", args: [10])
+    advance(30000)
+    handle("unhide", args: [10])
+    advance(15000)
+    expect(contains(removing, 10))
+    expectCall("ui.info", count: 1)
+    advance(30000)
+    expect(removing == [] && !element("hidden_10").exists)
+}

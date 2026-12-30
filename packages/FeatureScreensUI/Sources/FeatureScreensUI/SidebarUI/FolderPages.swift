@@ -30,9 +30,9 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) { if editor?.isNew == true { screen.title = L.chatList.filterNewTitle } }
     func attach(_ screen: LoomScreenController) {
         _ = screen.hostObject("folders") { self }
-        guard let editor else { return }
-        editor.avatars = LoomPeerAvatars.make(account: context.account, fallback: screen.images)
-        screen.images = editor.avatars
+        let images = LeftSidebar.folderImages(context, fallback: screen.images)
+        screen.images = images
+        editor?.avatars = images
     }
 
     func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {

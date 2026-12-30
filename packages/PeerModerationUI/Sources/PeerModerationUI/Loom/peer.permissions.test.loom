@@ -84,6 +84,7 @@ test "forum includes topics, strips banReadMessages on completeRights and format
 
     handle("update", args: ["price", 1])
     expect(contains(element("priceInfo").text, formatNumber(111.15) + "$"))
+    advance(1000)
     expectCall("peers.setPaidMessagePrice", args: ["42", 10000])
 
     tap("perm.262144")
@@ -458,6 +459,41 @@ test "rights, price and boosts changed elsewhere are shown and kept by the next 
     expect(state("modifiedFlags") == nil)
     tap("perm.33554432")
     expect(effectiveFlags() == 130)
+}
+
+test "moving the price slider sends the group one price, not one for every step" {
+    scenario("forum")
+    set(deferChanges: false)
+    handle("update", args: ["price", 0.1])
+    advance(100)
+    handle("update", args: ["price", 0.2])
+    advance(100)
+    handle("update", args: ["price", 0.3])
+    expect(price == 3000)
+    advance(1000)
+    expectCall("peers.setPaidMessagePrice", args: ["42", 3000], count: 1)
+    expectCall("peers.setPaidMessagePrice", count: 1)
+}
+
+test "a chosen price is sent when the page is left at once" {
+    scenario("forum")
+    set(deferChanges: false)
+    handle("update", args: ["price", 0.3])
+    handle("willDisappear")
+    expectCall("peers.setPaidMessagePrice", args: ["42", 3000], count: 1)
+    advance(1000)
+    expectCall("peers.setPaidMessagePrice", count: 1)
+}
+
+test "switching the charge off right after moving the slider is the last word" {
+    scenario("forum")
+    set(deferChanges: false)
+    handle("update", args: ["price", 0.3])
+    tap("chargeStars")
+    advance(1000)
+    expect(price == nil)
+    expectCall("peers.setPaidMessagePrice", args: ["42", nil], count: 1)
+    expectCall("peers.setPaidMessagePrice", count: 1)
 }
 
 test "a price or a boost threshold the server refuses goes back and says so" {

@@ -16,6 +16,7 @@ meta openingState = "opening"
 meta focusState = "focused"
 requires account
 
+import "telegram:refusals"
 import counts from "telegram:counts"
 import calls
 import rtmp
@@ -26,6 +27,7 @@ import timer from "telegram:timer"
 import keyNames from "telegram:names"
 import "./calls.rtmp.shared.loom"
 
+state attempt = 0
 state credentials = nil from rtmp.groupCredentials()
 state call = ["ready": false] from calls.groupSettings()
 state captions = nil from calls.groupCaptions()
@@ -195,16 +197,39 @@ on revokeKey() { emit("perform", "revokeKey") }
 on perform(id) {
     if pending == "" {
         pending = id
+        attempt += 1
+        let mine = attempt
+        var limit = nil
+        if id != "revokeKey" {
+            limit = after(saveReplyTimeout / 1000) {
+                if mine == attempt {
+                    attempt += 1
+                    pending = ""
+                    ui.info(refusal("timeout"))
+                }
+            }
+        }
+        var done = true
         try {
             if id == "end" { await calls.endGroup() }
             else if id == "resetLink" {
                 if (await calls.resetGroupLink()) == true { ui.toast(l10n("VoiceChat.Settings.ResetLink.Success")) }
-                else { ui.info(l10n("UnknownError")) }
+                else {
+                    done = false
+                    if mine == attempt { ui.info(l10n("UnknownError")) }
+                }
             } else { await rtmp.revokeGroupKey() }
-            pending = ""
+            if limit != nil { limit.cancel() }
+            if done && pending == id {
+                attempt += 1
+                pending = ""
+            } else if mine == attempt { pending = "" }
         } catch err {
-            pending = ""
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            if limit != nil { limit.cancel() }
+            if mine == attempt {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                pending = ""
+            }
         }
     }
 }
@@ -237,7 +262,7 @@ on shortcutRecorded(names) {
 }
 
 func shortcutMouse(text, mouse, index) = index >= count(mouse) ? text
-    : shortcutMouse((text == "" ? "" : text + " + ") + "MOUSE" + str(mouse[index]) + (index < count(mouse) - 1 ? " + " : ""), mouse, index + 1)
+    : shortcutMouse((text == "" ? "" : text + " + ") + "MOUSE" + str(mouse[index]), mouse, index + 1)
 let keyGlyphs = [
     "36": "↩", "48": "⇥", "49": "⎵", "51": "⌫", "53": "⎋", "117": "⌦",
     "57": "⇪", "60": "⇧", "61": "⌥", "62": "⌃", "63": "fn",
