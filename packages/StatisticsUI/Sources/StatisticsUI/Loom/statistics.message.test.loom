@@ -137,3 +137,22 @@ test "a long tile title takes a second line" {
     scenario("longTitle")
     expect(element("views.title").frame.height > 20)
 }
+
+test "a post shows two loading charts and drops both when the server returns no data" {
+    set(data: ["ready": false, "forwards": []])
+    expect(element("interactions").exists)
+    expect(element("reactions").exists)
+    expect(postGraphs(data)[0].chart.seriesCount == 2)
+    expect(postGraphs(data)[1].chart.seriesCount == 2)
+    set(data: ["ready": true, "views": 0, "totalShares": 0, "publicShares": 0, "forwards": [], "charts": [
+        ["id": "interactions", "chart": ["id": "interactions", "state": "empty"], "delta": 300],
+        ["id": "reactions", "chart": ["id": "reactions", "state": "empty"], "delta": nil]
+    ]])
+    expect(!element("interactions").exists)
+    expect(!element("reactions").exists)
+}
+
+test "missing post access and an explicit empty list do not request placeholders" {
+    expect(postGraphs(nil) == [])
+    expect(postGraphs(["ready": false, "charts": []]) == [])
+}

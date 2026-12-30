@@ -38,6 +38,13 @@ func uniqueForwards(items) {
 func chartTitleKey(id) = id == "interactions" ? "Stats.MessageInteractionsTitle" : "Stats.MessageReactionsTitle"
 func interactionsKind(delta) = delta == 3600 ? "twoAxisHourlyStep" : delta == 300 ? "twoAxis5MinStep" : "twoAxisStep"
 
+func postGraphs(stats) {
+    if stats.ready == false && stats.charts == nil {
+        return map(["interactions", "reactions"], id => ["id": id, "chart": ["id": id, "state": "skeleton", "source": "loading-" + id, "seriesCount": 2]])
+    }
+    return filter(stats.charts ?? [], item => item.chart.state != "empty")
+}
+
 component ChartSection(chart) {
     let base = chart.id == "interactions" && chart.delta != nil && chart.chart.kind != nil ? [...chart.chart, "kind": interactionsKind(chart.delta)] : chart.chart
     let content = base.state == "unavailable" ? [...base, "state": "error", "error": l10n("UnknownError")] : base
@@ -113,7 +120,7 @@ FillScreen(bottom: data.ready ? 20 : 0) {
                 }
             }.padding(h: pageInset)
 
-            for chart in filter(data.charts, item => item.chart.state != "empty") key chart.id {
+            for chart in postGraphs(data) key chart.id {
                 ChartSection(chart: chart)
             }
             let forwards = uniqueForwards(data.forwards)
