@@ -58,7 +58,13 @@ def send(payload, timeout):
     data = b"".join(chunks)
     if not data:
         sys.exit("tgdev: empty response")
-    return json.loads(data)
+    try:
+        response = json.loads(data)
+    except ValueError as error:
+        sys.exit("tgdev: unreadable response (%s)" % error)
+    if not isinstance(response, dict):
+        sys.exit("tgdev: unreadable response (expected a JSON object, got %s)" % type(response).__name__)
+    return response
 
 
 def finite_float(value):
