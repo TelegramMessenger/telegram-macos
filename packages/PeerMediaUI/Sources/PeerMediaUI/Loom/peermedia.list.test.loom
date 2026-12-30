@@ -269,6 +269,15 @@ test "an unheard voice keeps its date heading, broadcast author and playback tar
     expect(!element("unheard_clip").exists && element("playing_clip").exists)
 }
 
+test "Email headlines identify the mailbox" {
+    expect(sharedLink(["postedAt": 1729598400, "message": "team@example.org", "links": [["url": "team@example.org", "label": "team@example.org"]]], nil).headline == "team@example.org")
+    expect(sharedLink(["postedAt": 1729598400, "message": "te.am/sales@example.org", "links": [["url": "te.am/sales@example.org"]]], nil).headline == "te.am/sales@example.org")
+}
+
+test "A website headline uses its host when the query contains a mailbox" {
+    expect(sharedLink(["postedAt": 1729598400, "message": "example.org?contact=team@example.net", "host": "example.org", "links": [["url": "example.org?contact=team@example.net"]]], nil).headline == "Example")
+}
+
 test "search and history have distinct empty states" {
     set(data: ["mode": "history", "ready": true, "loading": false, "kind": "file", "rows": []])
     expect(element("historyEmpty").exists)
