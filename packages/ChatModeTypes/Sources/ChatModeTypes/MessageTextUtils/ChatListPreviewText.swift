@@ -2,7 +2,7 @@ import Foundation
 import PreviewRanges
 import TelegramContext
 import TelegramCore
-import LoomCore
+import LoomApp
 import TelegramUtils
 import TelegramTheme
 import TelegramMediaResources
