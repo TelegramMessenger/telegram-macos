@@ -73,6 +73,7 @@
     }
   },
   "scenarios": {
+    "noAnswer": {"libraries": {"account.clearDrafts": {"value": null, "delayMs": 45000}}},
     "narrowGermanSummaries": {
       "width": 360,
       "strings": {

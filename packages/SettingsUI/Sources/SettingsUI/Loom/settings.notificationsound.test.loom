@@ -103,3 +103,11 @@ test "sound capacity replaces the upload hint when all slots are used" {
     expect(!element("capacity").exists)
     expect(element("upload").exists)
 }
+
+test "removing a sound gives the list back after 30 seconds without an answer" {
+    scenario("noAnswer")
+    handle("remove", args: ["cloud.7"])
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
