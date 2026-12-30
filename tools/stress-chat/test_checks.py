@@ -26,7 +26,36 @@ def history(*extra, offset=0, field=108, flights=None, message="plain", previous
                      dict(elements=[node("", 0, 14, "@0.2.1", message, "text")], origin=[40, 10])]))
 
 
+def ready_history():
+    return history(node("editable-content", 108, 40, "@2"),
+                   node("tabs", 120, 40, "@3"),
+                   message=checks.LAST)
+
+
 class ReportTests(unittest.TestCase):
+    def test_incomplete_start_never_runs_checks(self):
+        for frames in ((history(message=checks.LAST),),
+                       (ready_history(), history(message=checks.LAST))):
+            with self.subTest(frames=len(frames)), tempfile.TemporaryDirectory() as folder:
+                out = Path(folder)
+                args = SimpleNamespace(only=["open"], app=out, output=out,
+                                       channel=False, without=[], hard=False, rate=None)
+                driver = live.Desktop(args, out)
+                driver.page = frames[-1]
+                driver.start = Mock()
+                driver.wait = Mock()
+                driver.read = Mock(side_effect=list(frames) + [frames[-1]])
+                driver.stop = Mock()
+                scenario = Mock()
+                with patch.object(live, "Desktop", return_value=driver), patch.dict(checks.CASES, open=scenario), patch("builtins.print"):
+                    with self.assertRaisesRegex(live.Failure, "startup.*not ready"):
+                        checks.run(args)
+                report = json.loads((out / "checks.json").read_text(encoding="utf-8"))
+                self.assertEqual(report["checks"], [])
+                self.assertIn("not ready", report["startupError"])
+                scenario.assert_not_called()
+                driver.stop.assert_called_once_with()
+
     def test_startup_error_is_reported_without_claiming_a_check_ran(self):
         for stage, error in (("start", live.Failure("TelegramHost exited 7")),
                              ("read", ValueError("bad startup tree")),
@@ -38,7 +67,7 @@ class ReportTests(unittest.TestCase):
                 driver = live.Desktop(args, out)
                 driver.start = Mock()
                 driver.wait = Mock()
-                driver.read = Mock()
+                driver.read = Mock(return_value=ready_history())
                 driver.stop = Mock()
                 getattr(driver, stage).side_effect = error
                 with patch.object(live, "Desktop", return_value=driver), patch("builtins.print"):
@@ -58,7 +87,7 @@ class ReportTests(unittest.TestCase):
             driver.page = history(message=checks.LAST)
             driver.start = Mock()
             driver.wait = Mock()
-            driver.read = Mock()
+            driver.read = Mock(return_value=ready_history())
             driver.stop = Mock()
             scenario = Mock()
             with patch.object(live, "Desktop", return_value=driver), patch.dict(checks.CASES, open=scenario), patch("builtins.print"):
@@ -76,7 +105,7 @@ class ReportTests(unittest.TestCase):
         driver.page = history(node("history", 0, 100, "@0"))
         driver.start = Mock()
         driver.wait = Mock()
-        driver.read = Mock()
+        driver.read = Mock(return_value=ready_history())
         driver.event = Mock(side_effect=[error, shot])
         with patch.object(live, "Desktop", return_value=driver), patch("builtins.print"):
             self.assertEqual(checks.run(args), 1)
