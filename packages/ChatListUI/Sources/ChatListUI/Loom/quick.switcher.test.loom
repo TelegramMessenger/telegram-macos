@@ -91,6 +91,11 @@ test "a topic search that matches nothing says so" {
     expect(!element("topics_empty").exists && element("topic_1").exists)
 }
 
+test "popular needs a peer outside recent chats" {
+    set(list: [...list, "ready": true, "query": "", "recent": [["id": "1", "peerId": "1", "title": "Ann"]], "peers": []])
+    expect(count(listItems()) == 2 && listItems()[1].id == "1")
+}
+
 test "a plain search finds a forum topic with a separate accent" {
     set(forum: "40", forumGeneration: 1, topicReply: ["ready": true, "generation": 1, "peer": "40",
         "items": [["id": "1", "title": "Café", "icon": "", "avatar": "t1"]]])
