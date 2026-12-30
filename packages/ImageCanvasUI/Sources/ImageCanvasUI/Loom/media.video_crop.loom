@@ -70,8 +70,8 @@ func clamped(r, c, k, W, H) {
     return rect(min(max(0, min(r.x, r.x + r.w)), W - w), min(max(0, min(r.y, r.y + r.h)), H - h), w, h)
 }
 func lockedTo(r, c, w, h) = c == "tl" || c == "tr"
-    ? rect(r.x, r.y + (r.h - h), w, h)
-    : (c == "l" ? rect(r.x + (r.w - w), r.y + (r.h - h) / 2, w, h)
+    ? rect(c == "tl" ? r.x + r.w - w : r.x, r.y + (r.h - h), w, h)
+    : (c == "l" || c == "bl" ? rect(r.x + (r.w - w), c == "bl" ? r.y : r.y + (r.h - h) / 2, w, h)
     : (c == "r" ? rect(r.x, r.y + (r.h - h) / 2, w, h)
     : (c == "t" ? rect(r.x + (r.w - w) / 2, r.y + (r.h - h), w, h)
     : (c == "b" ? rect(r.x + (r.w - w) / 2, r.y, w, h)

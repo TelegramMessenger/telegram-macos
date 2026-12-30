@@ -133,6 +133,13 @@ test "a tall frame keeps its middle when the top handle makes it as small as it 
     expect(box.r.x == 316 && box.r.y == 318 && box.r.w == 40 && box.r.h == 60)
 }
 
+test "Expanding a square from bottom left keeps its right edge" {
+    set(stillWidth: 16, stillHeight: 9, width: 720, height: 600)
+    handle("aspectPicked", args: ["square"])
+    handle("cropDrag", args: [-100, 0, false, 147, 377])
+    expect(box.r == rect(147, 0, 378, 378))
+}
+
 test "a corner of a tall frame leaves the opposite edges where they are" {
     set(stillWidth: 9, stillHeight: 16, width: 720, height: 600)
     handle("aspectPicked", args: ["2x3"])
