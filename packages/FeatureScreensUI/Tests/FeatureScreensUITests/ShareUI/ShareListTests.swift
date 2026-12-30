@@ -1,4 +1,3 @@
-import Foundation
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -68,7 +67,7 @@ final class ShareListTests: XCTestCase {
         XCTAssertFalse(TranslateHost.canCopyMessage(nil, cachedData: nil, peer: openGroup))
     }
 
-    private static func group(_ flags: TelegramGroupFlags, role: TelegramGroupRole = .member) -> TelegramGroup {
-        TelegramGroup(id: testPeerId(Namespaces.Peer.CloudGroup, 20), title: "Group", photo: [], participantCount: 1, role: role, membership: .Member, flags: flags, defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+    static func group(_ flags: TelegramGroupFlags, role: TelegramGroupRole = .member, members: Int = 1) -> TelegramGroup {
+        TelegramGroup(id: testPeerId(Namespaces.Peer.CloudGroup, 20), title: "Group", photo: [], participantCount: members, role: role, membership: .Member, flags: flags, defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
     }
 }
