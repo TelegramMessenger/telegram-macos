@@ -124,8 +124,10 @@ extension DocumentEditor {
         let index = isColumn ? box.columnIndex(atX: point.x) : box.rowIndex(atY: point.y)
         let lastIndex = (isColumn ? box.columnCount : box.rowCount) - 1
         switch end {
-        case .lower: tableSelection?.kind.range = min(max(index, 0), range.upperBound)...range.upperBound
-        case .upper: tableSelection?.kind.range = range.lowerBound...max(min(index, lastIndex), range.lowerBound)
+        case .lower:
+            tableSelection?.kind.range = min(max(index, 0), range.upperBound)...range.upperBound
+        case .upper:
+            tableSelection?.kind.range = range.lowerBound...max(min(index, lastIndex), range.lowerBound)
         }
     }
 }

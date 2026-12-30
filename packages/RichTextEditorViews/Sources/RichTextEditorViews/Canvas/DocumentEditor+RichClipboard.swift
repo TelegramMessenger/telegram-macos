@@ -145,7 +145,8 @@ extension DocumentEditor {
         let blocks: [Block] = fragment.compactMap { block -> Block? in
             switch block {
             case .paragraph, .table, .code, .pullQuote, .blockQuote, .buttonRow: return Self.reid(block)
-            case .media, .details: return nil
+            case .media, .details:
+                return nil
             }
         }
         func unquoted(_ blocks: [Block]) -> [Block] {

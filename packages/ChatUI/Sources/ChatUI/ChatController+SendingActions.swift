@@ -1126,10 +1126,13 @@ extension ChatInteraction {
                 let isLeftOut = stored.map { text.isEmpty && $0.media.contains { !($0 is TelegramMediaImage || $0 is TelegramMediaFile || $0 is TelegramMediaTodo) } } ?? !isGone
                 let isLost = isGone && (state.usesArticleEditor || state.message.richText != nil)
                 switch result {
-                case .interrupted: return
+                case .interrupted:
+                    return
                 case .failed,
-                     .unconfirmed where isLeftOut || isLost: break
-                default: return RefusedEdits.shared.forget(submitted, in: context.engine)
+                     .unconfirmed where isLeftOut || isLost:
+                    break
+                default:
+                    return RefusedEdits.shared.forget(submitted, in: context.engine)
                 }
                 if isLost { RefusedEdits.shared.forget(submitted, in: context.engine) }
                 guard let isOpen = isLost ? false : RefusedEdits.shared.refuse(submitted, stored: stored) else { return }

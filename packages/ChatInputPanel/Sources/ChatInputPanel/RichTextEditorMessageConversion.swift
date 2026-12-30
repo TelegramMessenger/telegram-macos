@@ -92,7 +92,8 @@ private func styledRichTextDocument(text: String, entities: [MessageTextEntity])
         case .Strikethrough: kind = 3
         case .Code: kind = 4
         case .Spoiler: kind = 5
-        case let .TextUrl(url): link(url)
+        case let .TextUrl(url):
+            link(url)
         case let .TextMention(peerId) where peerId.namespace == Namespaces.Peer.CloudUser:
             link("tg://user?id=\(peerId.id._internalGetInt64Value())")
         case let .FormattedDate(format, date):
@@ -410,7 +411,8 @@ private func normalizedBlocks(_ blocks: [RichTextOutgoingBlock], media: [String:
 private func normalizedBlock(_ block: RichTextOutgoingBlock, media: [String: EngineMedia]) -> RichTextOutgoingBlock? {
     func fallback(_ caption: [TextRun]) -> RichTextOutgoingBlock? { caption.isEmpty ? nil : .paragraph(bodyParagraph(caption)) }
     switch block {
-    case .paragraph, .table, .code, .pullQuote, .blockQuote, .buttonRow: return block
+    case .paragraph, .table, .code, .pullQuote, .blockQuote, .buttonRow:
+        return block
     case let .media(kind, mediaID, caption, _):
         return renderableMediaKinds.contains(kind) && media[mediaID] != nil ? block : fallback(caption)
     case let .mediaGroup(kind, mediaIDs, caption, spoilers):
@@ -437,7 +439,8 @@ private func documentNeedsRichLayout(_ blocks: [RichTextOutgoingBlock], inQuote:
         case let .paragraph(p):
             return p.list != nil || (p.style != .body && p.style != .caption)
                 || p.runs.contains { $0.attributes.formula != nil || $0.attributes.button != nil }
-        case let .blockQuote(children, _): return inQuote || documentNeedsRichLayout(children, inQuote: true)
+        case let .blockQuote(children, _):
+            return inQuote || documentNeedsRichLayout(children, inQuote: true)
         case let .code(code): return code.runs.contains { $0.attributes.button != nil }
         }
     }
@@ -651,9 +654,12 @@ public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock], kee
                     let cells = row.cells.map { cell in
                         flatten(outgoingBlocks(fromSelection: cell.blocks), inQuote: true).map { inner -> [TextRun] in
                             switch inner {
-                            case let .paragraph(value): return value.runs
-                            case let .code(value): return value.runs
-                            default: return []
+                            case let .paragraph(value):
+                                return value.runs
+                            case let .code(value):
+                                return value.runs
+                            default:
+                                return []
                             }
                         }.joined(separator: [TextRun(text: " ")])
                     }

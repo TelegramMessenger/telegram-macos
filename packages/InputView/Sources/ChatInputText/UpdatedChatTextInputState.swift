@@ -311,7 +311,8 @@ private func forEachDraftMark(_ attributes: [ChatTextInputAttribute], for operat
         case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
         case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
         case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
-        case let .quote(_, collapsed) where operation == .format: payload = collapsed ? 1 : 0
+        case let .quote(_, collapsed) where operation == .format:
+            payload = collapsed ? 1 : 0
         case .quote, .animated: payload = i
         default: payload = 0
         }
@@ -333,11 +334,16 @@ func draftMark(_ kind: Int, _ r: Range<Int>, _ p: Int, _ attributes: [ChatTextIn
     case 2 where operation == .normalize:
         guard attributes.indices.contains(p), case let .pre(_, language) = attributes[p] else { return nil }
         return .pre(r, language ?? "")
-    case 2 where languages != nil: return languages.flatMap { $0.indices.contains(p) ? .pre(r, $0[p]) : nil }
-    case 11 where operation == .format: return .quote(r, p != 0)
-    case 12: return .analyticsExcluded(r)
-    case 2, 5, 6, 9, 10, 11: return attributes.indices.contains(p) ? attributes[p].updateRange(r) : nil
-    default: return UInt8(exactly: kind).flatMap(ChatTextInputStyle.init(rawValue:))?.attribute(r)
+    case 2 where languages != nil:
+        return languages.flatMap { $0.indices.contains(p) ? .pre(r, $0[p]) : nil }
+    case 11 where operation == .format:
+        return .quote(r, p != 0)
+    case 12:
+        return .analyticsExcluded(r)
+    case 2, 5, 6, 9, 10, 11:
+        return attributes.indices.contains(p) ? attributes[p].updateRange(r) : nil
+    default:
+        return UInt8(exactly: kind).flatMap(ChatTextInputStyle.init(rawValue:))?.attribute(r)
     }
 }
 

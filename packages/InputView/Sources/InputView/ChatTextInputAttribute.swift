@@ -58,13 +58,20 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
                 if accentTextColor == textColor {
                     result.addAttribute(.underlineStyle, value: PlatformText.singleLine, range: range)
                 }
-            case TextInputAttributes.bold: fontAttributes.insert(.bold)
-            case TextInputAttributes.italic: fontAttributes.insert(.italic)
-            case TextInputAttributes.code, TextInputAttributes.monospace: fontAttributes.insert(.monospace)
-            case TextInputAttributes.strikethrough: result.addAttribute(.strikethroughStyle, value: PlatformText.singleLine, range: range)
-            case TextInputAttributes.underline: result.addAttribute(.underlineStyle, value: PlatformText.singleLine, range: range)
-            case TextInputAttributes.customEmoji: hidesText = true
-            case TextInputAttributes.quote: break
+            case TextInputAttributes.bold:
+                fontAttributes.insert(.bold)
+            case TextInputAttributes.italic:
+                fontAttributes.insert(.italic)
+            case TextInputAttributes.code, TextInputAttributes.monospace:
+                fontAttributes.insert(.monospace)
+            case TextInputAttributes.strikethrough:
+                result.addAttribute(.strikethroughStyle, value: PlatformText.singleLine, range: range)
+            case TextInputAttributes.underline:
+                result.addAttribute(.underlineStyle, value: PlatformText.singleLine, range: range)
+            case TextInputAttributes.customEmoji:
+                hidesText = true
+            case TextInputAttributes.quote:
+                break
             case TextInputAttributes.spoiler:
                 result.addAttribute(key, value: (spoilersRevealed ? 0 : 1) as NSNumber, range: range)
                 if spoilersRevealed {
@@ -76,7 +83,8 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
             case chatInputAnalyticsExcludedAttribute:
                 result.addAttribute(key, value: true as NSNumber, range: range)
                 continue
-            default: continue
+            default:
+                continue
             }
             result.addAttribute(key, value: value, range: range)
         }

@@ -441,8 +441,10 @@ private func applyingUpdatingMedia(_ updating: ChatUpdatingMessageMedia, to mess
     if let inversion = updating.invertMediaAttribute { attributes.append(inversion) }
     let media: [EngineRawMedia]
     switch updating.media {
-    case .keep: media = message.media.filter { !($0 is TelegramMediaWebpage) }
-    case let .update(reference): media = [reference.media]
+    case .keep:
+        media = message.media.filter { !($0 is TelegramMediaWebpage) }
+    case let .update(reference):
+        media = [reference.media]
     }
     return message.withUpdatedText(updating.text).withUpdatedAttributes(attributes).withUpdatedMedia(media)
 }

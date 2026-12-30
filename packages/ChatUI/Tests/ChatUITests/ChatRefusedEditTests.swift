@@ -50,7 +50,6 @@ private final class EditRequests {
     }
 }
 
-@available(macOS 12, *)
 private extension OpenChat {
     var edited: String? { state.interfaceState.editState?.inputState.inputText }
 
@@ -85,10 +84,13 @@ private extension OpenChat {
         XCTAssertTrue(reach { requests.notices == before + 1 })
     }
 
+    @available(macOS 12, *)
     var editor: EditorSession? { LoomModals.controllers(in: window).lazy.compactMap { ($0 as? LoomScreenModal)?.screen.hostObject("page") }.last }
 
+    @available(macOS 12, *)
     var shownArticle: InstantPage? { editor.flatMap { $0.handleAppear(); return richTextInstantPage(from: $0.editor.canvas.outgoingBlocks(), media: [:]) } }
 
+    @available(macOS 12, *)
     func save(_ draft: Draft?, over message: EngineRawMessage, premium: Bool = true, expecting requests: EditRequests? = nil,
               file: StaticString = #filePath, line: UInt = #line) {
         let session = editor ?? EditorSession(context: context, initialDocument: nil, initialDraft: draft, chat: chat.chatInteraction, editing: EngineMessage(message), isPasted: true)
@@ -100,6 +102,7 @@ private extension OpenChat {
         if let requests { XCTAssertTrue(reach { requests.held.with { $0.count } == 1 }, file: file, line: line) }
     }
 
+    @available(macOS 12, *)
     func retry(_ requests: EditRequests, over id: Int32, manually: Bool = false, requestIndex: Int = 0) throws {
         let first = try XCTUnwrap(requests.held.with { $0.dropFirst(requestIndex).first?.payload })
         refuse(requests)
@@ -147,7 +150,6 @@ private extension OpenChat {
     }
 }
 
-@available(macOS 12, *)
 extension ChatHistoryMediaModeTests {
     private func openEditing() throws -> (OpenChat, EditRequests) {
         let requests = EditRequests(), chat = try makeChat()
@@ -179,6 +181,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnUntouchedArticleIsNotSent() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let page = article("Only the first part is loaded", isComplete: false), (chat, requests) = try openArticle(page)
         for premium in [true, false] {
             chat.begin(61)
@@ -238,6 +241,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnArticleSavedFromHistoryOrPinsSurvivesAnUnfinishedEditInAnotherWindow() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let (chat, requests) = try openEditing(), second = OpenChat(chat.context), typed = article("Typed")
         for (id, mode, premium, typedFirst) in [(Int32(61), ChatMode.history, true, false), (62, .pinned, true, false), (63, .history, false, false), (65, .history, true, true)] {
             chat.add([chat.outgoing(id, "Sent", tags: .pinned)])
@@ -285,6 +289,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testRetryingAnArticleParagraphKeepsLiteralMarkdown() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let (chat, requests) = try openEditing()
         chat.add([chat.outgoing(61, "x", [TextEntitiesMessageAttribute(entities: [.init(range: 0 ..< 1, type: .Pre(language: nil))])])])
         for (id, literal) in [(Int32(60), "**bold**"), (61, "```x```")] {
@@ -297,6 +302,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnArticlePasteDoesNotFollowASecondEditOfTheSameMessage() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let picture = InstantPageBlock.image(id: photo.imageId, caption: InstantPageCaption(text: .plain("Copied"), credit: .empty), url: nil, webpageId: nil, spoiler: true)
         for (blocks, text, caret, expected): ([InstantPageBlock], String, Int, [InstantPageBlock]) in [
             ([picture], "Second edit", 11, [.paragraph(.plain("Second edit")), picture]),
@@ -330,7 +336,11 @@ extension ChatHistoryMediaModeTests {
         let recovered = try XCTUnwrap(chat.kept(61))
         let restored = queue.submit(recovered, in: chat.chat.chatInteraction.editPlace, over: .init())
         XCTAssertNotNil(queue.refuse(restored))
-        guard chat.reach({ chat.edited == "**abc**" || chat.editor != nil }), chat.editor == nil else { return XCTFail("expected a field edit") }
+        if #available(macOS 12, *) {
+            guard chat.reach({ chat.edited == "**abc**" || chat.editor != nil }), chat.editor == nil else { return XCTFail("expected a field edit") }
+        } else {
+            XCTAssertTrue(chat.reach { chat.edited == "**abc**" })
+        }
         chat.sendField(to: requests)
         XCTAssertTrue(chat.reach { (try? chat.shownMessage(61))?.text == "abc" })
         XCTAssertEqual(try chat.shownMessage(61).textEntities?.entities, [.init(range: 0 ..< 3, type: .Bold)])
@@ -338,6 +348,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testARefusedCodeBlockKeepsItsLanguageAndPrivacy() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let (chat, requests) = try openArticle(article("Sent")), code = "let x = 1"
         let draft = words(code, [.init(range: 0 ..< code.utf16.count, type: .Pre(language: "swift"))])
         for retry in [false, true] {
@@ -351,6 +362,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testARefusedArticleOfAGoneMessageStaysAway() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let (chat, requests) = try openArticle(article("Sent")), typed = article("Typed")
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: "ok", checked: false)) }
         for (number, gone, notices) in [(61, "before the answer", 1), (60, "by hand", 2), (59, "before it opens", 3), (58, "under its window", 4), (57, "before the next save", 6)] as [(Int32, String, Int)] {
@@ -364,10 +376,15 @@ extension ChatHistoryMediaModeTests {
             chat.settle()
             XCTAssertEqual(chat.shownArticle, notices > 3 ? typed : nil, gone)
             switch gone {
-            case "before it opens": chat.write(""); chat.reopen()
-            case "under its window": LoomModals.closeAll(in: chat.window)
-            case "before the next save": chat.save(richTextOutgoing(from: article("Typed on")), over: message)
-            default: requests.answer("MESSAGE_ID_INVALID")
+            case "before it opens":
+                chat.write("")
+                chat.reopen()
+            case "under its window":
+                LoomModals.closeAll(in: chat.window)
+            case "before the next save":
+                chat.save(richTextOutgoing(from: article("Typed on")), over: message)
+            default:
+                requests.answer("MESSAGE_ID_INVALID")
             }
             XCTAssertTrue(chat.reach { chat.editor == nil && requests.notices == notices }, gone)
             chat.settle()
@@ -398,6 +415,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAReturnedArticleLeavesANewerChangeOfAnotherWindow() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let sent = article("Sent"), (chat, requests) = try openArticle(sent), second = OpenChat(chat.context), message = try chat.shownMessage(61)
         let edits = RefusedEdits(), place = chat.chat.chatInteraction.editPlace, edit = ChatEditState(message: message)
         let first = ChatInterfaceState().withUpdatedInputState(.init(inputText: "first")), other = ChatInterfaceState().withUpdatedInputState(.init(inputText: "second"))
@@ -433,6 +451,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAReturnedArticleStaysUntilItsDeletionIsConfirmed() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let typed = article("Typed"), (chat, requests) = try openArticle(article("Sent"))
         chat.save(richTextOutgoing(from: typed), over: try chat.shownMessage(61), expecting: requests)
         chat.refuse(requests)
@@ -503,8 +522,9 @@ extension ChatHistoryMediaModeTests {
             let pending = try target.shownMessage(id), edit = ChatEditState(message: pending)
             XCTAssertEqual(RefusedEdits.shared.includingPendingMedia(edit, account: boris.id).editMedia, .keep)
             target.chat.chatInteraction.beginEditingMessage(pending)
-            if id == 60 { target.save(words("changed again"), over: pending) }
-            else {
+            if #available(macOS 12, *), id == 60 {
+                target.save(words("changed again"), over: pending)
+            } else {
                 target.write("changed again")
                 if id == 62 { chat.refuse(requests) }
                 if id == 63 {
@@ -702,6 +722,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testOnlyWhatChangedInTheArticleEditorIsSentShownAndKept() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let (chat, requests) = try openEditing(), text = RichText.concat([.plain("some "), .bold(.plain("words"))])
         let title = article("Title")
         let rows = [RichText.plain("Title"), text].map { InstantPageTableRow(cells: [InstantPageTableCell(text: $0, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)]) }, button = InstantPageButton(text: .plain("Open"), action: .url("https://example.org"), color: nil)
@@ -768,9 +789,9 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNil(chat.edited)
     }
 
-    private func openLink(_ page: TelegramMediaWebpage = link, text: String = "https://example.org/rig", entities: [MessageTextEntity] = [], above: Bool = true, waitForPreview: Bool = true) throws -> (OpenChat, EditRequests) {
+    private func openLink(_ page: TelegramMediaWebpage = link, text: String = "https://example.org/rig", entities: [MessageTextEntity] = [], above: Bool = true, isSafe: Bool = true, waitForPreview: Bool = true) throws -> (OpenChat, EditRequests) {
         let (chat, requests) = try openEditing()
-        var attributes: [EngineMessage.Attribute] = above ? [WebpagePreviewMessageAttribute(leadingPreview: true, forceLargeMedia: nil, isManuallyAdded: false, isSafe: false), InvertMediaMessageAttribute()] : []
+        var attributes: [EngineMessage.Attribute] = above ? [WebpagePreviewMessageAttribute(leadingPreview: true, forceLargeMedia: nil, isManuallyAdded: false, isSafe: isSafe), InvertMediaMessageAttribute()] : []
         if !entities.isEmpty { attributes.append(TextEntitiesMessageAttribute(entities: entities)) }
         chat.add([chat.outgoing(61, text, attributes, [page])])
         chat.begin(61)
@@ -781,12 +802,17 @@ extension ChatHistoryMediaModeTests {
     func testAnEditMovesItsLinkPreviewBelowTheText() throws {
         let original = "https://example.org/rig", new = "https://example.org/other"
         for (isAbove, isPasted, url, loaded, quick) in [(true, false, original, false, false), (false, false, original, false, false), (true, false, original, true, false), (true, false, original, true, true), (true, true, original, true, false), (false, true, original, true, false), (false, true, new, false, false), (true, false, new, true, true)] {
+            if #unavailable(macOS 12), isPasted { continue }
             let page = loadedPage(url)
-            let (chat, requests) = try openLink(loaded ? loadedPage(original) : link)
+            let (chat, requests) = try openLink(loaded ? loadedPage(original) : link, isSafe: false)
             if !isPasted && url != original { chat.write(url) }
             if url != original { chat.chat.chatInteraction.update { $0.updatedUrlPreview((url, page)) } }
             chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(!isAbove).withUpdatedLargeMedia(true) } }
-            if isPasted { chat.save(words(url), over: try chat.shownMessage(61)) } else { chat.chat.chatInteraction.sendMessage(false, nil, nil) }
+            if #available(macOS 12, *), isPasted {
+                chat.save(words(url), over: try chat.shownMessage(61))
+            } else {
+                chat.chat.chatInteraction.sendMessage(false, nil, nil)
+            }
             XCTAssertTrue(chat.reach { requests.held.with { $0.first?.payload[6] } == (isAbove ? 1 : 0) }, "\(isAbove) \(isPasted)")
             XCTAssertTrue(chat.reach { (try? chat.shownMessage(61))?.webpagePreviewAttribute?.forceLargeMedia == true })
             let shown = try chat.shownMessage(61)
@@ -798,9 +824,12 @@ extension ChatHistoryMediaModeTests {
                 let first = try XCTUnwrap(requests.held.with { $0.first?.payload })
                 XCTAssertEqual(chat.kept(61)?.preview?.1, page)
                 XCTAssertNotNil(first.range(of: Data([5, 0, 0, 0, UInt8(url.utf8.count)]) + Data(url.utf8)))
-                if isPasted { try chat.retry(requests, over: 61) }
-                else {
+                if #available(macOS 12, *), isPasted {
+                    try chat.retry(requests, over: 61)
+                } else {
                     try chat.retryField(requests) { XCTAssertEqual(chat.edited, url) }
+                }
+                if #available(macOS 12, *), !isPasted {
                     chat.refuse(requests)
                     let third = "https://example.org/third"
                     chat.write(third)
@@ -836,6 +865,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testSwitchingBetweenIdenticalLinksKeepsTheSecondPreviewHidden() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let url = "https://example.org/rig", (chat, requests) = try openLink(loadedPage(url), waitForPreview: false)
         chat.add([chat.outgoing(62, url)])
         XCTAssertTrue(chat.reach { chat.ids.contains(62) && chat.state.urlPreview?.0 == url })
@@ -852,6 +882,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testEditingAgainBeforeTheReplyKeepsThePreviewHidden() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let anchor = "https://example.org/article#overview"
         try hideAndEditAgain(anchor, "https://example.org/article", field: true, second: anchor)
         try hideAndEditAgain("example.org", "https://example.org/", field: true, second: "example.org")
@@ -861,6 +892,7 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    @available(macOS 12, *)
     private func hideAndEditAgain(_ url: String, _ address: String, field: Bool, second: String) throws {
         let (chat, requests) = try openLink(loadedPage(address), text: url)
         let interaction = chat.chat.chatInteraction
@@ -930,10 +962,12 @@ extension ChatHistoryMediaModeTests {
                                   (post, "http://alice.t.me/42"), (post, "https://alice.t.me/43")] {
                 XCTAssertFalse(matchesPreviewURL(card, input: .init(inputText: input), context: chat.context), input)
             }
-            chat.save(words("\(text) here", entities), over: try chat.shownMessage(61), expecting: requests)
-            XCTAssertEqual(chat.kept(61)?.preview?.1, page, address)
-            XCTAssertEqual(requests.held.with { $0.first?.payload[6] }, 1)
-            try chat.retry(requests, over: 61)
+            if #available(macOS 12, *) {
+                chat.save(words("\(text) here", entities), over: try chat.shownMessage(61), expecting: requests)
+                XCTAssertEqual(chat.kept(61)?.preview?.1, page, address)
+                XCTAssertEqual(requests.held.with { $0.first?.payload[6] }, 1)
+                try chat.retry(requests, over: 61)
+            }
             try chat.accept(requests, closing: true)
         }
     }
@@ -991,6 +1025,7 @@ extension ChatHistoryMediaModeTests {
             try chat.accept(edits, closing: true)
         }
         for (paste, wait) in [(false, false), (false, true), (true, false), (true, true)] {
+            if #unavailable(macOS 12), paste { continue }
             for hide in [true, false] { try changePreview(paste: paste, wait: wait, hide: hide) }
         }
     }
@@ -1020,7 +1055,7 @@ extension ChatHistoryMediaModeTests {
         if wait && hide { XCTAssertTrue(chat.reach { chat.state.urlPreview == nil }) }
         if wait && !hide { XCTAssertFalse(chat.reach(within: 0.3) { chat.state.urlPreview?.0 != b }) }
         if !hide { XCTAssertEqual(chat.state.urlPreview?.0, b) }
-        if paste { chat.save(words(text), over: try chat.shownMessage(id), expecting: requests) }
+        if #available(macOS 12, *), paste { chat.save(words(text), over: try chat.shownMessage(id), expecting: requests) }
         else { chat.sendField(to: requests) }
         let payload = try XCTUnwrap(requests.held.with { $0.first?.payload })
         XCTAssertEqual(payload[4] & 2, hide ? 2 : 0)
@@ -1029,13 +1064,14 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(chat.kept(id)?.preview?.1, second)
             XCTAssertTrue(chat.reach { (try? chat.shownMessage(id))?.anyMedia as? TelegramMediaWebpage == second })
         }
-        if paste { try chat.retry(requests, over: id) }
+        if #available(macOS 12, *), paste { try chat.retry(requests, over: id) }
         else { try chat.retryField(requests) { XCTAssertEqual(chat.edited, text) } }
         XCTAssertEqual(chat.kept(id)?.preview?.1, hide ? nil : second)
         try chat.accept(requests, closing: true)
     }
 
     func testRetryingACaptionDoesNotPickUpAnotherEditsPreview() throws {
+        guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let url = "https://example.org/rig", (chat, requests) = try openLink(loadedPage(url), waitForPreview: false)
         chat.chat.chatInteraction.cancelEditing(true)
         chat.add([chat.outgoing(62, "Caption", [], [photo])])
@@ -1088,6 +1124,7 @@ extension ChatHistoryMediaModeTests {
         chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedLargeMedia(nil).withUpdatedInputState(.init(inputText: "read https://example.org/rig")) } }
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { requests.held.with { $0.first?.payload[6] } == 1 })
+        XCTAssertTrue(chat.reach { (try? chat.shownMessage(61)).map { $0.text == "read https://example.org/rig" && $0.webpagePreviewAttribute?.isSafe == true } == true })
         XCTAssertEqual(restored()?.effectiveLinkBelowMessage, false)
     }
 
@@ -1098,6 +1135,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNil(chat.chat.chatInteraction.linkPreview(of: edit).look)
         chat.close()
         for text in ["no link", first] {
+            guard #available(macOS 12, *) else { break }
             let (chat, requests) = try openLink(page, text: old)
             chat.save(words(text), over: try chat.shownMessage(61), expecting: requests)
             XCTAssertTrue(chat.reach { (try? chat.shownMessage(61))?.text == text })

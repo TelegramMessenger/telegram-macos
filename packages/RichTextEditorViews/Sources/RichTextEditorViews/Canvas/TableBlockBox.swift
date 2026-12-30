@@ -240,7 +240,14 @@ final class TableBlockBox: CanvasBlock {
             guard !geometryMatches else { return nil }
             let measure = measurements[row][column]
             let free = max(0, rect.height - cellPadding * 2 - measure.height)
-            let factor: CGFloat = switch cellVAlign[row][column] { case .top: 0; case .middle: 0.5; case .bottom: 1 }
+            let factor: CGFloat = switch cellVAlign[row][column] {
+            case .top:
+                0
+            case .middle:
+                0.5
+            case .bottom:
+                1
+            }
             let origin = CGPoint(x: rect.minX + cellPadding, y: rect.minY + cellPadding + free * factor)
             stack.layout(origin: origin, width: cellContentWidth(column))
             if measure.keys.count == stack.boxes.count {

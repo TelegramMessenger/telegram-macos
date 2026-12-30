@@ -615,9 +615,12 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
 
     private func outgoing(_ composed: ComposedRichMessage) -> (String, [EngineMessage.Attribute])? {
         switch composed {
-        case let .rich(page): ("", [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)])
-        case let .plain(text, entities): (text, entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)])
-        case .empty: nil
+        case let .rich(page):
+            ("", [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)])
+        case let .plain(text, entities):
+            (text, entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)])
+        case .empty:
+            nil
         }
     }
 

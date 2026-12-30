@@ -25,13 +25,20 @@ public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
 
     private static func flag(_ type: Int32, in range: Range<Int>) -> Self {
         switch type {
-        case 1: .italic(range)
-        case 4: .code(range)
-        case 6: .strikethrough(range)
-        case 7: .spoiler(range)
-        case 8: .underline(range)
-        case 12: .analyticsExcluded(range)
-        default: .bold(range)
+        case 1:
+            .italic(range)
+        case 4:
+            .code(range)
+        case 6:
+            .strikethrough(range)
+        case 7:
+            .spoiler(range)
+        case 8:
+            .underline(range)
+        case 12:
+            .analyticsExcluded(range)
+        default:
+            .bold(range)
         }
     }
 
@@ -64,19 +71,32 @@ public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
 
     private var fields: (range: Range<Int>, weight: Int, storedType: Int32) {
         switch self {
-        case let .bold(r): (r, 0, 0)
-        case let .italic(r): (r, 1, 1)
-        case let .pre(r, _): (r, 2, 2)
-        case let .code(r): (r, 3, 4)
-        case let .strikethrough(r): (r, 4, 6)
-        case let .uid(r, _): (r, 5, 3)
-        case let .url(r, _): (r, 6, 5)
-        case let .spoiler(r): (r, 7, 7)
-        case let .underline(r): (r, 8, 8)
-        case let .animated(r, _, _, _, _): (r, 9, 9)
-        case let .date(r, _, _): (r, 10, 11)
-        case let .quote(r, _): (r, 11, 10)
-        case let .analyticsExcluded(r): (r, 12, 12)
+        case let .bold(r):
+            (r, 0, 0)
+        case let .italic(r):
+            (r, 1, 1)
+        case let .pre(r, _):
+            (r, 2, 2)
+        case let .code(r):
+            (r, 3, 4)
+        case let .strikethrough(r):
+            (r, 4, 6)
+        case let .uid(r, _):
+            (r, 5, 3)
+        case let .url(r, _):
+            (r, 6, 5)
+        case let .spoiler(r):
+            (r, 7, 7)
+        case let .underline(r):
+            (r, 8, 8)
+        case let .animated(r, _, _, _, _):
+            (r, 9, 9)
+        case let .date(r, _, _):
+            (r, 10, 11)
+        case let .quote(r, _):
+            (r, 11, 10)
+        case let .analyticsExcluded(r):
+            (r, 12, 12)
         }
     }
 
@@ -95,7 +115,8 @@ public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
         try container.encode(Int32(fields.range.upperBound), forKey: "end")
         try container.encode(fields.storedType, forKey: "_rawValue")
         switch self {
-        case .bold, .italic, .code, .strikethrough, .spoiler, .underline, .analyticsExcluded: break
+        case .bold, .italic, .code, .strikethrough, .spoiler, .underline, .analyticsExcluded:
+            break
         case let .pre(_, language):
             try container.encodeIfPresent(language, forKey: "language")
         case let .uid(_, uid):
@@ -122,21 +143,31 @@ public extension ChatTextInputAttribute {
 
     func isSameAttribute(_ rhs: ChatTextInputAttribute) -> Bool {
         switch (self, rhs) {
-        case (.quote, _), (.animated, _): false
-        case let (.url(_, left), .url(_, right)): left.utf8.elementsEqual(right.utf8)
-        default: updateRange(rhs.range) == rhs
+        case (.quote, _), (.animated, _):
+            false
+        case let (.url(_, left), .url(_, right)):
+            left.utf8.elementsEqual(right.utf8)
+        default:
+            updateRange(rhs.range) == rhs
         }
     }
 
     func updateRange(_ range: Range<Int>) -> ChatTextInputAttribute {
         switch self {
-        case .bold, .italic, .code, .strikethrough, .spoiler, .underline, .analyticsExcluded: Self.flag(fields.storedType, in: range)
-        case let .pre(_, language): .pre(range, language)
-        case let .uid(_, uid): .uid(range, uid)
-        case let .url(_, url): .url(range, url)
-        case let .animated(_, id, fileId, file, info): .animated(range, id, fileId, file, info)
-        case let .quote(_, collapsed): .quote(range, collapsed)
-        case let .date(_, date, format): .date(range, date, format: format)
+        case .bold, .italic, .code, .strikethrough, .spoiler, .underline, .analyticsExcluded:
+            Self.flag(fields.storedType, in: range)
+        case let .pre(_, language):
+            .pre(range, language)
+        case let .uid(_, uid):
+            .uid(range, uid)
+        case let .url(_, url):
+            .url(range, url)
+        case let .animated(_, id, fileId, file, info):
+            .animated(range, id, fileId, file, info)
+        case let .quote(_, collapsed):
+            .quote(range, collapsed)
+        case let .date(_, date, format):
+            .date(range, date, format: format)
         }
     }
 }
@@ -145,19 +176,32 @@ public extension ChatTextInputAttribute {
 public func chatTextAttributes(from entities: TextEntitiesMessageAttribute) -> [ChatTextInputAttribute] {
     entities.entities.compactMap { entity in
         switch entity.type {
-        case .Bold: .bold(entity.range)
-        case .Italic: .italic(entity.range)
-        case .Code: .code(entity.range)
-        case let .Pre(language): .pre(entity.range, language)
-        case let .TextMention(peerId): .uid(entity.range, peerId.id._internalGetInt64Value())
-        case let .TextUrl(url): .url(entity.range, url)
-        case .Strikethrough: .strikethrough(entity.range)
-        case .Spoiler: .spoiler(entity.range)
-        case .Underline: .underline(entity.range)
-        case let .CustomEmoji(_, fileId): .animated(entity.range, "\(UInt32.random(in: .min ... .max))", fileId, nil, nil)
-        case let .BlockQuote(collapsed): .quote(entity.range, collapsed)
-        case let .FormattedDate(format, date): .date(entity.range, date, format: format)
-        default: nil
+        case .Bold:
+            .bold(entity.range)
+        case .Italic:
+            .italic(entity.range)
+        case .Code:
+            .code(entity.range)
+        case let .Pre(language):
+            .pre(entity.range, language)
+        case let .TextMention(peerId):
+            .uid(entity.range, peerId.id._internalGetInt64Value())
+        case let .TextUrl(url):
+            .url(entity.range, url)
+        case .Strikethrough:
+            .strikethrough(entity.range)
+        case .Spoiler:
+            .spoiler(entity.range)
+        case .Underline:
+            .underline(entity.range)
+        case let .CustomEmoji(_, fileId):
+            .animated(entity.range, "\(UInt32.random(in: .min ... .max))", fileId, nil, nil)
+        case let .BlockQuote(collapsed):
+            .quote(entity.range, collapsed)
+        case let .FormattedDate(format, date):
+            .date(entity.range, date, format: format)
+        default:
+            nil
         }
     }
 }
@@ -415,19 +459,32 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         var entities = attributes.compactMap { attribute -> MessageTextEntity? in
             let type: MessageTextEntityType
             switch attribute {
-            case .bold: type = .Bold
-            case .strikethrough: type = .Strikethrough
-            case .spoiler: type = .Spoiler
-            case .underline: type = .Underline
-            case .italic: type = .Italic
-            case let .pre(_, language): type = .Pre(language: language)
-            case .code: type = .Code
-            case let .uid(_, uid): type = .TextMention(peerId: mentionedPeer(uid))
-            case let .url(_, url): type = .TextUrl(url: url)
-            case let .animated(_, _, fileId, _, _): type = .CustomEmoji(stickerPack: nil, fileId: fileId)
-            case let .quote(_, collapsed): type = .BlockQuote(isCollapsed: collapsed)
-            case let .date(_, date, format): type = .FormattedDate(format: format, date: date)
-            case .analyticsExcluded: return nil
+            case .bold:
+                type = .Bold
+            case .strikethrough:
+                type = .Strikethrough
+            case .spoiler:
+                type = .Spoiler
+            case .underline:
+                type = .Underline
+            case .italic:
+                type = .Italic
+            case let .pre(_, language):
+                type = .Pre(language: language)
+            case .code:
+                type = .Code
+            case let .uid(_, uid):
+                type = .TextMention(peerId: mentionedPeer(uid))
+            case let .url(_, url):
+                type = .TextUrl(url: url)
+            case let .animated(_, _, fileId, _, _):
+                type = .CustomEmoji(stickerPack: nil, fileId: fileId)
+            case let .quote(_, collapsed):
+                type = .BlockQuote(isCollapsed: collapsed)
+            case let .date(_, date, format):
+                type = .FormattedDate(format: format, date: date)
+            case .analyticsExcluded:
+                return nil
             }
             return MessageTextEntity(range: attribute.range, type: type)
         }
@@ -442,14 +499,18 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         for extracted in extractDates(from: inputText, words: appDateLexicon()) {
             let overlaps = entities.contains { entity in
                 switch entity.type {
-                case .Bold, .Italic, .Strikethrough, .Underline, .Spoiler: false
-                default: entity.range.overlaps(extracted.range)
+                case .Bold, .Italic, .Strikethrough, .Underline, .Spoiler:
+                    false
+                default:
+                    entity.range.overlaps(extracted.range)
                 }
             }
             guard !overlaps, let timestamp = Int32(exactly: extracted.date.timeIntervalSince1970.rounded(.towardZero)) else { continue }
             let format: MessageTextEntityType.DateTimeFormat = switch extracted.format {
-            case .relative: .relative
-            case let .full(time, date): .full(timeFormat: time ? .short : nil, dateFormat: date ? .short : nil, dayOfWeek: false)
+            case .relative:
+                .relative
+            case let .full(time, date):
+                .full(timeFormat: time ? .short : nil, dateFormat: date ? .short : nil, dayOfWeek: false)
             }
             entities.append(MessageTextEntity(range: extracted.range, type: .FormattedDate(format: format, date: timestamp)))
         }
@@ -476,22 +537,33 @@ package func chatInputStateText(_ inputText: String, attributes: [ChatTextInputA
             result.addAttribute(key, value: value, range: range)
         }
         switch attribute {
-        case .bold: add(TextInputAttributes.bold)
-        case .italic: add(TextInputAttributes.italic)
-        case .code: add(TextInputAttributes.monospace)
-        case let .pre(_, language): add(TextInputAttributes.code, language ?? "")
-        case let .uid(_, id): add(TextInputAttributes.textMention, comparableValue(ChatTextInputTextMentionAttribute(peerId: mentionedPeer(id))))
-        case let .url(_, url): add(TextInputAttributes.textUrl, comparableValue(TextInputTextUrlAttribute(url: url)))
+        case .bold:
+            add(TextInputAttributes.bold)
+        case .italic:
+            add(TextInputAttributes.italic)
+        case .code:
+            add(TextInputAttributes.monospace)
+        case let .pre(_, language):
+            add(TextInputAttributes.code, language ?? "")
+        case let .uid(_, id):
+            add(TextInputAttributes.textMention, comparableValue(ChatTextInputTextMentionAttribute(peerId: mentionedPeer(id))))
+        case let .url(_, url):
+            add(TextInputAttributes.textUrl, comparableValue(TextInputTextUrlAttribute(url: url)))
         case let .animated(_, emoji, fileId, file, collectionId):
             add(TextInputAttributes.customEmoji, comparableValue(TextInputTextCustomEmojiAttribute(collectionId: collectionId, fileId: fileId, file: file, emoji: emoji)))
-        case .strikethrough: add(TextInputAttributes.strikethrough)
-        case .underline: add(TextInputAttributes.underline)
-        case .spoiler: add(TextInputAttributes.spoiler)
+        case .strikethrough:
+            add(TextInputAttributes.strikethrough)
+        case .underline:
+            add(TextInputAttributes.underline)
+        case .spoiler:
+            add(TextInputAttributes.spoiler)
         case let .quote(_, collapsed):
             let quote = reusable.flatMap { reusableQuote(in: $0, range: range, collapsed: collapsed) } ?? TextInputTextQuoteAttribute(collapsed: collapsed)
             add(TextInputAttributes.quote, comparableValue(quote))
-        case let .date(_, date, format): add(TextInputAttributes.formattedDate, comparableValue(TextInputTextDateAttribute(date: date, format: format)))
-        case .analyticsExcluded: add(chatInputAnalyticsExcludedAttribute)
+        case let .date(_, date, format):
+            add(TextInputAttributes.formattedDate, comparableValue(TextInputTextDateAttribute(date: date, format: format)))
+        case .analyticsExcluded:
+            add(chatInputAnalyticsExcludedAttribute)
         }
     }
     return result
