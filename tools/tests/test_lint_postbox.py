@@ -308,10 +308,18 @@ class PostboxTests(unittest.TestCase):
                     return lint.main(list(arguments), root)
 
             self.assertEqual(run("--ci"), 1)
+            self.assertEqual(run("--ci", "packages/A"), 0)
+            self.assertEqual(run("--ci", "packages/B"), 1)
+            self.assertEqual(run("packages/B"), 0)
             files[2].write_text("import TelegramCore\n")
             self.assertEqual(run("--ci"), 0)
             self.assertEqual(run("--update-baseline"), 0)
             self.assertEqual(json.loads(baseline.read_text()), {"packages/A": 1, "packages/A:tests": 1})
+            extra_test = files[1].with_name("extra.swift")
+            extra_test.write_text("import Postbox\n")
+            self.assertEqual(run("--ci", "packages/A"), 1)
+            self.assertEqual(run("--ci", "packages/A:tests"), 1)
+            self.assertEqual(run("--ci", "packages/B"), 0)
 
 
 if __name__ == "__main__":
