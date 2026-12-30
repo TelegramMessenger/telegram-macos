@@ -28,6 +28,16 @@ test "More menu matches native gif rows" {
     ]])
 }
 
+test "the photo of a link has a Save button only where saving is allowed" {
+    set(data: ["entry": ["kind": "message", "ad": false, "protected": true, "media": ["kind": "webpage", "playable": false]]])
+    handle("controlsChanged", args: [data])
+    expect(element("rotate").exists)
+    expect(!element("fastSave").exists)
+    set(data: ["entry": ["kind": "message", "ad": false, "protected": false, "media": ["kind": "webpage", "playable": false]]])
+    handle("controlsChanged", args: [data])
+    expect(element("fastSave").exists)
+}
+
 test "More menu matches native protected rows" {
     handle("prepareMoreMenu", args: [["protected": true, "delete": ["current": ["photo": true], "members": []]]])
     expectCall("ui.menu", args: ["controlsMenuPick", [
