@@ -352,6 +352,10 @@ def analyze(folder, trace):
             raise ValueError("Invalid gesture in trace")
         check_frames(folder, name, samples, index == 0, trace["source"])
         check_resize(folder, name, samples)
+        if index and name == "turn-down" and trace["source"] == "window":
+            previous_name, previous_samples = trace["groups"][index - 1]
+            if previous_name == "turn-up" and samples[0][0] < previous_samples[-1][0]:
+                raise ValueError(f"Frame time went backwards from turn-up to turn-down in {samples[0][8]['image']}")
     findings = []
     total = 0
     detector = Detector()
