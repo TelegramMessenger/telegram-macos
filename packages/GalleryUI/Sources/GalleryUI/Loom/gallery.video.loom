@@ -327,7 +327,11 @@ func previewX(trackX, trackWidth, width) = max(10, min(viewWidth - width - 10, p
 func captionBottom() {
     let bottom = viewHeight - 14 - (hasAd() ? adHeight() + 8 : 0)
     let controls = controlsHidden ? bottom : min(bottom, (data.previewFrame != nil ? previewY(previewSize(data.previewFrame).h) : panelY()) - 2)
-    return min(controls, viewHeight - (data.captionInset ?? 0) - 2)
+    let limit = min(bottom, viewHeight - (data.captionInset ?? 0) - 2)
+    let line = round((data.captionFrame.size ?? 0) * 1.32) + 6
+    let preview = data.previewFrame == nil ? 0 : previewSize(data.previewFrame).h
+    let below = max(panelY() + controlsHeight(), preview > 0 ? previewY(preview) + preview : 0)
+    return controls < line && limit >= below + line ? limit : min(controls, limit)
 }
 func previewY(height) = panelY() < height + 10 && panelY() + controlsHeight() + 10 + height <= viewHeight
     ? panelY() + controlsHeight() + 10 : max(0, panelY() - height - 10)
