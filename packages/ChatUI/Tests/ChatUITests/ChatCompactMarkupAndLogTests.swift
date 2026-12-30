@@ -201,7 +201,7 @@ extension ChatHistoryMediaModeTests {
                                                 row: .zero, dx: 0, bubble: .zero, time: nil, texts: [], body: nil, selectables: [], regions: regions)
             XCTAssertEqual(target.region(at: point), .boost)
             XCTAssertTrue(target.isPressable(at: point, host: nil))
-            XCTAssertTrue(ChatLoomDrawnRegionActions.perform(.boost, target: target, local: point, root: LoomView()))
+            XCTAssertTrue(try ChatLoomDrawnRegionActions.perform(.boost, target: target, local: point, root: LoomView(document: try LoomCompiler.compile("Rect()"))))
             XCTAssertEqual(opened, 1)
         }
     }
