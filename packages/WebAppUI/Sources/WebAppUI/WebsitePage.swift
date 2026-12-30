@@ -337,7 +337,6 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
 }
 
 extension WebsiteSession: LoomPageBackend {
-    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .authorizeLink(_, token) = action.fields else { return false }
         if let login = consumeLogin(token) {
@@ -345,7 +344,6 @@ extension WebsiteSession: LoomPageBackend {
         }
         return true
     }
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }
 
 final class WebPageBackend: LoomPageBackend {
@@ -353,5 +351,4 @@ final class WebPageBackend: LoomPageBackend {
     init(_ page: any LoomPageBackend) { self.page = page }
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { page?.observe(read, call, backend, emit) }
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { page?.perform(action, call, backend) ?? false }
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }

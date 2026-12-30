@@ -2,7 +2,6 @@ import AppAnalytics
 import PlatformServices
 import TelegramCore
 import SwiftSignalKit
-import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI

@@ -1,7 +1,6 @@
 import PlatformServices
 import Foundation
 import AppAnalytics
-import ChatModeTypes
 import InputDataUI
 import LoomSignalBridge
 import LoomUI

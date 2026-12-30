@@ -2,7 +2,7 @@ import BrowserFind
 import Foundation; import InputDataUI
 import Strings
 import LockdownMode
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
