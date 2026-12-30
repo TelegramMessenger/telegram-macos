@@ -1,7 +1,6 @@
 // swift-tools-version:5.9
 
 import PackageDescription
-import Foundation
 
 let platformServices: Package.Dependency = .package(name: "PlatformServices", path: "../PlatformServices")
 let loom: Package.Dependency = .package(name: "Loom", path: "../Loom")
