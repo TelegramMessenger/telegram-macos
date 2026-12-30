@@ -172,6 +172,8 @@ on key(name, modifiers) {
     if name == "search" || (name == "escape" && searching) {
         emit("rightButton")
     } else if !searching && (name == "end" || (name == "down" && contains(modifiers ?? [], "cmd"))) {
+        focusedEvent = ""
+        focusedLink = ""
         scroll.to("history", "bottom", false)
     } else if !searching && (name == "up" || name == "down" || name == "left" || name == "right") && count(groups) > 0 {
         let current = findIndex(groups, g => groupId(g) == focusedEvent)
