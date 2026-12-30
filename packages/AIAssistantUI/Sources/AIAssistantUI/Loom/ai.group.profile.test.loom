@@ -99,3 +99,41 @@ test "members can be added from the custom agents outside the group" {
     expect(candidates() == [["title": "C", "id": 3]])
     expect(canAdd())
 }
+
+test "the name and the members wait while a change is being saved" {
+    set(id: 4, group: ["ids": [1, 2], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [["id": 3, "name": "C"]], "maximum": 8, "saving": true, "chatList": false, "summary": false, "discuss": false, "members": [
+            ["id": 1, "known": true, "name": "A", "role": "", "avatar": ""],
+            ["id": 2, "known": true, "name": "B", "role": "", "avatar": ""],
+        ]])
+    tap("action.pencil")
+    handle("open", args: ["name"])
+    handle("more", args: ["rename"])
+    menu("member.2")
+    handle("memberMenu", args: ["lead"])
+    handle("memberMenu", args: ["remove"])
+    handle("addMember", args: [3])
+    expect(!canAdd())
+    expectCall("aiProfile.renameGroup", count: 0)
+    expectCall("aiProfile.setMembers", count: 0)
+}
+
+test "a failed save gives back the name, Add and the member menu at once" {
+    set(id: 4, group: ["ids": [1, 2], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [["id": 3, "name": "C"]], "maximum": 8, "saving": true, "chatList": false, "summary": false, "discuss": false, "members": [
+            ["id": 1, "known": true, "name": "A", "role": "", "avatar": ""],
+            ["id": 2, "known": true, "name": "B", "role": "", "avatar": ""],
+        ]])
+    set(group: ["ids": [1, 2], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [["id": 3, "name": "C"]], "maximum": 8, "saving": false, "chatList": false, "summary": false, "discuss": false, "members": [
+            ["id": 1, "known": true, "name": "A", "role": "", "avatar": ""],
+            ["id": 2, "known": true, "name": "B", "role": "", "avatar": ""],
+        ]])
+    handle("groupError", args: [["kind": "unavailable"]])
+    expect(group.name == "Crew")
+    expect(group.ids == [1, 2])
+    expect(canAdd())
+    tap("action.pencil")
+    expectCall("aiProfile.renameGroup", count: 1)
+    handle("addMember", args: [3])
+    menu("member.2")
+    handle("memberMenu", args: ["remove"])
+    expectCall("aiProfile.setMembers", count: 2)
+}
