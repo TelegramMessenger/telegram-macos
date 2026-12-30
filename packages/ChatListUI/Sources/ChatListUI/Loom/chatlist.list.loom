@@ -1228,7 +1228,7 @@ func sessionLayout(labels, width, scale) {
     return ["height": title.height + info.height + 64, "cardWidth": card, "buttonsY": title.height + info.height + 24,
         "title": [...title, "x": round((card - title.width) / 2)], "info": [...info, "x": round((card - info.width) / 2)],
         "accept": [...accept, "x": floor(scale * (half - accept.width) / 2) / scale],
-        "revoke": [...revoke, "x": floor(scale * (half + (half - revoke.width) / 2)) / scale]]
+        "revoke": [...revoke, "x": min(floor(scale * (half + (half - revoke.width) / 2)) / scale, card - revoke.width - 8)]]
 }
 
 func sessionLayoutFor(row) {

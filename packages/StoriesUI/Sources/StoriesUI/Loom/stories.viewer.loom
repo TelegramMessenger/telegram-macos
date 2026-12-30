@@ -793,6 +793,7 @@ component ViewerTooltip(layer) {
                     if tooltipHasButton(tooltip) {
                         Spacer()
                         TextButton(title: l10n("Story.Tooltip.Button.ViewInChat"), size: 13, weight: "medium", color: "accent", padH: 10, padV: 10, scale: 1.03)
+                            .priority(1)
                             .id("tooltipButton" + suffix)
                             .disabled(leaving)
                             .accessibilityRole(leaving ? "none" : "button")

@@ -180,3 +180,8 @@ test "spaces left in search bring back the chat actions" {
     tap("new-chat")
     expectCall("assistantSidebar.request", args: ["newChat", nil])
 }
+
+test "a hook without a name shows its event once" {
+    scenario("mixed")
+    expect(element("row:hooks:2").text == state("data").sections.hooks[0].title)
+}

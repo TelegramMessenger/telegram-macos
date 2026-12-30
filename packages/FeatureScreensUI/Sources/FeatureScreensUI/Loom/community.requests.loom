@@ -166,7 +166,7 @@ component RequestRow(request, separator, suggestion, actions, privateStatus, pri
                 RichLabel(spans: [["text": requester, "role": "strong", "tone": "accent"], ["text": suggestion]], role: .secondary).lineLimit(1)
                 Label(text: title, role: .headline).lineLimit(1).padding(top: 2)
                 if hasStatus {
-                    Label(text: status, role: .callout, tone: .secondary).lineLimit(1).padding(top: 2)
+                    Label(text: status, role: .callout, tone: .secondary).lineLimit(2).padding(top: 2)
                 }
                 ZStack(alignment: .topLeading) {
                     HStack(spacing: 8, alignment: .top) {
