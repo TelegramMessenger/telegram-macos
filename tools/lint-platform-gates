@@ -195,8 +195,8 @@ def scan(root):
 
 
 def load_allowlist(root):
-    data = load_json(os.path.join(root, ALLOWLIST), None) or {"allow": []}
-    entries = data.get("allow")
+    data = load_json(os.path.join(root, ALLOWLIST), {})
+    entries = (data or {"allow": []}).get("allow") if isinstance(data, dict) else None
     if not isinstance(entries, list):
         raise ValueError(f"{ALLOWLIST}: expected {{\"allow\": [entries]}}")
     allowed = {}
