@@ -215,7 +215,7 @@ final class LoomAppDataTests: XCTestCase {
 
     func testEmojiWindowAndRecentMutations() throws {
         try exercise([(.emojiWindow, "", ["ready": true, "packs": []])],
-                     actions: [#"account.setEmojiStatus("saved", "1_99")"#, "stickers.moreEmoji()", #"stickers.forgetAnimatedEmoji("1_99")"#,
+                     actions: [#"account.setEmojiStatus("saved", "1_99")"#, "stickers.moreEmoji()", "stickers.clearRecentEmoji()", #"stickers.forgetAnimatedEmoji("1_99")"#,
                                #"stickers.forgetEmoji("👍")"#, #"stickers.setSkinTone("👍", nil, "")"#])
         XCTAssertNil(LoomAppDataAction.setEmojiStatus.normalized(["", "1_99"]))
         XCTAssertNil(LoomAppDataAction.setEmojiStatus.normalized(["saved", "1_bad"]))
@@ -244,7 +244,7 @@ final class LoomAppDataTests: XCTestCase {
             (.searchStickers, "stickerGrid"), (.cancelStickerSearch, "stickerGrid"), (.retainStickerSearch, "stickerGrid"),
             (.removeRecentSticker, "stickerGrid"), (.favoriteSticker, "stickerGrid"), (.unfavoriteSticker, "stickerGrid"),
             (.setEmojiStatus, "emojiWindow"), (.setSkinTone, "emojiWindow"), (.forgetEmoji, "emojiWindow"),
-            (.forgetAnimatedEmoji, "emojiWindow"), (.moreEmoji, "emojiWindow"), (.chooseMedia, "emojiMedia"), (.copyEmoji, "emojiMedia"),
+            (.forgetAnimatedEmoji, "emojiWindow"), (.clearRecentEmoji, "emojiWindow"), (.moreEmoji, "emojiWindow"), (.chooseMedia, "emojiMedia"), (.copyEmoji, "emojiMedia"),
             (.deleteSet, "stickerMedia"), (.renameSet, "stickerMedia"), (.editSticker, "stickerMedia"), (.deleteSticker, "stickerMedia"), (.moveSticker, "stickerMedia"),
             (.searchGifs, "pickerMedia"), (.cancelGifSearch, "pickerMedia"), (.setGifSaved, "pickerMedia"),
             (.setFocusEmoji, "entertainment"), (.installSets, "entertainment"),

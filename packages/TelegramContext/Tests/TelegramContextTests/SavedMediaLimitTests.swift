@@ -66,6 +66,8 @@ final class SavedMediaLimitTests: XCTestCase {
         XCTAssertEqual(stored.animated, [files[1]])
         XCTAssertEqual(stored.skinModifiers, [skin])
         XCTAssertEqual(stored.emojies.prefix(9), EnginePreferencesEntry(RecentUsedEmoji(emojies: ["👍"] + first, animated: [], skinModifiers: []))?.get(RecentUsedEmoji.self)?.emojies.prefix(9))
+        try value(clearUsedEmoji(engine: engine))
+        XCTAssertTrue(try value(recentUsedEmoji(engine: engine)).isValueEqual(to: RecentUsedEmoji(emojies: [], animated: [], skinModifiers: [skin])))
     }
 
     func testAGifIsSavedAtTheLimitAndTheOldestLeaves() throws {

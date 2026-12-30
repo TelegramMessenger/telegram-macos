@@ -945,3 +945,35 @@ test "the left and right keys mark the emoji on that side, also in a right-to-le
     expect(keyStep("left", true) == 1 && keyStep("right", true) == -1)
     expect(keyStep("down", false) == 0 && keyStep("down", true) == 0)
 }
+
+test "a recent emoji of either kind offers to clear all of them, and only a yes to the question does it" {
+    set(data: ["mode": "emoji"])
+    handle("unicodeMenu", args: [["emoji": "🎈", "unmodified": "🎈", "source": "🎈"], true])
+    expectCall("ui.menu", args: ["unicodeMenuAction", [
+        ["id": "removeRecent", "title": "Remove From Recent", "destructive": true, "icon": "menu_delete"],
+        ["id": "clearRecent", "title": "Clear Recent Emoji", "destructive": true, "icon": "menu_delete"]
+    ]])
+    handle("unicodeMenuAction", args: ["clearRecent"])
+    expectCall("ui.confirm", args: ["clearRecentEmojiConfirmed", "Clear Recent Emoji", "Are you sure you want to clear recent emoji?", "Clear"])
+    expectCall("stickers.forgetEmoji", count: 0)
+    expectCall("stickers.clearRecentEmoji", count: 0)
+    handle("clearRecentEmojiConfirmed")
+    expectCall("stickers.clearRecentEmoji", count: 1)
+}
+
+test "the menu of a recent custom emoji asks the same question, and one of a pack has no such item" {
+    set(data: ["mode": "emoji"])
+    handle("animatedMenu", args: ["", true, ["id": "c1", "customText": "🔥", "stickerText": nil, "isCustomEmoji": true, "isAnimatedSticker": false, "isBundle": false, "isPremium": false, "placeholder": false], "a.c1"])
+    expectCall("ui.menu", args: ["animatedMenuAction", [
+        ["id": "removeRecent", "title": "Remove From Recent", "destructive": true, "icon": "menu_delete"],
+        ["id": "clearRecent", "title": "Clear Recent Emoji", "destructive": true, "icon": "menu_delete"]
+    ]])
+    handle("animatedMenuAction", args: ["clearRecent"])
+    expectCall("ui.confirm", count: 1)
+    expectCall("stickers.forgetAnimatedEmoji", count: 0)
+    handle("animatedMenu", args: ["42", false, ["id": "c1", "customText": "🔥", "stickerText": nil, "isCustomEmoji": true, "isAnimatedSticker": false, "isBundle": false, "isPremium": false, "placeholder": false], "a.c1"])
+    expectCall("ui.menu", args: ["animatedMenuAction", [
+        ["id": "viewSet", "title": "View Emoji Set", "icon": "menu_view_sticker_set"],
+        ["id": "copy", "title": "Copy", "icon": "menu_copy"]
+    ]])
+}

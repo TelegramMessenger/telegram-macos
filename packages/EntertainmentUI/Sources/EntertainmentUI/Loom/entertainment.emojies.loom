@@ -416,12 +416,20 @@ on unicodeTap(item, elementId) {
     emojiPanel.insertEmoji(item.emoji, elementId)
 }
 
+func recentItems() = [
+    ["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "destructive": true, "icon": "menu_delete"],
+    ["id": "clearRecent", "title": l10n("Emoji.ClearRecent"), "destructive": true, "icon": "menu_delete"]
+]
+on clearRecentEmoji() {
+    ui.confirm("clearRecentEmojiConfirmed", l10n("Emoji.ClearRecent"), l10n("Emoji.ClearRecent.Confirm"), l10n("Stickers.Confirm.ClearRecentOK"))
+}
+on clearRecentEmojiConfirmed() { stickers.clearRecentEmoji() }
+
 on unicodeMenu(item, isRecent) {
     let variants = glyphs.skinVariants(item.unmodified)
     let skinItems = map(range(count(variants)), i => ["id": "skin_" + str(i), "title": variants[i].emoji])
     let skins = map(range(count(variants)), i => ["id": "skin_" + str(i), "modifier": variants[i].modifier])
-    let recentItems = isRecent ? (count(skinItems) > 0 ? [["separator": true]] : []) + [["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "destructive": true, "icon": "menu_delete"]] : []
-    let choices = skinItems + recentItems
+    let choices = skinItems + (isRecent ? (count(skinItems) > 0 ? [["separator": true]] : []) + recentItems() : [])
     if count(choices) > 0 {
         menuTarget = ["kind": "unicode", "unmodified": item.unmodified, "source": item.source, "isRecent": isRecent, "skins": skins]
         ui.menu("unicodeMenuAction", choices)
@@ -432,6 +440,8 @@ on unicodeMenuAction(action) {
     if menuTarget != nil && menuTarget.kind == "unicode" {
         if action == "removeRecent" {
             stickers.forgetEmoji(menuTarget.source)
+        } else if action == "clearRecent" {
+            emit("clearRecentEmoji")
         } else {
             let hit = first(filterEq(menuTarget.skins, "id", action))
             if hit != nil {
@@ -486,7 +496,7 @@ on animatedMenu(packId, isRecent, item, elementId) {
                 ? devItems + (item.isBundle ? [] : map(itemRules.statusTimers(), sec => ["id": "timer_" + str(sec), "title": l10n("CustomStatus.Menu.Timer", duration.formatInterval(sec))]) + (data.debugFocusFilter ? [["separator": true], ["id": "focusFilter", "title": "Apply for Focus Filter"]] : []))
                 : devItems
                     + (data.userIsPremium && item.isCustomEmoji && (data.mode == "emoji" || data.mode == "stories" || data.mode == "selectAvatar") ? [["id": "setStatus", "title": l10n("Emoji.Context.SetStatus"), "icon": "menu_smile"]] : [])
-                    + (isRecent && (data.mode == "emoji" || data.mode == "stories") ? [["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "destructive": true, "icon": "menu_delete"]] : [])
+                    + (isRecent && (data.mode == "emoji" || data.mode == "stories") ? recentItems() : [])
                     + (packId != "" && (data.mode == "emoji" || data.mode == "stories" || data.mode == "selectAvatar") ? [
                         ["id": "viewSet", "title": l10n("Context.ViewEmojiSet"), "icon": "menu_view_sticker_set"],
                         ["id": "copy", "title": l10n("Context.Copy"), "icon": "menu_copy"]
@@ -514,6 +524,8 @@ on animatedMenuAction(action) {
             account.setEmojiStatus("statusUpdated", menuTarget.itemId)
         } else if action == "removeRecent" {
             stickers.forgetAnimatedEmoji(menuTarget.itemId)
+        } else if action == "clearRecent" {
+            emit("clearRecentEmoji")
         } else if action == "viewSet" {
             emojiPanel.openEmojiSet(menuTarget.packId)
         } else if action == "focusFilter" {
