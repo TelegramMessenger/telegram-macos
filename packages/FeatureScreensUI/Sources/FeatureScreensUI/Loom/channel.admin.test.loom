@@ -300,3 +300,21 @@ test "the forum story switch changes only the visible choices" {
     tap("stories.switch")
     expect(rights() == ["deleteStories"])
 }
+
+test "a new admin title of only spaces does not convert the basic group" {
+    set(peerId: "100", adminId: "77", info: ["kind": "group", "creator": true, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "none", "admin": false])
+    handle("change", args: ["info"])
+    handle("input", args: ["rank", "   "])
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("channelAdmin.upgrade", count: 0)
+    expectCall("channelAdmin.addGroupAdmin", args: ["100", "77"], count: 1)
+}
+
+test "spaces around an admin title are not saved" {
+    set(info: ["kind": "group", "creator": true, "guardBot": false, "mask": ["changeInfo", "deleteMessages", "anonymous", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "member", "admin": true, "rights": ["changeInfo", "deleteMessages", "anonymous", "addAdmins"], "editable": true])
+    handle("change", args: ["info"])
+    handle("input", args: ["rank", " boss "])
+    handle("primary")
+    expectCall("channelAdmin.upgrade", args: ["", "", ["changeInfo", "deleteMessages"], "boss", false], count: 1)
+}
