@@ -96,12 +96,17 @@ final class BusinessLoomScreensTests: XCTestCase {
         let old = LinkServer().link
         var kept = [old]
         func change(_ url: String, text: String? = nil, name: String? = nil) {
-            _ = BusinessLinkChats.change(url, text: text.map { .init(inputText: $0, selectionRange: 0 ..< 0, attributes: []) }, name: name, in: .single(kept)) { kept = [$0]; return .single($0) }.start(error: { _ in kept = [] })
+            _ = BusinessLinkChats.change(url, text: text.map { .init(inputText: $0, selectionRange: 0 ..< 0, attributes: []) }, name: name, in: .single(kept)) {
+                kept = [$0]
+                return .single($0)
+            }.start(error: { _ in kept = [] })
         }
         func phone(_ text: String, _ name: String?) { kept = [.init(url: old.url, message: text, entities: [.init(range: 0 ..< 2, type: .Bold)], title: name, viewCount: 3)] }
-        phone("Hello", "Orders"); change(old.url, text: "Prices")
+        phone("Hello", "Orders")
+        change(old.url, text: "Prices")
         XCTAssertEqual(kept, [.init(url: old.url, message: "Prices", entities: [], title: "Orders", viewCount: 3)])
-        phone("Prices", nil); change(old.url, name: "Orders")
+        phone("Prices", nil)
+        change(old.url, name: "Orders")
         XCTAssertEqual(kept, [.init(url: old.url, message: "Prices", entities: [.init(range: 0 ..< 2, type: .Bold)], title: "Orders", viewCount: 3)])
         change(old.url, name: "")
         XCTAssertEqual(kept.map(\.title), [nil])
@@ -115,7 +120,11 @@ final class BusinessLoomScreensTests: XCTestCase {
             var kept = old, sent: [BusinessLinkChats.Link] = [], answers: [Subscriber<BusinessLinkChats.Link, AddBusinessChatLinkError>] = []
             func edit(_ url: String, named: Bool) -> Disposable {
                 BusinessLinkChats.change(url, text: named ? nil : prices, name: named ? "Orders" : nil, in: deferred { .single([kept, .init(url: "b", message: "", entities: [], title: nil, viewCount: 0)]) }) { link in
-                    Signal { sent.append(link); answers.append($0); return EmptyDisposable }
+                    Signal { subscriber in
+                        sent.append(link)
+                        answers.append(subscriber)
+                        return EmptyDisposable
+                    }
                 }.start()
             }
             _ = edit(old.url, named: namesFirst)

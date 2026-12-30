@@ -20,11 +20,7 @@ final class OnchainGiftOfferTests: XCTestCase {
             .string(key: "WalletUI.Integration.AwaitOnchainConfirmation", value: "Waiting for on-chain confirmation."),
             .string(key: "TonAmountFormat.Grams", value: "%1$@ Grams"),
         ])
-    }
-
-    override func tearDown() {
-        MessageTextTestFixtures.applyStrings([])
-        super.tearDown()
+        addTeardownBlock { MessageTextTestFixtures.applyStrings([]) }
     }
 
     private let servicePeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000))

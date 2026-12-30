@@ -4,10 +4,10 @@ import XCTest
 @testable import ChatModeTypes
 
 final class CallServiceTextTests: XCTestCase {
-    private let account = user(id: 1, firstName: "Alex")
-    private let author = user(id: 2, firstName: "Carol")
-    private let ada = user(id: 3, firstName: "Ada")
-    private let bob = user(id: 4, firstName: "Bob")
+    private let account = MessageTextTestFixtures.user(id: 1, firstName: "Alex")
+    private let author = MessageTextTestFixtures.user(id: 2, firstName: "Carol")
+    private let ada = MessageTextTestFixtures.user(id: 3, firstName: "Ada")
+    private let bob = MessageTextTestFixtures.user(id: 4, firstName: "Bob")
     private let missing = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
 
     override func setUp() {
@@ -16,11 +16,7 @@ final class CallServiceTextTests: XCTestCase {
             .string(key: "ChatList.Service.VoiceChatInvitation", value: "%1$@ invited %2$@ to the voice chat"),
             .string(key: "ChatList.Service.VoiceChatInvitationByYou", value: "You invited %1$@ to the voice chat"),
         ])
-    }
-
-    override func tearDown() {
-        MessageTextTestFixtures.applyStrings([])
-        super.tearDown()
+        addTeardownBlock { MessageTextTestFixtures.applyStrings([]) }
     }
 
     func testInviteListEndsWithoutASeparatorWhenTheLastPeerIsMissing() {
@@ -50,8 +46,4 @@ final class CallServiceTextTests: XCTestCase {
         let message = MessageTextTestFixtures.message(peerId: ada.id, author: author, media: [action], peers: peers)
         return serviceMessageText(message, accountPeerId: account.id).0
     }
-}
-
-private func user(id: Int64, firstName: String) -> TelegramUser {
-    MessageTextTestFixtures.user(id: id, firstName: firstName)
 }

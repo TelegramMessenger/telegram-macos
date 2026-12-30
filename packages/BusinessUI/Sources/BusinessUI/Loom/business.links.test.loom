@@ -73,3 +73,21 @@ test "two refused names bring back the saved one" {
     handle("renameRefused", args: ["a"])
     expect(links.items[0].name == "Shop")
 }
+
+test "returning to the original name lets later edits on another device through" {
+    set(source: [["link": "a", "name": "Shop", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    set(renaming: "a")
+    handle("renamed", args: ["Orders"])
+    set(renaming: "a")
+    handle("renamed", args: ["Shop"])
+    set(source: [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    expect(links.items[0].name == "Shop")
+    set(source: [["link": "a", "name": "Shop", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    expect(given == nil)
+    set(source: [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    expect(links.items[0].name == "Orders")
+}

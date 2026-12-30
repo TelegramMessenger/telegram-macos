@@ -38,7 +38,7 @@ func linkMenu(link) = [
 
 on change(slot) {
     if slot == "source" || slot == "limitConfig" {
-        if given != nil && any(source ?? [], l => l.link == given.link && !any(given.old, n => n == l.name)) { given = nil }
+        if given != nil && any(source ?? [], l => l.link == given.link && (l.name == given.name || !any(given.old, n => n == l.name))) { given = nil }
         links = ["ready": source != nil, "limit": limitConfig ?? 5, "items": named(source ?? [])]
     } else if slot == "owner" || slot == "prefixConfig" {
         me = derivedMe()
