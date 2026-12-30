@@ -390,11 +390,11 @@ component MediaRow(row, announceAudio = row.kind != "link" && !listSelecting() &
             if row.day != "" {
                 TintedLabel(text: row.day, font: 14, ink: "text", weight: "semibold").lineLimit(1).padding(leading: 15).frame(height: 39).id("day_" + row.id)
             }
-            HStack(spacing: 12, alignment: .top) {
+            ProfileLinkRow {
                 if listSelecting() { MediaSelection(selected: listSelected(row)) }
                 ProfileLinkTile(initial: row.letter, thumbnail: row.thumb).id("thumb_" + row.id)
                 MediaText(row: row)
-            }.padding(leading: 15, trailing: 15, top: 8, bottom: 5).fillWidth().id(row.id)
+            }.id(row.id)
                 .onTap { openSharedLink(row, nil) }
                 .onMenu { menuRow = row.id; ui.menu("rowMenu", menuItems(row)) }
         }.fillWidth()

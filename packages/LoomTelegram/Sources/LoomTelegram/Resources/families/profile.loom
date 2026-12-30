@@ -521,6 +521,10 @@ component ProfileMediaListRow(label, mode, height, previews = []) {
         Text(label).font(.row).color(mode == 23 ? "redUI" : "text").lineLimit(1)
     }.padding(h: rowInset).frame(height: height).fillWidth().hoverColor("highlight")
 }
+component ProfileLinkRow() {
+    HStack(spacing: 13, alignment: .top) { content }
+        .padding(leading: 15, trailing: 15, top: 7, bottom: 6).fillWidth()
+}
 component ProfileLinkTile(initial, thumbnail) {
     ZStack {
         if thumbnail != "" {
