@@ -104,6 +104,11 @@ test "the boost link follows the public name of the chat" {
     expect(data.link == "")
 }
 
+test "an absent audience is not a measured zero" {
+    set(data: [...data, "status": ["level": 1, "boosts": 2, "current": 0, "next": 5, "premiumValue": 0, "premiumTotal": 0]])
+    expect(element("overview").exists && !contains(element("overview").text, "Premium Subscribers"))
+}
+
 test "boosters that still load are not called missing" {
     set(source: ["status": ["level": 3, "boosts": 15, "current": 10, "next": 25], "prepaid": [], "boosters": [], "boosterCount": 0, "loadingMore": true, "canLoadMore": false, "channelId": "1001"])
     handle("change", args: ["source"])
