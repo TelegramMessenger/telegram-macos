@@ -1,4 +1,3 @@
-import FeatureNavigation
 import Foundation
 import LoomCore
 import LoomUI
