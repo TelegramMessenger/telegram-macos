@@ -43,6 +43,7 @@ final class RefusedSwitchTests: XCTestCase {
 
     func testARefusedAntiSpamSwitchFails() throws {
         try assertRefused(LoomWriteRequest(.toggleAntispam, [.string(String(chat.id.toInt64())), true]))
+        try assertRefused(LoomWriteRequest(.setForum, [.string(String(chat.id.toInt64())), true, true, false]))
     }
 
     func testARefusedRemovalOfAnArchivedStickerPackFails() throws {
