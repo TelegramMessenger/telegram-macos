@@ -121,3 +121,11 @@ test "deleting a community that gets no answer can be tried again after 30 secon
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "spaces added around the name of a community are not an unsaved change" {
+    set(title: "Makers", savedTitle: "Makers")
+    set(title: " Makers  ")
+    expect(!hasDraft())
+    set(title: "  ")
+    expect(hasDraft())
+}

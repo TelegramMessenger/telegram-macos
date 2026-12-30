@@ -1,6 +1,7 @@
 import dates from "./calendar.month.loom"
 import ui
 import app
+import time
 
 requires account
 meta host = "FeatureScreensUI.CalendarPage"
@@ -29,6 +30,7 @@ state limit = nil
 state height = 300
 state backingScale = 2
 state autoclose = true
+state suggested = false
 state finished = false
 state transitionDirection = ""
 
@@ -46,6 +48,8 @@ on appear() {
     }
 }
 
+func gridHeight() = suggested ? 310 : height
+func canAdd() = suggested && !finished && selectedDay != nil && selectedDay <= now
 func options() = ["lowYear": lowYear, "canBeNoYear": canBeNoYear, "onlyFuture": onlyFuture, "limit": limit]
 func monthPrevious(year, monthNumber, today, opts) = dates.previous(year, monthNumber, today, opts)
 func monthNext(year, monthNumber, today, opts) = dates.next(year, monthNumber, today, opts)
@@ -66,20 +70,32 @@ component DayCell(day, side) {
         .onTap { if day.enabled && !finished { emit("pickDay", day.date, day.number) } }
 }
 
-dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, firstWeekday: dates.firstWeekday(appLocale), options: options(), limit: limit, gridWidth: 276, backingScale: backingScale, transitionDirection: transitionDirection) {
-    slot header(grid, title) {
-        if grid != nil && !onlyFuture {
-            CalendarPickerTitle(title: title).id("year")
-                .onTap { emit("showYears") }.onMenu { emit("showYears") }.onLongPress { emit("showYears") }
-        } else {
-            Label(text: title, role: .heading).lineLimit(1).id("monthTitle")
+VStack(spacing: 0) {
+    dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, firstWeekday: dates.firstWeekday(appLocale), options: options(), limit: limit, gridWidth: 276, backingScale: backingScale, transitionDirection: transitionDirection) {
+        slot header(grid, title) {
+            if grid != nil && !onlyFuture {
+                CalendarPickerTitle(title: title).id("year")
+                    .onTap { emit("showYears") }.onMenu { emit("showYears") }.onLongPress { emit("showYears") }
+            } else {
+                Label(text: title, role: .heading).lineLimit(1).id("monthTitle")
+            }
         }
+        slot week(week, index, width) {
+            let row = dates.pixel((gridHeight() - 84) / 6, backingScale)
+            dates.WeekDays(week: week, width: width, height: row) { slot day(day) { DayCell(day: day, side: min(width, row) - 4) } }.id("week." + str(index))
+        }
+    }.frame(height: gridHeight()).fillWidth().clip()
+    if suggested {
+        VStack(spacing: 4, alignment: .center) {
+            ActionButton(title: l10n("Chat.Service.BirthdayAddToProfile"), enabled: canAdd(), variant: .cta)
+                .id("add").onTap { if canAdd() { emit("addSuggested") } }
+            if !dates.hiddenYear(displayYear) {
+                TextButton(title: l10n("Chat.Service.BirthdayHideYear"), height: 24)
+                    .id("hideYear").onTap { emit("hideYear") }
+            }
+        }.padding(h: 20).frame(height: height - gridHeight()).fillWidth()
     }
-    slot week(week, index, width) {
-        let row = dates.pixel((height - 84) / 6, backingScale)
-        dates.WeekDays(week: week, width: width, height: row) { slot day(day) { DayCell(day: day, side: min(width, row) - 4) } }.id("week." + str(index))
-    }
-}.frame(height: height).fillWidth().clip()
+}.frame(height: height).fillWidth()
 
 on showYears() {
     let grid = monthGrid(displayYear, displayMonth)
@@ -121,9 +137,25 @@ on pickDay(date, number) {
         selectedDay = date
         selectedMonth = displayMonth
         selectedDayNumber = number
-        if autoclose {
+        if autoclose && !suggested {
             finished = true
             ui.done(date)
         }
+    }
+}
+
+on hideYear() {
+    if !finished {
+        let shown = dates.dayParts(selectedDay)
+        displayMonth = shown.month
+        month = time.dayStart(dates.noYear, shown.month, 1)
+        emit("yearPicked", dates.noYear)
+    }
+}
+
+on addSuggested() {
+    if canAdd() {
+        finished = true
+        ui.done(selectedDay)
     }
 }

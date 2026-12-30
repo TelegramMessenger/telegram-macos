@@ -515,3 +515,24 @@ test "an edited checklist is saved without the spaces typed around a task" {
     handle("primary")
     expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
 }
+
+test "a checklist title and a task of only spaces are not an unsaved change" {
+    set(checklistTitle: "   ")
+    handle("input", args: ["task.1", "  ", []])
+    expect(!hasDraft())
+    handle("input", args: ["task.1", " Pack ", []])
+    expect(hasDraft())
+}
+
+test "leading spaces count as an edit only if they change which letters are formatted" {
+    set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [["type": "bold", "offset": 1, "length": 2]], "tasks": [["text": "Pack", "entities": [["type": "italic", "offset": 1, "length": 2]], "taskId": 1]]])
+    handle("change", args: ["premium"])
+    handle("input", args: ["title", " Trip", state("original").titleEntities])
+    expect(hasDraft())
+    handle("input", args: ["title", " Trip", [["type": "bold", "offset": 2, "length": 2]]])
+    expect(!hasDraft())
+    handle("input", args: ["task.1", " Pack", state("original").tasks[0].entities])
+    expect(hasDraft())
+    handle("input", args: ["task.1", " Pack", [["type": "italic", "offset": 2, "length": 2]]])
+    expect(!hasDraft())
+}

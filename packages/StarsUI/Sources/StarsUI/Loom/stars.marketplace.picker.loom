@@ -40,6 +40,7 @@ state mark = nil
 state byPrice = false
 state initial = []
 state started = false
+state unsaved = false from ui.unsaved(started && changed())
 state initialAll = false
 state unchecked = []
 state useUnchecked = false

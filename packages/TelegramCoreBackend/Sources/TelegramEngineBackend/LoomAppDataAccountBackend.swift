@@ -1147,10 +1147,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return engine.peers.reorderAddressNames(domain: domain, names: ordered)
             })
         case .toggleAntispam(_, let inputEnabled):
-            let request = engine.confirmed(engine.peers.toggleAntiSpamProtection(peerId: id, enabled: inputEnabled), in: id) { _, cached in
+            complete(call, engine.confirmed(engine.peers.toggleAntiSpamProtection(peerId: id, enabled: inputEnabled), in: id) { _, cached in
                 (cached as? CachedChannelData)?.flags.contains(.antiSpamEnabled) == inputEnabled
-            }
-            complete(call, request |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
+            } |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
         case .upgradeGroup: complete(call, engine.peers.convertGroupToSupergroup(peerId: id), value: { .peerKey($0) }, error: { if case .tooManyChannels = $0 { "tooManyChannels" } else { "failed" } })
         case .setHistoryVisible(_, let inputVisible): complete(call, engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: id, historyAvailableForNewMembers: inputVisible))
         case .unlinkDiscussion: complete(call, engine.loomProfileView(peerId: id) |> take(1) |> castError(ChannelDiscussionGroupError.self)
@@ -1159,7 +1158,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return engine.peers.updateGroupDiscussionForChannel(channelId: linked, groupId: nil)
             })
         case .setForum(_, let inputEnabled, let inputTabs, let inputSidebar):
-            complete(call, engine.peers.setChannelForumMode(id: id, isForum: inputEnabled, displayForumAsTabs: inputTabs, displayForumAsSidebar: inputSidebar))
+            complete(call, engine.confirmed(engine.peers.setChannelForumMode(id: id, isForum: inputEnabled, displayForumAsTabs: inputTabs, displayForumAsSidebar: inputSidebar), in: id) { peer, _ in
+                guard let flags = (peer as? TelegramChannel)?.flags, flags.contains(.isForum) == inputEnabled else { return false }
+                return !inputEnabled || flags.contains(.displayForumAsSidebar) == inputSidebar && (inputSidebar || flags.contains(.displayForumAsTabs) == inputTabs)
+            } |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
         case .addMembers(_, let inputIds):
             let memberIds = (inputIds).compactMap(peerId)
             guard !memberIds.isEmpty else { return call.fail("invalid") }
@@ -1207,7 +1209,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         call.waiveTimeout()
         call.onCancel((signal |> deliverOnMainQueue).start(next: { call.reply(value($0)) }, error: { call.fail(.string(error($0))) }, completed: { call.reply(completed()) }).dispose)
     }
-    private func deliver<T, E>(_ call: LoomCall, _ signal: Signal<T, E>) {
+    public func deliver<T, E>(_ call: LoomCall, _ signal: Signal<T, E>) {
         call.waiveTimeout()
         _ = (signal |> deliverOnMainQueue).start(error: { _ in call.fail("failed") }, completed: { call.reply() })
     }

@@ -156,6 +156,10 @@ test "an auction that couldn't be opened isn't called gone" {
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
 }
 
+test "auction extensions keep the seconds after a minute" {
+    expect(contains(roundDetail([["num": 1, "duration": 300, "extendWindow": 90, "extendTop": 3]], 1, 0).value, "1 minute, 30 seconds"))
+}
+
 test "a cancelled opening of the auction is no refusal" {
     scenario("cancelled")
     handle("link", args: ["variants"])

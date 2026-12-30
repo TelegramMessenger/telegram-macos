@@ -138,7 +138,8 @@ test "projects a recent call from raw peer and message facts" {
     expect(callPresentation(data.calls[0]).timestamp == 1700000100)
     expect(callIcon(callPresentation(data.calls[0])) == "icon.callOutgoing")
     handle("menu", args: [callPresentation(data.calls[0])])
-    expectCall("ui.menu", args: ["deleteGroup", [["title": "Delete", "id": ["messageIds": ["a"], "peerName": "Ada"], "destructive": true, "icon": "menu_delete"]]])
+    expectCall("ui.menu", args: ["menuAction", [["title": "Delete", "id": ["messageIds": ["a"], "peerName": "Ada"], "destructive": true, "icon": "menu_delete"],
+        ["title": "Delete All Calls", "id": "clear", "destructive": true, "icon": "menu_delete"]]])
 }
 
 test "a call name keeps the same fallbacks as the peer title" {
@@ -160,7 +161,8 @@ test "call direction and duration stay unknown when raw messages are absent" {
 test "deleting one call keeps the question and respects an unchecked option" {
     scenario("deleteOne")
     menu("team")
-    expectCall("ui.menu", args: ["deleteGroup", [["title": "Delete", "id": ["messageIds": ["team"], "peerName": "Design"], "destructive": true, "icon": "menu_delete"]]])
+    expectCall("ui.menu", args: ["menuAction", [["title": "Delete", "id": ["messageIds": ["team"], "peerName": "Design"], "destructive": true, "icon": "menu_delete"],
+        ["title": "Delete All Calls", "id": "clear", "destructive": true, "icon": "menu_delete"]]])
     handle("deleteGroup", args: [["messageIds": ["team"], "peerName": "Design"]])
     expectCall("ui.ask", args: [["title": "Delete", "text": "Are you sure you want to delete this call?",
         "ok": "Delete", "cancel": "Cancel", "option": "Delete for me and Design", "checked": true]])
@@ -170,7 +172,8 @@ test "deleting one call keeps the question and respects an unchecked option" {
 test "deleting a group names the number of calls and sends both IDs" {
     scenario("deleteGroup")
     menu("b")
-    expectCall("ui.menu", args: ["deleteGroup", [["title": "Delete", "id": ["messageIds": ["a", "b"], "peerName": "Alice"], "destructive": true, "icon": "menu_delete"]]])
+    expectCall("ui.menu", args: ["menuAction", [["title": "Delete", "id": ["messageIds": ["a", "b"], "peerName": "Alice"], "destructive": true, "icon": "menu_delete"],
+        ["title": "Delete All Calls", "id": "clear", "destructive": true, "icon": "menu_delete"]]])
     handle("deleteGroup", args: [["messageIds": ["a", "b"], "peerName": "Alice"]])
     expectCall("ui.ask", args: [["title": "Delete", "text": "Are you sure you want to delete 2 calls?",
         "ok": "Delete", "cancel": "Cancel", "option": "Delete for me and Alice", "checked": true]])
@@ -182,6 +185,67 @@ test "cancelling a grouped deletion keeps both calls" {
     handle("deleteGroup", args: [["messageIds": ["a", "b"], "peerName": "Alice"]])
     expectCall("ui.ask", count: 1)
     expectCall("calls.deleteRecent", count: 0)
+}
+
+test "the menu deletes all calls after a question, for everyone only when asked" {
+    scenario("deleteOne")
+    handle("boxMenu")
+    expectCall("ui.menu", args: ["boxMenuAction", [["title": "Call Settings", "id": "settings", "icon": "menu_gear"],
+        ["title": "Delete All Calls", "id": "clear", "destructive": true, "icon": "menu_delete"]]])
+    handle("boxMenuAction", args: ["clear"])
+    expectCall("ui.ask", args: [["title": "Delete All Calls", "text": "Are you sure you want to delete all calls? This deletes the calls of all your chats, also those this list doesn't show.",
+        "ok": "Delete", "cancel": "Cancel", "option": "Delete for Everyone", "checked": false]])
+    expectCall("calls.clearRecent", args: [false], count: 1)
+    expect(!clearing)
+    expectCall("ui.toast", count: 0)
+}
+
+test "the menu of a call deletes that call or all of them" {
+    scenario("deleteGroup")
+    handle("menuAction", args: [["messageIds": ["a", "b"], "peerName": "Alice"]])
+    expectCall("calls.deleteRecent", args: [["a", "b"], true], count: 1)
+    expectCall("calls.clearRecent", count: 0)
+    handle("menuAction", args: ["clear"])
+    expectCall("calls.clearRecent", args: [true], count: 1)
+    expectCall("calls.deleteRecent", count: 1)
+}
+
+test "all calls go for everyone when the box is checked" {
+    scenario("deleteGroup")
+    handle("boxMenuAction", args: ["clear"])
+    expectCall("calls.clearRecent", args: [true], count: 1)
+}
+
+test "cancelling the question keeps all calls" {
+    scenario("cancelDelete")
+    handle("boxMenuAction", args: ["clear"])
+    expectCall("ui.ask", count: 1)
+    expectCall("calls.clearRecent", count: 0)
+}
+
+test "a second request to delete all calls waits for the first and a refusal is said" {
+    scenario("clearRefused")
+    handle("boxMenuAction", args: ["clear"])
+    expect(clearing && !canClear())
+    handle("boxMenu")
+    expectCall("ui.menu", args: ["boxMenuAction", [["title": "Call Settings", "id": "settings", "icon": "menu_gear"]]])
+    handle("boxMenuAction", args: ["clear"])
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.toast", count: 0)
+    advance(120)
+    expect(canClear())
+    expectCall("calls.clearRecent", count: 1)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "an empty history offers no deletion, one with only older calls does" {
+    scenario("empty")
+    handle("boxMenu")
+    expectCall("ui.menu", args: ["boxMenuAction", [["title": "Call Settings", "id": "settings", "icon": "menu_gear"]]])
+    set(data: ["ready": true, "limit": 100, "more": true, "calls": []])
+    expect(canClear())
+    set(data: ["ready": false, "calls": []])
+    expect(!canClear())
 }
 
 test "an incoming callback updates the grouped call status" {
@@ -219,6 +283,27 @@ test "a conference keeps the first participant direction" {
         "messageIds": ["a", "b"], "first": ["incoming": false], "last": ["incoming": true]]]])
     expect(callIcon(callPresentation(data.calls[0])) == "icon.callOutgoing")
     expect(callStatus(callPresentation(data.calls[0]), false, 0, "Group", "Missed", "Outgoing", "Incoming") == "Group")
+}
+
+test "a missed group call says so and one that took place shows how long it was" {
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["g"],
+        "first": ["incoming": true], "last": ["incoming": true, "timestamp": 1000], "action": ["kind": "conference", "isMissed": true]]]])
+    expect(contains(element("g").text, "Ada Missed"))
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["g"],
+        "first": ["incoming": false], "last": ["incoming": false, "timestamp": 1000], "action": ["kind": "conference", "isMissed": false, "duration": 1500]]]])
+    expect(contains(element("g").text, "Ada Group Call (25 min)"))
+}
+
+test "a group call that goes on, was declined by others or stands for several has no duration" {
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["g"],
+        "first": ["incoming": true], "last": ["incoming": true, "timestamp": 1000], "action": ["kind": "conference", "isMissed": false]]]])
+    expect(contains(element("g").text, "Ada Group Call ") && !contains(element("g").text, "("))
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["g"],
+        "first": ["incoming": false], "last": ["incoming": false, "timestamp": 1000], "action": ["kind": "conference", "isMissed": true]]]])
+    expect(contains(element("g").text, "Ada Group Call ") && !contains(element("g").text, "("))
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["f", "g"],
+        "first": ["incoming": true], "last": ["incoming": true, "timestamp": 1000], "action": ["kind": "conference", "isMissed": false, "duration": 1500]]]])
+    expect(contains(element("g").text, "Ada (2) Group Call ") && !contains(element("g").text, "min"))
 }
 
 test "callWhen words today, yesterday and older calls" {

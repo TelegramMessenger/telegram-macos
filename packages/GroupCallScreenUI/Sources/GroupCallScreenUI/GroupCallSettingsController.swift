@@ -1,11 +1,11 @@
 import TelegramEngineBackend
 import OnDeviceSpeech
 import FoundationUtils
-import HotKey
 import InAppSettings
 import InputDataUI
 import Foundation
 import LoomCore
+import LoomTelegram
 import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit
@@ -192,13 +192,30 @@ private let systemKeyName = "Win"
 private let systemKeyName = "Super"
 #endif
 
+struct PushToTalkShortcut: LoomEncodableRecord {
+    struct Key: Encodable {
+        let code: UInt16
+        let character: String?
+        let control, option, shift, command: Bool
+    }
+
+    let system = systemKeyName
+    let modifier: Key?
+    let keys: [Key]
+    let mouse: [Int]
+
+    init(_ value: PushToTalkValue, character: (UInt16) -> String? = Platform.current.input.latinCharacter(forKeyCode:)) {
+        func key(_ code: UInt16, flags: PlatformModifierFlags = []) -> Key {
+            Key(code: code, character: character(code),
+                control: flags.contains(.control), option: flags.contains(.option),
+                shift: flags.contains(.shift), command: flags.contains(.command))
+        }
+        modifier = value.modifierFlags.max { $0.flag < $1.flag }.map { key($0.keyCode, flags: .init(rawValue: $0.flag)) }
+        keys = value.keyCodes.map { key($0) }
+        mouse = value.otherMouse
+    }
+}
+
 private func pushToTalkKeyNames(_ value: PushToTalkValue) -> Value {
-    let character = Platform.current.input.latinCharacter(forKeyCode:)
-    let modifier = value.modifierFlags.max { $0.flag < $1.flag }.map { KeyNames.text(keyCode: $0.keyCode, modifiers: $0.flag, character: character) } ?? ""
-    return .record([
-        "system": .string(systemKeyName),
-        "modifier": .string(modifier),
-        "keys": .list(value.keyCodes.map { .string(KeyNames.text(keyCode: $0, character: character)) }),
-        "mouse": .list(value.otherMouse.map { .int($0) }),
-    ])
+    PushToTalkShortcut(value).loomValue
 }

@@ -12,7 +12,6 @@ let portableOnly = true
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
-    ("HotKey", "../HotKey"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("InlineStickerLayer", "../InlineStickerLayer"),

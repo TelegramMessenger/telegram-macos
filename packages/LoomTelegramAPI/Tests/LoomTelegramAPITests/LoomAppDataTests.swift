@@ -1737,7 +1737,7 @@ final class LoomAppDataTests: XCTestCase {
             (.saveSharedMedia, ["photos", "", 720]), (.saveAudience, ["blocked", ["42", "bad"]]), (.saveAudience, ["unknown", ["42"]]),
             (.configureAgent, ["p", "effort", "invalid"]),
             (.connectAgent, ["", "fixture"]), (.connectAgent, ["provider", ""]), (.connectAgent, ["provider", .string(String(repeating: "x", count: 4097))]),
-            (.redial, [""]), (.joinConference, [""]), (.revokeConferenceLink, ["room", ""]),
+            (.redial, [""]), (.joinConference, [""]), (.revokeConferenceLink, ["room", ""]), (.clearRecentCalls, ["yes"]),
             (.endGroup, [""]), (.aiProfileAddAgent, ["bad", 3]), (.refreshNewsInterests, [1]), (.newsListJoin, ["bad", true]),
             (.revokeInviteLink, ["42"]), (.revokeInviteLink, ["100", ""]), (.createInviteLink, ["42", ["usageLimit": -1]]), (.createInviteLink, ["42", ["stars": 0]]),
             (.createInviteLink, ["42", ["price": 5]]), (.createInviteLink, ["42", ["requestNeeded": "yes"]]),

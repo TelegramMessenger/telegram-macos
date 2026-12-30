@@ -108,6 +108,27 @@ test "the limit card and the channel list come from the source" {
     expect(!element("_id_loading").exists)
 }
 
+test "inactive chat choices ask before dismissal" {
+    set(
+        reason: "Join.ChannelsTooMuch",
+        data: [
+            "isPremium": false,
+            "premiumIsBlocked": false,
+            "freeLimit": 500,
+            "premiumLimit": 1000,
+            "now": 1797260400,
+            "timeZone": "UTC",
+            "channels": [
+                ["id": "101", "title": "Old News", "compactTitle": "Old", "lastActivityDate": 1789387200],
+                ["id": "102", "title": "Quiet Club", "compactTitle": "Quiet", "lastActivityDate": 1765713600]
+            ]
+        ]
+    )
+    handle("change", args: ["data"])
+    handle("pick", args: ["_id_peer_102"])
+    expectCall("ui.unsaved", args: [true])
+}
+
 test "a premium user sees the reason instead of the limit" {
     scenario("premium")
     expect(element("_id_text").exists)

@@ -116,9 +116,9 @@ on appear() {
 
 func profileName(typed, old, next) = typed == old ? next : typed
 func bioTooLong() = utf16(about) > data.aboutLimit
-func hasBioDraft() = layout == 1 ? aboutEdited && (savingBio || bioTooLong()) : (data.aboutKnown ? about != data.about : aboutEdited)
+func hasBioDraft() = layout == 1 ? aboutEdited && (savingBio || bioTooLong()) : (data.aboutKnown ? trim(about) != data.about : aboutEdited)
 func hasDraft() = submitted != nil ? !saved
-    : data != nil && (firstName != data.firstName || lastName != data.lastName || hasBioDraft())
+    : data != nil && (typedName.person(firstName, lastName) != typedName.person(data.firstName, data.lastName) || hasBioDraft())
 
 on change(name) {
     if name == "profile" || name == "appLocale" {

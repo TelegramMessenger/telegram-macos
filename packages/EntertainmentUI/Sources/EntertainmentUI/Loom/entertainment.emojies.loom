@@ -421,9 +421,8 @@ func recentItems() = [
     ["id": "clearRecent", "title": l10n("Emoji.ClearRecent"), "destructive": true, "icon": "menu_delete"]
 ]
 on clearRecentEmoji() {
-    ui.confirm("clearRecentEmojiConfirmed", l10n("Emoji.ClearRecent"), l10n("Emoji.ClearRecent.Confirm"), l10n("Stickers.Confirm.ClearRecentOK"))
+    if (await ui.ask(removals.question(l10n("Emoji.ClearRecent"), l10n("Emoji.ClearRecent.Confirm"), l10n("Stickers.Confirm.ClearRecentOK")))).ok { stickers.clearRecentEmoji() }
 }
-on clearRecentEmojiConfirmed() { stickers.clearRecentEmoji() }
 
 on unicodeMenu(item, isRecent) {
     let variants = glyphs.skinVariants(item.unmodified)
@@ -931,7 +930,7 @@ component PickerBody(footer) {
                                     }.frame(width: 24, height: 24).pixelCenter().pressScale(1.03).pressOpacity(1)
                                         .id("clearRecentReactions")
                                         .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
-                                        .onTap { stickers.clearReactions() }
+                                        .onTap { if (await ui.ask(removals.recentReactions())).ok { stickers.clearReactions() } }
                                 }
                             }.padding(leading: sectionHeaderLeading(), trailing: isPopup() ? 8 : 16).frame(height: 30).fillWidth() }
                                 .id(section.id)

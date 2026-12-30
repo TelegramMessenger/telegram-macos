@@ -30,7 +30,7 @@ state removeTarget = ""
 state removing = []
 
 func edited(title, adminsOnly, savedTitle, savedAdminsOnly) = title != savedTitle || adminsOnly != savedAdminsOnly
-func hasDraft() = edited(title, adminsOnly, savedTitle, savedAdminsOnly)
+func hasDraft() = edited(trim(title), adminsOnly, trim(savedTitle), savedAdminsOnly)
 func creator(community) = community.isCreator ?? false
 func admin(community) = creator(community) || community.adminRights != nil
 func addChatsRestricted(community) = community.banManageLinkedPeers ?? false

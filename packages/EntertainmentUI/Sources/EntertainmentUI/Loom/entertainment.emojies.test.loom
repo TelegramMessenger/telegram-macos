@@ -946,7 +946,25 @@ test "the left and right keys mark the emoji on that side, also in a right-to-le
     expect(keyStep("down", false) == 0 && keyStep("down", true) == 0)
 }
 
-test "a recent emoji of either kind offers to clear all of them, and only a yes to the question does it" {
+test "Cancel keeps the recent reactions" {
+    scenario("cancelled")
+    set(ready: true, activeTab: "recent", data: ["ready": true, "mode": "reactions", "topReactions": [["kind": "builtin", "id": "👍", "item": ["id": "0_1", "stickerText": "👍"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "packs": []])
+    tap("clearRecentReactions")
+    expectCall("ui.ask", args: [["title": "Recently Used", "text": "This action can't be undone", "ok": "Clear", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("stickers.clearReactions", count: 0)
+}
+
+test "a yes clears the recent reactions once" {
+    scenario("confirmed")
+    set(ready: true, activeTab: "recent", data: ["ready": true, "mode": "reactions", "topReactions": [["kind": "builtin", "id": "👍", "item": ["id": "0_1", "stickerText": "👍"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "packs": []])
+    tap("clearRecentReactions")
+    expectCall("stickers.clearReactions", count: 1)
+}
+
+test "a recent emoji offers to clear all of them, and a yes to the question does it once" {
+    scenario("confirmed")
     set(data: ["mode": "emoji"])
     handle("unicodeMenu", args: [["emoji": "🎈", "unmodified": "🎈", "source": "🎈"], true])
     expectCall("ui.menu", args: ["unicodeMenuAction", [
@@ -954,14 +972,13 @@ test "a recent emoji of either kind offers to clear all of them, and only a yes 
         ["id": "clearRecent", "title": "Clear Recent Emoji", "destructive": true, "icon": "menu_delete"]
     ]])
     handle("unicodeMenuAction", args: ["clearRecent"])
-    expectCall("ui.confirm", args: ["clearRecentEmojiConfirmed", "Clear Recent Emoji", "Are you sure you want to clear recent emoji?", "Clear"])
-    expectCall("stickers.forgetEmoji", count: 0)
-    expectCall("stickers.clearRecentEmoji", count: 0)
-    handle("clearRecentEmojiConfirmed")
+    expectCall("ui.ask", args: [["title": "Clear Recent Emoji", "text": "Are you sure you want to clear recent emoji?", "ok": "Clear", "cancel": "Cancel", "destructive": true]], count: 1)
     expectCall("stickers.clearRecentEmoji", count: 1)
+    expectCall("stickers.forgetEmoji", count: 0)
 }
 
-test "the menu of a recent custom emoji asks the same question, and one of a pack has no such item" {
+test "Cancel keeps the recent emoji, and an emoji of a pack has no such item" {
+    scenario("cancelled")
     set(data: ["mode": "emoji"])
     handle("animatedMenu", args: ["", true, ["id": "c1", "customText": "🔥", "stickerText": nil, "isCustomEmoji": true, "isAnimatedSticker": false, "isBundle": false, "isPremium": false, "placeholder": false], "a.c1"])
     expectCall("ui.menu", args: ["animatedMenuAction", [
@@ -969,7 +986,8 @@ test "the menu of a recent custom emoji asks the same question, and one of a pac
         ["id": "clearRecent", "title": "Clear Recent Emoji", "destructive": true, "icon": "menu_delete"]
     ]])
     handle("animatedMenuAction", args: ["clearRecent"])
-    expectCall("ui.confirm", count: 1)
+    expectCall("ui.ask", count: 1)
+    expectCall("stickers.clearRecentEmoji", count: 0)
     expectCall("stickers.forgetAnimatedEmoji", count: 0)
     handle("animatedMenu", args: ["42", false, ["id": "c1", "customText": "🔥", "stickerText": nil, "isCustomEmoji": true, "isAnimatedSticker": false, "isBundle": false, "isPremium": false, "placeholder": false], "a.c1"])
     expectCall("ui.menu", args: ["animatedMenuAction", [

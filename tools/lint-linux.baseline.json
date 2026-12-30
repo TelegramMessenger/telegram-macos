@@ -1,5 +1,5 @@
 {
-  "total": 365,
+  "total": 364,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -39,7 +39,6 @@
     "HTMLBubbles",
     "HiddenChats",
     "HostedRows",
-    "HotKey",
     "ImageCanvasUI",
     "ImageDecodeXPC",
     "InAppSettings",
@@ -153,7 +152,6 @@
     "HTMLBubbles": ["HTMLBubblePolicy", "HTMLBubbles"],
     "HiddenChats": ["HiddenChats", "HiddenSpace", "HiddenSpaceArgon2"],
     "HostedRows": ["HostedRows"],
-    "HotKey": ["HotKey"],
     "ImageCanvasUI": ["CanvasMetrics", "ImageCanvasUI", "PhotoEditing"],
     "ImageDecodeXPC": ["ImageDecodeCore", "ImageDecodeTransport", "ImageDecodeValidation", "ImageDecodeWebP", "ImageDecodeWebPNative", "ImageDecodeXPC"],
     "InAppSettings": ["InAppSettings"],

@@ -431,3 +431,19 @@ test "a public group at the limit of links is called a group, and the chat to fr
     handle("remove", args: ["7"])
     expectCall("ui.confirm", args: ["revokeConfirmed", nil, "Are you sure you want to remove this public link and make the chat private?"], count: 1)
 }
+
+test "spaces added around the name of a new group are not an unsaved change" {
+    set(peerIds: ["100"], initialPeers: ["100"], name: "Studio Chat")
+    handle("appear")
+    set(name: "  Studio Chat ")
+    expect(!hasDraft())
+    set(name: "Studio Chat 2")
+    expect(hasDraft())
+}
+
+test "a group name of only spaces is not an unsaved change" {
+    set(peerIds: ["100"], initialPeers: ["100"], name: "")
+    handle("appear")
+    set(name: "   ")
+    expect(!hasDraft())
+}

@@ -420,6 +420,31 @@ test "a failed translation shows an error without enabling copy or send" {
     expectCall("translate.copyTranslation", count: 0)
 }
 
+test "Try Again repeats the refused translation with the same choices" {
+    scenario("standalone")
+    handle("pickTo", args: ["lang:de"])
+    expect(!element("try_again").exists)
+    handle("translationFailed", args: [state("revision"), false])
+    expect(element("translated_text").exists && element("try_again").visible)
+    tap("try_again")
+    expectCall("translate.request", args: [2, "translate", "en", "de", "", nil, false])
+    expect(!element("try_again").exists && element("translated_loading").exists)
+    handle("translationFailed", args: [1, false])
+    expect(!element("try_again").exists)
+    handle("translated", args: [2, "Hallo", [], false, nil])
+    expect(data.translated == "Hallo" && !element("try_again").exists)
+}
+
+test "Try Again repeats a refused rewrite and stays away at the daily limit" {
+    scenario("style")
+    tap("tab_fix")
+    handle("translationFailed", args: [1, false])
+    tap("try_again")
+    expectCall("translate.request", args: [2, "fix", "en", "es", "", nil, false])
+    handle("translationFailed", args: [2, true])
+    expect(data.limitExceeded && !element("try_again").exists)
+}
+
 test "a delayed prompt does not replace a proofreading request" {
     scenario("style")
     handle("input", args: ["custom_prompt", "Shorter"])

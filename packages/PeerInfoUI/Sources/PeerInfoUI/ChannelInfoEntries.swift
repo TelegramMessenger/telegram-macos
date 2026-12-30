@@ -39,14 +39,12 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
             let value = role["on"] != .bool(true)
             if role["enabled"] == .bool(false) { openBoostInfo() }
             else if role["draft"] == .bool(true) { updateDraft { $0.autoTranslate = $0.autoTranslate == nil ? value : nil } }
-            else { toggleAutoTranslate(value: value) }
+            else { _ = context.sayIfRefused(autoTranslation(value)) }
         default: super.perform(key, role)
         }
     }
 
     override func shareAddress(_ link: String) { share() }
-
-    func toggleAutoTranslate(value: Bool) { _ = context.engine.peers.toggleAutoTranslation(peerId: peerId, enabled: value).start() }
 
     func openBoostInfo() { showBoostModal(infoOnly: true, autotranslationLevel: context.appConfiguration.channelAutotranslationLevel) }
 
@@ -83,10 +81,8 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         ) |> deliverOnMainQueue
         _ = peerData.start(next: { peer, invitation in
             guard let peer = peer?._asPeer() else { return }
-            var exportedLink: String?
-            if case let .link(link, _, _, _, _, _, _, _, _, _, _, _, _)? = invitation { exportedLink = link }
             let link = PeerInfoRowPolicy.shareLink(prefix: context.meUrlPrefix, address: peer.addressName,
-                                                   peer: "\(peer.id.id)", invitation: exportedLink)
+                                                   peer: "\(peer.id.id)", invitation: invitation?.link)
             LoomScreens.present("share.modal", context: context, state: ["link": .string(link)])
         })
     }

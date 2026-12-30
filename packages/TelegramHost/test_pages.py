@@ -1332,6 +1332,17 @@ class PageSelectionTests(unittest.TestCase):
             message = self.refuse(folder / "Telegram")
             self.assertTrue(message.startswith(f"Cannot read page registry {manifest}: "), message)
 
+    def test_a_malformed_page_registry_shape_is_refused_with_its_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary).resolve()
+            manifest = folder / "Broken.resources" / "Loom" / "screens.json"
+            manifest.parent.mkdir(parents=True)
+            for payload in ({}, [{}], ["bad"], [{"id": 123}]):
+                with self.subTest(payload=payload):
+                    manifest.write_text(json.dumps(payload), encoding="utf-8")
+                    self.assertEqual(self.refuse(folder / "Telegram"),
+                                     f"Cannot read page registry {manifest}: expected a list of page objects with string ids.")
+
     def test_a_program_that_cannot_start_is_refused_in_one_sentence(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(pages, "documents", return_value={}), \
                 patch.object(pages, "registry", return_value=({"chat.screen": {"id": "chat.screen"}}, {})):

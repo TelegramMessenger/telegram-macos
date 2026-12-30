@@ -56,7 +56,7 @@ state appLocale = nil from app.locale()
 let titleLimit = 32
 
 func isFixedExpiry() = pickedDate ? expires == "custom" : expires == tempDate
-func choices() = [name, approval, isFixedExpiry() ? "custom" : expires, isFixedExpiry() ? fixedExpiry : nil, uses, feeOn ? fee : nil]
+func choices() = [initial != nil && !titleChanged() ? (initial.title ?? "") : linkName(), approval, isFixedExpiry() ? "custom" : expires, isFixedExpiry() ? fixedExpiry : nil, uses, feeOn ? fee : nil]
 func hasDraft() = !saved && opened != nil && choices() != opened
 func never() = 2147483647
 func week() = 604800

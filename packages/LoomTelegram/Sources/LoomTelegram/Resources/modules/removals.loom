@@ -9,3 +9,4 @@ func inviteLink(isCall, isChannel) = question(l10n("Channel.RevokeLink.Confirm.H
 func session() = question(nil, l10n("RecentSessions.Confirm.Revoke"), l10n("SessionPreview.TerminateSession"))
 func proxy(endpoint) = businessMessage(endpoint)
 func wallpaper() = businessMessage(l10n("Chat.WP.BackgroundTitle"))
+func recentReactions() = question(l10n("Reactions.RecentlyUsed"), l10n("Chat.Confirm.ActionUndonable"), l10n("Stickers.Confirm.ClearRecentOK"))
