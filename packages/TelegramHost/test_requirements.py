@@ -239,6 +239,15 @@ class InterruptedLinuxCacheTests(unittest.TestCase):
             self.assertEqual(requirements.interrupted_builds([folder / "absent"], "Linux"), [])
 
 
+class LinkerProbeTests(unittest.TestCase):
+    def test_a_stalled_swift_linker_probe_reports_a_timeout(self):
+        with patch.object(requirements.shutil, "which", return_value="/swift"), \
+                patch.object(requirements.subprocess, "run", side_effect=subprocess.TimeoutExpired("swift", 120)) as run:
+            message = requirements.swift_linker_problem()
+        self.assertIn("timed out after 120 seconds", message)
+        self.assertEqual(run.call_args.kwargs["timeout"], 120)
+
+
 class PathSpaceCheckTests(unittest.TestCase):
     def test_check_reports_space_in_calls_when_ffmpeg_path_has_no_space(self):
         with tempfile.TemporaryDirectory() as directory:
