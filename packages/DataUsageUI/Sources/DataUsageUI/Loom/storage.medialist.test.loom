@@ -38,6 +38,11 @@ test "storage grid preserves adjacent tiles and the one point row gutter" {
     expect(dragIndex(nil, 3, 97) == nil)
 }
 
+test "Untagged cached music has a spoken and visible name" {
+    expect(rowTitle(["kind": "music", "name": ""]) == "Untitled")
+    expect(rowTitle(["kind": "music", "name": "Theme"]) == "Theme")
+}
+
 test "storage rows write their date in the tab's style" {
     set(tab: "files")
     expect(dateLabel(["timestamp": 1_766_000_000]) == formatDate(1_766_000_000, "shortDateTime"))

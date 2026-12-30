@@ -24,8 +24,6 @@ final class QrStudioPillEffects {
     private let coreLayers = (0 ..< QrStudioPillEffects.heatLevels * QrStudioPillEffects.alphaLevels).map { _ in LoomEffects.shapeLayer(scale: System.backingScale) }
 
     private var state = QrStudioCodeState()
-    private var ink = QrStudioColor(0.5, 0.5, 0.5)
-    private var isLight = false
     private var pillSize: CGSize = .zero
     private(set) var scale: CGFloat = 2.0
     private var isActive = false
@@ -41,14 +39,18 @@ final class QrStudioPillEffects {
         self.burn.isHidden = true
         self.cutMask.fillColor = PlatformColor.black.cgColor
         self.burn.mask = self.cutMask
+        self.tintLayer.backgroundColor = PlatformColor.white.withAlphaComponent(0.82).cgColor
         self.flashLayer.backgroundColor = PlatformColor.white.cgColor
         self.flashLayer.opacity = 0.0
         for sublayer in [self.tintLayer, self.flashLayer, self.inkLayer] { self.burn.addSublayer(sublayer) }
         self.layer.addSublayer(self.burn)
         self.particlesLayer.isHidden = true
         self.layer.addSublayer(self.particlesLayer)
-        self.particlesLayer.addSublayer(self.haloLayer)
-        for core in self.coreLayers { self.particlesLayer.addSublayer(core) }
+        self.haloLayer.compositingFilter = "plusL"
+        for sublayer in [self.haloLayer] + self.coreLayers {
+            sublayer.fillColor = PlatformColor.white.cgColor
+            self.particlesLayer.addSublayer(sublayer)
+        }
     }
 
     deinit { self.displayLink?.invalidate() }
@@ -68,15 +70,11 @@ final class QrStudioPillEffects {
         if changedScale { self.scaleChanged?() }
     }
 
-    func update(state: QrStudioCodeState, ink: QrStudioColor, isLight: Bool) {
+    func update(state: QrStudioCodeState) {
         let kindChanged = self.labelContent != nil && (self.state.removeFee != state.removeFee || self.state.expires != state.expires)
         self.state = state
-        self.ink = ink
-        self.isLight = isLight
         guard !self.isClosed else { return }
         self.isActive = true
-        let tint = (isLight ? ink.platformColor.withAlphaComponent(0.85) : PlatformColor.white.withAlphaComponent(0.82)).cgColor
-        qrStudioNoActions { self.tintLayer.backgroundColor = tint }
         if kindChanged { qrStudioFade(self.inkLayer, key: "text", label: true) }
         let time = QrStudioClock.now
         self.lastSecond = ceil(state.remaining(at: time))
@@ -185,23 +183,13 @@ final class QrStudioPillEffects {
                 cores[hi * alphaLevels + ai].append(rect)
             }
         }
-        let hot = self.isLight ? self.ink.pastel : QrStudioColor(1.0, 1.0, 1.0)
-        let ash = self.isLight ? self.ink : QrStudioColor(1.0, 1.0, 1.0)
         self.haloLayer.frame = self.particlesLayer.bounds
         self.haloLayer.path = LoomEffects.ellipsesPath(halo)
-        self.haloLayer.fillColor = hot.cgColor
         self.haloLayer.opacity = Float(min(1.0, haloAlpha * 2.0))
-        self.haloLayer.compositingFilter = self.isLight ? nil : "plusL"
-        for hi in 0 ..< heatLevels {
-            let tone = QrStudioColor.mix(ash, hot, CGFloat((Double(hi) + 0.5) / Double(heatLevels))).cgColor
-            for ai in 0 ..< alphaLevels {
-                let idx = hi * alphaLevels + ai
-                let core = self.coreLayers[idx]
-                core.frame = self.particlesLayer.bounds
-                core.path = LoomEffects.ellipsesPath(cores[idx])
-                core.fillColor = tone
-                core.opacity = Float((Double(ai) + 0.5) / Double(alphaLevels))
-            }
+        for (index, core) in self.coreLayers.enumerated() {
+            core.frame = self.particlesLayer.bounds
+            core.path = LoomEffects.ellipsesPath(cores[index])
+            core.opacity = Float((Double(index % alphaLevels) + 0.5) / Double(alphaLevels))
         }
     }
 }

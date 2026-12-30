@@ -12,6 +12,7 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramIconsTheme
 import TelegramLinks
 import TelegramMedia
@@ -209,10 +210,9 @@ public enum AppTheme {
                     apply(palette)
                 }
             } else if let file = cloudTheme.file {
-                let mediaBox = context.account.postbox.mediaBox
-                disposables.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .file, reference: .standalone(resource: file.resource)).start())
-                let resource = mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)
-                disposables.add(resource.start(next: { data in
+                let resource = EngineMediaResource(file.resource)
+                disposables.add(context.engine.resources.fetchStandalone(resource, content: .file).start())
+                disposables.add(context.engine.resources.completeData(resource).start(next: { data in
                     guard let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) else { return }
                     guard shouldReplaceWallpaper() else { return apply(palette) }
                     switch palette.wallpaper {

@@ -271,20 +271,32 @@ extension ChatController {
 
     private func pinnedMessage(_ page: LoomScreenController) -> Signal<ChatPinnedMessage?, NoError> {
         let context = self.context, holder = chatLocationContextHolder, hiddenChats = HiddenChatsContext.context(for: context.account)
+        let floored = chatInteraction.hiddenChatsFloor != nil
         func pins(_ location: ChatLocation, count: Int) -> Signal<ChatHistoryViewUpdate, NoError> {
             preloadedChatHistoryViewForLocation(.Initial(count: count, scrollPosition: nil), context: context, chatLocation: location,
                                                 chatLocationContextHolder: holder, tag: .tag(.pinned))
         }
-        func pinned(_ messages: [EngineRawMessage], at index: Int) -> ChatPinnedMessage {
+        func counted(_ location: ChatLocation, count: Int) -> Signal<(ChatHistoryViewUpdate, Int?), NoError> {
+            let known = TelegramEngine.EngineData.Item.Messages.MessageCount(peerId: location.peerId, threadId: location.threadId, tag: .pinned)
+            return combineLatest(pins(location, count: count), context.engine.data.subscribe(known))
+        }
+        func total(_ view: EngineRawMessageHistoryView, _ known: Int?) -> Int {
+            let facts: [String: Value] = [
+                "kind": .string("pinnedTotal"), "loaded": .int(view.entries.count), "known": known.map(Value.int) ?? .null, "floored": .bool(floored),
+                "earlier": .bool(view.earlierId != nil), "later": .bool(view.laterId != nil), "holeEarlier": .bool(view.holeEarlier), "holeLater": .bool(view.holeLater)
+            ]
+            return ChatModePolicy.output(facts)?.asInt ?? view.entries.count
+        }
+        func pinned(_ messages: [EngineRawMessage], at index: Int, of total: Int? = nil) -> ChatPinnedMessage {
             let newer = messages.count - 1 - index
-            return ChatPinnedMessage(messageId: messages[index].id, message: messages[index], others: messages.map(\.id), isLatest: newer == 0, index: newer, totalCount: messages.count)
+            return ChatPinnedMessage(messageId: messages[index].id, message: messages[index], others: messages.map(\.id), isLatest: newer == 0, index: newer, totalCount: total ?? messages.count)
         }
         let result: Signal<ChatPinnedMessage?, NoError>
         switch mode {
         case .pinned:
-            result = chatLocationValue |> mapToSignal { pins($0, count: 90) } |> map { update in
+            result = chatLocationValue |> mapToSignal { counted($0, count: 90) } |> map { update, known in
                 guard case let .HistoryView(view, _, _, _) = update, let first = view.entries.first?.message else { return nil }
-                return ChatPinnedMessage(messageId: first.id, message: first, others: view.entries.map(\.message.id), isLatest: true, totalCount: view.entries.count)
+                return ChatPinnedMessage(messageId: first.id, message: first, others: view.entries.map(\.message.id), isLatest: true, totalCount: total(view, known))
             }
         case .history, .thread:
             if mode.isThreadMode, case let .thread(data) = chatLocation {
@@ -294,7 +306,7 @@ extension ChatController {
             let isReady = page.ready.get() |> filter { $0 } |> take(1)
             let updates = chatLocationValue |> mapToSignal { location in
                 .single(6) |> then(isReady |> map { _ in 100 }) |> mapToSignal { count in
-                    pins(location, count: count) |> filter { if count > 6, case .Loading = $0 { return false } else { return true } } |> map { (location.threadId, $0) }
+                    counted(location, count: count) |> filter { if count > 6, case .Loading = $0.0 { return false } else { return true } } |> map { (location.threadId, $0.0, $0.1) }
                 }
             }
             result = combineLatest(queue: queue, updates, newestVisibleMessage.get(), dismissedPinnedIds.get()) |> map { update, newest, dismissed in
@@ -308,7 +320,7 @@ extension ChatController {
                     ]
                 }
                 let index = ChatModePolicy.output(["kind": .string("pinnedIndex"), "thread": .bool(update.0 != nil), "pins": .list(facts)])?.asInt
-                return index.flatMap { messages.indices.contains($0) ? pinned(messages, at: $0) : nil }
+                return index.flatMap { messages.indices.contains($0) ? pinned(messages, at: $0, of: total(view, update.2)) : nil }
             }
         default:
             guard let contents = mode.customChatContents else { return .single(nil) }

@@ -39,8 +39,8 @@ public final class OpenAccounts {
         states |> distinctUntilChanged(isEqual: { $0.currentAuth === $1.currentAuth }) |> mapToSignal { state -> Signal<SignInRequest?, NoError> in
             guard let account = state.currentAuth else { return .single(nil) }
             let others = state.accounts.map { id, opened, _ in
-                opened.postbox.transaction { transaction in
-                    ((transaction.getPeer(opened.peerId) as? TelegramUser)?.phone, id, opened.testingEnvironment)
+                TelegramEngine(account: opened).withStoredData { data in
+                    ((data.peer(opened.peerId) as? TelegramUser)?.phone, id, opened.testingEnvironment)
                 }
             }
             return combineLatest(others) |> map { (account, $0) }
@@ -83,12 +83,8 @@ public final class OpenAccounts {
     public func releaseMemory(keepingPrimary: Bool = false) {
         if keepingPrimary && state == nil { return }
         for (_, account, _) in state?.accounts ?? [] {
-            if keepingPrimary && account === state?.primary {
-                account.postbox.mediaBox.storageBox.releaseMemory()
-                account.postbox.mediaBox.cacheStorageBox.releaseMemory()
-            } else {
-                account.postbox.releaseMemory()
-            }
+            let keepDatabase = keepingPrimary && account === state?.primary
+            TelegramEngine(account: account).resources.releaseMemory(includingDatabase: !keepDatabase)
         }
         manager.releaseMemory()
     }
@@ -157,12 +153,12 @@ public final class OpenAccounts {
         }
         let primary = state.accounts.first { $0.0 == entries.primary }?.1 ?? state.accounts.first?.1
         if primary !== state.primary {
-            state.primary?.postbox.clearCaches()
+            if let previous = state.primary { TelegramEngine(account: previous).resources.clearCaches() }
             state.primary = primary
             changed = true
         }
         if state.currentAuth?.id != entries.auth?.id {
-            state.currentAuth?.postbox.clearCaches()
+            if let previous = state.currentAuth { TelegramEngineUnauthorized(account: previous).resources.clearCaches() }
             (state.currentAuth, changed) = (nil, true)
         }
         if let auth { (state.currentAuth, changed) = (auth, true) }
@@ -191,7 +187,7 @@ public final class OpenAccounts {
     }
 
     private func dropBackup(of account: Account) -> Signal<Void, NoError> {
-        accountBackupData(postbox: account.postbox) |> mapToSignal { [manager, id = account.id] _ in
+        TelegramEngine(account: account).sealedAccountBackupData() |> mapToSignal { [manager, id = account.id] _ in
             manager.transaction { transaction in
                 transaction.updateRecord(id) { record in
                     guard let record else { return nil }

@@ -1,6 +1,7 @@
 {
   "state": {"peerId": "5", "chats": [{"id": "5", "title": "Design Review", "avatar": "peer:5"}], "memberCount": 42},
   "scenarios": {
+    "silent": {"libraries": {"peers.createCommunity": {"value": null, "delayMs": 45000}}},
     "named": {"state": {"title": "Makers", "chats": [{"id": "5", "title": "Design Review", "avatar": "peer:5"}], "memberCount": 0, "visible": false}},
     "creating": {"state": {"title": "Makers", "chats": [{"id": "5", "title": "Design Review", "avatar": "peer:5"}], "memberCount": 42, "phase": "creating"}},
     "nochat": {"state": {"chats": [], "memberCount": null}}

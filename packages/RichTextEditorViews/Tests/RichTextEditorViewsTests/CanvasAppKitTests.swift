@@ -105,22 +105,21 @@ final class CanvasAppKitTests: AppKitTestCase {
     }
 
     func test_emojiFarOutsideTheBoundsAreHiddenOnce() {
-        let canvas = DocumentCanvasSession(), layer = CountingLayer()
+        let canvas = DocumentCanvasSession()
         var attributes = CharacterAttributes()
         attributes.emoji = EmojiRef(id: "123", instanceID: "first", altText: "👋")
-        canvas.emojiLayerProvider = { _, _ in EditorEmojiLayer(layer) }
+        canvas.emojiFrameProvider = { id, _ in EditorEmojiFrame(key: "k\(id)", mode: "loop") }
         canvas.setParagraphs([ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "\u{FFFC}", attributes: attributes)])], width: 320)
         canvas.frame = CGRect(x: 0, y: 0, width: 320, height: 120)
         canvas.layoutSubtreeIfNeeded()
-        layer.visibilityWrites = 0
+        XCTAssertNotNil(canvas.view.element(id: "first"))
         canvas.view.bounds.origin.y = 500
-        canvas.cullEmojiLayers()
-        canvas.cullEmojiLayers()
-        XCTAssertTrue(layer.isHidden)
+        canvas.cullEmojiFrames()
+        canvas.cullEmojiFrames()
+        XCTAssertNil(canvas.view.element(id: "first"))
         canvas.view.bounds.origin.y = 0
-        canvas.cullEmojiLayers()
-        XCTAssertFalse(layer.isHidden)
-        XCTAssertEqual(layer.visibilityWrites, 2)
+        canvas.cullEmojiFrames()
+        XCTAssertNotNil(canvas.view.element(id: "first"))
     }
 
     func testCanvasHasNoParentOutsideAWindow() {
@@ -137,9 +136,8 @@ final class CanvasAppKitTests: AppKitTestCase {
 
     func test_overlaysNeverTakeAClickForWhatLiesInThem() {
         let canvas = makeCanvas([para("p", "Text")], width: 200, height: 200)
-        for overlay in [canvas.emojiOverlay, canvas.spoilerOverlay] {
-            overlay.addSubview(NSView(frame: NSRect(x: 10, y: 10, width: 50, height: 50)))
-            XCTAssertNil(overlay.hitTest(NSPoint(x: 20, y: 20)))
-        }
+        let overlay = canvas.spoilerOverlay
+        overlay.addSubview(NSView(frame: NSRect(x: 10, y: 10, width: 50, height: 50)))
+        XCTAssertNil(overlay.hitTest(NSPoint(x: 20, y: 20)))
     }
 }

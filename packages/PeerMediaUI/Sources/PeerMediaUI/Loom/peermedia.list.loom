@@ -30,6 +30,7 @@ state viewport = nil
 state window = nil
 state menuRow = ""
 state menuLink = ""
+state menuText = ""
 
 func listSelecting() = data.selected != nil || data.selecting == true
 func listSelected(row) = data.selected != nil ? data.selected[row.id] == true : row.selected == true
@@ -59,6 +60,8 @@ on loadMore(id) {
 
 on audioNotQueued(id) { ui.publish(["action": "startAudio", "id": id]) }
 on rowMenu(action) {
+    if action == "copyLink" { ui.copy(menuLink) }
+    if action == "copyText" { ui.copy(menuText) }
     if mediaMessageCommand(action, false) || action == "select" || action == "save" || action == "finder" {
         ui.publish(["action": "messageAction", "id": menuRow, "choice": action])
     }
@@ -136,6 +139,18 @@ func menuItems(row) {
         removable ? ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true] : nil
     ], item => item != nil)
 }
+
+func textMenuItems(row) {
+    let address = first(row.links)?.url
+    let copies = row.copyProtected ? [] : filter([
+        address != nil ? ["title": l10n("Text.Context.Copy.Link"), "id": "copyLink", "icon": "menu_copy"] : nil,
+        ["title": l10n("Text.CopyText"), "id": "copyText", "icon": "menu_copy"],
+        ["separator": true]
+    ], item => item != nil)
+    return copies + menuItems(row)
+}
+
+func shownText(row) = row.directory ? row.snippet : join(filter([row.title, row.subtitle], part => part != nil && part != ""), "\n")
 
 func linkInitial(initial) = initial == nil || initial == "" ? "L" : upper(initial)
 
@@ -215,24 +230,35 @@ func sharedLinkDomain(address) {
     let path = split(first(split(first(split(address, "?")), "#")), "/")
     let authority = endsWith(first(path), ":") && path[1] == "" ? path[2] ?? "" : first(path)
     let parts = filter(split(first(split(last(split(authority, "@")), ":")), "."), part => part != "")
-    let host = count(parts) >= 2 ? parts[count(parts) - 2] : ""
+    let compound = count(parts) >= 3 && contains(["co.uk", "org.uk", "ac.uk", "com.au", "com.br", "co.jp", "co.nz", "co.in"], lower(parts[count(parts) - 2] + "." + last(parts)))
+    let host = count(parts) >= 2 ? parts[count(parts) - (compound ? 3 : 2)] : ""
     return upper(substring(host, 0, 1)) + substring(host, 1)
+}
+
+func trimTrailingLink(value, label) {
+    let prefix = substring(value, 0, max(0, count(value) - count(label)))
+    return label != "" && endsWith(value, label) && !contains(prefix, label) ? trim(prefix) : value
 }
 
 func sharedLinkBody(row) {
     let original = trim(row.message ?? "")
-    let body = reduce(reversed(row.links), original, (value, link) => endsWith(value, link.label ?? link.url) ? trim(substring(value, 0, count(value) - count(link.label ?? link.url))) : value)
+    let body = reduce(reversed(row.links), original, (value, link) => trimTrailingLink(value, link.label ?? link.url))
     return body != "" ? body : row.hasPage ? row.subtitle : ""
 }
 
 func sharedLink(raw, previous) {
     let row = linkLabels(raw)
-    let host = sharedLinkDomain((count(row.links) > 1 ? row.pageURL : nil) ?? first(row.links).url ?? "")
+    let page = count(row.links) > 1 ? row.pageURL : nil
+    let link = first(row.links)
+    let address = page ?? link.url ?? ""
+    let email = page == nil && row.host == nil && link.webURL == nil && !contains(address, "://") && contains(address, "@")
+    let host = email ? "" : sharedLinkDomain(address)
     let title = row.hasPage && row.title != "" || host == "" ? row.title : host
-    let day = formatDate(row.postedAt, "MMMMd", appLocale.language)
+    let offset = data.timeDifference ?? 0
+    let day = mediaDate(row, "MMMMd")
     return [...row, "directory": true, "headline": title, "snippet": sharedLinkBody(row),
         "letter": linkInitial(host == "" ? row.initial : substring(host, 0, 1)),
-        "day": previous != nil && formatDate(previous, ["pattern": "yyyyMMdd"]) == formatDate(row.postedAt, ["pattern": "yyyyMMdd"]) ? "" : day]
+        "day": previous != nil && formatDate(previous - offset, ["pattern": "yyyyMMdd"]) == formatDate(row.postedAt - offset, ["pattern": "yyyyMMdd"]) ? "" : day]
 }
 
 func listPosition(i, size, top) = i == 0 && !top ? (size == 1 ? "single" : "first")
@@ -257,9 +283,16 @@ func linkDirectory(rows) {
 
 func pageAddress(url) {
     let page = split(url, "#")[0]
-    return regexExtract(page, "^([A-Za-z]+://)?(.*[^/])/?$", 2) ?? page
+    return regexExtract(page, contains(page, "?") ? "^([A-Za-z]+://)?(.*)$" : "^([A-Za-z]+://)?(.*[^/])/?$", 2) ?? page
 }
-func matchesPage(link, pageURL) = pageURL != nil && (link.webURL == pageURL || pageAddress(link.url) == pageAddress(pageURL))
+func comparablePage(url) {
+    let address = pageAddress(url)
+    let userInfo = regexExtract(address, "^[^/?]*@", 0) ?? ""
+    let hostAndTail = substring(address, count(userInfo))
+    let host = regexExtract(hostAndTail, "^[^/?%]+", 0) ?? ""
+    return userInfo + lower(host) + substring(hostAndTail, count(host))
+}
+func matchesPage(link, pageURL) = pageURL != nil && (link.webURL == pageURL || comparablePage(link.url) == comparablePage(pageURL))
 
 func leadsToMessage(row) = row.kind == "link" && first(row.links) == nil && !row.hasPage
 
@@ -296,10 +329,14 @@ component MediaText(row) {
             let spans = row.directory ? [] : row.spans ?? previewSpans(row, linkInk())
             if leadsToMessage(row) && !row.directory { TintedRichLabel(spans: spans, font: 13, ink: textInk()).lineLimit(3) } else if row.directory {
                 if row.headline != "" { TintedLabel(text: row.headline, font: 14, ink: "text", weight: "semibold").lineLimit(1).frame(height: 19) }
-                if row.snippet != "" { TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!listSelecting() && !row.copyProtected).id("snippet_" + row.id) }
-            } else if count(spans) > 0 && row.copyProtected {
-                LinkPreviewText(row: row, spans: spans).onMenu { menuRow = row.id; ui.menu("rowMenu", menuItems(row)) }
-            } else if count(spans) > 0 { LinkPreviewText(row: row, spans: spans) }
+                if row.snippet != "" {
+                    TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!listSelecting() && !row.copyProtected).id("snippet_" + row.id)
+                        .onMenu { menuRow = row.id; menuLink = first(row.links)?.url ?? ""; menuText = shownText(row); ui.menu("rowMenu", textMenuItems(row)) }
+                }
+            } else if count(spans) > 0 {
+                LinkPreviewText(row: row, spans: spans).id("preview_" + row.id)
+                    .onMenu { menuRow = row.id; menuLink = first(row.links)?.url ?? ""; menuText = shownText(row); ui.menu("rowMenu", textMenuItems(row)) }
+            }
             ZStack(alignment: .topLeading) {
                 if row.instant { PeerMediaInstantViewIcon(ink: secondaryInk(), tinted: listTinted()).margin(top: 6).id("instant_" + row.id) }
                 VStack(spacing: 0, alignment: .leading) {

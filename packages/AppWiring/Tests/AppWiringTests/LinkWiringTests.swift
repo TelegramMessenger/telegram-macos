@@ -5,7 +5,7 @@ import ChatListUI
 import ChatModeTypes
 import Foundation
 @testable import InputDataUI
-import InputTextView
+import Localization
 @testable import InstantPageUI
 import LoomCore
 import LoomUI
@@ -102,7 +102,7 @@ final class LinkWiringTests: WiringTestCase {
             said = []
             execute(inapp: .route(.settings(link: "", section: section), context))
             refuse(server, "REFUSED", code: code, after: "The server is asked") { $0 > 0 }
-            waitUntil("The person hears it: \(section)") { said == words.map { .string(localizedString($0)) } }
+            waitUntil("The person hears it: \(section)") { said == words.map { .string(_NSLocalizedString($0)) } }
         }
         XCTAssertTrue(OpenedScreen.opened.isEmpty)
     }
@@ -188,7 +188,7 @@ final class LinkWiringTests: WiringTestCase {
         waitUntil("The forum is stored") { stored }
         AppLinks.open("https://t.me/c/15/7", startsInteractively: true, in: context)
         refuse(server, "CHANNEL_PRIVATE", after: "The message is asked for") { $0 > 0 }
-        waitUntil("The person hears it") { toasts == [localizedString("Alert.PrivateChannel.AccessError")] }
+        waitUntil("The person hears it") { toasts == [_NSLocalizedString("Alert.PrivateChannel.AccessError")] }
     }
 
     func testPluginActivationInstallsSharedHooksAndLinks() throws {

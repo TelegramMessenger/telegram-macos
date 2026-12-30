@@ -45,6 +45,19 @@
         }
       }
     },
+    "refused": {
+      "libraries": {"agents.configure": {"error": "invalidModel", "delayMs": 100}},
+      "state": {
+        "picker": {
+          "active": true,
+          "ready": true,
+          "models": [{"id": "gpt-5", "name": "GPT-5"}, {"id": "mini", "name": "Mini"}, {"id": "claude-sonnet", "name": "Claude Sonnet"}],
+          "loading": false,
+          "configuration": {"modelId": "claude-sonnet", "effortSupported": false},
+          "draft": {"kind": "model", "id": "gpt-5"}
+        }
+      }
+    },
     "saveError": {
       "height": 500,
       "state": {

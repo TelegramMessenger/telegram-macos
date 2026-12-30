@@ -257,6 +257,7 @@ test "the used storage and a download limit write their sizes the same way" {
 test "a refused sensitive content switch says so" {
     scenario("refused")
     handle("toggle", args: ["sensitive"])
+    advance(0)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
@@ -264,4 +265,18 @@ test "the switch of a chat type says which chats it downloads for" {
     set(groupedDownloads: true, savedSources: [:])
     expect(element("toggle.privateChats").exists && element("toggle.channels").exists)
     expect(sourceSwitchName("privateChats") == "Private Chats" && sourceSwitchName("groupChats") == "Group Chats" && sourceSwitchName("channels") == "Channels")
+}
+
+test "sensitive content is sent once while Telegram hasn't answered and comes back after 30 seconds" {
+    scenario("noReply")
+    set(data: [...data, "canSensitive": true, "sensitive": false])
+    handle("toggle", args: ["sensitive"])
+    handle("toggle", args: ["sensitive"])
+    expectCall("dataStorage.setSensitive", count: 1)
+    expect(sendingSensitive)
+    advance(30000)
+    expect(!sendingSensitive)
+    expectCall("ui.info", count: 1)
+    handle("toggle", args: ["sensitive"])
+    expectCall("dataStorage.setSensitive", count: 2)
 }

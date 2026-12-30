@@ -260,11 +260,8 @@ final class LinuxThemeFilesTests: XCTestCase {
     }
 
     func testAReplacedMissingOrLinkedThemeFileIsSeenAtOnce() throws {
-        let path = ".config/gtk-3.0/settings.ini"
-        var timers = 0
-        try FileManager.default.createDirectory(at: root.appendingPathComponent(".config"), withIntermediateDirectories: true)
-        let appearance = PortalAppearance(bus: Bus(), themeFiles: files("sway"), timer: { _, _ in timers += 1; return PlatformBlockObservation {} }, deliver: { $0() })
-        XCTAssertEqual(timers, 0)
+        let path = "missing/deep/gtk-3.0/settings.ini"
+        let appearance = PortalAppearance(bus: Bus(), themeFiles: files("sway", ["XDG_CONFIG_HOME": root.appendingPathComponent("missing/deep").path, "XDG_CONFIG_DIRS": "/nonexistent"]), timer: { _, _ in XCTFail("unexpected polling"); return PlatformBlockObservation {} }, deliver: { $0() })
         XCTAssertEqual(appearance.effectiveAppearance, .light)
         try write("[Settings]\ngtk-theme-name=Adwaita-dark\n", to: path)
         XCTAssertTrue(waitForScheme(appearance, true), "file created in a folder that was missing")

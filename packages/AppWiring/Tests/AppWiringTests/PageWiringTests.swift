@@ -422,14 +422,14 @@ final class PageWiringTests: WiringTestCase {
         defer { LoomAsk.presentProvider = provider }
         var said: [String] = []
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
-        for silent in [[], [ignored, (EnginePeer.Id(4), .tooMuchBots)]] { XCTAssertNil(context.openPrivacyLimited(group, silent)) }
+        XCTAssertNil(context.openPrivacyLimited(group, []))
         XCTAssertEqual(context.openPrivacyLimited(group, [ignored, bot, (EnginePeer.Id(3), .bot(EnginePeer.Id(12)))]), EnginePeer.Id(11))
         XCTAssertEqual(OpenedScreen.opened.count, 0)
         XCTAssertNil(context.openPrivacyLimited(group, [bot, (EnginePeer.Id(4), .restricted(nil)), ignored, (EnginePeer.Id(5), .limitExceeded), (EnginePeer.Id(6), .restricted(limited)), (EnginePeer.Id(7), .notMutualContact), (EnginePeer.Id(8), .tooMuchJoined), (EnginePeer.Id(9), .generic), (EnginePeer.Id(10), .kicked)]))
         XCTAssertEqual(OpenedScreen.opened.map { $0.state["ids"] }, [[4, 6]])
         XCTAssertEqual(OpenedScreen.opened.first?.native("forbidden"), [limited])
         waitUntil("The first other reason is said") { said.count == 1 }
-        let reasons: [(AddChannelMemberError, String)] = [(.limitExceeded, "Group.UsersTooMuchError"), (.notMutualContact, "GroupInfo.AddUserLeftError"), (.tooMuchJoined, "Invite.ChannelsTooMuch"), (.kicked, "Channel.AddUserKickedError"), (.generic, "UnknownError")]
+        let reasons: [(AddChannelMemberError, String)] = [(.limitExceeded, "Group.UsersTooMuchError"), (.notMutualContact, "GroupInfo.AddUserLeftError"), (.tooMuchJoined, "Invite.ChannelsTooMuch"), (.kicked, "Channel.AddUserKickedError"), (.generic, "UnknownError"), (.botDoesntSupportGroups, "Channel.BotDoesntSupportGroups"), (.tooMuchBots, "Channel.TooMuchBots")]
         for (error, key) in reasons {
             said = []
             XCTAssertNil(context.openPrivacyLimited(group, [(EnginePeer.Id(5), error)]))

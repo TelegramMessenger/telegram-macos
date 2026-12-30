@@ -201,3 +201,11 @@ test "the menu of the account's removal marks the current time" {
     set(data: [...data, "accountTimeout": 31536000])
     expect(count(where(timeoutMenu(), "checked", true)) == 1 && where(timeoutMenu(), "checked", true)[0].id == 31536000)
 }
+
+test "deleting cloud drafts gives the row back after 30 seconds without an answer" {
+    scenario("noAnswer")
+    handle("clearDraftsConfirmed")
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}

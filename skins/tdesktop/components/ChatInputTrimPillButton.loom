@@ -5,7 +5,7 @@ component ChatInputTrimPillButton(pill) {
         .spacing(0)
         .frame(width: pill.w, height: pill.h)
         .background("panelBackground")
-        .hover(background: "highlight")
+        .hoverColor("highlight")
         .border("separator", 1)
         .cornerRadius(pill.h / 2)
         .ripple("track")

@@ -16,6 +16,7 @@ test "preview renders peer avatar names when provided and keeps overflow badge" 
 test "join waits in the button and closes with the joined peer" {
     handle("primary")
     handle("primary")
+    advance(1)
     expectCall("peers.joinInvite", args: ["design"], count: 1)
     expectCall("ui.done", args: [["status": "joined", "peer": "42"]], count: 1)
     expect(state("phase") == "finished")
@@ -25,17 +26,20 @@ test "join waits in the button and closes with the joined peer" {
 test "a flood error returns to the preview with the button back" {
     scenario("flood")
     handle("primary")
+    advance(1)
     expect(state("phase") == "preview")
     expect(button.loading == false)
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
     handle("primary")
+    advance(1)
     expectCall("peers.joinInvite", count: 2)
 }
 
 test "too many channels keeps the preview open and asks the host for the channel limit" {
     scenario("tooMuchJoined")
     handle("primary")
+    advance(1)
     expect(state("phase") == "preview")
     expectCall("ui.publish", args: [["status": "tooMuchJoined"]], count: 1)
     expectCall("ui.done", count: 0)
@@ -44,6 +48,7 @@ test "too many channels keeps the preview open and asks the host for the channel
 test "a join bot result closes with the Mini App for the host" {
     scenario("webView")
     handle("primary")
+    advance(1)
     expectCall("ui.done", args: [["status": "webView", "webView": ["bot": "7", "url": "https://example.org", "queryId": "1", "peer": nil]]], count: 1)
 }
 
@@ -144,4 +149,15 @@ test "a long name wraps beside its mark and the mark stays in the window" {
     expect(element("badge").frame.x + element("badge").frame.width <= 300)
     expect(element("badge").frame.width > 0)
     expect(element("status").frame.y >= element("title").frame.y + element("title").frame.height)
+}
+
+test "a join with no answer returns to the preview after 30 seconds" {
+    scenario("silent")
+    handle("primary")
+    advance(29999)
+    expect(state("phase") == "joining")
+    advance(1)
+    expect(state("phase") == "preview" && button.loading == false)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
 }

@@ -24,7 +24,7 @@ extension QrStudioExportSceneTests {
                 let width = Int(size.width * scale), height = Int(size.height * scale)
                 let shown = try render(preview, width: width, height: height, scale: scale)
                 let card = try XCTUnwrap(qrStudioDrawing(width: 2, height: 2).image())
-                let scene = QrStudioExportScene(background: .mesh(palette.colors), card: card, screenSize: size, screenCard: CGRect(x: 10, y: 10, width: 2, height: 2), isLight: false)
+                let scene = QrStudioExportScene(background: .mesh(palette.colors), card: card, screenSize: size, screenCard: CGRect(x: 10, y: 10, width: 2, height: 2))
                 let saved = try XCTUnwrap(qrStudioExportImage(scene, canvas: .screen(size: size, scale: scale)))
                 for (x, y) in [(width / 2, height / 2), (width / 4, height / 3), (width / 2, 2), (2, height / 2), (width - 3, height / 2), (2, 2), (width - 3, 2), (2, height - 3), (width - 3, height - 3)] {
                     let a = try qrStudioTestPixel(shown, x, y), b = try qrStudioTestPixel(saved, x, y)

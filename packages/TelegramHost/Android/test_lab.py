@@ -12,6 +12,15 @@ import pack
 
 
 class FullApp(unittest.TestCase):
+    def test_swift_and_host_bridge_must_match(self):
+        libs = {"libTelegram.so": "swift", "libloomhost.so": "window"}
+        symbols = {"swift": "loom_host_run\nloom_ascii_3d_new\n__errno\n", "window": "loom_host_run\n"}
+        with patch.object(pack.subprocess, "check_output", side_effect=lambda command, **kw: symbols[command[-1]]):
+            with self.assertRaisesRegex(SystemExit, "loom_ascii_3d_new"):
+                pack.check_bridge("nm", libs)
+            symbols["window"] += "loom_ascii_3d_new\n"
+            pack.check_bridge("nm", libs)
+
     def test_entry(self):
         root = lab.manifest_for_lab(Path(__file__).with_name("AndroidManifest.xml")).getroot()
         self.assertEqual(root.get("package"), "org.telegram.loom.lab")

@@ -172,12 +172,12 @@ component RecentPost(post, separated) {
                 PostThumb(image: post.image, story: story, live: post.live).margin(trailing: story ? 14 : 10)
             }
             VStack(spacing: 0, alignment: .leading) {
-                Label(text: title, role: .textMedium).lineLimit(1)
+                Label(text: title, role: .textMedium).lineLimit(1).id("title:" + post.id)
                 Spacer()
-                Label(text: date, role: .secondary).lineLimit(1)
+                Label(text: date, role: .secondary).lineLimit(1).id("date:" + post.id)
             }.frame(height: 36).grow().padding(trailing: 10)
             VStack(spacing: 0, alignment: .trailing) {
-                Label(text: views, role: .note).lineLimit(1)
+                Label(text: views, role: .note).lineLimit(1).id("views:" + post.id)
                 Spacer()
                 HStack(spacing: 4) {
                     if likes != "" { PostCounter(icon: "icon.channelStatsLikes", value: likes) }

@@ -1,6 +1,7 @@
 title "Telegram.UsernameSettingsViewController"
 meta done = "Navigation.Done"
 meta doneEnabled = "canSave"
+meta doneState = "progress"
 meta analytics = "settings.account.username"
 meta ready = "seeded"
 meta priority = "medium"
@@ -27,6 +28,7 @@ state pending = [:]
 state toggling = nil
 state canSave = false
 state saving = false
+state progress = nil
 state saved = false
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -47,6 +49,9 @@ func activeCount(items) {
     let split = findIndex(items, u => !u.active)
     return split == -1 ? count(items) : split
 }
+func showSaveState() {
+    if progress != nil { progress = ["loading": saving, "enabled": canSave] }
+}
 func failText(st) = st.availability == "purchaseAvailable" ? l10n("Username.UsernamePurchaseAvailable") : publicNames.refusal(st.format != "" ? st.format : st.availability)
 func failColor(st) = st.availability == "purchaseAvailable" ? "secondary" : "red"
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
@@ -60,6 +65,7 @@ on change(slot) {
         }
     }
     canSave = saveable(current())
+    showSaveState()
 }
 
 on input(id, text) {
@@ -70,12 +76,14 @@ on input(id, text) {
     query = publicNames.typed(text)
     if query != text { name = query }
     canSave = saveable(current())
+    showSaveState()
 }
 
 on done() {
     let st = current()
     if !saving && saveable(st) {
         saving = true
+        progress = ["loading": true]
         var reply = nil
         try {
             reply = await race(account.setUsername(st.username), time.sleep(saveReplyTimeout))
@@ -86,6 +94,7 @@ on done() {
             ui.done()
         } else {
             saving = false
+            showSaveState()
             if outcome.showError { ui.info(l10n("UnknownError")) }
         }
     }

@@ -44,6 +44,11 @@ state visibleAudio = []
 state transferSession = ""
 state inlineAudioStatus = [:] from media.transferStatus(transferSession, visibleAudio)
 state inlineAudioPlayer = [:] from media.audio(count(visibleAudio) > 0)
+state stickerLoaded = [:]
+
+on stickerReady(k, event) {
+    if frameSourceSettled(event) { stickerLoaded[k] = true }
+}
 
 let popupGap = 10
 let popupRadius = 20
@@ -164,11 +169,11 @@ func emojiClues(row) = slice(premium ? row.customEmoji : filter(row.customEmoji,
 func initialEmojiCell(row) = row.firstWord ? findIndex(row.cells, clue => clue.matchesCurrent) : (count(row.cells) > 0 ? 0 : -1)
 func emojiClueLabel(clue, fallback) = clue.media ? (clue.customText ?? clue.stickerText ?? fallback) : trim(clue.text)
 
-func emojiAttachment(item, key) = item.file == nil ? item : [...item, "action": key, "media": "inputContextClue:" + key + "@" + item.file]
-func gridAttachment(item, key) = item.revision == nil ? item : [...item, "id": key, "media": "inputContextMedia:" + key + "@" + item.revision]
+func gridAttachment(item, key) = item.media != nil ? [...item, "id": key]
+    : (item.revision == nil ? item : [...item, "id": key, "media": "inputContextMedia:" + key + "@" + item.revision])
 
 func emojiAttachments(row) {
-    let custom = map(row.customEmoji, (item, i) => emojiAttachment(item, row.id + ":" + "\(i)"))
+    let custom = map(row.customEmoji, (item, i) => [...item, "action": item.action ?? (row.id + ":" + "\(i)")])
     let plain = map(row.plainEmoji, (item, i) => [...item, "action": item.action ?? (row.id + ":" + "\(count(custom) + i)")])
     return [...row, "customEmoji": custom, "plainEmoji": plain]
 }
@@ -308,6 +313,7 @@ on clear() {
     pendingTop = false
     pendingCenter = ""
     cell = -1
+    stickerLoaded = [:]
 }
 
 func completionText(row) = row.kind == "hashtag" || row.kind == "quickHashtag" ? hashtagText(row.hashtag, row.username) + " " :
@@ -586,7 +592,7 @@ component StickerSuggestion(row, on) {
     ZStack(alignment: .leading) {
         for item, i in row.cells key item.id {
             let x = reduce(slice(row.cells, 0, i), spacing, (left, previous) => left + (spacing + previous.width - 4))
-            StickerSuggestionCell(item: item, selected: on && cell == i)
+            StickerSuggestionCell(item: [...item, "loaded": stickerLoaded[item.media] == true], selected: on && cell == i)
                 .margin(leading: x)
                 .id(item.id)
                 .accessibility(stickerCellLabel(item), role: "button")

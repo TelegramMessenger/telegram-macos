@@ -78,7 +78,7 @@ test "recording hud appears on its first update" {
 test "recording hints are localized and measured for each hold state" {
     expect(recordingHud(["w": 340, "hud": ["held": true]]).hud.hint == "Click outside of circle to cancel")
     expect(recordingHud(["w": 340, "hud": ["held": false]]).hud.hint == "Release outside of circle to cancel")
-    expect(recordingHud(["w": 340, "hud": ["held": false]]).hud.hintWrap == 130)
+    expect(recordingHud(["w": 340, "hud": ["held": false]]).hud.hintWrap == 160)
 }
 
 test "recorder selects the microphone, video and locked send icons and applies the HUD metrics" {
@@ -100,9 +100,9 @@ test "recorder selects the microphone, video and locked send icons and applies t
     handle("lockProgress", args: [25, 2, 26, 50])
     expect(rec.lock.progress == 0.25 && rec.lock.arrow.name == "arrow" && rec.lock.border == "accent")
     handle("recordingStatus", args: [2, 340, 50, false, 3, true])
-    expect(rec.hud.statusWidth == 28 && rec.hud.hintWrap == 130)
+    expect(rec.hud.statusWidth == 28 && rec.hud.hintWrap == 160)
     handle("recordingStatus", args: [2, 380, 50, nil, nil, nil])
-    expect(rec.hud.duration == 3 && rec.hud.held && rec.hud.hintWrap == 170)
+    expect(rec.hud.duration == 3 && rec.hud.held && rec.hud.hintWrap == 200)
     handle("recordingStatus", args: [2, 340, 50, true, 0, false])
     expect(rec.hud.duration == 0 && !rec.hud.held)
     expect(rec.hud.statusWidth == 17)

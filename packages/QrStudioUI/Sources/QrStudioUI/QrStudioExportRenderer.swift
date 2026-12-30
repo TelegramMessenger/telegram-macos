@@ -21,7 +21,6 @@ struct QrStudioExportPatternItem {
 struct QrStudioExportScene {
     enum Background {
         case mesh([QrStudioColor])
-        case image(LoomPixelImage)
         case emoji(colors: [QrStudioColor], stickers: [QrStudioExportSticker], items: [QrStudioExportPatternItem])
         case gift(inner: QrStudioColor, outer: QrStudioColor, symbol: LoomPixelImage?, model: QrStudioExportSticker?, items: [QrStudioExportPatternItem])
     }
@@ -30,7 +29,6 @@ struct QrStudioExportScene {
     var card: LoomPixelImage
     var screenSize: CGSize
     var screenCard: CGRect
-    var isLight: Bool
 }
 
 func qrStudioTinted(_ image: LoomPixelImage, color: PlatformColor) -> LoomPixelImage? {
@@ -62,7 +60,6 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
     var sprites: [QrStudioExportSprite] = []
     var fill = "#000000"
     var backdrop = CGRect(origin: .zero, size: size)
-    var backdropMode = "stretch"
 
     func place(_ item: QrStudioExportPatternItem, key: String, image: @autoclosure () -> LoomPixelImage?) {
         let (point, scale) = squeeze.apply(QrStudioExportLayout.map(item.point, screenCard: scene.screenCard, card: card))
@@ -82,9 +79,6 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
     switch scene.background {
     case let .mesh(colors):
         mesh(colors)
-    case let .image(image):
-        images["backdrop"] = image
-        backdropMode = "fill"
     case let .emoji(colors, stickers, items):
         mesh(colors)
         for item in items {
@@ -109,12 +103,12 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
 
     return qrStudioInkImage("qr.export", state: [
         "width": .double(Double(size.width)), "height": .double(Double(size.height)), "fill": .string(fill),
-        "backdrop": .string(images["backdrop"] == nil ? "" : "backdrop"), "backdropMode": .string(backdropMode),
+        "backdrop": .string(images["backdrop"] == nil ? "" : "backdrop"),
         "backdropX": .double(Double(backdrop.minX)), "backdropY": .double(Double(backdrop.minY)),
         "backdropWidth": .double(Double(backdrop.width)), "backdropHeight": .double(Double(backdrop.height)),
         "sprites": sprites.loomValue,
         "cardX": .double(Double(card.minX)), "cardY": .double(Double(card.minY)),
         "cardWidth": .double(Double(card.width)), "cardHeight": .double(Double(card.height)),
-        "shadowRadius": .double(Double(11.0 * k)), "shadowOpacity": .double(scene.isLight ? 0.12 : 0.08),
+        "shadowRadius": .double(Double(11.0 * k)), "shadowOpacity": .double(0.08),
     ], size: size, images: images, pixelSize: pixel)
 }

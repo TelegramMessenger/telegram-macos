@@ -30,6 +30,25 @@ test "a change that was not saved is not called visible" {
     tap("privacy")
     expectCall("premiumPrivacy.update", count: 1)
     expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(!saving)
+    tap("privacy")
+    expectCall("premiumPrivacy.update", count: 2)
+}
+
+test "a button that gets no answer works again after 30 seconds" {
+    scenario("silent")
+    tap("privacy")
+    advance(29999)
+    expect(saving)
+    advance(1)
+    expect(!saving)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    tap("privacy")
+    expectCall("premiumPrivacy.update", count: 2)
+    expectCall("ui.toast", count: 1)
     expectCall("ui.done", count: 1)
 }
 

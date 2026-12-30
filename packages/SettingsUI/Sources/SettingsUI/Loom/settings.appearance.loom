@@ -9,6 +9,7 @@ meta host = "SettingsUI.AppearanceAssets"
 requires account
 
 import themes
+import time
 import settings
 import account
 import navigate
@@ -31,6 +32,7 @@ state chosenScale = nil from settings.get("app.interface_scale")
 state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
 state pendingRemove = nil
 state busy = ""
+state picking = ""
 state accentPreparation = nil
 state skinCatalog = nil from app.skinCatalog()
 state skinPending = ""
@@ -294,8 +296,8 @@ on open(id) {
             ui.open("settings.selectcolor", [:], "push")
         } else if id == "theme_auto_night" {
             ui.push("settings.autonight")
-        } else if busy == "" {
-            busy = id
+        } else if canPick(id) {
+            startPick(id)
             try {
                 if await themes.pickTheme(id, false) == "confirm" {
                     busy = ""
@@ -307,20 +309,26 @@ on open(id) {
             } catch err {
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
-            busy = ""
+            if busy == id { busy = "" }
         }
     }
 }
+func canPick(id) = busy == "" || busy == picking && busy != id
+func startPick(id) {
+    if busy != "" { time.cancelAwaits() }
+    busy = id
+    picking = id
+}
 on pickAccent(id) {
     let target = accentTarget(id)
-    if busy == "" && target != nil {
-        busy = id
+    if canPick(id) && target != nil {
+        startPick(id)
         try {
             await themes.accent(target)
         } catch err {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
-        busy = ""
+        if busy == id { busy = "" }
     }
 }
 on toggle(id) {

@@ -208,7 +208,7 @@ func mentionStep(text, a, token) {
 }
 
 func infoSpans(text) {
-    let matches = regexFindAll(text, "(@[a-zA-Z0-9_]+|#[\\p{L}\\p{M}\\p{N}_]+)", 128) ?? []
+    let matches = regexFindAll(text, "(@[a-zA-Z0-9_]+|#[\\p{M}\\p{N}_]*\\p{L}[\\p{L}\\p{M}\\p{N}_]*)", 128) ?? []
     let result = reduce(matches, ["end": 0, "runs": []], (a, token) => mentionStep(text, a, token))
     return result.runs + (result.end < count(text) ? [plainSpan(substring(text, result.end))] : [])
 }

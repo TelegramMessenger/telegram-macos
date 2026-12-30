@@ -95,3 +95,13 @@ test "a short name keeps the height of the bar" {
     expect(panelHeight(["kind": "removepaid"], ["amount": 250, "peerTitle": "Ann", "monoforum": false], 356, [:]) == 40)
     expect(panelHeight(["kind": "removepaid"], nil, 356, [:]) == 40)
 }
+
+test "a clown in the name stays in the name and the star stands before the fee" {
+    expect(count(headerFeeData(["amount": 250, "peerTitle": "Ann 🤡", "monoforum": false]).spans) == 3)
+    expect(headerFeeData(["amount": 250, "peerTitle": "Ann 🤡", "monoforum": false]).spans[0] == ["text": "Ann 🤡 must pay "])
+    expect(headerFeeData(["amount": 250, "peerTitle": "Ann 🤡", "monoforum": false]).spans[1] == ["text": "🤡", "emoji": "image:star_small"])
+    expect(endsWith(headerFeeData(["amount": 250, "peerTitle": "Ann 🤡", "monoforum": false]).spans[2].text, "250 for each message to you."))
+    expect(!contains(headerFeeData(["amount": 250, "peerTitle": "Ann 🤡", "monoforum": false]).spans[2].text, "🤡"))
+    expect(startsWith(headerFeeData(["amount": 250, "peerTitle": "Ann 🤡", "monoforum": false]).text, "Ann 🤡 must pay "))
+    expect(headerFeeData(["amount": 250, "peerTitle": "Ann", "monoforum": false]).spans[0] == ["text": "Ann must pay "])
+}

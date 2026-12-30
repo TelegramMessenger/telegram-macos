@@ -20,6 +20,12 @@ test "a group with subscribers shows its count, and a premium-only sender is loc
     expect(sendAsStatus(["isUser": false, "isGroup": true, "isSupergroup": false, "subscribers": 12345]) == "12,345 members")
 }
 
+test "Sender branches keep their distinguishing suffix" {
+    expect(sendAsMenuItems(["current": "1", "premium": true, "peers": [
+        ["id": "1", "title": "International Office East"], ["id": "2", "title": "International Office West"]
+    ]])[1].title == "International Office East")
+}
+
 test "a premium user sees no lock, and an unknown current sender keeps the list order" {
     expect(sendAsMenuItems(["current": "9", "premium": true, "peers": [
         ["id": "3", "title": "Channel", "isUser": false, "isGroup": false, "isSupergroup": false, "subscribers": 1000, "premiumRequired": true],

@@ -27,6 +27,49 @@ def history(*extra, offset=0, field=108, flights=None, message="plain", previous
 
 
 class ReportTests(unittest.TestCase):
+    def test_startup_error_is_reported_without_claiming_a_check_ran(self):
+        for stage, error in (("start", live.Failure("TelegramHost exited 7")),
+                             ("read", ValueError("bad startup tree")),
+                             ("wait", OSError(" "))):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as folder:
+                out = Path(folder)
+                args = SimpleNamespace(only=["open", "scroll"], app=out, output=out,
+                                       channel=False, without=[], hard=False, rate=None)
+                driver = live.Desktop(args, out)
+                driver.start = Mock()
+                driver.wait = Mock()
+                driver.read = Mock()
+                driver.stop = Mock()
+                getattr(driver, stage).side_effect = error
+                with patch.object(live, "Desktop", return_value=driver), patch("builtins.print"):
+                    with self.assertRaises(type(error)):
+                        checks.run(args)
+                report = json.loads((out / "checks.json").read_text(encoding="utf-8"))
+                self.assertEqual(report["checks"], [])
+                self.assertEqual(report["startupError"], str(error).strip() or type(error).__name__)
+                driver.stop.assert_called_once_with()
+
+    def test_successful_start_preserves_the_report_shape(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            args = SimpleNamespace(only=["open"], app=out, output=out,
+                                   channel=False, without=[], hard=False, rate=None)
+            driver = live.Desktop(args, out)
+            driver.page = history(message=checks.LAST)
+            driver.start = Mock()
+            driver.wait = Mock()
+            driver.read = Mock()
+            driver.stop = Mock()
+            scenario = Mock()
+            with patch.object(live, "Desktop", return_value=driver), patch.dict(checks.CASES, open=scenario), patch("builtins.print"):
+                self.assertEqual(checks.run(args), 0)
+            report = json.loads((out / "checks.json").read_text(encoding="utf-8"))
+            self.assertNotIn("startupError", report)
+            self.assertEqual(len(report["checks"]), 1)
+            self.assertEqual(report["checks"][0]["error"], "")
+            scenario.assert_called_once_with(driver)
+            driver.stop.assert_called_once_with()
+
     def failed_scroll(self, out, error, shot):
         args = SimpleNamespace(only=["scroll"], app=out, output=out, channel=False, without=[], hard=False, rate=None)
         driver = live.Desktop(args, out)

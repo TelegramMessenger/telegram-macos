@@ -6,6 +6,7 @@
     "comment": ""
   },
   "scenarios": {
+    "silent": {"state": {"comment": ""}, "libraries": {"ui.request": {"value": {"received": true, "page": null}, "delayMs": 45000}}},
     "photo": {"state": {"page": {"kind": "photo"}, "heading": ""}},
     "typed": {"state": {"comment": "This account sends the same advert to every group it joins."}},
     "list": {"state": {"page": {"kind": "list", "id": "l1", "optional": true, "options": [{"text": "Scam or fraud"}, {"text": "Fake account"}, {"text": "Illegal goods and services, with a long title that does not fit"}]}, "heading": "What is wrong with this message?", "info": "Your report is anonymous. Moderators review it within a day."},

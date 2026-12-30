@@ -34,6 +34,7 @@
     "expiredBid": {"width": 380, "height": 114, "state": {"viewportWidth": 380, "rows": {"head": [{"id": "bid", "kind": "activeBids", "height": 56}], "pinned": [], "rest": []}}, "libraries": {"gifts.activeBids": {"value": {"ready": true, "items": [{"id": "123", "start": 1100, "place": 1, "perRound": 3, "sticker": "sticker:123", "bidPeerId": "999"}], "timestamp": 1000}}, "navigate.giftAuction": {"error": "notExists"}}},
     "malay": {"strings": {"NewSession.ItsMe": "Ya, ini adalah **saya**", "NewSession.IsntMe": "Tidak, ini **bukan** saya!"}},
     "freshReset": {"libraries": {"session.review": {"error": "freshReset"}}},
+    "silent": {"libraries": {"peers.setForum": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
     "reviewFails": {"libraries": {"session.review": {"error": "error"}}},
     "hideDeprecated": {"libraries": {"ui.ask": {"value": {"ok": true, "button": "third"}}}},
     "keepDeprecated": {"libraries": {"ui.ask": {"value": {"ok": true, "button": "ok"}}}},

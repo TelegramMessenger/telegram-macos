@@ -29,14 +29,8 @@ final class DragFeedbackTests: XCTestCase {
             }.frame(height: 60).id("row")
         }
         """
-        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 140, height: 140))
-        let window = TestWindow.hosting(view)
+        let (view, window, row, contents) = try hostedRow(source, height: 140, parts: ["icon", "badge", "title"])
         defer { window.close() }
-        view.updateNow()
-        let targets = ChatListFolderLoomTargets(view: view)
-        targets.update([("row", ["icon", "badge", "title"])])
-        let row = try XCTUnwrap(targets.row("row"))
-        let contents = try XCTUnwrap(targets.contents("row"))
         XCTAssertEqual(contents.count, 3)
         let images = contents.map { _ in testPicture() }
         let overlay = ChatListFolderDropOverlay(frame: view.bounds, theme: view.theme)
@@ -68,14 +62,8 @@ final class DragFeedbackTests: XCTestCase {
             Text("Folder").font(size: 10).frame(width: 40, height: 12).id("title")
         }.frame(width: 120, height: 40).id("row")
         """
-        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 140, height: 60))
-        let window = TestWindow.hosting(view)
+        let (view, window, row, contents) = try hostedRow(source, height: 60, parts: ["title"])
         defer { window.close() }
-        view.updateNow()
-        let targets = ChatListFolderLoomTargets(view: view)
-        targets.update([("row", ["title"])])
-        let row = try XCTUnwrap(targets.row("row"))
-        let contents = try XCTUnwrap(targets.contents("row"))
         let overlay = ChatListFolderDropOverlay(frame: view.bounds, theme: view.theme)
         XCTAssertEqual(overlay.view.theme.color(ColorRef(string: overlay.view.backgroundToken), default: "clear").alpha, 0)
         view.addSubview(overlay.view)
@@ -95,5 +83,14 @@ final class DragFeedbackTests: XCTestCase {
         XCTAssertEqual(view.subviews.count, subviews.count + 1)
         impact.remove()
         XCTAssertEqual(view.subviews, subviews)
+    }
+
+    private func hostedRow(_ source: String, height: CGFloat, parts: [String]) throws -> (LoomView, TestWindow, ChatListFolderLoomSurface, [ChatListFolderLoomSurface]) {
+        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 140, height: height))
+        let window = TestWindow.hosting(view)
+        view.updateNow()
+        let targets = ChatListFolderLoomTargets(view: view)
+        targets.update([("row", parts)])
+        return (view, window, try XCTUnwrap(targets.row("row")), try XCTUnwrap(targets.contents("row")))
     }
 }

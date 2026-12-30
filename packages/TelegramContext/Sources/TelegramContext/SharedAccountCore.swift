@@ -64,7 +64,7 @@ open class SharedAccountCore {
     open func accountClosed(_ id: AccountRecordId) {}
 
     public func clearDatabaseMemoryCaches() {
-        openAccounts.state?.accounts.forEach { $0.1.postbox.clearCaches() }
+        openAccounts.state?.accounts.forEach { TelegramEngine(account: $0.1).resources.clearCaches() }
         openAccounts.releaseMemory()
     }
 

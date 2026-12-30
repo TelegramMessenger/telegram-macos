@@ -6,6 +6,7 @@
     "group": {"width": 320, "height": 900, "state": {"data": {"ready": true, "source": "group", "destination": "profile", "peer": {"title": "Design"}}}},
     "emptyCollection": {"width": 900, "height": 900, "state": {"data": {"ready": true, "source": "account", "destination": "name", "collections": [{"tab": 1, "title": "Stars", "peerColorAvailable": true}], "selectedCollectionId": 1, "resaleStatus": "loaded"}}},
     "pending": {"state": {"saving": true, "bar": {"title": "SelectColor.Apply", "enabled": false, "loading": true}}},
+    "noAnswer": {"libraries": {"selectColor.apply": {"value": null, "delayMs": 45000}}},
     "applyFails": {"libraries": {"selectColor.apply": {"error": "failed"}}},
     "applyNone": {"libraries": {"selectColor.apply": {"value": "none"}}},
     "applyGift": {"libraries": {"selectColor.apply": {"value": "gift"}, "ui.ask": {"value": {"button": "cancel", "ok": false, "checked": false, "dismissed": false}}}},

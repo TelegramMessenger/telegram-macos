@@ -34,3 +34,20 @@ test "save needs a changed draft" {
     handle("primary")
     expectCall("agents.configure", count: 0)
 }
+
+test "a refused model is not reported for the model chosen while it was saved" {
+    scenario("refused")
+    handle("primary")
+    tap("agent_model_mini")
+    advance(200)
+    expectCall("agents.configure", count: 1)
+    expect(picker.draft.id == "mini")
+    expect(picker.saveError == nil)
+}
+
+test "a refused model that is still chosen is reported" {
+    scenario("refused")
+    handle("primary")
+    advance(200)
+    expect(picker.saveError == "invalidModel")
+}

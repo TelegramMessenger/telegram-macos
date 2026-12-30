@@ -493,20 +493,34 @@ test "A live Premium change preserves the selected emoji by action" {
     expect(cell == 0 && rows[0].cells[cell].action == "emoji:1")
 }
 
+test "Custom emoji without frames keeps its label and action index" {
+    handle("update", args: [[[
+        "kind": "emoji", "id": "emoji", "firstWord": false, "plainEmoji": [],
+        "customEmoji": [
+            ["media": "frames:emoji-a:loop", "customText": "Smile"],
+            ["text": "🙂"],
+            ["media": "frames:emoji-c:loop", "customText": "Wave"]
+        ]
+    ]], "emoji", -1, false])
+    expect(rows[0].cells[1].action == "emoji:1")
+    expect(emojiClueLabel(rows[0].cells[1], "Emoji") == "🙂")
+    expect(rows[0].cells[2].action == "emoji:2")
+}
+
 test "Duplicate animated emoji use the first match and keep distinct action IDs" {
     set(width: 400)
     handle("update", args: [[[
         "id": "emoji", "kind": "emoji", "height": 40, "firstWord": true,
         "customEmoji": [
-            ["action": "emoji:0", "media": "inputContextClue:emoji:0@0_6", "customText": "Premium", "requiresPremium": true],
-            ["action": "emoji:1", "media": "inputContextClue:emoji:1@0_7", "customText": "Smile", "matchesCurrent": true],
-            ["action": "emoji:2", "media": "inputContextClue:emoji:2@0_7", "customText": "Smile", "matchesCurrent": true]
+            ["action": "emoji:0", "media": "frames:0_6:loop", "customText": "Premium", "requiresPremium": true],
+            ["action": "emoji:1", "media": "frames:0_7:loop", "customText": "Smile", "matchesCurrent": true],
+            ["action": "emoji:2", "media": "frames:0_7:loop", "customText": "Smile", "matchesCurrent": true]
         ],
         "plainEmoji": [["action": "emoji:3", "text": "🙂"]]
     ]], "emoji", -1, false])
     expect(selected == "emoji" && cell == 0)
     expect(element("emoji:0").frame.width == 40 && element("emoji:1").frame.x == 40)
-    expect(rows[0].cells[0].media == "inputContextClue:emoji:1@0_7" && rows[0].cells[1].media == "inputContextClue:emoji:2@0_7")
+    expect(rows[0].cells[0].media == "frames:0_7:loop" && rows[0].cells[1].media == "frames:0_7:loop")
     handle("navKey", args: ["return"])
     expectCall("ui.chooseSuggestion", args: ["emoji:1", false, ""], count: 1)
     handle("navKey", args: ["right"])
@@ -993,8 +1007,8 @@ test "Escape suppresses reselection for the same input across a dismissed sugges
 
 test "media revisions and emoji indices preserve the native attachment identity" {
     expect(suggestionMedia(["kind": "widget", "id": "a", "revision": "9"]).media == "inputContextMedia:a@widget.9")
-    expect(suggestionMedia(["kind": "emoji", "id": "b", "customEmoji": [["file": "f"]], "plainEmoji": [["text": "🍏"]]]).customEmoji[0].media == "inputContextClue:b:0@f")
-    expect(suggestionMedia(["kind": "emoji", "id": "b", "customEmoji": [["file": "f"]], "plainEmoji": [["text": "🍏"]]]).plainEmoji[0].action == "b:1")
+    expect(suggestionMedia(["kind": "emoji", "id": "b", "customEmoji": [["media": "frames:f:loop"]], "plainEmoji": [["text": "🍏"]]]).customEmoji[0].media == "frames:f:loop")
+    expect(suggestionMedia(["kind": "emoji", "id": "b", "customEmoji": [["media": "frames:f:loop"]], "plainEmoji": [["text": "🍏"]]]).plainEmoji[0].action == "b:1")
     expect(count(visibleSuggestions([["kind": "quickHashtag", "hashtag": "abc"]], "hashtags")) == 0)
 }
 
@@ -1118,6 +1132,32 @@ test "the left and right keys mark the suggestion on that side, also in a right-
     expect(cell == 0)
     expect(keyForward("right", false) && !keyForward("left", false))
     expect(keyForward("left", true) && !keyForward("right", true))
+}
+
+test "Frame-source stickers settle after either load or failure and custom emoji clues keep frames media" {
+    set(width: 414)
+    handle("update", args: [[[
+        "id": "stickers", "kind": "stickerRow", "height": 83, "gridWidth": 414, "gridScale": 2, "columns": 5,
+        "cells": [
+            ["id": "stickers:0", "media": "frames:k1:loop", "width": 82.5, "height": 82.5, "label": "Sticker"],
+            ["id": "stickers:1", "media": "frames:k2:loop", "width": 82.5, "height": 82.5, "label": "Sticker"]
+        ]
+    ]], "stickers", -1, false])
+    expect(element("stickers:0.artwork").exists && element("stickers:0.shimmer").exists)
+    handle("stickerReady", args: ["frames:k1:loop", "progress"])
+    expect(element("stickers:0.shimmer").exists)
+    handle("stickerReady", args: ["frames:k1:loop", "failed"])
+    expect(element("stickers:0.artwork").exists && !element("stickers:0.shimmer").exists)
+    expect(element("stickers:1.shimmer").exists)
+    handle("stickerReady", args: ["frames:k2:loop", "load"])
+    expect(element("stickers:1.artwork").exists && !element("stickers:1.shimmer").exists)
+
+    handle("update", args: [[[
+        "id": "emoji", "kind": "emoji", "height": 40,
+        "customEmoji": [["media": "frames:k2:loop", "tint": "#112233ff", "customText": "😀", "requiresPremium": false]],
+        "plainEmoji": []
+    ]], "emoji", -1, false])
+    expect(rows[0].cells[0].media == "frames:k2:loop" && rows[0].cells[0].action == "emoji:0")
 }
 
 test "Up on the first quick reply goes round to the last one, as Down on the last goes to the first" {

@@ -1050,3 +1050,17 @@ test "a long refusal stays inside the session card" {
     expect(element("session-accept").frame.x + element("session-accept").frame.width < element("session-revoke").frame.x)
     expect(element("session-revoke").frame.y + element("session-revoke").frame.height <= element("session-card").frame.y + element("session-card").frame.height)
 }
+
+test "Show as Messages is sent once while it waits and can be pressed again after 30 seconds" {
+    scenario("silent")
+    handle("disableForum", args: ["-100"])
+    handle("disableForum", args: ["-100"])
+    expectCall("peers.setForum", count: 1)
+    advance(29999)
+    expect(disablingForum)
+    advance(1)
+    expect(!disablingForum)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("disableForum", args: ["-100"])
+    expectCall("peers.setForum", count: 2)
+}

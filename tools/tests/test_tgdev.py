@@ -128,6 +128,23 @@ class TgdevTests(unittest.TestCase):
                 self.assertIn(path, error)
                 self.assertIn(reason, error)
 
+    def test_a_shot_without_a_picture_or_a_place_for_it_is_reported_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            picture = os.path.join(folder, "shot.png")
+            absent = os.path.join(folder, "absent", "shot.png")
+            for reply, output, message in (({"ok": True}, picture, "tgdev: unreadable response (no picture in it)"),
+                                           ({"ok": True, "png": 5}, picture, "tgdev: unreadable response (no picture in it)"),
+                                           ({"ok": True, "png": "a"}, picture, "tgdev: unreadable response (no picture in it)"),
+                                           ({"ok": True, "png": "aGk="}, absent, "tgdev: cannot write %s (" % absent)):
+                with self.subTest(reply=reply, output=output):
+                    with patch.object(sys, "argv", ["tgdev", "shot", "-o", output]), patch.object(mod, "send", return_value=reply), \
+                            redirect_stdout(io.StringIO()) as out:
+                        with self.assertRaises(SystemExit) as ctx:
+                            mod.main()
+                    self.assertEqual(str(ctx.exception.code)[:len(message)], message)
+                    self.assertEqual(out.getvalue(), "")
+                    self.assertFalse(os.path.exists(picture))
+
 
 if __name__ == "__main__":
     unittest.main()

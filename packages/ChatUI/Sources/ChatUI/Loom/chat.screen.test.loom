@@ -138,6 +138,13 @@ test "a skin's historyBottomInset puts the last row that far above the composer,
     expect(composerInset(true, 46, 0, ["composer": "bar", "tokens": ["historyBottomInset": 4]]) == 12)
 }
 
+test "two drop targets share an odd height without extending past the chat" {
+    scenario("empty-compact")
+    handle("dropOptions", args: [["file", "media"]])
+    expect(element("dropArea.file").frame.height == element("dropArea.media").frame.y)
+    expect(element("dropArea.media").frame.y + element("dropArea.media").frame.height == element("dropzone").frame.height)
+}
+
 test "drop cards preserve file first ordering, and the gap and the edges belong to them" {
     set(s: ["w": 400, "h": 700])
     expect(!element("drop.file").exists)
