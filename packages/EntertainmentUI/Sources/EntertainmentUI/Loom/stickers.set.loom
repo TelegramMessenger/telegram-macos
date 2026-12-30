@@ -38,6 +38,7 @@ state chat = [:] from chats.composer()
 state isPremium = false from account.isPremium()
 state packs = []
 state installedLocally = []
+state answered = false
 state header = ""
 state renamed = ""
 state editing = false
@@ -174,15 +175,17 @@ on key(name) {
 }
 
 on primary() {
-    if premium == nil && !deleting && count(packs) > 0 {
+    if premium == nil && !deleting && !answered && count(packs) > 0 {
         let pack = packs[0]
         if mode != "install" {
+            answered = true
             ui.done(true)
         } else if ownPack(pack) && installed(pack) {
             setEditing(!editing)
         } else {
             let remaining = filter(packs, item => !installed(item))
             if count(remaining) > 0 {
+                answered = true
                 stickers.install(map(remaining, "id"))
                 if count(packs) == 1 { emit("notice", "Added", pack) }
                 ui.done(true)
