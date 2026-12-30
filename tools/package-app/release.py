@@ -145,6 +145,8 @@ def read_package(path):
         sys.exit(f"{path} holds no program for Linux or Windows")
     if archive_problem:
         sys.exit(f"{path} {archive_problem}")
+    if not isinstance(information, dict):
+        sys.exit(f"{path} has an invalid Info.plist: expected a dictionary")
     if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
         sys.exit(f"{path} was packed without --feed, so it could never be updated again")
     try:
@@ -152,6 +154,10 @@ def read_package(path):
         version = information["CFBundleShortVersionString"]
     except KeyError as error:
         sys.exit(f"{path} is missing {error.args[0]} in Info.plist")
+    for field in ("CFBundleVersion", "CFBundleShortVersionString", "SUPublicEDKey", "SUFeedURL"):
+        value = information[field]
+        if not isinstance(value, str) or not value.strip():
+            sys.exit(f"{path} has an invalid {field} in Info.plist: expected a nonempty string")
     return {
         "path": path,
         "system": system,
