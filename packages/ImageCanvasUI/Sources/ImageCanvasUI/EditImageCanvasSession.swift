@@ -75,28 +75,6 @@ private func parseCanvasHexColor(_ hex: String) -> EditImageCanvasColor? {
     return EditImageCanvasColor(rgb: rgb, alpha: alpha)
 }
 
-private final class EditImageCanvasImageCache {
-    static let shared = EditImageCanvasImageCache()
-
-    private var snapshots: [String: LoomPixelImage] = [:]
-    private var snapshotGeneration = 0
-
-    func register(snapshot: LoomPixelImage) -> String {
-        snapshotGeneration += 1
-        let name = "canvas:snapshot:\(snapshotGeneration)"
-        snapshots[name] = snapshot
-        return name
-    }
-
-    func unregister(snapshot name: String) {
-        snapshots.removeValue(forKey: name)
-    }
-
-    func image(named name: String) -> LoomPixelImage? {
-        snapshots[name]
-    }
-}
-
 final class EditImageCanvasSession: LoomScreenLibrary {
     let image: LoomPixelImage
     let canvas: EditImageCanvasArea
@@ -116,14 +94,11 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     private var sizePreviewDiameter: CGFloat = 0
     private var eyedropper: EditImageCanvasEyedropperSampler? {
         didSet {
-            if let name = eyedropperSnapshotName {
-                EditImageCanvasImageCache.shared.unregister(snapshot: name)
-            }
-            eyedropperSnapshotName = eyedropper.map { EditImageCanvasImageCache.shared.register(snapshot: $0.snapshot) }
+            eyedropperSnapshotName = "canvas:snapshot:" + UUID().uuidString
             eyedropperHover = nil
         }
     }
-    private var eyedropperSnapshotName: String?
+    private var eyedropperSnapshotName = ""
     private var eyedropperHover: EditImageCanvasEyedropperHover?
 
     private let exportDisposable = MetaDisposable()
@@ -227,7 +202,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "pan":
             if args.count == 2, let x = args[0].asDouble, let y = args[1].asDouble { canvas.scroll(CGFloat(x), CGFloat(y)) }
         case "dropImage":
-            if let board = args.first?.asString { canvas.drop(pasteboard: board) }
+            if let board = args.first?.asString { addImage(from: Platform.current.pasteboard(named: board)) }
         case "resized":
             guard let size = loomView?.bounds.size, size.width > 1, size.height > 1, size != viewportSize else { return }
             viewportSize = size
@@ -244,7 +219,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "zoomOut": zoomOut()
         case "deselectEntity": deselectEntity()
         case "deleteSelected": deleteSelected()
-        case "pasteImage": pasteImage()
+        case "pasteImage": addImage(from: Platform.current.pasteboard)
         case "finishCancel": finishCancel()
         case "hoverEyedropper":
             guard args.count >= 3, let x = args[1].asDouble, let y = args[2].asDouble else { return }
@@ -320,6 +295,9 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["data"] = stateValue()
         screen.layers = { [canvas] in canvas.layer(for: $0.style.image) }
+        screen.images = LoomClosureImageSource(prefix: "canvas:snapshot:") { [weak self] name in
+            name == self?.eyedropperSnapshotName ? self?.eyedropper?.snapshot : nil
+        }
     }
 
     func attach(_ screen: LoomScreenController) {
@@ -433,9 +411,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         closeStoryReactionPicker()
         exportDisposable.set(nil)
         cutoutDisposable.set(nil)
-        stickerDragPlayerDisposable.set(nil)
-        stickerDragView?.removeFromSuperview()
-        stickerDragView = nil
         eyedropper = nil
         if eyedropperOpen {
             eyedropperOpen = false
@@ -514,7 +489,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func eyedropperValue() -> Value {
-        guard eyedropperOpen, let hover = eyedropperHover, let snapshot = eyedropper?.snapshot, let name = eyedropperSnapshotName else {
+        guard eyedropperOpen, let hover = eyedropperHover, let snapshot = eyedropper?.snapshot else {
             return .null
         }
         return .record([
@@ -523,7 +498,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             "cellX": .int(hover.x),
             "cellY": .int(hover.y),
             "color": .string("#" + hover.color.hexString),
-            "image": .string(name),
+            "image": .string(eyedropperSnapshotName),
             "w": .int(snapshot.width),
             "h": .int(snapshot.height),
         ])
@@ -735,8 +710,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         didChangeState()
     }
 
-    func pasteImage() {
-        let pasteboard = Platform.current.pasteboard
+    private func addImage(from pasteboard: PlatformPasteboard) {
         guard isolatedImagePasteboardHasImage(pasteboard) else { return }
         isolatedImage(pasteboard: pasteboard) { [weak self] image in
             guard let self, !self.saves.isClosed, self.currentWindow != nil,
@@ -1162,13 +1136,6 @@ enum EditImageCanvasLoomLibrary {
             var context = base.refresh()
             context.theme.colors["accent"] = nightAccentPalette.accent.cgColor
             context.theme.colors["background"] = LoomColor.clear
-            let fallback = context.theme.images
-            context.theme.images = { name in
-                if let image = EditImageCanvasImageCache.shared.image(named: name) {
-                    return image
-                }
-                return fallback?(name)
-            }
             return context
         }
     }

@@ -30,9 +30,8 @@ enum EditVideoCropImages {
     }
 
     static func crop(_ value: Value?) -> CGRect? {
-        guard case let .record(r)? = value, let x = r["x"]?.asDouble, let y = r["y"]?.asDouble, let w = r["w"]?.asDouble, let h = r["h"]?.asDouble else {
-            return nil
-        }
+        guard case let .record(r)? = value, let x = r["x"]?.asFiniteDouble, let y = r["y"]?.asFiniteDouble,
+              let w = r["w"]?.asFiniteDouble, let h = r["h"]?.asFiniteDouble, w > 0, h > 0 else { return nil }
         return CGRect(x: x, y: y, width: w, height: h)
     }
 

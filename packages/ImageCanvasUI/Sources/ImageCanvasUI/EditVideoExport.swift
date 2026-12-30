@@ -378,7 +378,6 @@ enum EditVideoExport {
             )
             let writer = EditVideoStreamingWriter(expectedDuration: composition.duration)
             writer.setup(configuration: configuration, outputPath: url.path)
-            writer.setupVideoInput(configuration: configuration)
             if reader.hasAudio { writer.enableAudio() }
             writer.onFileGrowth = { size, headerSize in
                 if !stopped.with({ $0 }), !finished.with({ $0 }) {
@@ -423,16 +422,13 @@ enum EditVideoExport {
                     if remaining.modify({ $0 - 1 }) == 0 { finish() }
                 }
             }
-            writer.requestVideoDataWhenReady(on: queue) {
+            writer.requestDataWhenReady(on: queue, video: {
                 drain(.video, ready: { writer.isReadyForMoreVideoData }, append: writer.appendVideoBuffer,
                       markFinished: writer.markVideoAsFinished)
-            }
-            if reader.hasAudio {
-                writer.requestAudioDataWhenReady(on: queue) {
-                    drain(.audio, ready: { writer.isReadyForMoreAudioData }, append: writer.appendAudioBuffer,
-                          markFinished: writer.markAudioAsFinished)
-                }
-            }
+            }, audio: reader.hasAudio ? {
+                drain(.audio, ready: { writer.isReadyForMoreAudioData }, append: writer.appendAudioBuffer,
+                      markFinished: writer.markAudioAsFinished)
+            } : nil)
             return ActionDisposable {
                 if !finished.swap(true) {
                     _ = stopped.swap(true)

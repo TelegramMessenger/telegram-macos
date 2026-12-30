@@ -28,6 +28,7 @@ public struct PreviewSenderPaintRequest {
 
 public struct PreviewSenderImageEditorHooks {
     public var originalUrl: (OpaqueEditedImageData) -> URL? = { _ in nil }
+    public var turned: (OpaqueEditedImageData?, LoomPixelImage) -> LoomPixelImage = { $1 }
     public var paint: (PreviewSenderPaintRequest) -> LoomScreenModal? = { _ in nil }
     public var editVideo: (any AccountContextProtocol, URL, Any?, AnalyticsContext, @escaping () -> Void, @escaping (URL, Any?) -> Void) -> LoomScreenModal? = { _, _, _, _, _, _ in nil }
 
