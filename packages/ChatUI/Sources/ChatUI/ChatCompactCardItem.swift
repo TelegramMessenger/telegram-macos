@@ -551,10 +551,6 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                       scale: presentation.scaleFactor, shares: isSharable, source: chrome.source != nil, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming)
     }
 
-    func perform(_ region: ChatLoomTextBubble.Region) -> Bool {
-        region == .verification ? openVerification() : performChrome(region, message: firstMessage, isSharable: isSharable, chrome: chrome)
-    }
-
     private var family: ChatLoomBubbleFamilies {
         ChatCompactChrome.families(chrome.chat).union(cardFamily)
     }

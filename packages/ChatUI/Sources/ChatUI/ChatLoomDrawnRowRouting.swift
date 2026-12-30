@@ -1,6 +1,9 @@
 import FeatureNavigation
 import InputDataUI
-import Foundation; import PlatformServices; import TelegramUtils
+import Foundation
+import PlatformServices
+import TelegramUtils
+import ChatModeTypes
 import ChatHistoryModel
 import LoomUI
 import HostedRows
@@ -9,15 +12,23 @@ import FoundationUtils
 enum ChatLoomDrawnRegionActions {
     @discardableResult
     static func perform(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget, local: CGPoint, root: LoomView, host: ChatLoomHistoryList? = nil) -> Bool {
-        if region == .share, target.item.chatInteraction.showsPinnedMessageSource, let message = target.item.firstMessage {
-            target.item.chatInteraction.showPinnedMessage(message.id)
-            return true
-        }
-        if region == .share, let message = target.item.firstMessage, ChatCompactChrome.authorChat(message.id.peerId, accountPeerId: target.item.context.peerId),
-           let source = ChatCompactChrome.savedSource(message, interaction: target.item.chatInteraction) {
-            let interaction = target.item.chatInteraction, thread = message.id.peerId == repliesPeerId ? message.replyAttribute?.threadMessageId : nil
-            if let thread { interaction.openReplyThread(thread, false, true, .comments(origin: source)) } else { interaction.openInfo(source.peerId, true, source, nil) }
-            return true
+        if region == .share, let message = target.item.firstMessage {
+            let interaction = target.item.chatInteraction
+            if interaction.showsPinnedMessageSource {
+                interaction.showPinnedMessage(message.id)
+                return true
+            }
+            let source = (target.item as? ChatCompactTextItem)?.chrome.source
+                ?? (target.item as? ChatCompactCardItem)?.chrome.source
+                ?? (target.item as? ChatCompactMediaChromeRow)?.mediaChrome?.source
+            if let source {
+                if message.id.peerId == repliesPeerId, let thread = message.replyAttribute?.threadMessageId {
+                    interaction.openReplyThread(thread, false, true, .comments(origin: source))
+                } else {
+                    interaction.openInfo(source.peerId, true, source, nil)
+                }
+                return true
+            }
         }
         if let run = target.textRuns.last(where: { $0.region == region && $0.frame.contains(local) }) {
             return run.perform(item: target.item, window: root.hostWindow)
@@ -53,7 +64,12 @@ enum ChatLoomDrawnRegionActions {
         if region == .media, let sticker = target.item as? ChatCompactStickerItem {
             return sticker.activateMedia()
         }
-        if let card = target.item as? ChatCompactCardItem, card.perform(region) { return true }
+        if region == .comments {
+            let comments = (target.item as? ChatCompactCardItem)?.chrome.comments ?? (target.item as? ChatCompactTextItem)?.chrome.comments
+            if ChatCompactChrome.openComments(comments, interaction: target.item.chatInteraction) {
+                return true
+            }
+        }
         if region == .verification, let item = target.item as? any ChatCompactVerifiedRow {
             return item.openVerification()
         }
@@ -79,21 +95,15 @@ enum ChatLoomDrawnRegionActions {
             }
             return true
         }
-        if let row = target.item as? any ChatCompactListRow, row.listChrome != nil, let message = row.message {
-            if region == .avatar, let peer = row.peer {
-                if row.entry.additionalData.authorStoryStats != nil {
-                    row.chatInteraction.openChatPeerStories(message.id, peer.id, nil)
-                } else {
-                    row.openInfo()
-                }
-                return true
+        if region == .avatar, let row = target.item as? any ChatCompactListRow, row.listChrome != nil,
+           let message = row.message, let peer = row.peer {
+            if row.entry.additionalData.authorStoryStats != nil {
+                row.chatInteraction.openChatPeerStories(message.id, peer.id, nil)
+            } else {
+                row.openInfo()
             }
-            if region == .share, row.isSharable {
-                ChatHistoryRowActions.share(message, interaction: row.chatInteraction)
-                return true
-            }
+            return true
         }
-        if let text = target.item as? ChatCompactTextItem, text.perform(region) { return true }
         return ChatLoomDrawnRowActions.chrome(region, target: target, local: local, root: root)
     }
 

@@ -1079,10 +1079,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         })
     }
 
-    func perform(_ region: ChatLoomTextBubble.Region) -> Bool {
-        return performChrome(region, message: message, isSharable: isSharable, chrome: chrome)
-    }
-
     func revealRichTextSpoilers() {
         guard let id = message?.id, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(id) else { return }
         chatInteraction.revealSpoiler(id)
