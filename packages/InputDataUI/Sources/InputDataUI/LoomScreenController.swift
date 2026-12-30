@@ -157,7 +157,7 @@ public enum LoomScreenSource {
         if let id { imageNames[id] = names }
         prefetch(names)
     }
-    func resolveInitial(with resolver: LoomScreenResolver, bundledFallback: Document? = nil, step: (String) -> Void = { _ in }) throws -> (document: Document, origin: LoomScreenOrigin, watched: (id: String, bundled: Document)?) {
+    func resolveInitial(with resolver: LoomScreenResolver, bundledFallback: Document? = nil, refreshDefaultExport: Bool = false, step: (String) -> Void = { _ in }) throws -> (document: Document, origin: LoomScreenOrigin, watched: (id: String, bundled: Document)?) {
         guard let id else { return (try document(), .bundled, nil) }
         let bundled: Document = if let fallback = bundledFallback { (try? bundledDocument()) ?? fallback } else { try bundledDocument() }
         step("decode")
@@ -167,9 +167,13 @@ public enum LoomScreenSource {
             if Self.claimDefaultExport(key) {
                 let source = self
                 (Self.exportQueueForTesting ?? Self.exportQueue).async {
-                    defer { Self.releaseDefaultExport(key) }
-                    guard let text = source.bundledSource else { return }
-                    _ = resolver.exportDefault(id: id, source: text)
+                    guard let text = source.bundledSource else {
+                        Self.releaseDefaultExport(key)
+                        return
+                    }
+                    if refreshDefaultExport || !resolver.exportDefault(id: id, source: text) {
+                        Self.releaseDefaultExport(key)
+                    }
                 }
             }
         }
