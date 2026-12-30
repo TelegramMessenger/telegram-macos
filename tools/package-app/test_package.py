@@ -1960,6 +1960,18 @@ int main(int argc, char **argv) {
         return subprocess.run(["sh", str(target / "add-to-menu")], env=os.environ | {"XDG_DATA_HOME": str(self.root / "data")}, capture_output=True, text=True)
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
+    def test_the_menu_keeps_a_foreign_entry_with_the_same_name(self):
+        foreign = self.put("data/applications/telegram.desktop", "[Desktop Entry]\nType=Application\nName=Other\nTryExec=/opt/other/Telegram\nExec=/opt/other/Telegram %u\nMimeType=x-scheme-handler/tg;\n")
+        original = foreign.read_bytes()
+        self.output = self.root / "Telegram for Linux"
+
+        self.assertEqual(self.menu(self.output.name).returncode, 0)
+
+        self.assertEqual(foreign.read_bytes(), original)
+        self.assertEqual(self.script("add-to-menu", "--remove").returncode, 0)
+        self.assertEqual(foreign.read_bytes(), original)
+
+    @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_the_menu_entry_points_into_the_folder_where_it_lies(self):
         self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
         folder = self.root / "Telegram for Linux"
