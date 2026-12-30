@@ -12,11 +12,12 @@ requires account
 import notifications
 import ui
 import app
+import store
 import exceptions from "./notification.exceptions.loom"
 import tones from "./notification.tones.loom"
 
 state prefs = ["loaded": false] from notifications.preferences()
-state previousReactionAudience = "contacts"
+state previousReactionAudience = "contacts" from store.watch("previousAudience", "contacts")
 state focus = ""
 
 on appeared() { if focus != "" { ui.reveal(focus) } }
@@ -76,7 +77,10 @@ func categoryDetail(id, count, value) {
 
 on categoryToggle(id) {
     if id == "reactions" {
-        if categoryOn(id) { previousReactionAudience = prefs.reactionMessages }
+        if categoryOn(id) {
+            previousReactionAudience = prefs.reactionMessages
+            store.set("previousAudience", previousReactionAudience)
+        }
         notifications.setReactions(categoryOn(id) ? "nobody" : previousReactionAudience)
     } else if contains(["privateChats", "groupChats", "channels", "stories"], id) {
         let count = id == "stories" ? storyExceptions() : exceptionCount(id)
