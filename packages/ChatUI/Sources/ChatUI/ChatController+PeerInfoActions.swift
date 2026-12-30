@@ -82,7 +82,7 @@ extension ChatController {
         }
 
         self.chatInteraction.dismissPendingRequests = { [weak self] peerIds in
-            guard let self, let current = self.chatInteraction.presentation.inviteRequestsPendingPeers,
+            guard let self, let current = self.chatInteraction.presentation.header.inviteRequestsPendingPeers,
                   !peerIds.isEmpty, peerIds.allSatisfy({ id in current.contains { $0.peer.peerId == id } }) else { return }
             AccountPreferences(self.context.account.id.int64).dismissPendingRequests(peerIds, for: self.chatInteraction.peerId)
             self.chatInteraction.update { $0.updatingHeader { $0.inviteRequestsPending = nil } }

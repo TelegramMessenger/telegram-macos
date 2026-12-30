@@ -328,7 +328,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         public var inviteRequestsPending: Int32? {
             didSet { if inviteRequestsPending != oldValue { inviteRequestsPendingPeers = nil } }
         }
-        fileprivate var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?
+        public var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?
         public var botMenu: BotMenu?
         public var attachItems: [AttachMenuBot] = []
         public var savedMessageTags: SavedMessageTagsValue?
@@ -393,7 +393,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var sendAsPeers: [SendAsPeer]? { header.sendAsPeers }
     public var currentSendAsPeerId: EnginePeer.Id? { header.currentSendAsPeerId }
     public var inviteRequestsPending: Int32? { header.inviteRequestsPending }
-    public var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]? { header.inviteRequestsPendingPeers }
     public var botMenu: BotMenu? { header.botMenu }
     public var attachItems: [AttachMenuBot] { header.attachItems }
     public var savedMessageTags: SavedMessageTagsValue? { header.savedMessageTags }
@@ -1010,8 +1009,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     public func withUpdatedTempPinnedMaxId(_ tempPinnedMaxId: EngineMessage.Id?) -> ChatPresentationInterfaceState {
         return updating { $0.tempPinnedMaxId = tempPinnedMaxId }
     }
-    
-    public func withUpdatedInviteRequestsPendingPeers(_ peers: [PeerInvitationImportersState.Importer]?) -> ChatPresentationInterfaceState { updatingHeader { $0.inviteRequestsPendingPeers = peers } }
     
     public func withUpdatedContentSettings(_ contentSettings: ContentSettings?) -> ChatPresentationInterfaceState {
         return updating { $0.contentSettings = contentSettings }

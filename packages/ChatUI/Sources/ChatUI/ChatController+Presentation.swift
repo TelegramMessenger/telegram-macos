@@ -310,7 +310,7 @@ extension ChatController {
                 value.searchMode != oldValue.searchMode, value.pinnedMessageId != oldValue.pinnedMessageId, value.peerStatus != oldValue.peerStatus,
                 value.interfaceState.dismissedPinnedMessageId != oldValue.interfaceState.dismissedPinnedMessageId, value.initialAction != oldValue.initialAction,
                 value.restrictionInfo != oldValue.restrictionInfo, value.groupCall != oldValue.groupCall,
-                value.inviteRequestsPendingPeers != oldValue.inviteRequestsPendingPeers, value.threadInfo?.isClosed != oldValue.threadInfo?.isClosed,
+                value.header.inviteRequestsPendingPeers != oldValue.header.inviteRequestsPendingPeers, value.threadInfo?.isClosed != oldValue.threadInfo?.isClosed,
                 value.translateState != oldValue.translateState, value.savedMessageTags != oldValue.savedMessageTags,
                 value.connectedBot != oldValue.connectedBot, value.adMessage != oldValue.adMessage,
                 value.removePaidMessageFeeData != oldValue.removePaidMessageFeeData, value.managedBotNeedsPhoto != oldValue.managedBotNeedsPhoto
@@ -355,12 +355,13 @@ extension ChatController {
         var reused = tempImportersContext != nil
         let current = tempImportersContext ?? context.engine.peers.peerInvitationImporters(peerId: peerId, subject: .requests(query: nil))
         tempImportersContext = current
+        if !reused { current.loadMore() }
         run(.joinRequests, (current.state |> filter { $0.hasLoadedOnce && !$0.isLoadingMore } |> deliverOnMainQueue).start(next: { [weak self, weak current] state in
             guard let self, let current, self.tempImportersContext === current, self.chatInteraction.presentation.inviteRequestsPending == count else { return }
             if reused && state.count != count { current.reload() }
             reused = false
             let show = state.count == count && AccountPreferences(self.context.account.id.int64).canBeShownPendingRequests(state.importers.compactMap { $0.peer.peer?.id }, for: peerId)
-            self.chatInteraction.update { $0.withUpdatedInviteRequestsPendingPeers(show ? state.importers : nil) }
+            self.chatInteraction.update { $0.updatingHeader { $0.inviteRequestsPendingPeers = show ? state.importers : nil } }
         }))
     }
 }
