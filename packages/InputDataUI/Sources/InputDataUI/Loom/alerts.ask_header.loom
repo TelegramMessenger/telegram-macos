@@ -25,9 +25,9 @@ if count(avatars) == 2 {
             Icon(name: "theme:Icon_Affiliate_Chevron:grayIcon").flipsForRightToLeft()
             AlertAvatar(image: avatars[1]).accessibility(role: "none").id("avatar.to")
         }.frame(height: 55).pixelCenter("round")
-    }.justify(.center).padding(top: avatars[0] == "badge:username" ? 0 : 20).fillWidth()
+    }.justify(.center).padding(top: avatars[0] == "badge:username" ? 0 : 20).fillWidth().id("header")
 } else {
     VStack(spacing: 0, alignment: .center) {
         Avatar(image: avatar, size: size, shape: .circle).accessibility(role: "none").id("avatar")
-    }.padding(top: 20).fillWidth()
+    }.padding(top: 20).fillWidth().id("header")
 }

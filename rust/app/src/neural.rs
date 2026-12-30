@@ -370,6 +370,9 @@ mod tests {
         ];
         assert!(filled(48, |output| change(id, &packed(&step), output)).is_some());
         assert!(filled(47, |output| change(id, &packed(&step), output)).is_none());
+        let mut unknown = step;
+        unknown[5] = 7.0;
+        assert!(filled(48, |output| change(id, &packed(&unknown), output)).is_none());
         assert!(filled(48, |output| change(id, &packed(&step[1..]), output)).is_none());
         assert!(filled(48, |output| change(id + 1_000, &packed(&step), output)).is_none());
         let empty = pack(&ChatNeuralFrame::default()).unwrap();

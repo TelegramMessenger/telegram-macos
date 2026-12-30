@@ -532,3 +532,11 @@ test "a source keeps its header while its messages are still loading" {
     expect(element("message-source").visible && element("message-source").text == "MESSAGES From Channels")
     expect(!element("search-empty").exists)
 }
+
+test "the search of a community names the key Quick Search has now, and none after it was removed" {
+    expect(searchHint() == keyLabel("Search (⌘K)"))
+    set(shortcuts: ["overrides": [["id": "quick_search", "key": "opt+cmd+J"]]])
+    expect(searchHint() == "Search (" + keyLabel("⌥⌘J") + ")")
+    set(shortcuts: ["overrides": [["id": "quick_search", "key": ""]]])
+    expect(searchHint() == "Search")
+}

@@ -1,6 +1,5 @@
 import LoomCore
 import PeerDisplayName
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -10,7 +9,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     private static let visible = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }
     func testStoryPostsIgnoreReadsEditsAndDeletionOfTheNewestStory() {
         func makeStory(_ id: Int32, text: String = "Story") -> EngineStoryItem {
-            let media = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: Int64(id)),
+            let media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: Int64(id)),
                                            representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             return EngineStoryItem(id: id, timestamp: id, expirationTimestamp: 3600, media: EngineMedia(media),
                                    alternativeMediaList: [], mediaAreas: [], text: text, entities: [], views: nil, privacy: nil,
@@ -18,7 +17,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
                                    isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false,
                                    isMy: false, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
         }
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
         let input = ValuePipe<([EngineStoryItem], Int32)>()
         let stream = loomStoryPostedEvents(input.signal(), peerId: peer)
         var events: [Value] = []
@@ -155,10 +154,10 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testLiveFolderPredicateRefreshesMembershipPinsAndExclusions() {
-        let first = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
-        let second = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(8))
+        let first = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        let second = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(8))
         let filters = ValuePipe<[ChatListFilter]>()
-        var predicates: [ChatListFilterPredicate] = []
+        var predicates: [EngineChatListFilterPredicate] = []
         let subscription = loomFolderPage(filters.signal(), folderId: 1) { predicate in
             predicates.append(predicate)
             return .never()
@@ -215,7 +214,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         filters.putNext([folder(7, "Shared")])
         XCTAssertEqual(subscriptions, 1)
         XCTAssertEqual(stops, 0)
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
         for change in 0..<7 {
             switch change {
             case 0: data.excludeRead = true
@@ -224,7 +223,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
             case 3: data.categories.insert(.contacts)
             case 4: _ = data.includePeers.addPeer(peer)
             case 5: _ = data.includePeers.addPinnedPeer(peer)
-            default: data.excludePeers = [PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4))]
+            default: data.excludePeers = [EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4))]
             }
             filters.putNext([folder(7, "Selected")])
             XCTAssertEqual(subscriptions, change + 2)
@@ -258,12 +257,12 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     func testEngineIdentifiersAndCursorsPreserveReadBounds() {
         for ns: Int32 in [0, 1, 2, 3, 7] {
             for number: Int64 in [-1, 0, 1, 5_000_000_000, 0x00ff_ffff_ffff_ffff] {
-                let peer = PeerId(namespace: ._internalFromInt32Value(ns), id: ._internalFromInt64Value(number))
+                let peer = EnginePeer.Id(namespace: ._internalFromInt32Value(ns), id: ._internalFromInt64Value(number))
                 let valid = ns <= 2 && number > 0
                 XCTAssertEqual(project(peer), valid ? .string("peer:\(ns):\(number)") : .null)
                 for namespace: Int32 in [-1, 0, 1, 2, 3, 10, 11] {
                     for id: Int32 in [.min, -1, 0, 1, .max] {
-                        let message = MessageId(peerId: peer, namespace: namespace, id: id)
+                        let message = EngineMessage.Id(peerId: peer, namespace: namespace, id: id)
                         let allowed = valid && (0...10).contains(namespace) && namespace != 2 && id > 0
                         XCTAssertEqual(project(message), allowed ? .string("message:\(ns):\(number):\(namespace):\(id)") : .null)
                     }
@@ -273,7 +272,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         for ns: Int32 in [-1, 0, 1, 8, 9, 10, 11, 15, 16] {
             for id: Int64 in [.min, -1, 0, 1, .max] {
                 let allowed = (0...15).contains(ns) && ns != 9 && ns != 10 && id != 0
-                XCTAssertEqual(project(MediaId(namespace: ns, id: id)), allowed ? .string("media:\(ns):\(id)") : .null)
+                XCTAssertEqual(project(EngineMedia.Id(namespace: ns, id: id)), allowed ? .string("media:\(ns):\(id)") : .null)
             }
         }
         XCTAssertNil(makeMessageCursor(textEntry(0, 7, "")))
@@ -328,7 +327,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
 
     func testPeerMapSkipsInvalidIdsBeforeTakingThePage() {
         let input = Dictionary(uniqueKeysWithValues: (0...200).map { number in
-            (PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(number))), number)
+            (EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64(number))), number)
         })
         let result = projectPeerMap(input, value: project)
         let expected = Dictionary(uniqueKeysWithValues: (1...200).map { ("peer:0:\($0)", Value.int($0)) })
@@ -340,13 +339,13 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         let b = textEntry(2, 2, "b")
         let c = textEntry(3, 3, "c")
         let ids = [a, b, c].map { $0.message.id.peerId }
-        let selection = ValuePipe<[PeerId]>()
-        var streams: [PeerId: ValuePipe<[MessageHistoryEntry]>] = [:]
-        var starts: [PeerId] = []
-        var stops: [PeerId] = []
+        let selection = ValuePipe<[EnginePeer.Id]>()
+        var streams: [EnginePeer.Id: ValuePipe<[EngineRawMessageHistoryEntry]>] = [:]
+        var starts: [EnginePeer.Id] = []
+        var stops: [EnginePeer.Id] = []
         var pages: [Value] = []
         let request = recentTextPages(selection.signal(), count: 10, visibility: Self.visible) { id in
-            let stream = ValuePipe<[MessageHistoryEntry]>()
+            let stream = ValuePipe<[EngineRawMessageHistoryEntry]>()
             streams[id] = stream
             starts.append(id)
             return stream.signal() |> afterDisposed { stops.append(id) }
@@ -384,8 +383,8 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     func testRecentTextSkipsRepeatedSnapshotsButPreservesEditsAndReadChanges() {
         let entry = textEntry(1, 1, "first")
         let edited = textEntry(1, 1, "edited")
-        let unread = MessageHistoryEntry(message: edited.message, isRead: false, location: nil, monthLocation: nil, attributes: edited.attributes)
-        let stream = ValuePipe<[MessageHistoryEntry]>()
+        let unread = EngineRawMessageHistoryEntry(message: edited.message, isRead: false, location: nil, monthLocation: nil, attributes: edited.attributes)
+        let stream = ValuePipe<[EngineRawMessageHistoryEntry]>()
         var visits = 0
         let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in
             visits += 1
@@ -404,7 +403,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testRecentTextDropsReplacedPagesDuringProjection() {
-        let selection = ValuePipe<[PeerId]>()
+        let selection = ValuePipe<[EnginePeer.Id]>()
         let first = textEntry(1, 1, "first")
         let second = textEntry(2, 2, "second")
         let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { peer in
@@ -424,8 +423,8 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         let visibility = Self.visible
         var completions = 0
         var rows = 0
-        weak var retained: Message?
-        let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        weak var retained: EngineRawMessage?
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let pages = recentTextPages(.single([id]), count: 1, visibility: visibility) { _ in
             let entry = self.textEntry(1, 1, "hello")
             retained = entry.message
@@ -451,12 +450,12 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testUnreadPageMatchesStableOrderingAfterEveryChat() {
-        func batch(_ peer: Int64, _ times: [Int32]) -> [Message] { times.map { textEntry(peer, $0, "peer \(peer)").message } }
+        func batch(_ peer: Int64, _ times: [Int32]) -> [EngineRawMessage] { times.map { textEntry(peer, $0, "peer \(peer)").message } }
         let batches = [[], batch(2, [100, 97, 87, 80]), batch(1, [100, 99, 97, 92]), [],
                        batch(3, [60, 50]), batch(4, [102, 101, 100, 99]), batch(5, [96]), batch(6, [30, 20])]
         for limit in [1, 2, 3, 5, 8, 12, 30] {
-            var page: [Message] = []
-            var all: [Message] = []
+            var page: [EngineRawMessage] = []
+            var all: [EngineRawMessage] = []
             for batch in batches {
                 all.append(contentsOf: batch)
                 mergeUnreadMessages(batch, into: &page, limit: limit)
@@ -467,9 +466,9 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testRecentTextMergesInterleavedHistoriesInStableOrderUntilTheVisibleLimit() {
-        var histories: [[MessageHistoryEntry]] = []
+        var histories: [[EngineRawMessageHistoryEntry]] = []
         for peer in 1...10 {
-            var entries: [MessageHistoryEntry] = []
+            var entries: [EngineRawMessageHistoryEntry] = []
             for time in (1...40).reversed() {
                 let text = (time + peer).isMultiple(of: 3) ? "" : "row \(peer) \(time)"
                 entries.append(textEntry(Int64(peer), Int32(time), text))
@@ -483,7 +482,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
             let sorted = histories.joined().sorted { $0.index > $1.index }
             for count in [1, 20, 200] {
                 var expected: [Value] = []
-                var visits: [PeerId] = []
+                var visits: [EnginePeer.Id] = []
                 for entry in sorted {
                     visits.append(entry.message.id.peerId)
                     if entry.message.id.peerId.id._internalGetInt64Value() != 9 && !entry.message.text.isEmpty {
@@ -491,7 +490,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
                         if expected.count == count { break }
                     }
                 }
-                var seen: [PeerId] = []
+                var seen: [EnginePeer.Id] = []
                 let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { peer in
                     seen.append(peer)
                     return peer.id._internalGetInt64Value() != 9
@@ -528,7 +527,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testRankedMediaSearchKeepsMatchingEngineMessagesOnly() {
-        let tags: [MessageTags] = [[.photo, .photoOrVideo], [.video, .photoOrVideo], .file, .music, .gif, .polls,
+        let tags: [EngineMessage.Tags] = [[.photo, .photoOrVideo], [.video, .photoOrVideo], .file, .music, .gif, .polls,
                                    .voice, .voiceOrInstantVideo, .webPage, [], .roundVideo, .pinned, .liveLocation]
         var messages = tags.enumerated().map { index, tags in textEntry(1, Int32(index + 1), "match", tags: tags).message }
         messages.append(textEntry(2, 11, "match", tags: .photo).message)
@@ -562,7 +561,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
             _ = visits.modify { $0 + 1 }
             return true
         }
-        weak var pending: Message?
+        weak var pending: EngineRawMessage?
         func enqueue() -> Disposable {
             let message = textEntry(1, 1, "match").message
             pending = message
@@ -602,7 +601,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testRankedSearchOnlyBuildsAuthorsOnTheRequestedPage() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let author = makeUser(peerId, "Lee", nil)
         let original = LoomTelegramReadHooks.peerDisplayLetters
         defer { LoomTelegramReadHooks.peerDisplayLetters = original }
@@ -632,14 +631,14 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         waitForExpectations(timeout: 5)
     }
 
-    private func textEntry(_ peer: Int64, _ timestamp: Int32, _ text: String, messageId: Int32? = nil, tags: MessageTags = [], author: Peer? = nil, attributes: [MessageAttribute] = []) -> MessageHistoryEntry {
-        let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(peer))
-        let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: id, namespace: Namespaces.Message.Cloud, id: messageId ?? timestamp),
+    private func textEntry(_ peer: Int64, _ timestamp: Int32, _ text: String, messageId: Int32? = nil, tags: EngineMessage.Tags = [], author: EngineRawPeer? = nil, attributes: [EngineMessage.Attribute] = []) -> EngineRawMessageHistoryEntry {
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(peer))
+        let message = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: id, namespace: Namespaces.Message.Cloud, id: messageId ?? timestamp),
                               globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [.Incoming],
                               tags: tags, globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: author, text: text,
-                              attributes: attributes, media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(),
+                              attributes: attributes, media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(),
                               associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        return MessageHistoryEntry(message: message, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+        return EngineRawMessageHistoryEntry(message: message, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
     }
 
     func testEngineAndMemberPresenceKeepHiddenFlagsAndLastSeenTimes() {
@@ -691,7 +690,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         XCTAssertEqual(record(.recently(isHidden: true), activity: now - 10), fields("online", online: true, at: now + 20))
     }
 
-    private func makeUser(_ id: PeerId, _ first: String?, _ last: String?, photo: [TelegramMediaImageRepresentation] = []) -> TelegramUser {
+    private func makeUser(_ id: EnginePeer.Id, _ first: String?, _ last: String?, photo: [TelegramMediaImageRepresentation] = []) -> TelegramUser {
         PickerPeers.user(id.id._internalGetInt64Value(), first, last: last, photo: photo)
     }
 
@@ -702,7 +701,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     func testDisposingQueuedAnalyticsReleasesInputsAndSkipsTheReply() {
         let queue = DispatchQueue(label: "analytics disposal test")
         let calls = Atomic<Int>(value: 0)
-        weak var pending: Message?
+        weak var pending: EngineRawMessage?
         weak var receiver: NSObject?
         func enqueue() -> Disposable {
             let message = textEntry(1, 1, "draft").message
@@ -746,7 +745,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testAnalyticsSamplesPreserveSenderSnapshotsNamesAndMessageIdentifiers() {
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         func user(_ first: String?, _ last: String?) -> TelegramUser {
             makeUser(peer, first, last)
         }
@@ -768,8 +767,8 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         let first = contact(1, "First")._asPeer()
         let renamed = contact(1, "Renamed")._asPeer()
         let other = contact(2, "Other")._asPeer()
-        func message(_ peer: Peer, _ time: Int32) -> Message {
-            var peers = SimpleDictionary<PeerId, Peer>()
+        func message(_ peer: EngineRawPeer, _ time: Int32) -> EngineRawMessage {
+            var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
             peers[peer.id] = peer
             return textEntry(peer.id.id._internalGetInt64Value(), time, "match").message.withUpdatedPeers(peers)
         }
@@ -777,7 +776,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
                         message(other, 5), message(first, 6), textEntry(3, 7, "hidden").message]
         let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { $0.id._internalGetInt64Value() != 3 }
         var page = MessagePageProjection()
-        let projectHit: (Message, Value) -> Value = { page.value($0, id: $1) }
+        let projectHit: (EngineRawMessage, Value) -> Value = { page.value($0, id: $1) }
         let all = rankedSearchDocuments(messages, allowedPeers: nil, filter: "all", visibility: visibility, project: projectHit)
         XCTAssertEqual(all.map { $0.chatTitle }, ["First", "First", "Renamed", "peer:0:1", "Other", "First"])
         XCTAssertEqual(all.map { $0.peerId }, ["peer:0:1", "peer:0:1", "peer:0:1", "peer:0:1", "peer:0:2", "peer:0:1"])
@@ -838,7 +837,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         var visits = 0
         let packs = (0..<500).lazy.map { i in
             visits += 1
-            return StickerPackCollectionInfo(id: ItemCollectionId(namespace: Namespaces.ItemCollection.CloudStickerPacks, id: Int64(i)),
+            return StickerPackCollectionInfo(id: EngineItemCollectionId(namespace: Namespaces.ItemCollection.CloudStickerPacks, id: Int64(i)),
                                              flags: [], accessHash: 0, title: i == 0 ? "FUN" : "Cats", shortName: i % 2 == 1 ? "Fun" : "Other",
                                              thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 10)
         }
@@ -864,10 +863,10 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testLocalChannelIdsKeepRootThenArchiveOrderAndSkipHolesAndRepeats() {
-        let hole = ChatListEntry.HoleEntry(ChatListHole(index: .absoluteUpperBound()))
+        let hole = EngineChatListEntry.HoleEntry(EngineChatListHole(index: .absoluteUpperBound()))
         let root = [eventEntry(1), eventEntry(2), hole, eventEntry(1, renderedId: 8), eventEntry(3)]
         let archive = [eventEntry(4), eventEntry(5), eventEntry(3), eventEntry(4), hole]
-        func ids(_ root: [ChatListEntry], _ archive: [ChatListEntry]) -> [Int64] {
+        func ids(_ root: [EngineChatListEntry], _ archive: [EngineChatListEntry]) -> [Int64] {
             localChannelIds(root: root, archive: archive).map { $0.id._internalGetInt64Value() }
         }
         XCTAssertEqual(ids([], []), [])
@@ -877,7 +876,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testLiveChatPageStopsAtVisibleSlotsAndKeepsTheRawCursorForMissingPeers() {
-        let hole = ChatListEntry.HoleEntry(ChatListHole(index: .absoluteUpperBound()))
+        let hole = EngineChatListEntry.HoleEntry(EngineChatListHole(index: .absoluteUpperBound()))
         let missing = eventEntry(3, missing: true)
         let different = eventEntry(4, renderedId: 44)
         let newest = eventEntry(6)
@@ -918,7 +917,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
             return "unused"
         }
         let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { $0.id._internalGetInt64Value() != 6 }
-        let hole = ChatListEntry.HoleEntry(ChatListHole(index: .absoluteUpperBound()))
+        let hole = EngineChatListEntry.HoleEntry(EngineChatListHole(index: .absoluteUpperBound()))
         let mixed = [eventEntry(1), hole, eventEntry(2, missing: true), eventEntry(3, renderedId: 6),
                      eventEntry(4), eventEntry(5, renderedId: 7), eventEntry(6, renderedId: 8), eventEntry(0)]
         XCTAssertEqual(chatListEventPeerIds(mixed, visibility: visibility), ["peer:0:7", "peer:0:4", "peer:0:1"])
@@ -928,13 +927,13 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         XCTAssertEqual(titles, 0)
     }
 
-    private func eventEntry(_ id: Int64, renderedId: Int64? = nil, missing: Bool = false) -> ChatListEntry {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
-        let userId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(renderedId ?? id))
+    private func eventEntry(_ id: Int64, renderedId: Int64? = nil, missing: Bool = false) -> EngineChatListEntry {
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
+        let userId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(renderedId ?? id))
         let peer = makeUser(userId, "Alice", "Smith")
-        let rendered = missing ? RenderedPeer(peerId: peerId, peers: SimpleDictionary(), associatedMedia: [:]) : RenderedPeer(peer: peer)
-        let index = MessageIndex(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7), timestamp: 800)
-        return .MessageEntry(.init(index: ChatListIndex(pinningIndex: nil, messageIndex: index), messages: [], readState: nil,
+        let rendered = missing ? EngineRawRenderedPeer(peerId: peerId, peers: EngineSimpleDictionary(), associatedMedia: [:]) : EngineRawRenderedPeer(peer: peer)
+        let index = EngineMessage.Index(id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 7), timestamp: 800)
+        return .MessageEntry(.init(index: EngineChatListIndex(pinningIndex: nil, messageIndex: index), messages: [], readState: nil,
                                    isRemovedFromTotalUnreadCount: false, embeddedInterfaceState: nil, renderedPeer: rendered,
                                    presence: nil, messageCounters: [:], forumTopicData: nil, topForumTopics: [], hasFailed: false,
                                    isContact: true, autoremoveTimeout: nil, storyStats: nil, extractedCachedData: nil))
@@ -943,14 +942,14 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     func testPeerAndAuthorProjectionShareFieldsButOnlyValidAuthorsNeedInitials() {
         let hooks = LoomTelegramReadHooks.peerDisplayLetters
         defer { LoomTelegramReadHooks.peerDisplayLetters = hooks }
-        var letters: [PeerId] = []
+        var letters: [EnginePeer.Id] = []
         LoomTelegramReadHooks.peerDisplayLetters = { peer in
             letters.append(peer.id)
             return ["A", "B"]
         }
         for (first, last, title) in [("Alice", "Smith", "Alice Smith"), (nil, "Smith", "Smith"), ("Alice", "", "Alice"),
                                      ("", nil, ""), ("  ", "Smith", "   Smith"), ("Éva", "王", "Éva 王")] {
-            let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+            let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
             let user = makeUser(id, first, last)
             letters.removeAll()
             let peer = project(EnginePeer.user(user))
@@ -999,7 +998,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testSearchAndHistoryReuseAuthorSnapshotsOnlyWithinOnePage() {
-        let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
         let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 36, height: 36),
                                                      resource: LocalFileMediaResource(fileId: 7), progressiveSizes: [],
                                                      immediateThumbnailData: nil, hasVideo: false)
@@ -1019,7 +1018,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
             return peer === first ? ["A"] : ["B"]
         }
         let search = SearchMessagesResult(messages: entries.map(\.message), readStates: [:], threadInfo: [:], totalCount: 10, completed: false)
-        let view = MessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
+        let view = EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
         let expectedSearch = entries.map { project($0.message) }
         let expectedHistory = entries.reversed().map(project)
         func author(_ row: Value) -> LoomRecord {
@@ -1088,14 +1087,14 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testHistoryRangesAndWindowsReadOnlyTheirSelectedRows() {
-        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
         let author = makeUser(peer, "Kim", nil)
         let entries = (1...9).map { textEntry(7, Int32($0), String($0), author: author) }
-        let base = MessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
-        let state = CombinedPeerReadState(states: [
+        let base = EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
+        let state = EngineCombinedPeerReadState(states: [
             (Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 5, maxOutgoingReadId: 0, maxKnownId: 9, count: 4, markedUnread: false))
         ])
-        let view = MessageHistoryView(base: base, fixed: nil, transient: .peer([peer: state]))
+        let view = EngineRawMessageHistoryView(base: base, fixed: nil, transient: .peer([peer: state]))
         let hooks = LoomTelegramReadHooks.peerDisplayLetters
         defer { LoomTelegramReadHooks.peerDisplayLetters = hooks }
         var calls = 0
@@ -1135,14 +1134,14 @@ final class LoomTelegramReadModelsTests: XCTestCase {
 
     func testHistoryPageOnlyChecksVisibleCandidatesThroughTheFirstExtraMatch() {
         let entries = (1...9).map { textEntry(7, Int32($0), String($0)) }
-        let base = MessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
+        let base = EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
         let peer = entries[0].message.id.peerId
-        func state(_ read: Int32) -> MessageHistoryViewReadState {
-            .peer([peer: CombinedPeerReadState(states: [
+        func state(_ read: Int32) -> EngineMessageHistoryViewReadState {
+            .peer([peer: EngineCombinedPeerReadState(states: [
                 (Namespaces.Message.Cloud, .idBased(maxIncomingReadId: read, maxOutgoingReadId: 0, maxKnownId: 9, count: 9 - read, markedUnread: false))
             ])])
         }
-        let view = MessageHistoryView(base: base, fixed: state(9), transient: state(5))
+        let view = EngineRawMessageHistoryView(base: base, fixed: state(9), transient: state(5))
         var visits: [Int32] = []
         let page = projectHistoryPage(view, count: 2, cutoff: entries[7].index) { message in
             visits.append(message.timestamp)
@@ -1159,14 +1158,14 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         ]))
         let empty = projectHistoryPage(view, count: 0, cutoff: nil) { _ in true }
         XCTAssertEqual(empty, .record(["items": .list([]), "hasEarlier": true, "hasLater": false, "nextCursor": .null]))
-        let invalid = MessageHistoryView(tag: nil, namespaces: .all, entries: [entries[0], textEntry(0, 2, "")],
+        let invalid = EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: [entries[0], textEntry(0, 2, "")],
                                          holeEarlier: false, holeLater: false, isLoading: false)
         let first = projectHistoryPage(invalid, count: 1, cutoff: nil) { _ in true }
         XCTAssertEqual(first, .record(["items": .list([.null]), "hasEarlier": true, "hasLater": false, "nextCursor": .null]))
     }
 
     func testHistoryProjectionUsesHostInitialsAndPreservesReadState() {
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
         let author = makeUser(peerId, nil, nil)
         let entry = textEntry(42, 100, "Hello", messageId: 7, author: author)
         let original = LoomTelegramReadHooks.peerDisplayLetters

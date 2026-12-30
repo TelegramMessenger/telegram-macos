@@ -1,11 +1,16 @@
+import text
+
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 meta keepsTimers = true
 
-state content = ["title": "", "spans": [], "width": 0, "height": 0]
+state content = ["title": ""]
 
 state leaving = false
+
+func titleSpans() = content.title == "" ? [] : [["text": content.title, "size": 13, "weight": "medium", "color": "#ffffff"]]
+func titleSize() = text.measure(titleSpans(), ["size": 13, "weight": "medium", "rendered": true], nil, 1)
 
 on leave() {
     leaving = true
@@ -14,10 +19,10 @@ on leave() {
 
 ZStack(alignment: .topLeading) {
     MediaPlate(fill: "sponsoredButtonFill", radius: 10, continuous: true) {
-        if count(content.spans) > 0 {
-            MeasuredText(spans: content.spans)
-                .frame(width: content.width, height: content.height)
-                .margin(leading: round((300 - min(300, content.width)) / 2), top: floor((40 - content.height) / 2))
+        if content.title != "" {
+            MeasuredText(spans: titleSpans())
+                .frame(width: titleSize()[0], height: titleSize()[1])
+                .margin(leading: round((300 - min(300, titleSize()[0])) / 2), top: floor((40 - titleSize()[1]) / 2))
                 .accessibility("", role: "none")
                 .id("sponsoredTitle")
         }

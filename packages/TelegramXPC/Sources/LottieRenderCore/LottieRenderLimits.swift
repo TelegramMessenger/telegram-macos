@@ -12,16 +12,16 @@ public enum LottieRenderLimits {
     public static let maximumBatchStep: Int32 = 2
     public static let batchByteBudget = 1024 * 1024
     public static let maximumRowBytes = Int(maximumSide) * 4 + 4096
-    package static let maximumSurfaceBytes = maximumFrameBytes + maximumRowBytes * 2
     public static let maximumFrameIndex: Int32 = 100_000
     public static let frameRates: ClosedRange<Int32> = 1 ... 240
     public static let renderWatchdog: TimeInterval = 8.0
-    public static let slowFrame: TimeInterval = 0.5
+
+    public static func isValidDimensions(width: Int32, height: Int32) -> Bool {
+        width > 0 && height > 0 && width <= maximumSide && height <= maximumSide
+    }
 
     public static func isValidFrame(width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
-        guard width > 0, height > 0, width <= maximumSide, height <= maximumSide else {
-            return false
-        }
+        guard isValidDimensions(width: width, height: height) else { return false }
         guard bytesPerRow >= width * 4, Int(bytesPerRow) <= maximumRowBytes, bytesPerRow % 4 == 0 else {
             return false
         }

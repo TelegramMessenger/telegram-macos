@@ -20,6 +20,7 @@ meta holdsInput = true
 
 import amounts from "telegram:amounts"
 import app
+import casing from "telegram:casing"
 import dates from "telegram:dates"
 import format
 import "./feature.shared.loom"
@@ -539,7 +540,7 @@ component SecretPeerRow(row, picked, metrics = nil) {
         if row.isSelf { SavedMessagesAvatar(size: metrics.photo ?? 36) } else { Avatar(image: row.avatar, size: metrics.photo ?? 36) }
         VStack(spacing: 1, alignment: .leading) {
             Label(text: row.title, role: .title, tone: .accent).lineLimit(1)
-            let status = lower(l10n("Compose.Select.SecretChat"))
+            let status = casing.small(l10n("Compose.Select.SecretChat"), appLocale.language)
             if status != "" {
                 Label(status, role: "secondary").lineLimit(1)
             }
@@ -611,7 +612,7 @@ Surface(role: .card) { VStack(spacing: 0) {
         ZStack(alignment: .topLeading) {
             if !layout.footer {
                 HStack(spacing: 0) {
-                    ImageButton(image: inDestination() ? "icon.chatNavigationBack" : "icon.shareModalClose", width: 30, height: 30)
+                    ImageButton(image: inDestination() ? "icon.chatNavigationBack" : "icon.shareModalClose", width: 30, height: 30).flipsForRightToLeft()
                         .id("dismiss")
                         .accessibility(l10n(inDestination() ? "VoiceOver.Common.Back" : "VoiceOver.Common.Close"))
                         .onTap { emit("dismissTapped") }
@@ -716,7 +717,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                         .onHover { if hovering { share.showEmoji("comment", "emojiButton") } }
                         .onTap { share.showEmoji("comment", "emojiButton") }
                     if !layout.footer {
-                        ImageButton(image: "icon.chatSendMessage", enabled: canConfirm)
+                        ImageButton(image: "icon.chatSendMessage", enabled: canConfirm).flipsForRightToLeft()
                             .id("sendButton")
                             .accessibility(l10n("VoiceOver.MessageContextSend"))
                             .opacity(canConfirm ? 1 : 0.6)

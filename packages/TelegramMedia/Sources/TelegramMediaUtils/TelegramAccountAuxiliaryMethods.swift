@@ -1,7 +1,6 @@
 import Foundation
 import ImageDecodeXPC
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramHelpers
@@ -13,7 +12,7 @@ public func prepareAccountMedia() {
     Queue.concurrentBackgroundQueue().async { removeAbandonedCopies(in: .shared) }
 }
 
-func removeAbandonedCopies(in store: MediaBoxPlaintextLeaseStore) {
+func removeAbandonedCopies(in store: EngineMediaBoxPlaintextLeaseStore) {
     guard Platform.current.regularFiles.isOwnedDirectory(store.rootPath) else { return }
     store.removeAbandonedProcessDirectories()
 }

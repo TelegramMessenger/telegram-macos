@@ -39,7 +39,7 @@ package enum ChatDictationFeedback {
 
     package static func started() {
         Platform.current.haptics.perform(.levelChange, performanceTime: .now)
-        if FastSettings.inAppSounds {
+        if DeviceSettings.inAppSounds {
             startSound?.stop()
             startSound?.play()
         }

@@ -1,37 +1,32 @@
-import Foundation
-import InAppSettings
+@testable import InAppSettings
 import XCTest
 
-final class PerkDefaultsTests: XCTestCase {
+final class PerkDefaultsTests: IsolatedSettingsTestCase {
     func testRepeatedDismissalsKeepOneEntryPerPerkAndPreserveLegacyNames() {
-        let defaults = UserDefaults.standard
         let key = "dismissedPerks"
-        let original = defaults.object(forKey: key)
-        defer { defaults.set(original, forKey: key) }
-        defaults.removeObject(forKey: key)
-        let all = FastSettings.premiumPerks
+        let all = migrated([:]).premiumPerks
         XCTAssertTrue(all.contains("stories"))
         XCTAssertTrue(all.contains("business"))
-        defaults.set(["legacy", "stories", "stories", "legacy"], forKey: key)
-        XCTAssertEqual(FastSettings.premiumPerks, all.filter { $0 != "stories" })
-        FastSettings.dismissPremiumPerk("stories")
-        XCTAssertEqual(defaults.stringArray(forKey: key), ["legacy", "stories"])
+        var prefs = migrated([key: ["legacy", "stories", "stories", "legacy"]])
+        XCTAssertEqual(prefs.premiumPerks, all.filter { $0 != "stories" })
+        prefs.dismissPremiumPerk("stories")
+        XCTAssertEqual(prefs.store.value(key, as: [String].self), ["legacy", "stories"])
         for _ in 0..<128 {
-            FastSettings.dismissPremiumPerk("business")
-            FastSettings.dismissPremiumPerk("stories")
+            prefs.dismissPremiumPerk("business")
+            prefs.dismissPremiumPerk("stories")
         }
-        let stored = defaults.stringArray(forKey: key)
+        let stored = prefs.store.value(key, as: [String].self)
         XCTAssertEqual(stored?.count, 3)
         XCTAssertEqual(stored.map { Array($0.prefix(3)) }, ["legacy", "stories", "business"])
-        XCTAssertEqual(FastSettings.premiumPerks, all.filter { $0 != "stories" && $0 != "business" })
-        defaults.set(["stories", 1], forKey: key)
-        XCTAssertEqual(FastSettings.premiumPerks, all)
-        FastSettings.dismissPremiumPerk("business")
-        XCTAssertEqual(defaults.stringArray(forKey: key), ["business"])
+        XCTAssertEqual(prefs.premiumPerks, all.filter { $0 != "stories" && $0 != "business" })
+        prefs = migrated([key: ["stories", 1]])
+        XCTAssertEqual(prefs.premiumPerks, all)
+        prefs.dismissPremiumPerk("business")
+        XCTAssertEqual(prefs.store.value(key, as: [String].self), ["business"])
         for perk in all {
-            FastSettings.dismissPremiumPerk(perk)
+            prefs.dismissPremiumPerk(perk)
         }
-        XCTAssertTrue(FastSettings.premiumPerks.isEmpty)
-        XCTAssertEqual(defaults.stringArray(forKey: key)?.count, all.count)
+        XCTAssertTrue(prefs.premiumPerks.isEmpty)
+        XCTAssertEqual(prefs.store.value(key, as: [String].self)?.count, all.count)
     }
 }

@@ -98,3 +98,13 @@ test "a phone has no key hints and a computer names its keys" {
     expect(touchOnly() == (keyLabel("Search (⌘K)") == "Search"))
     expect(keyHint("⌘R") == (touchOnly() ? "" : keyLabel("⌘R")))
 }
+
+test "the search field names the key Quick Search has now, and none after it was removed" {
+    expect(searchHint(nil) == keyLabel("Search (⌘K)"))
+    expect(searchHint(["overrides": [["id": "global_search", "key": ""]]]) == keyLabel("Search (⌘K)"))
+    expect(searchHint(["overrides": [["id": "quick_search", "key": "opt+cmd+J"]]]) == "Search (" + keyLabel("⌥⌘J") + ")")
+    expect(searchHint(["overrides": [["id": "quick_search", "key": ""]]]) == "Search")
+    expect(hintWithKey("搜尋（⌘K）", "ctrl+Slash") == "搜尋（" + keyLabel("⌃/") + "）")
+    expect(hintWithKey("搜尋（⌘K）", "") == "搜尋")
+    expect(hintWithKey("Zoeken", "") == "Zoeken")
+}

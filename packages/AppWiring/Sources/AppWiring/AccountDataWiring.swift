@@ -1,9 +1,9 @@
 import AppAnalytics
+import ChatInputText
 import ChatListUI
 import ChatUI
 import HiddenChats
 import InputDataUI
-import LoomCore
 import StarsUI
 import SwiftSignalKit
 import TelegramContext
@@ -38,6 +38,10 @@ public extension LoomAppDataAccountHooks {
         }
         textEntities = { text, entities in ChatTextRecords.messageEntities(text, entities) }
         entityRecords = { entities, media in ChatTextRecords.records(entities, associatedMedia: media) }
+        linkEntities = { text, entities in
+            let length = text.length
+            return LoomInputRichText.displayRecords(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))).messageTextEntities())
+        }
         analytics = { [weak context] call in
             guard let context else { return { nil } }
             let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext())

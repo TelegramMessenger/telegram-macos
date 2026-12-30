@@ -80,11 +80,4 @@ public struct BurstSimulation {
         status = next
         return status[0] != 0
     }
-
-    static func appearance(time: Float) -> CGFloat {
-        let duration: Float = 0.1
-        guard time < duration else { return 1 }
-        let eased = ReactionBurstPattern.timingValue(CGFloat(max(0, time) / duration), (0.42, 0, 0.58, 1))
-        return 0.1 + 0.9 * eased
-    }
 }

@@ -147,6 +147,7 @@ extension GiftPresentation {
                     "ownerIsPeer": .bool(peer != nil),
                     "ownerIsGroupCreator": .bool(peer != nil && owner?._asPeer().groupAccess.isCreator == true),
                     "pinned": state.pinnedInfo.map { .bool($0.pinnedInfo) } ?? .null,
+                    "pinnedOthers": .int(state.pinnedOthers),
                     "isThemeAvailable": .bool(gift.flags.contains(.isThemeAvailable)),
                     "isMySale": .bool(gift.isMySale),
                     "hasCraftChance": .bool(gift.craftChancePermille != nil),
@@ -233,7 +234,7 @@ extension GiftPresentation {
         jobs.add(combineLatest(queue: .mainQueue(), giftsContext.state, upgrades.state).start(next: { [weak self] items, upgradeState in
             guard let self else { return }
             options = upgradeState.filteredGifts
-            profile(items.gifts.lazy.compactMap(\.gift.unique).first { $0.slug == self.initialGiftSlug }, next(state.ignoreUpgradeGifts))
+            profile(items, next(state.ignoreUpgradeGifts))
         }))
         startIfNeeded()
         refreshRelated?()

@@ -225,3 +225,19 @@ test "a yes deletes the revoked link once" {
     handle("linkAction", args: [["action": "delete", "url": "https://t.me/+Older"]])
     expectCall("peers.deleteInviteLink", args: ["", "https://t.me/+Older"], count: 1)
 }
+
+test "deleting a revoked link refuses the primary link and re-checks state after confirmation" {
+    scenario("confirmed")
+    set(data: [...data, "primary": [...data.primary, "revoked": true]])
+    handle("linkAction", args: [["action": "delete", "url": data.primary.url]])
+    expectCall("ui.ask", count: 0)
+    expectCall("peers.deleteInviteLink", count: 0)
+    set(busy: "deleteAll")
+    handle("deleteLink", args: ["https://t.me/+Older"])
+    expect(busy == "deleteAll")
+    expectCall("peers.deleteInviteLink", count: 0)
+    set(busy: "", data: [...data, "revoked": []])
+    handle("deleteLink", args: ["https://t.me/+Older"])
+    expect(busy == "")
+    expectCall("peers.deleteInviteLink", count: 0)
+}

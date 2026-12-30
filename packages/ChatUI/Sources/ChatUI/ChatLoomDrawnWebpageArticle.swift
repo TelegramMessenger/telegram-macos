@@ -41,15 +41,6 @@ extension ChatLoomDrawnWebpage {
         let play: Value?
     }
 
-    private struct Stickers: LoomEncodableRecord {
-        struct File: Encodable {
-            var still: String?
-            let media: String
-        }
-
-        let files: [File]
-    }
-
     private struct Auction: LoomEncodableRecord {
         struct Filter: Encodable {
             let saturation: Double
@@ -71,12 +62,9 @@ extension ChatLoomDrawnWebpage {
         return staticSticker(file, id: "", frame: CGRect(x: 0, y: 0, width: side, height: side), account: account, small: false).name
     }
 
-    static func addStickerPreview(_ layout: WPArticleLayout, frame: CGRect, token: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
-        let emoji = layout.aiTextStyleEmojiFileId
-        let files: [Stickers.File] = emoji.map { [.init(media: "~\($0)")] } ?? layout.stickerFiles.enumerated().map { index, file in
-            .init(still: still(file, side: 50, account: layout.context.account), media: "~\(index)")
-        }
-        return chrome.element(custom("wpStickers", id: "wpStickers", media: "\(emoji == nil ? "tile" : "emoji").\(token)", frame: frame, Stickers(files: files)))
+    static func addStickerPreview(_ layout: WPArticleLayout, frame: CGRect, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+        let entries = layout.aiTextStyleEmojiFileId.map { [EmojiFrameEntry(fileId: $0)] } ?? layout.stickerFiles.map { EmojiFrameEntry(file: $0) }
+        return chrome.element(ChatLoomDrawnElement(kind: .media, id: "wpStickers", frame: frame, frameFiles: entries, name: "", custom: "wpStickers"))
     }
 
     static func addAuction(_ layout: WPArticleLayout, attribute: TelegramMediaWebpageGiftAuctionAttribute, frame: CGRect, token: String,

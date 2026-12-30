@@ -46,6 +46,7 @@ test "a switched right counts as unsaved until it is switched back" {
     expect(!hasDraft())
     handle("toggle", args: ["banUsers"])
     handle("primary")
+    advance(1)
     expect(!hasDraft())
 }
 
@@ -65,4 +66,19 @@ test "a new community admin gets every switch" {
     scenario("new")
     handle("primary")
     expectCall("peers.setCommunityAdmin", args: ["42", "7", ["changeInfo": true, "manageLinkedPeers": true, "banUsers": false, "addAdmins": true], false], count: 1)
+}
+
+test "the rights of a community admin that get no answer can be saved again after 30 seconds" {
+    scenario("silent")
+    handle("toggle", args: ["changeInfo"])
+    handle("primary")
+    advance(29999)
+    expect(phase == "updating")
+    advance(1)
+    expect(phase == "idle" && hasDraft())
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("peers.setCommunityAdmin", count: 2)
+    expectCall("ui.done", count: 1)
 }

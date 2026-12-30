@@ -43,7 +43,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     public let fetchManager: FetchManager
     public let inlinePacksContext: InlineStickersContext
     public let reactions: Reactions
-    public private(set) lazy var loomStore = LoomStorePostbox.makeStore(postbox: account.postbox)
+    public private(set) lazy var loomStore = LoomStorePostbox.makeStore(itemCache: engine.itemCache)
     public private(set) lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
 
     private let chatThemesValue = Promise<[(ChatTheme, TelegramPresentationTheme)]>([])
@@ -58,11 +58,12 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
 
     override public init(engine: TelegramEngine, sharedContext: Shared, window: PlatformWindow, isSupport: Bool = false, isExternal: Bool = false, initialData: AccountContextInitialData? = nil,
                          walletAvailability: ValuePromise<Bool>? = nil, configurationChanged: @escaping (AppConfiguration) -> Void = { _ in }) {
+        DesktopSettingsBackend.open(engine)
         let postbox = engine.account.postbox
         diceCache = DiceCache(postbox: postbox, engine: engine)
         dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
         inlinePacksContext = InlineStickersContext(engine: engine)
-        fetchManager = FetchManagerImpl(postbox: postbox, storeManager: DownloadedMediaStoreManagerImpl(engine: engine))
+        fetchManager = FetchManagerImpl(engine: engine, storeManager: DownloadedMediaStoreManagerImpl(engine: engine))
         reactions = Reactions(engine)
         repliesPeerId = engine.account.testingEnvironment ? test_repliesPeerId : prod_repliesPeerId
         super.init(engine: engine, sharedContext: sharedContext, window: window, isSupport: isSupport, isExternal: isExternal, initialData: initialData, walletAvailability: walletAvailability, configurationChanged: configurationChanged)
@@ -71,7 +72,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         observeChatThemes()
         if let context = self as? any AppAccountContext { subscriptions.add(followCloudTheme(context)) }
         if !isExternal {
-            subscriptions.add(CacheStorageEnforcement.enforce(accountManager: sharedContext.accountManager) { [weak files = postbox.mediaBox] in files?.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) })
+            subscriptions.add(CacheStorageEnforcement.enforce(folder: postbox.mediaBox.basePath, accountManager: sharedContext.accountManager) { [weak files = postbox.mediaBox] in files?.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) })
             observeFreeSpace()
             subscriptions.add((postbox.timestampBasedMessageAttributesView(tag: 1) |> mapToSignal { _ in engine.resources.removeExpiredMedia() } |> delay(2.0, queue: .mainQueue())).start())
         }
@@ -133,7 +134,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     open func deferredStartup() {
-        subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(postbox: account.postbox, basePath: account.basePath))
+        subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(engine: engine, basePath: account.basePath))
         _ = engine.payments.keepStarGiftsUpdated().start()
         _ = engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStandalone()
         _ = engine.peers.requestRecommendedAppsIfNeeded().startStandalone()

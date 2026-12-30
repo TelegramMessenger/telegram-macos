@@ -84,3 +84,18 @@ test "a chat joined before still counts among the updates of its folder" {
     handle("refreshButtons")
     expect(state("modalTitle") == "Add 2 chats")
 }
+
+test "copying or deleting a missing invite link and cancelled creation do nothing" {
+    set(invitations: [["id": "l1", "url": "https://t.me/addlist/1", "title": "", "peerCount": 2, "revoked": false]])
+    handle("linkMenu", args: [["action": "copy", "id": "missing"]])
+    expectCall("ui.copy", count: 0)
+    expectCall("ui.toast", count: 0)
+    set(linkToDelete: "missing")
+    handle("deleteConfirmed")
+    expectCall("folders.removeLink", count: 0)
+    set(deleting: ["l1"], linkToDelete: "l1")
+    handle("deleteConfirmed")
+    expectCall("folders.removeLink", count: 0)
+    handle("created", args: ["cancelled", nil])
+    expectCall("ui.publish", count: 0)
+}

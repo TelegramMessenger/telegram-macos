@@ -173,3 +173,11 @@ test "the footer counts the dollars by the rate of the server" {
     set(monoforum: ["paidMessageStars": 1000])
     expect(contains(info(), "(~" + formatNumber(8.5) + "$)"))
 }
+
+test "turning messages on starts from the server's default price" {
+    set(peerId: "42", data: ["directMessages": false], defaultPrice: 10)
+    tap("toggle")
+    expect(enabled() && stars() == 10)
+    handle("done")
+    expectCall("chats.setDirectMessages", args: ["42", true, 10], count: 1)
+}

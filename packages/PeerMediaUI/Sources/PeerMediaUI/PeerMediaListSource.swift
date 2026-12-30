@@ -352,8 +352,8 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
             return
         }
         let controller: APController = file.isMusic
-            ? APChatMusicController(context: context, chatLocationInput: chatLocationInput, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate, messages: [])
-            : APChatController(context: context, chatLocationInput: chatLocationInput, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate, voice: true)
+            ? APChatMusicController(context: context, chatLocationInput: chatLocationInput, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: DeviceSettings.playingMusicRate, volume: DeviceSettings.volumeRate, messages: [])
+            : APChatController(context: context, chatLocationInput: chatLocationInput, isScheduled: mode == .scheduled, index: EngineMessage.Index(message), baseRate: DeviceSettings.playingRate, volume: DeviceSettings.volumeRate, voice: true)
         chatInteraction.inlineAudioPlayer(controller)
         controller.start()
     }

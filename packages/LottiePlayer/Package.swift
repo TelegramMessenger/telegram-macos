@@ -41,7 +41,7 @@ let package = Package(
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
-                .product(name: "LottieRenderXPC", package: "TelegramXPC"),
+                .product(name: "LottieRenderCore", package: "TelegramXPC"), .product(name: "LottieRenderXPC", package: "TelegramXPC"),
             ] + native,
             path: "Sources/LottiePlayer"),
         .testTarget(

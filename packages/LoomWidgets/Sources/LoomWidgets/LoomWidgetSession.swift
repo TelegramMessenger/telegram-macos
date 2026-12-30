@@ -1,9 +1,11 @@
 import Foundation
 import LoomCore
 import LoomUI
-import Loom2D
 import Loom3D
 import LoomCompilerXPC
+#if canImport(AppKit) && !LOOM_PORTABLE
+import Loom2D
+#endif
 
 public enum LoomWidgetRequestFailure: String, Error {
     case notAllowed

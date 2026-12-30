@@ -1,0 +1,107 @@
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from fixtures import CONTENT, animation, history
+
+
+root = Path(__file__).resolve().parents[2]
+out = Path(os.environ["LANE_DIR"])
+seed = out / "seed"
+mixed = ["sticker.webm", "sticker.webp", "live.webm", "sticker.tgs"]
+
+
+def inspect(*args):
+    result = subprocess.run(["fw", "app", "dev", *args], cwd=root, capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    return result.stdout
+
+
+def prepare(samples=mixed):
+    seed.mkdir(exist_ok=True)
+    webm = root / "packages/MediaDecodeXPC/Tests/MediaDecodeSessionTests/media/sticker.webm"
+    shutil.copyfile(webm, seed / "sticker.webm")
+    shutil.copyfile(root / "packages/Loom/Devkit/media/fixtures/sample.webp", seed / "sticker.webp")
+    (seed / "sticker.tgs").write_bytes(animation())
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", webm, "-map", "0:v:0", "-c", "copy", "-live", "1", seed / "live.webm"], check=True)
+    rows = history(8, only=["custom", "stickers", "gifts"])
+    sizes = {name: (seed / name).stat().st_size for name in mixed}
+    (seed / "stress.json").write_text(json.dumps(dict(rows=rows, sizes=sizes, content=CONTENT, stickerSet=samples)))
+
+
+def start(folder, theme="classic"):
+    env = dict(os.environ, LOOM_HEADLESS="1", TG_OFFLINE_SEED_STRESS="8", TG_OFFLINE_SEED_STRESS_RATE="0", TG_OFFLINE_SEED_STRESS_PEER="8597704992",
+               TG_OFFLINE_SEED_STRESS_ROOT=str(folder), TG_OFFLINE_SEED_STRESS_THEME=theme)
+    subprocess.run(["fw", "app", "run", "-AppleInterfaceStyle", "Dark" if theme == "night" else "Light"], env=env, cwd=root, check=True)
+
+
+def pixels(index):
+    shot = out / f"sticker-{index}.png"
+    inspect("shot", "--id", f"packFile:8800001/{8810000 + index}", "-o", str(shot))
+    data = subprocess.check_output(["ffmpeg", "-v", "error", "-i", shot, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+    return list(zip(*[iter(data)] * 3))
+
+
+def matches(name, sample):
+    if name.endswith(".webm"):
+        return sum(r > g + 65 and b > g + 40 for r, g, b in sample) > len(sample) / 20
+    if name.endswith(".webp"):
+        return sum(r > g + 55 and g > b + 20 for r, g, b in sample) > len(sample) / 2
+    return sum(b > r + 70 and g > r + 40 for r, g, b in sample) > len(sample) / 15
+
+
+def check(samples, power_saving):
+    inspect("wait", "--id", "history", "--timeout", "25")
+    if power_saving:
+        inspect("open", "settings/power-saving")
+        inspect("wait", "--id", "enabled", "--timeout", "10")
+        inspect("click", "--id", "enabled")
+        time.sleep(.5)
+    inspect("open", "tg://addstickers?set=labstickers")
+    inspect("wait", "--id", "sticker.8800001.8810004", "--timeout", "15")
+    check_cells(dict(enumerate(samples[:4], 1)))
+    if len(samples) == 86:
+        inspect("scroll", "--id", "sticker.8800001.8810003", "--dy", "-1340")
+        inspect("wait", "--id", "sticker.8800001.8810086", "--timeout", "10")
+        check_cells({index: samples[index - 1] for index in (69, 78, 86)})
+
+
+def check_cells(pending):
+    deadline = time.monotonic() + 15
+    while pending and time.monotonic() < deadline:
+        for index, name in list(pending.items()):
+            if matches(name, pixels(index)):
+                print(f"Cell {index} shows the first frame of {name}", flush=True)
+                del pending[index]
+        if pending:
+            time.sleep(.15)
+    if pending:
+        raise AssertionError(", ".join(f"{name} missing in cell {i}" for i, name in pending.items()))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run after fw build app in a Mac farm slot")
+    parser.add_argument("--set", choices=["mixed", *mixed], default="mixed")
+    parser.add_argument("--theme", choices=["classic", "night"], default="classic")
+    parser.add_argument("--still", action="store_true", help="Enable Power Saving before opening the set")
+    args = parser.parse_args()
+    samples = mixed if args.set == "mixed" else [args.set] * (86 if args.set == "sticker.webm" else 6)
+    with tempfile.TemporaryDirectory(dir=out) as folder:
+        saved = Path(folder) / "seed"
+        if seed.exists():
+            seed.rename(saved)
+        try:
+            prepare(samples)
+            start(Path(folder) / "account", args.theme)
+            check(samples, args.still)
+        finally:
+            subprocess.run(["fw", "app", "stop"], cwd=root)
+            shutil.rmtree(seed, ignore_errors=True)
+            if saved.exists():
+                saved.rename(seed)

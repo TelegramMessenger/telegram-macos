@@ -192,3 +192,16 @@ test "Stars are counted in dollars by the rate of the server" {
     expect(starsInDollars(1000, 1300) == "13" && starsInDollars(1000, 1000) == "10" && starsInDollars(1000, nil) == "13")
     expect(starsInDollars(500 * 0.85, 1300) == "5.52" && starsInDollars(0, 1300) == "0")
 }
+
+test "An amount in TON keeps the decimal mark of every keyboard" {
+    expect(typedGrams("٢٫٥", 2) == "2.5" && typedGrams("۲٫۵۷۹", 2) == "2.57" && typedGrams("٢٫", 2) == "2.")
+    expect(typedGrams("٢،٥", 2) == "2.5" && typedGrams("２．５", 2) == "2.5" && typedGrams("２，５", 2) == "2.5")
+    expect(latinAmount("٢٫٥") == "2.5" && latinAmount("۲،۵") == "2,5" && latinAmount("a-1") == "a-1" && latinAmount("") == "")
+}
+
+test "An amount in TON copied with its groups stays the same amount" {
+    expect(typedGrams("1,250.75", 2) == "1250.75" && typedGrams("1.250,75", 2) == "1250.75" && typedGrams("1,234,567.8 TON", 2) == "1234567.8")
+    expect(typedGrams("١٬٢٥٠٫٧٥", 2) == "1250.75" && typedGrams("1 250,75", 2) == "1250.75")
+    expect(latinAmount("1,250.75") == "1250.75" && latinAmount("1.250,75") == "1250,75" && latinAmount("١٬٢٥٠٫٧٥") == "1250.75")
+    expect(typedGrams("1,250", 2) == "1.25" && typedGrams("12,34.5", 2) == "12.34" && latinAmount("1,250") == "1,250")
+}

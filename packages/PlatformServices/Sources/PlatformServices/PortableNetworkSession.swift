@@ -32,19 +32,12 @@ enum SessionRedirect {
 
     static func allows(_ source: URL, _ target: URL) -> Bool {
         guard let from = origin(source), let to = origin(target) else { return false }
-        return to.isSecure || !from.isSecure
+        return ["https", "wss"].contains(to.scheme) || ["http", "ws"].contains(from.scheme)
     }
 
-    private struct Origin: Equatable {
-        let isSecure: Bool
-        let host: String
-        let port: Int
-    }
-
-    private static func origin(_ url: URL) -> Origin? {
-        guard let scheme = url.scheme?.lowercased(), ["http", "https", "ws", "wss"].contains(scheme), let host = url.host, !host.isEmpty else { return nil }
-        let isSecure = scheme == "https" || scheme == "wss"
-        return Origin(isSecure: isSecure, host: host.lowercased(), port: url.port ?? (isSecure ? 443 : 80))
+    private static func origin(_ url: URL) -> PlatformWebOrigin? {
+        guard let scheme = url.scheme?.lowercased(), let defaultPort = ["http": 80, "ws": 80, "https": 443, "wss": 443][scheme] else { return nil }
+        return PlatformWebOrigin(scheme: scheme, host: url.host ?? "", port: url.port ?? defaultPort)
     }
 }
 

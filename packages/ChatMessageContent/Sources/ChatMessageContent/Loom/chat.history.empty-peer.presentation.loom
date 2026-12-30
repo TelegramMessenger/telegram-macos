@@ -118,7 +118,7 @@ on profile(p) {
 }
 
 on measureWidth(p) {
-    output = p.art ? p.stand : min(p.width - p.margin, p.maximum)
+    output = p.art ? 280 : min(p.width - 80, 250)
 }
 
 func joinIntroLine(widths, i, neighbor) =

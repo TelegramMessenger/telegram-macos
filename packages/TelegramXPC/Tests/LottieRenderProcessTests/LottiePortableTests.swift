@@ -17,7 +17,7 @@ final class LottiePortableTests: XCTestCase {
     }
 
     private func render(_ id: Int64, frame: Int32 = 5, count: Int32 = 1, side: Int32 = 128, colors: [LottieColorValue] = []) throws -> LottiePayload {
-        .render(id: id, batch: try XCTUnwrap(LottieFrameBatch(frame: frame, count: count, step: 1, width: side, height: side, bytesPerRow: side * 4)), colors: colors, target: .reply)
+        .render(id: id, batch: try XCTUnwrap(LottieFrameBatch(frame: frame, count: count, step: 1, width: side, height: side, bytesPerRow: side * 4)), colors: colors)
     }
 
     private func pixels(_ gate: LottieMemoryGate, _ payload: LottiePayload) throws -> Data {

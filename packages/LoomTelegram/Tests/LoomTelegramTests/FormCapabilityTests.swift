@@ -143,10 +143,7 @@ final class FormCapabilityTests: XCTestCase {
         let doc = try Document(data: LoomCompiler.compile(screen, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user).encoded())
         let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .user)
         func element(_ id: String) throws -> Element {
-            var found: Element?
-            func visit(_ e: Element) { if found == nil { if e.style.id == id { found = e } else { e.children.forEach(visit) } } }
-            visit(runtime.root)
-            return try XCTUnwrap(found, id)
+            try XCTUnwrap(find(runtime, id), id)
         }
         func drain() {
             let drained = expectation(description: "main queue drained")

@@ -15,6 +15,7 @@ import ui
 import "./chatlist.saved-peer.view.loom"
 import "./chatlist.shared.loom"
 import people from "telegram:people"
+import names from "telegram:names"
 
 state data = ["ready": false, "items": []] from savedMessages.list()
 state search = ["active": false, "query": "", "responder": false]
@@ -35,6 +36,12 @@ on savedToggleSearch() {
 on savedEditSearch(active, query, responder) {
     if query != search.query { matches = ["query": "", "items": []] }
     search = ["active": active, "query": query, "responder": responder]
+}
+
+func found() {
+    let renamed = map(filter(data.items, chat => chat.isSelf == true || chat.anonymous == true), chat => ["id": chat.id, "title": savedPeerTitle(chat), "avatar": savedPeerAvatar(chat), "renamed": true])
+    let ids = map(renamed, "id")
+    return names.matching(renamed, "title", matches.query) + filter(matches.items, peer => !contains(ids, peer.id))
 }
 
 func searchTitle(peer) = peer.user == nil ? titleOrSpace(peer.title) : people.longName(peer.user)
@@ -113,7 +120,7 @@ component SavedChat(chat) {
 
 component SearchPeer(peer, mark) {
     VStack(spacing: 0) {
-        PeerRow(id: "search-" + peer.id, avatar: "peer:" + peer.id, title: searchTitle(peer), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: 40, photo: 30, inset: 10)
+        PeerRow(id: "search-" + peer.id, avatar: peer.renamed == true ? peer.avatar : "peer:" + peer.id, title: searchTitle(peer), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: 40, photo: 30, inset: 10)
             .onTap { navigate.savedChat(peer.id) }
         Spacer()
         Separator().padding(leading: (mark.leftMark ?? "") == "" ? 50 : 68)
@@ -123,15 +130,15 @@ component SearchPeer(peer, mark) {
 if search.query != "" {
     if matches.query != search.query {
         LoadingState().id("search-loading").accessibility(l10n("VoiceOver.Common.Loading"))
-    } else if count(matches.items) == 0 {
+    } else if count(found()) == 0 {
         ScrollPage(role: .card) { SearchEmpty(query: matches.query).id("empty-search"); Spacer().frame(height: 0) }
     } else {
         let hasMarks = count(marks) != 0
         let marksById = hasMarks ? groupBy(marks, item => item.id) : nil
         ScrollPage(role: .card) {
             List(spacing: 0) {
-                for peer in matches.items key peer.id {
-                    let mark = hasMarks ? find(marksById == nil ? marks : marksById[peer.id], item => item.id == peer.id) : nil
+                for peer in found() key peer.id {
+                    let mark = hasMarks && peer.renamed != true ? find(marksById == nil ? marks : marksById[peer.id], item => item.id == peer.id) : nil
                     SearchPeer(peer: peer, mark: mark)
                 }
             }

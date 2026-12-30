@@ -2,7 +2,6 @@ import ColorPalette
 import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
-import LoomCore
 import LoomUI
 import PlatformServices
 import SwiftSignalKit; import TelegramContext
@@ -34,7 +33,8 @@ public extension AppAccountContext {
         let pipeline = LoomMessageImages.pipeline(account: account, emoji: { [weak self] in self?.inlinePacksContext.load(fileId: $0) ?? .single(nil) })
         pipeline.inlineMediaFactory = { [weak self] id, size, tint in
             guard let self else { return nil }
-            return LoomInlineImage.make(id, tint: tint) ?? LoomInlineLottie.make(id, size: size, tint: tint, context: self) ?? LoomInlineLottie.screenSticker(id, size: size, context: self)
+            let color = PlatformColor(tint)
+            return LoomInlineImage.make(id, tint: color) ?? LoomInlineLottie.make(id, size: size, tint: color, context: self) ?? LoomInlineLottie.screenSticker(id, size: size, context: self)
         }
         pipeline.register("qr:", loader: loomQrCode)
         configure(pipeline)
@@ -55,7 +55,7 @@ private final class LoomInlineImage: LoomInlineMedia, LoomNativeContentProvider 
     let layer = SimpleLayer()
     var nativeContent: LoomHostLayer { layer }
 
-    static func make(_ id: String, tint: LoomColor) -> LoomInlineImage? {
+    static func make(_ id: String, tint: PlatformColor) -> LoomInlineImage? {
         guard id.hasPrefix("image:"), let image = TelegramVectorIcons.named(String(id.dropFirst("image:".count))), image.size.width > 0 else { return nil }
         let content = image.precomposed(tint)
         let media = LoomInlineImage()
@@ -80,12 +80,11 @@ private final class LoomInlineLottie: LoomInlineMedia, LoomNativeContentProvider
         (layer, self.sticker, self.pending, self.context) = (sticker ?? SimpleLayer(), sticker, pending, context)
     }
 
-    static func make(_ id: String, size: CGSize, tint: LoomColor, context: any AppAccountContext) -> LoomInlineLottie? {
+    static func make(_ id: String, size: CGSize, tint: PlatformColor, context: any AppAccountContext) -> LoomInlineLottie? {
         guard id.hasPrefix("lottie:"), size.width > 10 else { return nil }
         let parts = id.dropFirst("lottie:".count).split(separator: ":"), options = parts.dropFirst()
         guard let name = parts.first, let file = LocalAnimatedSticker(rawValue: String(name))?.file else { return nil }
-        let color = PlatformColor(tint)
-        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: options.contains("plain") ? nil : color), size: size, playPolicy: options.contains("still") ? .framesCount(1) : options.contains("once") ? .onceEnd : .loop, textColor: color)
+        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: options.contains("plain") ? nil : tint), size: size, playPolicy: options.contains("still") ? .framesCount(1) : options.contains("once") ? .onceEnd : .loop, textColor: tint)
         sticker.isPlayable = false
         return LoomInlineLottie(sticker, context: context)
     }

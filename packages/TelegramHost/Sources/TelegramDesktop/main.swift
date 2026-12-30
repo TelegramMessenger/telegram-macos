@@ -1,6 +1,5 @@
 import CLoomHost
 import Foundation
-import LoomCore
 import LoomDesktop
 import PlatformServices
 import TelegramStart
@@ -135,7 +134,7 @@ do {
     start.window.drawsToFile = arguments.contains("--shot")
     let closing = StartClosing(start.window) { program.staysInTray = $0 }
     if let sample {
-        start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample, story: story)
+        start.start(first: screen, peer: peer, sample: sample, story: story)
         try runPages?(start)
     } else if let screen {
         guard start.open(screen) else { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "\(screen) can't be opened"]) }

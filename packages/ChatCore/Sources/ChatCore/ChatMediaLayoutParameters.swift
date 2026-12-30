@@ -62,12 +62,12 @@ open class ChatMediaLayoutParameters : Equatable {
             let wrapper = APSingleWrapper(resource: file.resource, mimeType: file.mimeType, name: name,
                                           performer: music != nil ? music?.performer : message.author?.displayTitle,
                                           duration: file.duration, id: singleAudioId(for: message), file: file)
-            return APSingleResourceController(context: context, wrapper: wrapper, streamable: music != nil, volume: (self as? ChatMediaVideoMessageLayoutParameters)?.isWebpage == true ? 1 : FastSettings.volumeRate)
+            return APSingleResourceController(context: context, wrapper: wrapper, streamable: music != nil, volume: (self as? ChatMediaVideoMessageLayoutParameters)?.isWebpage == true ? 1 : DeviceSettings.volumeRate)
         }
         if music != nil {
-            return APChatMusicController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: EngineMessage.Index(message), volume: FastSettings.volumeRate)
+            return APChatMusicController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: EngineMessage.Index(message), volume: DeviceSettings.volumeRate)
         }
-        return APChatController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: EngineMessage.Index(message), volume: FastSettings.volumeRate, voice: true)
+        return APChatController(context: context, chatLocationInput: chatLocationInput(message), isScheduled: chatMode == .scheduled, index: EngineMessage.Index(message), volume: DeviceSettings.volumeRate, voice: true)
     }
 
     public var getUpdatingMediaProgress:(EngineMessage.Id)->Signal<Float?, NoError> = { _ in return .single(nil) }

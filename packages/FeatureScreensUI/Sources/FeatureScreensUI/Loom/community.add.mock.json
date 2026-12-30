@@ -1,6 +1,7 @@
 {
   "state": {"communityId": "8", "peerId": "5", "chats": [{"id": "5", "title": "Design Review", "avatar": "peer:5"}], "memberCount": 42},
   "scenarios": {
+    "silent": {"libraries": {"peers.linkCommunity": {"sequence": [{"value": {"status": "linked"}, "delayMs": 45000}, {"value": {"status": "linked"}}]}}},
     "hidden": {"state": {"chats": [{"id": "5", "title": "Design Review", "avatar": "peer:5"}], "memberCount": 0, "visible": false}},
     "saving": {"state": {"chats": [{"id": "5", "title": "Design Review", "avatar": "peer:5"}], "memberCount": 42, "phase": "saving"}},
     "loading": {"state": {"chats": [], "memberCount": null}}

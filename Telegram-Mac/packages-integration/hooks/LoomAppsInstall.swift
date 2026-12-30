@@ -1,7 +1,6 @@
 #if !APP_STORE
 import AppKit
 import AppWiring
-import LoomAppKit
 import PlatformServices
 import SettingsUI
 import SwiftSignalKit
@@ -15,7 +14,7 @@ extension TelegramLoomApps {
         activate(application?.context, passcode: passcode, question: ask, menuChanged: updateMenu)
     }
 
-    private static func ask(_ window: HandlerWindow, _ title: String, _ text: String, _ done: @escaping (Bool) -> Void) {
+    private static func ask(_ window: PlatformWindow, _ title: String, _ text: String, _ done: @escaping (Bool) -> Void) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = text

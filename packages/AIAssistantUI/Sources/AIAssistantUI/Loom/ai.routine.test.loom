@@ -122,7 +122,7 @@ test "a changed routine counts as unsaved until it is put back or saved" {
     handle("nextPicked", args: [1765864800])
     expect(hasDraft())
     tap("save")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"], nil])
     expect(hasDraft())
 }

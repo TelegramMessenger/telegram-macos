@@ -2,7 +2,6 @@ import AccountTestSupport
 import InAppSettings
 import InputDataUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMedia
@@ -210,7 +209,7 @@ final class CopyToDownloadsTests: XCTestCase {
         ensureTestTempBox()
         let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try manager.createDirectory(at: root, withIntermediateDirectories: false)
-        defer { Postbox.sharedQueue.sync { try? manager.removeItem(at: root) } }
+        defer { OfflineAccount.removeAccountDirectory(root) }
         let engine = try opened ?? TelegramEngine(account: OfflineAccount.open(at: root.path).account)
         try withLockdownRule(nil) { try body(engine, root) }
     }

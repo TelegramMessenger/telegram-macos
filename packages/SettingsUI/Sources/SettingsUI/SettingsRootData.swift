@@ -3,6 +3,7 @@ import FoundationUtils
 import Foundation
 import LockdownMode
 import TelegramCore
+import SettingsRules
 import TelegramEngineBackend
 import Localization
 import SwiftSignalKit
@@ -176,12 +177,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
             let user: TelegramUser? = if case let .user(value)? = peer { value } else { nil }
             var walletInstalled = false
             if #available(macOS 10.15, *) { walletInstalled = AppActions.perform(.featureHasWallet, context) == true }
-            let status = switch settings.1.1 {
-            case .online: "online"
-            case .updating: "updating"
-            case .connecting: "connecting"
-            case .waitingForNetwork: "waitingForNetwork"
-            }
+            let status = proxyNetworkState(settings.1.1)
             return SettingsRootSource(
                 user: user,
                 story: user != nil ? storyStats.accountItem : nil,

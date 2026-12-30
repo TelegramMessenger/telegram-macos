@@ -67,14 +67,6 @@ final class BurstSimulationTests: XCTestCase {
         XCTAssertTrue(BurstSimulation(.confetti, size: .zero, reduceMotion: false, seed: 0).particles.isEmpty)
     }
 
-    func testStrikeAppearsOverTheFormerEaseInOutScale() {
-        XCTAssertEqual(BurstSimulation.appearance(time: 0), 0.1, accuracy: 1e-6)
-        XCTAssertEqual(BurstSimulation.appearance(time: 0.05), 0.55, accuracy: 1e-4)
-        XCTAssertEqual(BurstSimulation.appearance(time: 0.1), 1)
-        XCTAssertEqual(BurstSimulation.appearance(time: 0.5), 1)
-        XCTAssertLessThan(BurstSimulation.appearance(time: 0.02), 0.1 + 0.9 * 0.2)
-    }
-
     func testInlineReactionTracksAt120Hz() {
         let tracks = ReactionBurstPattern.tracks
         XCTAssertEqual(tracks.count, ReactionBurstPattern.copyCount)

@@ -89,3 +89,10 @@ export func shortcutLabel(text) {
     let symbols = map(split(text, "+"), part => modifierSymbols[part] ?? keySymbols[part] ?? part)
     return keyLabel(join(symbols, ""))
 }
+
+func hintWithKey(text, key) {
+    let hint = regexExtract(text, "\\s*[(（]?⌘K[)）]?") ?? ""
+    return key == nil || hint == "" ? keyLabel(text) : replace(text, hint, key == "" ? "" : replace(hint, "⌘K", shortcutLabel(key)))
+}
+
+export func searchHint(stored) = hintWithKey(l10n("ChatList.Search.Placeholder"), find(stored?.overrides ?? [], item => item.id == "quick_search")?.key)

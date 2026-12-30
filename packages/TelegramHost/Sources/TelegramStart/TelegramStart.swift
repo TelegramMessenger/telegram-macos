@@ -1,3 +1,4 @@
+import InAppSettings
 import ApiCredentials
 import AppUpdates
 import AppWiring
@@ -21,7 +22,7 @@ public final class TelegramStart {
     public let window: PortableWindow
     private let folder: StartFolder
     public var unopened: String? { app?.unopened }
-    private let screenScale = StartScale(frame: .zero)
+    private lazy var screenScale = StartScale(frame: .zero)
     private let updates = StartUpdates { Platform.current.application.terminate() }
     private let warn: (String) -> Void
     private(set) var app: StartApp?
@@ -70,6 +71,7 @@ public final class TelegramStart {
         AppHooks.installTexts()
         let folder = try StartAccounts.opening(folder, warn: warn) { try StartFolder(folder, links: links, files: files, activationToken: activationToken, warn: warn) }, language = AppLanguage(in: folder.url)
         self.folder = folder
+        DeviceSettings.prepareWindow(in: folder.url)
         System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)
         if let mapTiles {
             if let server = Self.tileServer(mapTiles) { Platform.mapTiles = server.tiles } else { warn("The map stays empty, because \(mapTiles) isn't the address of a tile server") }
@@ -128,8 +130,8 @@ public final class TelegramStart {
         }
     }
 
-    public func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil, story: Int64? = nil) {
-        whenOpen { $0.start(first: screen, state: state, sample: sample, story: story) }
+    public func start(first screen: String? = nil, peer: Int? = nil, sample: String? = nil, story: Int64? = nil) {
+        whenOpen { $0.start(first: screen, peer: peer, sample: sample, story: story) }
     }
 
     public func open(_ id: String, state: [String: Value] = [:]) -> Bool {

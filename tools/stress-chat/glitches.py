@@ -320,7 +320,7 @@ def gestures():
     yield "idle", measure.fling(mode="stress-rest", settle=1500)
 
 
-def check_frames(folder, name, samples, first):
+def check_frames(folder, name, samples, first, source=None):
     missing = f"Missing captured frames during {name}. See {folder}"
     if len(samples) < 3:
         raise ValueError(missing)
@@ -330,6 +330,9 @@ def check_frames(folder, name, samples, first):
         image = sample[8]["image"]
         if not re.fullmatch(r"[A-Za-z0-9_-]+\.jpg", image):
             raise ValueError("Invalid frame name in trace")
+        headless = sample[8].get("headless")
+        if (source == "window" and headless is True) or (source == "headless" and headless is False):
+            raise ValueError(f"Sampler source mismatch during {name} in {image} (source={source}, headless={headless})")
         if not (folder / "frames" / image).exists():
             raise ValueError(missing)
     if first and not any(s[8]["rows"] for s in samples):
@@ -347,8 +350,12 @@ def analyze(folder, trace):
     for index, (name, samples) in enumerate(trace["groups"]):
         if not re.fullmatch("[a-z-]+", name) or not samples:
             raise ValueError("Invalid gesture in trace")
-        check_frames(folder, name, samples, index == 0)
+        check_frames(folder, name, samples, index == 0, trace["source"])
         check_resize(folder, name, samples)
+        if index and name == "turn-down" and trace["source"] == "window":
+            previous_name, previous_samples = trace["groups"][index - 1]
+            if previous_name == "turn-up" and samples[0][0] < previous_samples[-1][0]:
+                raise ValueError(f"Frame time went backwards from turn-up to turn-down in {samples[0][8]['image']}")
     findings = []
     total = 0
     detector = Detector()

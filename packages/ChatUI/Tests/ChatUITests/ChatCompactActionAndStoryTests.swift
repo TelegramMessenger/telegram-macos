@@ -5,18 +5,18 @@ import ChatModeTypes; import TelegramContext; import TelegramCore
 
 extension ChatHistoryMediaModeTests {
     private func actionPhoto() -> TelegramMediaImage {
-        TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 9_820_001),
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 9_820_001),
                            representations: [.init(dimensions: PixelDimensions(width: 640, height: 640), resource: LocalFileMediaResource(fileId: 9_820_001), progressiveSizes: [], immediateThumbnailData: nil)],
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
-    private func makeActionItem(_ action: TelegramMediaActionType, incoming: Bool, bubble: Bool = true, from id: Int64 = 2, attributes: [MessageAttribute] = [], timestamp: Int32 = 1_800_000_000, in context: MediaModeTestContext) -> ChatCompactActionCardItem? {
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name: "Alice")
-        let author: Peer = incoming ? peer : user(context.peerId, name: "Me")
-        var peers: [PeerId: Peer] = [peer.id: peer]; peers[author.id] = author
-        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: timestamp,
+    private func makeActionItem(_ action: TelegramMediaActionType, incoming: Bool, bubble: Bool = true, from id: Int64 = 2, attributes: [EngineMessage.Attribute] = [], timestamp: Int32 = 1_800_000_000, in context: MediaModeTestContext) -> ChatCompactActionCardItem? {
+        let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name: "Alice")
+        let author: EngineRawPeer = incoming ? peer : user(context.peerId, name: "Me")
+        var peers: [EnginePeer.Id: EngineRawPeer] = [peer.id: peer]; peers[author.id] = author
+        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: timestamp,
                                       flags: incoming ? [.Incoming] : [], author: author, attributes: attributes, media: [TelegramMediaAction(action: action)],
-                                      peers: SimpleDictionary(peers))
+                                      peers: EngineSimpleDictionary(peers))
         let entry = ChatHistoryEntry.MessageEntry(msg, msg.index, true, bubble ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
         let item = ChatCompactActionCardItem.makeAction(CGSize(width: 460, height: 0), entry: entry, interaction: ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history), presentation: theme)
         _ = item?.makeSize(460, oldWidth: 0)
@@ -42,9 +42,9 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(wpItem.buttonTitles["open"], incoming ? "View Wallpaper" : "Update Wallpaper")
             }
 
-            let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
-            let updMsg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
-                                             flags: [.Incoming], author: peer, media: [TelegramMediaAction(action: .photoUpdated(image: photo))], peers: SimpleDictionary([peer.id: peer]))
+            let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
+            let updMsg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+                                             flags: [.Incoming], author: peer, media: [TelegramMediaAction(action: .photoUpdated(image: photo))], peers: EngineSimpleDictionary([peer.id: peer]))
             let updItem = try XCTUnwrap(ChatCompactPhotoUpdateItem.makePhotoUpdate(CGSize(width: 460, height: 0), entry: bubbleTestEntry(updMsg), interaction: ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history), presentation: theme))
             _ = updItem.makeSize(460, oldWidth: 0)
             let updCard = try XCTUnwrap(updItem.drawnCard(width: 460))
@@ -62,7 +62,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(ChatCompactActionCardItem.isActionCard(.setChatWallpaper(wallpaper: .color(0x336699), forBoth: true)))
             XCTAssertFalse(ChatCompactActionCardItem.isActionCard(.setChatTheme(chatTheme: .emoticon("x"))))
 
-            let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_830_010), resource: LocalFileMediaResource(fileId: 9_830_010), mimeType: "application/x-tgsticker", size: 100, attributes: [.Sticker(displayText: "\u{1F381}", packReference: nil, maskData: nil)])
+            let file = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 9_830_010), resource: LocalFileMediaResource(fileId: 9_830_010), mimeType: "application/x-tgsticker", size: 100, attributes: [.Sticker(displayText: "\u{1F381}", packReference: nil, maskData: nil)])
             let gift = makeChatTestUniqueGift(file)
             let themeItem = try XCTUnwrap(makeActionItem(.setChatTheme(chatTheme: .gift(.unique(gift), [])), incoming: true, in: context))
             let themeCard = try XCTUnwrap(themeItem.drawnCard(width: 460))
@@ -89,7 +89,7 @@ extension ChatHistoryMediaModeTests {
             wpItem.setUploadProgress(nil)
             XCTAssertEqual(try wpSummary().radial, 0)
 
-            let videoImg = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 9_820_003), representations: photo.representations,
+            let videoImg = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 9_820_003), representations: photo.representations,
                                               videoRepresentations: [.init(dimensions: PixelDimensions(width: 640, height: 640), resource: LocalFileMediaResource(fileId: 9_820_002), startTimestamp: 1)],
                                               immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             let moving = try XCTUnwrap(makeActionItem(.suggestedProfilePhoto(image: videoImg), incoming: true, in: context))
@@ -101,17 +101,17 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(layer.playsMedia && layer.playbackVisibleAncestorID == "suggested-photo-video-viewport")
             XCTAssertNil(ChatLoomDrawnActionMedia.layer(token: "action.video.1", item: { still }))
 
-            let channel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(401)), title: "News", creationDate: 1_800_000_000, info: .broadcast(.init(flags: [])))
-            let community = TelegramCommunity(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(402)), accessHash: nil, title: "My Community", photo: [], creationDate: 1_800_000_000, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
-            let cPeers = SimpleDictionary<PeerId, Peer>([channel.id: channel, community.id: community])
+            let channel = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(401)), title: "News", creationDate: 1_800_000_000, info: .broadcast(.init(flags: [])))
+            let community = TelegramCommunity(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(402)), accessHash: nil, title: "My Community", photo: [], creationDate: 1_800_000_000, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
+            let cPeers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([channel.id: channel, community.id: community])
             let cInt = ChatInteraction(chatLocation: .peer(channel.id), context: context, mode: .history)
-            let added = makeChatTestMessage(stableId: 10, id: MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 10), timestamp: 1_800_000_000, flags: [.Incoming], author: channel, media: [TelegramMediaAction(action: .communityChanged(communityId: community.id))], peers: cPeers)
+            let added = makeChatTestMessage(stableId: 10, id: EngineMessage.Id(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 10), timestamp: 1_800_000_000, flags: [.Incoming], author: channel, media: [TelegramMediaAction(action: .communityChanged(communityId: community.id))], peers: cPeers)
             let addedItem = try XCTUnwrap(ChatCompactActionCardItem.makeAction(CGSize(width: 460, height: 0), entry: bubbleTestEntry(added), interaction: cInt, presentation: theme))
             _ = addedItem.makeSize(460, oldWidth: 0)
             let addedCard = try XCTUnwrap(addedItem.drawnCard(width: 460))
             XCTAssertTrue(addedCard.kind == .community && addedItem.buttonTitles["open"] == "View")
             XCTAssertTrue(addedCard.groups.flatMap(\.layers).contains { if case let .imageSource(n, f) = $0 { return n.contains("community_\(community.id.toInt64())") && f.size == CGSize(width: 80, height: 80) }; return false })
-            let removed = makeChatTestMessage(stableId: 11, id: MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 11), timestamp: 1_800_000_001, flags: [.Incoming], author: channel, media: [TelegramMediaAction(action: .communityChanged(communityId: nil))], peers: cPeers)
+            let removed = makeChatTestMessage(stableId: 11, id: EngineMessage.Id(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 11), timestamp: 1_800_000_001, flags: [.Incoming], author: channel, media: [TelegramMediaAction(action: .communityChanged(communityId: nil))], peers: cPeers)
             XCTAssertNil(ChatCompactActionCardItem.makeAction(CGSize(width: 460, height: 0), entry: bubbleTestEntry(removed), interaction: cInt, presentation: theme))
             XCTAssertNotNil(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(removed), interaction: cInt, presentation: theme, anyAction: true))
         }
@@ -120,7 +120,7 @@ extension ChatHistoryMediaModeTests {
     func testGiftOffersAskTheSellerAndTheBuyerOnlyWhileTheyAreOpen() throws {
         applyMacEnglishStrings()
         try withContext { context in
-            let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_830_011), resource: LocalFileMediaResource(fileId: 9_830_011), mimeType: "application/x-tgsticker", size: 100, attributes: [.Sticker(displayText: "\u{1F381}", packReference: nil, maskData: nil)])
+            let file = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 9_830_011), resource: LocalFileMediaResource(fileId: 9_830_011), mimeType: "application/x-tgsticker", size: 100, attributes: [.Sticker(displayText: "\u{1F381}", packReference: nil, maskData: nil)])
             let gift = StarGift.unique(makeChatTestUniqueGift(file)), now = context.timestamp
             func sale(incoming: Bool = true, expires: Int32 = 3600, accepted: Bool = false, declined: Bool = false) throws -> ChatCompactActionCardItem {
                 try XCTUnwrap(makeActionItem(.starGiftPurchaseOffer(gift: gift, amount: .init(amount: .init(value: 1500, nanos: 0), currency: .stars), expireDate: now + expires, isAccepted: accepted, isDeclined: declined), incoming: incoming, in: context))
@@ -145,12 +145,12 @@ extension ChatHistoryMediaModeTests {
             }
             func chain(_ flags: StarGiftOnchainOffer.Flags, from: Int64 = 777000, reply: Bool = false) throws -> ChatCompactActionCardItem? {
                 let offer = try JSONDecoder().decode(StarGiftOnchainOffer.self, from: JSONEncoder().encode(Offer(flags: flags, gift: gift, expiresAt: now + 3600)))
-                let original = ReplyMessageAttribute(messageId: MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000)), namespace: Namespaces.Message.Cloud, id: 9), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
+                let original = ReplyMessageAttribute(messageId: EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000)), namespace: Namespaces.Message.Cloud, id: 9), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
                 return makeActionItem(.starGiftOnchainOffer(offer), incoming: true, from: from, attributes: reply ? [original] : [], in: context)
             }
             AppActions.unregister(.starsResolveOnchainGiftOffer)
             XCTAssertEqual(try XCTUnwrap(try chain([])).buttonTitles, [:])
-            var answers: [(MessageId, StarGiftOnchainOfferDecision)] = []
+            var answers: [(EngineMessage.Id, StarGiftOnchainOfferDecision)] = []
             AppActions.register(.starsResolveOnchainGiftOffer) { answers.append($1) }
             defer { AppActions.unregister(.starsResolveOnchainGiftOffer) }
             let seller = try XCTUnwrap(try chain([])), buyer = try XCTUnwrap(try chain(.buyer))
@@ -180,8 +180,8 @@ extension ChatHistoryMediaModeTests {
             context.appConfiguration.data = .dictionary(["no_forwards_request_expire_period": .number(60)])
             XCTAssertFalse(stale.perform("accept"))
             context.appConfiguration = previous
-            let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
-            _ = context.account.postbox.transaction { $0.updatePeersInternal([peer]) { $1 } }.start()
+            let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
+            _ = context.engine.peers.cachePeers([peer]).start()
             let on = Data([0xB5, 0x75, 0x72, 0x99, 1, 0, 0, 0]), off = Data([0x37, 0x97, 0x79, 0xBC, 1, 0, 0, 0])
             for (disables, region, answer) in [(true, "accept", on), (true, "reject", off), (false, "accept", off), (false, "reject", on)] {
                 let item = try XCTUnwrap(request(disables)), refused = expectation(description: "\(disables) \(region)")
@@ -210,24 +210,24 @@ extension ChatHistoryMediaModeTests {
         for (read, inc, load, now, exp) in ringCases { XCTAssertEqual(ChatCompactStoryMentionItem.ring(for: liveStored, readMaxId: read, isIncoming: inc, isLoading: load, now: now), exp) }
 
         try cardContext { context, chat, interaction in
-            func storyUser(_ id: Int64, _ name: String) -> TelegramUser { makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: .personal(7), firstName: name) }
-            func storyMsg(chat: TelegramUser, mention: Bool, stored: Bool, expired: Bool = false, forwardedFrom: Peer? = nil) -> Message {
-                let sid = StoryId(peerId: chat.id, id: 5)
-                var stories: [StoryId: CodableEntry] = [:]
-                if expired { stories[sid] = CodableEntry(data: Data()) } else if stored, let e = CodableEntry(liveStored) { stories[sid] = e }
-                let fwd = forwardedFrom.map { MessageForwardInfo(author: $0, source: nil, sourceMessageId: nil, date: 1_800_000_000, authorSignature: nil, psaType: nil, flags: []) }
-                return makeChatTestMessage(stableId: 1, id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], forwardInfo: fwd, author: chat, media: [TelegramMediaStory(storyId: sid, isMention: mention)], peers: SimpleDictionary([chat.id: chat]), associatedStories: stories)
+            func storyUser(_ id: Int64, _ name: String) -> TelegramUser { makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: .personal(7), firstName: name) }
+            func storyMsg(chat: TelegramUser, mention: Bool, stored: Bool, expired: Bool = false, forwardedFrom: EngineRawPeer? = nil) -> EngineRawMessage {
+                let sid = EngineStoryId(peerId: chat.id, id: 5)
+                var stories: [EngineStoryId: EngineCodableEntry] = [:]
+                if expired { stories[sid] = EngineCodableEntry(data: Data()) } else if stored, let e = EngineCodableEntry(liveStored) { stories[sid] = e }
+                let fwd = forwardedFrom.map { EngineMessage.ForwardInfo(author: $0, source: nil, sourceMessageId: nil, date: 1_800_000_000, authorSignature: nil, psaType: nil, flags: []) }
+                return makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], forwardInfo: fwd, author: chat, media: [TelegramMediaStory(storyId: sid, isMention: mention)], peers: EngineSimpleDictionary([chat.id: chat]), associatedStories: stories)
             }
 
             let alice = storyUser(40, "Alice")
-            var opened: [StoryId] = []
+            var opened: [EngineStoryId] = []
             interaction.showStory = { _, id, _ in opened.append(id) }
             let liveMsg = storyMsg(chat: alice, mention: true, stored: true)
             let item = try XCTUnwrap(ChatCompactStoryMentionItem.makeMention(CGSize(width: 460, height: 0), entry: bubbleTestEntry(liveMsg, isRead: false), interaction: interaction, presentation: theme))
             XCTAssertTrue(item.viewClass() == HostedRowView.self && item.backdorColor == .clear && item.info.attributedString.string == "Alice mentioned you in a story")
             XCTAssertEqual(try XCTUnwrap(item.drawnCard(width: 460)).kind, .story)
             XCTAssertTrue(item.open())
-            XCTAssertEqual(opened, [StoryId(peerId: alice.id, id: 5)])
+            XCTAssertEqual(opened, [EngineStoryId(peerId: alice.id, id: 5)])
             for (mention, stored, expired) in [(true, true, true), (true, false, false), (false, true, false)] {
                 XCTAssertNil(ChatCompactStoryMentionItem.makeMention(CGSize(width: 460, height: 0), entry: bubbleTestEntry(storyMsg(chat: alice, mention: mention, stored: stored, expired: expired), isRead: false), interaction: interaction, presentation: theme))
             }

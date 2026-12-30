@@ -1,4 +1,4 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import AppAnalytics
 import BuildConfig
 import ColorPalette
@@ -31,11 +31,20 @@ final class WebTestContext: TestAccountContext, LoomUIContextProviding {
 }
 
 class WebPageTestCase: XCTestCase {
+    private var accountFolder: URL?
+    private(set) var accountBackend: LoomAppDataAccountBackend?
+
     func openAccount(_ server: OfflineServer = OfflineServer(), peers: [EngineRawPeer] = []) throws {
-        context.offline = try OfflineAccount.open(at: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path, server: server) { $0.updatePeersInternal(peers) { $1 } }
+        if let folder = accountFolder { OfflineAccount.removeAccountDirectory(folder) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        accountFolder = folder
+        context.offline = try OfflineAccount.open(at: folder.path, server: server) { $0.updatePeersInternal(peers) { $1 } }
+        DesktopSettingsBackend.open(context.engine)
         var hooks = LoomAppDataAccountHooks(visibility: .complete())
         hooks.hostObject = { $1.ownerScreen?.hostObject($0) }
-        LoomAppData.install(libraries, backend: { [backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)] _, _ in backend })
+        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)
+        accountBackend = backend
+        LoomAppData.install(libraries, backend: { _, _ in backend })
     }
 
     private static let themeInstalled: Void = {
@@ -52,7 +61,6 @@ class WebPageTestCase: XCTestCase {
     private(set) var leavesApp: [Bool] = []
     private(set) var questions: [(text: String, answer: (Bool) -> Void)] = []
     private(set) var toasts: [String] = []
-    private(set) var connect: ((@escaping (Value) -> Void) -> () -> Void)!
     private(set) var sent: [String] = []
     var answer: Subscriber<Never, SendWebViewDataError>?
     let bot = webPageTestBot()
@@ -89,8 +97,7 @@ class WebPageTestCase: XCTestCase {
     }
 
     override func tearDown() {
-        let id = "\(bot.id.id._internalGetInt64Value())"
-        UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.contains(id) }.forEach(UserDefaults.standard.removeObject)
+        if let offline = context.offline { DesktopSettingsBackend.close(offline.account.id.int64) }
         LoomAsk.presentProvider = nil
         LoomToast.presentProvider = nil
         AppActions.unregister(.browserClassifyLink)
@@ -99,17 +106,22 @@ class WebPageTestCase: XCTestCase {
         LockdownMode.defaults = .standard
         Platform.install(previous)
         LoomModals.closeAll(in: window)
-        (opened, leavesApp, questions, toasts, linkKinds, connect, sent, answer) = ([], [], [], [], [:], nil, [], nil)
+        accountBackend = nil
+        context?.offline = nil
+        if let folder = accountFolder { OfflineAccount.removeAccountDirectory(folder); accountFolder = nil }
+        (opened, leavesApp, questions, toasts, linkKinds, sent, answer) = ([], [], [], [], [:], [], nil)
         super.tearDown()
     }
 
-    func installPage() {
-        BrowserHooks.webPage = { [unowned self] _, state, _ in
-            connect = state
-            return (key: "page", close: {}, biometry: { _ in .single(nil) }, setBiometry: { _, _ in }, attached: { _ in .single(false) }, button: { _, _ in .never() },
-                    read: { _, key in .single("stored " + key) }, write: { _, _, _ in .complete() }, clear: { _ in .complete() }, canSend: { _ in .single(false) }, allow: { _ in .complete() },
-                    blocked: { _ in .single(false) }, share: { _, _ in .single(true) }, invoke: { _, method, _ in method == "refused" ? .fail(.generic) : .single("{\"method\":\"\(method)\"}") }, send: { [unowned self] _, _, data in Signal { [unowned self] in sent.append(data); answer = $0; return EmptyDisposable } }, enableSensitive: {})
-        }
+    var pageBackend: WebpageBackend {
+        WebpageBackend(
+            biometry: { _ in .single(nil) },
+            read: { _, key in .single("stored " + key) },
+            blocked: { _ in .single(false) },
+            share: { _, _ in .single(true) },
+            invoke: { _, method, _ in method == "refused" ? .fail(.generic) : .single("{\"method\":\"\(method)\"}") },
+            send: { [unowned self] _, _, data in Signal { [unowned self] in sent.append(data); answer = $0; return EmptyDisposable } }
+        )
     }
 
     func link(_ unique: BrowserTabData.Unique = .url("page")) -> BrowserLinkManager {

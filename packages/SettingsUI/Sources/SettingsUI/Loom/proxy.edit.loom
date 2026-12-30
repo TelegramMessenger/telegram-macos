@@ -98,8 +98,8 @@ on input(id, value) {
     if id == "port" { port = text.digits(value) }
     if id == "secret" || id == "password" { secretLength = value; edits += 1 }
     if kind == "socks5" {
-        if username == nil { username = "" }
-        hasPassword = true
+        if id == "username" && value == "" { username = nil }
+        if id == "password" { hasPassword = value > 0 }
     }
 }
 on done() { proxy.check("checked", kind, host, port, username, hasPassword) }

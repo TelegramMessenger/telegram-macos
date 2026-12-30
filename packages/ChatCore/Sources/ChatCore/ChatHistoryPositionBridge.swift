@@ -5,6 +5,7 @@ import LoomUI
 import ChatHistoryModel
 import ChatModeTypes
 import ChatHistoryPosition
+import SwiftSignalKit
 
 public struct ChatHistoryPositionWindow: Equatable {
     public var containsOldest: Bool
@@ -83,6 +84,7 @@ public final class ChatHistoryPositionBridge {
     private(set) var slackChanged = false
     var windowEdges = WindowEdges.whole
     public var onLoadWindow: ((WindowTarget) -> Bool)?
+    public var composerInset: Atomic<CGFloat>?
     public var openingTarget: ((HostedRowItem) -> Bool)?
     private var awaitingWindow: (id: IntentId, target: WindowTarget)?
     private var displayed: (sequence: UInt64, hold: (item: HostedRowItem, rowTop: CGFloat))?
@@ -121,16 +123,14 @@ public final class ChatHistoryPositionBridge {
     }
 
     func currentLines() -> Lines {
-        let scale = self.scale
-        let height = Double(model.frame.height)
-        let top = Double(model.contentInsets.top)
-        let composer = Double(bottomSpacer?.composerInset ?? 0)
+        let scale = self.scale, height = Double(model.frame.height), top = Double(model.contentInsets.top)
+        let composer = Double(composerInset?.with { $0 } ?? bottomSpacer?.composerInset ?? 0)
         let bottom = height - Double(model.contentInsets.bottom) - composer
         return Lines(viewportPx: scale.px(height), topPx: scale.px(top), bottomPx: scale.px(max(top, bottom)), restGapPx: 0, topClearancePx: 0, scale: scale)
     }
 
     private func centered(_ key: RowKey) -> JumpPlacement {
-        guard bottomSpacer == nil, let row = item(key) as? ChatHistoryMessageRow else { return .center }
+        guard composerInset == nil, bottomSpacer == nil, let row = item(key) as? ChatHistoryMessageRow else { return .center }
         let covered = model.contentInsets.top + model.contentInsets.bottom + row.chatInteraction.bottomInset.with { $0 }
         return .top(gapPx: scale.px(Double(max(0, model.frame.height - covered - ChatLoomHistoryModel.rowHeight(row)) / 2)))
     }
@@ -200,18 +200,9 @@ public final class ChatHistoryPositionBridge {
     }
 
     private static func flags(of item: HostedRowItem, entry: ChatHistoryEntry?) -> RowFlags {
-        var flags: RowFlags = []
-        if !item.canBeAnchor || item is ChatLoomHistorySpacerItem {
-            flags.insert(.notAnchorable)
-        }
-        switch entry {
-        case .DateEntry?:
-            flags.insert(.dateHeader)
-        case .UnreadEntry?:
-            flags.insert(.unreadDivider)
-        default:
-            break
-        }
+        var flags: RowFlags = !item.canBeAnchor || item is ChatLoomHistorySpacerItem ? .notAnchorable : []
+        if case .DateEntry? = entry { flags.insert(.dateHeader) }
+        if item.stableId == AnyHashable(ChatHistoryEntryId.unread) { flags.insert(.unreadDivider) }
         return flags
     }
 
@@ -566,6 +557,7 @@ public final class ChatHistoryPositionBridge {
 
     func openingIntent(id: AnyHashable, offsetBelowTop: CGFloat) -> Intent? {
         guard let key = existingKey(id) else { return nil }
+        if id == AnyHashable(ChatHistoryEntryId.unread) { return makeIntent(.open(Opening(placement: .unread(divider: key)))) }
         let distance = engine.lines.scale.px(Double(offsetBelowTop))
         return makeIntent(.open(Opening(placement: .saved(key, distancePx: distance, order: HistoryOrder(major: 0)))))
     }

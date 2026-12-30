@@ -2,7 +2,6 @@ import PlatformServices
 import AppAnalytics
 import Foundation
 import InputDataUI
-import LoomCore
 import LoomUI
 import MiniAppSecurity
 import TelegramContext

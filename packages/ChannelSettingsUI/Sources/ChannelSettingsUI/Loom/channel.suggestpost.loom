@@ -33,7 +33,7 @@ func loaded() = data != nil && (data.directMessages != true || monoforum != nil)
 func enabled() = editedEnabled ?? (data?.directMessages == true)
 let groupedCharges = accountInfoLayout == 1
 func savedPrice() = clamp(customPrice ?? (data?.directMessages == true ? monoforum?.paidMessageStars ?? 0 : defaultPrice ?? 10), 0, maximumStars())
-func stars() = editedStars ?? (groupedCharges ? savedPrice() : data?.directMessages == true ? monoforum?.paidMessageStars ?? 0 : 500)
+func stars() = editedStars ?? savedPrice()
 func hasDraft() = enabled() != (data?.directMessages == true)
     || (enabled() && editedStars != nil && editedStars != (monoforum?.paidMessageStars ?? 0))
 func directAddress() = (data?.username ?? "") == "" ? "" : data.username + "?direct"

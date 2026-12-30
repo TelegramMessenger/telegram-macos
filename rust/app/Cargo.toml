@@ -13,18 +13,17 @@ developer-cli = ["loom-bridge/language-server"]
 
 [dependencies]
 telegram-app-manifest = { path = "../app-manifest" }
-telegram-avatar-video = { path = "../avatar-video" }
 loom-compiler = { path = "../../packages/Loom/rust/compiler" }
 loom-runtime = { path = "../../packages/Loom/rust/runtime" }
 loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
 loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }
-telegram-file-rules = { path = "../file-rules" }
 telegram-linux-mime = { path = "../linux-mime" }
 xkb-rules = { path = "../xkb-rules" }
 telegram-call-parts = { path = "../call-parts" }
 telegram-call-pixels = { path = "../call-pixels" }
 telegram-frame-pixels = { path = "../frame-pixels" }
+telegram-frame-source = { path = "../frame-source" }
 telegram-image-blur = { path = "../image-blur" }
 telegram-neural-motion = { path = "../neural-motion" }
 telegram-picture-filters = { path = "../picture-filters" }
@@ -158,12 +157,11 @@ telegram-caption-offsets = { path = "../caption-offsets" }
 telegram-caption-wire = { path = "../caption-wire" }
 telegram-installed-fonts = { path = "../installed-fonts" }
 telegram-wav-pcm = { path = "../wav-pcm" }
+telegram-clipboard-links = { path = "../clipboard-links" }
 telegram-clipboard-format = { path = "../clipboard-format" }
 telegram-plugin-composer = { path = "../plugin-composer" }
 
 telegram-mention-order = { path = "../mention-order" }
 portable-sound-queue = { path = "../portable-sound-queue" }
 telegram-input-context = { path = "../input-context" }
-telegram-isolated-frame = { path = "../isolated-frame" }
-telegram-isolated-session = { path = "../isolated-session" }
 telegram-link-parts = { path = "../link-parts" }

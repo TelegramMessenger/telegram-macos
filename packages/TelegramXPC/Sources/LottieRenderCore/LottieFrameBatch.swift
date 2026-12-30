@@ -29,12 +29,6 @@ public struct LottieFrameBatch: Equatable {
         start >= 0 && frame >= start && end <= LottieRenderLimits.maximumFrameIndex && lastFrame <= end
     }
 
-    package func offset(of index: Int32, width: Int32, height: Int32, bytesPerRow: Int32) -> Int? {
-        guard self.width == width, self.height == height, self.bytesPerRow == bytesPerRow, (frame ... lastFrame).contains(index),
-              (index - frame) % step == 0 else { return nil }
-        return Int((index - frame) / step) * frameByteCount
-    }
-
     public func render(start: Int32, end: Int32, draw: (Int32, Int) -> Bool) -> Bool {
         fits(start: start, end: end) && (0 ..< count).allSatisfy { draw(frame + $0 * step, Int($0) * frameByteCount) }
     }

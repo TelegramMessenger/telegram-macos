@@ -49,14 +49,4 @@ final class ChatWalletCommentCaptionTests: ChatEnglishUITestCase {
         XCTAssertNil(transfer(comment: "").captionLayout)
         XCTAssertEqual(transfer().height, 156)
     }
-
-    func testCaptionViewTakesTheTextSizeAndIgnoresThePointer() throws {
-        let caption = try XCTUnwrap(transfer(encrypted: true).captionLayout)
-        let text = ChatPlainLabel()
-        text.update(caption)
-        let view = text.view
-        XCTAssertEqual(view.frame.size, caption.layoutSize)
-        XCTAssertTrue(text.label === caption)
-        XCTAssertNil(view.hitTest(CGPoint(x: 10, y: 8)))
-    }
 }

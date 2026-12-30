@@ -42,7 +42,8 @@ state canSave = true
 state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
-func reactionLimit() = max(1, min(maximum == nil || maximum == 0 ? limit : maximum, limit))
+func boundedLimit(value) = max(1, min(value == nil || value == 0 ? limit : value, limit))
+func reactionLimit() = boundedLimit(maximum)
 func boostLevel() = boost?.status?.level
 func isText(v) = v != nil && v == str(v)
 func exactInt(v) = isText(v) && v == trim(v) ? parseInt(v) : nil
@@ -158,7 +159,8 @@ func chosen() {
 }
 
 func choices() = ["allowed": chosen(), "maximum": maximum, "paid": paidSetting(enabled ? selected() : [])]
-func hasDraft() = opened != nil && choices() != opened
+func comparable(settings) = [...settings, "maximum": enabled ? boundedLimit(settings.maximum) : nil]
+func hasDraft() = opened != nil && comparable(choices()) != comparable(opened)
 
 on change(name) {
     if name == "reactionsMaxConfig" && reactionsMaxConfig != nil {
@@ -253,10 +255,13 @@ on primary() {
     if canSave {
         setSaving(true)
         try { await ui.request(["closePicker"]) } catch _ {}
-        let own = ["allowed": chosen(), "maxReactionCount": reactionLimit(), "starsAllowed": paidSetting(enabled ? selected() : [])]
+        let originalLimit = boundedLimit(opened.maximum)
+        let saveLimit = enabled ? reactionLimit() : originalLimit
+        let own = ["allowed": chosen(), "maxReactionCount": saveLimit, "starsAllowed": paidSetting(enabled ? selected() : [])]
+        let amount = customCount()
         var reply = nil
         try {
-            await ui.request(["opened", opened.allowed, maximum == opened.maximum ? reactionLimit() : nil, opened.paid])
+            await ui.request(["opened", opened.allowed, saveLimit == originalLimit ? originalLimit : nil, opened.paid])
             reply = await race(peers.setReactions(peerId, own), time.sleep(saveReplyTimeout))
         } catch err { reply = err }
         let outcome = saveReplyOutcome(reply)
@@ -266,7 +271,7 @@ on primary() {
             ui.done()
         } else {
             setSaving(false)
-            if reply == "boostRequired" { navigate.boost(peerId, "reactions") }
+            if reply == "boostRequired" { navigate.boost(peerId, "reactions:\(amount)") }
             else if reply == true || reply == "failed" { ui.info(l10n("UnknownError")) }
         }
     }

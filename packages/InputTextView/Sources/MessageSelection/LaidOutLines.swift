@@ -1,4 +1,5 @@
 import Foundation
+import LoomUI
 import PlatformServices
 
 public struct LaidOutLines<Line: PlatformTextLine> {
@@ -46,7 +47,7 @@ public struct LaidOutLines<Line: PlatformTextLine> {
     }
 
     public func rect(_ range: NSRange, line index: Int) -> CGRect {
-        range.intersection(lines[index].stringRange).flatMap(frame) ?? .zero
+        range.intersection(lines[index].stringRange).flatMap(frame) ?? CGRect()
     }
 
     public func characterIndex(at point: CGPoint, inLine index: Int) -> Int {
@@ -105,7 +106,7 @@ public struct LaidOutLines<Line: PlatformTextLine> {
             }
             let metrics = line.metrics, top = max(metrics.ascent, lineHeight * 0.88), spans = line.containsRightToLeft ? line.spans(of: part) : []
             return (spans.isEmpty ? [(minX: line.offset(at: part.location), maxX: endOffset)] : spans).map {
-                CGRect(x: origin.x + $0.minX, y: origin.y - top, width: $0.maxX - $0.minX, height: top + metrics.descent)
+                CGRect(origin: CGPoint(x: origin.x + $0.minX, y: origin.y - top), size: CGSize(width: $0.maxX - $0.minX, height: top + metrics.descent))
             }
         }
     }
@@ -117,9 +118,9 @@ public struct LaidOutLines<Line: PlatformTextLine> {
             let metrics = line.metrics
             let start = line.offset(at: part.location)
             let end = line.offset(at: NSMaxRange(part))
-            let rect = CGRect(x: origin.x + min(start, end), y: origin.y - lineHeight + 2,
-                              width: abs(end - start), height: lineHeight + ceil(metrics.descent - metrics.leading))
-            frame = frame.map { $0.union(rect) } ?? rect
+            let x: CGFloat = origin.x + min(start, end), y: CGFloat = origin.y - lineHeight + 2, w: CGFloat = abs(end - start), h: CGFloat = lineHeight + ceil(metrics.descent - metrics.leading)
+            let rect = CGRect(origin: CGPoint(x: x, y: y), size: CGSize(width: w, height: h))
+            frame = frame.map { let lx = min($0.origin.x, x), ly = min($0.origin.y, y); return CGRect(origin: CGPoint(x: lx, y: ly), size: CGSize(width: max($0.origin.x + $0.size.width, x + w) - lx, height: max($0.origin.y + $0.size.height, y + h) - ly)) } ?? rect
         }
         return frame
     }

@@ -17,19 +17,6 @@ import AppAnalytics; import Strings
 import LoomCore
 import LoomUI
 
-extension StoryRevealModel {
-    var interfaceState: StoryListChatListRowItem.InterfaceState {
-        switch self.presentation {
-        case .revealed:
-            return .revealed
-        case .concealed:
-            return .concealed
-        case let .moving(fraction, opening, tracking):
-            return .progress(fraction, opening ? .concealed : .revealed, tracking)
-        }
-    }
-}
-
 typealias PeerListSelectionKey = (key: KeyboardKey, modifiers: PlatformModifierFlags, direction: Int, wraps: Bool, priority: HandlerPriority)
 
 func peerListSelectionKeys(searchesPeople: Bool) -> [PeerListSelectionKey] {
@@ -151,6 +138,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     var hasSearchSection: Bool { searchPages != nil }
     private var searchTabs: LoomEmbeddedScreen?
     private var retiringSearch: (key: String, tabs: LoomEmbeddedScreen, section: ScreenSections)?
+    private let topicFrames = ChatListLoomRows.RowFrames()
     private let topicIconsDisposable = MetaDisposable()
 
     private let appearMode: ValuePromise<PeerListState.AppearMode> = ValuePromise(.normal, ignoreRepeated: true)
@@ -169,13 +157,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
         changeState { $0.filterData = $0.filterData.withUpdatedFilter(filter) }
     }
 
-    public func updateHiddenItemsState(_ f:(PeerListHiddenItems)->PeerListHiddenItems) {
-
-        changeState { $0.hiddenItems = f($0.hiddenItems) }
-
-        let value = self.stateValue.with { $0.hiddenItems.archive }
-        FastSettings.archiveStatus = value
-
+    public func updateHiddenItemsState(_ update: (PeerListHiddenItems) -> PeerListHiddenItems) {
+        changeState { $0.hiddenItems = update($0.hiddenItems) }
+        AccountPreferences(context.account.id.int64).archiveStatus = stateValue.with { $0.hiddenItems.archive }
     }
 
     public let topics: ForumChannelTopics?
@@ -188,8 +172,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public init(_ context: Context, isContacts: Bool = false, followsNavigation:Bool = true, mode: PeerListMode = .plain, searchOptions: AppSearchOptions = [.chats, .messages]) {
         self.followsNavigation = followsNavigation
         self.mode = mode
-        self.stateValue = Atomic(value: .initialize(isContacts))
-        self.stateSignal = ValuePromise(.initialize(isContacts), ignoreRepeated: true)
+        let initial = PeerListState.initialize(isContacts, archive: AccountPreferences(context.account.id.int64).archiveStatus)
+        self.stateValue = Atomic(value: initial)
+        self.stateSignal = ValuePromise(initial, ignoreRepeated: true)
 
         self.isContacts = isContacts
         self.searchOptions = searchOptions
@@ -471,9 +456,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     private func makeArguments(context: any AccountContextProtocol) -> PeerListActions {
         PeerListActions(context: context, openStory: { initialId, singlePeer, isHidden in
             context.showStories(initialId, isHidden: isHidden, singlePeer: singlePeer)
-        }, getStoryInterfaceState: { [weak self] in
-            self?.storyInterfaceState ?? .empty
-        }, revealStoriesState: { [weak self] in
+        }, storyReveal: storyReveal, revealStoriesState: { [weak self] in
             self?.revealStoriesState()
         }, setupFilter: { [weak self] filter in
             let reselected = self?.filterValue.filter.folderId == filter.folderId
@@ -654,7 +637,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     private func showSearchController(animated: Bool) {
-
         guard searchSection == nil, !searchesPeople, let state else { return }
         self.completeUndefiedStates(animated: true)
         let rect = self.pane.searchViewRect
@@ -670,7 +652,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
         default: target = .common(.root)
         }
         let searchCommunityId = search.target == "root" ? nil : mode.communityId
-
         let tags: [Tag] = [.chats] + search.sections
         var items: [LoomScreenHost] = []
         for tag in tags {
@@ -712,7 +693,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
         self.searchPages = (tags, searchSection, false)
         searchSection.onSelect?(index)
-
         searchReady.set((searchSection.selected.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak searchSection, weak self] _ in
             if let searchSection, let self, self.searchSection === searchSection {
                 let tabs = makePeerSearchTabs(context: self.context, section: searchSection.pager, frame: self.pane.searchViewRect)
@@ -733,8 +713,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 }
                 configurePeerSearchTabs(tabs, state: self.state ?? state, pages: tags)
                 if let tabs, case let .forum(peerId) = target {
-                    self.topicIconsDisposable.set(forumSearchTopicIconIDs(context: self.context, peerId: peerId).startStrict(next: { [weak tabs] fileIds in
-                        tabs?.handle("receiveIcons", [.list(fileIds.map { .string(String($0)) })])
+                    self.topicIconsDisposable.set(forumSearchTopicIconIDs(context: self.context, peerId: peerId).startStrict(next: { [weak self, weak tabs] fileIds in
+                        guard let self else { return }
+                        tabs?.handle("receiveIcons", [self.topicFrames.icons(fileIds, context: self.context)])
                     }))
                 }
                 if animated {
@@ -753,19 +734,17 @@ public class PeerListSession<Context: AccountContextProtocol> {
     private func hideSearchController(animated: Bool) {
         searchReady.set(nil)
         topicIconsDisposable.set(nil)
+        topicFrames.tokens.removeAll()
         if let searchSection, searchPages?.presented == true {
             searchSection.leave(animated)
             searchSection.send("hidden", nil, true)
             pane.closeSearch(animated: animated && searchTabs != nil)
             self.searchTabs = nil
         }
-
-        self.searchPages = nil
-        self.callbacks?.selectSearchTag(.chats)
-
-        self.progressDisposable.set(nil)
-        self.pane.searchView.isLoading = false
-
+        searchPages = nil
+        callbacks?.selectSearchTag(.chats)
+        progressDisposable.set(nil)
+        pane.searchView.isLoading = false
     }
 
     public func focusSearch(animated: Bool, text: String? = nil) {
@@ -943,10 +922,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
         swipeState = state
     }
 
-    var storyInterfaceState: StoryListChatListRowItem.InterfaceState {
-        pane.shell.panels["hasStories"] ? storyReveal.interfaceState : .empty
-    }
-
     let storyReveal = StoryRevealModel()
 
     var storyRevealBody: StoryRevealBody? {
@@ -954,21 +929,18 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     private var hasStorySpace: Bool {
-        return storyRevealBody?.hasStorySpace ?? false
-    }
-
-    func scrollStoryRevealToTop() {
-        storyRevealBody?.revealScroll(to: 0)
-    }
-
-    func storyRevealDidEndLiveScroll() {
-        self.storyRevealDriver.finishIfPartial()
+        pane.shell.panels["hasStories"] && storyRevealBody?.hasStorySpace == true
     }
 
     private(set) lazy var storyRevealDriver: StoryRevealDriver = {
         let driver = StoryRevealDriver(table: self.storyRevealBody, model: self.storyReveal)
         driver.didChange = { [weak self] previous, tracking in
-            self?.storyRevealDidChange(from: previous, tracking: tracking)
+            guard let self else { return }
+            if tracking, storyReveal.fraction >= 1, previous < 1 {
+                Platform.current.haptics.perform(.levelChange, performanceTime: .drawCompleted)
+            }
+            guard storyRevealBody?.hasStorySpace == true else { return }
+            withoutLayerActions { self.pane.updateLayout(self.frame.size) }
         }
         return driver
     }()
@@ -977,84 +949,41 @@ public class PeerListSession<Context: AccountContextProtocol> {
         return pane.shell.panels["hasStories"] && self.canStoryOverscroll && self.searchSection == nil
     }
 
-    private func storyRevealDidChange(from previous: CGFloat, tracking: Bool) {
-        if tracking, self.storyReveal.fraction >= 1, previous < 1 {
-            Platform.current.haptics.perform(.levelChange, performanceTime: .drawCompleted)
-        }
-        self.relayoutStoryReveal()
-    }
-
-    func relayoutStoryReveal() {
-        guard let storyRevealBody, storyRevealBody.hasStorySpace else { return }
-        withoutLayerActions { self.pane.updateLayout(frame.size) }
-    }
-
-    func setStoriesRevealed(_ revealed: Bool, animated: Bool) {
-        self.storyRevealDriver.setRevealed(revealed, animated: animated)
-    }
-
     public var canStoryOverscroll: Bool { pane.shell.panels["overscroll"] }
 
     func processScroll() {
-        guard self.storyRevealAllowed else {
-            return
-        }
-        self.storyRevealDriver.tableDidScroll()
+        if storyRevealAllowed { storyRevealDriver.tableDidScroll() }
     }
 
     public func processScroll(_ event: PlatformInputEvent) -> Bool {
         let allowed = self.storyRevealAllowed
         self.storyRevealDriver.setEnabled(allowed)
-        guard allowed else {
-            return false
-        }
+        guard allowed else { return false }
         let input = StoryRevealModel.input(event, time: StoryRevealDriver.eventTime(event, now: PlatformClock.now))
         return self.storyRevealDriver.handle(input)
     }
 
     public func toggleStoriesState() {
-
-        if case let .forum(peerId, _, _) = self.mode {
-            context.openProfile(peerId)
-            return
-        }
-
-        if searchSection != nil {
-            return
-        }
-
-        guard self.hasStorySpace, storyInterfaceState != .empty else {
-            return
-        }
+        if case let .forum(peerId, _, _) = mode { context.openProfile(peerId); return }
+        guard searchSection == nil, hasStorySpace else { return }
         let target = self.storyReveal.spring?.target ?? (self.storyReveal.glide != nil ? 0 : nil)
         let opening = target.map { $0 < 1 } ?? (self.storyReveal.fraction < 1)
-        self.scrollStoryRevealToTop()
-        self.setStoriesRevealed(opening, animated: true)
+        storyRevealBody?.revealScroll(to: 0)
+        storyRevealDriver.setRevealed(opening, animated: true)
     }
 
     @discardableResult open func revealStoriesState() -> Bool {
-        guard self.hasStorySpace, storyInterfaceState != .empty else {
-            return false
-        }
-        if self.storyInterfaceState != .revealed {
-            self.pane.searchView.cancel(true)
-            self.scrollStoryRevealToTop()
-            self.setStoriesRevealed(true, animated: true)
-            return true
-        }
-        return false
+        guard hasStorySpace, storyReveal.presentation != .revealed else { return false }
+        pane.searchView.cancel(true)
+        storyRevealBody?.revealScroll(to: 0)
+        storyRevealDriver.setRevealed(true, animated: true)
+        return true
     }
 
     public func completeUndefiedStates(animated: Bool) {
-        guard self.hasStorySpace, storyInterfaceState != .empty else {
-            return
-        }
-        if self.storyReveal.fraction > 0 || self.storyReveal.isAnimating {
-            if (self.storyRevealBody?.revealOffset ?? 0) <= StoryRevealModel.topTolerance {
-                self.scrollStoryRevealToTop()
-            }
-            self.setStoriesRevealed(false, animated: animated)
-        }
+        guard hasStorySpace, storyReveal.fraction > 0 || storyReveal.isAnimating else { return }
+        if let body = storyRevealBody, body.revealOffset <= StoryRevealModel.topTolerance { body.revealScroll(to: 0) }
+        storyRevealDriver.setRevealed(false, animated: animated)
     }
 }
 

@@ -27,6 +27,7 @@ state senderLoading = nil
 state ix = [:]
 state live = [:]
 state ticks = [:]
+state stickerPlays = [:]
 state pend = [:]
 state flights = [:]
 state fly = [:]
@@ -34,7 +35,17 @@ state focusKeyframes = focusKeyframeDefaults
 state auctions = []
 state widgetFocused = nil
 state covered = false
+state reducedMotion = false from motion.reduced()
+state emojiLoaded = [:]
 state now = 0 from time.now(1000, auctionRuns(auctions, now))
+
+on replaySticker(key) {
+    stickerPlays["\(key)"] = (stickerPlays["\(key)"] ?? 0) + 1
+}
+
+on emojiReady(k) {
+    emojiLoaded[k] = true
+}
 
 on activateListSender(key, selecting) {
     if selecting { emit("selectMessage", key) }
@@ -157,10 +168,11 @@ ScrollView(anchor: .bottom) {
                                 AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
                                     .frame(height: row.h).fillWidth()
                             } else {
-                                DrawnSticker(b: b, x: x, ins: row.ins, hovered: hovered).frame(height: row.h).fillWidth()
+                                let play = stickerPlays["\(row.k ?? row % 4294967296)"]
+                                DrawnSticker(b: play ? mergeRecord(b, ["play": play]) : b, x: x, ins: row.ins, hovered: hovered).frame(height: row.h).fillWidth()
                             }
                         } else {
-                            TextBubble(b: b, hovered: hovered, x: x, ins: row.ins, upd: m, tk: ticks["\(row.k)"], fk: fk && fk.mw ? fk : nil, now: now)
+                            TextBubble(b: b, hovered: hovered, x: x, ins: row.ins, upd: m, tk: ticks["\(row.k)"], fk: fk && fk.mw ? fk : nil, now: now, rm: reducedMotion, ld: emojiLoaded)
                         }
                         if b.chrome && b.chrome.sender {
                             let sender = b.chrome.sender

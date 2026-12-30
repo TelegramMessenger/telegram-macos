@@ -137,6 +137,8 @@ test "Other buttons beside the input run their action" {
     handle("update", args: [["accent": "#2481ccff", "accentPressed": "#2481cccc", "color": "#000000ff", "h": 40, "key": 10, "kind": "action", "mode": "plain", "title": "Join", "titleHeight": 17, "titleWidth": 40, "w": 300, "weight": "regular",
         "chrome": ["pw": 400, "ph": 52, "x": 12, "y": 0, "w": 300, "h": 40, "tint": nil, "appearance": "light", "hidden": false, "motion": ["duration": 0], "interactive": true, "press": true, "menu": false, "label": "Join", "role": "button", "tooltip": "",
             "additions": [["id": "right.channel_gift", "side": "right", "kind": "channel_gift", "help": false, "icon": "g", "iconW": 24, "iconH": 24, "iconX": 8, "iconY": 8, "x": 348, "y": 0, "label": "Gift"]]]]])
+    expect(additionTransition(s.chrome.motion) == "|fade/0.2")
+    expect(additionTransition(["duration": 0.2]) == "fade/0.2|fade/0.2")
     tap("addition.right.channel_gift")
     expectEvent("partAddition", args: ["", "right"], count: 1)
     expectCall("ui.tooltip", count: 0)

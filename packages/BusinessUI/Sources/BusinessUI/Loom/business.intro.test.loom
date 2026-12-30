@@ -82,3 +82,34 @@ test "text typed and a sticker picked while the reset runs stay after it succeed
     expectCall("business.setIntro", args: ["", "", ""], count: 1)
     expectCall("ui.toast", count: 1)
 }
+
+test "editing or picking a sticker after a reset re-enables Done in doneState" {
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Welcome", "text": "Original", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    handle("reset")
+    expect(!saving.loading && !canSave && !saving.enabled)
+    set(title: "New Welcome")
+    handle("input", args: ["title", "New Welcome"])
+    expect(canSave && saving.enabled)
+    set(title: "")
+    handle("input", args: ["title", ""])
+    expect(!canSave && !saving.enabled)
+    handle("picked", args: ["sticker:2"])
+    expect(canSave && saving.enabled)
+}
+
+test "reverting edits after a refused save disables Done in doneState" {
+    scenario("refused")
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Welcome", "text": "Original", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    set(title: "Edited")
+    handle("input", args: ["title", "Edited"])
+    handle("done")
+    advance(400)
+    expect(!saving.loading && canSave && saving.enabled)
+    set(title: "Welcome")
+    handle("input", args: ["title", "Welcome"])
+    expect(!canSave && saving.enabled == false)
+}

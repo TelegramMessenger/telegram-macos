@@ -636,14 +636,14 @@ final class WebAppSecurityTests: XCTestCase {
             ("web_app_send_prepared_message", ["id": "x"], "prepared_message_failed"),
         ]
         for (event, data, response) in cases {
-            let rejection = try XCTUnwrap(WebAppBridgeSecurity.rejection(event: event, eventData: data), event)
+            let rejection = try XCTUnwrap(WebAppBridgeSecurity.rejection(event: event, payload: MiniAppPayload(dictionary: data)), event)
             XCTAssertEqual(rejection.name, response)
             XCTAssertFalse(rejection.data.contains("secret"))
             XCTAssertFalse(rejection.data.contains("\"v\""))
             if let requestId = data["req_id"] as? String {
                 XCTAssertTrue(rejection.data.contains(requestId), event)
             }
-            let script = try XCTUnwrap(WebAppBridgeSecurity.rejectionScript(event: event, eventData: data, sameOrigin: false, mainFrame: true, senderOrigin: "https://external.example"))
+            let script = try XCTUnwrap(WebAppBridgeSecurity.rejectionScript(event: event, payload: MiniAppPayload(dictionary: data), sameOrigin: false, mainFrame: true, senderOrigin: "https://external.example"))
             for (origin, delivered) in [("https://external.example", true), ("https://bot.example", false), ("null", false)] {
                 let context = try XCTUnwrap(JSContext())
                 context.evaluateScript("var name = null; var received = null; var window = {location: {origin: \(WebAppBridgeSecurity.javaScriptString(origin))}, TelegramGameProxy: {receiveEvent: function(n, data) { name = n; received = data; }}};")
@@ -651,13 +651,13 @@ final class WebAppSecurityTests: XCTestCase {
                 XCTAssertNil(context.exception)
                 XCTAssertEqual(context.evaluateScript("name")?.toString(), delivered ? response : "null", origin)
             }
-            XCTAssertNil(WebAppBridgeSecurity.rejectionScript(event: event, eventData: data, sameOrigin: true, mainFrame: true, senderOrigin: "https://external.example"))
-            XCTAssertNil(WebAppBridgeSecurity.rejectionScript(event: event, eventData: data, sameOrigin: false, mainFrame: false, senderOrigin: "https://external.example"))
-            XCTAssertNil(WebAppBridgeSecurity.rejectionScript(event: event, eventData: data, sameOrigin: false, mainFrame: true, senderOrigin: nil))
+            XCTAssertNil(WebAppBridgeSecurity.rejectionScript(event: event, payload: MiniAppPayload(dictionary: data), sameOrigin: true, mainFrame: true, senderOrigin: "https://external.example"))
+            XCTAssertNil(WebAppBridgeSecurity.rejectionScript(event: event, payload: MiniAppPayload(dictionary: data), sameOrigin: false, mainFrame: false, senderOrigin: "https://external.example"))
+            XCTAssertNil(WebAppBridgeSecurity.rejectionScript(event: event, payload: MiniAppPayload(dictionary: data), sameOrigin: false, mainFrame: true, senderOrigin: nil))
         }
-        XCTAssertNil(WebAppBridgeSecurity.rejection(event: "web_app_secure_storage_get_key", eventData: ["key": "k"]))
-        XCTAssertNil(WebAppBridgeSecurity.rejection(event: "web_app_data_send", eventData: [:]))
-        let injection = try XCTUnwrap(WebAppBridgeSecurity.rejectionScript(event: "web_app_secure_storage_get_key", eventData: ["req_id": "\"); throw 1; (\""], sameOrigin: false, mainFrame: true, senderOrigin: "https://external.example"))
+        XCTAssertNil(WebAppBridgeSecurity.rejection(event: "web_app_secure_storage_get_key", payload: MiniAppPayload(dictionary: ["key": "k"])))
+        XCTAssertNil(WebAppBridgeSecurity.rejection(event: "web_app_data_send", payload: MiniAppPayload(dictionary: [:])))
+        let injection = try XCTUnwrap(WebAppBridgeSecurity.rejectionScript(event: "web_app_secure_storage_get_key", payload: MiniAppPayload(dictionary: ["req_id": "\"); throw 1; (\""]), sameOrigin: false, mainFrame: true, senderOrigin: "https://external.example"))
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("var received = null; var window = {location: {origin: 'https://external.example'}, TelegramGameProxy: {receiveEvent: function(n, data) { received = data; }}};")
         context.evaluateScript(injection)

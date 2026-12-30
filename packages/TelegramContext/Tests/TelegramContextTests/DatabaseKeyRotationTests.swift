@@ -1,10 +1,10 @@
 import BuildConfig
 import Foundation
 import PlatformServices
-@testable import Postbox
 import sqlcipher
 import SwiftSignalKit
 @testable import TelegramContext
+import TelegramCore
 import XCTest
 
 private extension DatabaseKeyRotationFinisher { func attemptNow() -> DatabaseKeyRotationAttempt { queue.sync { attempt() } } }
@@ -13,10 +13,11 @@ final class DatabaseKeyRotationTests: XCTestCase {
     private var queue: Queue!
     private var rootPath: String!
     private var outsidePath: String!
-    private var openedBoxes: [SqliteValueBox] = []
+    private var openedBoxes: [Int: EngineSqliteValueBox] = [:]
+    private var nextBoxId = 0
     private var deviceKey = Data(repeating: 0x5A, count: 32)
     private var lockedPaths: [String] = []
-    private let table = ValueBoxTable(id: 1000, keyType: .int64, compactValuesOnCreation: false)
+    private let table = EngineValueBoxTable(id: 1000, keyType: .int64, compactValuesOnCreation: false)
 
     override func setUp() {
         super.setUp()
@@ -43,37 +44,26 @@ final class DatabaseKeyRotationTests: XCTestCase {
         super.tearDown()
     }
 
-    private func closeAll() {
-        queue.sync {
-            for box in self.openedBoxes {
-                box.internalClose()
-            }
-            self.openedBoxes.removeAll()
-        }
-    }
+    private func closeAll() { queue.sync { self.openedBoxes.removeAll() } }
 
-    private func open(_ basePath: String, isReadOnly: Bool = false, removeDatabaseOnError: Bool = true, encryptionParameters: ValueBoxEncryptionParameters?) -> SqliteValueBox? {
-        var result: SqliteValueBox?
+    private func open(_ basePath: String, isReadOnly: Bool = false, removeDatabaseOnError: Bool = true, encryptionParameters: EngineValueBoxEncryptionParameters?) -> Int? {
+        var id: Int?
         queue.sync {
-            result = SqliteValueBox(basePath: basePath, queue: self.queue, isTemporary: false, isReadOnly: isReadOnly, useCaches: false, removeDatabaseOnError: removeDatabaseOnError, encryptionParameters: encryptionParameters, upgradeProgress: { _ in })
-            if let result {
-                self.openedBoxes.append(result)
+            if let box = EngineSqliteValueBox(basePath: basePath, queue: self.queue, isTemporary: false, isReadOnly: isReadOnly, useCaches: false, removeDatabaseOnError: removeDatabaseOnError, encryptionParameters: encryptionParameters, upgradeProgress: { _ in }) {
+                self.nextBoxId += 1
+                self.openedBoxes[self.nextBoxId] = box
+                id = self.nextBoxId
             }
         }
-        return result
+        return id
     }
 
-    private func close(_ box: SqliteValueBox?) {
-        guard let box else {
-            return
-        }
-        queue.sync {
-            box.internalClose()
-        }
-    }
+    private func close(_ id: Int?) { guard let id else { return }; queue.sync { self.openedBoxes.removeValue(forKey: id) } }
 
-    private func key(_ value: Int64) -> ValueBoxKey {
-        let key = ValueBoxKey(length: 8)
+    private func withBox(_ id: Int?, _ body: (EngineSqliteValueBox) -> Void) { guard let id else { return }; queue.sync { if let box = self.openedBoxes[id] { body(box) } } }
+
+    private func key(_ value: Int64) -> EngineRawValueBoxKey {
+        let key = EngineRawValueBoxKey(length: 8)
         key.setInt64(0, value: value)
         return key
     }
@@ -82,27 +72,22 @@ final class DatabaseKeyRotationTests: XCTestCase {
         return Data(("payload of " + (basePath as NSString).lastPathComponent).utf8)
     }
 
-    private func createDatabase(_ basePath: String, encryptionParameters: ValueBoxEncryptionParameters?) {
+    private func createDatabase(_ basePath: String, encryptionParameters: EngineValueBoxEncryptionParameters?) {
         let box = open(basePath, encryptionParameters: encryptionParameters)
         XCTAssertNotNil(box, basePath)
-        guard let box else {
-            return
-        }
+        guard let box else { return }
         let data = payload(basePath)
-        queue.sync {
+        withBox(box) { box in
             box.begin()
-            box.set(self.table, key: self.key(1), value: MemoryBuffer(data: data))
+            box.set(self.table, key: self.key(1), value: EngineMemoryBuffer(data: data))
             box.commit()
         }
         close(box)
     }
 
-    private func read(_ box: SqliteValueBox?) -> Data? {
-        guard let box else {
-            return nil
-        }
+    private func read(_ id: Int?) -> Data? {
         var result: Data?
-        queue.sync {
+        withBox(id) { box in
             box.begin()
             result = box.get(self.table, key: self.key(1))?.makeData()
             box.commit()
@@ -110,8 +95,8 @@ final class DatabaseKeyRotationTests: XCTestCase {
         return result
     }
 
-    private func parameters(_ seed: UInt8) -> ValueBoxEncryptionParameters {
-        return ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: ValueBoxEncryptionParameters.Key(data: Data(repeating: seed, count: 32))!, salt: ValueBoxEncryptionParameters.Salt(data: Data(repeating: seed &+ 1, count: 16))!)
+    private func parameters(_ seed: UInt8) -> EngineValueBoxEncryptionParameters {
+        return EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: EngineValueBoxEncryptionParameters.Key(data: Data(repeating: seed, count: 32))!, salt: EngineValueBoxEncryptionParameters.Salt(data: Data(repeating: seed &+ 1, count: 16))!)
     }
 
     private func path(_ relative: String) -> String {
@@ -143,7 +128,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         let unlistable: [String]
     }
 
-    private func makeContainer(databaseKey: ValueBoxEncryptionParameters, metadataKey: ValueBoxEncryptionParameters) -> Fixture {
+    private func makeContainer(databaseKey: EngineValueBoxEncryptionParameters, metadataKey: EngineValueBoxEncryptionParameters) -> Fixture {
         let keyed = [
             "account-1/postbox/db",
             "account-2/postbox/db",
@@ -295,10 +280,10 @@ final class DatabaseKeyRotationTests: XCTestCase {
             let box = open(path(relative), encryptionParameters: nil)
             XCTAssertEqual(read(box), payload(path(relative)), relative)
             close(box)
-            XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: current), .plaintext)
+            XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: current), .plaintext)
         }
         for relative in fixture.metadata {
-            XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: metadataKey), .current)
+            XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: metadataKey), .current)
         }
     }
 
@@ -323,7 +308,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
 
         XCTAssertEqual(finisher.attemptNow(), .locked)
         for relative in fixture.keyed {
-            XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: rotated), .previous, relative)
+            XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: rotated), .previous, relative)
         }
         locked = false
         if case let .databasesPending(paths) = finisher.attemptNow() {
@@ -331,23 +316,23 @@ final class DatabaseKeyRotationTests: XCTestCase {
         } else {
             XCTFail("the busy database did not keep the rotation pending")
         }
-        XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: busy, encryptionParameters: rotated), .previous)
+        XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: busy, encryptionParameters: rotated), .previous)
         for relative in fixture.keyed where relative != "account-2/postbox/db" {
-            XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: rotated), .current, relative)
+            XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: rotated), .current, relative)
         }
         XCTAssertNotNil(AppEncryptionParameters(path: rootPath).decrypt()!.previousKey)
         XCTAssertEqual(finishCalls, 0)
 
         close(reader)
         XCTAssertEqual(finisher.attemptNow(), .assistantPending)
-        XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: busy, encryptionParameters: rotated), .current)
+        XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: busy, encryptionParameters: rotated), .current)
         XCTAssertNotNil(AppEncryptionParameters(path: rootPath).decrypt()!.previousKey)
 
         createDatabase(path("account-4/postbox/db"), encryptionParameters: old)
         assistantComplete = true
         XCTAssertEqual(finisher.attemptNow(), .finished)
         XCTAssertEqual(finishCalls, 1)
-        XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: path("account-4/postbox/db"), encryptionParameters: rotated), .current)
+        XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: path("account-4/postbox/db"), encryptionParameters: rotated), .current)
 
         let current = databaseEncryptionParameters(AppEncryptionParameters(path: rootPath).decrypt()!)!
         XCTAssertNil(current.previous)
@@ -408,7 +393,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         let finisher = DatabaseKeyRotationFinisher(rootPath: rootPath, encryptionParameters: rotated, minimumRetryDelay: 3600, environment: .init(isLocked: { false }, assistantComplete: { assistantComplete.with { $0 } }, finishRotation: { encryption.finishRotation() }, log: { _ in }), finished: { done.fulfill() })
         finisher.start(retryingOn: notification)
         let deadline = Date().addingTimeInterval(10)
-        while SqliteValueBox.probeDatabaseKeyState(basePath: path("account-1/postbox/db"), encryptionParameters: rotated) != .current, Date() < deadline {
+        while EngineSqliteValueBox.probeDatabaseKeyState(basePath: path("account-1/postbox/db"), encryptionParameters: rotated) != .current, Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
         }
         XCTAssertNotNil(AppEncryptionParameters(path: rootPath).decrypt()!.previousKey)
@@ -419,7 +404,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         XCTAssertNil(AppEncryptionParameters(path: rootPath).decrypt()!.previousKey)
     }
 
-    private func rotatedProfile() -> (encryption: AppEncryptionParameters, old: ValueBoxEncryptionParameters, rotated: ValueBoxEncryptionParameters) {
+    private func rotatedProfile() -> (encryption: AppEncryptionParameters, old: EngineValueBoxEncryptionParameters, rotated: EngineValueBoxEncryptionParameters) {
         let encryption = AppEncryptionParameters(path: rootPath)
         let old = databaseEncryptionParameters(encryption.decrypt()!)!
         createDatabase(path("account-1/postbox/db"), encryptionParameters: old)
@@ -427,7 +412,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         return (encryption, old, databaseEncryptionParameters(encryption.decrypt()!)!)
     }
 
-    private func finisher(_ rotated: ValueBoxEncryptionParameters, _ encryption: AppEncryptionParameters) -> DatabaseKeyRotationFinisher {
+    private func finisher(_ rotated: EngineValueBoxEncryptionParameters, _ encryption: AppEncryptionParameters) -> DatabaseKeyRotationFinisher {
         return DatabaseKeyRotationFinisher(rootPath: rootPath, encryptionParameters: rotated, environment: .init(isLocked: { false }, assistantComplete: { true }, finishRotation: { encryption.finishRotation() }, log: { _ in }), finished: {})
     }
 
@@ -454,7 +439,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         XCTAssertEqual(status, .deviceKeyMismatch)
         XCTAssertEqual(rotateCalls, 0)
         for relative in ["account-1/postbox/db", "account-2/postbox/db"] {
-            XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: rotated.withForceEncryptionIfNoSet(false)), .current)
+            XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: path(relative), encryptionParameters: rotated.withForceEncryptionIfNoSet(false)), .current)
             let box = open(path(relative), encryptionParameters: rotated)
             XCTAssertEqual(read(box), payload(path(relative)), relative)
             close(box)
@@ -524,19 +509,12 @@ final class DatabaseKeyRotationTests: XCTestCase {
         createDatabase(path("account-2/postbox/db"), encryptionParameters: parameters(0x44))
         XCTAssertEqual(databaseKeyState(basePath: path("account-2/postbox/db"), encryptionParameters: rotated), .unreadable)
         let corrupt = path("account-3/postbox/db")
-        createDatabase(corrupt, encryptionParameters: old)
-        var handle: OpaquePointer?
-        XCTAssertEqual(sqlite3_open_v2(corrupt + "/db_sqlite", &handle, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
-        let hex = (old.key.data + old.salt.data).map { String(format: "%02x", $0) }.joined()
-        for statement in ["PRAGMA cipher_plaintext_header_size=32", "PRAGMA cipher_default_plaintext_header_size=32", "PRAGMA key=\"x'\(hex)'\"", "PRAGMA writable_schema=ON", "UPDATE sqlite_master SET sql='CREATE TABLE broken(' WHERE type='table'", "PRAGMA writable_schema=OFF"] {
-            XCTAssertEqual(sqlite3_exec(handle, statement, nil, nil, nil), SQLITE_OK, statement)
-        }
-        sqlite3_close(handle)
-        let codes = SqliteValueBox.probeDatabaseKeyCodes(basePath: corrupt, encryptionParameters: rotated.withForceEncryptionIfNoSet(false))
+        corruptSchema(corrupt, old)
+        let codes = EngineSqliteValueBox.probeDatabaseKeyCodes(basePath: corrupt, encryptionParameters: rotated.withForceEncryptionIfNoSet(false))
         XCTAssertEqual(codes.state, .unreadable)
         XCTAssertEqual((codes.previousKeyCode ?? 0) & 0xff, SQLITE_CORRUPT)
-        XCTAssertTrue(SqliteValueBox.isKeyMismatchCode(codes.currentKeyCode ?? 0))
-        XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: corrupt, encryptionParameters: rotated.withForceEncryptionIfNoSet(false)), .unreadable)
+        XCTAssertTrue(EngineSqliteValueBox.isKeyMismatchCode(codes.currentKeyCode ?? 0))
+        XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: corrupt, encryptionParameters: rotated.withForceEncryptionIfNoSet(false)), .unreadable)
         guard case .unavailable = databaseKeyState(basePath: corrupt, encryptionParameters: rotated) else {
             return XCTFail("a corrupt database counted as unreadable by both keys")
         }
@@ -616,15 +594,34 @@ final class DatabaseKeyRotationTests: XCTestCase {
         try Data((0 ..< 8192).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 3) }).write(to: URL(fileURLWithPath: basePath + "/db_sqlite"))
     }
 
-    private func corruptSchema(_ basePath: String, _ parameters: ValueBoxEncryptionParameters) {
+    private func hexKey(_ parameters: EngineValueBoxEncryptionParameters) -> String {
+        (parameters.key.data + parameters.salt.data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func corruptSchema(_ basePath: String, _ parameters: EngineValueBoxEncryptionParameters) {
         createDatabase(basePath, encryptionParameters: parameters)
         var handle: OpaquePointer?
         XCTAssertEqual(sqlite3_open_v2(basePath + "/db_sqlite", &handle, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
-        let hex = (parameters.key.data + parameters.salt.data).map { String(format: "%02x", $0) }.joined()
+        let hex = hexKey(parameters)
         for statement in ["PRAGMA cipher_plaintext_header_size=32", "PRAGMA cipher_default_plaintext_header_size=32", "PRAGMA key=\"x'\(hex)'\"", "PRAGMA writable_schema=ON", "UPDATE sqlite_master SET sql='CREATE TABLE broken(' WHERE type='table'", "PRAGMA writable_schema=OFF"] {
             XCTAssertEqual(sqlite3_exec(handle, statement, nil, nil, nil), SQLITE_OK, statement)
         }
         sqlite3_close(handle)
+    }
+
+    private func probeMainFileCode(_ databasePath: String, _ parameters: EngineValueBoxEncryptionParameters) -> Int32 {
+        guard let encoded = databasePath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return SQLITE_CANTOPEN }
+        var handle: OpaquePointer?, statement: OpaquePointer?
+        var code = sqlite3_open_v2("file:\(encoded)?immutable=1", &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil)
+        defer { sqlite3_finalize(statement); sqlite3_close(handle) }
+        guard code == SQLITE_OK else { return code }
+        for sql in ["PRAGMA cipher_plaintext_header_size=32", "PRAGMA cipher_default_plaintext_header_size=32", "PRAGMA key=\"x'\(hexKey(parameters))'\""] {
+            code = sqlite3_exec(handle, sql, nil, nil, nil); if code != SQLITE_OK { return code }
+        }
+        code = sqlite3_prepare_v2(handle, "SELECT * FROM sqlite_master LIMIT 1", -1, &statement, nil)
+        guard code == SQLITE_OK, let statement else { return code }
+        code = sqlite3_step(statement)
+        return (code == SQLITE_ROW || code == SQLITE_DONE) ? SQLITE_OK : code
     }
 
     func testTheLaunchStorageCheckWritesOnlyWhenSpaceIsLowAndLeavesNothingBehind() throws {
@@ -644,7 +641,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         let (encryption, _, rotated) = rotatedProfile()
         let garbage = path("account-2/postbox/db")
         try writeGarbage(garbage)
-        XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: garbage, encryptionParameters: rotated.withForceEncryptionIfNoSet(false)), .unreadable)
+        XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: garbage, encryptionParameters: rotated.withForceEncryptionIfNoSet(false)), .unreadable)
         XCTAssertEqual(databaseKeyState(basePath: garbage, encryptionParameters: rotated), .unreadable)
         XCTAssertEqual(databaseKeyLaunchProbe(basePath: garbage, encryptionParameters: rotated), .keyMismatch)
         XCTAssertEqual(databaseKeyLaunchProbe(basePath: path("account-1/postbox/db"), encryptionParameters: rotated), .opens)
@@ -697,18 +694,16 @@ final class DatabaseKeyRotationTests: XCTestCase {
         }
     }
 
-    private func crashLeftDatabase(_ basePath: String, encryptionParameters: ValueBoxEncryptionParameters) {
+    private func crashLeftDatabase(_ basePath: String, encryptionParameters: EngineValueBoxEncryptionParameters) {
         let staging = outsidePath + "/staging-" + UUID().uuidString
         let box = open(staging, encryptionParameters: encryptionParameters)
         XCTAssertNotNil(box)
-        guard let box else {
-            return
-        }
+        guard let box else { return }
         let data = payload(basePath)
-        queue.sync {
+        withBox(box) { box in
             for index in 1 ... 40 {
                 box.begin()
-                box.set(self.table, key: self.key(Int64(index)), value: MemoryBuffer(data: data))
+                box.set(self.table, key: self.key(Int64(index)), value: EngineMemoryBuffer(data: data))
                 box.commit()
             }
         }
@@ -754,33 +749,31 @@ final class DatabaseKeyRotationTests: XCTestCase {
         XCTAssertNil(current.previous)
         let box = open(path("account-1/postbox/db"), encryptionParameters: current)
         var rows = 0
-        queue.sync {
-            box?.begin()
+        withBox(box) { box in
+            box.begin()
             for index in 1 ... 40 {
-                if box?.get(self.table, key: self.key(Int64(index))) != nil {
+                if box.get(self.table, key: self.key(Int64(index))) != nil {
                     rows += 1
                 }
             }
-            box?.commit()
+            box.commit()
         }
         XCTAssertEqual(rows, 40)
         close(box)
     }
 
     @discardableResult
-    private func partiallyCheckpointedDatabase(_ basePath: String, encryptionParameters: ValueBoxEncryptionParameters?) -> Data {
+    private func partiallyCheckpointedDatabase(_ basePath: String, encryptionParameters: EngineValueBoxEncryptionParameters?) -> Data {
         let staging = outsidePath + "/staging-" + UUID().uuidString
         createDatabase(staging, encryptionParameters: encryptionParameters)
         let expected = payload(staging)
         let box = open(staging, encryptionParameters: encryptionParameters)
         XCTAssertNotNil(box)
-        guard let box else {
-            return expected
-        }
-        queue.sync {
+        guard let box else { return expected }
+        withBox(box) { box in
             for index in 0 ..< 40 {
                 box.begin()
-                box.set(ValueBoxTable(id: Int32(3000 + index), keyType: .int64, compactValuesOnCreation: false), key: self.key(1), value: MemoryBuffer(data: Data(repeating: 7, count: 1000)))
+                box.set(EngineValueBoxTable(id: Int32(3000 + index), keyType: .int64, compactValuesOnCreation: false), key: self.key(1), value: EngineMemoryBuffer(data: Data(repeating: 7, count: 1000)))
                 box.commit()
             }
         }
@@ -814,7 +807,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         let current = databaseEncryptionParameters(unlocked)!
         let account = path("account-1/postbox/db")
         let expected = partiallyCheckpointedDatabase(account, encryptionParameters: current)
-        XCTAssertNotEqual(SqliteValueBox.probeMainFileCode(databasePath: account + "/db_sqlite", hexKey: SqliteValueBox.cipherHexKey(key: current.key, salt: current.salt)), SQLITE_OK, "the main file alone does not read")
+        XCTAssertNotEqual(probeMainFileCode(account + "/db_sqlite", current), SQLITE_OK, "the main file alone does not read")
         XCTAssertEqual(databaseKeyLaunchProbe(basePath: account, encryptionParameters: current), .opens)
         for _ in 0 ..< 2 {
             guard case .launch = prepareDatabaseKeyLaunch(rootPath: rootPath, unlocked: unlocked, rotate: { $0 }) else {
@@ -840,10 +833,10 @@ final class DatabaseKeyRotationTests: XCTestCase {
         let (encryption, _, rotated) = rotatedProfile()
         let other = path("account-2/postbox/db")
         crashLeftDatabase(other, encryptionParameters: parameters(0x66))
-        let codes = SqliteValueBox.probeDatabaseKeyCodes(basePath: other, encryptionParameters: rotated.withForceEncryptionIfNoSet(false))
+        let codes = EngineSqliteValueBox.probeDatabaseKeyCodes(basePath: other, encryptionParameters: rotated.withForceEncryptionIfNoSet(false))
         XCTAssertEqual(codes.state, .unreadable)
-        XCTAssertTrue(SqliteValueBox.isKeyMismatchCode(codes.currentKeyCode ?? 0))
-        XCTAssertTrue(SqliteValueBox.isKeyMismatchCode(codes.previousKeyCode ?? 0))
+        XCTAssertTrue(EngineSqliteValueBox.isKeyMismatchCode(codes.currentKeyCode ?? 0))
+        XCTAssertTrue(EngineSqliteValueBox.isKeyMismatchCode(codes.previousKeyCode ?? 0))
         XCTAssertTrue(databaseKeyWalPending(basePath: other))
         XCTAssertEqual(databaseKeyState(basePath: other, encryptionParameters: rotated), .unavailable(databaseKeyWalPendingCode))
         XCTAssertEqual(databaseKeyLaunchProbe(basePath: other, encryptionParameters: rotated), .unknown(databaseKeyWalPendingCode))
@@ -903,7 +896,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         XCTAssertTrue(databases.complete)
         XCTAssertEqual(Set(databases.basePaths.map(canonical)), Set([resolved("account-1/postbox/db"), resolved("account-1/.wipe-leftover-nested/db")]))
         XCTAssertEqual(finisher(rotated, encryption).attemptNow(), .finished)
-        XCTAssertEqual(SqliteValueBox.probeDatabaseKeyState(basePath: leftover + "/account-1/postbox/db", encryptionParameters: old.withForceEncryptionIfNoSet(false)), .current)
+        XCTAssertEqual(EngineSqliteValueBox.probeDatabaseKeyState(basePath: leftover + "/account-1/postbox/db", encryptionParameters: old.withForceEncryptionIfNoSet(false)), .current)
     }
 
     func testAccountsMetadataWithACrashLeftWalProbesByItsOwnKeyOnly() {

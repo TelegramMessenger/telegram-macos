@@ -212,7 +212,7 @@ final class NewsReactionAccessCache {
     private func prefetch(_ file: TelegramMediaFile, engine: TelegramEngine) {
         guard fetchedIcons.insert(file.fileId).inserted else { return }
         let reference = FileMediaReference.standalone(media: file).resourceReference(file.resource)
-        disposables.add(fetchedMediaResource(mediaBox: engine.account.postbox.mediaBox, userLocation: .other, userContentType: .sticker, reference: reference).startStrict())
+        disposables.add(engine.resources.fetch(reference: reference, userLocation: .other, userContentType: .sticker).startStrict())
     }
 
     func contextReactions(message: EngineMessage, peerId: EnginePeer.Id) -> [ContextReaction] {

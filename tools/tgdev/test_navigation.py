@@ -170,10 +170,10 @@ class SettingsTabsTests(unittest.TestCase):
         wait_for(lambda: "data" in items(self.window))
 
     def test_opening_power_saving_twice_needs_only_one_back(self):
-        self.check_repeated_result("power", 16 << 32, "settings.litemode")  # general(0)
+        self.check_repeated_result("power", 16 << 32, "settings.litemode")
 
     def test_opening_network_usage_twice_needs_only_one_back(self):
-        self.check_repeated_result("network", (8 << 32) | 4, "settings.network_usage")  # data(4)
+        self.check_repeated_result("network", (8 << 32) | 4, "settings.network_usage")
 
     def test_switch_from_privacy(self):
         click(self.window, wait_for(lambda: items(self.window).get("privacy")))

@@ -59,10 +59,7 @@ final class ChatEmptyPeerOverlay {
         if width != viewWidth || hasStand != hasArt || measuredWidth == 0 {
             width = viewWidth
             hasStand = hasArt
-            measuredWidth = max(1, ChatEmptyPeerPresentation.resolve("measureWidth", [
-                "width": .double(width), "art": .bool(hasStand), "stand": .double(Metrics.textMeasureWidthWithStandImage),
-                "margin": .double(Metrics.textMeasureWidthMargin), "maximum": .double(Metrics.textMeasureWidthDefault)
-            ])?.asDouble ?? 0)
+            measuredWidth = max(1, ChatEmptyPeerPresentation.resolve("measureWidth", ["width": .double(width), "art": .bool(hasStand)])?.asDouble ?? 0)
         }
 
         images.removeAll(keepingCapacity: true)
@@ -113,10 +110,7 @@ final class ChatEmptyPeerOverlay {
             "body": bodyRecord,
             "link": link, "intro": intro, "premium": .bool(item.premiumRequired),
             "media": media, "stand": art, "sticker": sticker,
-            "padding": .double(Metrics.containerPadding), "minimumWidth": .double(Metrics.containerMinWidth),
-            "obstructionGap": .double(ChatEmptyPeerItem.obstructionGap),
             "vertical": .bool(item.chatInteraction.presentation.monoforumState == .vertical),
-            "verticalOffset": .double(Metrics.monoforumXOffset),
             "assistant": .bool(item.chatInteraction.assistantLayout),
             "background": .string(theme.colors.background.loomSRGBHex), "accent": .string(theme.colors.accent.loomSRGBHex)
         ])

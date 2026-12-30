@@ -3,16 +3,13 @@ import CallsUI
 import ChatCore
 import HiddenChats
 import InputDataUI
-import LoomCore
-import LoomNavigation
 @_spi(LoomDesktop) @_spi(LoomTools) import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramApi
 import TelegramCallsCore
 import TelegramContext
-@testable import TelegramCore
+@_spi(Testing) @testable import TelegramCore
 import TelegramEngineBackend
 import TelegramScreenBackend
 @testable import TelegramStart
@@ -303,12 +300,13 @@ extension AccountMediaTests {
     }
 
     func testTheCallsTabListsAStoredCallAndCallsBack() throws {
-        let stage = openStage(), id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_000), tags: GlobalMessageTags = [.Calls, .MissedCalls]
+        let stage = openStage(), id = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 9_000), tags: EngineMessage.GlobalTags = [.Calls, .MissedCalls]
         let missed = TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .missed, duration: nil, isVideo: true))
-        let message = StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: tags, localTags: [], forwardInfo: nil,
-                                   authorId: Self.friend, text: "", attributes: [], media: [missed])
-        _ = Self.outcome(Self.account.postbox.transaction { $0.replaceGlobalMessageTagsHole(globalTags: tags, index: .absoluteUpperBound(), with: nil, messages: [message]) })
-        defer { _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([id], forEachMedia: nil) }) }
+        let message = EngineTestStoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: tags, localTags: [], forwardInfo: nil,
+                                             authorId: Self.friend, text: "", attributes: [], media: [missed])
+        let engine = TelegramEngine(account: Self.account)
+        _ = Self.outcome(engine.messages.debugApplySampleUpdates { $0.replaceGlobalMessageTagsHole(globalTags: tags, index: .absoluteUpperBound(), with: nil, messages: [message]) })
+        defer { _ = Self.outcome(engine.messages.deleteLocalMessages(ids: [id])) }
         let page = try XCTUnwrap(LoomScreens.controller("calls.recent", context: stage.context) as? LoomScreenController)
         page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 600))
         let row = "\(Self.friend.toInt64())_\(id.namespace)_\(id.id)"

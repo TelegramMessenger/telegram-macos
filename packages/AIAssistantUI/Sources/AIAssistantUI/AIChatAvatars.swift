@@ -33,7 +33,7 @@ final class AIChatAvatars: LoomLayeredImageSource {
         guard let peer = peer(name) else { return nil }
         let fallback = self.fallback
         var placeholder: LoomImageRequest?
-        let disposable = (peerAvatarImageSignal(account: account, peerId: peer, side: 18, font: .avatar(8), synchronousLoad: false) |> deliverOnMainQueue).start(next: { image, _ in
+        let disposable = (peerAvatarImageSignal(account: account, peerId: peer, side: 18, fontSize: 8, synchronousLoad: false) |> deliverOnMainQueue).start(next: { image, _ in
             if let image {
                 update(image, false)
             } else if placeholder == nil {

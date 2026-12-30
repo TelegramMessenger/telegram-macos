@@ -1,8 +1,7 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import Foundation
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import XCTest
 @testable import TelegramEngineBackend
 
@@ -14,7 +13,7 @@ final class LoomCommunityReadTests: XCTestCase {
         super.tearDown()
     }
 
-    private func save(_ peers: [Peer], in postbox: Postbox) {
+    private func save(_ peers: [EngineRawPeer], in postbox: EngineTestDatabase) {
         let saved = expectation(description: "peer update")
         let request = (postbox.transaction { transaction in
             transaction.updatePeersInternal(peers) { _, peer in peer }
@@ -24,7 +23,7 @@ final class LoomCommunityReadTests: XCTestCase {
     }
 
     private func community(_ id: Int64, _ title: String, collapsed: Bool? = nil) -> TelegramCommunity {
-        TelegramCommunity(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)),
+        TelegramCommunity(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)),
                           accessHash: nil, title: title, photo: [], creationDate: 0, participationStatus: .member,
                           flags: [], collapsedInDialogs: collapsed, adminRights: nil, defaultBannedRights: nil)
     }
@@ -32,9 +31,9 @@ final class LoomCommunityReadTests: XCTestCase {
     func testAllChatsComeOnceNoGapIsLeftInTheListAndTheArchive() throws {
         let chats = try PrivateChats(), postbox = chats.engine.account.postbox, ids = [chats.open.id.peerId, chats.locked.id.peerId]
         defer { chats.close() }
-        func gap(_ time: Int32) -> ChatListHole { ChatListHole(index: MessageIndex(id: MessageId(peerId: ids[0], namespace: Namespaces.Message.Cloud, id: 1), timestamp: time)) }
+        func gap(_ time: Int32) -> EngineChatListHole { EngineChatListHole(index: EngineMessage.Index(id: EngineMessage.Id(peerId: ids[0], namespace: Namespaces.Message.Cloud, id: 1), timestamp: time)) }
         _ = try chats.value(postbox.transaction { transaction in
-            for (id, group) in zip(ids, [PeerGroupId.root, Namespaces.PeerGroup.archive]) {
+            for (id, group) in zip(ids, [EnginePeerGroupId.root, Namespaces.PeerGroup.archive]) {
                 transaction.updatePeerChatListInclusion(id, inclusion: .ifHasMessagesOrOneOf(groupId: group, pinningIndex: nil, minTimestamp: nil))
                 transaction.replaceChatListHole(groupId: group, index: gap(12).index, hole: nil)
                 for hole in transaction.allChatListHoles(groupId: group) { transaction.replaceChatListHole(groupId: group, index: hole.index, hole: gap(12)) }
@@ -63,7 +62,7 @@ final class LoomCommunityReadTests: XCTestCase {
         var titles: [[String]] = []
         let initial = expectation(description: "first snapshot")
         let renamed = expectation(description: "new title without a membership change")
-        let data = TelegramEngine.EngineData(accountPeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), postbox: postbox)
+        let data = TelegramEngine.EngineData(accountPeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), postbox: postbox)
         let request = (data.loomReadStoredPeers([second.id, first.id]) |> deliverOnMainQueue).start(next: { peers in
             let names = peers.map { $0._asPeer().debugDisplayTitle }
             titles.append(names)
@@ -88,7 +87,7 @@ final class LoomCommunityReadTests: XCTestCase {
         save([first, second, channel], in: postbox)
         let changes = ["initial", "collapse", "relink", "second collapse", "unlink"].map { expectation(description: $0) }
         var values: [Bool] = []
-        let data = TelegramEngine.EngineData(accountPeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), postbox: postbox)
+        let data = TelegramEngine.EngineData(accountPeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), postbox: postbox)
         let request = (data.loomReadIsHiddenByCollapsedCommunity(channel.id) |> deliverOnMainQueue).start(next: { hidden in
             if values.count < changes.count { changes[values.count].fulfill() }
             values.append(hidden)
@@ -114,14 +113,14 @@ final class LoomCommunityReadTests: XCTestCase {
         func bot(_ id: Int64, _ name: String) -> TelegramUser {
             PickerPeers.user(id, name, bot: [], inlinePlaceholder: "Query")
         }
-        func entry(_ user: TelegramUser, _ rating: Double) throws -> OrderedItemListEntry {
-            OrderedItemListEntry(id: RecentPeerItemId(user.id).rawValue, contents: try XCTUnwrap(CodableEntry(RecentPeerItem(rating: rating))))
+        func entry(_ user: TelegramUser, _ rating: Double) throws -> EngineOrderedItemListEntry {
+            EngineOrderedItemListEntry(id: RecentPeerItemId(user.id).rawValue, contents: try XCTUnwrap(EngineCodableEntry(RecentPeerItem(rating: rating))))
         }
         let first = bot(11, "One")
         let second = bot(12, "Two")
         save([first], in: postbox)
-        let list = ValuePipe<[OrderedItemListEntry]>()
-        let data = TelegramEngine.EngineData(accountPeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), postbox: postbox)
+        let list = ValuePipe<[EngineOrderedItemListEntry]>()
+        let data = TelegramEngine.EngineData(accountPeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), postbox: postbox)
         let signal = data.loomReadRecentInlineBots(list.signal())
         let initial = expectation(description: "initial")
         let rename = expectation(description: "new bot name")

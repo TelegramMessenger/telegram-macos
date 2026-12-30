@@ -9,16 +9,8 @@ public final class CodeHighlightClient {
     private static let logLock = NSLock()
     private static var logSink: ((String) -> Void)?
     public static var log: ((String) -> Void)? {
-        get {
-            logLock.lock()
-            defer { logLock.unlock() }
-            return logSink
-        }
-        set {
-            logLock.lock()
-            logSink = newValue
-            logLock.unlock()
-        }
+        get { logLock.withLock { logSink } }
+        set { logLock.withLock { logSink = newValue } }
     }
 
     private static let requestTimeout: TimeInterval = 30
@@ -113,18 +105,18 @@ public final class CodeHighlightClient {
 
     private func cached(key: String) -> [CodeHighlightSpan]? {
         guard cachesResults else { return nil }
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        let now = ProcessInfo.processInfo.systemUptime
-        guard let value = cache[key] else { return nil }
-        guard now - value.accessed < cacheLifetime else {
-            cacheBytes -= value.cost
-            cache.removeValue(forKey: key)
-            return nil
+        return cacheLock.withLock {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard let value = cache[key] else { return nil }
+            guard now - value.accessed < cacheLifetime else {
+                cacheBytes -= value.cost
+                cache.removeValue(forKey: key)
+                return nil
+            }
+            cacheSequence &+= 1
+            cache[key] = (value.spans, value.cost, now, cacheSequence)
+            return value.spans
         }
-        cacheSequence &+= 1
-        cache[key] = (value.spans, value.cost, now, cacheSequence)
-        return value.spans
     }
 
     private func store(_ spans: [CodeHighlightSpan], key: String) {
@@ -169,9 +161,5 @@ public final class CodeHighlightClient {
         }
     }
 
-    var cachedByteCount: Int {
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        return cacheBytes
-    }
+    var cachedByteCount: Int { cacheLock.withLock { cacheBytes } }
 }

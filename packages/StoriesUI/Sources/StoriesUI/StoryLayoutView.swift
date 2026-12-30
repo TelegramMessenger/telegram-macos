@@ -179,7 +179,7 @@ class StoryLayoutView {
     fileprivate func playbackStatus(_ status: MediaPlayerCore.MediaPlayerPlaybackStatus, generation: Double,
                                     timestamp: @autoclosure () -> Double, volume: Float? = nil, seekId: @autoclosure () -> Int = 0) -> MediaPlayerCore.MediaPlayerStatus {
         .init(generationTimestamp: generation, duration: duration, dimensions: .zero, timestamp: timestamp(), baseRate: 1,
-              volume: volume ?? FastSettings.volumeStoryRate, seekId: seekId(), status: status)
+              volume: volume ?? DeviceSettings.volumeStoryRate, seekId: seekId(), status: status)
     }
 
     func restart() {
@@ -528,7 +528,7 @@ class StoryVideoView : StoryImageView {
         
         let reference = FileMediaReference.story(peer: peerReference, id: story.id, media: file)
         self.mediaPlayer?.pause()
-        let mediaPlayer = MediaPlayer(engine: context.engine, userLocation: .peer(peerId), userContentType: .video, reference: reference.resourceReference(file.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: true, volume: FastSettings.storyIsMuted ? 0 : FastSettings.volumeStoryRate, fetchAutomatically: true)
+        let mediaPlayer = MediaPlayer(engine: context.engine, userLocation: .peer(peerId), userContentType: .video, reference: reference.resourceReference(file.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: true, volume: DeviceSettings.storyIsMuted ? 0 : DeviceSettings.volumeStoryRate, fetchAutomatically: true)
                 
         mediaPlayer.attachPlayerView(self.view)
         
@@ -590,7 +590,7 @@ class StoryVideoView : StoryImageView {
         mediaPlayer?.setVolume(0)
     }
     override func unmute() {
-        mediaPlayer?.setVolume(FastSettings.volumeStoryRate)
+        mediaPlayer?.setVolume(DeviceSettings.volumeStoryRate)
     }
     override func setVolume(_ volume: Float) {
         mediaPlayer?.setVolume(volume)

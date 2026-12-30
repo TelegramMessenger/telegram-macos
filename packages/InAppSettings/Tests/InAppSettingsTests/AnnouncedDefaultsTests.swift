@@ -4,14 +4,14 @@ import XCTest
 
 final class AnnouncedDefaultsTests: XCTestCase {
     func testASettingIsAnnouncedToTheObserversOfTheStandardDefaults() {
-        let showsIds = FastSettings.canViewPeerId, sending = FastSettings.sendingType
+        let showsIds = DeviceSettings.canViewPeerId, sending = DeviceSettings.sendingType
         var seen: [Bool] = []
         let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: nil) { _ in
-            seen.append(FastSettings.canViewPeerId)
+            seen.append(DeviceSettings.canViewPeerId)
         }
-        FastSettings.canViewPeerId = !showsIds
-        FastSettings.canViewPeerId = showsIds
-        FastSettings.changeSendingType(sending)
+        DeviceSettings.canViewPeerId = !showsIds
+        DeviceSettings.canViewPeerId = showsIds
+        DeviceSettings.changeSendingType(sending)
         NotificationCenter.default.removeObserver(observer)
         XCTAssertEqual(seen, [!showsIds, showsIds, showsIds])
     }

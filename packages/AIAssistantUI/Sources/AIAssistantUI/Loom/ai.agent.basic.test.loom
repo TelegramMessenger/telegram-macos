@@ -60,7 +60,7 @@ test "a new agent counts as unsaved only when something was changed" {
     tap("call_notes")
     expect(hasDraft())
     handle("primary")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"]])
     expect(hasDraft())
 }

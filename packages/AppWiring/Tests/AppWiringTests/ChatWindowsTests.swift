@@ -11,9 +11,8 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
-import Postbox
 import TelegramContext
-@testable import TelegramCore
+@_spi(Testing) @testable import TelegramCore
 import TelegramUtils
 import XCTest
 
@@ -41,7 +40,7 @@ final class ChatWindowsTests: WiringTestCase {
         return WiredAccount(parent.account, shared: parent.sharedContext, window: window, environment: environment, isExternal: true)
     }, show: { $0.context.hostWindow.contentHost?.attachSlot($0.split.view, below: nil) }, account: { [unowned self] id in parents.first { $0.account.id == id } })
 
-    private static func person(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
+    private static func person(_ id: Int64) -> EnginePeer.Id { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
 
     private func open(accounts count: Int) throws {
         for number in 0 ..< count {
@@ -62,7 +61,7 @@ final class ChatWindowsTests: WiringTestCase {
         parents = []; super.tearDown()
     }
 
-    private func request(_ peerId: PeerId, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
+    private func request(_ peerId: EnginePeer.Id, from parent: Int = 0) { AppActions.perform(.chatListOpenPeerInNewWindow, parents[parent], peerId) }
 
     private func installDialogs(_ started: @escaping (DesktopFilePanel<[URL]>) -> Void) {
         Platform.install(Platform.headless(filePanels: DesktopFilePanels(startOpen: { _, _, panel in started(panel) })))
@@ -105,7 +104,7 @@ final class ChatWindowsTests: WiringTestCase {
     func testAChatWindowAsksBeforeItDropsTheChangesToASentMessage() throws {
         try open(accounts: 1)
         ChatLoomScreens.register()
-        let context = parents[0], message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: friend, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Sent", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let context = parents[0], message = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: friend, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Sent", attributes: [], media: [], peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         var asked = 0, ui = LoomUIContext(theme: .light, localize: { $0 })
         ui.libraries = libraries
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned self] _ in made.last }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
@@ -162,7 +161,7 @@ final class ChatWindowsTests: WiringTestCase {
             context.bindings.rootNavigation().push(try XCTUnwrap(LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.toInt64()))]) as? LoomScreenController), false)
         }
         waitUntil("Each shows the other chat") { contexts.prefix(2).map { $0.bindings.rootNavigation().stack.last.flatMap(ChatController<WiredAccount>.binding)?.chatLocation.peerId } == [other, friend] }
-        var asked: [PeerId] = []
+        var asked: [EnginePeer.Id] = []
         AppActions.register(.chatOpen) { asked.append($1.location.peerId) }
         defer { AppActions.unregister(.chatOpen) }
         request(friend)
@@ -178,13 +177,13 @@ final class ChatWindowsTests: WiringTestCase {
         for window in [made[0], made[2]] { panels.open(PlatformOpenPanelRequest(), host: .sheet(window: window)) { _ in } }
         request(friend)
         XCTAssertEqual(asked, [friend], "An open file dialog keeps the chat under it")
-        _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.other, "Bob")], update: { $1 }) }.start()
+        _ = parents[0].engine.messages.debugApplySampleUpdates { updatePeersCustom(transaction: $0, peers: [wiringUser(self.other, "Bob")], update: { $1 }) }.start()
         XCTAssertEqual(contexts[0].openChatLocation, .peer(other))
         waitUntil("The title names the chat shown") { made[0].title.hasPrefix("Bob") }
         let present = LoomAsk.presentProvider, removals = PendingChatRemovals.get(parents[0])
         defer { (LoomAsk.presentProvider, _) = (present, removals.undo()) }
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(.record(LoomRecord(["button": .string("ok")]))) }
-        _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada")], update: { $1 }) }.start()
+        _ = parents[0].engine.messages.debugApplySampleUpdates { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada")], update: { $1 }) }.start()
         _ = removeChatInteractively(context: parents[0], peerId: friend).start()
         waitUntil("The window showing it closes") { self.windows.context(peerId: self.other, accountId: self.parents[0].account.id) == nil }
         XCTAssertEqual(Set(windows.contexts.map { ObjectIdentifier($0.hostWindow) }), Set([made[0], made[2]].map { ObjectIdentifier($0) }))
@@ -211,7 +210,7 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(made[0].perform(shortcut: "global_search"), .invoked)
         XCTAssertTrue(window.isVisible && window.isKeyWindow)
         let people = [wiringUser(OfflineAccount.ownId, "Owner", "One"), wiringUser(friend, "Ada", "Lovelace")]
-        _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: people, update: { $1 }) }.start()
+        _ = parents[0].engine.messages.debugApplySampleUpdates { updatePeersCustom(transaction: $0, peers: people, update: { $1 }) }.start()
         request(OfflineAccount.ownId)
         let account = " @ " + people[0].compactDisplayTitle
         waitUntil("The title names the friend") { made[0].title == "Ada Lovelace" + account }
@@ -227,7 +226,7 @@ final class ChatWindowsTests: WiringTestCase {
         try open(accounts: 1)
         let context = parents[0], lock = context.sharedContext.lock, hidden = HiddenChatsContext.context(for: context.account), slot = HiddenSlot(try folder())
         let people = [wiringUser(OfflineAccount.ownId, "Owner", "One"), wiringUser(friend, "Ada", "Lovelace")]
-        _ = context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: people, update: { $1 }) }.start()
+        _ = context.engine.messages.debugApplySampleUpdates { updatePeersCustom(transaction: $0, peers: people, update: { $1 }) }.start()
         var titles: [String] = []
         let title = mainWindowTitle(context).start(next: { titles.append($0) })
         defer { title.dispose(); HiddenChatsEntry.shared.setSlot(slot.index, occupied: false) }
@@ -271,7 +270,7 @@ final class ChatWindowsTests: WiringTestCase {
         try open(accounts: 1)
         AppActions.register(.chatOpen) { ChatController<WiredAccount>.open($1, in: $0 as! WiredAccount) }
         defer { AppActions.unregister(.chatOpen) }
-        _ = parents[0].account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada"), wiringUser(self.other, "Bob")], update: { $1 }) }.start()
+        _ = parents[0].engine.messages.debugApplySampleUpdates { updatePeersCustom(transaction: $0, peers: [wiringUser(self.friend, "Ada"), wiringUser(self.other, "Bob")], update: { $1 }) }.start()
         request(friend)
         navigation.push(try chatPage(parents[0], .peer(other)), false)
         waitUntil("The main chat is shown") { parents[0].openChatLocation == .peer(other) }
@@ -279,8 +278,8 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(sent.filter { $0.event == "restoreChatSelection" }.map(\.values), [[friend.loomValue]])
         XCTAssertEqual(parents[0].openChatLocation, .peer(other))
         var dialogs: [DesktopFilePanel<[URL]>] = []
-        func choose(_ expected: [PeerId]) {
-            var busy: [PeerId] = [], opened: [PeerId] = []
+        func choose(_ expected: [EnginePeer.Id]) {
+            var busy: [EnginePeer.Id] = [], opened: [EnginePeer.Id] = []
             for peer in [friend, other] { parents[0].openChat(.peer(peer), onBusy: { busy.append(peer) }, opened: { _ in opened.append(peer) }) }
             XCTAssertEqual(busy, expected.contains(friend) ? [] : [friend])
             waitUntil("The main window opens the next choice") { opened.contains(self.other) }

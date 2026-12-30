@@ -273,7 +273,7 @@ public enum AppLibrary {
         accountAction("navigate.boost") { context, args, call in
             guard let peerId = Int64(args[0].text).map(EnginePeer.Id.init) else { return }
             if args.count > 1, args[1].text == "reassign" { LoomScreens.present("boost.reassign", context: context, state: ["peer": .string(args[0].text)], window: window(call) ?? context.window); return }
-            let boostSource: BoostChannelSource? = args.count > 1 ? (args[1].text == "reactions" ? .reactions : args[1].text.hasPrefix("noAds:") ? Int32(args[1].text.dropFirst("noAds:".count)).map(BoostChannelSource.noAds) : nil) : nil
+            let boostSource: BoostChannelSource? = args.count > 1 ? (args[1].text.hasPrefix("reactions:") ? Int32(args[1].text.dropFirst("reactions:".count)).map(BoostChannelSource.reactions) : args[1].text.hasPrefix("noAds:") ? Int32(args[1].text.dropFirst("noAds:".count)).map(BoostChannelSource.noAds) : nil) : nil
             let features = boostSource == nil && args.count > 1 && args[1].isTruthy
             let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
             _ = (combineLatest(peer, context.engine.peers.getChannelBoostStatus(peerId: peerId), context.engine.peers.getMyBoostStatus()) |> take(1) |> deliverOnMainQueue).startStandalone(next: { peer, status, myStatus in

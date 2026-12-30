@@ -18,7 +18,8 @@ public final class LoomDeveloperDemoRunner: LoomDeveloperKindRunner {
     public var preview: ((LoomGalleryPage) -> Void)?
     public private(set) var download: Download = .idle
     public private(set) var snapshot: LoomDemoCatalog.Snapshot = .empty
-    public let catalog: LoomDemoCatalog
+    public static let repository = LoomDemoCatalog.repository
+    private let catalog: LoomDemoCatalog
     private var journal = LoomDeveloperLog()
 
     public init(catalog: LoomDemoCatalog = .shared) {
