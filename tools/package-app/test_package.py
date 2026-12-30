@@ -1963,17 +1963,28 @@ int main(int argc, char **argv) {
     def test_the_menu_keeps_a_foreign_entry_with_the_same_name(self):
         for name in ("Other", "Telegram"):
             with self.subTest(name=name):
-                foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName={name}\nTryExec=/opt/other/Telegram\nExec=/opt/other/Telegram %u\nMimeType=x-scheme-handler/tg;\n")
+                other = self.put("other/Telegram", "#!/bin/sh\n").chmod(0o755)
+                foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName={name}\nTryExec={other}\nExec={other} %u\nMimeType=x-scheme-handler/tg;\n")
                 original = foreign.read_bytes()
                 self.output = self.root / "Telegram for Linux"
                 shutil.rmtree(self.output, ignore_errors=True)
 
-                self.assertEqual(self.menu(self.output.name).returncode, 0)
+                result = self.menu(self.output.name)
+                self.assertEqual(result.returncode, 0)
+                self.assertIn("Kept the existing", result.stderr)
 
                 self.assertEqual(foreign.read_bytes(), original)
                 self.assertEqual(self.script("add-to-menu", "--remove").returncode, 0)
                 self.assertEqual(foreign.read_bytes(), original)
                 foreign.unlink()
+
+    @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
+    def test_the_menu_migrates_an_unmarked_entry_after_the_old_release_is_gone(self):
+        old = self.root / "Old Telegram" / "Telegram"
+        foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={old}\nExec=\"{old}\" %u\n")
+        self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
+        self.assertNotEqual(foreign.read_text().find("X-Telegram-Managed=true"), -1)
+        self.assertIn("TryExec=" + str(self.root / "Telegram for Linux" / "Telegram"), foreign.read_text())
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_the_menu_entry_points_into_the_folder_where_it_lies(self):

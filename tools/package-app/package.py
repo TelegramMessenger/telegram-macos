@@ -141,6 +141,13 @@ desktop_managed() {
         END { exit !(found == 1) }
     ' "$1" 2>/dev/null
 }
+desktop_name() {
+    LC_ALL=C awk '
+        { sub(/\r$/, "") }
+        /^\[/ { desktop = ($0 == "[Desktop Entry]") }
+        desktop && sub(/^Name[[:blank:]]*=[[:blank:]]*/, "") { print; exit }
+    ' "$1" 2>/dev/null
+}
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     [ -e "$applications/$1" ] && [ ! -w "$applications" ] && return 1
@@ -307,7 +314,19 @@ esac
 if [ -e "$entry" ] || [ -L "$entry" ]; then
     existing_try=$(desktop_try_exec "$entry")
     if [ "$existing_try" != "$icon/Telegram" ] && ! desktop_managed "$entry"; then
-        exit 0
+        existing_name=$(desktop_name "$entry")
+        case "$existing_name:$existing_try" in
+            Telegram:/*/Telegram)
+                if [ -e "$existing_try" ]; then
+                    echo "Kept the existing Telegram desktop entry at $entry" >&2
+                    exit 0
+                fi
+                ;;
+            *)
+                echo "Kept the existing desktop entry at $entry" >&2
+                exit 0
+                ;;
+        esac
     fi
 fi
 template=$(grep -v -e '^Exec=' -e '^TryExec=' -e '^Icon=' "$here/@ENTRY@")
