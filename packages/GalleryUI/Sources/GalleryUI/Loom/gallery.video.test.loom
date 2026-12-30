@@ -524,6 +524,15 @@ test "Live captions clear controls dragged to the top" {
     expect(element("videoCaption").frame.y >= panelY() + controlsHeight())
 }
 
+test "Live captions clear the preview when it moves under the controls" {
+    set(viewWidth: 640, viewHeight: 360, controlsHidden: false)
+    handle("dragControls", args: [0, -500, true])
+    handle("playbackChanged", args: [["captionFrame": ["width": 300, "size": 22, "text": "Live captions", "x": 35, "wordWidth": 42],
+        "previewFrame": ["sequence": 0, "width": 150, "height": 84]]])
+    expect(element("previewCard").exists)
+    expect(element("videoCaption").frame.y >= previewY(84) + 84)
+}
+
 test "the bar's buttons drive the player in every look" {
     set(data: ["status": "playing", "duration": 600, "volume": 0.5])
     tap("playOrPause")
