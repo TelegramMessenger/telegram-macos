@@ -22,8 +22,8 @@ component OverviewTile(id, title = "", value = "", loading = false) {
             SkeletonBlock(radius: 5, tone: .faint).frame(width: 84, height: 10).margin(top: 3, bottom: 3)
             SkeletonBlock(radius: 7, tone: .faint).frame(width: 118, height: 18).margin(top: 3, bottom: 3)
         } else {
-            Label(text: title, role: .callout).lineLimit(1)
-            StatsValue(text: value, kind: .counter)
+            Label(text: title, role: .callout).lineLimit(1).id(id + ".title")
+            StatsValue(text: value, kind: .counter).id(id + ".value")
         }
     }.padding(h: rowInset, top: 11, bottom: loading ? 12 : 11).fillWidth() }.fillWidth().clip().id(id)
 }

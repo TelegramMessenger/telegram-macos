@@ -110,13 +110,25 @@ test "private shares tile picks the story or message key" {
 
 test "the overview counts the reactions of a post" {
     set(data: ["ready": true, "views": 2048, "publicShares": 0, "totalShares": 3, "reactions": 1250, "charts": [], "forwards": []])
-    expect(element("reactionCount").text == "Reactions " + formatNumber(1250))
+    expect(element("reactionCount").exists)
+    expect(element("reactionCount.title").text == "Reactions")
+    expect(element("reactionCount.value").text == formatNumber(1250))
+    expect(element("reactionCount").frame.y <= element("reactionCount.title").frame.y && element("reactionCount.title").frame.y < element("reactionCount.value").frame.y)
+    expect(element("reactionCount.value").frame.y + element("reactionCount.value").frame.height <= element("reactionCount").frame.y + element("reactionCount").frame.height)
     set(data: [...data, "reactions": 0])
-    expect(element("reactionCount").text == "Reactions 0")
+    expect(element("reactionCount").exists)
+    expect(element("reactionCount.title").text == "Reactions")
+    expect(element("reactionCount.value").text == "0")
+    expect(element("reactionCount").frame.y <= element("reactionCount.title").frame.y && element("reactionCount.title").frame.y < element("reactionCount.value").frame.y)
+    expect(element("reactionCount.value").frame.y + element("reactionCount.value").frame.height <= element("reactionCount").frame.y + element("reactionCount").frame.height)
 }
 
 test "the reaction count and chart have distinct targets" {
     scenario("ready")
-    expect(element("reactionCount").text == "Reactions " + formatNumber(1250))
+    expect(element("reactionCount").exists)
+    expect(element("reactionCount.title").text == "Reactions")
+    expect(element("reactionCount.value").text == formatNumber(1250))
+    expect(element("reactionCount").frame.y <= element("reactionCount.title").frame.y && element("reactionCount.title").frame.y < element("reactionCount.value").frame.y)
+    expect(element("reactionCount.value").frame.y + element("reactionCount.value").frame.height <= element("reactionCount").frame.y + element("reactionCount").frame.height)
     expect(element("reactions").exists)
 }
