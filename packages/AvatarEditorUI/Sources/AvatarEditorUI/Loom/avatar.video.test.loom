@@ -49,6 +49,15 @@ test "A vertical corner drag resizes the profile crop" {
     expect(selection() == ["x": 210, "y": 0, "side": 490])
 }
 
+test "Opposing corner movements cancel without jumping" {
+    set(windowWidth: 980, windowHeight: 760, crop: ["x": 210, "y": 0, "side": 440])
+    handle("cropPointer", args: [["phase": "down", "x": 640, "y": 430]])
+    handle("cropPointer", args: [["phase": "drag", "x": 689, "y": 380]])
+    expect(selection().side == 439)
+    handle("cropPointer", args: [["phase": "drag", "x": 691, "y": 380]])
+    expect(selection().side == 441)
+}
+
 test "A small drag moves the handle by the same distance" {
     handle("timelinePointer", args: [["phase": "down", "x": 258]])
     handle("timelinePointer", args: [["phase": "drag", "x": 293.4]])
