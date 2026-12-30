@@ -1,6 +1,6 @@
 use crate::avatar_video::{words, write};
-use loom_bridge::{LoomBridgeAnswer, border, bytes, find, keep};
-use std::sync::Mutex;
+use loom_bridge::{LoomBridgeAnswer, border, find, keep};
+use std::{iter::repeat, sync::Mutex};
 use telegram_broadcast_timeline::{
     BitrateKey, Entry, Event, Format, Handoff, LevelBitrates, Listener, Mode, Quality, Stream,
     edge_ms, live_sync_position_ms, part_timestamp, target_latency_ms,
@@ -8,9 +8,9 @@ use telegram_broadcast_timeline::{
 
 border! {
     answer telegram_broadcast_open = open;
-    answer telegram_broadcast_list = list;
 }
 border! {
+    fill telegram_broadcast_list = list;
     fill telegram_broadcast_step = step;
     fill telegram_broadcast_bitrate = bitrate;
     fill telegram_broadcast_live = live;
@@ -35,6 +35,14 @@ const OBSERVE: u64 = 3;
 const EVENTS: u64 = 0;
 const QUEUE: u64 = 1;
 const REMOVAL: u64 = 2;
+
+const NOTHING: u64 = 0;
+const ANNOUNCE: u64 = 1;
+const PLAY: u64 = 2;
+const PLAY_ANNOUNCED: u64 = 3;
+const STALL: u64 = 4;
+const HELD: u64 = 5;
+const ENTRY: usize = 32;
 
 const TICK: u8 = 0;
 const MODE: u8 = 1;
@@ -75,30 +83,45 @@ fn level(index: u64) -> Option<BitrateKey> {
     LEVELS.get(usize::try_from(index).ok()?).copied()
 }
 
-fn list(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
+fn room(listener: &Listener) -> usize {
+    2 * listener.queued().count() + 2
+}
+
+fn list(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let (entries, []) = output.as_chunks_mut::<ENTRY>() else {
+        return false;
+    };
+    let listed = with(id, |Broadcast { listener, .. }| {
         let [list, time] = words(input)?;
-        let words: Vec<u64> = with(id, |Broadcast { listener, .. }| {
-            Some(match list {
-                EVENTS => {
-                    let events = listener.advance(f64::from_bits(time));
-                    events.into_iter().flat_map(event).collect()
-                }
-                QUEUE => {
-                    let queued = listener.queued();
-                    queued
-                        .map(|entry| entry.timestamp_ms.cast_unsigned())
-                        .collect()
-                }
-                REMOVAL => {
-                    let held = listener.remove_all();
-                    held.into_iter().map(i64::cast_unsigned).collect()
-                }
-                _ => return None,
-            })
-        })?;
-        Some(words.into_iter().flat_map(u64::to_ne_bytes).collect())
-    })
+        if entries.len() < room(listener) {
+            return None;
+        }
+        let listed: Vec<[u64; 4]> = match list {
+            EVENTS => {
+                let events = listener.advance(f64::from_bits(time));
+                events.into_iter().map(event).collect()
+            }
+            QUEUE => {
+                let queued = listener.queued();
+                queued.map(|entry| held(entry.timestamp_ms)).collect()
+            }
+            REMOVAL => listener.remove_all().into_iter().map(held).collect(),
+            _ => return None,
+        };
+        Some(listed)
+    });
+    let Some(listed) = listed else {
+        return false;
+    };
+    let listed = listed.into_iter().chain(repeat([NOTHING, 0, 0, 0]));
+    for (entry, words) in entries.iter_mut().zip(listed) {
+        entry.copy_from_slice(words.map(u64::to_ne_bytes).as_flattened());
+    }
+    true
+}
+
+fn held(timestamp_ms: i64) -> [u64; 4] {
+    [HELD, timestamp_ms.cast_unsigned(), 0, 0]
 }
 
 fn event(event: Event) -> [u64; 4] {
@@ -106,14 +129,17 @@ fn event(event: Event) -> [u64; 4] {
         Event::Announce {
             timestamp_ms,
             host_time,
-        } => (0, timestamp_ms, 0, host_time),
+        } => (ANNOUNCE, timestamp_ms, 0, host_time),
         Event::Play {
             timestamp_ms,
             host_time,
             offset_ms,
             announced,
-        } => (1 + u64::from(announced), timestamp_ms, offset_ms, host_time),
-        Event::Stall { host_time } => (3, 0, 0, host_time),
+        } => {
+            let kind = if announced { PLAY_ANNOUNCED } else { PLAY };
+            (kind, timestamp_ms, offset_ms, host_time)
+        }
+        Event::Stall { host_time } => (STALL, 0, 0, host_time),
     };
     [
         kind,
@@ -161,6 +187,7 @@ fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
                 position.unwrap_or(0).cast_unsigned(),
                 wake.unwrap_or(0.0).to_bits(),
                 u64::from(position.is_some()) | u64::from(wake.is_some()) << 1,
+                u64::try_from(room(listener)).ok()?,
             ])
         },
     );
@@ -246,19 +273,34 @@ mod tests {
         open(0, &pack(&[1000, 2000])).id
     }
 
-    fn listed(id: u64, list_kind: u64, time: f64) -> Vec<u64> {
-        let answer = list(id, &pack(&[list_kind, time.to_bits()]));
-        let bytes = find::<Vec<u8>>(answer.id).expect("a kept list");
-        assert!(loom_bridge::loom_bridge_free(answer.id));
-        let (words, rest) = bytes.as_chunks::<8>();
-        assert!(rest.is_empty());
-        words.iter().map(|word| u64::from_ne_bytes(*word)).collect()
+    fn listed(id: u64, list_kind: u64, time: f64) -> Vec<[u64; 4]> {
+        let [.., room] = stepped(id, [0; 8]);
+        let mut entries = vec![[9; ENTRY]; usize::try_from(room).expect("a small room")];
+        let query = pack(&[list_kind, time.to_bits()]);
+        assert!(list(id, &query, entries.as_flattened_mut()));
+        let mut entries = entries
+            .iter()
+            .map(|entry| words(entry).expect("four words"))
+            .collect::<Vec<[u64; 4]>>();
+        let count = entries
+            .iter()
+            .take_while(|entry| entry[0] != NOTHING)
+            .count();
+        assert!(entries[count..].iter().all(|entry| *entry == [0; 4]));
+        entries.truncate(count);
+        entries
     }
 
-    fn stepped(id: u64, call: [u64; 8]) -> [u64; 4] {
-        let mut playhead = [0; 32];
+    fn timestamps(id: u64, list_kind: u64) -> Vec<u64> {
+        let entries = listed(id, list_kind, 0.0);
+        assert!(entries.iter().all(|entry| entry[0] == HELD));
+        entries.iter().map(|entry| entry[1]).collect()
+    }
+
+    fn stepped(id: u64, call: [u64; 8]) -> [u64; 5] {
+        let mut playhead = [0; 40];
         assert!(step(id, &pack(&call), &mut playhead));
-        words(&playhead).expect("four words")
+        words(&playhead).expect("five words")
     }
 
     #[test]
@@ -270,20 +312,54 @@ mod tests {
                 [APPEND, timestamp, 1000, 3, 10.0_f64.to_bits(), 0, 0, 0],
             );
         }
-        assert_eq!(listed(id, 1, 0.0), [5000, 6000, 7000]);
+        assert_eq!(timestamps(id, QUEUE), [5000, 6000, 7000]);
         let (start, next) = (10.0_f64.to_bits(), 11.0_f64.to_bits());
         assert_eq!(
-            listed(id, 0, 10.0),
-            [[1, 5000, 0, start], [0, 6000, 0, next]].concat()
+            listed(id, EVENTS, 10.0),
+            [[PLAY, 5000, 0, start], [ANNOUNCE, 6000, 0, next]]
         );
-        assert_eq!(listed(id, 1, 0.0), [6000, 7000]);
+        assert_eq!(timestamps(id, QUEUE), [6000, 7000]);
         assert_eq!(
             stepped(id, [LOOK, 0, 0, 0, 10.25_f64.to_bits(), 0, 0, 0]),
-            [2750, 5250, next, 3]
+            [2750, 5250, next, 3, 6]
         );
-        assert_eq!(listed(id, 2, 0.0), [5000, 6000, 7000]);
-        assert!(listed(id, 1, 0.0).is_empty());
-        assert_eq!(stepped(id, [0; 8]), [0; 4]);
+        assert_eq!(timestamps(id, REMOVAL), [5000, 6000, 7000]);
+        for list_kind in [EVENTS, QUEUE, REMOVAL] {
+            assert!(listed(id, list_kind, 0.0).is_empty());
+        }
+        assert_eq!(stepped(id, [0; 8]), [0, 0, 0, 0, 2]);
+    }
+
+    #[test]
+    fn a_long_wait_plays_everything_and_fits_the_room() {
+        let id = opened();
+        for timestamp in [5000, 6000, 7000] {
+            stepped(id, [APPEND, timestamp, 1000, 3, 0, 0, 0, 0]);
+        }
+        let kinds = |time| {
+            let events = listed(id, EVENTS, time);
+            events.iter().map(|event| event[0]).collect::<Vec<_>>()
+        };
+        assert_eq!(kinds(0.0), [PLAY, ANNOUNCE]);
+        assert_eq!(
+            kinds(60.0),
+            [PLAY_ANNOUNCED, ANNOUNCE, PLAY_ANNOUNCED, STALL]
+        );
+    }
+
+    #[test]
+    fn a_list_without_room_is_refused_and_nothing_is_lost() {
+        let id = opened();
+        for timestamp in [5000, 6000, 7000] {
+            stepped(id, [APPEND, timestamp, 1000, 3, 0, 0, 0, 0]);
+        }
+        for list_kind in [EVENTS, QUEUE, REMOVAL] {
+            let mut short = [0; 7 * ENTRY];
+            assert!(!list(id, &pack(&[list_kind, 0]), &mut short));
+            assert_eq!(timestamps(id, QUEUE), [5000, 6000, 7000]);
+        }
+        assert!(!list(id, &pack(&[3, 0]), &mut [0; 8 * ENTRY]));
+        assert!(!list(id, &pack(&[QUEUE, 0]), &mut [0; 8 * ENTRY + 8]));
     }
 
     #[test]
@@ -298,7 +374,7 @@ mod tests {
         for timestamp in [5000, 6000] {
             stepped(id, [APPEND, timestamp, 1000, 3, 0, 0, 0, 0]);
         }
-        assert_eq!(&listed(id, EVENTS, 0.0)[..4], &[1, 5000, 250, 0]);
+        assert_eq!(listed(id, EVENTS, 0.0)[0], [PLAY, 5000, 250, 0]);
     }
 
     #[test]
@@ -323,7 +399,7 @@ mod tests {
 
     #[test]
     fn a_wrong_call_is_refused() {
-        let (id, mut playhead) = (opened(), [0; 32]);
+        let (id, mut playhead) = (opened(), [0; 40]);
         assert!(!step(id, &pack(&[4, 0, 0, 0, 0, 0, 0, 0]), &mut playhead));
         assert!(!step(
             id,
@@ -332,7 +408,7 @@ mod tests {
         ));
         assert!(!step(id, &pack(&[0; 5]), &mut playhead));
         assert!(!step(0, &pack(&[0; 8]), &mut playhead));
-        assert!(!step(id, &pack(&[0; 8]), &mut playhead[..24]));
+        assert!(!step(id, &pack(&[0; 8]), &mut playhead[..32]));
         assert!(!bitrate(id, &pack(&[7]), &mut [0; 8]));
         assert!(!handoff(id, &[1, 3, 0], &mut [0; 6]));
         assert!(!handoff(id, &[4, 0, 0], &mut [0; 6]));

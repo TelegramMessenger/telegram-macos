@@ -697,6 +697,7 @@ TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_effects);
 
 typedef enum : uint64_t { TelegramBroadcastStepLook, TelegramBroadcastStepAppend, TelegramBroadcastStepBegin, TelegramBroadcastStepObserve } TelegramBroadcastStep;
 typedef enum : uint64_t { TelegramBroadcastListEvents, TelegramBroadcastListQueue, TelegramBroadcastListRemoval } TelegramBroadcastList;
+typedef enum : uint64_t { TelegramBroadcastNothing, TelegramBroadcastAnnounce, TelegramBroadcastPlay, TelegramBroadcastPlayAnnounced, TelegramBroadcastStall, TelegramBroadcastHeld } TelegramBroadcastEventKind;
 typedef enum : uint8_t { TelegramBroadcastHandoffTick, TelegramBroadcastHandoffMode, TelegramBroadcastHandoffRtc, TelegramBroadcastHandoffStop } TelegramBroadcastHandoff;
 typedef struct {
     TelegramBroadcastStep step;
@@ -706,20 +707,21 @@ typedef struct {
     uint64_t level;
     int64_t byte_count, offset;
 } TelegramBroadcastCall;
-typedef struct { int64_t buffered, position; double wake; uint64_t flags; } TelegramBroadcastPlayhead;
-typedef struct { uint64_t kind; int64_t timestamp, offset; double host_time; } TelegramBroadcastEvent;
+typedef struct { int64_t buffered, position; double wake; uint64_t flags, room; } TelegramBroadcastPlayhead;
+typedef struct { TelegramBroadcastList list; double time; } TelegramBroadcastQuery;
+typedef struct { TelegramBroadcastEventKind kind; int64_t timestamp, offset; double host_time; } TelegramBroadcastEvent;
 typedef struct { int64_t reported, stalls, window; double count, increase; } TelegramBroadcastEdge;
 typedef struct { int64_t edge, position, part; } TelegramBroadcastAnchor;
 typedef struct { int64_t timestamp; double duration; uint64_t has_audio; } TelegramBroadcastPart;
 typedef struct { uint8_t has_playing, is_playing, has_state, is_connected, is_transitioning, mode; } TelegramBroadcastChanges;
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_broadcast_open);
-TELEGRAM_RUST_RAW_ANSWER(telegram_broadcast_list);
-TELEGRAM_RUST_RAW_FILL(telegram_broadcast_step);
-TELEGRAM_RUST_RAW_FILL(telegram_broadcast_bitrate);
-TELEGRAM_RUST_RAW_FILL(telegram_broadcast_live);
-TELEGRAM_RUST_RAW_FILL(telegram_broadcast_offset);
-TELEGRAM_RUST_RAW_FILL(telegram_broadcast_handoff);
+uint32_t telegram_broadcast_list(uint64_t id, const TelegramBroadcastQuery *_Nonnull input, size_t count, TelegramBroadcastEvent *_Nonnull output, size_t length);
+uint32_t telegram_broadcast_step(uint64_t id, const TelegramBroadcastCall *_Nonnull input, size_t count, TelegramBroadcastPlayhead *_Nonnull output, size_t length);
+uint32_t telegram_broadcast_bitrate(uint64_t id, const uint64_t *_Nonnull input, size_t count, double *_Nonnull output, size_t length);
+uint32_t telegram_broadcast_live(uint64_t id, const TelegramBroadcastEdge *_Nonnull input, size_t count, TelegramBroadcastAnchor *_Nonnull output, size_t length);
+uint32_t telegram_broadcast_offset(uint64_t id, const TelegramBroadcastPart *_Nonnull input, size_t count, double *_Nonnull output, size_t length);
+uint32_t telegram_broadcast_handoff(uint64_t id, const uint8_t *_Nonnull input, size_t count, TelegramBroadcastChanges *_Nonnull output, size_t length);
 
 typedef struct {
     uint32_t a;
