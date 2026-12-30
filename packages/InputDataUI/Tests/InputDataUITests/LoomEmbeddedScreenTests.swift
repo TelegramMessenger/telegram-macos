@@ -47,12 +47,6 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         wait(for: [drained], timeout: 2)
     }
 
-    private func waitUntil(_ condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(5)
-        while !condition() && Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        }
-    }
     private func installOverrideEnvironment(_ make: @escaping () -> LoomUIEnvironment) {
         InputDataUIHooks.install(mainWindow: { fatalError("Unexpected window access") }, loomEnvironment: { _ in make() })
     }
@@ -105,15 +99,18 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     func testEmbeddedScreenExportsItsDefaultSourceOffTheOpeningPath() throws {
         let id = "test.embedded.export-\(UUID().uuidString)"
         let sourceText = "Text(\"Exported\")"
-        let directory = try makeOverrides()
-        let environment = makeEnvironment(overrides: directory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let queue = DispatchQueue(label: "loom.embedded.export-test")
+        let previousQueue = LoomScreenController.exportQueue
+        LoomScreenController.exportQueue = queue
+        defer { LoomScreenController.exportQueue = previousQueue }
+        let environment = makeEnvironment(overrides: root)
         let source = LoomScreenSource.screen(id: id, bundled: sourceText)
         _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame))
 
-        let exported = directory.appendingPathComponent("\(id).default.loom")
-        waitUntil {
-            FileManager.default.fileExists(atPath: exported.path)
-        }
+        let exported = root.appendingPathComponent("\(id).default.loom")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: exported.path))
+        queue.sync {}
         XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), sourceText)
     }
 

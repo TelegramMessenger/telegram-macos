@@ -125,7 +125,7 @@ public enum LoomScreenSource {
         let cache = PlatformCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
     }
     private static let decoded = documentCache(UInt64?.self, limit: 8 << 20), compiledSources = documentCache(Void.self, limit: 1 << 20)
-    private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
+    static var exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
     private static var exportedDefaults = Set<String>(), imageNames: [String: [String]] = [:]
     static func forgetImageNames(_ ids: Set<String>) { imageNames = imageNames.filter { !ids.contains($0.key) } }
     static func prefetchImages(_ id: String?, _ document: Document, asyncInDebug: Bool, prefetch: @escaping ([String]) -> Void) {
