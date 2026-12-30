@@ -59,6 +59,7 @@ final class GalleryCaptionPanel {
     }
 
     func containsContent(at windowPoint: NSPoint) -> Bool {
+        if view.hasPendingUpdate { view.updateNow() }
         guard view.superview != nil, !view.isHidden, view.value(of: "shown")?.asDouble != 0, let content = view.element(id: "captionContent") else { return false }
         return layoutFrame.intersection(view.rect(of: content)).contains(view.convert(windowPoint, from: nil))
     }
