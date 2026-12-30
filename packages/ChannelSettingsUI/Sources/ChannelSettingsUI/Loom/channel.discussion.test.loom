@@ -73,6 +73,21 @@ test "two quick Create a New Group presses open one form and Back allows another
     expectCall("peers.createDiscussionGroup", count: 2)
 }
 
+test "while a group is being linked neither another group nor a new one can be started" {
+    scenario("pick")
+    set(updating: true, linking: "1")
+    handle("askLink", args: ["2"])
+    expectCall("ui.modal", count: 0)
+    tap("create")
+    expectCall("peers.createDiscussionGroup", count: 0)
+}
+
+test "Delete unlinks the channel of a group like the button, with no pin right" {
+    set(isChannel: false, peerId: "100", linked: ["id": "9", "channel": true, "mainCanPin": false, "linkedCanPin": false])
+    key("delete")
+    expectCall("ui.confirm", count: 1)
+}
+
 test "a group without a channel shows only the description" {
     scenario("groupUnset")
     expect(!element("create").exists)
@@ -145,4 +160,16 @@ test "return starts at the first result after clearing and retyping the search" 
     handle("key", args: ["return"])
     expectCall("ui.modal", count: 1)
     expect(pendingGroup == "1")
+}
+
+test "a link that gets no answer unlocks the page" {
+    scenario("silentLink")
+    set(isChannel: true, peerId: "100", linked: ["id": "", "channel": false, "mainCanPin": true, "linkedCanPin": false])
+    handle("linkAccepted", args: ["1"])
+    expect(updating)
+    advance(31000)
+    expect(!updating && linking == "")
+    expectCall("ui.info", count: 1)
+    advance(20000)
+    expectCall("ui.info", count: 1)
 }
