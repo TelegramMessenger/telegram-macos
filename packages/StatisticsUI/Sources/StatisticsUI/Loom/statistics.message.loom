@@ -17,15 +17,15 @@ state peerId = ""
 state data = ["ready": false, "charts": [], "forwards": []] from stats.post(postId)
 
 component OverviewTile(id, title = "", value = "", loading = false) {
-    Surface(shape: .card) { VStack(spacing: 3, alignment: .leading) {
+    Surface(shape: .card) { VStack(spacing: loading ? 3 : 4, alignment: .leading) {
         if loading {
             SkeletonBlock(radius: 5, tone: .faint).frame(width: 84, height: 10).margin(top: 3, bottom: 3)
             SkeletonBlock(radius: 7, tone: .faint).frame(width: 118, height: 18).margin(top: 3, bottom: 3)
         } else {
-            Label(text: title, role: .callout, tone: .secondary).lineLimit(1)
+            Label(text: title, role: .callout).lineLimit(1)
             StatsValue(text: value, kind: .counter)
         }
-    }.padding(h: rowInset, top: 11, bottom: 12).fillWidth() }.fillWidth().clip().id(id)
+    }.padding(h: rowInset, top: 11, bottom: loading ? 12 : 11).fillWidth() }.fillWidth().clip().id(id)
 }
 
 func privateShares(total, publicShares) = max(0, total - publicShares)
