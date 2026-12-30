@@ -262,7 +262,6 @@ TELEGRAM_RUST_ANSWER(telegram_pdf_open);
 TELEGRAM_RUST_ANSWER(telegram_pdf_step);
 
 TELEGRAM_RUST_ANSWER(telegram_html_preview_plain_text);
-TELEGRAM_RUST_FILL(telegram_html_preview_is_widget);
 TELEGRAM_RUST_FILL(telegram_html_preview_has_markup);
 TelegramRustAnswer telegram_pixel_open(uint64_t id, const void *_Nonnull input, size_t count);
 TELEGRAM_RUST_FILL(telegram_pixel_rows);
