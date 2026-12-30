@@ -92,3 +92,17 @@ test "the sheet updates its border and fill with the app palette" {
     handle("change", args: ["appearance"])
     expect(!monochrome && sheetFill == "background")
 }
+
+test "a second press of Move does not move the gift again" {
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "Return after Cancel does not move the gift" {
+    handle("cancel")
+    handle("primary")
+    handle("cancel")
+    expectCall("ui.done", args: [false], count: 1)
+    expectCall("ui.done", args: [true], count: 0)
+}
