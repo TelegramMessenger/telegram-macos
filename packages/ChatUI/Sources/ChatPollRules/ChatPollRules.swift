@@ -82,8 +82,8 @@ public struct ChatPollRules {
     public func takesOptions(limit: Int) -> Bool { poll.openAnswers && !poll.isClosed && poll.pollId.namespace == Namespaces.Media.CloudPoll && poll.options.count < limit }
     private var takesVote: Bool { !isPending && !poll.isClosed && !vote.isSending && !hasSelected }
 
-    public var isButtonEnabled: Bool { !isPending && (poll.isClosed || !isMultiple || hasSelected || options.contains(where: \.isPicked)) }
-    public var button: Tap { takesVote ? .send(vote.picked) : showsVoters(of: nil) }
+    public var isButtonEnabled: Bool { !isPending && (poll.isClosed || !isMultiple || hasSelected || !vote.isSending && options.contains(where: \.isPicked)) }
+    public var button: Tap { !isButtonEnabled ? .none : takesVote ? .send(vote.picked) : showsVoters(of: nil) }
 
     public func tap(_ id: Data) -> Tap {
         guard options.contains(where: { $0.id == id }) else { return .none }
