@@ -5,7 +5,7 @@ The embedded engine reference (`loomc docs language`, [language.md](../../packag
 ## Screens, overrides and tools in the app
 
 - Bundled screens are `packages/<Package>/Sources/<Package>/Loom/<id>.loom`, compiled at build time by `LoomScreensPlugin` (the `loom-screens` tool in `packages/LoomTelegram`) or by hand with `tools/loom/compile-screens.sh`, which skips module-only files.
-- The Telegram host profile (prelude, libraries, strings) is in `packages/LoomTelegram`; use `loomc-telegram` (`packages/LoomTelegramCLI/Sources/loomc-telegram`) when you need the Telegram prelude and libraries on the command line. `tools/loom/loom docs prelude` and `tools/loom/loom docs libraries` print them (the engine's bare `loomc` has neither); the prelude reference is [prelude.md](../../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.md).
+- The Telegram host profile (prelude, libraries, strings) is in `packages/LoomTelegram`; use `tools/loom/loom` to load it on the command line. `tools/loom/loom docs prelude` and `tools/loom/loom docs libraries` print them (the engine's bare `loomc` has neither); the prelude reference is [prelude.md](../../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.md).
 - Debug builds read overrides from `~/Library/Application Support/Telegram Loom Screens/<id>.loom` (with `<id>.default.loom` written next to it and `components.loom` compiled with the Telegram prelude). Overrides written through the app's tools are signed; outside Debug the app ignores unsigned files.
 - In a Debug app, ⌘⌥L opens the front screen in the Loom editor.
 - `loom_strings` searches `Telegram-Mac/en.lproj/Localizable.strings`.

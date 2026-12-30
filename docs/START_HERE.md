@@ -13,7 +13,7 @@ Paths and commands start at the repository root unless stated otherwise. Replace
 
 ## Agent quickstart
 
-From the checkout, run `git submodule update --init -- packages/Loom` and `export PATH="$PWD/tools/loom:$PWD/tools/tgdocs:$PWD/tools/tgdev:$PATH"`. The first `loom` call builds `loomc-telegram` in Release (a few minutes). Later calls start at once. The examples below exercise the CLI without opening Telegram. For markup edits use [the live loop](#4-fixing-a-ui-bug) instead.
+From the checkout, run `git submodule update --init -- packages/Loom` and `export PATH="$PWD/tools/loom:$PWD/tools/tgdocs:$PWD/tools/tgdev:$PATH"`. The first `loom` call builds the Swift host and, when needed, the Rust CLI in Release. Later calls reuse those builds. The examples below exercise the CLI without opening Telegram. For markup edits use [the live loop](#4-fixing-a-ui-bug) instead.
 
 ```sh
 loom find "Your Account is Frozen"          # visible text → string key → .loom file → host
@@ -39,7 +39,7 @@ Use `loom help` for commands and `loom tree settings.general` for a screen’s e
 | `packages/TelegramHost/` | The app for Linux and Windows: the start code and a thin start file for each system, over the same packages and documents ([README](../packages/TelegramHost/README.md)). |
 | `packages/Loom/` | The engine from the `TelegramMessenger/Loom` submodule, including `LoomCore`, `LoomCompiler`, `LoomUI`, `LoomTools`, `Loom2D`, `Loom3D`, `LoomAudio` and `loomc`. |
 | `packages/LoomTelegram/` | Telegram's host profile: `Resources/prelude.loom` and `Resources/families/*.loom` (Telegram components, split by contract family), `Resources/TelegramLibraries.json` (library declarations), `Plugins/LoomScreensPlugin` (compiles each package's `Loom/` folder at build time), and the flow tests. |
-| `packages/LoomTelegramCLI/` | The `loomc-telegram` executable behind `tools/loom/loom`, including Loom Developer commands. |
+| `packages/LoomTelegramCLI/` | The Swift host for Telegram profiles, skins, Loom Developer and Mac commands behind `tools/loom/loom`. |
 | `packages/InputDataUI/` | Loom screen hosts and their infrastructure, including `LoomScreens.open`, `LoomScreenRegistry`, `LoomScreenController` (+ extensions), `LoomScreenModal`, and `LoomEmbeddedScreen`. |
 | `packages/FeatureNavigation/` | Typed navigation actions and shared feature hook contracts (`FeatureNavigationHooks`, file panels, hidden chats, peer avatars, scene effects, Lottie render hooks). |
 | `packages/LoomStore/` | `import store`: a document's own key-value data in the account database ([engine/storage.md](loom/engine/storage.md)). |
