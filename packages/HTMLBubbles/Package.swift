@@ -57,7 +57,7 @@ let appDependencies: [Target.Dependency] = [
     .product(name: "WidgetSandbox", package: "WidgetSandbox", condition: nil),
     .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC", condition: nil),
     .product(name: "LoomUI", package: "Loom"),
-    .product(name: "LoomCore", package: "Loom", condition: nil),
+    .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom", condition: nil),
     .product(name: "LoomAssetClient", package: "Loom"),
     .product(name: "LoomAssetWire", package: "Loom"),
 ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }
