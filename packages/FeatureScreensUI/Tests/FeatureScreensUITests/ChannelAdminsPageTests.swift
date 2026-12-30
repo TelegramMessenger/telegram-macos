@@ -64,10 +64,10 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
             _ = server.answer.swap(item.now)
             let page = try XCTUnwrap(ChannelAdminPage(LoomScreenArguments(account: context, native: ["peerId": chat.id, "adminId": member.id, "initialParticipant": seen])))
             let answered = expectation(description: item.name), ids = [chat.id, member.id].map { Value.string(String($0.toInt64())) }
-            XCTAssertTrue(page.perform(try XCTUnwrap(LoomActionRequest(.channelAdminUpdate, ids + ["saved", .list(item.chosen), item.title, false])), LoomCall { event, values in
-                XCTAssertEqual([.string(event)] + values, ["saved", item.now == nil ? "notMember" : ""], item.name)
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.channelAdminUpdate, ids + [.list(item.chosen), item.title, false])), LoomCall(token: .init { result in
+                if case let .failure(error) = result { XCTAssertEqual(error.value, item.now == nil ? "notMember" : "", item.name) } else { XCTAssertNotNil(item.now, item.name) }
                 answered.fulfill()
-            }, appData))
+            }) { _, _ in }, appData))
             wait(for: [answered], timeout: 15)
             XCTAssertEqual(server.saved.swap([]), item.saved, item.name)
         }
@@ -79,7 +79,7 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
         let appData = backend()
         let page = try XCTUnwrap(ChannelAdminPage(LoomScreenArguments(account: context, native: ["peerId": chat.id, "adminId": bot.id])))
         for on in [true, false] {
-            XCTAssertTrue(page.perform(try XCTUnwrap(LoomActionRequest(.channelAdminJoinRequests, [.string(String(chat.id.toInt64())), .string(String(bot.id.toInt64())), "", .bool(on)])), LoomCall { _, _ in }, appData))
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.channelAdminJoinRequests, [.string(String(chat.id.toInt64())), .string(String(bot.id.toInt64())), .bool(on)])), LoomCall { _, _ in }, appData))
             try wait { !server.sent.with { $0 }.isEmpty }
             let sent = server.sent.swap([])[0]
             XCTAssertEqual(sent.flags, 1, "the bot field is sent")

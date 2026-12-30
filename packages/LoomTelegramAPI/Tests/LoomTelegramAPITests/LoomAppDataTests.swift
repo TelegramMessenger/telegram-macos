@@ -1514,8 +1514,6 @@ final class LoomAppDataTests: XCTestCase {
             (.pickCommunityPhoto, ["42", "failed"], ["42", "failed"]), (.cancelCommunityPhoto, ["42"], ["42"]),
             (.channelAdminsSetSignatures, ["10", true, false], ["10", true, false]), (.channelAdminsOpen, ["10", "77"], ["10", "77"]),
             (.channelAdminsRemove, ["10", "removed", "77"], ["10", "removed", "77"]),
-            (.channelAdminUpdate, ["10", "77", "saved", ["changeInfo"], "Mod", false], ["10", "77", "saved", ["changeInfo"], "Mod", false]),
-            (.channelAdminUpdate, ["10", "77", "dismissed", .null, .null, false], ["10", "77", "dismissed", .null, .null, false]),
             (.channelAdminUpgradeForTransfer, ["10", "up"], ["10", "up"]),
             (.channelAdminTransfer, ["10", "77", "done", "T", "D", ["generic": "err"]], ["10", "77", "done", "T", "D", ["generic": "err"]]),
             (.recentActionsMessages, [["10"], ["10"], "a", "Original"], [["10"], ["10"], "a", "Original"]), (.recentActionsMenu, [[]], [[]]), (.recentActionsOpenPeer, ["42"], ["42"]), (.recentActionsFocusMessage, [7], [7]),
@@ -1713,6 +1711,8 @@ final class LoomAppDataTests: XCTestCase {
             (.setCommunityLink, ["42", "7", true], ["42", "7", true]), (.saveCommunity, ["42", .string(String(repeating: "あ", count: 128)), false], ["42", .string(String(repeating: "あ", count: 128)), false]),
             (.saveCommunity, ["42", .null, .null], ["42", .null, .null]), (.setBusinessLocation, [.string(String(repeating: "あ", count: 96)), .null, .null], [.string(String(repeating: "あ", count: 96)), .null, .null]), (.deleteCommunity, ["42"], ["42"]),
             (.toggleAntispam, ["10", true], ["10", true]), (.checkOwnershipTransfer, ["77"], ["77"]),
+            (.channelAdminUpdate, ["10", "77", ["changeInfo"], "Mod", false], ["10", "77", ["changeInfo"], "Mod", false]),
+            (.channelAdminUpdate, ["10", "77", .null, .null, false], ["10", "77", .null, .null, false]),
             (.recentActionsOpenFilters, [.null], [.null]), (.recentActionsOpenFilters, [["full": false]], [["full": false]]),
             (.loginWidgetAccept, ["1", true, false, .null], ["1", true, false, .null]),
         ]

@@ -10,9 +10,11 @@ meta host = "FeatureScreensUI.BotAdminPage"
 
 import "./channel.admin.errors.loom"
 import "./channel.admin.labels.loom"
+import "telegram:refusals"
 import peers
 import channelAdmin
 import text
+import time
 import ui
 
 state peerId = ""
@@ -148,8 +150,11 @@ on addBot() {
         phase = "adding"
         button = primaryButton()
         try {
-            let result = await peers.addBotAdmin(peerId, setup.adminId, isAdmin, isAdmin ? current() : [], isAdmin && rankTyped ? rank : nil)
-            emit("added", result ?? ["ok": false, "memberError": "generic"])
+            let picked = isAdmin ? current() : []
+            let title = isAdmin && rankTyped ? rank : nil
+            let result = isAdmin && setup.kind == "group" ? await peers.addBotAdmin(peerId, setup.adminId, isAdmin, picked, title)
+                : await race(peers.addBotAdmin(peerId, setup.adminId, isAdmin, picked, title), time.sleep(saveReplyTimeout))
+            emit("added", result == nil || result == true ? ["ok": false, "memberError": "generic"] : result)
         } catch e {
             emit("added", e == "cancelled" ? ["ok": false] : e)
         }

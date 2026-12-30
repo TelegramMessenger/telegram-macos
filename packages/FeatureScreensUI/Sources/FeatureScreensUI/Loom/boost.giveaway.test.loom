@@ -104,6 +104,32 @@ test "a prepaid launch spins in the button and keeps the modal open until it ans
     expectCall("ui.alert", count: 1)
 }
 
+test "a prepaid launch without an answer can be closed after 30 seconds and is not started twice" {
+    scenario("prepaid")
+    handle("launch")
+    advance(29999)
+    expect(!closable)
+    advance(1)
+    expect(closable && button.loading)
+    handle("launch")
+    expectCall("giveaway.purchase", count: 1)
+}
+
+test "a prepaid launch that failed and is started again waits its own 30 seconds" {
+    scenario("prepaid")
+    handle("launch")
+    advance(10000)
+    handle("purchaseResult", args: ["failed"])
+    expect(closable)
+    handle("launch")
+    advance(20000)
+    expect(!closable)
+    advance(9999)
+    expect(!closable)
+    advance(1)
+    expect(closable && button.loading)
+}
+
 test "a paid launch spins in the button while the invoice loads and can still be closed" {
     set(setup: [
         "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
