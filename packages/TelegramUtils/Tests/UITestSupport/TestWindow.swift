@@ -1,7 +1,7 @@
 import Foundation
 import LoomSignalBridge
 import PlatformServices
-#if canImport(AppKit)
+#if canImport(AppKit) && !LOOM_PORTABLE
 import LoomAppKit
 import PlatformMac
 public typealias TestWindow = Window
@@ -38,7 +38,7 @@ public extension DesktopKeyModifiers {
 
 public extension TestWindow {
     static func make(_ size: CGSize, titled: Bool = false, deferred: Bool = false) -> TestWindow {
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         let window = PointerWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: titled ? .titled : .borderless, backing: .buffered, defer: deferred)
         window.isReleasedWhenClosed = false; return window
         #else
@@ -47,7 +47,7 @@ public extension TestWindow {
     }
 
     func mouseEvent(_ kind: PlatformEventKind, at point: CGPoint, clicks: Int = 1, modifiers: PlatformModifierFlags = []) -> PlatformInputEvent {
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         let type = NSEvent.EventType(rawValue: UInt(kind.mask.trailingZeroBitCount))!
         return NSEvent.mouseEvent(with: type, location: point, modifierFlags: NSEvent.ModifierFlags(rawValue: modifiers.rawValue), timestamp: 0, windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
         #else
@@ -56,7 +56,7 @@ public extension TestWindow {
     }
 
     func mouse(_ kind: PlatformEventKind, at point: CGPoint, clicks: Int = 1, modifiers: PlatformModifierFlags = []) {
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         (self as? PointerWindow)?.pointer = point
         #endif
         sendEvent(mouseEvent(kind, at: point, clicks: clicks, modifiers: modifiers))
