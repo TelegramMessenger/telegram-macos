@@ -28,10 +28,7 @@ public final class LoomAppDataChartStore {
     private var entries: [String: Entry] = [:]
     private static var version = 0
     private var requested: [String: String] = [:]
-    public func placeholders(_ ids: [String]) -> Value {
-        requested.removeAll()
-        return .record(Dictionary(uniqueKeysWithValues: ids.map { ($0, skeleton($0, seriesCount: $0 == "growthGraph" ? 1 : 2)) }))
-    }
+    public func resetRequests() { requested.removeAll() }
     public func loadGraph(_ id: String, _ graph: StatsGraph, _ kind: Kind, _ load: () -> Void, detail: Load? = nil) -> Value {
         if case let .OnDemand(token) = graph {
             if requested.updateValue(token, forKey: id) != token { load() }
@@ -52,7 +49,7 @@ public final class LoomAppDataChartStore {
                 return store(id, ["state": "error", "error": .string(error.localizedDescription)], graph: graph, kind: kind)
             }
         case .OnDemand: return store(id, ["state": "skeleton", "seriesCount": .int(seriesCount)], graph: graph, kind: kind, currency: currency, rate: rate, load: load)
-        case let .Failed(error): return store(id, ["state": "error", "error": .string(error)], graph: graph, kind: kind)
+        case let .Failed(error): return store(id, ["state": "error", "error": .string(error), "failed": true], graph: graph, kind: kind)
         case .Empty:
             entries[id] = nil
             return ["id": .string(id), "state": "empty"]

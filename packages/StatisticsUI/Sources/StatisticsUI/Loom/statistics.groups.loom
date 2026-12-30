@@ -57,7 +57,7 @@ on change(name) {
         startStatisticsDeadline()
     }
     let current = displayedStatistics(statisticsFailed, data, lastStatistics)
-    rankings = current == nil ? nil : ["posters": current.posters, "admins": current.admins, "inviters": current.inviters]
+    rankings = !hasStatistics(current) ? nil : ["posters": current.posters, "admins": current.admins, "inviters": current.inviters]
 }
 
 func hasStatistics(value) = value.dates != nil
@@ -119,6 +119,7 @@ func groupGraphs(charts, loading) {
         ["id": "topWeekdaysGraph", "titleKey": "Stats.GroupTopWeekdaysTitle"]
     ]
     let candidates = loading ? slice(graphs, 0, 2) : graphs
+    if loading && charts == nil { return candidates }
     return filter(candidates, graph => charts[graph.id] != nil && charts[graph.id].state != "empty")
 }
 
@@ -192,7 +193,7 @@ component StatisticsContent(current) {
                     DatedHeader(text: l10n("Stats.GroupOverview"), dates: dates)
                 }
                 StatisticsOverview(overview: groupOverview(current, loading)).id("overview")
-                for graph in groupGraphs(current.charts, loading) key graph.id { ChartSection(graph: graph, chart: current.charts[graph.id]) }
+                for graph in groupGraphs(current.charts, loading) key graph.id { ChartSection(graph: graph, chart: overviewChart(current.charts, graph.id)) }
                 if !loading && count(members) > 0 {
                     let peerIndex = groupBy(members, "id")
                     let posters = rankedPosters(rankings, peerIndex)
