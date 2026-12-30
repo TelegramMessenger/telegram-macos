@@ -14,7 +14,7 @@ final class LaunchSettingsTests: XCTestCase {
     }
 
     private func launchSettings(in engine: TelegramEngine) -> LaunchSettings? {
-        awaitSignal(engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.launchSettings)))?.get(LaunchSettings.self)
+        (awaitSignal(engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.launchSettings))) ?? nil)?.get(LaunchSettings.self)
     }
 
     private func updateMessages(in engine: TelegramEngine) -> [String?] {

@@ -1,5 +1,4 @@
 import XCTest
-import LoomCompiler
 import LoomCore
 import LoomTelegram
 

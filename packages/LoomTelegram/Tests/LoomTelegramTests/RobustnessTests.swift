@@ -175,9 +175,8 @@ final class RobustnessTests: TelegramLoomTestCase {
 
     func testRandomSourceNeverCrashesTheCompiler() throws {
         let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
-        let completions = LoomCompletionData(prelude: LoomPrelude.telegram)
-        LoomCompletionIndex.beginSession()
-        defer { LoomCompletionIndex.endSession() }
+        var completions = LoomCompletionData(prelude: LoomPrelude.telegram)
+        completions.indexScope = LoomCompletionScope()
         let pieces = ["VStack", "HStack", "Text", "Button", "Toggle", "List", "for", "in", "if", "else", "state", "component", "x", "y", "=", "{", "}", "(", ")", "[", "]", ",", ":", ".", "$", "\"s\"", "\"\\(x)\"", "1", "2.5", "+", "-", "*", "/", "%", "&&", "||", "!", "?", "??", "==", "padding", "color", "emit", "content", "key", "\n", " "]
         var rng = Rng(state: 0xD1B54A32D192ED03)
         #if LOOM_PORTABLE

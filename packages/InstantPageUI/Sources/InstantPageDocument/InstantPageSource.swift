@@ -14,7 +14,7 @@ package struct InstantPageRuns {
     private(set) var partial = false
     private let media: [EngineMedia.Id: EngineMedia]
 
-    package var value: Value { .list(runs.map { .record(LoomRecord($0)) }) }
+    package var value: Value { .list(runs.map { .record($0) }) }
     var plainText: String { runs.map { $0["text"]?.text ?? "" }.joined() }
 
     package init(_ text: RichText, media: [EngineMedia.Id: EngineMedia]) {
@@ -101,7 +101,7 @@ package struct InstantPageSource {
         var cover = false
 
         func nested(_ kind: String, _ extra: [String: Value] = [:]) -> [Value] {
-            path + [.record(LoomRecord(fields.merging(["block": .string(block), "kind": .string(kind)]) { $1 }.merging(extra) { $1 }))]
+            path + [.record(fields.merging(["block": .string(block), "kind": .string(kind)]) { $1 }.merging(extra) { $1 })]
         }
     }
 
@@ -148,7 +148,7 @@ package struct InstantPageSource {
         [
             "pageUrl": .string(page.url), "isComplete": .bool(page.isComplete), "rtl": .bool(page.rtl), "partial": .bool(partial), "scale": .double(Double(scale)),
             "ring": .string(ring), "colors": colors, "fonts": fonts,
-            "blocks": .list(blocks), "lists": .list(lists), "links": .record(LoomRecord(links)), "anchors": .record(LoomRecord(anchors)),
+            "blocks": .list(blocks), "lists": .list(lists), "links": .record(links), "anchors": .record(anchors),
         ]
     }
 
@@ -209,7 +209,7 @@ package struct InstantPageSource {
         row["block"] = .string(place.block)
         row["path"] = .list(place.path)
         row["cover"] = .bool(place.cover)
-        blocks.append(.record(LoomRecord(row)))
+        blocks.append(.record(row))
     }
 
     private mutating func text(_ text: RichText, _ style: String, _ place: Place, _ fields: [String: Value] = [:]) -> Bool {
@@ -403,8 +403,8 @@ package struct InstantPageSource {
 
     private mutating func tile(_ key: String, _ kind: String, _ item: InstantPageDrawnMedia, _ extra: [String: Value] = [:]) -> Value {
         drawn[key] = item
-        return .record(LoomRecord(extra.merging(["key": .string(key), "kind": .string(kind), "image": .string(loomMediaImagePrefix + key),
-                                                 "gif": item.gifName(key: key).map(Value.string) ?? .null]) { $1 }))
+        return .record(extra.merging(["key": .string(key), "kind": .string(kind), "image": .string(loomMediaImagePrefix + key),
+                                      "gif": item.gifName(key: key).map(Value.string) ?? .null]) { $1 })
     }
 
     private mutating func galleryTile(_ block: InstantPageBlock, _ prefix: String, role: InstantPageDrawnMedia.Role = .photo, sized: Bool = false) -> (tile: Value, size: CGSize?)? {

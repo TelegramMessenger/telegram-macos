@@ -2,10 +2,9 @@ import Foundation
 import XCTest
 import ChatModeTypes
 import SwiftSignalKit
-import LoomCore; import LoomUI; import PlatformServices; import Colors
+import PlatformServices
 import TelegramContext
 import TelegramCore
-import InstantPageRendering
 @testable import InstantPageUI
 
 final class InstantPageAppActionsTests: XCTestCase {

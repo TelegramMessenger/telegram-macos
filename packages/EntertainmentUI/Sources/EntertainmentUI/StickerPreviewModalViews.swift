@@ -177,13 +177,6 @@ public enum QuickPreviewPlayback {
         }
 
         func bind(_ screen: inout LoomScreenConfiguration) {
-            screen.environment = screen.environment.map { base in
-                base.derived {
-                    var context = base.refreshTheme()
-                    context.theme.nativeFonts["quickPreviewCaption"] = .normal(30)
-                    return context
-                }
-            }
             screen.layers = { [weak self] in self?.artwork(named: $0.style.image) }
         }
 

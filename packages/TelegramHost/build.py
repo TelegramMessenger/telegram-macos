@@ -1011,13 +1011,13 @@ def native_builds(engine):
     return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", ROOT / "rust/app/build", ROOT / "rust/target", *ROOT.glob("core-xprojects/*/build")]
 
 
-def native_override():
+def native_link_inputs(cargo_folder=None):
     """The linker search directory can live outside either source tree."""
     value = os.environ.get("CLIENT_NATIVE_LIBRARY")
-    if value is None:
+    if value is None and cargo_folder is None:
         return None
     try:
-        folder = (PACKAGE / value).resolve()
+        folder = (PACKAGE / value if value is not None else cargo_folder).resolve()
     except (OSError, RuntimeError):
         return False
     names = {"Linux": ("libclient_native.so", "libclient_native.a"),
@@ -1044,7 +1044,7 @@ def native_override():
                 current_metadata = metadata(file.stat())
             if current_metadata != before:
                 return False
-            files.append([str(file.resolve()), before, digest.hexdigest()])
+            files.append([str(file.resolve()), before if value is not None else None, digest.hexdigest()])
         except FileNotFoundError:
             continue
         except OSError:
@@ -1077,7 +1077,7 @@ _UNREAD_OVERRIDE = object()
 
 def inputs(options, engine, scratch, override=_UNREAD_OVERRIDE):
     if override is _UNREAD_OVERRIDE:
-        override = native_override()
+        override = native_link_inputs()
     settings = [str(scratch), options.configuration, options.sample_account]
     if override is not None:
         settings.append(override)
@@ -1135,7 +1135,7 @@ def build_client(options, engine, scratch):
     helpers, last = scratch / "helpers", scratch / "last-build.json"
     if SYSTEM == "Darwin":
         os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
-    override = native_override()
+    override = native_link_inputs()
     if not options.test:
         before = inputs(options, engine, scratch, override)
         if ((program := unchanged.program(last, before))
@@ -1180,14 +1180,17 @@ def build_client(options, engine, scratch):
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     native_record = scratch / f"client-native-{options.configuration}.json"
     test_record = scratch / f"client-native-tests-{options.configuration}.json"
-    relink = override_changed(native_record, override)
-    relink_tests = options.test and override_changed(test_record, override)
+    linked = native_link_inputs(native_library) if override is None else override
+    relink = override_changed(native_record, linked)
+    relink_tests = options.test and override_changed(test_record, linked)
     with short_folder(scratch) as short:
         if relink or relink_tests:
             target = products(options.configuration, *short, **folders)
             if relink:
+                native_record.unlink(missing_ok=True)
                 (target / PROGRAM("Telegram")).unlink(missing_ok=True)
             if relink_tests:
+                test_record.unlink(missing_ok=True)
                 tests = target / "TelegramHostPackageTests.xctest"
                 if tests.is_dir():
                     tests = tests / "Contents/MacOS/TelegramHostPackageTests"
@@ -1196,14 +1199,14 @@ def build_client(options, engine, scratch):
                     (target / "TelegramHostPackageTests.xctest.exe").unlink(missing_ok=True)
         build_app("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
     output = products(options.configuration, "--scratch-path", scratch, **folders)
-    if override is not None and native_override() != override:
+    if linked is False or native_link_inputs(native_library) != linked:
         # A concurrent replacement must not certify this build's link inputs.
-        override = False
+        linked = False
         before = None
     if (output / PROGRAM("Telegram")).is_file():
-        record_override(native_record, override)
+        record_override(native_record, linked)
     if options.test:
-        record_override(test_record, override)
+        record_override(test_record, linked)
     if SYSTEM != "Darwin":
         if options.only_app:
             place_helpers(output, helpers)

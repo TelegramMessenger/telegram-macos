@@ -98,12 +98,8 @@ fn unpack(input: &[u8], frame: &mut ChatNeuralFrame) -> Option<()> {
     rest.is_empty().then_some(())
 }
 
-fn set(cloud: &mut ChatNeuralCloud, [quiet, side, reach, x, y]: [f64; 5]) {
-    let known = |value: f64| (!value.is_nan()).then_some(value as f32);
-    cloud.quiet = quiet != 0.0;
-    cloud.side = known(side);
-    cloud.reach = known(reach);
-    cloud.anchor = known(x).zip(known(y)).map(|(x, y)| [x, y]);
+fn set(cloud: &mut ChatNeuralCloud, side: f64) {
+    cloud.side = (!side.is_nan()).then_some(side as f32);
 }
 
 fn cloud(id: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -116,54 +112,28 @@ fn cloud(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     keep(|_| 0, || make().map(Mutex::new))
 }
 
-fn change(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+fn change(id: u64, input: &[u8], _: &mut [u8]) -> bool {
     let change = || {
-        let [
-            quiet,
-            side,
-            reach,
-            left,
-            top,
-            change,
-            time,
-            width,
-            height,
-            x,
-            y,
-        ] = only(input)?;
+        let [side, change, time, width, height, radius] = only(input)?;
         let kept = find::<Cloud>(id)?;
         let mut cloud = kept.lock().ok()?;
-        set(&mut cloud, [quiet, side, reach, left, top]);
-        let (size, point) = (Size::new(width, height), [x as f32, y as f32]);
-        let mut answer = f64::NAN;
+        set(&mut cloud, side);
         match change as u8 {
-            0 => cloud.step(time, size),
-            1 => cloud.excite(time),
-            2 => cloud.begin_morph(time, point[0]),
-            3 => answer = cloud.grab(point, time, size).into(),
-            4 => answer = cloud.drag(point, size).map_or(f64::NAN, f64::from),
-            5 => cloud.calm(),
-            6 => cloud.release(time),
+            0 => cloud.step(time, Size::new(width, height)),
+            1 => cloud.begin_morph(time, radius as f32),
             _ => return None,
         }
-        Some([
-            cloud.bursts() as f64,
-            cloud.tears() as f64,
-            cloud.landings() as f64,
-            cloud.engaged().into(),
-            cloud.resting().into(),
-            answer,
-        ])
+        Some(())
     };
-    change().is_some_and(|state| write(&state, output))
+    change().is_some()
 }
 
 fn frame(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        let [quiet, side, reach, left, top, time, width, height] = only(input)?;
+        let [side, time, width, height] = only(input)?;
         let kept = find::<Cloud>(id)?;
         let mut cloud = kept.lock().ok()?;
-        set(&mut cloud, [quiet, side, reach, left, top]);
+        set(&mut cloud, side);
         pack(&cloud.frame(time, Size::new(width, height)))
     })
 }
@@ -355,23 +325,12 @@ mod tests {
     #[test]
     fn a_wrong_input_is_refused() {
         let id = kept(cloud(0, &1u64.to_le_bytes()));
-        let step = [
-            0.0,
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            f64::NAN,
-            0.0,
-            1.0,
-            62.0,
-            62.0,
-            0.0,
-            0.0,
-        ];
-        assert!(filled(48, |output| change(id, &packed(&step), output)).is_some());
-        assert!(filled(47, |output| change(id, &packed(&step), output)).is_none());
-        assert!(filled(48, |output| change(id, &packed(&step[1..]), output)).is_none());
-        assert!(filled(48, |output| change(id + 1_000, &packed(&step), output)).is_none());
+        let step = [f64::NAN, 0.0, 1.0, 62.0, 62.0, 0.0];
+        assert!(change(id, &packed(&step), &mut []));
+        let unknown = [f64::NAN, 2.0, 1.0, 62.0, 62.0, 0.0];
+        assert!(!change(id, &packed(&unknown), &mut []));
+        assert!(!change(id, &packed(&step[1..]), &mut []));
+        assert!(!change(id + 1_000, &packed(&step), &mut []));
         let empty = pack(&ChatNeuralFrame::default()).unwrap();
         let sides = [24.0, 24.0, 1.0];
         let tint = [1.0; 8];

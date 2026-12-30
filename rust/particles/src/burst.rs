@@ -328,3 +328,16 @@ fn ease(x: f64) -> f64 {
     }
     curve(t, 0.0, 1.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::appearance;
+
+    #[test]
+    fn a_strike_appears_over_the_former_ease_in_out_scale() {
+        assert_eq!(appearance(0.0), 0.1);
+        assert!((appearance(0.05) - 0.55).abs() < 1e-4);
+        assert_eq!([appearance(0.1), appearance(0.5)], [1.0; 2]);
+        assert!(appearance(0.02) < 0.1 + 0.9 * 0.2);
+    }
+}

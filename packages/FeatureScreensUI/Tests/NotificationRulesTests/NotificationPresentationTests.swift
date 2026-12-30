@@ -1,8 +1,7 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import PlatformServices
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import XCTest
 @testable import NotificationRules
 
@@ -16,9 +15,9 @@ final class NotificationPresentationTests: XCTestCase {
         EngineStorySubscriptions.Item(peer: .user(testUser(id, first: "Alice", last: "Smith")), hasUnseen: unseen, hasUnseenCloseFriends: false, hasLiveItems: false, hasPending: false, storyCount: 1, unseenCount: unseen ? 1 : 0, lastTimestamp: stamp)
     }
 
-    private func readFromTestPostbox<Value>(_ read: @escaping (Transaction) -> Value) throws -> Value {
+    private func readFromTestPostbox<Value>(_ read: @escaping (EngineTestTransaction) -> Value) throws -> Value {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
+        defer { OfflineAccount.removeAccountDirectory(root) }
         let done = expectation(description: "Read the database"), postbox = try OfflineAccount.database(at: root.path)
         var value: Value?
         let request = (postbox.transaction(read) |> deliverOnMainQueue).start(next: { value = $0; done.fulfill() })
@@ -32,15 +31,15 @@ final class NotificationPresentationTests: XCTestCase {
         let account = AccountRecordId(rawValue: 1)
         let identifiers = try readFromTestPostbox { transaction -> [String] in
             let seen = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [.init(value: .stars, isLarge: false, isUnseen: false, isMy: false, peerId: chat, timestamp: 1)], topPeers: [])
-            let messages: [(String, EnginePeer.Id, Int32, Int64?, StoreMessageFlags)] = [("chat read", chat, 10, nil, [.Incoming]), ("chat unread", chat, 11, nil, [.Incoming]), ("own", chat, 9, nil, []), ("topic read", bot, 120, 100, [.Incoming]), ("other topic unread", bot, 115, 101, [.Incoming])]
+            let messages: [(String, EnginePeer.Id, Int32, Int64?, EngineTestStoreMessageFlags)] = [("chat read", chat, 10, nil, [.Incoming]), ("chat unread", chat, 11, nil, [.Incoming]), ("own", chat, 9, nil, []), ("topic read", bot, 120, 100, [.Incoming]), ("other topic unread", bot, 115, 101, [.Incoming])]
             _ = transaction.addMessages(messages.map { _, peerId, id, threadId, flags in
-                StoreMessage(id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peerId, text: "", attributes: flags.isEmpty ? [seen] : [], media: [])
+                EngineTestStoreMessage(id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peerId, text: "", attributes: flags.isEmpty ? [seen] : [], media: [])
             }, location: .Random)
             transaction.resetIncomingReadStates([chat: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 10, maxOutgoingReadId: 0, maxKnownId: 11, count: 1, markedUnread: false)]])
             for (threadId, readId) in [(Int64(100), Int32(120)), (101, 0)] {
-                let data = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: bot, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: readId, maxKnownMessageId: 120, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-                guard let entry = CodableEntry(data) else { continue }
-                transaction.setMessageHistoryThreadInfo(peerId: bot, threadId: threadId, info: StoredMessageHistoryThreadInfo(data: entry, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
+                let data = EngineMessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: bot, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: readId, maxKnownMessageId: 120, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+                guard let entry = EngineCodableEntry(data) else { continue }
+                transaction.setMessageHistoryThreadInfo(peerId: bot, threadId: threadId, info: EngineStoredMessageHistoryThreadInfo(data: entry, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
             }
             let delivered: [PlatformDeliveredNotification] = [Int64(1), 2].flatMap { accountId in
                 messages.map { name, peerId, id, _, _ in
@@ -50,7 +49,7 @@ final class NotificationPresentationTests: XCTestCase {
             let reaction = PlatformDeliveredNotification(identifier: "seen reaction", userInfo: delivered[2].userInfo.merging(["reaction": ""]) { $1 })
             return readNotifications(delivered + [reaction], accountId: account) { id, reaction in
                 isReadOrDeleted(transaction.getMessage(id), isUnseenReaction: reaction,
-                                topic: { transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: $0)?.data.get(MessageHistoryThreadData.self)?.maxIncomingReadId },
+                                topic: { transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: $0)?.data.get(EngineMessageHistoryThreadData.self)?.maxIncomingReadId },
                                 chat: { transaction.getCombinedPeerReadState(id.peerId)?.isIncomingMessageIndexRead($0) ?? false })
             }.map(\.identifier)
         }
@@ -61,7 +60,7 @@ final class NotificationPresentationTests: XCTestCase {
         let ann = testUser(2, first: "Ann"), group = testChannel(3, broadcast: false), forum = testChannel(4, broadcast: false, flags: .isForum), news = testChannel(5, broadcast: true)
         let secret = TelegramSecretChat(id: testPeerId(Namespaces.Peer.SecretChat, 6), creationDate: 0, regularPeerId: ann.id, accessHash: 0, role: .participant, embeddedState: .active, messageAutoremoveTimeout: nil)
         let personal = NotificationInfoMessageAttribute(flags: .personal)
-        let cases: [(name: String, chat: Peer, topic: Int64?, attributes: [MessageAttribute], levels: [EnginePeer.Id], unrelated: EnginePeer.Id?)] = [
+        let cases: [(name: String, chat: EngineRawPeer, topic: Int64?, attributes: [EngineMessage.Attribute], levels: [EnginePeer.Id], unrelated: EnginePeer.Id?)] = [
             ("private chat", ann, nil, [], [ann.id], nil),
             ("secret chat", secret, nil, [], [ann.id], nil),
             ("group", group, nil, [], [group.id], ann.id),
@@ -80,22 +79,22 @@ final class NotificationPresentationTests: XCTestCase {
             for (index, item) in cases.enumerated() {
                 let namespace = item.chat is TelegramSecretChat ? Namespaces.Message.SecretIncoming : Namespaces.Message.Cloud
                 let id = EngineMessage.Id(peerId: item.chat.id, namespace: namespace, id: Int32(index + 200))
-                _ = transaction.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: item.topic, timestamp: id.id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: ann.id, text: "", attributes: item.attributes, media: [])], location: .Random)
+                _ = transaction.addMessages([EngineTestStoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: item.topic, timestamp: id.id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: ann.id, text: "", attributes: item.attributes, media: [])], location: .Random)
                 guard let message = transaction.getMessage(id).map(EngineMessage.init) else { wrong.append("\(item.name) isn't stored"); continue }
                 if let unrelated = item.unrelated { transaction.updateCurrentPeerNotificationSettings([unrelated: settings(.bundledClassic(id: 7), .hide)]) }
                 for (tone, preview) in [(0, 0)] + (1 ..< 27).map({ ($0, 0) }) + (1 ..< 18).map({ (0, $0) }) {
                     if item.topic == nil && (tone % 3 != 0 || preview % 3 != 0) { continue }
                     let topicSettings = settings(tones[tone % 3], previews[preview % 3])
                     if let topic = item.topic {
-                        let data = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: ann.id, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 0, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: topicSettings, isMessageFeeRemoved: false)
-                        guard let entry = CodableEntry(data) else { continue }
-                        transaction.setMessageHistoryThreadInfo(peerId: item.chat.id, threadId: topic, info: StoredMessageHistoryThreadInfo(data: entry, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
+                        let data = EngineMessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: ann.id, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 0, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: topicSettings, isMessageFeeRemoved: false)
+                        guard let entry = EngineCodableEntry(data) else { continue }
+                        transaction.setMessageHistoryThreadInfo(peerId: item.chat.id, threadId: topic, info: EngineStoredMessageHistoryThreadInfo(data: entry, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
                     }
                     for level in item.levels { transaction.updateCurrentPeerNotificationSettings([level: settings(tones[tone / 3 % 3], previews[preview / 3 % 3])]) }
                     let category = MessageNotificationSettings(enabled: true, displayPreviews: preview < 9, sound: tones[tone / 9], storySettings: .default)
                     var chosen = GlobalNotificationSettings.defaultSettings.effective
                     (chosen.privateChats, chosen.groupChats, chosen.channels) = (category, category, category)
-                    transaction.setPreferencesEntry(key: PreferencesKeys.globalNotifications, value: PreferencesEntry(GlobalNotificationSettings(toBeSynchronized: nil, remote: chosen)))
+                    transaction.setPreferencesEntry(key: PreferencesKeys.globalNotifications, value: EnginePreferencesEntry(GlobalNotificationSettings(toBeSynchronized: nil, remote: chosen)))
                     guard let global = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective else { continue }
                     let engine = messagesForNotification(transaction: transaction, id: id, alwaysReturnMessage: true)
                     let shown = messageNotificationPresentation(peer: message.peers[item.chat.id].map(EnginePeer.init), globalSettings: global, peerSettings: messageNotificationSettings(message, topic: engine.threadData?.notificationSettings) {
@@ -458,7 +457,7 @@ final class NotificationPresentationTests: XCTestCase {
 
     func testReplyKeepsBotTopicAndLetsCoreDeriveGroupTopic() {
         let bot = testUser(1, botFlags: [.hasForum]), user = testUser(2), group = testChannel(3, broadcast: false, flags: [.isForum])
-        func id(_ peer: Peer, _ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id) }
+        func id(_ peer: EngineRawPeer, _ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id) }
 
         let topic = notificationReplyDestination(for: id(bot, 27), peer: .user(bot), threadId: 5)
         XCTAssertEqual(topic.threadId, 5); XCTAssertEqual(topic.replyTo?.messageId, id(bot, 5))

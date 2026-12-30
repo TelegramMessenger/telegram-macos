@@ -4,43 +4,43 @@ import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    func bubbleMessage(id: Int32 = 1, namespace: Int32 = Namespaces.Message.Cloud, flags: MessageFlags, peer: TelegramUser,
-                       author: TelegramUser, media: [Media], attributes: [MessageAttribute] = [], forwardInfo: MessageForwardInfo? = nil) -> Message {
-        var peers = SimpleDictionary<PeerId, Peer>()
+    func bubbleMessage(id: Int32 = 1, namespace: Int32 = Namespaces.Message.Cloud, flags: EngineMessage.Flags, peer: TelegramUser,
+                       author: TelegramUser, media: [EngineRawMedia], attributes: [EngineMessage.Attribute] = [], forwardInfo: EngineMessage.ForwardInfo? = nil) -> EngineRawMessage {
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[peer.id] = peer
         peers[author.id] = author
         return makeChatTestMessage(
-            stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: namespace, id: id), timestamp: 1_800_000_000,
+            stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: namespace, id: id), timestamp: 1_800_000_000,
             flags: flags, forwardInfo: forwardInfo, author: author, attributes: attributes, media: media, peers: peers
         )
     }
 
-    private func protectedMessage(_ id: Int32, peer: TelegramUser, media: Media, protected: Bool, group: MessageGroupInfo? = nil) -> Message {
+    private func protectedMessage(_ id: Int32, peer: TelegramUser, media: EngineRawMedia, protected: Bool, group: EngineMessage.GroupInfo? = nil) -> EngineRawMessage {
         makeChatTestMessage(
-            stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id),
+            stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id),
             groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, timestamp: 1_800_000_000,
-            flags: protected ? [.Incoming, .CopyProtected] : [.Incoming], author: peer, media: [media], peers: SimpleDictionary([peer.id: peer])
+            flags: protected ? [.Incoming, .CopyProtected] : [.Incoming], author: peer, media: [media], peers: EngineSimpleDictionary([peer.id: peer])
         )
     }
 
     func testProtectionRuleAndCopyProtectedMediaRows() throws {
         installPreviewHooks()
         try cardContext { _, peer, interaction in
-            let plain = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1)
+            let plain = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1)
             XCTAssertFalse(ChatCompactRowHelpers.mediaProtected(plain, cachedData: nil))
             XCTAssertTrue(ChatCompactRowHelpers.mediaProtected(plain.withUpdatedFlags(.CopyProtected), cachedData: nil))
 
             let size = CGSize(width: 460, height: 0)
             let round = localTestFile(90, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
             let zip = localTestFile(5, mime: "application/zip", attributes: [.FileName(fileName: "report.zip")])
-            let doc = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_910_001), resource: LocalFileMediaResource(fileId: 9_910_001), mimeType: "application/pdf", size: 1000, attributes: [.FileName(fileName: "report.pdf")])
+            let doc = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 9_910_001), resource: LocalFileMediaResource(fileId: 9_910_001), mimeType: "application/pdf", size: 1000, attributes: [.FileName(fileName: "report.pdf")])
             let game = TelegramMediaGame(gameId: 9_910_010, accessHash: 1, name: "docgame", title: "Doc Game", description: "A game with a document", image: nil, file: doc)
 
             for protected in [false, true] {
                 let photo = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: bubbleTestEntry(protectedMessage(1, peer: peer, media: localTestPhoto(1), protected: protected)), interaction: interaction, presentation: theme))
                 XCTAssertTrue(photo.visualCells.allSatisfy { $0.parameters.isProtected == protected }, "photo \(protected)")
 
-                let albumInfo = MessageGroupInfo(stableId: 5)
+                let albumInfo = EngineMessage.GroupInfo(stableId: 5)
                 let album = ChatHistoryEntry.groupedPhotos([2, 3].map { bubbleTestEntry(protectedMessage(Int32($0), peer: peer, media: localTestPhoto(Int64($0)), protected: protected, group: albumInfo)) }, groupInfo: albumInfo)
                 let grouped = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: album, interaction: interaction, presentation: theme))
                 XCTAssertEqual(grouped.visualCells.count, 2)
@@ -54,7 +54,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(label.linkRuns.contains { ($0.value as? String)?.hasSuffix("finder") == true }, !protected, "finder \(protected)")
                 XCTAssertEqual(attachment.parameters.isProtected, protected)
 
-                let fileInfo = MessageGroupInfo(stableId: 9)
+                let fileInfo = EngineMessage.GroupInfo(stableId: 9)
                 let files = [41, 42].map { id in
                     bubbleTestEntry(protectedMessage(Int32(id), peer: peer, media: localTestFile(Int64(id), mime: "application/pdf", attributes: [.FileName(fileName: "report\(id).pdf")]), protected: protected, group: fileInfo))
                 }
@@ -74,14 +74,14 @@ extension ChatHistoryMediaModeTests {
 
     func testSecretChatMediaAndCloudViewTimerProtection() throws {
         try cardContext { context, regular, cloudInteraction in
-            let secretId = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(3))
+            let secretId = EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(3))
             let secret = TelegramSecretChat(id: secretId, creationDate: 0, regularPeerId: regular.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
             let interaction = ChatInteraction(chatLocation: .peer(secretId), context: context, mode: .history)
             let size = CGSize(width: 460, height: 0)
-            let peers = SimpleDictionary<PeerId, Peer>([secretId: secret, regular.id: regular])
-            func secretEntry(id: Int32 = 1, media: Media, attributes: [MessageAttribute] = [], incoming: Bool = true) -> (Message, ChatHistoryEntry) {
+            let peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([secretId: secret, regular.id: regular])
+            func secretEntry(id: Int32 = 1, media: EngineRawMedia, attributes: [EngineMessage.Attribute] = [], incoming: Bool = true) -> (EngineRawMessage, ChatHistoryEntry) {
                 let msg = makeChatTestMessage(
-                    stableId: UInt32(id), id: MessageId(peerId: secretId, namespace: incoming ? Namespaces.Message.SecretIncoming : Namespaces.Message.Local, id: id),
+                    stableId: UInt32(id), id: EngineMessage.Id(peerId: secretId, namespace: incoming ? Namespaces.Message.SecretIncoming : Namespaces.Message.Local, id: id),
                     timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: incoming ? regular : nil, attributes: attributes, media: [media], peers: peers
                 )
                 return (msg, bubbleTestEntry(msg))

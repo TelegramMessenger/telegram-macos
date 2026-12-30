@@ -87,7 +87,7 @@ open class Window: NSWindow, PlatformNamedWindow {
     }()
 
     private static let layoutPlan = LoomLayoutPlan(document: layoutDocument)
-    private static let controls = Atomic(value: LoomLayoutPlan(document: layoutDocument).evaluate("controls", []))
+    private static let controls = Atomic(value: layoutPlan.evaluate("controls", []))
 
     public static func applyLayoutTokens(_ tokens: [String: Int]) {
         let layout = LoomLayoutPlan(document: layoutDocument, tokens: .record(tokens.mapValues(Value.int)))

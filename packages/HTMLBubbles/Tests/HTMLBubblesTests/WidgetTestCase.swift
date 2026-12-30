@@ -1,5 +1,4 @@
 import ColorPalette
-import LoomUI
 import TelegramCore
 import TelegramTheme
 import XCTest

@@ -185,7 +185,7 @@ final class InputContextLoomSessionTests: ChatUITestCase {
 
 extension ChatHistoryMediaModeTests {
     func testTabOnABotCommandKeepsTheRestOfTheText() throws {
-        let bot = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(332)), firstName: "Mock bot")
+        let bot = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(332)), firstName: "Mock bot")
         let interaction = ChatInteraction(chatLocation: .peer(bot.id), context: try sharedCardAccount())
         let session = InputContextLoomMedia(chatInteraction: interaction)
         let help = InputContextEntry.command(.init(peer: EnginePeer(bot), command: .init(text: "help", description: "")))

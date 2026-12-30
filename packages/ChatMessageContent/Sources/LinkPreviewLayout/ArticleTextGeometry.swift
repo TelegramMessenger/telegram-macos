@@ -1,5 +1,4 @@
 import Foundation
-import LoomUI
 import PlatformServices
 
 public enum ArticleTextGeometry {

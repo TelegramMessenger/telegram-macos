@@ -1,6 +1,5 @@
 import Foundation
 @testable import TelegramThemeShare
-import LoomUI
 import XCTest
 import ThemeTestSupport
 

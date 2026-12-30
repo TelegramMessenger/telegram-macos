@@ -99,6 +99,13 @@ test "a late reply after the report has finished does nothing" {
     expectCall("ui.push", count: 0)
 }
 
+test "a required report needs more than paragraph breaks" {
+    set(comment: "\n\n")
+    handle("primary")
+    expectCall("ui.shake", args: ["comment"], count: 1)
+    expectCall("ui.request", count: 0)
+}
+
 test "nested options report their own screen and hand the report back once" {
     scenario("list")
     set(nested: true)

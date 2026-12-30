@@ -1,4 +1,3 @@
-import LoomCore
 import PlatformServices
 import Foundation
 import AppAnalytics
@@ -8,7 +7,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import ChatModeTypes
-import LoomUI
 
 public extension AppAction {
     static var starsGiftTransferBlockchainOption: AppAction<(PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext), (title: String, icon: String, action: () -> Void)?> { .init("stars.giftTransferBlockchainOption") }

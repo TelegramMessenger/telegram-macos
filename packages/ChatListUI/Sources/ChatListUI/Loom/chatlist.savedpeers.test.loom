@@ -84,3 +84,20 @@ test "deleting a saved chat names that chat in both questions" {
     expectCall("ui.confirmDestructive", args: ["Delete", "Travel\n\nAre you sure you want to delete saved messages?", "Delete"], count: 1)
     expectCall("savedMessages.delete", args: ["7"], count: 1)
 }
+
+test "a search finds My Notes and hidden authors by the names their rows show" {
+    set(data: ["ready": true, "accountPeerId": "10", "items": [
+        ["id": "10", "threadId": "10", "title": "Alice Lee", "avatar": "peer:10", "isSelf": true, "userPeer": true, "text": "Draft"],
+        ["id": "2666000", "threadId": "2666000", "title": "Service", "avatar": "peer:2666000", "anonymous": true, "userPeer": true, "text": "Hi"],
+        ["id": "7", "threadId": "7", "title": "Travel", "avatar": "peer:7", "text": "Map"]
+    ]])
+    set(search: ["query": "my no", "active": true, "responder": true], matches: ["query": "my no", "items": []])
+    expect(count(found()) == 1 && searchTitle(found()[0]) == "My Notes" && found()[0].avatar == "chatList:myNotes")
+    expect(element("search-10").exists && !element("search-2666000").exists && !element("empty-search").exists)
+    tap("search-10")
+    expectCall("navigate.savedChat", args: ["10"])
+    set(search: ["query": "hidden", "active": true, "responder": true], matches: ["query": "hidden", "items": []])
+    expect(count(found()) == 1 && searchTitle(found()[0]) == "Author Hidden" && element("search-2666000").exists)
+    set(search: ["query": "ali", "active": true, "responder": true], matches: ["query": "ali", "items": [["id": "10", "title": "Alice Lee"], ["id": "42", "title": "Alice"]]])
+    expect(!element("search-10").exists && element("search-42").exists)
+}

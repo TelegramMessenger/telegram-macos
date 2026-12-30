@@ -1,7 +1,6 @@
 import InputDataUI
 import TelegramMediaImages
 import LoomCore
-import LoomUI
 
 final class GalleryThumbnails {
     let images = LoomMediaImages()

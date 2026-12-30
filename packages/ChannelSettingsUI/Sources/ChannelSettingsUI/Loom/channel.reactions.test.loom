@@ -94,16 +94,17 @@ test "a failed save gives the button back and shows the alert" {
 
 test "boostRequired opens shared navigate.boost reactions info" {
     scenario("boostRequired")
+    set(entities: [["type": "customEmoji", "fileId": "901"], ["type": "customEmoji", "fileId": "902"], ["type": "customEmoji", "fileId": "903"]])
     handle("primary")
     advance(1)
-    expectCall("navigate.boost", args: ["100", "reactions"], count: 1)
+    expectCall("navigate.boost", args: ["100", "reactions:3"], count: 1)
     expect(state("button").loading == false)
     expect(state("canSave") == true)
 }
 
-test "channel defaults to half the limit and clamps an existing maximum" {
+test "channel without its own maximum shows the limit and clamps an existing maximum" {
     set(limit: 11, maximum: nil)
-    expect(reactionLimit() == 5)
+    expect(reactionLimit() == 11)
     set(maximum: 22)
     expect(reactionLimit() == 11)
     handle("select", args: ["max_limit", 2])
@@ -200,4 +201,13 @@ test "channel reactions recovers at the save deadline" {
     advance(15000)
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 1)
+}
+
+test "another reaction in a channel without its own maximum doesn't lower the maximum" {
+    set(peerId: "100", allowed: [["builtin": "👍"], ["builtin": "👎"]], maximum: nil, paid: false, paidId: "90", available: [["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true], ["reaction": ["builtin": "👎"], "fileId": "11", "isEnabled": true]])
+    handle("change", args: ["available"])
+    handle("toggleFallback", args: ["emojies", "11", "👎", false])
+    handle("primary")
+    advance(1)
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"]], "maxReactionCount": 11, "starsAllowed": false]])
 }

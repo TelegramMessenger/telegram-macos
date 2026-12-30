@@ -3,7 +3,6 @@ import Foundation; import PeerInfoLayout
 import InputDataUI
 import InputView
 import LoomCore
-import LoomUI
 import TelegramCore
 import TelegramTheme
 import TelegramUtils

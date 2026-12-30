@@ -297,6 +297,7 @@ A document reads and writes only these keys. Every other key reads as nil and re
 | `media.group_attachments`, `media.high_quality_stories`, `media.send_large_photos` | bool | |
 | `app.calls_tab`, `app.contacts_tab`, `app.menu_bar_icon`, `app.sidebar`, `app.translate_bar`, `app.preview_chats` | bool | Base and additional app settings |
 | `app.interface_scale` | `0` (Auto) or `50` through `200` in steps of `5`, as a string | `FastSettings.interfaceScale` |
+| `app.manual_interface_scale` | `50` through `200` in steps of `5`, as a string | Last percentage before switching to Auto, shared by Settings and Appearance in this profile. Changing it does not resize windows. |
 | `app.copy_formatting`, `app.empty_tips`, `app.show_ids`, `app.in_app_sounds` | bool | `FastSettings` |
 | `input.spell_check`, `input.grammar_check`, `input.auto_correct`, `input.smart_quotes` | bool | Text input spelling and quotes. Grammar is checked only on a Mac (`app.features().grammarCheck`) |
 | `input.send_with` | `enter` or `cmd_enter` | |

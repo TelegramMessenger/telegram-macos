@@ -228,11 +228,11 @@ public enum ChatUnfinishedEdits {
 
     public static func keep(_ state: ChatEditState?, in place: SubmittedEdit.Place, of engine: TelegramEngine) {
         let kept = state.map { [Kept(edit: SubmittedEdit(number: 0, edit: $0, place: place, composer: .init()), account: engine.account)] } ?? []
-        _ = all.modify { $0.filter { $0.account != nil && ($0.edit.place != place || $0.account?.postbox !== engine.account.postbox) } + kept }
+        _ = all.modify { $0.filter { $0.account != nil && ($0.edit.place != place || $0.account !== engine.account) } + kept }
     }
 
     static func state(in place: SubmittedEdit.Place?, of engine: TelegramEngine?) -> ChatEditState? {
-        all.with { $0.first { $0.edit.place == place && $0.account?.postbox === engine?.account.postbox }?.edit.edit }
+        all.with { $0.first { $0.edit.place == place && $0.account === engine?.account }?.edit.edit }
     }
 
     public static func store() {

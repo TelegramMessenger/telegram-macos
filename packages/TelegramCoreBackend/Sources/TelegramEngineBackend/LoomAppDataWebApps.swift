@@ -38,22 +38,29 @@ extension LoomAppDataAccountBackend {
     }
 }
 
+public extension LoomAppDataRequests {
+    func send(_ action: LoomAppDataAction, through dispatch: (String, String) -> Void, _ start: @escaping () -> Void) {
+        dispatch(action.rawValue, reserve(action, start))
+    }
+    func run<T, E>(_ action: LoomAppDataAction, through dispatch: @escaping (String, String) -> Void, _ signal: Signal<T, E>) -> Signal<T, E> {
+        Signal { subscriber in
+            let disposable = MetaDisposable()
+            let ticket = self.reserve(action) { disposable.set(signal.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)) }
+            dispatch(action.rawValue, ticket)
+            return ActionDisposable {
+                disposable.dispose()
+                Queue.mainQueue().async { self.cancel(ticket) }
+            }
+        }
+    }
+}
+
 extension LoomAppDataAccountBackend {
     struct LiveSession {
         let requests = LoomAppDataRequests()
         let state: (@escaping (Value) -> Void) -> () -> Void, dispatch: (String, String) -> Void
-        func send(_ action: LoomAppDataAction, _ start: @escaping () -> Void) { dispatch(action.rawValue, requests.reserve(action, start)) }
-        func run<T, E>(_ action: LoomAppDataAction, _ signal: Signal<T, E>) -> Signal<T, E> {
-            Signal { subscriber in
-                let disposable = MetaDisposable()
-                let ticket = requests.reserve(action) { disposable.set(signal.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)) }
-                dispatch(action.rawValue, ticket)
-                return ActionDisposable {
-                    disposable.dispose()
-                    Queue.mainQueue().async { requests.cancel(ticket) }
-                }
-            }
-        }
+        func send(_ action: LoomAppDataAction, _ start: @escaping () -> Void) { requests.send(action, through: dispatch, start) }
+        func run<T, E>(_ action: LoomAppDataAction, _ signal: Signal<T, E>) -> Signal<T, E> { requests.run(action, through: dispatch, signal) }
     }
     public func webPage(state: @escaping (@escaping (Value) -> Void) -> () -> Void, dispatch: @escaping (String, String) -> Void) -> (
     key: String, close: () -> Void, biometry: (EnginePeer.Id) -> Signal<TelegramBotBiometricsState?, NoError>,

@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 import TelegramRust
 
 public struct InstantPageV2RevealCostMap {

@@ -418,7 +418,7 @@ ZStack(alignment: .topLeading) {
         }
         ColorFill(color: acceptHeight() > 0 ? "background" : "clear") {}.frame(width: data.width, height: 174)
     }
-    Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides") {
+    Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides", rtl: env.rtl) {
         for s in [activeSlide] key s.id {
             if s.kind == "video" {
                 FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)

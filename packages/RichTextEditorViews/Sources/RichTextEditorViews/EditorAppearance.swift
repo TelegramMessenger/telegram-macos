@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Colors; import Foundation; import PlatformServices
 import EditorButtonColors
 import RichTextEditorCore
 

@@ -95,18 +95,23 @@ func profileCenter(total, extent) = round((total - extent) / 2)
 func profilePremiumTitle() = l10n("Chat.Empty.PremiumRequired.Action")
 func profilePremiumSize() = text.measure(profilePremiumTitle(), ["style": "appText", "size": 13, "weight": "medium"], 1000000, 1)
 
+let profilePadding = 20
+let profileMinimumWidth = 300
+let profileObstructionGap = 16
+let profileVerticalOffset = 40
+
 func profilePlacement(p) {
-    let padding = p.padding
-    let offset = p.vertical ? p.verticalOffset : 0
+    let padding = profilePadding
+    let offset = p.vertical ? profileVerticalOffset : 0
     let textWidth = p.body.w
     let textHeight = p.body.h
-    let panelWidth = p.media || p.stand || p.link ? max(textWidth + padding, p.minimumWidth) : textWidth + padding
+    let panelWidth = p.media || p.stand || p.link ? max(textWidth + padding, profileMinimumWidth) : textWidth + padding
     let premiumHeight = p.premium ? profilePremiumSize()[1] + 20 : 0
     let panelHeight = textHeight + padding + (p.media.h ?? 0) + (p.stand ? p.stand.h + padding + 10 : 0)
         + (p.premium ? premiumHeight + padding : 0) + (p.sticker ? p.sticker.h + 10 : 0) + (p.link ? p.link.h + 8 : 0)
     let panelX = profileCenter(p.w, panelWidth) + offset
     let centeredY = profileCenter(p.h, panelHeight)
-    let panelY = p.bottom > 0 ? max(0, min(centeredY, p.h - p.bottom - p.obstructionGap - panelHeight)) : centeredY
+    let panelY = p.bottom > 0 ? max(0, min(centeredY, p.h - p.bottom - profileObstructionGap - panelHeight)) : centeredY
     let bodyX = profileCenter(panelWidth, textWidth)
     let bodyY = p.stand ? padding + p.stand.h + 10 : p.media ? p.media.h + 10 : p.sticker ? 10 : profileCenter(panelHeight, textHeight)
     let radius = p.media || p.stand || p.body.lines != 1 ? 20 : textHeight / 2
@@ -150,10 +155,10 @@ component EmptyProfileCard(p) {
         }
         if p.stand.colors {
             EmptyPeerStandArt(colors: p.stand.colors, width: p.stand.w, height: p.stand.h, pattern: p.stand.pattern, code: p.stand.code)
-                .offset(x: profileCenter(g.w, p.stand.w), y: p.padding).id("empty-peer-art").accessibility(role: "none")
+                .offset(x: profileCenter(g.w, p.stand.w), y: profilePadding).id("empty-peer-art").accessibility(role: "none")
         } else if p.stand {
             Icon(name: p.stand.source).frame(width: p.stand.w, height: p.stand.h)
-                .offset(x: profileCenter(g.w, p.stand.w), y: p.padding).id("empty-peer-art")
+                .offset(x: profileCenter(g.w, p.stand.w), y: profilePadding).id("empty-peer-art")
         }
         EmptyPeerLabel(label: p.body, x: g.bodyX, y: g.bodyY)
         if !p.stand && !p.media && p.sticker {

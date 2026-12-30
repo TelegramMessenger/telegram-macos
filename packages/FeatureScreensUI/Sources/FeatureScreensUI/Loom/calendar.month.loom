@@ -31,6 +31,8 @@ func monthLabel(timestamp, pattern, language) = capitalizedName(formatDate(times
 
 func monthYearLabel(timestamp, language) = monthLabel(timestamp, (language == "ru" ? nil : datePattern("yMMMM", language)) ?? "LLLL yyyy", language)
 
+func dayTitle(start, language) = formatDate(start + noon, "full", language)
+
 func weekdaySymbols(language) = map(range(7), index => formatDate(time.dayStart(2023, 1, 1 + index) + noon, ["pattern": "EEE", "calendar": "gregorian"], language))
 
 func firstWeekday(locale) = locale.dates?.firstWeekday ?? 2
@@ -44,7 +46,7 @@ func grid(year, month, now, language) {
         "title": monthYearLabel(start, language),
         "weekday": time.dateParts(start).weekday,
         "symbols": weekdaySymbols(language),
-        "days": map(range(1, daysInMonth(year, month) + 1), day => ["date": time.dayStart(year, month, day), "title": formatDate(time.dayStart(year, month, day) + noon, "full")]),
+        "days": map(range(1, daysInMonth(year, month) + 1), day => ["date": time.dayStart(year, month, day), "title": dayTitle(time.dayStart(year, month, day), language)]),
         "today": dayParts(now)
     ]
 }

@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -45,8 +45,7 @@ final class PullQuoteBox {
     private var quoteTextHeight: CGFloat {
         let height = layout.boundingHeight
         guard textLength == 0 else { return height }
-        let font = mapper.styleSheet.font(for: .pullQuote, attributes: CharacterAttributes())
-        return max(height, font.ascender - font.descender + font.leading)
+        return max(height, mapper.styleSheet.font(for: .pullQuote, attributes: CharacterAttributes()).editorLineHeight)
     }
 
     private(set) lazy var authorFont = mapper.styleSheet.font(for: .caption, attributes: CharacterAttributes(bold: true, italic: true))
@@ -58,8 +57,7 @@ final class PullQuoteBox {
 
     private var authorEmptyLineHeight: CGFloat {
         guard authorLayout.length == 0 else { return 0 }
-        let font = authorFont
-        return font.ascender - font.descender + font.leading
+        return authorFont.editorLineHeight
     }
 
     func authorTypingAttributes() -> [NSAttributedString.Key: Any] {

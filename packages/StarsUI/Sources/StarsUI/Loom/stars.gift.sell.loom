@@ -123,7 +123,7 @@ on submit(id) {
 }
 
 on toggle(id) {
-    if id == "onlyTon" && !restrictsTrading && !needsTon(sale, restrictsTrading) {
+    if id == "onlyTon" && !submitted && !restrictsTrading && !needsTon(sale, restrictsTrading) {
         let previous = currency
         let typed = amountText
         currency = previous == "ton" ? "stars" : "ton"
@@ -184,7 +184,7 @@ Surface(role: .page) {
                         Media(currency == "ton" ? "lottie:ton_logo:loop" : "lottie:star_currency_new:loop").frame(width: 20, height: 20).id("currencyIcon")
                     }.padding(leading: 11, trailing: 8)
                     AmountInputField(placeholder: l10n(currency == "ton" ? "Star.Nft.Sell.Placeholder.Ton" : "Fragment.Star.AmountPlaceholder"), text: $amountText, id: "amount", over: quote.amount == nil)
-                        .onChange { emit("input", "amount", amountText) }
+                        .disabled(submitted).onChange { emit("input", "amount", amountText) }
                         .onTap { emit("submit", "amount") }
                     if quote.usd != "" {
                         GiftSellFiatLabel(text: quote.usd).padding(leading: 8, trailing: 10).priority(1).id("usd")
@@ -195,7 +195,7 @@ Surface(role: .page) {
             if !restrictsTrading {
                 SectionGap()
                 Card {
-                    SwitchRow(title: l10n("Star.Sell.Ton.OnlyAccept"), on: currency == "ton", id: "onlyTon", enabled: !needsTon(sale, restrictsTrading))
+                    SwitchRow(title: l10n("Star.Sell.Ton.OnlyAccept"), on: currency == "ton", id: "onlyTon", enabled: !needsTon(sale, restrictsTrading)).busy(submitted)
                 }
                 Footer(text: l10n("Star.Sell.Ton.Description")).id("tonDesc")
             }

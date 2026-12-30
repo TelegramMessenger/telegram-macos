@@ -4,12 +4,12 @@ import TelegramCore
 @testable import ChatUI
 
 final class ChatCompactForwardPhotoTests: ChatUITestCase {
-    private let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private let authorId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+    private let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let authorId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
 
     func testForwardHeaderPhotoSlotAttachmentAndCardChrome() throws {
-        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1,
-                                      peers: SimpleDictionary([chatId: makeChatTestUser(id: chatId, firstName: "Chat"), authorId: makeChatTestUser(id: authorId, firstName: "Mike")]))
+        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: chatId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1,
+                                      peers: EngineSimpleDictionary([chatId: makeChatTestUser(id: chatId, firstName: "Chat"), authorId: makeChatTestUser(id: authorId, firstName: "Mike")]))
         func makeHeader(withPhoto: Bool) throws -> ChatCompactForward.Header {
             let s = "Forwarded from:## Mike"
             let ph = (s as NSString).range(of: "##")
@@ -83,19 +83,19 @@ extension ChatHistoryMediaModeTests {
         applyMacEnglishStrings()
         try cardContext { context, peer, interaction in
             let me = user(context.peerId, name: "Me")
-            let alice = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Alice")
-            let bot = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), firstName: "Stickers", username: "Stickers", botInfo: .init(flags: [], inlinePlaceholder: nil), flags: [.isVerified])
-            let channel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9)), title: "News", info: .broadcast(.init(flags: [])))
-            let scamChannel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(20)), title: "Flagged", info: .broadcast(.init(flags: [])), flags: [.isScam])
-            let profileChannel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(21)), title: "Profile", info: .broadcast(.init(flags: [.messagesShouldHaveProfiles])))
-            let privateChannel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(14)), title: "Private", participationStatus: .left, info: .broadcast(.init(flags: [])))
+            let alice = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Alice")
+            let bot = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), firstName: "Stickers", username: "Stickers", botInfo: .init(flags: [], inlinePlaceholder: nil), flags: [.isVerified])
+            let channel = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9)), title: "News", info: .broadcast(.init(flags: [])))
+            let scamChannel = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(20)), title: "Flagged", info: .broadcast(.init(flags: [])), flags: [.isScam])
+            let profileChannel = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(21)), title: "Profile", info: .broadcast(.init(flags: [.messagesShouldHaveProfiles])))
+            let privateChannel = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(14)), title: "Private", participationStatus: .left, info: .broadcast(.init(flags: [])))
             func stickerFile(_ id: Int64, _ ext: String, _ mime: String) -> TelegramMediaFile {
                 localTestFile(id, mime: mime, attributes: [.FileName(fileName: "sticker.\(ext)"), .Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))])
             }
 
-            let userFwd = MessageForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
-            let postFwd = MessageForwardInfo(author: alice, source: channel, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
-            let ownFwd = MessageForwardInfo(author: channel, source: channel, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
+            let userFwd = EngineMessage.ForwardInfo(author: alice, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
+            let postFwd = EngineMessage.ForwardInfo(author: alice, source: channel, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
+            let ownFwd = EngineMessage.ForwardInfo(author: channel, source: channel, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
             let size = CGSize(width: 460, height: 0)
 
             let stickerRow = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: bubbleTestEntry(bubbleMessage(id: 3, flags: [.Incoming], peer: peer, author: peer, media: [stickerFile(11, "webp", "image/webp")], forwardInfo: userFwd)), interaction: interaction, presentation: theme))
@@ -113,10 +113,10 @@ extension ChatHistoryMediaModeTests {
             for (index, (ext, mime)) in [("tgs", "application/x-tgsticker"), ("webm", "video/webm"), ("webp", "image/webp")].enumerated() {
                 let fileId = Int64(index + 11)
                 let sticker = stickerFile(fileId, ext, mime)
-                for (author, source, signature) in [(bot as Peer, nil as TelegramChannel?, nil as String?), (alice, nil, nil), (channel, channel, nil), (channel, channel, "Editor")] {
-                    func fwdMsg(_ id: Int32, text: String = "", media: [Media] = []) -> Message {
-                        let fwd = MessageForwardInfo(author: author, source: source, sourceMessageId: source.map { MessageId(peerId: $0.id, namespace: Namespaces.Message.Cloud, id: id) }, date: 1_700_000_000, authorSignature: signature, psaType: nil, flags: [])
-                        return bubbleMessage(id: id, flags: [.Incoming], peer: peer, author: peer, media: media, forwardInfo: fwd).withUpdatedText(text).withUpdatedPeers(SimpleDictionary([peer.id: peer, author.id: author]))
+                for (author, source, signature) in [(bot as EngineRawPeer, nil as TelegramChannel?, nil as String?), (alice, nil, nil), (channel, channel, nil), (channel, channel, "Editor")] {
+                    func fwdMsg(_ id: Int32, text: String = "", media: [EngineRawMedia] = []) -> EngineRawMessage {
+                        let fwd = EngineMessage.ForwardInfo(author: author, source: source, sourceMessageId: source.map { EngineMessage.Id(peerId: $0.id, namespace: Namespaces.Message.Cloud, id: id) }, date: 1_700_000_000, authorSignature: signature, psaType: nil, flags: [])
+                        return bubbleMessage(id: id, flags: [.Incoming], peer: peer, author: peer, media: media, forwardInfo: fwd).withUpdatedText(text).withUpdatedPeers(EngineSimpleDictionary([peer.id: peer, author.id: author]))
                     }
                     let sMsg = fwdMsg(2, media: [sticker])
                     for grouped in [false, true] {
@@ -131,14 +131,14 @@ extension ChatHistoryMediaModeTests {
                     }
                 }
 
-                let sourcePost = MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 55)
-                let chanFwd = MessageForwardInfo(author: channel, source: channel, sourceMessageId: sourcePost, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
-                let savedMsg = makeChatTestMessage(stableId: UInt32(200 + index), id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: Int32(200 + index)), timestamp: 1_700_000_010, forwardInfo: chanFwd, author: me, attributes: [SourceReferenceMessageAttribute(messageId: sourcePost)], media: [sticker], peers: SimpleDictionary([context.peerId: me, channel.id: channel]))
-                let profileMsg = makeChatTestMessage(stableId: UInt32(220 + index), id: MessageId(peerId: profileChannel.id, namespace: Namespaces.Message.Cloud, id: Int32(220 + index)), timestamp: 1_700_000_010, flags: [.Incoming], forwardInfo: chanFwd, author: channel, attributes: [ViewCountMessageAttribute(count: 12)], media: [sticker], peers: SimpleDictionary([profileChannel.id: profileChannel, channel.id: channel]))
-                let narrowMsg = bubbleMessage(id: Int32(240 + index), flags: [.Incoming], peer: peer, author: peer, media: [sticker], forwardInfo: chanFwd).withUpdatedPeers(SimpleDictionary([peer.id: peer, channel.id: channel]))
-                let srcOnlyMsg = bubbleMessage(id: Int32(260 + index), flags: [.Incoming], peer: peer, author: peer, media: [sticker], forwardInfo: .init(author: nil, source: channel, sourceMessageId: sourcePost, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])).withUpdatedPeers(SimpleDictionary([peer.id: peer, channel.id: channel]))
-                let scamMsg = bubbleMessage(id: Int32(280 + index), flags: [.Incoming], peer: peer, author: peer, media: [sticker], forwardInfo: .init(author: scamChannel, source: scamChannel, sourceMessageId: MessageId(peerId: scamChannel.id, namespace: Namespaces.Message.Cloud, id: 12), date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])).withUpdatedPeers(SimpleDictionary([peer.id: peer, scamChannel.id: scamChannel]))
-                let privMsg = bubbleMessage(id: Int32(300 + index), flags: [.Incoming], peer: peer, author: peer, media: [sticker], forwardInfo: .init(author: privateChannel, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])).withUpdatedPeers(SimpleDictionary([peer.id: peer, privateChannel.id: privateChannel]))
+                let sourcePost = EngineMessage.Id(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 55)
+                let chanFwd = EngineMessage.ForwardInfo(author: channel, source: channel, sourceMessageId: sourcePost, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
+                let savedMsg = makeChatTestMessage(stableId: UInt32(200 + index), id: EngineMessage.Id(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: Int32(200 + index)), timestamp: 1_700_000_010, forwardInfo: chanFwd, author: me, attributes: [SourceReferenceMessageAttribute(messageId: sourcePost)], media: [sticker], peers: EngineSimpleDictionary([context.peerId: me, channel.id: channel]))
+                let profileMsg = makeChatTestMessage(stableId: UInt32(220 + index), id: EngineMessage.Id(peerId: profileChannel.id, namespace: Namespaces.Message.Cloud, id: Int32(220 + index)), timestamp: 1_700_000_010, flags: [.Incoming], forwardInfo: chanFwd, author: channel, attributes: [ViewCountMessageAttribute(count: 12)], media: [sticker], peers: EngineSimpleDictionary([profileChannel.id: profileChannel, channel.id: channel]))
+                let narrowMsg = bubbleMessage(id: Int32(240 + index), flags: [.Incoming], peer: peer, author: peer, media: [sticker], forwardInfo: chanFwd).withUpdatedPeers(EngineSimpleDictionary([peer.id: peer, channel.id: channel]))
+                let srcOnlyMsg = bubbleMessage(id: Int32(260 + index), flags: [.Incoming], peer: peer, author: peer, media: [sticker], forwardInfo: .init(author: nil, source: channel, sourceMessageId: sourcePost, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])).withUpdatedPeers(EngineSimpleDictionary([peer.id: peer, channel.id: channel]))
+                let scamMsg = bubbleMessage(id: Int32(280 + index), flags: [.Incoming], peer: peer, author: peer, media: [sticker], forwardInfo: .init(author: scamChannel, source: scamChannel, sourceMessageId: EngineMessage.Id(peerId: scamChannel.id, namespace: Namespaces.Message.Cloud, id: 12), date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])).withUpdatedPeers(EngineSimpleDictionary([peer.id: peer, scamChannel.id: scamChannel]))
+                let privMsg = bubbleMessage(id: Int32(300 + index), flags: [.Incoming], peer: peer, author: peer, media: [sticker], forwardInfo: .init(author: privateChannel, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])).withUpdatedPeers(EngineSimpleDictionary([peer.id: peer, privateChannel.id: privateChannel]))
                 for (msg, chatInt, w, render, expectBox, tag) in [(savedMsg, savedInt, CGFloat(460), ChatItemRenderType.bubble, true, "Saved"), (profileMsg, channelInt, 460, .bubble, true, "Profile"), (narrowMsg, interaction, 280, .bubble, false, "Narrow"), (narrowMsg, interaction, 460, .list, false, "List"), (srcOnlyMsg, interaction, 460, .bubble, true, "SrcOnly"), (scamMsg, interaction, 460, .bubble, true, "Scam"), (privMsg, interaction, 460, .bubble, true, "Private")] {
                     let rows = prepareRows([.MessageEntry(msg, msg.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), .ShortHeader, .init())], interaction: chatInt, width: w)
                     try assertStickerAdmitted(rows, key: Int(msg.stableId), ext: ext, expectBox: expectBox, label: "\(tag) .\(ext)")

@@ -4,7 +4,6 @@ import FoundationNetworking
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import LoomUI
 import MiniAppSecurity
 import PlatformServices
 import SwiftSignalKit
@@ -17,7 +16,7 @@ final class WebsitePageTests: WebPageTestCase {
     private var state = WebpageModalState()
     private var tokens: [String] = []
     private var page: WebpageModalPage?
-    private var screen: LoomScreenController? { page?.controller as? LoomScreenController }
+    private var screen: LoomScreenController? { page?.controller }
     private let states = MetaDisposable()
     private let start = URL(string: "tonsite://foundation.ton/docs")!
 

@@ -99,7 +99,7 @@ let package = Package(
             .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "WindowChrome", package: "LoomAppKit"),
         ] + ["ApiCredentials", "AppWiring", "AuthUI", "CallsUI", "ChatHistoryModel", "FeatureNavigation", "InputDataUI", "InputTextView", "LoomCompilerXPC", "LoomTelegram", "LoomTelegramAPI", "LocalAnimations", "LottiePlayer", "MediaDecodeXPC", "MediaRecorder", "PlatformServices", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + screens.map { .product(name: $0, package: $0) } + services + linuxStart, exclude: ownFilms),
-        .executableTarget(name: "TelegramDesktop", dependencies: ["TelegramStart", .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")] + platform,
+        .executableTarget(name: "TelegramDesktop", dependencies: ["TelegramStart", .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "PlatformServices", package: "PlatformServices")] + platform,
                           linkerSettings: [.unsafeFlags(linkerFlags, .when(platforms: [.linux, .macOS, .windows]))]),
         .testTarget(name: "DeviceNameTests", dependencies: [
             "TelegramStart", .product(name: "LoomDesktopHost", package: "LoomDesktop"),

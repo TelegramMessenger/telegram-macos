@@ -2754,6 +2754,66 @@ class FfmpegPreflightTests(unittest.TestCase):
 
 
 class ChannelTests(unittest.TestCase):
+    def test_cargo_archive_relinks_app_and_tests_independently(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ):
+            os.environ.pop("CLIENT_NATIVE_LIBRARY", None)
+            scratch = Path(temporary).resolve()
+            folder = scratch / "target/triple/release"
+            folder.mkdir(parents=True)
+            archive = folder / "client_native.lib"
+            archive.write_bytes(b"one")
+            program = scratch / "Telegram.exe"
+            tests = scratch / "TelegramHostPackageTests.xctest.exe"
+            linked = []
+
+            def link(*command, **environment):
+                self.assertEqual(environment["CLIENT_NATIVE_LIBRARY"], folder.as_posix())
+                for file in [program, tests] if "--build-tests" in command else [program]:
+                    if not file.exists():
+                        linked.append(file)
+                        file.write_bytes(archive.read_bytes())
+
+            def run(*options):
+                linked.clear()
+                args = ["build.py", "--unchecked", "--engine", temporary, "--scratch", temporary, *options]
+                with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()):
+                    build.main()
+                return list(linked)
+
+            with patch.multiple(build, SYSTEM="Windows", PROGRAM="{}.exe".format, GRAMMARS=Path(__file__), **window_fixture(scratch),
+                                run=cargo_outputs(folder), call_engine=lambda *_: scratch, rust_library=lambda *_, **__: True,
+                                windows_resource=lambda *_: "resource", short_folder=lambda _: contextlib.nullcontext([]),
+                                app_information=lambda *_: {"SOURCE": "DEBUG"}, products=lambda *_, **__: scratch, build_app=link,
+                                inputs=lambda *_: "same", build_helpers=Mock(), copy_data=Mock(), copy_zoneinfo=Mock(),
+                                place_resources=Mock(), copy_plane=Mock()):
+                self.assertEqual(run("--test"), [program, tests])
+                self.assertEqual(run("--test"), [])
+                archive.write_bytes(b"two")
+                self.assertEqual(run(), [program])
+                self.assertEqual(program.read_bytes(), b"two")
+                self.assertEqual(tests.read_bytes(), b"one")
+                self.assertEqual(run("--test"), [tests])
+                self.assertEqual(tests.read_bytes(), b"two")
+                self.assertEqual(run("--test"), [])
+
+                def interrupted(*command, **environment):
+                    link(*command, **environment)
+                    raise InterruptedError
+
+                archive.write_bytes(b"new")
+                with patch.object(build, "build_app", interrupted), self.assertRaises(InterruptedError):
+                    run()
+                archive.write_bytes(b"two")
+                self.assertEqual(run(), [program])
+                self.assertEqual(program.read_bytes(), b"two")
+                self.assertEqual(run("--test"), [])
+
+                with patch.object(build, "build_app", side_effect=lambda *a, **k: archive.write_bytes(b"end")):
+                    run()
+                self.assertFalse((scratch / "last-build.json").exists())
+                self.assertEqual(run(), [program])
+                self.assertEqual(program.read_bytes(), b"end")
+
     def app_build(self, system, configuration):
         arguments = ["build.py", "--engine", "engine", "--unchecked", "--configuration", configuration]
         scripts = []
@@ -2764,7 +2824,8 @@ class ChannelTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ), patch.object(sys, "argv", arguments + ["--scratch", temporary]), patch.object(shutil, "copyfile"), \
                 patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=library, bash=library,
-                               windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([])), \
+                               windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([]),
+                               products=lambda *_, **__: Path(temporary)), \
                 patch.object(build, "inputs", return_value=None), patch.object(build, "run", cargo_outputs(Path(temporary))), \
                 patch.object(build, "build_app", side_effect=InterruptedError) as swift, self.assertRaises(InterruptedError):
             build.main()

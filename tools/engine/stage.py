@@ -206,7 +206,8 @@ def generated_api(cache, *, jobs=None):
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
 
     def runnable():
-        return not program.is_symlink() and program.is_file() and (sys.platform == "win32" or os.access(program, os.X_OK))
+        return (not program.is_symlink() and program.is_file() and program.stat().st_size > 0
+                and (sys.platform == "win32" or os.access(program, os.X_OK)))
 
     ready = runnable()
     if changed or not ready:
@@ -469,8 +470,9 @@ def main():
     if options.jobs is not None and options.jobs < 1:
         parser.error("--jobs must be a positive integer")
     output = options.output.resolve()
-    if output.exists() and not output.is_dir():
-        sys.exit(f"{output} is not a directory: choose another folder")
+    for folder in (output, *output.parents):
+        if folder.exists() and not folder.is_dir():
+            sys.exit(f"{folder} is not a directory: choose another folder")
     cache = output / "cache"
     if options.save:
         if not cache.is_dir():

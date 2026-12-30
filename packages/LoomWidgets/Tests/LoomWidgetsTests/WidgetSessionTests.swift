@@ -1,4 +1,3 @@
-import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 import LoomUI

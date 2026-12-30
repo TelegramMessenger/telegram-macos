@@ -4,7 +4,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import LoomUI
 
 public final class AltTabSwitcher: LoomBoundLibrary {
     fileprivate weak var controller: LoomScreenModal?

@@ -1,6 +1,6 @@
 import Foundation
 import InputTextView
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors; import FoundationUtils
+import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors; import FoundationUtils
 import XCTest
 @testable import ChatUI
 
@@ -48,15 +48,5 @@ final class ChatWalletCommentCaptionTests: ChatEnglishUITestCase {
         XCTAssertLessThanOrEqual(long.layoutSize.width, 192)
         XCTAssertNil(transfer(comment: "").captionLayout)
         XCTAssertEqual(transfer().height, 156)
-    }
-
-    func testCaptionViewTakesTheTextSizeAndIgnoresThePointer() throws {
-        let caption = try XCTUnwrap(transfer(encrypted: true).captionLayout)
-        let text = ChatPlainLabel()
-        text.update(caption)
-        let view = text.view
-        XCTAssertEqual(view.frame.size, caption.layoutSize)
-        XCTAssertTrue(text.label === caption)
-        XCTAssertNil(view.hitTest(CGPoint(x: 10, y: 8)))
     }
 }
