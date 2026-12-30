@@ -117,7 +117,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     public func prepareForPresentation() {
         guard let panelScreen else { return }
         if panelScreen.isLoaded() {
-            selectedController.handle("prepare")
+            selectedController.loomView?.dispatch("prepare", [])
             warmShellMaterial()
             return
         }
