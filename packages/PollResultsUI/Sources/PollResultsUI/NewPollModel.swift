@@ -61,12 +61,6 @@ struct NewPollOption: Equatable {
     var textState: Updated_ChatTextInputState
     let selected: Bool
     private(set) var media: NewPollMedia?
-
-    func outgoing(index: Int, date: Int32? = nil, addedBy: EnginePeer.Id) -> TelegramMediaPollOption? {
-        let input = textState.trimmed.textInputState()
-        guard let identifier = PollDraftOptionRules.optionIdentifier(forPreparedText: input.inputText, index: index) else { return nil }
-        return TelegramMediaPollOption(text: input.inputText, entities: input.messageTextEntities(), opaqueIdentifier: identifier, media: media?.media, date: date, addedBy: addedBy)
-    }
 }
 
 struct NewPollState: Equatable {
@@ -101,7 +95,19 @@ struct NewPollState: Equatable {
     }
 
     func addedOption(existingOptionCount: Int, accountPeerId: EnginePeer.Id, timestamp: Int32, isPremium: Bool) -> TelegramMediaPollOption? {
-        forSending(isPremium: isPremium).options.first?.outgoing(index: existingOptionCount, date: timestamp, addedBy: accountPeerId)
+        guard let option = options.first else {
+            return nil
+        }
+        let input = pollTextInputForSending(option.textState.textInputState(), isPremium: isPremium).textInputState()
+        return preparedOption(option, input: input, index: existingOptionCount, date: timestamp, addedBy: accountPeerId)
+    }
+
+    private func preparedOption(_ option: NewPollOption, input: Updated_ChatTextInputState, index: Int, date: Int32?, addedBy: EnginePeer.Id) -> TelegramMediaPollOption? {
+        let prepared = input.trimmed.textInputState()
+        guard let identifier = PollDraftOptionRules.optionIdentifier(forPreparedText: prepared.inputText, index: index) else {
+            return nil
+        }
+        return TelegramMediaPollOption(text: prepared.inputText, entities: prepared.messageTextEntities(), opaqueIdentifier: identifier, media: option.media?.media, date: date, addedBy: addedBy)
     }
 
     var agentPayload: PollAgentPayload? {
@@ -117,10 +123,10 @@ struct NewPollState: Equatable {
         var pollOptions: [TelegramMediaPollOption] = []
         var answers: [Data]?
         for (i, option) in self.options.enumerated() {
-            guard let sent = option.outgoing(index: i, addedBy: accountPeerId) else { continue }
-            pollOptions.append(sent)
+            guard let prepared = preparedOption(option, input: option.textState, index: i, date: nil, addedBy: accountPeerId) else { continue }
+            pollOptions.append(prepared)
             if option.selected {
-                answers = [sent.opaqueIdentifier]
+                answers = [prepared.opaqueIdentifier]
             }
         }
 

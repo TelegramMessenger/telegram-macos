@@ -13,7 +13,7 @@ import TelegramTheme
 import ThemeSettings
 
 public func presentAvatarConstructor(context: any AccountContextProtocol, for window: PlatformWindow? = nil, photo: @escaping (Signal<LoomPixelImage, NoError>) -> Void, video: @escaping (Signal<VideoAvatarState, NoError>) -> Void) {
-    LoomScreens.present("avatar.constructor", context: context, native: ["peerId": context.peerId, "avatar": AvatarConstructorSession(context: context, photo: photo, video: video)], window: window)
+    LoomScreens.present("avatar.constructor", context: context, state: ["menuIcons": LoomMenuDocument.iconSettings], native: ["peerId": context.peerId, "avatar": AvatarConstructorSession(context: context, photo: photo, video: video)], window: window)
 }
 
 private final class AvatarConstructorSession: LoomScreenLibrary {

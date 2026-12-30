@@ -16,6 +16,11 @@ test "the dates and prices of a sold gift start at the same place" {
     expect(element("minimum_price_value").frame.x == element("initial_sale_value").frame.x)
 }
 
+test "a small sale gain does not read plus zero percent" {
+    set(detailWidth: 0, data: [...data, "initialSalePrice": 10000, "lastSalePrice": 10025])
+    expect(priceIncrease() == "+" + replace("0.25%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+}
+
 test "the average price starts where the date above it starts" {
     scenario("average")
     expect(element("average_price_value").frame.x == element("initial_sale_value").frame.x)

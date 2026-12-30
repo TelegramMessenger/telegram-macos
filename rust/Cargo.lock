@@ -55,6 +55,7 @@ dependencies = [
  "loom-model-payload",
  "loom-model-poses",
  "loom-motion",
+ "loom-page-rules",
  "loom-physics-2d",
  "loom-physics-ffi",
  "loom-pixels",
@@ -164,6 +165,15 @@ dependencies = [
 [[package]]
 name = "loom-numbers"
 version = "0.1.0"
+
+[[package]]
+name = "loom-page-rules"
+version = "0.1.0"
+dependencies = [
+ "loom-compiler",
+ "loom-runtime",
+ "loom-strings",
+]
 
 [[package]]
 name = "loom-physics"
@@ -1070,6 +1080,7 @@ dependencies = [
  "loom-bridge",
  "loom-compiler",
  "loom-mini-app-rules",
+ "loom-motion",
  "loom-runtime",
  "loom-wire-bytes",
  "movie-file",
@@ -1139,7 +1150,6 @@ dependencies = [
  "telegram-media-checks",
  "telegram-media-mix",
  "telegram-mention-order",
- "telegram-menu-icons",
  "telegram-message-parts",
  "telegram-message-preview",
  "telegram-message-search",

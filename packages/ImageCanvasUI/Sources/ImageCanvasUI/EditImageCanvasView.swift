@@ -403,24 +403,22 @@ final class EditImageCanvasArea {
 
     private func applyEditor(_ editor: EditImageCanvasTextEditor, entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text, resetString: Bool) {
         let input = editor.input, content = input.layout
-        let unit = EditImageCanvasMetrics.unit(entity.referenceSize)
         let layout = drawView.cache.layout(for: entity.id, text: text, referenceSize: entity.referenceSize)
         let placement = layout.placement(in: size, scale: viewScale * entity.scale, locked: resetString ? nil : editorScale)
         editorScale = placement.dimension("scale")
-        let k = editorScale
         var key = text
         key.string = ""
         if resetString || editor.attributesKey != key {
             editor.attributesKey = key
             var paragraph = PlatformParagraph()
             paragraph.alignment = text.alignment.platformAlignment
-            var attributes: [NSAttributedString.Key: Any] = [.font: text.font.font(size: layout.metrics.dimension("size") * k),
+            var attributes: [NSAttributedString.Key: Any] = [.font: text.font.font(size: placement.dimension("size")),
                 .foregroundColor: layout.color.ink, .paragraphStyle: paragraph.attribute]
-            if case let .record(shade) = layout.metrics["shade"] {
+            if case let .record(shade) = placement["shade"] {
                 attributes[PlatformTextShadow.key] = PlatformTextShadow(color: PlatformColor.black.withAlphaComponent(shade.dimension("alpha")),
-                    offset: CGSize(width: 0, height: -shade.dimension("y") * k), blur: shade.dimension("blur") * k).attribute
+                    offset: CGSize(width: 0, height: shade.dimension("y")), blur: shade.dimension("blur")).attribute
             }
-            content.linePadding = layout.metrics.dimension("padding") * k
+            content.linePadding = placement.dimension("padding")
             input.caretColor = layout.metrics.layoutName("cursor") == "accent" ? nightAccentPalette.accent : .white
             input.defaultAttributes = attributes
             if resetString {
@@ -436,7 +434,7 @@ final class EditImageCanvasArea {
         content.size = CGSize(width: rect.width, height: CGFloat.greatestFiniteMagnitude)
         input.surface.frame = hostRect(rect)
         caption?.layer.removeFromSuperlayer()
-        caption = EditImageCanvasTextLayout.caption(text, fragments: EditImageCanvasTextLayout.lineFragments(content.lineFragments), size: rect.size, unit: unit * k, scale: System.backingScale)
+        caption = EditImageCanvasTextLayout.caption(text, fragments: EditImageCanvasTextLayout.lineFragments(content.lineFragments), size: rect.size, unit: placement.dimension("unit"), scale: System.backingScale)
         if let layer = caption?.layer {
             layer.position = rect.origin
             (captions.nativeContent as? LoomPlatformLayer)?.addSublayer(layer)

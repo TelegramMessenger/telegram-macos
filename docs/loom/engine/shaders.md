@@ -51,7 +51,3 @@ Screens, overrides and agent documents can carry their own Metal in a top-level 
 - Animated shaders tick from one shared display link, only while their window is visible; they pause when occluded, in Low Power Mode and with Reduce Motion. Nothing runs at rest.
 - No Metal device or an unknown function: the plain view is shown.
 - Native controls (switches, text fields, media) are views above the layer tree and are not shaded.
-
-## Benchmark
-
-`swift run -c release loombench` in `packages/Loom` runs the same wave over the same card in Loom (`.shader("wave", animated: true)`) and SwiftUI (`.layerEffect` in a `TimelineView(.animation)`), one card and six, animated and static, each in a fresh process.

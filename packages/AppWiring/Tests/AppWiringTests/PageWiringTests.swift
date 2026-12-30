@@ -882,7 +882,8 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertTrue(LoomAppMenuHooks.hasIcon("menu_copy"))
         XCTAssertFalse(LoomAppMenuHooks.hasIcon("menu_unknown"))
         XCTAssertNotNil(LoomAppMenuHooks.media)
-        XCTAssertNotNil(LoomMediaControl.menu("lottie:menu_copy:menu"))
+        XCTAssertTrue(LoomMediaControl.menuIcons.resolve("menu_copy")?.descriptor.tintable == true)
+        XCTAssertNil(LoomMediaControl.menuIcons.resolve("menu_unknown"))
     }
 
     func testAnimatedPicturesOfAPageAreDrawnAgainWhenTheScaleChanges() throws {

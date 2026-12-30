@@ -4,6 +4,7 @@ requires account
 
 import newsSettings
 import ui
+import "telegram:refusals"
 
 state query = ""
 state attempt = 0
@@ -14,6 +15,7 @@ state nextOffset = nil
 state loading = true
 state failed = false
 state removing = []
+state attempts = [:]
 state removedDuringLoad = []
 
 func load(more) {
@@ -46,14 +48,26 @@ on open(id) {
 
 on unhide(peerId) {
     removing = removing + [peerId]
-    try {
-        await newsSettings.setChannelHidden(peerId, false)
+    attempts[peerId] = (attempts[peerId] ?? 0) + 1
+    let own = attempts[peerId]
+    let limit = after(saveReplyTimeout / 1000) {
+        if attempts[peerId] == own && contains(removing, peerId) {
+            removing = filter(removing, p => p != peerId)
+            ui.info(refusal("timeout"))
+        }
+    }
+    var failure = nil
+    try { await newsSettings.setChannelHidden(peerId, false) } catch err { failure = err }
+    limit.cancel()
+    let waited = attempts[peerId] == own && contains(removing, peerId)
+    if failure == nil {
         removedDuringLoad = removedDuringLoad + [peerId]
         items = filter(items, i => i.peerId != peerId)
-    } catch err {
-        if err != "cancelled" { ui.info(err == "limit" ? l10n("News.Settings.HideLimit") : l10n("UnknownError")) }
+        removing = filter(removing, p => p != peerId)
+    } else if waited {
+        removing = filter(removing, p => p != peerId)
+        if failure != "cancelled" { ui.info(failure == "limit" ? l10n("News.Settings.HideLimit") : l10n("UnknownError")) }
     }
-    removing = filter(removing, p => p != peerId)
 }
 
 ListPage(items: items, key: "peerId", query: $query, placeholder: l10n("SearchField.Search"), empty: failed ? l10n("News.Controller.LoadFailed") : l10n("News.Settings.HiddenEmpty"), emptyId: "hiddenEmpty", loading: loading, limit: 300, answered: !failed) {

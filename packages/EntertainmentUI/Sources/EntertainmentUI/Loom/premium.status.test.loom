@@ -293,8 +293,8 @@ test "a custom emoji becomes the quick reaction from the menu only with Premium"
     handle("showMenu", args: [["id": "0_42", "stickerText": nil, "clear": false], "emoji.recent.0_42"])
     handle("reactionMenu", args: ["quick"])
     expectCall("stickers.setQuickReaction", count: 0)
-    expectCall("emojiStatus.chooseMedia", args: ["chosen", "0_42", nil, "emoji.recent.0_42"], count: 1)
-    handle("chosen", args: [nil])
+    expectCall("ui.done", args: [["emoticon": nil, "file": "42"]], count: 1)
+    set(finishing: false)
     handle("showMenu", args: [["id": "0_3", "stickerText": "👍", "clear": false], "emoji.recent.0_3"])
     handle("reactionMenu", args: ["quick"])
     expectCall("stickers.setQuickReaction", args: [["builtin": "👍"]], count: 1)
@@ -302,7 +302,17 @@ test "a custom emoji becomes the quick reaction from the menu only with Premium"
     handle("showMenu", args: [["id": "0_42", "stickerText": nil, "clear": false], "emoji.recent.0_42"])
     handle("reactionMenu", args: ["quick"])
     expectCall("stickers.setQuickReaction", args: [["custom": "42"]], count: 1)
-    expectCall("emojiStatus.chooseMedia", count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("emojiStatus.chooseMedia", count: 0)
+}
+
+test "a tap on a reaction answers the caller once" {
+    set(mode: "reaction")
+    handle("choose", args: [["id": "0_3", "stickerText": "👍"], "emoji.recent.0_3", nil])
+    handle("choose", args: [["id": "0_42", "stickerText": nil], "emoji.recent.0_42", nil])
+    expectCall("ui.done", args: [["emoticon": "👍", "file": "3"]], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("emojiStatus.chooseMedia", count: 0)
 }
 
 test "only the listed status durations choose an item" {

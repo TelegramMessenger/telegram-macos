@@ -179,7 +179,7 @@ extension ChatControllerView {
         let changed = header.state != panel.state
         header.updateState(panel.state, animated: animated, width: panel.width)
         if view.superview != nil {
-            if changed || !isPlaced { movePanels(animated: animated) }
+            if changed || !(animated ? isPlaced : refreshHeaderIfPlaced()) { movePanels(animated: animated) }
         } else if let screen = screenPlan() {
             updateHeaderInsets(screen)
         }

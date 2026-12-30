@@ -36,7 +36,9 @@ state ox = 0.0
 state oy = 0.0
 state premium = nil
 state premiumCard = nil
-state hovered = ""
+state iconPlays = [:]
+state iconPlaying = [:]
+state menuIcons = [:]
 state resolved = false
 state dragFrom = nil
 state unsaved = false from ui.unsaved(hasDraft())
@@ -244,10 +246,21 @@ on key(name) {
     }
 }
 
-component ItemRow(entry, selected, hot) {
-    AvatarEditorChoice(image: "lottie:" + entry.lottie + (hot ? ":menu:hot" : ":menu"), title: l10n(entry.title), selected: selected)
+on enterMode(key) {
+    if !iconPlaying[key] && menuIconPlays(first(items(), entry => entry.key == key).lottie, menuIcons) {
+        iconPlays[key] = (iconPlays[key] ?? 0) + 1
+        iconPlaying[key] = true
+    }
+}
+
+on menuIconEnded(key, play) {
+    if iconPlays[key] == play { iconPlaying[key] = false }
+}
+
+component ItemRow(entry, selected) {
+    AvatarEditorChoice(image: entry.lottie, title: l10n(entry.title), selected: selected, playback: menuIconPlayback(entry.key, iconPlays, menuIcons))
         .pressScale(1.03).pressOpacity(1)
-        .onHover { hovered = hovering ? entry.key : (hovered == entry.key ? "" : hovered) }
+        .onHover { if hovering { emit("enterMode", entry.key) } }
         .onTap { emit("selectItem", entry.key) }
         .accessibility(l10n(entry.title), role: "radioButton", value: selected ? "1" : "0")
         .id("item." + entry.key)
@@ -351,7 +364,7 @@ component Monogram() {
 component ModeChoices() {
     VStack(spacing: 0) {
         for entry in items() key entry.key {
-            ItemRow(entry: entry, selected: entry.key == item, hot: hovered == entry.key)
+            ItemRow(entry: entry, selected: entry.key == item)
         }
     }.padding(10).fillWidth()
 }

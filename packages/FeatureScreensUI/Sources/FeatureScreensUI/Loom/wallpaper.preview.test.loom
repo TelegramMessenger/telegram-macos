@@ -55,6 +55,17 @@ test "Share accepts a complete color in the open drawer" {
     expectCall("ui.shake", count: 0)
 }
 
+test "folding and reopening Colors preserves the incomplete swatch" {
+    set(data: [...data, "wallpaperKind": "color", "initialKind": "color", "argb": [4278190080]])
+    handle("toggleColor")
+    set(hexText: "#12AB")
+    handle("toggleColor")
+    handle("toggleColor")
+    expect(hexText == "#12AB")
+    handle("apply")
+    expectCall("wallpaperPreview.apply", count: 0)
+}
+
 test "Apply leaves an incomplete wallpaper color open" {
     set(data: [...data, "argb": [4278190080]])
     handle("toggleColor")

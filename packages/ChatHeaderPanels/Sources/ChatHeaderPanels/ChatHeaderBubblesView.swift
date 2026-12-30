@@ -330,7 +330,6 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         updateForumSidebarButtonImage()
         updateLiveBadge()
         updateStatusText(presentation: chatInteraction.presentation)
-        needsLayout = true
     }
 
     private func updateLiveBadge() {
@@ -365,7 +364,6 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         if !pluginHeaderKnowsPeer, ChatPluginHooks.header != nil, peerView.flatMap({ peerViewMainPeer($0) }) != nil {
             refreshPluginHeader()
         }
-        needsLayout = true
     }
 
     public func updatePresentation(_ presentation: ChatPresentationInterfaceState, force: Bool = false) {
@@ -376,7 +374,6 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         updateStatusText(presentation: presentation)
         updatePeerExtras(presentation: presentation, animated: false)
         syncCluster()
-        needsLayout = true
     }
 
     public func updateSearchButton(hidden: Bool) {
@@ -400,18 +397,9 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private func updateCompanion() {
         let custom = chatInteraction.mode.customChatContents
-        let peers: [EngineRawPeer]
-        if let peer = custom?.companionPeer {
-            peers = (custom?.headerAgentPeers ?? []) + [peer]
-        } else {
-            peers = []
-        }
+        let peers = (custom?.companionPeer).map { (custom?.headerAgentPeers ?? []) + [$0] } ?? []
         (titleLoom.images as? ChatHeaderTitlePartsImages)?.companions.update(peers)
-        let ids = peers.map(\.id)
-        if ids != loomCompanions {
-            loomCompanions = ids
-            needsLayout = true
-        }
+        loomCompanions = peers.map(\.id)
     }
 
     private func updatePeerExtras(presentation: ChatPresentationInterfaceState, animated: Bool) {

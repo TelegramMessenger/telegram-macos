@@ -197,7 +197,7 @@ public final class ChatControllerView: ChatInputDelegate {
         var laidWidth: CGFloat = 0
         view.onHostLayout = { [weak self] in
             guard let self else { return }
-            if !isPlaced { updateLayout() }
+            if !refreshHeaderIfPlaced() { updateLayout() }
             else {
                 if isCopyProtectionEnabled { protectHistory() }
                 textInputSuggestionsView?.updateRect(animated: false)
@@ -226,9 +226,13 @@ public final class ChatControllerView: ChatInputDelegate {
         updateLayout()
     }
 
-    var isPlaced: Bool {
-        guard !bubblesView.awaitsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan(for: placed.facts) else { return false }
-        return plan.keys.allSatisfy { $0 == "chrome" || $0 == "anchor" || plan[$0] == placed.screen[$0] }
+    var isPlaced: Bool { !bubblesView.awaitsLayout && refreshHeaderIfPlaced() }
+
+    func refreshHeaderIfPlaced() -> Bool {
+        guard !holdsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan(for: placed.facts),
+              plan.keys.allSatisfy({ $0 == "chrome" || $0 == "anchor" || plan[$0] == placed.screen[$0] }) else { return false }
+        if bubblesView.awaitsLayout { mountHeader(placed.screen, animated: false) }
+        return true
     }
 
     func updateLayout(_ motion: Value = .null) {

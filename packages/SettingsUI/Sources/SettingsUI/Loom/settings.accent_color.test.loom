@@ -38,6 +38,18 @@ test "the messages segment edits up to four colours and the accent one" {
     expect(state("colors") == [[0, 0, 1]] && state("index") == 0)
 }
 
+test "an unfinished accent stays visible when switching to Messages" {
+    set(data: [...data, "ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
+    handle("dataChanged")
+    set(hexText: "#12AB")
+    handle("select", args: ["mode", 1])
+    expect(selected == 0 && hexText == "#12AB")
+    expectCall("ui.shake", args: ["colors.hex"], count: 1)
+    set(hexText: "#0000FF")
+    handle("select", args: ["mode", 1])
+    expect(selected == 1)
+}
+
 test "the messages segment needs bubbles and transparent drawing" {
     set(data: ["ready": true, "bubbled": false, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
     handle("select", args: ["mode", 1])

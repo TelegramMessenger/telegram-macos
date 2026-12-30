@@ -18,7 +18,7 @@ func captionMetrics(side, fraction, mode, luminance, k) {
     let high = max(10, side * 0.25)
     let size = low + (high - low) * fraction
     let dark = mode == 1 && luminance > 0.99
-    return ["size": size, "padding": floor(size * 0.24), "color": mode != 1 ? "ink" : dark ? "black" : "white",
+    return ["unit": k, "size": size, "padding": floor(size * 0.24), "color": mode != 1 ? "ink" : dark ? "black" : "white",
         "cursor": dark ? "accent" : "white", "shade": captionShadow(mode, k)]
 }
 func boxWidth(measured, k) = max(224 * k, ceil(measured) + 20 * k)
@@ -33,7 +33,13 @@ func editorBounds(w, h, boxW, boxH, scale, locked) {
     let y = ceil(boxH * k)
     return ["scale": k, "frame": [floor((w - x) / 2), floor((h - y) / 2), x, y]]
 }
-on place(w, h, boxW, boxH, scale, locked) { plan = editorBounds(w, h, boxW, boxH, scale, locked) }
+on place(w, h, boxW, boxH, scale, locked, metrics) {
+    let bounds = editorBounds(w, h, boxW, boxH, scale, locked)
+    let k = bounds.scale
+    let shade = metrics.shade
+    plan = [...bounds, "size": metrics.size * k, "padding": metrics.padding * k, "unit": metrics.unit * k,
+        "shade": shade == nil ? nil : [...shade, "y": -shade.y * k, "blur": shade.blur * k]]
+}
 
 func plateInk() = style == 1 ? ink : lightness > 0.7 ? "#000000" : "#ffffff"
 func small(d, limit) = d > 0 && d < limit

@@ -10,14 +10,9 @@ public enum LocalAnimationLayers {
 
     public static func claims(_ element: any LoomMediaSlot) -> Bool { source(element.image) != nil }
 
-    public static func make(_ element: any LoomMediaSlot, menuIcons: MenuIconFrames, playsOnHover: @escaping () -> Bool) -> LoomHostedLayer? {
+    public static func make(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
         guard let source = source(element.image), let data = source.sticker.data else { return nil }
-        return layer(source, data: data, menuIcons: menuIcons, playsOnHover: playsOnHover)
-    }
-
-    static func layer(_ source: Source, data: Data, menuIcons: MenuIconFrames, playsOnHover: @escaping () -> Bool) -> LoomHostedLayer {
-        guard source.isMenuIcon else { return LocalAnimationLayer(source, data: data) }
-        return LocalMenuIconLayer(MenuIconPlayer(source.sticker, frames: menuIcons, playsOnHover: playsOnHover))
+        return LocalAnimationLayer(source, data: data)
     }
 
     public struct Source {
@@ -25,7 +20,6 @@ public enum LocalAnimationLayers {
         let flags: [String]
         let recolor: (color: PlatformColor, keyPaths: [String])?
 
-        var isMenuIcon: Bool { flags.first == "menu" }
         public var isOnce: Bool { flags.contains("once") }
         public var isStill: Bool { !isOnce && flags.contains("still") }
         public var isTinted: Bool { flags.contains("tint") }
@@ -48,7 +42,7 @@ public enum LocalAnimationLayers {
     public static func source(_ image: String) -> Source? {
         guard image.hasPrefix(prefix) else { return nil }
         let parts = image.dropFirst(prefix.count).split(separator: ":").map(String.init)
-        guard let name = parts.first, let sticker = LocalAnimatedSticker(rawValue: name) else { return nil }
+        guard let name = parts.first, parts.dropFirst().first != "menu", let sticker = LocalAnimatedSticker(rawValue: name) else { return nil }
         var recolor: (color: PlatformColor, keyPaths: [String])?
         if let index = parts.firstIndex(of: "recolor"), index + 1 < parts.count, let rgb = UInt32(parts[index + 1]) {
             recolor = (PlatformColor(rgb: rgb), Array(parts[(index + 2)...]))

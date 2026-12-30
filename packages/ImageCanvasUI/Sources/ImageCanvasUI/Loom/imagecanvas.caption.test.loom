@@ -36,3 +36,24 @@ test "caption fits the viewport at edit start and keeps that scale while typing"
     expect(editorBounds(200, 160, 380, 40, 2, nil).frame == [5, 70, 190, 20])
     expect(editorBounds(200, 160, 120, 40, 2, 0.5).frame == [70, 70, 60, 20])
 }
+
+test "fitting a wide caption scales the rounded padding and lifts the input shadow" {
+    handle("configure", args: [1920, 0.5, 0, 0.2, 1])
+    handle("place", args: [200, 160, 380, 40, 2, nil, plan])
+    expect(plan.size == 132 && plan.padding == 31.5 && plan.unit == 0.5)
+    expect(plan.shade.y == -2 && plan.shade.blur == 4 && plan.shade.alpha == 0.4)
+}
+
+test "typing a shorter caption keeps the locked scale for the font and plate" {
+    handle("configure", args: [1440, 0.5, 1, 1, 0.75])
+    handle("place", args: [200, 160, 120, 40, 2, 0.5, plan])
+    expect(plan.size == 99 && plan.padding == 23.5 && plan.unit == 0.375)
+    expect(plan.shade == nil)
+}
+
+test "a short caption that fits uses the requested scale when reopened" {
+    handle("configure", args: [1440, 0.5, 0, 0.2, 0.75])
+    handle("place", args: [200, 160, 120, 40, 1.25, nil, plan])
+    expect(plan.size == 247.5 && plan.padding == 58.75 && plan.unit == 0.9375)
+    expect(plan.shade.y == -3.75 && plan.shade.blur == 7.5)
+}

@@ -15,6 +15,7 @@ requires account
 import account
 import ui
 import chatPreview from "./appearance.chatpreview.shared.loom"
+import "telegram:refusals"
 
 state data = ["ready": false] from account.themePreview()
 state sample = nil
@@ -27,6 +28,7 @@ state query = nil
 state check = nil from account.checkThemeSlug(query)
 state saveError = ""
 state operation = ""
+state saves = 0
 state button = ["loading": false]
 state visible = true
 state unsaved = false from ui.unsaved(hasDraft())
@@ -85,28 +87,45 @@ on primary() {
             query = nil
             saveError = ""
             setSaving(true)
-            try {
-                let saved = await account.updateTheme(submitted.title, submitted.slug)
-                if !visible { return }
-                if saved != true { setSaving(false); return }
+            saves = saves + 1
+            let own = saves
+            let limit = after(saveReplyTimeout / 1000) {
+                if visible && own == saves && operation == "save" {
+                    setSaving(false)
+                    ui.info(refusal("timeout"))
+                }
+            }
+            var saved = nil
+            var failure = nil
+            try { saved = await account.updateTheme(submitted.title, submitted.slug) } catch err { failure = err }
+            limit.cancel()
+            if !visible || own != saves { return }
+            let waited = operation == "save"
+            if failure == nil {
+                if saved != true {
+                    if waited { setSaving(false) }
+                    return
+                }
                 savedSlug = submitted.slug
                 savedFields = submitted
                 query = slugQuery(slug)
-                if fields() != submitted { setSaving(false); return }
-                after(0.2) {
-                    if !visible { return }
-                    if fields() == submitted { ui.done() }
-                    else { setSaving(false) }
+                if fields() != submitted {
+                    if waited { setSaving(false) }
+                    return
                 }
-            } catch err {
-                if !visible { return }
+                after(0.2) {
+                    if !visible || own != saves { return }
+                    if fields() == submitted { ui.done() }
+                    else if operation == "save" { setSaving(false) }
+                }
+            } else if waited {
                 setSaving(false)
-                if err == "taken" || err == "invalid" {
+                if failure == "taken" || failure == "invalid" {
                     if slug == submitted.slug {
-                        saveError = err == "taken" ? "occupied" : "invalid"
+                        saveError = failure == "taken" ? "occupied" : "invalid"
                         ui.shake("input_slug")
                     }
-                } else if err != "cancelled" {
+                } else if failure != "cancelled" {
                     ui.info(l10n("UnknownError"))
                 }
             }

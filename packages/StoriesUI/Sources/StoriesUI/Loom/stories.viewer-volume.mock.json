@@ -10,7 +10,7 @@
     "muted": {
       "state": {
         "volume": 0,
-        "speakerHovered": true
+        "speakerPlay": 1
       }
     }
   }

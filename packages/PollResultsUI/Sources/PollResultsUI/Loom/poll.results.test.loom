@@ -1,3 +1,9 @@
+test "a voter date uses the clock when the page data arrives" {
+    handle("change", args: ["data"])
+    expect(now == 1797508800)
+    expect(startsWith(voterDate(["date": 1797508800]), "today"))
+}
+
 test "only a missing first voter page times out" {
     scenario("partialVoters")
     set(data: [...data, "pages": [...data.pages, "Ag==": ["loaded": false, "loading": true, "voters": []]]])

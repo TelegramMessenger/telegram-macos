@@ -228,3 +228,27 @@ test "a price in grams keeps the decimal mark of another keyboard and the groups
     handle("input", args: ["amount", "1,250.75"])
     expect(state("amountText") == "1250.75")
 }
+
+test "a sale without an answer can be closed after its own 30 seconds and is not sent twice" {
+    scenario("silent")
+    advance(20000)
+    expect(canClose && !submitted)
+    handle("primary")
+    advance(29999)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(submitted && button.loading)
+    handle("primary")
+    expectCall("gifts.listForSale", count: 2)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "a sale answered after 30 seconds still closes the window" {
+    scenario("silent")
+    advance(20000)
+    handle("primary")
+    advance(45000)
+    expectCall("ui.done", count: 1)
+}

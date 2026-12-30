@@ -256,6 +256,8 @@ component ChatInputSendClusterPart(key, st) {
                             .pressOpacity(1)
                             .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button", value: pd.spoken)
                             .onTap { emit("partTap", key, "paid") }
+                            .onLongPress { emit("partLong", key, "paid") }
+                            .onMenu { emit("partMenu", key, "paid") }
                             .id(idp + "paid.tap")
                     }
                         .id(idp + "paid.fieldBlur")

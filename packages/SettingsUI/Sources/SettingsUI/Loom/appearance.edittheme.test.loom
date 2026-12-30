@@ -222,3 +222,47 @@ test "a theme name of only spaces shakes the field and is not saved" {
     expectCall("ui.shake", args: ["input_title"], count: 1)
     expectCall("account.updateTheme", count: 0)
 }
+
+test "a theme save that gets no answer gives Done back, and its late success closes the unchanged page" {
+    scenario("silent")
+    handle("change", args: ["data"])
+    handle("primary")
+    advance(29999)
+    expect(operation == "save" && button.loading)
+    advance(1)
+    expect(operation == "" && !button.loading && title == "Studio")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15200)
+    expectCall("ui.done", count: 1)
+}
+
+test "a late theme save does not close over a title changed after the limit" {
+    scenario("silent")
+    handle("change", args: ["data"])
+    handle("primary")
+    advance(30000)
+    set(title: "Night")
+    advance(16000)
+    expectCall("ui.done", count: 0)
+    expect(title == "Night" && operation == "")
+}
+
+test "the first theme save's late answer does not close the page while the second one waits" {
+    scenario("twoSaves")
+    handle("change", args: ["data"])
+    handle("primary")
+    advance(30000)
+    handle("primary")
+    advance(16000)
+    expect(operation == "save" && button.loading)
+    expectCall("ui.done", count: 0)
+}
+
+test "a late refusal of a theme save says nothing more" {
+    scenario("silentRefusal")
+    handle("change", args: ["data"])
+    handle("primary")
+    advance(30000)
+    advance(16000)
+    expectCall("ui.info", count: 1)
+}

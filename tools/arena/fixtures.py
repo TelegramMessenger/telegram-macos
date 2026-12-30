@@ -99,5 +99,13 @@ def profile():
 
 FIXTURES = {"emoji-panel-100-packs": emoji_panel, "sticker-panel-100-packs": sticker_panel, "chat-list-400": chat_list, "chat-history-200": chat_history, "settings-root": settings, "peer-info": profile}
 
+def main(arguments):
+    if len(arguments) != 1 or arguments[0] not in FIXTURES:
+        sys.stderr.write("usage: fixtures.py {%s}\n" % "|".join(FIXTURES))
+        return 2
+    json.dump(FIXTURES[arguments[0]](), sys.stdout, ensure_ascii=False, separators=(",", ":"))
+    return 0
+
+
 if __name__ == "__main__":
-    json.dump(FIXTURES[sys.argv[1]](), sys.stdout, ensure_ascii=False, separators=(",", ":"))
+    sys.exit(main(sys.argv[1:]))
