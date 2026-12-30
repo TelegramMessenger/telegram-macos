@@ -17,6 +17,9 @@ def configure(path, channel):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.stderr.write("usage: configure-update-feed.py <Info.plist>\n")
+        sys.exit(2)
     try:
         configure(Path(sys.argv[1]), os.environ.get("TELEGRAM_FEED_CHANNEL", ""))
     except (OSError, ValueError) as error:
