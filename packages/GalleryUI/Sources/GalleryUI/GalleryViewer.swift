@@ -385,6 +385,7 @@ public class GalleryViewer {
         let known = Dictionary(pages.map { ($0.stableId, $0) }, uniquingKeysWith: { first, _ in first })
         let changes = entryChanges(photos.shown, right: pages.map(\.entry), id: \.stableId) { known[$0.stableId]! }
         photos.shown = pages.map(\.entry)
+        (pager.items + pages).forEach { $0.isPublicPhotoDeleted = $0.publicPhoto.map { deletedPhotos.contains($0.image.imageId) } ?? false }
         return pager.merge(with: changes, afterTransaction: done)
     }
 
@@ -818,6 +819,7 @@ public class GalleryViewer {
                 undo(viewer)
                 _ = viewer.arrangePhotos()
                 viewer.pager.selectedIndex.set(viewer.pager.currentIndex)
+                viewer.pager.layoutSelectedPage()
             }
             LoomAppUI.info(L.unscoped.unknownError, for: viewer?.window ?? context.window)
         })
@@ -829,7 +831,8 @@ public class GalleryViewer {
         if arrangePhotos() { close() }
         pager.selectedIndex.set(index)
         let ids = [photo.representations.last, context.myPeer?.largeProfileImage].map { ($0?.resource as? CloudPeerPhotoSizeMediaResource)?.photoId }
-        whenRefused(context.engine.accountData.removeAccountPhoto(reference: ids[0] ?? photo.imageId.id == ids[1] ? nil : reference)) { $0.deletedPhotos.remove(item.stableId) }
+        let isMain = ids[0] ?? photo.imageId.id == ids[1], isPublic = photos.listed.contains { $0.entry.publicPhoto?.imageId == photo.imageId }, profile = context.engine.accountData
+        whenRefused(isPublic && !isMain ? profile.removeFallbackPhoto(reference: reference) : profile.removeAccountPhoto(reference: isMain ? nil : reference)) { $0.deletedPhotos.remove(item.stableId) }
     }
 
     public func showContextMenu(event: PlatformInputEvent, for view: PlatformHost) {

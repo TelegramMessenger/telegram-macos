@@ -1,4 +1,4 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import ChatModeTypes
 import ColorPalette
 import Colors
@@ -206,11 +206,16 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(windows.map { LoomModals.has(in: $0) }, [false, true])
     }
 
-    func testTheFullListOpensTheChosenPhotoButLeavesTheOneThatWasPagedTo() {
+    private func viewer(_ server: PhotoServer = PhotoServer()) -> (GalleryViewer, GalleryAdReportTests.Context) {
         TestTheme.install()
         let context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600)))
+        context.server = server
+        return (GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil), context)
+    }
+
+    func testTheFullListOpensTheChosenPhotoButLeavesTheOneThatWasPagedTo() {
+        let (gallery, context) = viewer()
         let photos = (0 ..< 3).map { MGalleryPhotoItem(context, .media(image(Int64($0)), $0, message(1)), CGSize(width: 900, height: 600)) }
-        let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
         func shown(_ list: [Int], selected: Int) -> Int? {
             gallery.showPhotos(list.map { photos[$0] }, selected: selected)
             return photos.firstIndex { $0 === gallery.pager.selectedItem }
@@ -232,10 +237,7 @@ final class GalleryEntryTests: XCTestCase {
     }
 
     func testALateListKeepsWhatWasChangedInTheViewer() {
-        TestTheme.install()
-        let context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600)))
-        context.server = PhotoServer()
-        let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
+        let (gallery, context) = viewer()
         func shown(_ list: [Int], reference: UInt8 = 2) -> [Int] {
             gallery.showPhotos(list.enumerated().map { page($0, $1, reference: reference, in: context) }, selected: 0)
             return gallery.pager.items.compactMap { $0.stableId.base as? Int }
@@ -256,15 +258,30 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(shown([5, 4, 0], reference: 3), [0])
     }
 
+    func testADeletedPublicPhotoLeavesTheStoredProfile() throws {
+        let server = PhotoServer(), (gallery, context) = viewer(server), me = OfflineAccount.ownId
+        let photo = TelegramMediaImage(imageId: image(7).imageId, representations: image(7).representations, immediateThumbnailData: nil, reference: .cloud(imageId: 7, accessHash: 0, fileReference: Data([1])), partialReference: nil, flags: [])
+        let profile = CachedUserData().withUpdatedFallbackPhoto(.known(photo)), root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        context.offline = try OfflineAccount.open(at: root, server: server) { $0.updatePeerCachedData(peerIds: [me]) { _, _ in profile } }.account
+        var stored: Int64?
+        let watching = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PublicPhoto(id: me)) |> deliverOnMainQueue).start(next: { if case let .known(photo) = $0 { stored = photo?.imageId.id } })
+        defer { watching.dispose() }
+        let pages = buildPeerPhotoGalleryEntries(photos: [], peer: user.withUpdatedPhoto(image(5).representations), cachedData: profile, peerId: me, firstStableId: 0, isLoading: false).entries.map { MGalleryPeerPhotoItem(context, $0, CGSize(width: 900, height: 600)) }
+        gallery.showPhotos(pages, selected: 1)
+        gallery.deletePhoto(pages[1])
+        XCTAssertTrue(pages[0].isPublicPhotoDeleted)
+        XCTAssertTrue(waits { !server.requests.with(\.isEmpty) && stored == 7 })
+        let request = try XCTUnwrap(server.requests.with { $0.first }), deleted = Data([0x15, 0xC4, 0xB5, 0x1C, 1, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0])
+        request.completed(.success(.init(result: try XCTUnwrap(request.parse(deleted)), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+        XCTAssertTrue(waits { stored == nil })
+    }
+
     func testAPhotoThatTheServerKeepsGoesBackToItsPlace() {
-        TestTheme.install()
-        let server = PhotoServer(), context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600))), ask = LoomAsk.presentProvider
-        context.server = server
+        let server = PhotoServer(), (gallery, context) = viewer(server), ask = LoomAsk.presentProvider
         var notices: [PlatformWindow] = []
         LoomAsk.presentProvider = { window, _, _, _, _, _, _, _ in notices.append(window) }
         defer { LoomAsk.presentProvider = ask }
         let photos = (0 ..< 4).map { page($0, $0, in: context) }
-        let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
         gallery.showPhotos(photos, selected: 3)
         func order(after request: Int) -> [Int] {
             let count = notices.count

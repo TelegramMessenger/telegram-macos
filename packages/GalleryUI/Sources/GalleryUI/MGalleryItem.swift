@@ -227,7 +227,7 @@ public class MGalleryItem {
         public let image: TelegramMediaImage
         public let peer: TelegramUser
     }
-    public var publicPhoto: PublicPhoto?
+    public var publicPhoto: PublicPhoto?, isPublicPhotoDeleted = false
     public var disableAnimations = false
     public var modifiedSize: NSSize? = nil
     public var stableId: AnyHashable { entry.stableId }
