@@ -298,7 +298,7 @@ public struct LoomSkinPackage: Codable {
         "pagerDuration": 1...600, "modalResize": 1...600, "modalDismiss": 1...600, "modalFade": 1...600,
         "modalLiftDuration": 1...600, "modalStartOpacity": 0...100, "modalStartScale": 1...100,
         "modalSpring": 1...600, "modalExpand": 1...600, "modalReveal": 1...600, "modalLift": 0...240,
-        "focusPulse": 1...1000, "patternSpawn": 1...1000, "patternScale": 50...150, "patternFade": 1...600, "handoffFade": 1...600,
+        "focusPulse": 1...1000, "patternSpawn": 1...1000, "patternScale": 50...150, "patternFade": 1...600, "handoffFade": 1...600, "themeDissolve": 0...1,
         "morphFade": 1...600,
         "qrFade": 1...600,
         "qrReveal": 1...1500,

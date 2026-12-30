@@ -176,6 +176,7 @@ The integer keys in `style.tokens` follow these ranges.
 | modalCornerRadius | 0–24 | Corner radius of modals such as confirmations, pickers, boxes and settings or profile opened as a modal |
 | modalHeaderHeight | 40–72 | Height of the title bar of a modal whose header the modal chrome draws, 56 by default; density doesn't scale it. `modal.chrome` publishes it as `meta headerHeight`, and the modal host lays the content out under it |
 | modalFooterHeight | 44–72 | Height of the button bar of a modal, 60 by default; density doesn't scale it. `modal.chrome` publishes it as `meta footerHeight`; a screen's own `meta buttonHeight` still wins |
+| themeDissolve | 0–1 | Set to 0 to change the colors of the window at once when the theme changes, without the old look dissolving. Defaults to 1. |
 | viewerDirect | 0–1 | Present the full-screen viewer directly without waiting for a thumbnail transition. Defaults to 0. |
 | viewerControlsHeight, viewerContentInset | 120–200, 54–200 | Media viewer control height and space below the media, defaulting to 150 and 95 points. |
 | viewerBackdropWhite, viewerBackdropAlpha | 0–255, 128–255 | Grayscale backdrop and opacity. The default is black at 90% opacity. |

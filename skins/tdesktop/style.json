@@ -230,6 +230,7 @@
     "pickerRowInset": 16,
     "viewerBackdropWhite": 34,
     "viewerBackdropAlpha": 235,
+    "themeDissolve": 0,
     "viewerDirect": 1,
     "viewerFade": 150,
     "viewerIdleDelay": 1100,

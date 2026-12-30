@@ -7,7 +7,7 @@ import PlatformServices
 
 final class ThemeDissolveRun {
     private static var active: [ObjectIdentifier: ThemeDissolveRun] = [:]
-    private static let documentID = "scene.theme.dissolve"
+    fileprivate static let documentID = "scene.theme.dissolve"
     static let longestWait = 1.5
 
     let host: LoomLayerHost
@@ -147,7 +147,7 @@ public enum ThemeDissolve {
 
     public static func prepare(in window: PlatformWindow, animated: Bool, intoDark: Bool, bubbled: Bool?) -> (() -> Void)? {
         let interrupted = cancel(in: window)
-        guard animated, !interrupted, let content = window.contentHost as? LoomPlatformView, let snapshot = picture(of: window) else { return nil }
+        guard animated, !interrupted, LoomSkinHost.token("themeDissolve", screen: ThemeDissolveRun.documentID) != 0, let content = window.contentHost as? LoomPlatformView, let snapshot = picture(of: window) else { return nil }
         return {
             guard !start(in: window, snapshot: snapshot, intoDark: intoDark, bubbled: bubbled) else { return }
             let cover = LoomPresentationHost(frame: CGRect(origin: .zero, size: window.frame.size))
@@ -194,12 +194,7 @@ public final class ThemeDissolveCover {
         assert(Thread.isMainThread)
         guard !revealed else { return }
         revealed = true
-        guard let window, run.host.layer.superlayer != nil else {
-            run.host.layer.removeFromSuperlayer()
-            return
-        }
-        if !run.start(in: window) {
-            run.fade()
-        }
+        guard let window, run.host.layer.superlayer != nil else { return run.host.layer.removeFromSuperlayer() }
+        if !run.start(in: window) { run.fade() }
     }
 }

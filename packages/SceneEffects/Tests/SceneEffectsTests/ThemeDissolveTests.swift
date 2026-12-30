@@ -1,3 +1,4 @@
+import InputDataUI
 import LoomNavigation
 import LoomSignalBridge
 import LoomUI
@@ -85,6 +86,9 @@ final class ThemeDissolveTests: XCTestCase {
         let (window, view) = try shownWindow()
         func prepare(animated: Bool = true) -> (() -> Void)? { ThemeDissolve.prepare(in: window, animated: animated, intoDark: true, bubbled: nil) }
         XCTAssertNil(prepare(animated: false))
+        LoomSkinHost.tokens["themeDissolve"] = 0
+        XCTAssertNil(prepare())
+        LoomSkinHost.tokens["themeDissolve"] = nil
         window.orderOut(nil)
         XCTAssertNil(prepare())
         window.makeKeyAndOrderFront(nil)
