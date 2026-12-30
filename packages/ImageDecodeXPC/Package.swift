@@ -59,7 +59,7 @@ let package = Package(
             .linkedLibrary("webp"),
             .linkedLibrary("sharpyuv"),
         ]),
-        .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation"]),
+        .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation", .product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "ImageDecodeWebP", dependencies: ["ImageDecodeCore", "ImageDecodeValidation", "ImageDecodeWebPNative"]),
         .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"]),
         .target(name: "ImageDecodeServer", dependencies: [

@@ -51,6 +51,7 @@ mod assistant_motion;
 mod sticker;
 mod document_records;
 mod pdf;
+mod pdf_budget;
 mod open_type;
 mod installed_fonts;
 mod zip_archive;

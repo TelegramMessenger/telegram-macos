@@ -115,6 +115,8 @@ TELEGRAM_RUST_FILL(telegram_images_icns_pixels);
 TELEGRAM_RUST_FILL(telegram_images_pdf_image_header);
 TELEGRAM_RUST_ANSWER(telegram_images_pdf_stream_scan);
 TELEGRAM_RUST_FILL(telegram_images_pdf_hides_filter);
+TELEGRAM_RUST_ANSWER(telegram_images_pdf_budget_open);
+TELEGRAM_RUST_FILL(telegram_images_pdf_budget_step);
 TELEGRAM_RUST_FILL(telegram_images_heif_has_header);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_parse);
 TELEGRAM_RUST_FILL(telegram_images_heif_bitstream);
