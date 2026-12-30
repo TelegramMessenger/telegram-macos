@@ -14,6 +14,52 @@ import layout_gate as gate
 
 
 class NativeCliLaunchTests(unittest.TestCase):
+    def test_partial_compiler_cache_is_repaired_even_if_cargo_reuses_its_output(self):
+        for host in ("", "x86_64-unknown-linux-gnu"):
+            env = {"CARGO_BUILD_TARGET": host} if host else {}
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, env, clear=True):
+                build = Path(folder).resolve()
+                target = build / "rust"
+                program = target / host / "release" / ("loomc.exe" if os.name == "nt" else "loomc")
+                program.parent.mkdir(parents=True)
+
+                def cargo(manifest, directory):
+                    self.assertEqual(directory, target)
+                    if not program.exists():
+                        program.write_bytes(b"compiler")
+                        program.chmod(0o755)
+                    return program
+
+                def run(command, **kwargs):
+                    if command[:2] == ["cargo", "clean"]:
+                        self.assertEqual(command[command.index("--package") + 1], "loom-cli")
+                        self.assertEqual(command[command.index("--target-dir") + 1], target)
+                        if host:
+                            self.assertEqual(command[command.index("--target") + 1], host)
+                        program.unlink()
+                    else:
+                        self.assertEqual(command, [program, "help"])
+                    return SimpleNamespace(returncode=0)
+
+                args = "swift", build, "key", "help"
+                with (
+                    patch.object(subprocess, "check_output", return_value=host),
+                    patch.object(subprocess, "run", side_effect=run) as launch,
+                    patch.object(compiler, "build_compiler", side_effect=cargo) as rebuild,
+                ):
+                    self.assertEqual(compiler.main(*args), 0)
+                    if host and os.name != "nt":
+                        program.chmod(0o644)
+                    else:
+                        program.write_bytes(b"")
+                    with patch.dict(os.environ, LOOM_CLI_NO_BUILD="1"):
+                        self.assertEqual(compiler.main(*args), 3)
+                    self.assertEqual((rebuild.call_count, launch.call_count), (1, 1))
+                    self.assertEqual(compiler.main(*args), 0)
+                    with patch.dict(os.environ, LOOM_CLI_NO_BUILD="1"):
+                        self.assertEqual(compiler.main(*args), 0)
+                    self.assertEqual((rebuild.call_count, launch.call_count), (3, 4))
+
     def test_telegram_commands_receive_the_repository_and_one_profile(self):
         for name in ("ast", "bench", "budget", "check", "contract-test", "docs", "find", "graph", "lsp",
                      "profile", "query", "run", "shot", "test", "tool", "tools", "tree", "validate"):
