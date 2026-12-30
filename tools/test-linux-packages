@@ -118,7 +118,6 @@ def build_tool_links_bridge(name, prefix, manifests):
             manifests[folder] = targets, products, local
         return manifests[folder]
 
-    # A library doesn't link its dependencies, but SwiftPM builds and links its plugin tools.
     roots, _, _ = manifest(name)
     pending = [(name, key, False) for key, target in roots.items() if target["type"] != "test"]
     seen = set()
