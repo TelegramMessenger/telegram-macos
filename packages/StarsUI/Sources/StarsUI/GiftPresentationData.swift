@@ -146,7 +146,8 @@ extension GiftPresentation {
                     "ownerIsAccount": .bool(peer == id), "market": .bool(resaleContext != nil), "minOfferStars": .optionalInt(gift.minOfferStars),
                     "ownerIsPeer": .bool(peer != nil),
                     "ownerIsGroupCreator": .bool(peer != nil && owner?._asPeer().groupAccess.isCreator == true),
-                    "pinned": state.pinnedInfo.map { .bool($0.pinnedInfo) } ?? .null, "pinnedOthers": .int(giftsContext.currentState?.gifts.filter { $0.pinnedToTop && $0.reference != state.pinnedInfo?.reference }.count ?? 0),
+                    "pinned": state.pinnedInfo.map { .bool($0.pinnedInfo) } ?? .null,
+                    "pinnedOthers": .int(state.pinnedOthers),
                     "isThemeAvailable": .bool(gift.flags.contains(.isThemeAvailable)),
                     "isMySale": .bool(gift.isMySale),
                     "hasCraftChance": .bool(gift.craftChancePermille != nil),
@@ -232,8 +233,8 @@ extension GiftPresentation {
         }
         jobs.add(combineLatest(queue: .mainQueue(), giftsContext.state, upgrades.state).start(next: { [weak self] items, upgradeState in
             guard let self else { return }
-            options = upgradeState.filteredGifts; refreshHeader()
-            profile(items.gifts.lazy.compactMap(\.gift.unique).first { $0.slug == self.initialGiftSlug }, next(state.ignoreUpgradeGifts))
+            options = upgradeState.filteredGifts
+            profile(items, next(state.ignoreUpgradeGifts))
         }))
         startIfNeeded()
         refreshRelated?()
