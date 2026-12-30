@@ -97,6 +97,7 @@
   },
   "libraries": {"ui.ask": {"value": {"ok": false}}},
   "scenarios": {
+    "slowTheme": {"libraries": {"themes.pickTheme": {"value": null, "delayMs": 45000}, "themes.accent": {"value": null, "delayMs": 45000}}},
     "dark": {
       "state": {
         "data": {
