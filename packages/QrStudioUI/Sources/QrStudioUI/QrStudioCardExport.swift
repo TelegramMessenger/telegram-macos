@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 struct QrStudioCardState {
     let size: CGSize

@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import Dispatch
 import PlatformServices
 
 let qrStudioRevealDiscImage = qrStudioInkImage("qr.reveal-disc", state: [:], size: CGSize(width: 128, height: 128))
@@ -56,7 +56,7 @@ final class QrStudioBackgroundStage {
             self.revealCompleted(id: id)
             return
         }
-        let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: LoomTraceClock.uptime())
+        let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000)
         content.beginReveal(at: QrStudioClock.now)
         self.runReveal(on: content, id: id, reveal: reveal, using: compositor)
     }
