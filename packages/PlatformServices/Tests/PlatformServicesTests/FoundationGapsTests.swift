@@ -62,4 +62,11 @@ final class FoundationGapsTests: XCTestCase {
         XCTAssertTrue(table.contains(kept))
         XCTAssertLessThan(table.storedCount, 200)
     }
+
+    func testPinnedListAppliesOnlyTheChangeToWhatTheServerHas() {
+        for c in [([12, 14], [14], [14, 11], false, [12, 14, 11]), ([12, 14, 9], [14, 9], [9], false, [12, 9]), ([12], [14], [], false, [12]), ([], [3], [3, 4], false, [4]),
+                  ([5], [1], [1, 7, 8], false, [5, 7, 8]), ([1, 7], [1], [1, 7, 8], false, [1, 7, 8]), ([2, 4], [], [1], true, [1, 2, 4]), ([2, 1, 4], [1], [], true, [2, 4])] as [([Int], [Int], [Int], Bool, [Int])] {
+            XCTAssertEqual(pinnedList(current: c.0, shown: c.1, requested: c.2, newFirst: c.3), c.4)
+        }
+    }
 }
