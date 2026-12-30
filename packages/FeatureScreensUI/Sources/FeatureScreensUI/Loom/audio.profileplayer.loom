@@ -220,13 +220,15 @@ on trackMenu(id, saveId) {
 }
 
 on trackPicked(choice) {
-    if count(filterEq(tracks.items, "id", menuTrack)) > 0 {
+    if find(tracks.items, item => item.id == menuTrack && item.saveId == menuSaveId) != nil {
         if choice == "send" {
             audioPlaylist.sendToSelf(menuTrack)
             ui.toast(l10n("Audio.Playlist.Alert.SavedSuccess"))
         } else if choice == "add" || choice == "remove" {
-            profileChange = ["id": menuSaveId, "add": choice == "add"]
-            audioPlaylist.setSaved(menuTrack, choice == "add", true)
+            let add = choice == "add"
+            if contains(saved ?? [], menuSaveId) == add { return }
+            profileChange = ["id": menuSaveId, "add": add]
+            audioPlaylist.setSaved(menuTrack, add, true)
         }
     }
 }
