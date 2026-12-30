@@ -116,7 +116,7 @@ public struct PrivacyRuleChanges: Equatable {
 public struct PrivacyRuleEdit {
     private static let gifts: [(String, TelegramDisallowedGifts)] = [("unlimited", .unlimited), ("limited", .limited), ("unique", .unique), ("premium", .premium), ("channel", .channel)]
 
-    public let input: PrivacyRuleInput
+    public private(set) var input: PrivacyRuleInput
     private var rule: PrivacyRule
     private var calls: PrivacyRule?
 
@@ -124,6 +124,10 @@ public struct PrivacyRuleEdit {
         self.input = input
         rule = PrivacyRule(input.current)
         calls = input.calls.map { PrivacyRule($0, p2p: true) }
+    }
+
+    public mutating func keep(_ sent: PrivacyRuleChanges) {
+        input = PrivacyRuleInput(kind: input.kind, current: sent.settings ?? input.current, calls: sent.calls ?? input.calls, discovery: sent.discovery ?? input.discovery, global: sent.global ?? input.global)
     }
 
     public func peers(_ list: String) -> [EnginePeer.Id: SelectivePrivacyPeer]? {

@@ -101,7 +101,7 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
     }
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") ?? PrivacyRuleInput(arguments) else { return nil }
+        guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") else { return nil }
         let images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let media = ProfileMedia(context: context)
         let kind = input.kind
@@ -159,6 +159,7 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
             if chosen.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
                 Analytics.shared.send(AnalyticsEvents.settingsChange(change))
             }
+            store.edit.keep(chosen)
             store.flow.finish(.success)
         }
     }
