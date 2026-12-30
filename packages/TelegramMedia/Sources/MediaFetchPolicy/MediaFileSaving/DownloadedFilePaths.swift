@@ -11,22 +11,29 @@ import TelegramTheme
 private let downloadsCopyQueue = Queue(name: "org.telegram.DownloadsCopy", qos: .userInitiated)
 private let automaticDownloadsCopyQueue = Queue(name: "org.telegram.AutomaticDownloadsCopy", qos: .utility)
 
-private func downloadedPathTimestamp(_ value: TimeInterval) -> Int32 {
-    guard value.isFinite else {
-        return 0
+final class SavedCopy {
+    static let running = Atomic<[[AnyHashable]: () -> SavedCopy?]>(value: [:])
+    let lock = NSLock()
+    var path: DownloadedPath?
+
+    static func of(_ id: EngineMedia.Id, _ account: EnginePeer.Id) -> SavedCopy {
+        var copy = SavedCopy()
+        _ = running.modify {
+            copy = $0[[account, id]]?() ?? copy
+            return $0.filter { $0.value() != nil }.merging([[account, id]: { [weak copy] in copy }]) { $1 }
+        }
+        return copy
     }
-    return Int32(min(max(value, Double(Int32.min)), Double(Int32.max)))
+}
+
+private func downloadedPathTimestamp(_ value: TimeInterval) -> Int32 {
+    value.isFinite ? Int32(min(max(value, Double(Int32.min)), Double(Int32.max))) : 0
 }
 
 func validDownloadedPath(_ paths: DownloadedFilesPaths, _ id: EngineMedia.Id) -> String? {
-    guard let path = paths.path(for: id) else {
-        return nil
-    }
+    guard let path = paths.path(for: id) else { return nil }
     let lastModified = downloadedPathTimestamp(FileManager.default.modificationDateForFileAtPath(path: path.downloadedPath)?.timeIntervalSince1970 ?? 0)
-    if engineFileSize(path.downloadedPath) == Int64(path.size), lastModified == path.lastModified {
-        return path.downloadedPath
-    }
-    return nil
+    return engineFileSize(path.downloadedPath) == path.size && lastModified == path.lastModified ? path.downloadedPath : nil
 }
 
 private struct StagedDownload {
@@ -90,22 +97,18 @@ func restoreDownloadFolder(_ folder: String, standard: String = AutomaticMediaDo
 
 public func copyToDownloads(_ file: TelegramMediaFile, engine: TelegramEngine, saveAnyway: Bool = false, automatic: Bool = false, home: String = NSHomeDirectory()) -> Signal<String?, NoError>  {
     guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
-    let path = downloadFilePath(file, engine)
     let queue = automatic ? automaticDownloadsCopyQueue : downloadsCopyQueue
-    return combineLatest(queue: queue, path, downloadedFilePaths(engine)) |> map { (expanded, paths) in
-        guard lockdownFileRule(file, scope: .extended) != .never, case (let boxPath, let folder, let name)? = expanded else {
-            return nil
-        }
-        let id = file.fileId
+    let copy = SavedCopy.of(file.fileId, engine.account.peerId)
+    return combineLatest(queue: queue, downloadFilePath(file, engine), downloadedFilePaths(engine)) |> map { (expanded, paths) in
+        guard lockdownFileRule(file, scope: .extended) != .never, case (let boxPath, let folder, let name)? = expanded else { return nil }
         let lockdown = LockdownMode.effectiveRule(for: .riskyFiles) != .allow
         let risky = lockdown && needsPreviewWarning(file)
-        if !saveAnyway, automatic || !risky, let path = validDownloadedPath(paths, id) {
-            return path
-        }
-        func temporary() -> String? {
-            let copy = { (fileName: String) in StagedDownload(boxPath, name: fileName, for: nil, automatic: automatic)?.path }
-            return copy(name.fileName) ?? copy(name.neutral.fileName)
-        }
+        copy.lock.lock()
+        defer { copy.lock.unlock() }
+        let saved = copy.path.map(paths.withAddedPath) ?? paths
+        if !saveAnyway, automatic || !risky, let path = validDownloadedPath(saved, file.fileId) { return path }
+        func copied(_ name: PlatformDownloadName) -> String? { StagedDownload(boxPath, name: name.fileName, for: nil, automatic: automatic)?.path }
+        func temporary() -> String? { copied(name) ?? copied(name.neutral) }
         if risky || lockdown && !saveAnyway { return temporary() }
         restoreDownloadFolder(folder, home: home)
         let staged = StagedDownload(boxPath, name: name.neutral.fileName, for: folder, automatic: automatic)
@@ -115,14 +118,10 @@ public func copyToDownloads(_ file: TelegramMediaFile, engine: TelegramEngine, s
             try? FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: path)
             return path
         }
-        
         let lastModified = FileManager.default.modificationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? FileManager.default.creationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
-        
-        let fileSize = EngineMediaBoxContent.contentSize(path: boxPath) ?? file.size ?? 0
-        let path = DownloadedPath(id: id, downloadedPath: adopted, size: Int64(fileSize), lastModified: downloadedPathTimestamp(lastModified))
-        
-        _ = updateDownloadedFilePaths(engine, { $0.withAddedPath(path) }).start()
-        
+        let path = DownloadedPath(id: file.fileId, downloadedPath: adopted, size: Int64(EngineMediaBoxContent.contentSize(path: boxPath) ?? file.size ?? 0), lastModified: downloadedPathTimestamp(lastModified))
+        copy.path = path
+        _ = updateDownloadedFilePaths(engine, { $0.withAddedPath(path) }).start(completed: { withExtendedLifetime(copy) {} })
         return adopted
     }
 }
