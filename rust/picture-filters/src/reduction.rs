@@ -581,7 +581,7 @@ impl Reduction {
             return [0.0; 4];
         }
         let color = if pixel[3] > 1.0 {
-            [pixel[0] / pixel[3], pixel[1] / pixel[3], pixel[2] / pixel[3], pixel[3] / pixel[3]]
+            [pixel[0] / pixel[3], pixel[1] / pixel[3], pixel[2] / pixel[3], 1.0]
         } else {
             pixel
         };
