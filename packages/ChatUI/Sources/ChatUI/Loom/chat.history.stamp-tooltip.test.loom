@@ -48,6 +48,15 @@ test "text and media keep their own repeat separator and inline bot order" {
     expect(stampTime(["clock": "18:05", "untilOnline": true, "text": true]) == "Scheduled until online")
 }
 
+test "a scheduled sticker of an inline bot names the bot once" {
+    expect(stampTime(["clock": "18:05", "bot": "Weather", "sticker": true, "scheduled": true]) == "Weather, 18:05")
+    expect(stampTime(["clock": "18:05", "period": 604800, "bot": "Weather", "sticker": true, "scheduled": true]) == "weekly · Weather, 18:05")
+    expect(stampTime(["clock": "18:05", "sticker": true, "scheduled": true]) == "18:05")
+    expect(stampTime(["clock": "18:05", "untilOnline": true, "bot": "Weather", "sticker": true, "scheduled": true]) == "Weather, Scheduled until online")
+    expect(stampTime(["clock": "18:05", "edit": ["primary": true, "today": true, "clock": "19:04"], "bot": "Weather", "sticker": true, "scheduled": true]) == "Weather, 19:04")
+    expect(stampTime(["clock": "18:05", "bot": "Weather", "sticker": true]) == "Weather, 18:05")
+}
+
 test "queued text takes precedence over the primary edit time" {
     handle("stamp", args: [["clock": "18:05", "text": true, "edit": ["primary": true, "today": true, "clock": "19:04"], "bot": "Weather"]])
     expect(state("text") == "19:04")

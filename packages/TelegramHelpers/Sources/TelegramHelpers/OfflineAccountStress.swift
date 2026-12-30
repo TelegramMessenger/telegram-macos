@@ -22,11 +22,6 @@ extension OfflineAccountSeed {
         }
     }
 
-    public static func stressPhotoBytes(_ id: EngineMessage.Id) -> Int? {
-        guard let chat = StressChat.current, chat.peers.contains(id.peerId), id.id > 0 else { return nil }
-        return chat.plan.sizes[items[Int(id.id % 2)].fixture]
-    }
-
     public static func stressCancel(_ id: EngineMessage.Id, cancelled: Bool) -> Bool {
         guard let chat = StressChat.current, chat.peers.contains(id.peerId), id.id > 0 else { return false }
         if cancelled { chat.cancelled.insert(id) } else { chat.cancelled.remove(id) }
@@ -98,6 +93,7 @@ extension OfflineAccountSeed {
             let rows: [Row]
             let sizes: [String: Int]
             let stickerSet: [String]?
+            let photoPool: Int?
         }
 
         func label(_ key: String) -> String {
@@ -117,9 +113,11 @@ extension OfflineAccountSeed {
         let authors = (0 ..< 12).map { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64($0) + 7_771_000)) }
         let epoch = Int32(Date().timeIntervalSince1970)
         let plan: Plan
+        let photos: [Item]
         let rate, count: Int
 
         init(_ plan: Plan, count: Int, rate: Int) {
+            photos = (0 ..< (plan.photoPool ?? 0)).map { Item(id: 91_000 + Int64($0), fixture: "photo-pool-v1/\($0).jpg") }
             self.plan = plan
             self.count = count
             self.rate = rate
@@ -130,6 +128,7 @@ extension OfflineAccountSeed {
             guard let requested = env["TG_OFFLINE_SEED_STRESS"] else { return nil }
             guard let bytes = FileManager.default.contents(atPath: folder + "/stress.json"),
                   let plan = try? JSONDecoder().decode(Plan.self, from: bytes), !plan.rows.isEmpty,
+                  (0 ... 512).contains(plan.photoPool ?? 0),
                   (1 ... 12).contains(plan.content.topics.count),
                   [plan.content.poll, plan.content.quiz].allSatisfy({ (2 ... 12).contains($0.count) }),
                   plan.rows.allSatisfy({ (0 ..< 12).contains($0.author) && (1 ... 20).contains($0.reactions) }) else {
@@ -175,7 +174,8 @@ extension OfflineAccountSeed {
         }
 
         func photo(_ id: Int64, live: Bool = false) -> TelegramMediaImage {
-            picture(items[Int(id % 2)], id: id, video: live ? attachment(items[2], "video/mp4", [.Video(duration: 6, size: PixelDimensions(width: 640, height: 360),
+            let item = photos.isEmpty ? items[Int(id % 2)] : photos[Int(id % 1_000_000) % photos.count]
+            return picture(item, id: id, bytes: plan.sizes[item.fixture], video: live ? attachment(items[2], "video/mp4", [.Video(duration: 6, size: PixelDimensions(width: 640, height: 360),
                 flags: [.supportsStreaming], preloadSize: nil, coverTime: nil, videoCodec: nil)]) : nil)
         }
 

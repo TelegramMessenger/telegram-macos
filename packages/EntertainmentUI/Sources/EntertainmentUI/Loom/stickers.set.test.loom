@@ -264,6 +264,18 @@ test "custom emoji insert needs a chat in its normal state, and Premium only for
     expectCall("ui.commitMedia", args: ["sent", "packFile:1/8", "emoji", false, false], count: 1)
 }
 
+test "in Saved Messages the window of an emoji set inserts a Premium emoji without Premium" {
+    set(emoji: true, didResolve: true, isPremium: false, chat: ["hasChat": true, "normalState": true, "isSelfChat": false],
+        packs: [["id": "1", "kind": "emoji", "title": "Animals", "installed": true, "files": [["id": "7", "emojiText": "🐱", "premiumEmoji": true]]]])
+    tap("emoji.1.7")
+    expectCall("ui.commitMedia", count: 0)
+    expectCall("ui.alert", args: [l10n("EmojiPack.PremiumAlert"), "", "unlockEmoji"], count: 1)
+    set(chat: ["hasChat": true, "normalState": true, "isSelfChat": true])
+    tap("emoji.1.7")
+    expectCall("ui.commitMedia", args: ["sent", "packFile:1/7", "emoji", false, false], count: 1)
+    expectCall("ui.alert", count: 1)
+}
+
 test "an own pack accepts new stickers until it holds 120" {
     set(mode: "install", emoji: false, packs: [["id": "1", "own": true, "files": range(0, 119)]])
     expect(addable(packs[0]))

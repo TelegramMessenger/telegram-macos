@@ -113,10 +113,13 @@ on done() {
     }
 }
 
+func daySwitchName(title, desc) = "\(title), \(desc)"
+
 component DayRow(title, desc, on, id, index) {
     Row(id: id, height: 48) {
         RowTitleDesc(title: title, desc: desc, descColor: on ? "accent" : "secondary"); Spacer()
         HStack(spacing: 0) { RowSwitch(on: on) }.onTap { emit("daySwitch", index) }
+            .accessibility(daySwitchName(title, desc), role: "switch", value: on).id(id + ".switch")
     }
 }
 

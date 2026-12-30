@@ -496,6 +496,10 @@ def main(arguments):
             names.extend(part for part in argument.split("|") if part)
         index += 1
     if package is not None:
+        manifest = os.path.join(package, "Package.swift")
+        if not os.path.isfile(manifest):
+            print(f"tgtest: --package requires a directory with a Package.swift file: {manifest}", file=sys.stderr)
+            return 2
         plan = {package: names}
     elif names:
         plan, missing = locate(names)

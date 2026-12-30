@@ -573,10 +573,10 @@ struct ChatLoomVisualBubble {
         }
 
         #if DEBUG || SAMPLE_ACCOUNT
-        if lab, image != nil, let status, let bytes = OfflineAccountSeed.stressPhotoBytes(parent.id) {
+        if lab, let bytes = image?.representations.last?.resource.size, let status {
             switch status.authentic {
             case .Fetching, .Paused:
-                cell.accessory = photoTransfer(parent, status: status.authentic, width: size.width - 10, bytes: bytes)
+                cell.accessory = photoTransfer(parent, status: status.authentic, width: size.width - 10, bytes: Int(bytes))
             default: break
             }
         }

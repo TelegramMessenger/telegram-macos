@@ -22,7 +22,7 @@ public enum OfflineAccountSeed {
         let stress = StressChat.load(fixtures)
         let engine = TelegramEngineUnauthorized(account: account)
         let seed = Signal<Void, NoError> { subscriber in
-            OfflineAccountSeed.storeMedia(engine: engine, fixtures: fixtures, items: items + (stress == nil ? [] : StressChat.extras))
+            OfflineAccountSeed.storeMedia(engine: engine, fixtures: fixtures, items: items + (stress.map { StressChat.extras + $0.photos } ?? []))
             subscriber.putNext(Void())
             subscriber.putCompletion()
             return EmptyDisposable
@@ -81,7 +81,7 @@ public enum OfflineAccountSeed {
         Item(id: 9_104, fixture: "round.mp4")
     ]
 
-    static func resource(_ item: Item) -> LocalFileMediaResource { LocalFileMediaResource(fileId: item.id) }
+    static func resource(_ item: Item, bytes: Int? = nil) -> LocalFileMediaResource { LocalFileMediaResource(fileId: item.id, size: bytes.map(Int64.init)) }
 
     private static func storeMedia(engine: TelegramEngineUnauthorized, fixtures: String, items: [Item]) {
         for item in items {
@@ -338,12 +338,12 @@ public enum OfflineAccountSeed {
                                   isPublic: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, authorId: peerId, folderIds: nil))
     }
 
-    static func representation(_ item: Item, size: PixelDimensions = PixelDimensions(width: 640, height: 360), video: Bool = false) -> TelegramMediaImageRepresentation {
-        TelegramMediaImageRepresentation(dimensions: size, resource: resource(item), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: video, isPersonal: false)
+    static func representation(_ item: Item, size: PixelDimensions = PixelDimensions(width: 640, height: 360), bytes: Int? = nil, video: Bool = false) -> TelegramMediaImageRepresentation {
+        TelegramMediaImageRepresentation(dimensions: size, resource: resource(item, bytes: bytes), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: video, isPersonal: false)
     }
 
-    static func picture(_ item: Item, id: Int64? = nil, size: PixelDimensions = PixelDimensions(width: 640, height: 360), video: TelegramMediaFile? = nil) -> TelegramMediaImage {
-        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id ?? item.id), representations: [representation(item, size: size)],
+    static func picture(_ item: Item, id: Int64? = nil, size: PixelDimensions = PixelDimensions(width: 640, height: 360), bytes: Int? = nil, video: TelegramMediaFile? = nil) -> TelegramMediaImage {
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id ?? item.id), representations: [representation(item, size: size, bytes: bytes)],
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [], video: video)
     }
 

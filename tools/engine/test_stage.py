@@ -224,6 +224,19 @@ class CopyTests(FolderTests):
         self.assertEqual((old / changed.name).stat().st_mode, changed.stat().st_mode)
         self.assertTrue(os.path.samefile(unchanged, old / unchanged.name))
 
+    def test_failed_copy_preserves_an_existing_regular_file(self):
+        old = self.put("old/a", b"before")
+        self.put("new/a", b"after")
+
+        def incomplete(source, destination):
+            Path(destination).write_bytes(b"partial")
+            raise OSError("no space left")
+
+        with patch.object(files.shutil, "copyfile", incomplete), self.assertRaisesRegex(OSError, "no space left"):
+            files.mirror(self.root / "new", self.root / "old")
+        self.assertEqual(old.read_bytes(), b"before")
+        self.assertEqual(list(old.parent.iterdir()), [old])
+
     def test_failed_mirror_copy_does_not_change_a_hard_link(self):
         original = self.put("original/a.swift", b"before")
         self.put("new/a.swift", b"after")
@@ -1183,7 +1196,8 @@ class ToolTests(FolderTests):
 
     def test_incomplete_cached_generator_names_the_folder_to_replace(self):
         marker = self.put(f"flatc-{generated.FLATC}/partial", b"keep")
-        with patch("shutil.which", return_value=None), patch.object(generated, "download") as download:
+        with patch.object(generated, "__file__", self.root / "tools/engine/generated.py"), \
+                patch("shutil.which", return_value=None), patch.object(generated, "download") as download:
             with self.assertRaises(SystemExit) as refused:
                 generated.tool("flatc", self.root)
             self.assertIn(str(marker.parent), str(refused.exception))
@@ -1197,7 +1211,8 @@ class ToolTests(FolderTests):
         broken = self.put("bin/flatc", (program + "exit 1\n").encode())
         broken.chmod(0o755)
         cached = self.put(f"flatc-{generated.FLATC}/flatc", program.encode())
-        with patch("shutil.which", return_value=str(broken)):
+        with patch.object(generated, "__file__", self.root / "tools/engine/generated.py"), \
+                patch("shutil.which", return_value=str(broken)):
             self.assertEqual(generated.tool("flatc", self.root), cached)
 
     @unittest.skipIf(sys.platform == "win32", "starts a shell script")
@@ -1887,6 +1902,25 @@ printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
             finally:
                 server.shutdown()
                 worker.join()
+
+    def test_read_timeout_resumes_after_written_blocks(self):
+        import hashlib
+        from unittest.mock import MagicMock
+        first, second = MagicMock(), MagicMock()
+        first.__enter__.return_value = first
+        first.length = 6
+        first.headers = {"Accept-Ranges": "bytes"}
+        first.read.side_effect = [b"abc", TimeoutError("stalled")]
+        second.__enter__.return_value = second
+        second.status = 206
+        second.headers = {"Content-Range": "bytes 3-5/6"}
+        second.read.side_effect = [b"def", b""]
+        target, digest = io.BytesIO(), hashlib.sha256()
+        with patch.object(generated.urllib.request, "urlopen", side_effect=[first, second]) as opened:
+            generated.download_archive("https://example.invalid/tool", target, digest)
+        self.assertEqual(opened.call_args.args[0].get_header("Range"), "bytes=3-")
+        self.assertEqual(target.getvalue(), b"abcdef")
+        self.assertEqual(digest.digest(), hashlib.sha256(b"abcdef").digest())
 
     def test_short_download_reports_interruption_before_checksum_check(self):
         class ShortResponse(http.server.BaseHTTPRequestHandler):

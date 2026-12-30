@@ -80,9 +80,14 @@ def download_archive(address, target, digest):
                     raise OSError(f"the server did not resume at byte {start}")
             else:
                 total = getattr(source, "length", None)
-            while block := source.read(1 << 20):
-                digest.update(block)
-                target.write(block)
+            try:
+                while block := source.read(1 << 20):
+                    digest.update(block)
+                    target.write(block)
+            except (TimeoutError, ConnectionError, http.client.IncompleteRead):
+                if total is None or target.tell() <= start or source.headers.get("Accept-Ranges") != "bytes":
+                    raise
+                continue
             # HTTPResponse.read(size) can reach EOF before Content-Length.
             if total is None or target.tell() == total:
                 return

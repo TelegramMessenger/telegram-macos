@@ -54,6 +54,11 @@ impl<'a> Reader<'a> {
         Some(bytes)
     }
 
+    pub(crate) fn final_bytes(&mut self, maximum: usize) -> Option<&'a [u8]> {
+        let bytes = self.bytes(maximum)?;
+        self.rest.is_empty().then_some(bytes)
+    }
+
     pub(crate) fn string(&mut self, maximum: usize) -> Option<&'a str> {
         std::str::from_utf8(self.bytes(maximum)?).ok()
     }

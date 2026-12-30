@@ -101,3 +101,38 @@ test "a search finds My Notes and hidden authors by the names their rows show" {
     set(search: ["query": "ali", "active": true, "responder": true], matches: ["query": "ali", "items": [["id": "10", "title": "Alice Lee"], ["id": "42", "title": "Alice"]]])
     expect(!element("search-10").exists && element("search-42").exists)
 }
+
+test "the limit of pinned saved chats speaks of chats and offers Premium" {
+    scenario("pinLimit")
+    set(purchaseBlocked: false)
+    handle("menu", args: ["7"])
+    handle("picked", args: ["pin"])
+    expectCall("ui.alert", args: ["You can pin up to **5** chats in Saved Messages. Unpin a chat or subscribe to **Telegram Premium** to pin up to **100** chats.", "Increase Limit", "increaseLimit"], count: 1)
+    handle("increaseLimit")
+    expectCall("navigate.premium", args: ["doubleLimits:dialog_pinned"], count: 1)
+}
+
+test "with Premium the limit of pinned saved chats offers nothing" {
+    scenario("pinLimitPremium")
+    set(purchaseBlocked: false)
+    handle("menu", args: ["7"])
+    handle("picked", args: ["pin"])
+    expectCall("ui.toast", args: ["Limit Reached"], count: 1)
+    expectCall("ui.alert", count: 0)
+}
+
+test "a saved chat pin limit does not offer Premium when purchases are blocked" {
+    scenario("pinLimit")
+    set(purchaseBlocked: true)
+    handle("menu", args: ["7"])
+    handle("picked", args: ["pin"])
+    expectCall("ui.toast", args: ["Limit Reached"], count: 1)
+    expectCall("ui.alert", count: 0)
+}
+
+test "a saved chat that can't be pinned for another reason says so" {
+    scenario("pinFailed")
+    handle("menu", args: ["7"])
+    handle("picked", args: ["pin"])
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+}

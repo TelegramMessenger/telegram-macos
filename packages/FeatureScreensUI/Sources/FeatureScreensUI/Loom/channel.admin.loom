@@ -92,6 +92,8 @@ func canTransfer() {
 }
 func primaryButton() = ["title": editable() ? "Modal.Save" : "Modal.OK", "enabled": known() && busy != "approval", "loading": busy == "save"]
 
+func rightSwitchName(title, count) = count == "" ? title : "\(title), \(count)"
+
 component RightRow(id, title, count, on, enabled, sub) {
     PermissionSettingRow {
         if count == "" {
@@ -101,6 +103,7 @@ component RightRow(id, title, count, on, enabled, sub) {
         }
         Spacer()
         HStack(spacing: 0) { PermissionSettingSwitch(on: on, enabled: enabled) }.onTap { if !enabled { emit("disabled", id) } else if sub { emit("rightGroup", id) } else { emit("right", id) } }.focusable(sub || !enabled).id(id + ".switch")
+            .accessibility(rightSwitchName(title, count), role: "switch", value: on)
     }.disabled(!enabled).onTap { if !enabled { emit("disabled", id) } else if sub { emit("expand", id) } else { emit("right", id) } }.id(id)
 }
 

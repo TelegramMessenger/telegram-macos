@@ -531,6 +531,7 @@ public final class GalleryPageController: PageStripSource {
                 panel.show(photo: caption)
             }
             view.addSubview(panel.view)
+            panel.view.set("protected", .bool(item.entry.isProtected(cachedData: interactions.cachedPeerData())))
             _ = panel.view.handle("controlsChanged", [controlsDocument?.value(of: "captionBar") ?? .null])
             if case let .record(inset)? = panel.view.value(of: "inset") {
                 panel.inset = CGSize(width: inset.dimension("x"), height: inset.dimension("y"))
