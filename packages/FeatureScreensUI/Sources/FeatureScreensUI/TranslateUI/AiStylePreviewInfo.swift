@@ -1,5 +1,5 @@
 import AppAnalytics
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

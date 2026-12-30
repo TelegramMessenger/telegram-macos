@@ -2,7 +2,7 @@ import AppAnalytics
 import FeatureNavigation
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import TelegramCore
 
 final class DateSelectorPage: LoomBoundLibrary {
