@@ -9,3 +9,29 @@ test "a comment to a rejected post counts as unsaved until it is sent" {
     expectCall("ui.done", args: ["The price is too high"], count: 1)
     expect(!hasDraft())
 }
+
+test "a comment of spaces and empty lines rejects the post without a comment" {
+    set(comment: "  \n \n")
+    handle("primary")
+    expectCall("ui.done", args: [""], count: 1)
+}
+
+test "spaces and empty lines around a comment are not sent" {
+    set(comment: "\n  The price is too high \n\n")
+    handle("primary")
+    expectCall("ui.done", args: ["The price is too high"], count: 1)
+}
+
+test "an empty line after a comment of full length does not make it too long" {
+    set(comment: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("ui.done", args: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], count: 1)
+}
+
+test "a comment one character too long is still refused" {
+    set(comment: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    handle("primary")
+    expectCall("ui.shake", args: ["comment"], count: 1)
+    expectCall("ui.done", count: 0)
+}
