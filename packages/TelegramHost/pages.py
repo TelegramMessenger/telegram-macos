@@ -464,7 +464,7 @@ def reason(page, header, source, code, needed=None):
         absent = [name for name in header.get("requires", []) if name != "account" and name not in sample["state"]]
         missing = absent or (needed() if needed else code.natives(header, source))
         return "no: needs " + names(missing) + " from its caller" if missing else "no: its library refuses the sample account"
-    if header.get("id") == "peerinfo.root" and "kinds" in page:
+    if header.get("id") == "peerinfo.root" and "kinds" in page and page.get("profileController") is False:
         return "no: needs profile controller from its caller"
     return "yes" if "kinds" in page else "incomplete: missing page-shown"
 
