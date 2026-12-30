@@ -17,7 +17,9 @@ public final class SponsoredAdMenu: LoomScreenLibrary {
     private let disposable = MetaDisposable()
 
     public init(context: any AccountContextProtocol, message: EngineMessage, interactions: any ChatInteractionProtocol) {
-        (self.context, self.message, self.interactions) = (context, message, interactions)
+        self.context = context
+        self.message = message
+        self.interactions = interactions
     }
 
     deinit { disposable.dispose() }
