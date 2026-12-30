@@ -29,6 +29,7 @@ state platform = ["arch": "arm64"] from app.info()
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state amount = nil
 state closesAt = nil
+state answered = false
 state staking = nil from payments.staking("position", true)
 state backingScale = 1
 state reduceMotion = false from motion.reduced()
@@ -57,10 +58,18 @@ func profitRows(info) {
 }
 
 on primary() {
-    if primaryEnabled() { ui.done(mode == "intro" || mode == "position" ? "stake" : "") }
+    if primaryEnabled() && !answered {
+        answered = true
+        ui.done(mode == "intro" || mode == "position" ? "stake" : "")
+    }
 }
 on done() { emit("primary") }
-on close() { ui.done("") }
+on close() {
+    if !answered {
+        answered = true
+        ui.done("")
+    }
+}
 on amountDiamond() { walletAmount.replayDiamond() }
 
 ScrollPage(role: "card") {
@@ -93,7 +102,12 @@ ScrollPage(role: "card") {
         HStack(spacing: 10) {
             if mode == "position" {
                 ModalWideButton(title: l10n("Wallet.Staking.Unstake"), color: "white", enabled: canUnstake(), background: "red", image: "icon.walletStakingMinus").id("unstake")
-                    .onTap { if canUnstake() { ui.done("unstake") } }
+                    .onTap {
+                        if canUnstake() && !answered {
+                            answered = true
+                            ui.done("unstake")
+                        }
+                    }
             }
             StakingPrimaryButton(primaryText: primaryText(), primaryEnabled: primaryEnabled(), mode: mode, confirmationAnimation: confirmationAnimation())
         }.padding(h: 20).fillWidth()
