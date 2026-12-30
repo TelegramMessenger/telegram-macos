@@ -56,8 +56,7 @@ enum StudioBubbleRenderer {
     }
 
     static func capture(_ view: LoomView, directory: URL, name: String) throws -> [String: Any] {
-        func describe() -> Result<[String: Any], Error> { Result { try StudioCapture.describe(view, directory: directory, name: name) } }
-        return try (view.withSceneStill(describe) ?? describe()).get()
+        try StudioCapture.describe(view, directory: directory, name: name)
     }
 
     static func smoke(_ document: Document, entry: LoomPluginManifest.Entry) -> [String: Any] {

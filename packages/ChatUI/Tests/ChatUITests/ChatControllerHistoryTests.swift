@@ -116,8 +116,7 @@ final class OpenChat {
     func open(_ peer: EngineRawPeer, topic: Int64? = nil, mode: ChatMode = .history, hiddenFloor: Int32? = nil) {
         push(peer, topic: topic, mode: mode)
         chat.chatInteraction.hiddenChatsFloor = hiddenFloor
-        XCTAssertTrue(reach { page?.didSetReady == true && !history.isEmpty })
-        settle()
+        assertReachesAndSettles { page?.didSetReady == true && !history.isEmpty }
     }
 
     func push(_ peer: EngineRawPeer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryViewSignal? = nil, focus: ChatFocusTarget? = nil) {
@@ -1616,7 +1615,8 @@ extension ChatHistoryMediaModeTests {
         view.view.needsLayout = true
         view.view.layoutSubtreeIfNeeded(); view.view.updateNow()
         XCTAssertEqual(layouts, 0)
-        for _ in 0 ..< 8 {
+        for turn in 0 ..< 16 {
+            if turn >= 8 { view.bubblesView.connectionStatus = turn.isMultiple(of: 2) ? .online(proxyAddress: nil) : .waitingForNetwork }
             view.bubblesView.hasBackButton.toggle()
             view.bubblesView.hasBackButton.toggle()
             view.view.onHostLayout?()
