@@ -47,6 +47,18 @@ test "resolved name links" {
     expect(state("spec").action == "VIEW THEME")
 }
 
+test "an invite link asks for a request only when the chat approves its members" {
+    expect(linkAction(["type": "telegram_channel_request", "link": "joinchat"]) == "REQUEST TO JOIN")
+    expect(linkAction(["type": "telegram_megagroup_request", "link": "joinchat"]) == "REQUEST TO JOIN")
+    expect(linkAction(["type": "telegram_chat_request", "link": "joinchat"]) == "REQUEST TO JOIN")
+    expect(linkAction(["type": "telegram_channel_request", "link": "followResolvedName"]) == "REQUEST TO JOIN")
+    expect(linkAction(["type": "telegram_channel", "link": "joinchat"]) == "VIEW CHANNEL")
+    expect(linkAction(["type": "telegram_megagroup", "link": "joinchat"]) == "VIEW GROUP")
+    expect(linkAction(["type": "telegram_chat", "link": "joinchat"]) == "VIEW GROUP")
+    expect(linkAction(["type": "article", "link": "joinchat"]) == nil)
+    expect(linkAction(["link": "joinchat"]) == nil)
+}
+
 test "other links" {
     handle("texts", args: [["type": "telegram_chatlist", "link": "folder"]])
     expect(state("spec").action == "VIEW CHAT LIST")
@@ -60,7 +72,7 @@ test "other links" {
     expect(state("spec").action == "View Bot Invitation")
     handle("texts", args: [["type": "article", "link": "botInvite"]])
     expect(state("spec").action == nil)
-    handle("texts", args: [["type": "telegram_chat", "link": "joinchat"]])
+    handle("texts", args: [["type": "telegram_chat_request", "link": "joinchat"]])
     expect(state("spec").action == "REQUEST TO JOIN")
     handle("texts", args: [["type": "telegram_theme", "link": "other", "theme": true]])
     expect(state("spec").action == "VIEW THEME")

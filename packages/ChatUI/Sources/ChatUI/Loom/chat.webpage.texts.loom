@@ -7,8 +7,9 @@ func siteName(w) = w.type == "telegram_background" ? l10n("Chat.WP.BackgroundTit
     : w.type == "telegram_voicechat" ? l10n("Chat.WP.VoiceChatTitle")
     : w.website
 
-func peerAction(w) = w.type == "telegram_channel" ? l10n("Chat.Message.ViewChannel")
-    : w.type == "telegram_group" || w.type == "telegram_megagroup" || w.type == "telegram_gigagroup" ? l10n("Chat.Message.ViewGroup")
+func peerAction(w) = endsWith(w.type ?? "", "_request") ? l10n("Chat.MessageAction.RequestToJoin")
+    : w.type == "telegram_channel" ? l10n("Chat.Message.ViewChannel")
+    : w.type == "telegram_chat" || w.type == "telegram_group" || w.type == "telegram_megagroup" || w.type == "telegram_gigagroup" ? l10n("Chat.Message.ViewGroup")
     : w.type == "telegram_user" ? l10n("Chat.Message.SendMessage")
     : nil
 
@@ -22,7 +23,7 @@ func linkAction(w) = w.link == "followResolvedName" ? resolvedNameAction(w)
     : w.link == "boost" ? l10n("ChatMessage.BoostChannel")
     : w.link == "comments" ? l10n("Chat.MessageAction.ShowMessage")
     : w.link == "botInvite" && w.type == "telegram_botinvite" ? l10n("WP.Layout.ViewBotInvitation")
-    : w.link == "joinchat" ? l10n("Chat.MessageAction.RequestToJoin")
+    : w.link == "joinchat" ? peerAction(w)
     : nil
 
 func fallbackAction(w) = w.type == "telegram_background" ? l10n("Chat.ViewBackground") : w.theme ? l10n("Chat.Action.ViewTheme") : nil
