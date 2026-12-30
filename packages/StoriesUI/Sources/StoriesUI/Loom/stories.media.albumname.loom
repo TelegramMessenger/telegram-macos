@@ -24,7 +24,7 @@ state saving = false
 state submitted = ""
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = !finished && opened != nil && name != opened
+func hasDraft() = !finished && opened != nil && trim(name) != trim(opened)
 
 on input(id, text) {
     if saving { name = submitted }
@@ -109,7 +109,7 @@ InfoColumn(color: bgColor, blocks: [
 ]) {
     slot custom(b) {
         Card {
-            InputRow(text: $name, id: "name", placeholder: l10n(renaming ? "StoryMedia.Album.Update.Placeholder" : "StoryMedia.Album.New.Placeholder"), limit: 16)
+            InputRow(text: $name, id: "name", placeholder: l10n(renaming ? "StoryMedia.Album.Update.Placeholder" : "StoryMedia.Album.New.Placeholder"))
         }
     }
 }
