@@ -57,6 +57,8 @@ state idleTimer = nil
 state idleDeferredByMenu = false
 state optionsMenuOpened = false
 state adMenuOpened = false
+state adMenuPending = []
+state adMenuActive = []
 state adGeneration = 0
 state adTimer = nil
 state adLimit = nil
@@ -220,7 +222,9 @@ on rewindForward() {
 
 on adMenu() {
     if hasAd() {
-        menuAd = data.ad.generation
+        let generation = data.ad.generation
+        menuAd = generation
+        adMenuPending = adMenuPending + [generation]
         ui.menu("adMenuPick", adMenuItems(), "", ["open": "adMenuOpen", "close": "adMenuClose"])
     }
 }
@@ -252,29 +256,43 @@ on adChanged(ad, now, shortest, longest) {
 }
 
 on adMenuOpen() {
-    adMenuOpened = true
-    emit("adHeld", app.now())
+    let generation = first(adMenuPending) ?? (hasAd() ? data.ad.generation : nil)
+    if count(adMenuPending) > 0 { adMenuPending = slice(adMenuPending, 1, count(adMenuPending)) }
+    adMenuActive = adMenuActive + [generation]
+    if generation != nil { emit("adHeldFor", app.now(), generation) }
+    if count(adMenuActive) == 1 {
+        adMenuOpened = true
+    }
 }
 
 on adMenuClose() {
-    adMenuOpened = false
-    emit("adReleased", app.now())
-    resumeIdleAfterMenu()
+    let generation = first(adMenuActive)
+    if count(adMenuActive) > 0 { adMenuActive = slice(adMenuActive, 1, count(adMenuActive)) }
+    if count(adMenuActive) == 0 {
+        adMenuOpened = false
+        if generation != nil { emit("adReleasedFor", app.now(), generation) }
+        resumeIdleAfterMenu()
+    }
 }
 
-on adHeld(now) {
-    if hasAd() && data.adPausedAt == nil && data.adDeadline > now {
+func holdAd(now, generation) {
+    if hasAd() && data.ad.generation == generation && data.adPausedAt == nil && data.adDeadline > now {
         data = [...data, "adPausedAt": now]
         emit("adTick", now)
     }
 }
 
-on adReleased(now) {
-    if hasAd() && data.adPausedAt != nil {
+func releaseAd(now, generation) {
+    if hasAd() && data.ad.generation == generation && data.adPausedAt != nil {
         data = [...data, "adDeadline": data.adDeadline + max(0, now - data.adPausedAt), "adPausedAt": nil]
         emit("adTick", now)
     }
 }
+
+on adHeld(now) { if hasAd() { holdAd(now, data.ad.generation) } }
+on adHeldFor(now, generation) { holdAd(now, generation) }
+on adReleased(now) { if hasAd() { releaseAd(now, data.ad.generation) } }
+on adReleasedFor(now, generation) { releaseAd(now, generation) }
 
 on optionsMenu(options) {
     if options != nil { menuOptions = options }

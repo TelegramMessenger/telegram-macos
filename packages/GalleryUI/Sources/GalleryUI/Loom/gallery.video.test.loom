@@ -383,6 +383,17 @@ test "the menu of an ad that was replaced leaves the time of the new one alone" 
     expect(state("data").adDeadline == 129)
 }
 
+test "a stale close cannot release a replacement ad menu" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenuOpen")
+    handle("adChanged", args: [["title": "Lab 2"], 110, 15, 60])
+    handle("adMenuOpen")
+    handle("adMenuClose")
+    expect(state("adMenuOpened") && state("data").ad.generation == 2 && state("data").adPausedAt != nil)
+    handle("adMenuClose")
+    expect(!state("adMenuOpened") && state("data").adPausedAt == nil)
+}
+
 test "the ad clock wakes only for the next number and stands still under the menu" {
     handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
     expect(abs(adTickDelay(100) - 1.001) < 0.0001)
