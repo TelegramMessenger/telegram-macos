@@ -18,12 +18,16 @@ final class TopicReadTests: FolderTests {
         transaction.getMessageHistoryThreadInfo(peerId: peer.id, threadId: id)?.data.get(MessageHistoryThreadData.self)
     }
 
+    private func add(_ transaction: Transaction, _ peer: Peer, _ id: Int32, in thread: Int64) {
+        _ = transaction.addMessages([StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
+    }
+
     private func seed(_ transaction: Transaction, _ peer: Peer) {
         transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 1, peerId: PeerId(1), state: .init(pts: 1, qts: 1, date: 1, seq: 1), invalidatedChannels: []))
         transaction.updatePeersInternal([peer]) { $1 }
         transaction.updatePeerChatListInclusion(peer.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
         for (id, thread, unread) in [(Int32(12), Int64(7), Int32(5)), (13, 8, 1)] {
-            _ = transaction.addMessages([StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
+            add(transaction, peer, id, in: thread)
             let data = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: peer.id, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: unread, isMarkedUnread: false, maxIncomingReadId: 11, maxKnownMessageId: id, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
             transaction.setMessageHistoryThreadInfo(peerId: peer.id, threadId: thread, info: StoredMessageHistoryThreadInfo(data))
         }
@@ -94,6 +98,25 @@ final class TopicReadTests: FolderTests {
                 }
                 XCTAssertEqual(after.topics, topics, "\(peer.id) \(id) \(pts)")
             }
+        }
+    }
+
+    func testAnOlderReadOfTheChatLeavesNewerMessagesOfItsTopicsUnread() throws {
+        for (peer, pts, local) in [(bot, 1, 11), (bot, 2, 11), (forum([.isForum]), 2, 11), (bot, 1, 15)] as [(Peer, Int32, Int32)] {
+            let newer: (Transaction) -> Void = { transaction in
+                self.add(transaction, peer, 11, in: 7)
+                self.add(transaction, peer, 15, in: 8)
+                for (id, known) in [(Int64(7), Int32(14)), (8, 15)] {
+                    var data = self.topic(transaction, peer, id)!
+                    (data.incomingUnreadCount, data.maxKnownMessageId) = (data.incomingUnreadCount + 1, known)
+                    transaction.setMessageHistoryThreadInfo(peerId: peer.id, threadId: id, info: StoredMessageHistoryThreadInfo(data))
+                }
+                transaction.resetIncomingReadStates([peer.id: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: local, maxOutgoingReadId: 0, maxKnownId: 15, count: 0, markedUnread: false)]])
+            }
+            let after = try afterUpdate(in: peer, prepare: newer) {
+                $0.resetIncomingReadState(groupId: .root, peerId: peer.id, namespace: Namespaces.Message.Cloud, maxIncomingReadId: 13, count: 0, pts: pts)
+            }
+            XCTAssertEqual(after.topics, [5, 1], "\(peer.id) \(pts) \(local)")
         }
     }
 }

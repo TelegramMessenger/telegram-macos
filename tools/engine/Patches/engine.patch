@@ -3201,7 +3201,7 @@
  private func updatedRemoteContactPeers(network: Network, hash: Int64) -> Signal<(AccumulatedPeers, Int32)?, NoError> {
 --- a/Sources/TelegramCore/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
-@@ -44,16 +44,9 @@
+@@ -44,21 +44,14 @@
      }
  }
  
@@ -3220,6 +3220,30 @@
              // Each topic is read only as far as the chat's read goes, which is what the chat's push sends: a topic whose
              // top is above it keeps what is unread there (M6's forum-topic read fixes: a read up to 17 marked a topic
              // read up to its top 18, which the server never had).
+             let chatReadId: Int32?
+-            if let state = combinedPeerReadState.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1, case let .idBased(maxIncomingReadId, _, _, _, _) = state {
++            if !isReadElsewhere, let state = combinedPeerReadState.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1, case let .idBased(maxIncomingReadId, _, _, _, _) = state {
+                 chatReadId = maxIncomingReadId
+             } else if index.id.namespace == Namespaces.Message.Cloud {
+                 chatReadId = index.id.id
+@@ -76,7 +69,7 @@
+                     continue
+                 }
+                 if data.incomingUnreadCount != 0 {
+-                    if chatReadId >= messageIndex.id.id {
++                    if chatReadId >= messageIndex.id.id, !isReadElsewhere || chatReadId >= data.maxKnownMessageId {
+                         data.incomingUnreadCount = 0
+                         data.isMarkedUnread = false
+                         data.maxIncomingReadId = max(messageIndex.id.id, data.maxIncomingReadId)
+@@ -87,7 +80,7 @@
+                         // read update does). Left when the read's message is not stored (nothing to bound the topic's
+                         // messages by) or the topic has none above its read.
+                         let readMessageId = MessageId(peerId: index.id.peerId, namespace: Namespaces.Message.Cloud, id: chatReadId)
+-                        guard let toIndex = transaction.getMessage(readMessageId)?.index ?? (index.id == readMessageId ? index : nil) else {
++                        guard let toIndex = chatReadId >= messageIndex.id.id ? messageIndex : transaction.getMessage(readMessageId)?.index ?? (index.id == readMessageId ? index : nil) else {
+                             continue
+                         }
+                         guard let lastRead = transaction.getMessagesWithThreadId(peerId: index.id.peerId, namespace: Namespaces.Message.Cloud, threadId: item.threadId, from: toIndex, includeFrom: true, to: MessageIndex.lowerBound(peerId: index.id.peerId, namespace: Namespaces.Message.Cloud), limit: 1).first, lastRead.id.id > data.maxIncomingReadId, lastRead.id.id <= chatReadId else {
 @@ -109,6 +102,16 @@
              }
          }
