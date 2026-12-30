@@ -126,6 +126,7 @@ private final class PictureInPictureSession {
     }
 
     func openGallery() {
+        (item as? MGalleryVideoItem)?.pausedOnPipReturn = !forcePaused && !control.isPlaying()
         viewer.isReached.set(false)
         panel.makeWay(for: viewer.window, landing: restoreRect, while: { [viewer] in GalleryUI.viewer === viewer }) { [viewer] in viewer.isReached.set(true) }
         if GalleryUI.viewer?.window.isPutAway == true { closeGalleryViewer(false) }
@@ -187,8 +188,6 @@ func showPipVideo(control: SVideoController, panel: PlatformAuxiliaryWindow, vie
 func exitPictureInPicture() {
     window?.openGallery()
 }
-
-var isPausedInPip: Bool { window?.forcePaused == false && window?.control.isPlaying() == false }
 
 @discardableResult func pausepip() -> Bool {
     guard let window, window.control.isPlaying() else { return false }
