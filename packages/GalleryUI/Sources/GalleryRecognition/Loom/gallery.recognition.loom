@@ -185,6 +185,7 @@ func interactive() = recognition != nil && translation == nil
 on result(value, translated) {
     recognition = value
     translation = translated
+    if translated.texts != nil { selection = nil }
     if value != nil && value.progress != nil {
         progress = value.progress
         progressShown = true

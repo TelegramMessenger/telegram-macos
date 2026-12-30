@@ -84,6 +84,15 @@ test "Translation hides the codes' controls and draws one text per translated bl
     expect(element("translated-0").exists && !element("translated-1").exists)
 }
 
+test "A translated photo releases the original copy selection" {
+    scenario("codes")
+    handle("selectionDrag", args: [true, false, 60, 40])
+    handle("selectionDrag", args: [false, true, 420, 140])
+    expect(selectedText == "Hello world\nSecond line here")
+    handle("result", args: [recognition, ["blocks": recognition.blocks, "texts": ["Bonjour", "Deuxième", "Fin"]]])
+    expect(selectedText == nil && !element("selected-0").exists)
+}
+
 test "A translation leans with its line in either direction and stays level on a level line" {
     scenario("slant")
     expect(abs(translatedItems(state("translation"), size)[0].angle * 180 / 3.141592653589793 - 20) < 0.1)
