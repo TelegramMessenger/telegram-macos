@@ -402,6 +402,15 @@ test "file action icons switch on download state without changing row hit target
     expectCall("media.cancel", count: 1)
 }
 
+test "Profile preview prefers the exact section URL" {
+    set(data: ["selecting": false, "rows": [["id": "preview", "kind": "link", "directory": true, "headline": "Guide", "thumb": "", "instant": false, "pageURL": "https://example.org/guide#two", "links": [
+        ["id": 0, "url": "https://example.org/guide#one", "webURL": "https://example.org/guide#one"],
+        ["id": 1, "url": "https://example.org/guide#two", "webURL": "https://example.org/guide#two"]
+    ]]]])
+    tap("preview")
+    expectCall("navigate.link", args: ["https://example.org/guide#two"], count: 1)
+}
+
 test "a click on the name of a downloaded file opens it like a click on its picture" {
     set(data: ["selecting": false, "rows": [["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "local", "complete": true, "fileProtected": false, "bytes": 2048, "postedAt": 1704067200]]])
     tap("doc")
