@@ -64,7 +64,7 @@ let engineTargets: [Target] = [
     .target(name: "CallEngine", dependencies: ["CCallEngine", .product(name: "CallParts", package: "CallsMediaIsolation"), .product(name: "PlatformServices", package: "PlatformServices")]),
 ]
 let engineModules: [Target.Dependency] = withoutEngine ? [] : portableOnly
-    ? ["Postbox", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+    ? ["SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
     : [.product(name: "SharedCore", package: "SharedCore")]
 
 let wholeProducts: [Product] = withoutEngine ? [] : [
