@@ -334,3 +334,13 @@ test "an address from the clipboard is not unsaved text" {
     advance(0)
     expect(url != "" && !hasDraft())
 }
+
+test "a second press does not apply the link again" {
+    scenario("clipboard")
+    handle("appear")
+    advance(0)
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [["text": "Label", "url": "https://example.com/"]], count: 1)
+    expectCall("ui.done", count: 1)
+}
