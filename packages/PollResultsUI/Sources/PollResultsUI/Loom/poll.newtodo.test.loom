@@ -515,3 +515,11 @@ test "an edited checklist is saved without the spaces typed around a task" {
     handle("primary")
     expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
 }
+
+test "a checklist title and a task of only spaces are not an unsaved change" {
+    set(checklistTitle: "   ")
+    handle("input", args: ["task.1", "  ", []])
+    expect(!hasDraft())
+    handle("input", args: ["task.1", " Pack ", []])
+    expect(hasDraft())
+}
