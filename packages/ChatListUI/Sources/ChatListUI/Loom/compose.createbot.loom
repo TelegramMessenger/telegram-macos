@@ -13,6 +13,8 @@ import account
 import peers
 import navigate
 import ui
+import time
+import "telegram:refusals"
 import usernames from "telegram:usernames"
 
 state managerUsername = ""
@@ -169,13 +171,22 @@ on primary() {
         submitting = true
         button = buttonRecord()
         try {
-            let peerId = await peers.createBot(managerId, trim(submittedName), submittedUsername.full, viaDeeplink)
-            let closed = finished || !visible
-            finished = true
-            if closed { return }
-            ui.toast(l10n("CreateBot.SuccessInfo", managerUsername), l10n("CreateBot.SuccessTitle", trim(submittedName)))
-            if openAutomatically { navigate.chat(peerId) }
-            ui.done(peerId)
+            let peerId = await race(peers.createBot(managerId, trim(submittedName), submittedUsername.full, viaDeeplink), time.sleep(saveReplyTimeout))
+            if peerId == true {
+                if !finished {
+                    submitting = false
+                    username = reviewedUsername()
+                    button = buttonRecord()
+                    if visible { ui.info(refusal("timeout")) }
+                }
+            } else {
+                let closed = finished || !visible
+                finished = true
+                if closed { return }
+                ui.toast(l10n("CreateBot.SuccessInfo", managerUsername), l10n("CreateBot.SuccessTitle", trim(submittedName)))
+                if openAutomatically { navigate.chat(peerId) }
+                ui.done(peerId)
+            }
         } catch error {
             if !finished {
                 submitting = false

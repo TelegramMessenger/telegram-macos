@@ -29,6 +29,11 @@ test "a single recipient has no menu and no participants badge" {
     expectCall("ui.menu", count: 0)
 }
 
+test "Referral recipient retains the branch name" {
+    set(owner: ["id": "1"], targets: [["id": "1", "title": "International Office East"], ["id": "2", "title": "International Office West"]])
+    expect(targetRow(targets[1]).title == "International Office West")
+}
+
 test "without a link only the close button shows" {
     scenario("noLink")
     expect(!element("copy").exists)

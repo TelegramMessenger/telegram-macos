@@ -27,6 +27,9 @@
     ]}}}},
     "empty": {"state": {"link": null}, "libraries": {"folders.linkPeers": {"value": {"ready": true, "peers": []}}}},
     "loading": {"libraries": {"folders.linkPeers": {"value": {"ready": false, "peers": []}}}},
+    "deletedTwice": {"libraries": {"folders.deleteLink": {"sequence": [{"value": "deleted", "delayMs": 45000}, {"error": "error", "delayMs": 45000}]}}},
+    "twoDeletes": {"libraries": {"folders.deleteLink": {"sequence": [{"error": "error", "delayMs": 45000}, {"value": "deleted", "delayMs": 45000}]}}},
+    "silent": {"libraries": {"folders.editLink": {"value": "saved", "delayMs": 45000}, "folders.deleteLink": {"value": "deleted", "delayMs": 45000}}},
     "saveError": {"state": {"selectionOverrides": ["103"]}, "libraries": {"folders.editLink": {"error": "failed"}}, "actions": [{"handle": "appear"}, {"handle": "primary"}, {"advance": 25}]},
     "saved": {"state": {"selectionOverrides": ["103"]}, "libraries": {"folders.editLink": {"value": "saved"}}, "actions": [{"handle": "appear"}, {"handle": "primary"}, {"advance": 25}]}
   }

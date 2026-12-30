@@ -22,6 +22,8 @@
     }
   },
   "scenarios": {
+    "twoAnswers": {"libraries": {"session.terminate": {"sequence": [{"error": "error", "delayMs": 45000}, {"value": null, "delayMs": 45000}]}}},
+    "sameTwice": {"libraries": {"session.terminate": {"sequence": [{"value": null, "delayMs": 45000}, {"error": "error", "delayMs": 45000}]}}},
     "noAnswer": {"libraries": {"session.terminate": {"value": null, "delayMs": 45000}}},
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "other": {

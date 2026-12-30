@@ -215,3 +215,50 @@ test "a late success of an older request does not close the page over a newer on
     expectCall("ui.done", count: 0)
     expect(bar.loading)
 }
+
+test "a choice changed after the timeout is kept when the old answer arrives" {
+    scenario("silent")
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(30000)
+    handle("update", args: ["price", 0.5])
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(stars() == 5000)
+    handle("done")
+    expectCall("chats.setDirectMessages", count: 2)
+}
+
+test "a switch turned back after the timeout stays back when the first save lands" {
+    scenario("silent")
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(30000)
+    handle("toggle", args: ["enabled"])
+    set(data: ["directMessages": false])
+    handle("change", args: ["data"])
+    expect(enabled() && hasDraft())
+}
+
+test "a custom price chosen after a timeout survives a late success" {
+    scenario("silent")
+    set(data: ["directMessages": false])
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(30000)
+    handle("priceSelected", args: [623])
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(enabled() && stars() == 623)
+}
+
+test "a restored price follows the next administrator update after a refused save" {
+    scenario("refused")
+    set(monoforum: ["paidMessageStars": 500])
+    handle("update", args: ["price", 0.25])
+    handle("done")
+    expectCall("ui.info", count: 1)
+    handle("update", args: ["price", 0.05])
+    set(monoforum: ["paidMessageStars": 700])
+    expect(stars() == 700 && !hasDraft())
+}

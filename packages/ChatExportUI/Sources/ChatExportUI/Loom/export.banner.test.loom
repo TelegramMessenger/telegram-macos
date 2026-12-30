@@ -27,3 +27,12 @@ test "navigation reserves the full height and opens the running export" {
     tap("progress")
     expectEvent("showProgress", count: 1)
 }
+
+test "29 of 100 messages are 29 percent, not 28" {
+    expect(chatStatus(["phase": "progress", "processed": 29, "total": 100]) == "Exporting Chat History — 29%")
+    expect(chatStatus(["phase": "progress", "processed": 57, "total": 100]) == "Exporting Chat History — 57%")
+    expect(chatStatus(["phase": "progress", "processed": 58, "total": 200]) == "Exporting Chat History — 29%")
+    expect(chatStatus(["phase": "progress", "processed": 1, "total": 3]) == "Exporting Chat History — 33%")
+    expect(chatStatus(["phase": "progress", "processed": 199, "total": 200]) == "Exporting Chat History — 99%")
+    expect(countPercent(7, 25, 100) == 28 && countPercent(25, 25, 100) == 100 && countPercent(0, 25, 100) == 0)
+}

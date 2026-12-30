@@ -63,10 +63,10 @@ final class ChatPollRulesTests: XCTestCase {
         XCTAssertEqual(picked.tap(id(1)), .pick([]))
         XCTAssertTrue(picked.isButtonEnabled)
         XCTAssertEqual(picked.button, .send([id(1)]))
-        XCTAssertEqual(ChatPollRules(poll(multiple: true), vote: .init(picked: [id(1)], isSending: true)).tap(id(0)), .none)
-        let pending = ChatPollRules(poll(multiple: true), vote: .init(picked: [id(1)]), isPending: true)
-        XCTAssertEqual(pending.tap(id(0)), .none)
-        XCTAssertFalse(pending.isButtonEnabled)
+        for blocked in [ChatPollRules(picked.poll, vote: .init(picked: [id(1)], isSending: true)), ChatPollRules(picked.poll, vote: picked.vote, isPending: true)] {
+            XCTAssertEqual([blocked.tap(id(0)), blocked.button], [.none, .none])
+            XCTAssertFalse(blocked.isButtonEnabled)
+        }
     }
 
     func testOnlyAPublicPollShowsWhoVoted() {

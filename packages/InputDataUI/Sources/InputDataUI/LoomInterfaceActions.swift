@@ -164,8 +164,8 @@ public enum LoomInterfaceActions {
             if let page = args.first.flatMap({ PlatformSettingsPage(rawValue: $0.text) }) { Platform.current.workspace.openSettings(page) }
         }
         libraries.implementAction("ui.dragPoint") { args, call in
-            guard args.count == 2, let view = call.origin as? LoomView, let target = view.element(id: args[0].text), let event = Platform.current.input.currentEvent, event.kind == .mouseDragged, event.hostWindow === view.window else { return }
-            let frame = view.rect(of: target), point = view.convert(event.locationInWindow, from: nil)
+            guard args.count == 2, let view = call.origin as? LoomView, let target = view.element(id: args[0].text), let window = view.hostWindow else { return }
+            let frame = view.rect(of: target), point = view.convert(window.pointerLocation, from: nil)
             if frame.contains(point), view.bounds.contains(point) { call.send(args[1].text, [.record(["x": .double(point.x - frame.minX), "y": .double(point.y - frame.minY)])]) }
         }
         libraries.implementAction("ui.publish") { args, call in

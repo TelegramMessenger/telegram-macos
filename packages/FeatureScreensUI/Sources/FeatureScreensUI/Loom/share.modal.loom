@@ -94,8 +94,12 @@ state paneMotion = "forward"
 state shownFolder = 0
 state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(usernames.searched(query), searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection, chatLimit)
 
+func purchaseAmount(amount, currency) {
+    let value = format.currency(amount, currency, true)
+    return upper(currency ?? "") == "TON" ? amounts.fourPlaces(value) : value
+}
 func purchaseText(item) = l10n("CollectibleItemInfo.ShareUsername", item.subject, dates.mediumDateIn(item.purchaseDate, app.now(), nil, nil),
-    amounts.fourPlaces(format.currency(item.cryptoAmount, item.cryptoCurrency)), amounts.fourPlaces(format.currency(item.amount, item.currency)))
+    purchaseAmount(item.cryptoAmount, item.cryptoCurrency), purchaseAmount(item.amount, item.currency))
 func showCaption() = multipleSelection && !blockCaptionView
 func rowStatus(row) = autoremove == nil ? row.status
     : row.autoDeletion != nil ? l10n("GlobalTimer.Select.StatusEnabled", timer.timerPeriod(row.autoDeletion)) : l10n("GlobalTimer.Select.StatusDisabled")

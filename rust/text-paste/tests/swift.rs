@@ -61,3 +61,16 @@ fn long_label_and_full_length_encoded_target() {
     assert_eq!(pasted.text, label.clone() + &rest);
     assert_eq!(pasted.styles, [(label.len()..400_000, Style::Italic)]);
 }
+
+#[test]
+fn a_space_in_the_label_keeps_the_encoded_link() {
+    let url = "https://example.org/Annual%20Report.pdf";
+    let pasted = paste(&[
+        Run { text: "📎 ", ..Run::default() },
+        Run { text: "https://example.org/Annual", link: Some(url), ..Run::default() },
+        Run { text: " Report.pdf", bold: true, link: Some(url), ..Run::default() },
+    ]);
+    assert_eq!(pasted.text, "📎 https://example.org/Annual Report.pdf");
+    assert_eq!(pasted.styles, [(3..40, Style::Url(url))]);
+    assert!(paste(&[Run { text: url, link: Some(url), ..Run::default() }]).styles.is_empty());
+}

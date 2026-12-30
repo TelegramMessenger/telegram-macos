@@ -12,6 +12,8 @@ requires account
 import "./chatlist.shared.loom"
 import ui
 import folders
+import time
+import "telegram:refusals"
 import numbers from "telegram:counts"
 import markdown from "telegram:markdown"
 
@@ -94,8 +96,14 @@ on primary() {
                 joining = true
                 emit("refreshButtons")
                 try {
-                    let result = await folders.joinInvite(selected)
-                    emit("joined", result)
+                    let result = await race(folders.joinInvite(selected), time.sleep(saveReplyTimeout))
+                    if result == true {
+                        joining = false
+                        emit("refreshButtons")
+                        emit("failed", "timeout")
+                    } else {
+                        emit("joined", result)
+                    }
                 } catch error {
                     if error != "cancelled" {
                         joining = false
@@ -142,6 +150,8 @@ on failed(error) {
         ui.info(l10n("UnknownError"))
     } else if error == "someUserTooManyChannels" {
         ui.info(l10n("SharedFolder.Error.SomeUserTooMany"))
+    } else if error == "timeout" {
+        ui.info(refusal(error))
     } else {
         ui.publish(["limit", error])
     }
@@ -151,8 +161,8 @@ on createLink() {
     if !creating {
         creating = true
         try {
-            let id = await folders.exportLink(deleting)
-            emit("created", "", id)
+            let id = await race(folders.exportLink(deleting), time.sleep(saveReplyTimeout))
+            emit("created", id == true ? "timeout" : "", id)
         } catch error { emit("created", error, nil) }
     }
 }

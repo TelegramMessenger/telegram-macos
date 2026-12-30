@@ -73,6 +73,11 @@ test "durations drop zero units and use hours past an hour" {
     expect(state("spoken").value == "")
 }
 
+test "Music with empty tags announces both unknowns" {
+    handle("describe", args: [["kind": ["type": "music", "title": "", "performer": ""], "incoming": true]])
+    expect(state("spoken").value == "Unknown, by Unknown")
+}
+
 test "files read name and binary size, music reads title and performer" {
     handle("describe", args: [["kind": ["type": "file", "name": "report.pdf", "size": 2048000], "incoming": true]])
     expect(state("spoken").value == "report.pdf. Size: 2.0 MB")

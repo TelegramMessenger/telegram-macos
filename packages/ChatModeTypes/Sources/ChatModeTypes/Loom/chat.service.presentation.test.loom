@@ -277,6 +277,12 @@ test "checklist template order preserves its native link range and entities" {
     expect(state("output").text == "Ada finished without a checklist." && state("output").valuesStart == nil)
 }
 
+test "Removed tasks retain a spoken completion object" {
+    handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [1], "incompleted": [], "items": [["index": 0, "id": 2, "text": "Read"]]]])
+    expect(contains(state("output").text, "Task..."))
+    expect(state("output").positions == [])
+}
+
 test "poll option deletion keeps the poll link but omits the option focus" {
     handle("pollOption", args: [["added": true, "author": "Ada", "option": "A"]])
     expect(state("output").text == "Ada added a new option: 'A'" && state("output").option == "'A'" && state("output").focusOption)

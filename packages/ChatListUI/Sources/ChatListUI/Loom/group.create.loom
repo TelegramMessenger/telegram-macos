@@ -13,6 +13,8 @@ import navigate
 import typedName from "telegram:typedName"
 import peers
 import ui
+import time
+import "telegram:refusals"
 import scroll
 import timer from "telegram:timer"
 import people from "telegram:people"
@@ -90,9 +92,15 @@ on done() {
             submitted = name
             bar = ["loading": true]
             try {
-                let id = await peers.createGroup(title, peerIds, timeout(), requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
-                created = true
-                ui.publish([id, photo])
+                let id = await race(peers.createGroup(title, peerIds, timeout(), requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum), time.sleep(saveReplyTimeout))
+                if id == true {
+                    creating = false
+                    bar = ["loading": false]
+                    ui.info(refusal("timeout"))
+                } else {
+                    created = true
+                    ui.publish([id, photo])
+                }
             } catch err {
                 creating = false
                 bar = ["loading": false]

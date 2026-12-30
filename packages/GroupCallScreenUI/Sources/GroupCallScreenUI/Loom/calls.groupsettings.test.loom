@@ -254,7 +254,7 @@ test "the push-to-talk shortcut joins the modifier, the keys in capitals and the
     expect(element("shortcut").exists)
     expect(shortcutText(["system": "⌘", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": [3]]) == keyLabel("⌘K + MOUSE3"))
     expect(shortcutText(["modifier": nil, "keys": [["code": 0, "character": "a"], ["code": 11, "character": "b"]], "mouse": []]) == "A + B")
-    expect(shortcutText(["modifier": ["code": 58, "option": true], "keys": [], "mouse": [3, 4]]) == keyLabel("⌥ + MOUSE3 +  + MOUSE4"))
+    expect(shortcutText(["modifier": ["code": 58, "option": true], "keys": [], "mouse": [3, 4]]) == keyLabel("⌥ + MOUSE3 + MOUSE4"))
     expect(shortcutText(["modifier": nil, "keys": [], "mouse": [5]]) == "MOUSE5")
     expect(shortcutText(["system": "Super", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": []]) == "Super+K")
     expect(shortcutText(["system": "Win", "modifier": ["code": 55, "control": true, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": []]) == "Win+" + keyLabel("⌃K"))
@@ -282,7 +282,7 @@ test "a recorded shortcut is saved with the text the old Swift code stored" {
     handle("shortcutRecorded", args: [["system": "⌘", "modifier": ["code": 55, "command": true], "keys": [["code": 40, "character": "k"]], "mouse": [3]]])
     expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌘K + MOUSE3")]], count: 1)
     handle("shortcutRecorded", args: [["modifier": ["code": 58, "option": true], "keys": [], "mouse": [3, 4]]])
-    expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌥ + MOUSE3 +  + MOUSE4")]], count: 1)
+    expectCall("ui.publish", args: [["saveShortcut", keyLabel("⌥ + MOUSE3 + MOUSE4")]], count: 1)
     handle("shortcutRecorded", args: [["modifier": nil, "keys": [["code": 0, "character": "a"], ["code": 11, "character": "b"]], "mouse": []]])
     expectCall("ui.publish", args: [["saveShortcut", "A + B"]], count: 1)
 }
@@ -383,4 +383,45 @@ test "the same video chat title with spaces added is not sent as a rename" {
     handle("input", args: ["title", (call.title ?? "") + "  "])
     handle("willDisappear", args: [])
     expectCall("calls.setGroupTitle", count: 0)
+}
+
+test "a link reset without an answer gives the page back after 30 seconds and a late success is still told" {
+    scenario("silentReset")
+    tap("resetLink")
+    advance(29999)
+    expect(pending == "resetLink")
+    advance(1)
+    expect(pending == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15000)
+    expectCall("ui.toast", count: 1)
+}
+
+test "ending without an answer can be tried again after 30 seconds" {
+    scenario("silentEnd")
+    handle("endCall")
+    advance(30000)
+    expect(pending == "")
+    handle("endCall")
+    expectCall("calls.endGroup", count: 2)
+}
+
+test "a late link reset leaves the spinner of an action begun since" {
+    scenario("silentBoth")
+    tap("resetLink")
+    advance(30000)
+    handle("endCall")
+    advance(15000)
+    expect(pending == "end")
+}
+
+test "a late success ends a second try of the same action" {
+    scenario("silentEnd")
+    handle("endCall")
+    advance(30000)
+    handle("endCall")
+    advance(15000)
+    expect(pending == "")
+    advance(30000)
+    expectCall("ui.info", count: 1)
 }

@@ -75,6 +75,7 @@ test "a new group without auto-delete says so" {
 test "a refused group stays open and says why" {
     scenario("refused")
     handle("done")
+    advance(25)
     expectCall("ui.info", args: ["Sorry, you can't create a group with these users due to their privacy settings."], count: 1)
     expect(!creating && !bar.loading)
 }
@@ -82,6 +83,7 @@ test "a refused group stays open and says why" {
 test "a person in too many groups gets the list of inactive ones, and the page keeps the name" {
     scenario("tooManyGroups")
     handle("done")
+    advance(25)
     expectCall("ui.publish", args: ["inactiveChannels"], count: 1)
     expectCall("ui.info", count: 0)
     expect(!creating && !created && !bar.loading && name == "Weekend trip")
@@ -466,4 +468,19 @@ test "a time outside the list is offered with its mark, and Off marks nothing" {
     expect(count(where(timerMenu(2592000), "title", "1 month")) == 1)
     expect(count(where(timerMenu(0), "checked", true)) == 0)
     expect(count(where(timerMenu(0), "id", 0)) == 0)
+}
+
+test "a new group that gets no answer can be created again after 30 seconds" {
+    scenario("silent")
+    handle("appear")
+    handle("done")
+    advance(29999)
+    expect(creating && bar.loading)
+    advance(1)
+    expect(!creating && !bar.loading && name == "Weekend trip")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("done")
+    expectCall("peers.createGroup", count: 2)
+    advance(15000)
+    expectCall("ui.publish", count: 0)
 }
