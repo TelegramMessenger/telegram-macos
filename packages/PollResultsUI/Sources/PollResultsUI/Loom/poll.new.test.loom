@@ -490,9 +490,28 @@ test "removing the only sticker keeps the discard prompt for changed poll settin
     expectCall("ui.unsaved", args: [false], count: 2)
 }
 
+test "clearing the only poll answer to spaces clears the discard prompt" {
+    handle("fieldInput", args: ["opt_2", " Friday ", []])
+    expect(hasDraft())
+    handle("fieldInput", args: ["opt_2", "   ", []])
+    expect(!hasDraft())
+    expectCall("ui.unsaved", args: [false], count: 2)
+    set(attachments: ["opt_2": ["isFile": false, "image": "media:photo"]])
+    expect(hasDraft())
+}
+
+test "Add Option ignores spaces until there is an answer" {
+    scenario("addOption")
+    handle("fieldInput", args: ["opt_3", "   ", []])
+    expect(!canSubmit() && !hasDraft())
+    handle("fieldInput", args: ["opt_3", " Friday ", []])
+    expect(canSubmit() && hasDraft())
+}
+
 test "a preset quiz is unchanged until a correct answer is selected" {
     set(preset: ["isChannel": false, "isQuiz": true])
     handle("appear")
+    handle("fieldInput", args: ["opt_1", "   ", []])
     expect(!hasDraft())
     handle("selectQuiz", args: ["opt_1"])
     expect(hasDraft())
