@@ -9,10 +9,10 @@ import TelegramContext
 import InputDataUI
 
 final class SVideoAdsArguments {
-    let removeAd: (EngineRawMessage, Bool, Bool) -> Void
+    let removeAd: (EngineRawMessage) -> Void
     let markAsSeen: (EngineRawMessage) -> Void
     let invoke: (EngineRawMessage) -> Void
-    init(removeAd: @escaping (EngineRawMessage, Bool, Bool) -> Void, markAsSeen: @escaping (EngineRawMessage) -> Void, invoke: @escaping (EngineRawMessage) -> Void) {
+    init(removeAd: @escaping (EngineRawMessage) -> Void, markAsSeen: @escaping (EngineRawMessage) -> Void, invoke: @escaping (EngineRawMessage) -> Void) {
         self.removeAd = removeAd
         self.markAsSeen = markAsSeen
         self.invoke = invoke

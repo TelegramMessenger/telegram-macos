@@ -164,7 +164,7 @@ final class GalleryVideoPlayback {
         case "nextAd":
             guard let message = adMessage else { return }
             if let arguments = adArguments {
-                arguments.removeAd(message, false, false)
+                arguments.removeAd(message)
             } else {
                 setAd(message: nil, arguments: nil)
             }
@@ -175,7 +175,7 @@ final class GalleryVideoPlayback {
         case "reportAd":
             guard let message = adMessage, let id = message.adAttribute?.opaqueId, let view = loomView else { return }
             let arguments = adArguments
-            let report = AppActions.perform(.featureReportAd, context, ({ [weak self] in self?.currentWindow() }, id, { arguments?.removeAd(message, false, false) })) ?? .complete()
+            let report = AppActions.perform(.featureReportAd, context, ({ [weak self] in self?.currentWindow() }, id, { arguments?.removeAd(message) })) ?? .complete()
             view.publish("reportingAd", .bool(true))
             adReport.set((report |> afterDisposed { [weak view] in view?.publish("reportingAd", .bool(false)) }).start())
         default: break
