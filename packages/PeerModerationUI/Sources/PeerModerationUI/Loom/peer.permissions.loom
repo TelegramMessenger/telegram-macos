@@ -356,9 +356,9 @@ SettingsPage(ready: data.ready, sections: [
 ]) {
     slot row(r) {
         if r.kind == "slowMode" || r.kind == "slowModeOff" {
-            StepSliderRow(value: findIndex(slowValues(), v => v == slowSeconds()), steps: slowSteps(), id: r.id).busy(slowBusy)
+            StepSliderRow(value: findIndex(slowValues(), v => v == slowSeconds()), steps: slowSteps(), id: r.id, label: l10n("Channel.Permissions.SlowMode.Header")).busy(slowBusy)
         } else {
-            StepSliderRow(value: boosters - 1, steps: ["1", "2", "3", "4", "5"], id: r.id).accessibility(l10n("VoiceOver.Permissions.BoostsRequired"))
+            StepSliderRow(value: boosters - 1, steps: ["1", "2", "3", "4", "5"], id: r.id, label: l10n("VoiceOver.Permissions.BoostsRequired"))
         }
     }
     slot section(s) {
@@ -378,7 +378,7 @@ SettingsPage(ready: data.ready, sections: [
                 }
             }
         } else if s.id == "price" {
-            Card { PreciseSliderRow(value: (price - 1) / (data.maxStars - 1), id: "price", markers: ["1", amounts.stars(data.maxStars, 0)], showValue: amounts.starsLabel(price)).id("price") }
+            Card { PreciseSliderRow(value: (price - 1) / (data.maxStars - 1), id: "price", markers: ["1", amounts.stars(data.maxStars, 0)], showValue: amounts.starsLabel(price), label: l10n("ChannelPermission.PaidMessages.Setup.Header")).id("price") }
             Footer(text: l10n("ChannelPermission.PaidMessages.Setup.Info", commissionText(), paidMessageUsd(price))).id("priceInfo")
         } else {
             Card {

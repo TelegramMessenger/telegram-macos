@@ -94,7 +94,7 @@ SettingsPage(ready: data.ready, sections: [
                 let limits = sizeChoices()
                 let sizeIndex = max(0, findIndex(limits, size => size == data.fileSize))
                 ZStack(alignment: .top) {
-                    StepSliderRow(value: sizeIndex, steps: map(limits, size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
+                    StepSliderRow(value: sizeIndex, steps: map(limits, size => sizeStep(size)), id: "size", label: l10n("DataAndStorage.CateroryFileSizeLimit.Header")).id("size")
                     Label(text: sizeLabel(data.fileSize), role: .callout, tone: .secondary).lineLimit(1).padding(top: 12)
                 }
             }
