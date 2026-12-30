@@ -82,6 +82,7 @@ final class GallerySavingTests: XCTestCase {
         XCTAssertTrue(waits { viewer?.pager.selectedItem != nil && (isLoaded || running == 1) })
         download?.putError(.generic)
         XCTAssertTrue(waits { running == 0 })
+        XCTAssertEqual(viewer?.pager.navigation?.presentationOverride?.colors.isDark, true)
         return try XCTUnwrap(viewer)
     }
 

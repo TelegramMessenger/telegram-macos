@@ -27,7 +27,6 @@ public final class GalleryRecognition {
     
     private var result: AnyObject?
     private var translation: AnyObject?
-    private var codes: [Any] = []
     public private(set) var selectedText: String?
     private var subjectShown: (() -> Void)?
     private let images = LoomPickedImages(limit: 1)
@@ -64,18 +63,16 @@ public final class GalleryRecognition {
         }))
     }
 
-    @available(macOS 10.15, *)
     private func handle(_ name: String, _ arguments: [Value]) {
         switch name {
         case "selection":
             selectedText = arguments.first?.asString
-        case "openBarcode":
-            if let barcode = barcode(arguments.first) {
-                open(barcode)
-            }
+        case "openLink":
+            if let link = arguments.first?.asString { openLink?(link) }
         case "barcodeMenu":
-            if let barcode = barcode(arguments.first), let event = Platform.current.input.currentEvent, let menu = barcodeMenu(barcode) {
-                LoomMenuHost.present(menu, event: event, for: screen.view)
+            guard let code = arguments.first, let event = Platform.current.input.currentEvent else { return }
+            LoomMenuHost.show("gallery.barcode.menu", bundle: .module, data: code, event: event, for: view, options: .init(presentation: darkPalette, betterInside: true)) { [weak self] in
+                self?.handle($0, $1)
             }
         case "subjectShown":
             let shown = subjectShown
@@ -86,49 +83,8 @@ public final class GalleryRecognition {
         }
     }
 
-    @available(macOS 10.15, *)
-    private func barcode(_ index: Value?) -> TextRecognizing.Result.Barcode? {
-        guard let index = index?.asInt, codes.indices.contains(index) else { return nil }
-        return codes[index] as? TextRecognizing.Result.Barcode
-    }
-
-    @available(macOS 10.15, *)
-    private func barcodeMenu(_ barcode: TextRecognizing.Result.Barcode) -> LoomMenuHost? {
-        let link = barcode.link
-        let items = LoomMenuHost.items("gallery.barcode.menu", bundle: .module, data: .bool(link != nil)) { [weak self] action in
-            switch (action, link) {
-            case let (.string("openLink"), link?):
-                self?.openLink?(link)
-            case let (.string("copyLink"), link?):
-                self?.copy(link)
-            case (.string("copyPayload"), nil):
-                self?.copy(barcode.payload)
-            default:
-                break
-            }
-        }
-        guard !items.isEmpty else { return nil }
-        return LoomMenuHost.menu(items, presentation: darkPalette, betterInside: true)
-    }
-
     deinit {
         [disposable, translateDisposable, subjectDisposable, loadedDisposable].forEach { $0.dispose() }
-    }
-    
-    @available(macOS 10.15, *)
-    private func open(_ barcode: TextRecognizing.Result.Barcode) {
-        if let link = barcode.link {
-            openLink?(link)
-        } else {
-            copy(barcode.payload)
-        }
-    }
-    
-    private func copy(_ text: String) {
-        Platform.current.pasteboard.copy(text)
-        if let window = view.hostWindow {
-            LoomAppUI.toast(L.context.alertCopied, for: window)
-        }
     }
     
     public func prewarmSubjectLifting() {
@@ -247,7 +203,6 @@ public final class GalleryRecognition {
     private func applyResult(_ result: TextRecognizing.Result?, translate: TextRecognizing.TranslateResult? = nil) {
         self.result = result as AnyObject?
         self.translation = translate as AnyObject?
-        self.codes = result?.barcodes ?? []
         screen.handle("result", [GalleryRecognitionValues.result(result), GalleryRecognitionValues.translation(translate)])
         
         if translate == nil {

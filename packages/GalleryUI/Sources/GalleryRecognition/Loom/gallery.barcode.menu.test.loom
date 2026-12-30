@@ -1,8 +1,16 @@
-test "a recognized link offers open and copy and a later plain barcode replaces both" {
-    handle("menu", args: [true])
-    expect(state("items") == [
+test "a link opens or is copied, and a later plain code replaces both" {
+    handle("menu", args: [["payload": "HTTPS://T.ME/durov", "link": "https://t.me/durov"]])
+    expectCall("ui.menu", args: ["picked", [
         ["title": "Open Link", "icon": "menu_open_with", "id": "openLink"],
-        ["title": "Copy Link", "icon": "menu_copy_link", "id": "copyLink"]])
-    handle("menu", args: [false])
-    expect(state("items") == [["title": "Copy", "icon": "menu_copy", "id": "copyPayload"]])
+        ["title": "Copy Link", "icon": "menu_copy_link", "id": "copy"]]], count: 1)
+    handle("picked", args: ["openLink"])
+    expectEvent("openLink", args: ["https://t.me/durov"], count: 1)
+    expectCall("ui.copy", count: 0)
+    handle("picked", args: ["copy"])
+    expectCall("ui.copy", args: ["https://t.me/durov", "Copied to Clipboard"], count: 1)
+    handle("menu", args: [["payload": "WIFI:S:Home", "link": nil]])
+    expectCall("ui.menu", args: ["picked", [["title": "Copy", "icon": "menu_copy", "id": "copy"]]], count: 1)
+    handle("picked", args: ["copy"])
+    expectCall("ui.copy", args: ["WIFI:S:Home", "Copied to Clipboard"], count: 1)
+    expectEvent("openLink", count: 1)
 }

@@ -6,7 +6,8 @@ import FoundationUtils
 import GalleryRecognition
 import InputDataUI
 import LoomCore
-import LoomUI
+import LoomTelegram
+@_spi(LoomTools) import LoomUI
 import OnDeviceSpeech
 import PlatformServices
 import SwiftSignalKit
@@ -24,20 +25,23 @@ final class GalleryRecognitionTests: XCTestCase {
     private let photo = Promise<GalleryRecognition.Photo>((nil, nil))
     private let magnify = ValuePromise<CGFloat>(1), isVisible = ValuePromise(true), loaded = Promise<Void>()
     private let helpers = Helpers(), pasteboard = StandInPasteboard(), mouse = HeadlessInputHost()
-    private var toasts: [String] = [], links: [String] = [], menu: LoomMenuHost?
+    private var toasts: [String] = [], links: [String] = [], menu: (rows: [Value], pick: (String) -> Void)?
     private var asked: [(text: String, language: String, entities: [MessageTextEntity])] = [], checked: [String] = []
     private var translation: Signal<GalleryRecognition.Translation?, TranslationError> = .single(nil)
     private var restore: [() -> Void] = [], engine: TelegramEngine?
+    private let libraries = LoomTelegramLibraries.registry()
     private let window = TestWindow.make(CGSize(width: 400, height: 400), deferred: true)
 
     override func setUp() {
         super.setUp()
         _ = TestTheme.systemGlassOnce
-        let platform = Platform.current, toast = LoomToast.presentProvider, presenter = LoomAppMenuHooks.customPresenter
-        restore = [{ Platform.install(platform) }, { LoomToast.presentProvider = toast }, { LoomAppMenuHooks.customPresenter = presenter }]
+        let platform = Platform.current, toast = LoomToast.presentProvider, main = InputDataUIHooks.mainWindow, menus = InputDataUIHooks.loomEnvironment
+        restore = [{ Platform.install(platform) }, { LoomToast.presentProvider = toast }, { InputDataUIHooks.install(mainWindow: main, loomEnvironment: menus) }]
         Platform.install(Platform.headless(isolatedHelpers: helpers.backend, pasteboard: pasteboard, input: DesktopInput(host: mouse)))
         LoomToast.presentProvider = { [unowned self] request, _ in toasts.append(request.text); return nil }
-        LoomAppMenuHooks.customPresenter = { [unowned self] menu, _ in self.menu = menu; return true }
+        InputDataUIHooks.install(mainWindow: main, loomEnvironment: { [environment] _ in environment })
+        libraries.implementAction("ui.copy") { [unowned self] text, _ in pasteboard.copy(text[0].text); toasts.append(text[1].text) }
+        libraries.implementAction("ui.menu") { [unowned self] menu, call in self.menu = (menu[1].asList ?? [], { call.send(menu[0].text, [.string($0)]); settle() }) }
     }
 
     override func tearDown() {
@@ -45,8 +49,18 @@ final class GalleryRecognitionTests: XCTestCase {
         super.tearDown()
     }
 
+    private lazy var environment = LoomUIEnvironment { [libraries] in
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.libraries = libraries
+        return context
+    }
+
+    private func press(_ id: String, in page: GalleryRecognition) throws {
+        page.view.updateNow()
+        XCTAssertTrue(page.view.automationTap(try XCTUnwrap(page.view.element(id: id))))
+    }
+
     private func page(allowsTranslation: Bool = true) throws -> GalleryRecognition {
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let page = try XCTUnwrap(GalleryRecognition(environment: environment, engine: engine, photo: photo.get(), magnify: magnify.get(), isVisible: isVisible.get(), loaded: loaded.get(),
                                                     allowsTranslation: { [unowned self] in checked.append($0); return allowsTranslation },
                                                     translate: { [unowned self] in asked.append(($0, $1, $2)); return translation |> delay(0.05, queue: .mainQueue()) }))
@@ -142,32 +156,32 @@ final class GalleryRecognitionTests: XCTestCase {
 
     func testPressingACodeOpensItsLinkAndCopiesAnythingElse() throws {
         let page = try recognizedPage([.sample(.qr, "tg://resolve?domain=durov"), .sample(.qr, "WIFI:S:Home")])
-        page.view.onEmit?("openBarcode", [.int(0)])
+        try press("codeArea-0", in: page)
         XCTAssertEqual(links, ["tg://resolve?domain=durov"])
         XCTAssertNil(pasteboard.string(forType: .string))
         XCTAssertEqual(toasts, [])
-        page.view.onEmit?("openBarcode", [.int(1)])
+        try press("codeArea-1", in: page)
         XCTAssertEqual(links.count, 1)
         XCTAssertEqual(pasteboard.string(forType: .string), "WIFI:S:Home")
         XCTAssertEqual(toasts.count, 1)
-        page.view.onEmit?("openBarcode", [.int(2)])
-        XCTAssertEqual([links.count, toasts.count], [1, 1])
+        XCTAssertNil(page.view.element(id: "codeArea-2"))
     }
 
     func testTheMenuOfACodeOpensAndCopies() throws {
         let page = try recognizedPage([.sample(.qr, "tg://resolve?domain=durov"), .sample(.qr, "WIFI:S:Home")])
-        page.view.onEmit?("barcodeMenu", [.int(0)])
+        let codes = try XCTUnwrap(recognized(page)?["barcodes"]?.asList)
+        page.view.onEmit?("barcodeMenu", [codes[0]])
         XCTAssertNil(menu)
         mouse.currentEvent = DesktopInputEvent(typeMask: PlatformEventKind.rightMouseDown.mask, kind: .rightMouseDown, hostWindow: window, location: .zero)
-        page.view.onEmit?("barcodeMenu", [.int(0)])
-        XCTAssertEqual(menu?.items.count, 2)
-        menu?.items.first?.handler?()
+        page.view.onEmit?("barcodeMenu", [codes[0]])
+        XCTAssertEqual(menu?.rows.count, 2)
+        menu?.pick("openLink")
         XCTAssertEqual(links, ["tg://resolve?domain=durov"])
-        menu?.items.last?.handler?()
+        menu?.pick("copy")
         XCTAssertEqual(pasteboard.string(forType: .string), "tg://resolve?domain=durov")
-        page.view.onEmit?("barcodeMenu", [.int(1)])
-        XCTAssertEqual(menu?.items.count, 1)
-        menu?.items.first?.handler?()
+        page.view.onEmit?("barcodeMenu", [codes[1]])
+        XCTAssertEqual(menu?.rows.count, 1)
+        menu?.pick("copy")
         XCTAssertEqual(pasteboard.string(forType: .string), "WIFI:S:Home")
         XCTAssertEqual([links.count, toasts.count], [1, 2])
     }

@@ -2,7 +2,7 @@ import InputTextView
 import Foundation
 import AppAnalytics
 import Strings
-import LoomCore; import PlatformServices; import LoomSignalBridge
+import PlatformServices; import LoomSignalBridge
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext

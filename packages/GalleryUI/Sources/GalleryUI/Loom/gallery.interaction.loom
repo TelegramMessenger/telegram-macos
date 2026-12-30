@@ -44,12 +44,10 @@ on gifPlayerFrame(size, quarterTurn) {
 }
 
 on pagerLayout(frame, viewport, insets, item) { decision = galleryPagerLayout(frame, viewport, insets, item) }
-on pagerOverlays(width, controlsBottom, badge, caption, photo, sponsored, stripCount) {
-    let y = galleryOverlayPositions(controlsBottom, badge.h)
+on pagerOverlays(width, controlsBottom, hasBadge, caption, photo, stripCount) {
+    let y = galleryOverlayPositions(controlsBottom, hasBadge ? 30 : nil)
     decision = [
-        "badge": overlayFrame(width, badge, y.badge),
-        "caption": overlayFrame(width, caption, photo || stripCount > 1 ? y.photoCaption : y.messageCaption),
-        "sponsored": overlayFrame(width, sponsored, y.sponsored)
+        "caption": overlayFrame(width, caption, photo || stripCount > 1 ? y.photoCaption : y.messageCaption)
     ]
 }
 
@@ -58,7 +56,6 @@ on pagerProgress(width, height) {
     decision = ["progress": overlayFrame(width, ["w": side, "h": side], round((height - side) / 2))]
 }
 on pagerCaptionWidth(mediaWidth, pagerWidth) { decision = min(mediaWidth + 240, min(pagerWidth - 200, 600)) }
-on pagerLiveBadge(frame, badgeHeight) { decision = ["x": frame.x + 16, "y": frame.y + frame.h - 10 - badgeHeight] }
 on sponsoredTextWidth(width, pip) { decision = gallerySponsoredTextWidth(width, pip) }
 
 Spacer()
