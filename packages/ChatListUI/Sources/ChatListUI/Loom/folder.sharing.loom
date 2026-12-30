@@ -22,6 +22,7 @@ state selected = []
 state counts = [:] from folders.memberCounts()
 state invitations = [] from folders.invitations()
 state deleting = []
+state deletions = [:]
 func visibleLinks() = filter(invitations, link => !contains(deleting, link.id))
 state modalTitle = ""
 state button = ["enabled": false]
@@ -193,13 +194,21 @@ on deleteConfirmed() {
     let id = linkToDelete
     linkToDelete = nil
     if id != nil && any(visibleLinks(), link => link.id == id) {
+        let own = (deletions[id] ?? 0) + 1
+        deletions[id] = own
         deleting.append(id)
-        try {
-            await folders.removeLink(id)
-        } catch error {
-            if error != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
+        let limit = after(saveReplyTimeout / 1000) { emit("deleteEnded", id, own, "timeout") }
+        var failure = nil
+        try { await folders.removeLink(id) } catch error { failure = error }
+        limit.cancel()
+        emit("deleteEnded", id, own, failure)
+    }
+}
+
+on deleteEnded(id, own, failure) {
+    if contains(deleting, id) && (failure == nil || own == deletions[id]) {
         deleting = filter(deleting, other => other != id)
+        if failure != nil && failure != "cancelled" && any(invitations, link => link.id == id) { ui.info(failure == "timeout" ? refusal(failure) : l10n("UnknownError")) }
     }
 }
 
