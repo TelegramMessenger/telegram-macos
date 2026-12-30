@@ -74,7 +74,6 @@ private func markNeedsLayout(_ view: NSView?) {
 func installLoomEngines() {
     LoomMediaControl.bundledAnimations["walletNoResults"] = { walletResourceURL("ChatListNoResults", withExtension: "tgs") }
     AppTheme.installHostFonts()
-    LoomMediaControl.menuIcons.registerNames(Platform.current.application.registerNativeImage)
     LoomImageNames.named = TelegramVectorIcons.bundledNamed
     LoomSkinHost.bundledIcons = bundledIconsContext
     PremiumStatusControl.prefetch()

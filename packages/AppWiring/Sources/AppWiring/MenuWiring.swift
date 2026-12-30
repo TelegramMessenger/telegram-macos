@@ -7,6 +7,7 @@ import TelegramTheme
 
 extension AppHooks {
     static func installMenus(account: @escaping () -> (any AppAccountContext)?) {
+        prepareMenuIcons()
         let media = LoomMediaControl.menuFactory(nil)
         LoomAppMenuHooks.media = media
         LoomAppMenuHooks.customPresenter = { menu, options in
@@ -26,6 +27,6 @@ extension AppHooks {
 
     public static func prepareMenuIcons() {
         if LoomFrames.source == nil { EngineFrames.install() }
-        LoomMediaControl.menuIcons.prepare(color: theme.colors.text, scale: System.backingScale.animationScale)
+        FrameSource.shared?.resolve("menu", LoomMediaControl.menuIcons.resolve)
     }
 }

@@ -114,3 +114,31 @@ fn a_single_nonzero_color_channel_still_tints_the_mask() {
         assert_eq!(&*layout.bytes(&mask, &[255]).unwrap(), &color);
     }
 }
+
+#[test]
+fn capture_and_expand_round_trip_and_validate() {
+    let layout = Layout::new(1, 2, 8).unwrap();
+    let source = [200, 100, 50, 255, 0, 0, 0, 0, 100, 50, 25, 128, 0, 0, 0, 0];
+    let (plane, pixels) = layout.capture(&source).unwrap();
+    assert_eq!(pixels, Pixels::Mask([200, 100, 50, 255]));
+    assert_eq!(plane, [255, 128]);
+    assert_eq!(&*layout.bytes(&pixels, &plane).unwrap(), &source);
+    let mixed = [8, 21, 46, 128, 16, 42, 90, 255];
+    let two = Layout::new(2, 1, 8).unwrap();
+    assert_eq!(
+        two.capture(&mixed).unwrap().1,
+        Pixels::Bytes(mixed.to_vec())
+    );
+    assert!(layout.capture(&source[..8]).is_none());
+    assert!(
+        layout
+            .bytes(&Pixels::Bytes(source[..10].to_vec()), &plane)
+            .is_none()
+    );
+    assert!(layout.bytes(&pixels, &plane[..1]).is_none());
+    assert!(
+        layout
+            .bytes(&Pixels::Bytes(source[..15].to_vec()), &plane)
+            .is_none()
+    );
+}

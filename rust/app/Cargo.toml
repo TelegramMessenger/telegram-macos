@@ -93,7 +93,6 @@ telegram-message-search = { path = "../message-search" }
 telegram-text-runs = { path = "../text-runs" }
 telegram-emoji-glyphs = { path = "../emoji-glyphs" }
 telegram-canvas-strokes = { path = "../canvas-strokes" }
-telegram-menu-icons = { path = "../menu-icons" }
 telegram-model-wireframe = { path = "../model-wireframe" }
 telegram-agent-markup = { path = "../agent-markup" }
 telegram-quote-slices = { path = "../quote-slices" }
@@ -170,3 +169,6 @@ telegram-input-context = { path = "../input-context" }
 telegram-isolated-frame = { path = "../isolated-frame" }
 telegram-isolated-session = { path = "../isolated-session" }
 telegram-link-parts = { path = "../link-parts" }
+
+[dev-dependencies]
+loom-motion = { path = "../../packages/Loom/rust/motion" }

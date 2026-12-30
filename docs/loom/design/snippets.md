@@ -648,7 +648,7 @@ on picked(id) {
 
 func openMenu() {
     ui.menu("picked", [
-        ["title": "Reactions", "strip": [["media": "lottie:menu_reactions:menu", "id": "react.like", "label": "Like"]]],
+        ["title": "Reactions", "strip": [["media": "frames:menu.menu_reactions:still:tint", "id": "react.like", "label": "Like"]]],
         ["separator": true],
         ["title": "Message", "header": true],
         ["title": "Copy", "id": "copy", "icon": "menu_copy", "key": "⌘C"],

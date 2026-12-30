@@ -1169,10 +1169,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "telegram-menu-icons"
-version = "0.1.0"
-
-[[package]]
 name = "telegram-message-parts"
 version = "0.1.0"
 dependencies = [
@@ -1397,7 +1393,6 @@ dependencies = [
  "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
- "telegram-menu-icons",
  "telegram-message-parts",
  "telegram-message-preview",
  "telegram-message-search",

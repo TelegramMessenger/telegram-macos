@@ -1,9 +1,7 @@
 import Foundation
 import TelegramCore
-import LoomCore; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramMediaResources
-import TelegramTheme
 
 public enum LocalAnimatedSticker : String, CaseIterable {
     case brilliant_static
@@ -374,16 +372,6 @@ public enum LocalAnimatedSticker : String, CaseIterable {
         let resource:LocalBundleResource = LocalBundleResource(name: self.rawValue, ext: "tgs")
         return TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs"), .CustomEmoji(isPremium: false, isSingleColor: true, alt: "", packReference: nil)], alternativeRepresentations: [])
     }
-    
-    public var skinMenuIcon: LoomImage? {
-        TelegramVectorIcons.skinImage(named: self.rawValue)
-    }
-
-    public func menuIcon(_ color: PlatformColor, scale: Int = System.backingScale.animationScale) -> LoomPixelImage? {
-        if let skinMenuIcon { return skinMenuIcon.precomposed(color.cgColor) }
-        return MenuIconFrames.cached(self, color: color, scale: scale)
-    }
-    
     
     private static let cachedData = Atomic<[String: Data]>(value: [:])
     public var data: Data? {
