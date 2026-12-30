@@ -188,7 +188,8 @@ def photo_assets(folder, count):
 
 def prepare(folder, rows, photo_pool=0):
     media(folder)
-    sizes = {item.name: item.stat().st_size for item in folder.iterdir() if item.is_file()}
+    inputs = (folder / name for name in (*MEDIA_ASSETS, "stress-v2"))
+    sizes = {item.name: item.stat().st_size for item in inputs if item.is_file()}
     plan = {"rows": rows, "sizes": sizes, "content": CONTENT}
     if photo_pool:
         photo_assets(folder, photo_pool)
@@ -196,6 +197,7 @@ def prepare(folder, rows, photo_pool=0):
         for i in range(photo_pool):
             name = f"{PHOTO_POOL}/{i}.jpg"
             sizes[name] = (folder / name).stat().st_size
-    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as file:
-        json.dump(plan, file)
-    os.replace(file.name, folder / "stress.json")
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        with tempfile.NamedTemporaryFile(mode="w", dir=temp, delete=False) as file:
+            json.dump(plan, file)
+        os.replace(file.name, folder / "stress.json")
