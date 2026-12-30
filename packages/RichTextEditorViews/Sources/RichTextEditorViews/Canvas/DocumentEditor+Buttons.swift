@@ -1,4 +1,4 @@
-import Foundation; import LoomCore
+import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)

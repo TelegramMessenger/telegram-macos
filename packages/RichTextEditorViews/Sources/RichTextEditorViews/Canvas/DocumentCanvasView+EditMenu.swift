@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomTelegram; import PlatformServices
+import Colors; import Foundation; import LoomApp; import LoomTelegram; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
