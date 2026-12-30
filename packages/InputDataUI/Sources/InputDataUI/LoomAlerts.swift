@@ -207,8 +207,8 @@ public enum LoomAsk {
             guard names.count == 2 else { return nil }
             let list = names.map(\.text); guard list.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 256 }) else { return nil }
             let compact = list.first == "badge:username"
-            return ModalAlertData.Header(id: compact ? "ask.username" : "ask.avatars", loom: .init(source: .bundled(id: "alerts.ask_header", bundle: .module), state: ["avatars": .list(list.map(Value.string))], height: compact ? 55 : 75, images: images))
-        } ?? nonEmpty(s["avatar"]).map { ModalAlertData.Header(id: "ask.avatar", loom: .init(source: .bundled(id: "alerts.ask_header", bundle: .module), state: ["avatar": .string($0)], height: 80, images: images)) }
+            return ModalAlertData.Header(id: compact ? "ask.username" : "ask.avatars", loom: .init(source: .bundled(id: "alerts.ask_header", bundle: .module), state: ["avatars": .list(list.map(Value.string))], images: images))
+        } ?? nonEmpty(s["avatar"]).map { ModalAlertData.Header(id: "ask.avatar", loom: .init(source: .bundled(id: "alerts.ask_header", bundle: .module), state: ["avatar": .string($0)], images: images)) }
         var data = ModalAlertData(title: nonEmpty(s["title"]) ?? (s["title"] == .null ? appName : nil), info: s["text"]?.text ?? "", ok: ok, options: option.map { [.init(string: $0, isSelected: checked)] } ?? [], mode: mode, disclaimer: nonEmpty(s["disclaimer"]), header: avatarsHdr)
         data.isDestructive = s["destructive"]?.isTruthy == true; data.fullHeader = s["fullHeader"]?.isTruthy == true; data.showCloseButton = s["closeButton"]?.isTruthy == true
         if let host, case let .record(hr)? = s["header"] {
