@@ -81,13 +81,15 @@ test "a style Telegram refuses to delete stays open with its text and says so" {
     expect(name == "Pirate" && instructions == "Arr!" && !saving && !button.loading)
 }
 
-test "saving an untouched style closes without sending the opening snapshot" {
+test "saving an untouched style twice closes once without sending the opening snapshot" {
     scenario("editing")
     handle("appear")
+    handle("primary")
     handle("primary")
     expectCall("aiStyles.edit", count: 0)
     expectCall("aiStyles.create", count: 0)
     expectCall("ui.done", args: [], count: 1)
+    expectCall("ui.done", count: 1)
 }
 
 test "restoring the author switch leaves a newer style alone" {
@@ -213,7 +215,7 @@ test "the icon and author wait for Save including a late picker result" {
     expect(fileId == "6" && !displayAuthor)
 }
 
-test "over-limit fields shake, empty icon pick keeps selection, unknown open ignored, and unchanged closes once" {
+test "over-limit fields shake, empty icon pick keeps selection, unknown open ignored, and a corrected edit saves once" {
     scenario("editing")
     handle("appear")
     handle("picked", args: [nil])
@@ -232,5 +234,6 @@ test "over-limit fields shake, empty icon pick keeps selection, unknown open ign
     set(instructions: "Arr")
     handle("primary")
     handle("primary")
+    expectCall("aiStyles.edit", count: 1)
     expectCall("ui.done", count: 1)
 }
