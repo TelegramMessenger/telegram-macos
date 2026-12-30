@@ -57,3 +57,20 @@ test "repeat appear keeps the baseline, over-limit names shake, and submit clear
     expectCall("ui.done", args: ["Orders 2"], count: 1)
     expect(!hasDraft())
 }
+
+test "a link name of only spaces is not sent, and spaces around a name are dropped" {
+    handle("appear")
+    type("name", "   ")
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("ui.done", args: [nil], count: 1)
+    expectCall("ui.done", args: ["   "], count: 0)
+}
+
+test "spaces around a typed link name are not part of the name or of its limit" {
+    handle("appear")
+    set(name: " " + padEnd("", 32, "a") + " ")
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("ui.done", args: [padEnd("", 32, "a")], count: 1)
+}
