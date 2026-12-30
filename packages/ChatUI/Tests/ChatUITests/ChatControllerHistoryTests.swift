@@ -1616,6 +1616,13 @@ extension ChatHistoryMediaModeTests {
         view.view.needsLayout = true
         view.view.layoutSubtreeIfNeeded(); view.view.updateNow()
         XCTAssertEqual(layouts, 0)
+        for _ in 0 ..< 8 {
+            view.bubblesView.hasBackButton.toggle()
+            view.bubblesView.hasBackButton.toggle()
+            view.view.onHostLayout?()
+            XCTAssertFalse(view.bubblesView.awaitsLayout)
+        }
+        XCTAssertEqual(layouts, 0)
         view.movePanels(animated: false)
         XCTAssertEqual(layouts, 1)
         view.view.setFrameSize(NSSize(width: view.frame.width - 40, height: view.frame.height))
