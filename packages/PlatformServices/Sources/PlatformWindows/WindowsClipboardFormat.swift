@@ -206,17 +206,24 @@ public enum WindowsClipboardCodec {
     }
 
     public static func decodeDIBToPNG(_ data: Data, maximumPixels: Int = maxImagePixels) -> Data? {
-        guard data.count >= 40, data.count <= maxPastedBitmapBytes, maximumPixels > 0 else { return nil }
-        let bytes = Array(data)
+        preparedBitmap(data, maximumPixels: maximumPixels)?()
+    }
+
+    static func preparedBitmap(_ data: Data, maximumPixels: Int = maxImagePixels) -> (() -> Data?)? {
+        guard (40...maxPastedBitmapBytes).contains(data.count), maximumPixels > 0 else { return nil }
         let limit = UInt64(min(maximumPixels, maxImagePixels))
         var dims = [UInt8](repeating: 0, count: 8)
-        guard telegram_clipboard_probe_bitmap(limit, bytes, bytes.count, &dims, dims.count) == TELEGRAM_RUST_DONE else { return nil }
+        let valid = data.withUnsafeBytes { telegram_clipboard_probe_bitmap(limit, $0.bindMemory(to: UInt8.self).baseAddress!, $0.count, &dims, dims.count) }
+        guard valid == TELEGRAM_RUST_DONE else { return nil }
         let width = Int(dims.littleEndian(count: 4))
         let height = Int(dims.littleEndian(at: 4, count: 4))
         guard width > 0, height > 0, width <= maxImagePixels / height else { return nil }
-        var rgba = [UInt8](repeating: 0, count: width * height * 4)
-        guard telegram_clipboard_decode_bitmap(limit, bytes, bytes.count, &rgba, rgba.count) == TELEGRAM_RUST_DONE else { return nil }
-        return PlatformPNG.encode(width: width, height: height, premultipliedRGBA: rgba)
+        return {
+            var rgba = [UInt8](repeating: 0, count: width * height * 4)
+            let result = data.withUnsafeBytes { telegram_clipboard_decode_bitmap(limit, $0.bindMemory(to: UInt8.self).baseAddress!, $0.count, &rgba, rgba.count) }
+            guard result == TELEGRAM_RUST_DONE else { return nil }
+            return PlatformPNG.encode(width: width, height: height, premultipliedRGBA: rgba)
+        }
     }
 
     static func isAllowedClipboardFilePath(_ path: String) -> Bool {
