@@ -15,10 +15,8 @@ import TelegramTheme
 import TelegramUtils
 
 public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
-    typealias Selection = (TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?) -> Void
-
     struct Index {
-        var frame = EmojiesFrame(), clear: EngineMedia.Id?
+        var frame = EmojiesFrame(), clear: EngineMedia.Id?, peer: EnginePeer?
         var packs: [String: (StickerPackCollectionInfo, [StickerPackItem])] = [:], owners: [EngineMedia.Id: EngineItemCollectionId] = [:]
         var search: [(EngineMedia.Id, Set<String>)] = [], searched: [EngineMedia.Id: Int] = [:]
 
@@ -82,32 +80,26 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     private let context: any AccountContextProtocol
-    private let selected: Int64?
+    private let status: Bool
     private var pending: (String, TelegramMediaFile, StarGift.UniqueGift?, Int32?, CGRect?)?
     private weak var screen: LoomScreenController?
-    private let pick: Selection
     private let index = Promise<Index>()
     private var current = Index(), installing = Set<String>()
 
     public init?(_ arguments: LoomScreenArguments) {
-        let peer: TelegramUser? = arguments.native("peer"), reaction: ((TelegramMediaFile) -> Void)? = arguments.native("reactionCallback")
-        guard let context = arguments.context, peer != nil || arguments.state["mode"] == "reaction" else { return nil }
-        let wear: Selection? = peer.map { peer in { file, starGift, timeout, fromRect in
-            context.sayIfRefused(context.reactions.setStatus(file, peer: peer, timestamp: context.timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift))
-        } }
-        guard let pick: Selection = arguments.native("callback") ?? reaction.map({ react in { file, _, _, _ in react(file) } }) ?? wear else { return nil }
-        (self.context, self.selected, self.pick) = (context, peer.map { $0.emojiStatus?.fileId ?? 0 }, pick)
+        guard let context = arguments.context else { return nil }
+        (self.context, self.status) = (context, arguments.state["mode"] != "reaction")
     }
 
     public func attach(_ screen: LoomScreenController) {
         self.screen = screen
-        screen.analyticsScreen = AnalyticsScreen(rawValue: selected == nil ? "settings.quick_reaction" : "premium.emoji_status")
+        screen.analyticsScreen = AnalyticsScreen(rawValue: status ? "premium.emoji_status" : "settings.quick_reaction")
     }
 
     public func finish(_ result: Value) {
-        guard let choice = pending, result == .string(choice.0) else { return }
+        guard let choice = pending, result == .string(choice.0), let peer = current.peer?._asPeer() else { return }
         pending = nil
-        pick(choice.1, choice.2, choice.3, choice.4)
+        context.sayIfRefused(context.reactions.setStatus(choice.1, peer: peer, timestamp: context.timestamp, timeout: choice.3, fromRect: choice.4, starGift: choice.2))
     }
 
     public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -126,7 +118,7 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
             }).dispose
         default: break
         }
-        let status = selected != nil, context = context, engine = context.engine, selected = selected
+        let status = status, context = context, engine = context.engine
         let loading = PanelCatalogLoading().premium(status: status)
         func staged<T>(_ small: Signal<T, NoError>, _ full: Signal<T, NoError>) -> Signal<T, NoError> {
             small |> take(1) |> then(Signal<T, NoError>.complete() |> delay(loading.upgradeDelay, queue: prepareQueue)) |> then(full)
@@ -146,6 +138,7 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
         let data = combineLatest(queue: prepareQueue, views, defaults, reactions, featured, categories, peer)
         |> map { view, defaults, reactions, featured, categories, me -> (Index, Value) in
             var catalog = Index()
+            catalog.peer = me
             let premium = me?.isPremium ?? context.isPremium
             let packs = catalog.sets(view.items(), view.packs, featured)
             var value = catalog.fill(
@@ -165,7 +158,7 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
             #endif
             value["ready"] = true
             value["premium"] = .bool(premium)
-            value["selectedId"] = selected.map { .string(String($0)) } ?? .null
+            value["selectedId"] = status ? .string(String(me?.emojiStatus?.fileId ?? 0)) : .null
             value["focusFilter"] = .bool(focus)
             value["expirationDate"] = status ? me?.emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null : .null
             value["now"] = status ? .int(Int(context.timestamp)) : .null
@@ -194,19 +187,19 @@ public final class EmojiMedia: LoomBoundLibrary, LoomAppDataHost {
             }
         } else if case let .chooseMedia(event, id, seconds, tile) = request.fields {
             let duration = seconds.flatMap(Int32.init(exactly:))
-            guard let (file, _, clear) = current.file(id), duration == nil || (selected != nil && !clear) else { return call.send(event, [.null]) }
+            guard let (file, _, clear) = current.file(id), duration == nil || (status && !clear) else { return call.send(event, [.null]) }
             let token = choose(call, file, current.frame.gifts[file.fileId], duration, tile)
             call.send(event, [token.map(Value.string) ?? .null])
-        } else if case let .copyEmoji(id, text, animated) = request.fields, selected == nil, let (file, pack, _) = current.file(id) {
+        } else if case let .copyEmoji(id, text, animated) = request.fields, !status, let (file, pack, _) = current.file(id) {
             Self.copy(file, pack, text, animated)
-        } else if case let .setFocusEmoji(id) = request.fields, let (file, _, clear) = current.file(id), !clear, selected != nil {
+        } else if case let .setFocusEmoji(id) = request.fields, let (file, _, clear) = current.file(id), !clear, status {
             PickerEmojiData.setFocusIntentStatus(file.fileId.id, engine: context.engine)
         }
     }
 
     private func choose(_ call: LoomCall, _ file: TelegramMediaFile, _ gift: StarGift.UniqueGift?, _ timeout: Int32?, _ tile: String) -> String? {
         guard pending == nil else { return nil }
-        let rect = selected != nil ? EmojiesLoomSession.elementRectInWindow(tile + ".media", call: call, target: context.window, requireHostWindow: true) : nil
+        let rect = status ? EmojiesLoomSession.elementRectInWindow(tile + ".media", call: call, target: context.window, requireHostWindow: true) : nil
         let token = UUID().uuidString
         pending = (token, file, gift, timeout, rect)
         return token
