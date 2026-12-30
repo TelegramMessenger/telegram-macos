@@ -128,7 +128,8 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
             case let .file(file):
                 saveAs(file, context: context, message: message)
             case let .download(file):
-                downloadToShow(file, from: message, context: context, in: { [context] in context.hostWindow }) { _, isLocal, _ in
+                call.waiveTimeout()
+                downloadToShow(file, from: message, context: context, in: { [context] in context.hostWindow }, ended: { call.reply("") }) { _, isLocal, _ in
                     call.reply(.string(isLocal ? "downloaded" : "downloading"))
                 }
                 return true
