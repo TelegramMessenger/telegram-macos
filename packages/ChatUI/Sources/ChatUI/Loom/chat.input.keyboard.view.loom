@@ -1,8 +1,8 @@
 
-func replyKeyboardMetrics(t) = [
-    "height": t.replyKeyHeight ?? 34, "gap": t.replyKeyGap ?? 2,
-    "font": t.replyKeyFont ?? 12, "padding": t.replyKeyPadding ?? 4
-]
+func replyKeyboardMetrics(strip) {
+    let t = strip.tokens ?? [:]
+    return ["height": t.replyKeyHeight ?? 34, "gap": t.replyKeyGap ?? 2, "font": t.replyKeyFont ?? 12, "padding": t.replyKeyPadding ?? 4]
+}
 func replyKeyboardContentHeight(rows, m) = rows > 0 ? rows * m.height + (rows - 1) * m.gap : 0
 func replyKeyboardMaxHeight(m) = (m.height + m.gap) * 5 + m.height / 2
 
