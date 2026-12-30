@@ -74,3 +74,16 @@ fn evicts_oldest_non_kept_and_preserves_ties() {
     assert_eq!(eviction_indices(&values, 0, 0, &mut [99; 3]), None);
     assert_eq!(cache_stamp(1 << 63, false), None);
 }
+
+#[test]
+fn one_eviction_keeps_the_first_tie_and_handles_an_absent_candidate() {
+    let entries = [cache_stamp(1, true).unwrap(), 9, 2, 2, 8];
+    let mut out = [99; 2];
+    assert_eq!(eviction_indices(&entries, 4, 1, &mut out), Some(1));
+    assert_eq!(out, [2, 99]);
+    assert_eq!(eviction_indices(&entries, 4, 1, &mut []), None);
+    let kept = [cache_stamp(1, true).unwrap(), cache_stamp(2, true).unwrap()];
+    assert_eq!(eviction_indices(&kept, 1, 0, &mut []), Some(0));
+    assert_eq!(eviction_indices(&kept, 1, 0, &mut out), Some(0));
+    assert_eq!(out, [2, 99]);
+}
