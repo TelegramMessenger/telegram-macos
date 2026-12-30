@@ -60,7 +60,7 @@ func presentation(m) {
         "showProfileFooter": button.key != "Modal.Done" && (m.gift.hash ?? "") == "" && m.gift.canUpgrade,
         "showTosFooter": button.key == "Modal.Done" && m.purpose != "tonGift" && !m.currencyTon,
         "savedToProfile": m.gift.saved, "prepaidUpgradeHash": m.gift.hash ?? "", "hasReference": m.hasReference,
-        "canDeleteGift": deletableGift(m), "canTransferUnique": m.uniqueOwner == m.accountId, "nftLink": unique ? collectibleLink(m.linkPrefix, m.uniqueTitle, m.uniqueNumber) : ""]
+        "canDeleteGift": deletableGift(m), "canTransferUnique": m.uniqueOwner == m.accountId, "nftLink": collectibleLink(m.linkPrefix, m.uniqueSlug)]
 }
 
 on change(slot) {

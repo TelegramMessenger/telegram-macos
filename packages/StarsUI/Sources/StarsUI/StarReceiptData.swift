@@ -109,7 +109,7 @@ extension StarReceipt {
             "reaction": .bool(tx.flags.contains(.isReaction)), "resale": .bool(tx.flags.contains(.isStarGiftResale)),
             "auction": .bool(tx.flags.contains(.isStarGiftAuctionBid)), "pending": .bool(tx.flags.contains(.isPending)),
             "failed": .bool(tx.flags.contains(.isFailed)), "hasStarGift": .bool(tx.starGift != nil),
-            "uniqueOwner": owner, "uniqueTitle": .optionalString(unique?.title), "uniqueNumber": .optionalInt(unique?.number),
+            "uniqueOwner": owner, "uniqueTitle": .optionalString(unique?.title), "uniqueNumber": .optionalInt(unique?.number), "uniqueSlug": .optionalString(unique?.slug),
             "isTon": .bool(tx.count.currency == .ton)
         ]
         model["value"] = .int(Int(tx.count.amount.value))

@@ -90,3 +90,46 @@ test "a new collection asks for a name while there is room" {
     handle("inventoryMenu", args: [["action": "addCollection"]])
     expectCall("ui.ask", count: 1)
 }
+
+test "the copied link of a gift is the address Telegram gave it, not its title" {
+    set(menuGiftKey: "candle", data: [...data, "linkPrefix": "https://t.me/", "gifts": [["key": "candle", "isUnique": true, "title": "B-Day Candle", "number": 1, "slug": "BDayCandle-1"], ["key": "plain", "isUnique": false, "title": "Cake"]]])
+    handle("giftMenuPicked", args: ["copy"])
+    expectCall("ui.copy", args: ["https://t.me/nft/BDayCandle-1", "Copied to Clipboard"], count: 1)
+    set(menuGiftKey: "plain")
+    handle("giftMenuPicked", args: ["copy"])
+    expectCall("ui.copy", count: 1)
+}
+
+test "wearing a gift from the profile without Premium says that it needs Premium" {
+    set(peerId: "1", premium: false, menuGiftKey: "pepe", data: [...data, "ownProfile": true, "gifts": [["key": "pepe", "giftId": "7", "isUnique": true]]])
+    handle("giftMenuPicked", args: ["wear"])
+    expectCall("gifts.toggleWear", count: 0)
+    expectCall("ui.toast", args: ["Subscribe to [Telegram Premium](premium) to wear this collectible.", nil, ["link": "wearPremium"]], count: 1)
+    handle("wearPremium", args: ["premium"])
+    expectCall("navigate.premium", args: ["emojiStatus", true], count: 1)
+    set(data: [...data, "wornGiftId": "7"])
+    handle("giftMenuPicked", args: ["wear"])
+    expectCall("gifts.toggleWear", args: ["pepe"], count: 1)
+    set(premium: true, data: [...data, "wornGiftId": nil])
+    handle("giftMenuPicked", args: ["wear"])
+    expectCall("gifts.toggleWear", count: 2)
+    expectCall("ui.toast", count: 1)
+}
+
+test "wearing a gift in a channel below the needed level opens its boosts" {
+    set(peerId: "-1001", premium: false, wearLevel: 8, menuGiftKey: "pepe", data: [...data, "creator": true, "boostLevel": 7, "gifts": [["key": "pepe", "giftId": "7", "isUnique": true]]])
+    handle("giftMenuPicked", args: ["wear"])
+    expectCall("gifts.toggleWear", count: 0)
+    expectCall("navigate.boost", args: ["-1001", false], count: 1)
+    set(data: [...data, "wornGiftId": "7"])
+    handle("giftMenuPicked", args: ["wear"])
+    expectCall("gifts.toggleWear", count: 1)
+    set(data: [...data, "wornGiftId": nil, "boostLevel": 8])
+    handle("giftMenuPicked", args: ["wear"])
+    expectCall("gifts.toggleWear", count: 2)
+    set(wearLevel: nil, data: [...data, "boostLevel": nil])
+    handle("giftMenuPicked", args: ["wear"])
+    expectCall("gifts.toggleWear", count: 2)
+    expectCall("navigate.boost", count: 2)
+    expectCall("ui.toast", count: 0)
+}
