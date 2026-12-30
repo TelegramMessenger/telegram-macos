@@ -1963,7 +1963,8 @@ int main(int argc, char **argv) {
     def test_the_menu_keeps_a_foreign_entry_with_the_same_name(self):
         for name in ("Other", "Telegram"):
             with self.subTest(name=name):
-                other = self.put("other/Telegram", "#!/bin/sh\n").chmod(0o755)
+                other = self.put("other/Telegram", "#!/bin/sh\n")
+                other.chmod(0o755)
                 foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName={name}\nTryExec={other}\nExec={other} %u\nMimeType=x-scheme-handler/tg;\n")
                 original = foreign.read_bytes()
                 self.output = self.root / "Telegram for Linux"
@@ -1989,14 +1990,12 @@ int main(int argc, char **argv) {
         self.assertIn("TryExec=" + str(self.root / "Telegram for Linux" / "Telegram"), foreign.read_text())
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
-    def test_the_menu_keeps_a_stale_unmanaged_entry(self):
+    def test_the_menu_migrates_an_entry_when_the_old_release_is_removed(self):
         stale = self.root / "Other Telegram" / "Telegram"
         foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={stale}\nExec=\"{stale}\" %u\n")
-        original = foreign.read_bytes()
-        result = self.menu("Telegram for Linux")
-        self.assertEqual(result.returncode, 0)
-        self.assertIn("Kept the existing Telegram desktop entry", result.stderr)
-        self.assertEqual(foreign.read_bytes(), original)
+        self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
+        self.assertIn("X-Telegram-Managed=true", foreign.read_text())
+        self.assertIn("TryExec=" + str(self.root / "Telegram for Linux" / "Telegram"), foreign.read_text())
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_the_menu_entry_points_into_the_folder_where_it_lies(self):
