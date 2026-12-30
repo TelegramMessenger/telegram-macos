@@ -91,13 +91,14 @@ private extension OpenChat {
     var shownArticle: InstantPage? { editor.flatMap { $0.handleAppear(); return richTextInstantPage(from: $0.editor.canvas.outgoingBlocks(), media: [:]) } }
 
     @available(macOS 12, *)
-    func save(_ draft: Draft?, over message: EngineRawMessage, premium: Bool = true, expecting requests: EditRequests? = nil,
-              file: StaticString = #filePath, line: UInt = #line) {
+    func save(_ draft: Draft?, over message: EngineRawMessage, premium: Bool = true, mode expected: String? = nil,
+              expecting requests: EditRequests? = nil, file: StaticString = #filePath, line: UInt = #line) {
         let session = editor ?? EditorSession(context: context, initialDocument: nil, initialDraft: draft, chat: chat.chatInteraction, editing: EngineMessage(message), isPasted: true)
         context.hasPremium = premium
         session.handleAppear()
         if let draft { session.setDraft(draft) }
         let (snapshot, mode) = session.prepareSend(silent: false, schedule: nil)
+        if let expected { XCTAssertEqual(mode, expected, file: file, line: line) }
         session.commitSend(snapshotId: snapshot, mode: mode == "needsPremium" ? "stripFormatting" : mode)
         if let requests { XCTAssertTrue(reach { requests.held.with { $0.count } == 1 }, file: file, line: line) }
     }
@@ -151,7 +152,7 @@ private extension OpenChat {
 }
 
 extension ChatHistoryMediaModeTests {
-    private func openEditing() throws -> (OpenChat, EditRequests) {
+    private func openEditing(_ articles: InstantPage...) throws -> (OpenChat, EditRequests) {
         let requests = EditRequests(), chat = try makeChat()
         ChatLoomScreens.register()
         OfflineRequests.received = { request in
@@ -170,26 +171,27 @@ extension ChatHistoryMediaModeTests {
             chat.seed([peer], (1 ... 60).map { chat.outgoing($0, "message \($0)", to: peer) })
         }
         chat.open(anna)
-        return (chat, requests)
-    }
-
-    private func openArticle(_ page: InstantPage) throws -> (OpenChat, EditRequests) {
-        let (chat, requests) = try openEditing()
-        chat.add([chat.outgoing(61, "", [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)])])
-        chat.settle()
+        if !articles.isEmpty {
+            chat.add(articles.enumerated().map { chat.outgoing(61 + Int32($0.offset), "", [RichTextMessageAttribute(instantPage: $0.element, fullInstantPage: nil)]) })
+            chat.settle()
+        }
         return (chat, requests)
     }
 
     func testAnUntouchedArticleIsNotSent() throws {
         guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
-        let page = article("Only the first part is loaded", isComplete: false), (chat, requests) = try openArticle(page)
-        for premium in [true, false] {
-            chat.begin(61)
-            XCTAssertNotNil(chat.editor)
-            chat.save(richTextOutgoing(from: page), over: try chat.shownMessage(61), premium: premium)
-            XCTAssertTrue(chat.reach { chat.editor == nil })
-            XCTAssertFalse(chat.reach(within: 0.5) { requests.held.with { !$0.isEmpty } })
-            XCTAssertEqual(requests.notices, 0)
+        let (chat, requests) = try openEditing(article("Only the first part is loaded", isComplete: false), article("Heading"))
+        for id: Int32 in [61, 62] {
+            for premium in [true, false] {
+                chat.context.hasPremium = premium
+                chat.begin(id)
+                XCTAssertEqual(chat.shownArticle?.blocks, try XCTUnwrap(chat.shownMessage(id).richText).instantPage.blocks)
+                chat.save(nil, over: try chat.shownMessage(id), premium: premium, mode: "ignore")
+                XCTAssertTrue(chat.reach { chat.editor == nil })
+                XCTAssertFalse(chat.reach(within: 0.5) { requests.held.with { !$0.isEmpty } })
+                XCTAssertEqual(requests.notices, 0)
+                XCTAssertNil(chat.kept(id))
+            }
         }
         chat.untilNothingIsPending()
         XCTAssertTrue(requests.held.with { $0.isEmpty })
@@ -198,6 +200,13 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNotNil(chat.editor)
         XCTAssertEqual(requests.toasts, 1)
         chat.editor?.cancel(discard: true)
+        chat.context.hasPremium = false
+        chat.begin(62)
+        let changed = richTextOutgoing(from: article("Updated"))
+        chat.save(changed, over: try chat.shownMessage(62), premium: false, mode: "needsPremium", expecting: requests)
+        XCTAssertEqual(chat.kept(62)?.inputState.inputText, "Updated")
+        XCTAssertNil(chat.kept(62)?.article)
+        try chat.accept(requests)
     }
 
     func testTwoWindowsCanContinueAnEditTogetherOrSeparately() throws {
@@ -309,7 +318,7 @@ extension ChatHistoryMediaModeTests {
             ([.paragraph(.plain("A")), picture, .paragraph(.plain("B"))], "HelloWorld", 5, [.paragraph(.plain("HelloA")), picture, .paragraph(.plain("BWorld"))])
         ] {
             let page = InstantPage(blocks: blocks, media: [photo.imageId: EngineMedia(photo)], isComplete: true, rtl: false, url: "", views: nil)
-            let (chat, requests) = try openArticle(page), interaction = chat.chat.chatInteraction
+            let (chat, requests) = try openEditing(page), interaction = chat.chat.chatInteraction
             let source = try chat.shownMessage(61)
             func paste() { showRichTextEditor(chatInteraction: interaction, seed: .refetching(source.id)) }
             chat.begin(60)
@@ -329,7 +338,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAFieldEditKeepsItsMarkdownWhenTheMessageBecomesAnArticle() throws {
-        let (chat, requests) = try openArticle(article("New")), message = try chat.shownMessage(61)
+        let (chat, requests) = try openEditing(article("New")), message = try chat.shownMessage(61)
         let field = ChatEditState(message: message, state: .init(inputText: "**abc**"))
         let queue = RefusedEdits.shared, submission = queue.submit(field, in: chat.chat.chatInteraction.editPlace, over: .init())
         queue.keep(submission, in: chat.context.engine)
@@ -349,7 +358,7 @@ extension ChatHistoryMediaModeTests {
 
     func testARefusedCodeBlockKeepsItsLanguageAndPrivacy() throws {
         guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
-        let (chat, requests) = try openArticle(article("Sent")), code = "let x = 1"
+        let (chat, requests) = try openEditing(article("Sent")), code = "let x = 1"
         let draft = words(code, [.init(range: 0 ..< code.utf16.count, type: .Pre(language: "swift"))])
         for retry in [false, true] {
             chat.save(retry ? nil : draft, over: try chat.shownMessage(61), expecting: requests)
@@ -363,7 +372,7 @@ extension ChatHistoryMediaModeTests {
 
     func testARefusedArticleOfAGoneMessageStaysAway() throws {
         guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
-        let (chat, requests) = try openArticle(article("Sent")), typed = article("Typed")
+        let (chat, requests) = try openEditing(article("Sent")), typed = article("Typed")
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: "ok", checked: false)) }
         for (number, gone, notices) in [(61, "before the answer", 1), (60, "by hand", 2), (59, "before it opens", 3), (58, "under its window", 4), (57, "before the next save", 6)] as [(Int32, String, Int)] {
             let message = try chat.shownMessage(number)
@@ -397,7 +406,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnArticleContinuedBeforeTheNextSubmissionSurvivesIt() throws {
-        let (chat, _) = try openArticle(article("Sent")), message = try chat.shownMessage(61)
+        let (chat, _) = try openEditing(article("Sent")), message = try chat.shownMessage(61)
         let edits = RefusedEdits(), place = chat.chat.chatInteraction.editPlace, engine = chat.context.engine
         func edit(_ title: String) -> ChatEditState { ChatEditState(message: message, article: article(title), origin: .editor) }
         let first = edits.submit(edit("Refused"), in: place, over: .init())
@@ -416,7 +425,7 @@ extension ChatHistoryMediaModeTests {
 
     func testAReturnedArticleLeavesANewerChangeOfAnotherWindow() throws {
         guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
-        let sent = article("Sent"), (chat, requests) = try openArticle(sent), second = OpenChat(chat.context), message = try chat.shownMessage(61)
+        let sent = article("Sent"), (chat, requests) = try openEditing(sent), second = OpenChat(chat.context), message = try chat.shownMessage(61)
         let edits = RefusedEdits(), place = chat.chat.chatInteraction.editPlace, edit = ChatEditState(message: message)
         let first = ChatInterfaceState().withUpdatedInputState(.init(inputText: "first")), other = ChatInterfaceState().withUpdatedInputState(.init(inputText: "second"))
         let older = edits.submit(edit, in: place, over: first), newer = edits.submit(edit, in: place, over: other)
@@ -452,20 +461,31 @@ extension ChatHistoryMediaModeTests {
 
     func testAReturnedArticleStaysUntilItsDeletionIsConfirmed() throws {
         guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
-        let typed = article("Typed"), (chat, requests) = try openArticle(article("Sent"))
+        let typed = article("Typed"), (chat, requests) = try openEditing(article("Sent"))
         chat.save(richTextOutgoing(from: typed), over: try chat.shownMessage(61), expecting: requests)
         chat.refuse(requests)
         XCTAssertTrue(chat.reach { chat.shownArticle == typed })
-        for button in ["cancel", "ok"] {
+        func clearAndDelete(_ button: String, closes: Bool) {
             var questions = 0
             LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in questions += 1; reply(LoomAsk.answer(button: button, checked: false)) }
             chat.editor?.editor.setOutgoingBlocks([])
             XCTAssertEqual(chat.editor?.prepareSend(silent: false, schedule: nil).1, "delete", button)
             chat.editor?.deleteMessage()
-            XCTAssertTrue(chat.reach { questions > 0 && (button == "cancel" || chat.editor == nil) }, button)
+            XCTAssertTrue(chat.reach { questions > 0 && (chat.editor == nil) == closes }, button)
+        }
+        for button in ["cancel", "ok"] {
+            clearAndDelete(button, closes: button == "ok")
             XCTAssertEqual(chat.kept(61)?.article, button == "cancel" ? typed : nil, button)
         }
         XCTAssertNil(chat.chat.chatInteraction.richTextDraft)
+        chat.add([chat.outgoing(62, "", [], [picture(8)])])
+        chat.begin(62)
+        let interaction = chat.chat.chatInteraction
+        interaction.update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedMedia(photo) } } }
+        showRichTextEditor(chatInteraction: interaction, seed: .seeding(richTextDocument(from: typed)))
+        XCTAssertTrue(chat.reach { chat.shownArticle == typed })
+        clearAndDelete("cancel", closes: true)
+        XCTAssertEqual(chat.state.interfaceState.editState?.editMedia, .update(.standalone(media: photo)))
     }
 
     private func submitAnEdit() throws -> (OpenChat, EditRequests) {
@@ -1059,9 +1079,8 @@ extension ChatHistoryMediaModeTests {
         else { chat.sendField(to: requests) }
         let payload = try XCTUnwrap(requests.held.with { $0.first?.payload })
         XCTAssertEqual(payload[4] & 2, hide ? 2 : 0)
-        if hide { XCTAssertNil(chat.kept(id)?.preview) }
-        else {
-            XCTAssertEqual(chat.kept(id)?.preview?.1, second)
+        XCTAssertEqual(chat.kept(id)?.preview?.1, hide ? nil : second)
+        if !hide {
             XCTAssertTrue(chat.reach { (try? chat.shownMessage(id))?.anyMedia as? TelegramMediaWebpage == second })
         }
         if #available(macOS 12, *), paste { try chat.retry(requests, over: id) }

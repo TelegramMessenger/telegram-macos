@@ -14,7 +14,9 @@ extension DocumentEditor {
         let before: EditSnapshot? = continuesRun || continuesComposition ? nil : (original ?? (currentModelBlocks(), beforeAnchor, beforeHead))
         if replacingSelection && hasSelection { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
         body()
-        if let before { registerUndo(snapshot: before) }
+        if let before {
+            registerUndo(snapshot: before)
+        }
         openUndoRun = (coalescing != .none && anchor == head) ? (coalescing, head) : nil
         recomputeDocumentHasSpoilers()
         scheduleSyntaxHighlightPass()

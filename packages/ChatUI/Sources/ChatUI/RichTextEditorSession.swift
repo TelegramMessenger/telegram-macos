@@ -450,7 +450,9 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
             return
         }
         if (window as? HandlerWindow)?.isComposingText == true { return editor.keyDown(with: event) }
-        if !event.isARepeat { ChatSilentSendShortcut.invoke(in: makeSendMenuItems(onSelected: onSelected)) }
+        if !event.isARepeat {
+            ChatSilentSendShortcut.invoke(in: makeSendMenuItems(onSelected: onSelected))
+        }
     }
 
     func cancel(discard: Bool) {
@@ -553,8 +555,12 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
                 else { LoomAppUI.toast(L.unscoped.unknownError, for: context.window) }
                 return (0, "ignore")
             }
-            let rich: Bool
-            if case .rich = composed { rich = true } else { rich = false }
+            let rich = if case .rich = composed { true } else { false }
+            if rich, isEditing, let chat, isUnchanged(composed) {
+                finishEdit(in: chat)
+                closeAfterSend()
+                return (0, "ignore")
+            }
             let fallback = rich && isSecretChat && secretChatRichTextFallback(from: outgoing) != nil
             guard let kind = ChatSendPresentation.output("editorSend", fields: [
                 "editing": .bool(isEditing), "content": .bool(content), "rich": .bool(rich),
@@ -665,8 +671,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
                             let link = chat.linkPreview(of: edit)
                             chat.submitEdit(edit.withPreview(link.preview), text: text, entities: (attributes.first as? TextEntitiesMessageAttribute)?.entities ?? [], media: link.media, webpagePreview: link.look, disableUrlPreview: link.isHidden, source)
                         }
-                        if let refused = self.refused { RefusedEdits.shared.forget(refused, in: context.engine) }
-                        if let fieldEdit = self.fieldEdit, chat.presentation.interfaceState.editState === fieldEdit { chat.beginEditingMessage(nil) }
+                        self.finishEdit(in: chat)
                     } else if let message = self.editing {
                         let id = message.id, raw = message._asMessage()
                         let schedule = OutgoingScheduleInfoMessageAttribute(scheduleTime: raw.scheduleTime ?? message.timestamp, repeatPeriod: raw.scheduleRepeatPeriod)
@@ -698,6 +703,12 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
                 })
             }
         } else { commit(schedule) }
+    }
+
+    private func finishEdit(in chat: ChatInteraction) {
+        isClosed = true
+        if let refused { RefusedEdits.shared.forget(refused, in: chat.interactionContext.engine) }
+        if let fieldEdit, chat.presentation.interfaceState.editState === fieldEdit { chat.beginEditingMessage(nil) }
     }
 
     private func closeAfterSend() {
