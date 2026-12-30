@@ -11,7 +11,7 @@ state openedText = nil
 state finished = false
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = openedText != nil && text != openedText
+func hasDraft() = openedText != nil && trim(text) != trim(openedText)
 
 on appear() { openedText = text }
 
