@@ -13,6 +13,10 @@ final class ChatInterfaceInputContextTests: XCTestCase {
         ] {
             XCTAssertNil(textInputContextQueryRangeAndType(in: text, selection: cursor ..< cursor, includeContext: includeContext), text)
         }
+        for (text, selection) in [("x😀a", 3 ..< 4), ("😀word", 2 ..< 6), ("😀👍 ok", 2 ..< 7),
+                                  ("😀" + String(repeating: "a", count: 1024), 2 ..< 1026), ("x😀", 1 ..< 4)] {
+            XCTAssertNil(textInputContextQueryRangeAndType(in: text, selection: selection, includeContext: false), text)
+        }
 
         let cases: [(String, Range<Int>?, Bool, String, PossibleContextQueryTypes, String?)] = [
             ("@gif cats", nil, true, "gif", [.contextRequest], "cats"),
@@ -43,6 +47,9 @@ final class ChatInterfaceInputContextTests: XCTestCase {
             ("hi :", 4 ..< 4, true, "", .emoji, nil),
             ("hi :smile", 9 ..< 9, true, "smile", .emoji, nil),
             ("hi :a ", 4 ..< 4, true, "", .emoji, nil),
+            ("x😀a", 1 ..< 3, false, "😀", [.swapEmoji], nil),
+            ("x😀a", 3 ..< 3, false, "😀", [.swapEmoji], nil),
+            (String(repeating: "中", count: 400) + "😀a", 400 ..< 402, false, "😀", [.swapEmoji], nil),
             ("hi 😀 there", 3 ..< 5, true, "😀", [.swapEmoji], nil),
             ("😀", nil, true, "😀", [.swapEmoji, .stickers], nil),
             ("hi 😀", nil, true, "😀", [.swapEmoji], nil),
