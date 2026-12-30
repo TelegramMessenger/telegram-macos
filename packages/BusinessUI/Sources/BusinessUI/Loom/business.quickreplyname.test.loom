@@ -13,10 +13,10 @@ test "an underscore typed between words stays in the name" {
 test "the title says add for a new reply and edit for a renamed one" {
     set(initial: "")
     handle("appear")
-    expect(heading == "Business.QuickReply.Add.Info")
+    expect(heading == "Business.QuickReply.Add")
     set(initial: "hello")
     handle("appear")
-    expect(heading == "Business.QuickReply.Edit.Info")
+    expect(heading == "Business.QuickReply.EditName")
 }
 
 test "a typed shortcut counts as unsaved until it is put back" {
