@@ -84,10 +84,6 @@ final class LoomFocusStateTests: XCTestCase {
     }
 
     func testReturnBelongsToAFocusedEditorBeforeThePage() throws {
-        final class Rules: PlatformTextLineRules {
-            func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
-            func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
-        }
         UITestBootstrap.install()
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }
@@ -98,8 +94,8 @@ final class LoomFocusStateTests: XCTestCase {
         on submit() { sent += 1 }
         TimePicker(time: ["hours": 9, "minutes": 5]).id("time")
         """, in: window)
-        let page = try XCTUnwrap(screen.loomView), rules = Rules()
-        let editor = try XCTUnwrap(Platform.textEditors).makeEditor(size: CGSize(width: 200, height: 30), attributes: [:], rules: rules), field = try XCTUnwrap(editor.surface as? LoomView)
+        let page = try XCTUnwrap(screen.loomView)
+        let editor = try XCTUnwrap(Platform.textEditors).makeEditor(size: CGSize(width: 200, height: 30), attributes: [:], rules: .none), field = try XCTUnwrap(editor.surface as? LoomView)
         page.addSubview(field)
 
         window.makeFirstResponder(field)

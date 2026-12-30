@@ -11,7 +11,7 @@ final class PortableTextEditorLayoutTests: XCTestCase {
     }
 
     func testTheOwnerOfATextEditorHearsThatANewWidthVoidsItsLines() {
-        let owner = Owner(), editor = PortableTextEditor(size: CGSize(width: 300, height: 80), attributes: [:], rules: owner)
+        let owner = Owner(), editor = PortableTextEditor(size: CGSize(width: 300, height: 80), attributes: [:], rules: .none)
         editor.host = owner
         editor.insertText("a hidden word in a draft", replacementRange: NSRange(location: NSNotFound, length: 0))
         let lines = editor.layout.lineCount

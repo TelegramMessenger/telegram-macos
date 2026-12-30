@@ -5,11 +5,7 @@ import LoomCore
 import LoomUI
 
 final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
-    private final class PlainLines: PlatformTextLineRules {
-        func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
-        func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
-    }
-    private static let lines = PlainLines(), contentHeight: CGFloat = 100000
+    private static let contentHeight: CGFloat = 100000
 
     private static let scrollDocument = try? LoomScreenSource.bundled(id: "input.field.scroll", bundle: .module).bundledDocument()
 
@@ -23,7 +19,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
 
     init(size: CGSize, maximumHeight: CGFloat?) {
         guard let editors = Platform.textEditors else { preconditionFailure("Missing platform text editor") }
-        editor = editors.makeEditor(size: CGSize(width: size.width, height: Self.contentHeight), attributes: [:], rules: Self.lines)
+        editor = editors.makeEditor(size: CGSize(width: size.width, height: Self.contentHeight), attributes: [:], rules: .none)
         self.maximumHeight = maximumHeight ?? 10000
         let content = editor.surface as? LoomHost
         scroller = maximumHeight == nil ? nil : Self.scrollDocument.map { LoomView(document: $0, media: { _, _ in content.map { LoomHostedControl($0) } }, trust: .app, rendersInitially: false) }

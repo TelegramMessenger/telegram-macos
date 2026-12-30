@@ -240,7 +240,7 @@ struct EditImageCanvasSelection {
 final class EditImageCanvasTextEditor: PlatformTextEditorHost {
     private(set) lazy var input: PlatformTextEditor = {
         guard let editors = Platform.textEditors else { preconditionFailure("Missing platform text editor") }
-        return editors.makeEditor(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude), attributes: [:], rules: self)
+        return editors.makeEditor(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude), attributes: [:], rules: .none)
     }()
     var responder: LoomFocusTarget? { input.surface as? LoomFocusTarget }
     var attributesKey: EditImageCanvasEntity.Text?

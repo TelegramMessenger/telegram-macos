@@ -13,6 +13,43 @@ import XCTest
 class ComposerMeasurementTests: XCTestCase {
     override func setUp() { prepareEditors() }
 
+    func testQuotesMoveTheirLinesAndStandApart() {
+        let layout = ChatInputTextView(frame: NSMakeRect(0, 0, 200, 80)).textView.layout
+        let quotes = [false, true].map { TextInputTextQuoteAttribute(collapsed: $0) }
+        layout.size = NSMakeSize(200, 1000)
+        var paragraphs: [NSRange] = []
+        for (line, quote) in [("before", nil), ("a quote that is long enough to wrap into another line", quotes[0]), ("its end", quotes[0]), ("collapsed", quotes[1]), ("after", nil)] {
+            let text = NSMutableAttributedString(string: line + "\n", attributes: [.font: LoomFont.normal(.text)])
+            if let quote {
+                text.addAttribute(TextInputAttributes.quote, value: comparableValue(quote), range: NSMakeRange(0, text.length))
+            }
+            paragraphs.append(NSMakeRange(layout.text.length, text.length))
+            layout.text.append(text)
+        }
+        layout.complete()
+        let bounds = paragraphs.map(layout.lineBounds)
+        XCTAssertGreaterThan(bounds[1].height, bounds[2].height * 1.5)
+        XCTAssertEqual(bounds.map(\.minX), [-5, 4, 4, 4, -5])
+        XCTAssertEqual(zip(bounds, bounds.dropFirst()).map { ($1.minY - $0.maxY).rounded() }, [8, 0, 16, 8])
+    }
+
+    func testAnUnknownQuoteValueStandsLikePlainText() {
+        func place(_ text: String, quote: Any?) -> CGRect {
+            let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
+            let value = NSMutableAttributedString(string: text, attributes: [.font: LoomFont.normal(.text)])
+            if let quote {
+                value.addAttribute(TextInputAttributes.quote, value: quote, range: NSMakeRange(0, value.length))
+            }
+            input.attributedText = value
+            return input.inputView.layout.lineBounds(of: NSMakeRange(0, value.length - 1))
+        }
+        for text in ["paste\n", "שלום\n"] {
+            let plain = place(text, quote: nil)
+            XCTAssertEqual(place(text, quote: 1), plain)
+            XCTAssertNotEqual(place(text, quote: comparableValue(TextInputTextQuoteAttribute(collapsed: false))), plain)
+        }
+    }
+
     func testLoomHeightAndLineCountMatchIndependentLayoutThroughEditsAndResizes() {
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
         let view = input.textView

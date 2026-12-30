@@ -16,6 +16,33 @@ final class PortableTextEditors: PlatformTextEditors {
     func makeFlow(_ text: NSAttributedString, width: CGFloat) -> PlatformTextFlow? { LoomFormattedText(text, width: width) }
 }
 
+private protocol LineRules {
+    init?(block: NSAttributedString.Key, plain: PlatformTextLineRules.Room, first: PlatformTextLineRules.Room, following: PlatformTextLineRules.Room)
+    init(line: @escaping (CGRect, Int) -> CGRect, before: @escaping (Int) -> CGFloat, after: @escaping (Int) -> CGFloat)
+}
+
+private extension LineRules {
+    init?(block: NSAttributedString.Key, plain: PlatformTextLineRules.Room, first: PlatformTextLineRules.Room, following: PlatformTextLineRules.Room) {
+        return nil
+    }
+
+    init(line: @escaping (CGRect, Int) -> CGRect, before: @escaping (Int) -> CGFloat, after: @escaping (Int) -> CGFloat) {
+        preconditionFailure("The rules of lines are data")
+    }
+
+    static func make(_ rules: PlatformTextLineRules, in lines: LoomEditorText) -> Self {
+        func room(_ index: Int, _ opening: Bool, _ lines: LoomEditorText?) -> PlatformTextLineRules.Room {
+            lines.map { rules.room(at: index, opening: opening, in: $0.text) } ?? (0, 0, 0, 0)
+        }
+        return Self(block: rules.block, plain: rules.plain, first: rules.first, following: rules.following) ?? Self(line: { [weak lines] full, index in
+            let room = room(index, true, lines)
+            return CGRect(x: full.minX + room.x, y: full.minY, width: full.width + room.width, height: full.height)
+        }, before: { [weak lines] in room($0, true, lines).before }, after: { [weak lines] in room($0, false, lines).after })
+    }
+}
+
+extension LoomEditorLineRules: LineRules {}
+
 final class PortableTextLayout: PlatformTextLayout {
     private let lines: LoomEditorText
     private var height: CGFloat
@@ -27,16 +54,7 @@ final class PortableTextLayout: PlatformTextLayout {
         (self.lines, height) = (lines, size.height)
         lines.width = size.width
         lines.padding = 5
-        lines.rules = LoomEditorLineRules(line: { [weak lines, weak rules] proposed, character in
-            guard let lines, let rules else { return proposed }
-            var rect = proposed
-            rules.adjustLine(&rect, at: character, in: lines.text)
-            return rect
-        }, before: { [weak lines, weak rules] character in
-            lines.flatMap { rules?.spacing(at: character, before: true, in: $0.text) } ?? 0
-        }, after: { [weak lines, weak rules] character in
-            lines.flatMap { rules?.spacing(at: character, before: false, in: $0.text) } ?? 0
-        })
+        lines.rules = LoomEditorLineRules.make(rules, in: lines)
     }
 
     var text: NSMutableAttributedString { lines.text }
