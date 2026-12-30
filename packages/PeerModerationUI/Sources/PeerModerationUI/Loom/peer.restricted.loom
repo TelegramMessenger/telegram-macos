@@ -107,6 +107,7 @@ on durationPicked(seconds) {
 }
 
 func changeFlags(flags, from, to) = reduce(map(range(30), i => pow(2, i)), 0, (sum, bit) => hasBit(hasBit(from, bit) == hasBit(to, bit) ? flags : to, bit) ? sum + bit : sum)
+func restrictionSwitchName(title, count) = count == "" ? title : "\(title), \(count)"
 
 on primary() {
     if !finished {
@@ -195,6 +196,7 @@ FormPage(ready: available(), sections: [
                             Spacer()
                             PermissionSettingSwitch(on: allowed(right.bit), enabled: enabled).offset(y: -1).id("toggle_" + id)
                                 .onTap { if enabled { emit("toggleRight", right.bit, !allowed(right.bit)) } else { emit("disabled", id) } }.focusable(isMedia || !enabled)
+                                .accessibility(restrictionSwitchName(permissionTitle(right.kind), isMedia ? rightCount(flags(), mediaSubRights(), chat.defaults) : ""))
                         }.onTap {
                             if !enabled {
                                 emit("disabled", id)
