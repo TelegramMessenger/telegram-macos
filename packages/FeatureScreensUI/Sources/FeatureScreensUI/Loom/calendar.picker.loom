@@ -120,7 +120,7 @@ on key(name) {
 }
 
 on yearPicked(year) {
-    let target = finished || year == nil ? nil : dates.yearTarget(year, displayYear, displayMonth, month, selectedDayNumber, now, appLocale.language, options(), limit)
+    let target = finished || year == nil || year == displayYear ? nil : dates.yearTarget(year, displayYear, displayMonth, month, selectedDayNumber, now, appLocale.language, options(), limit)
     if target != nil {
         transitionDirection = target.direction
         displayYear = target.year
