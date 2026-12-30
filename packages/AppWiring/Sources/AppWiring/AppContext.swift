@@ -147,7 +147,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     override open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) {
-        DeliveredNotifications.clear(location.peerId, maxId: messageIndex.id, accountId: account.id)
+        DeliveredNotifications.clear(location.peerId, threadId: location.threadId, maxId: messageIndex.id, accountId: account.id)
         super.applyMaxReadIndex(for: location, contextHolder: contextHolder, messageIndex: messageIndex)
     }
 
