@@ -41,9 +41,8 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
 
     private func open(_ call: LoomCall, name: String) {
         let context = self.context, screen = call.ownerScreen
-        let navigation: () -> LoomNavigationHost? = { [weak screen] in screen?.navigationController }
         switch name {
-        case "twoStep": openSettingsTwoStep(twoStepCurrent, context: context, navigation: navigation)
+        case "twoStep": openSettingsTwoStep(twoStepCurrent, context: context, navigation: { [weak screen] in screen?.navigationController })
         case "passkeys":
             if #available(macOS 12.0, *) {
                 let source = screen?.loomView.map { LoomModalSource.element("passkeys", in: $0) } ?? .automatic
@@ -51,28 +50,18 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
             }
         case "hiddenChats": _ = LoomScreens.open("hiddenchats.phrase", context: context, state: ["spaceActions": .bool(HiddenChatsContext.context(for: context.account).isPrivate)])
         case "globalTimer":
-            whenLoaded(Self.canPresent(screen, context)) { _ in
-                LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation())
+            whenLoaded(screen) { _, navigation in
+                LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation)
             }
         case "messages":
-            whenLoaded(Self.canPresent(screen, context)) { info in
-                guard let navigation = navigation() else { return }
+            whenLoaded(screen) { info, navigation in
                 LoomScreens.open("settings.privacy.messages", context: context, native: ["noPaidMessages": info.noPaidMessages, "globalSettings": info.globalSettings], navigation: navigation)
             }
         default:
             guard let kind = SelectivePrivacySettingsKind(rawValue: name) else { return }
-            whenLoaded(Self.canPresent(screen, context)) { info in
-                guard let navigation = navigation() else { return }
+            whenLoaded(screen) { info, navigation in
                 LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)], navigation: navigation)
             }
-        }
-    }
-
-    private static func canPresent(_ screen: LoomScreenController?, _ context: any AccountContextProtocol) -> () -> Bool {
-        return { [weak screen] in
-            guard let screen, let navigation = screen.navigationController, navigation.controller === screen else { return false }
-            guard let modal = navigation.modal else { return !LoomModals.has(in: context.window) }
-            return !modal.isClosing && LoomModals.controllers(in: context.window).last === navigation
         }
     }
 
@@ -186,12 +175,12 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
         }))
     }
 
-    private func whenLoaded(_ canPresent: @escaping () -> Bool, _ f: @escaping (AccountPrivacySettings) -> Void) {
+    private func whenLoaded(_ screen: LoomScreenController?, _ open: @escaping (AccountPrivacySettings, LoomNavigationHost) -> Void) {
         let signal = context.privacy |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue
-        currentInfoDisposable.set(signal.start(next: { value in
-            if let value, canPresent() {
-                f(value)
-            }
+        currentInfoDisposable.set(signal.start(next: { [weak screen, context] value in
+            guard let value, let screen, let navigation = screen.navigationController, navigation.controller === screen else { return }
+            let isInFront = navigation.modal.map { !$0.isClosing && LoomModals.controllers(in: context.window).last === navigation } ?? !LoomModals.has(in: context.window)
+            if isInFront { open(value, navigation) }
         }))
     }
 }
