@@ -2,6 +2,8 @@
   "state": {"peerId": "42"},
   "libraries": {"peers.peer": {"directMessages": true, "paidMessageStars": 500}},
   "scenarios": {
+    "lateRefusal": {"libraries": {"chats.setDirectMessages": {"error": "failed", "delayMs": 45000}}},
+    "silent": {"libraries": {"chats.setDirectMessages": {"value": null, "delayMs": 45000}}},
     "off": {"libraries": {"peers.peer": {"directMessages": false, "paidMessageStars": 500}}},
     "free": {"libraries": {"peers.peer": {"directMessages": true, "paidMessageStars": 0}}},
     "loading": {"libraries": {"peers.peer": null}},

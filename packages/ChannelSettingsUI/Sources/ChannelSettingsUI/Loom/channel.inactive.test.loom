@@ -174,3 +174,33 @@ test "a failed leave gives the button back with the error" {
     expect(button.loading == false)
     expect(button.enabled == true)
 }
+
+test "leaving without an answer gives the button back after 30 seconds" {
+    scenario("silentLeave")
+    handle("primary")
+    advance(30000)
+    expect(!leaving && !submitted)
+    expect(state("selected") == ["102"])
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
+test "a refusal that comes after the timeout says nothing more" {
+    scenario("lateRefusal")
+    handle("primary")
+    advance(45000)
+    expectCall("ui.alert", count: 1)
+}
+
+test "a late success of an older request does not close the page over a newer one" {
+    scenario("silentLeave")
+    handle("primary")
+    advance(30000)
+    set(selected: ["103"])
+    handle("primary")
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(leaving)
+}
