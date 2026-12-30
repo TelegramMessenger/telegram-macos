@@ -10,10 +10,6 @@ public struct PeerListHiddenItems : Equatable {
     public var archive: ItemHideStatus
     public var generalTopic: ItemHideStatus?
     public var promo: Set<EnginePeer.Id>
-
-    public static var `default`: PeerListHiddenItems {
-        return PeerListHiddenItems(archive: FastSettings.archiveStatus, generalTopic: nil, promo: Set())
-    }
 }
 
 extension PeerListMode {
@@ -135,8 +131,8 @@ public struct PeerListState : Equatable {
         hashtag = nil
     }
 
-    public static func initialize(_ isContacts: Bool) -> PeerListState {
-        return .init(proxySettings: .defaultSettings, connectionStatus: .waitingForNetwork, splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .default, selectedForum: nil, stories: nil, isContacts: isContacts, filterData: FilterData(), presentation: theme)
+    public static func initialize(_ isContacts: Bool, archive: ItemHideStatus = .normal) -> PeerListState {
+        return .init(proxySettings: .defaultSettings, connectionStatus: .waitingForNetwork, splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .init(archive: archive, generalTopic: nil, promo: []), selectedForum: nil, stories: nil, isContacts: isContacts, filterData: FilterData(), presentation: theme)
 
     }
 }

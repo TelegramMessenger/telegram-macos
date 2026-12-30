@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import TelegramContext
-import InlineStickerLayer
+import TelegramUtils
 import ChatModeTypes
 import InputView
 import InputDataUI
@@ -12,16 +12,14 @@ final class ChatActionChipsLoom {
     let screen: ChatInputPartScreen
     var launch: ((ChatTextSendFlightSource, String) -> Void)?
     private var chips: [ChatCustomActionChip] = []
+    private weak var context: (any AccountContextProtocol)?
+    private var frames: [Int64: EmojiFrameRegistration] = [:]
 
     init?(context: any AccountContextProtocol) {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        weak var owner: ChatActionChipsLoom?
-        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.actionchips", bundle: .module), environment: environment, frame: .zero, layers: { element in
-            guard let chip = owner?.chips.first(where: { "chatActionChipEmoji:\($0.id):\($0.iconFileId ?? 0)" == element.style.image }), let id = chip.iconFileId else { return nil }
-            return LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: TextInputTextCustomEmojiAttribute(fileId: id, file: nil, emoji: chip.icon), size: element.frame.size), respectsLiteMode: false)
-        }), screen.canAttach else { return nil }
+        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.actionchips", bundle: .module), environment: environment, frame: .zero), screen.canAttach else { return nil }
         self.screen = screen
-        owner = self
+        self.context = context
         screen.onEvent = { [weak self] in self?.perform($0, $1) }
     }
 
@@ -41,6 +39,11 @@ final class ChatActionChipsLoom {
 
     func show(_ chips: [ChatCustomActionChip]) -> Value {
         self.chips = chips
+        let ids = Set(chips.compactMap(\.iconFileId))
+        frames = frames.filter { ids.contains($0.key) }
+        if let context {
+            for id in ids where frames[id] == nil { frames[id] = EmojiFrames.register(fileId: id, context: context) }
+        }
         return .list(chips.map { chip in
             let style: String
             switch chip.style {
@@ -49,7 +52,7 @@ final class ChatActionChipsLoom {
             case .add: style = "add"
             }
             return ["id": .string(chip.id), "running": .bool(chip.isRunning), "title": .string(chip.title), "icon": .string(chip.icon),
-                    "style": .string(style), "media": .string(chip.iconFileId.map { String($0) } ?? "")]
+                    "style": .string(style), "media": .string(chip.iconFileId.flatMap { frames[$0]?.key } ?? "")]
         })
     }
 

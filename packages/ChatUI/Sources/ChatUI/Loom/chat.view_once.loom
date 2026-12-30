@@ -17,6 +17,7 @@ let voiceTimerSize = 45
 let videoSize = 250
 
 state attachment = ["audioVoiceFlags": [true], "authorized": true] from messages.mediaInfo()
+state flame = nil
 state levels = nil
 state waveform = []
 state activity = "white"
@@ -109,7 +110,9 @@ component VoicePlayback() {
     let authorized = attachment.authorized
     ViewOnceVoiceFrame(surface: authorized ? bubble : "clear", hood: authorized ? fill : nil) {
         if authorized {
-            Media("viewOnce:fire").frame(width: 30, height: 30).offset(x: 15, y: 15).accessibility(role: "none")
+            if flame != nil {
+                TintedMedia(name: "frames:" + flame + ":loop:tint", ink: activity).frame(width: 30, height: 30).offset(x: 15, y: 15).accessibility(role: "none")
+            }
             FireTimer(deadline: timerDeadline, timeout: timerLength, colors: [activity])
                 .lineWidth(2).frame(width: voiceTimerSize, height: voiceTimerSize).offset(x: 7, y: 7).id("voice.ring")
             RemainingTime().offset(x: 60, y: 34)

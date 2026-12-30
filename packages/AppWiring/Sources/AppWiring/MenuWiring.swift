@@ -25,6 +25,7 @@ extension AppHooks {
     }
 
     public static func prepareMenuIcons() {
+        if LoomFrames.source == nil { EngineFrames.install() }
         LoomMediaControl.menuIcons.prepare(color: theme.colors.text, scale: System.backingScale.animationScale)
     }
 }

@@ -6,7 +6,7 @@ func headerClusterIcon(p, id, done) {
     return id == "infoPanel" ? ["id": id, "icon": "", "w": 20, "h": 20, "selected": p.infoVisible == true, "label": l10n("VoiceOver.Common.Info")] : mergeRecord(asset, ["id": id, "savedPanel": id == "forum" && p.savedPanel == true, "customCall": id == "call" && p.customCall == true, "alternate": id == "call" ? p.group && !p.customCall : id == "forum" && p.chats, "selected": id == "forum" && p.open])
 }
 
-func headerCluster(p, doc) = p.icons == nil ? p : ["buttons": map(doc.buttons, id => headerClusterIcon(p, id, doc.done)), "done": doc.done, "duration": p.duration]
+func headerCluster(p, doc) = p.icons == nil ? p : ["buttons": map(doc.buttons, id => headerClusterIcon(p, id, doc.done)), "done": doc.done, "duration": p.duration, "enter": doc.duration > 0 || doc.done == true]
 
 func clusterSegment(width, p) = width / max(1, count(p.buttons))
 func clusterIconsX(width, p) = max(0, (width - count(p.buttons) * 40) / 2)
@@ -84,7 +84,7 @@ component HeaderCluster(p, width, ns, band = nil) {
                                     if b.id == "panel" && b.puzzle != nil {
                                         HeaderPanelIcon(b: b, ns: ns)
                                     } else {
-                                        HeaderGlyph(variant: .action, id: clusterGlyph(b, m), icon: partImage(ns, b.icon), width: b.w, height: b.h).transition(flat ? "" : "grow|shrink")
+                                        HeaderGlyph(variant: .action, id: clusterGlyph(b, m), icon: partImage(ns, b.icon), width: b.w, height: b.h).transition(flat ? "" : p.enter == false ? "|shrink" : "grow|shrink")
                                     }
                                 }
                             }.frame(width: 40, height: 40)

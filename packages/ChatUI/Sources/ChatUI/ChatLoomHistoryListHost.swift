@@ -19,7 +19,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     private var refreshingDrawnRows = false
     private var scheduledDrawnRefresh = false
     private var scrollGeneration = 0
-    private let motion = LoomRowMotion(policy: .chatHistory)
+    let motion = LoomRowMotion(policy: .chatHistory)
     private var quiet = 0
     private var documentFrame: NSRect = .zero
     private var lastViewportSize: NSSize

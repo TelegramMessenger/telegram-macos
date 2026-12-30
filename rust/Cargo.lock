@@ -644,6 +644,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-frame-source"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+ "telegram-sticker-frames",
+]
+
+[[package]]
 name = "telegram-frost-mask"
 version = "0.1.0"
 
@@ -1067,7 +1075,6 @@ dependencies = [
  "telegram-animation-catalog",
  "telegram-app-manifest",
  "telegram-assistant-motion",
- "telegram-avatar-video",
  "telegram-call-parts",
  "telegram-call-pixels",
  "telegram-canvas-strokes",
@@ -1094,11 +1101,11 @@ dependencies = [
  "telegram-encodings",
  "telegram-export-archive",
  "telegram-export-text",
- "telegram-file-rules",
  "telegram-folder-badges",
  "telegram-formula-raster",
  "telegram-formulas",
  "telegram-frame-pixels",
+ "telegram-frame-source",
  "telegram-frost-mask",
  "telegram-gift-background",
  "telegram-h264-units",
@@ -1110,8 +1117,6 @@ dependencies = [
  "telegram-images",
  "telegram-input-context",
  "telegram-installed-fonts",
- "telegram-isolated-frame",
- "telegram-isolated-session",
  "telegram-jpeg-writer",
  "telegram-language-model",
  "telegram-link-parts",

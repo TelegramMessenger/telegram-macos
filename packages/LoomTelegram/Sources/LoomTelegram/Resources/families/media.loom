@@ -1,3 +1,9 @@
+component MediaDuration(text, live = false, smooth = false, kind = "tile", variant = "standard") {
+    Text(text).font(size: 10).color(.white).lineLimit(1).smoothFonts(smooth)
+        .padding(leading: 6, trailing: 6, top: kind == "search" || smooth ? 4 : 3.5, bottom: kind == "search" || smooth ? 2 : 2.5).background(.black, opacity: 0.6)
+        .cornerRadius(live ? 8 : (kind == "search" ? 10 : 9.5), curve: kind == "search" ? "continuous" : nil)
+        .margin(leading: variant == "grid" ? 5 : 0, top: variant == "grid" ? 5 : 0)
+}
 component AvatarEditorChoice(image, title, selected) {
     HStack(spacing: 0) {
         Media(image).frame(width: 20, height: 20).color(.accent).accessibility(role: "none")
@@ -83,7 +89,7 @@ component GalleryControlButton(icon, id, label, enabled = true) {
         .accessibility(l10n(label), role: "button").id(id)
 }
 component GalleryCloseButton() {
-    Spacer().frame(width: 0, height: 0)
+    Spacer().frame(width: 0, height: 0).accessibility(l10n("VoiceOver.Common.Close"), role: "button")
 }
 component GalleryControlsBar(author, tools, hover = "") {
     let stacked = (tools.stripWidth ?? 0) > 0 && tools.width < tools.stripWidth + 2 * (80 + 7 * 60)
@@ -270,7 +276,20 @@ component MediaPlayerBar() {
     ZStack(alignment: .topLeading) { content }.backdrop(material: "dark").cornerRadius(15)
 }
 component VideoPlayerBar(width, position, elapsed, remaining, volume, ranges = [], playback = nil, playing = false, enabled = true, pip = false, fullscreen = false, compact = false, limited = false, speed = "", quality = "") {
-    MediaPlayerBar { content }
+    MediaPlayerBar {
+        slot content() {
+            slot content() {
+                HStack(spacing: 12) {
+                    ImageButton(image: playing ? "icon.videoPlayerPause" : "icon.videoPlayerPlay", enabled: enabled)
+                        .onTap { emit("videoControl", "playOrPause") }
+                        .accessibility(l10n(playing ? "VoiceOver.Media.PlaybackPause" : "VoiceOver.Media.PlaybackPlay"), role: "button")
+                        .id("playOrPause")
+                    SeekBar(id: "progress", position: position, ranges: ranges, playback: playback).grow()
+                        .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: elapsed)
+                }.padding(h: 16, v: 12).frame(width: width)
+            }
+        }
+    }
 }
 component SeekPreview(image, time, width, height) {
     ZStack(alignment: .bottom) {

@@ -67,6 +67,7 @@ public struct LoomAppDataAccountHooks {
     public weak var context: (any AccountContextProtocol)?
     public var features: (any LoomBackendFeatures)?
     public var walletProtection: Signal<(enabled: Bool, biometricsEnabled: Bool)?, NoError> = .single(nil)
+    public var linkEntities: (String, [MessageTextEntity]) -> Value = { _, _ in .list([]) }
     public var presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
@@ -742,7 +743,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             _ = (setSensitiveContent(on) |> deliverOnMainQueue).startStandalone(next: { call.reply(["kind": $0 ? "done" : "refused"]) })
             return
         }
-        if let last = FastSettings.lastAgeVerification, last + 86400 > Date().timeIntervalSince1970 {
+        if let last = AccountPreferences(engine.account.id.int64).lastAgeVerification, last + 86400 > Date().timeIntervalSince1970 {
             return call.reply(["kind": "verifyAgain", "until": .int(Int(last + 86400)), "now": .int(Int(Date().timeIntervalSince1970))])
         }
         complete(call, engine.data.get(EngineItem.Configuration.App()), value: { config in

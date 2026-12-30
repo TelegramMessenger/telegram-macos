@@ -7,7 +7,7 @@ import SwiftSignalKit
 
 final class StartScale: LoomHostView {
     private let values = ValuePromise<CGFloat>(ignoreRepeated: true)
-    private let interface = (FastSettings.interfaceScaleSignal |> deliverOnMainQueue).start(next: LoomWindowScale.shared.setPercent)
+    private let interface = (DeviceSettings.interfaceScaleSignal |> deliverOnMainQueue).start(next: LoomWindowScale.shared.setPercent)
     var scale: Signal<CGFloat, NoError> { values.get() }
 
     deinit { interface.dispose() }

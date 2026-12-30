@@ -76,9 +76,7 @@ final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
     override func frame(for rect: CGRect) -> CGRect { surface.frame.isEmpty ? rect : surface.frame }
 
     func updateEditor(frame: NSRect, textHeight: CGFloat, motion: Value) {
-        let plan: LoomRecord = if case let .record(plan) = motion { plan } else { [:] }
-        let name = plan["curve"]?.asString, kind: LoomCurve.Kind = name == "spring" ? .spring(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5) : .timing(["linear", "easeInOut"].first { $0 == name } ?? "easeOut")
-        editor.updateLayout(frame: frame, textHeight: textHeight, curve: plan["duration"]?.asDouble.map { LoomCurve(kind: kind, duration: $0, delay: 0) })
+        editor.updateLayout(frame: frame, textHeight: textHeight, curve: LoomCurve.parse(motion).1)
         set("editorSize", [loomD(frame.width), loomD(frame.height)])
     }
 

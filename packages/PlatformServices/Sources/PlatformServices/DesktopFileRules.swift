@@ -1,5 +1,4 @@
 import Foundation
-import TelegramRust
 
 package typealias DesktopFileFilter = (name: String, extensions: [String], mimeTypes: [String])
 
@@ -15,6 +14,7 @@ package enum DesktopFileRules {
         (type: "public.movie", name: "Videos", mimeType: "video/*"),
         (type: "public.audio", name: "Audio", mimeType: "audio/*"),
     ]
+    private static let componentLimit = 255
 
     package static func label(_ text: String?) -> String? {
         text.flatMap { $0.isEmpty || $0.utf8.contains(0) ? nil : $0 }
@@ -34,16 +34,14 @@ package enum DesktopFileRules {
     }
 
     package func suggestedName(for request: PlatformSavePanelRequest) -> String? {
-        guard !request.nameFieldStringValue.isEmpty else { return nil }
-        var input = Array(request.nameFieldStringValue.utf8)
-        for item in request.allowedFileExtensions ?? [] {
-            input.append(0xff)
-            input.append(contentsOf: item.utf8)
+        let extensions = usable(request.allowedFileExtensions)
+        func complete(_ name: String) -> String? {
+            component(name).map { name in extensions.isEmpty || ending(of: name, extensions) != nil ? name : name + "." + extensions[0] }
         }
-        let capacity = 255 * 3 + 1
-        var output = [UInt8](repeating: 0, count: capacity)
-        guard telegram_file_suggested_name(self == .windows ? 1 : 0, input, input.count, &output, capacity) == TELEGRAM_RUST_DONE else { return nil }
-        return String(decoding: output.prefix { $0 != 0 }, as: UTF8.self)
+        return complete(request.nameFieldStringValue).flatMap { name in
+            guard units(name) > Self.componentLimit else { return name }
+            return shortened(name, extensions).flatMap(complete).flatMap { units($0) > Self.componentLimit ? nil : $0 }
+        }
     }
 
     private func usable(_ extensions: [String]?) -> [String] {
@@ -56,6 +54,31 @@ package enum DesktopFileRules {
             return item.isEmpty || item.hasSuffix(".") || isUnsafe || !seen.insert(folded(item)).inserted ? nil : item
         }
     }
+
+    private func component(_ name: String) -> String? {
+        if self == .windows { return PlatformDownloadName.windowsComponent(name) }
+        let name = String(String.UnicodeScalarView(name.unicodeScalars.map {
+            $0 == "/" || $0.value == 0 || PlatformDownloadName.isBidiControl($0) ? "_" : $0
+        }))
+        return ["", ".", ".."].contains(name) ? nil : name
+    }
+
+    private func ending(of name: String, _ extensions: [String]) -> String.Index? {
+        let endings = extensions.map { folded("." + $0) }
+        return name.unicodeScalars.indices.suffix(endings.map(\.count).max() ?? 0).first { endings.contains(folded(name[$0...])) }
+    }
+
+    private func shortened(_ name: String, _ extensions: [String]) -> String? {
+        let suffix = name[(ending(of: name, extensions) ?? name.unicodeScalars.dropFirst().lastIndex(of: ".") ?? name.endIndex)...]
+        var room = Self.componentLimit - units(suffix)
+        let stem = name[..<suffix.startIndex].prefix {
+            room -= units(String($0))
+            return room >= 0
+        }
+        return stem.isEmpty ? nil : String(stem + suffix)
+    }
+
+    private func units(_ text: some StringProtocol) -> Int { self == .windows ? text.utf16.count : text.utf8.count }
 
     private func folded(_ text: some StringProtocol) -> [UInt8] {
         self == .windows ? Array(text.lowercased().decomposedStringWithCanonicalMapping.utf8) : text.utf8.map { (65...90).contains($0) ? $0 + 32 : $0 }

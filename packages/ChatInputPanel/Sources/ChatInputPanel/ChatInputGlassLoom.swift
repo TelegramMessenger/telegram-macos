@@ -89,8 +89,7 @@ public final class ChatInputRootGlassLoomHost {
 
     func press(_ slot: Slot, transform: GlassTransform?, motion: LoomGlassPressMotion) {
         guard isVisible(slot) else { return }
-        if slot == .attach { document?.pressContent(roles: ["attach", "ai"], transform: transform, motion: motion) }
-        if slot == .voice { document?.pressContent(roles: ["send"], transform: transform, motion: motion) }
+        document?.pressContent(over: slot.id, transform: transform, motion: motion)
         presenter?.pressGlass(id: slot.id, transform: transform, motion: motion)
     }
 

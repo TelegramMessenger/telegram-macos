@@ -101,7 +101,7 @@ public func stringForMediumDate(timestamp: Int32) -> String {
     return mediumDateByMonth[monthIndex]("\(timeinfo.tm_mday)", time)
 }
 
-var displayLocale: Locale { SystemLanguage.formats(for: appCurrentLanguage.languageCode) }
+private var displayLocale: Locale { SystemLanguage.formats(for: appCurrentLanguage.languageCode) }
 
 public func stringForDistance(distance: Double) -> String {
     Platform.current.distanceString(meters: distance, locale: displayLocale)

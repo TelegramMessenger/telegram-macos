@@ -127,20 +127,20 @@ struct ChatLoomDrawnRowChrome {
             case let .status(fileId, file, color):
                 facts.color = ChatLoomTextBubble.color(color)
                 let size = frame.size
-                if let file, let bundle = ChatLoomDrawnInlineEmoji.bundle(file, tint: file.paintToText ? color : nil) {
-                    facts.emoji = bundle
-                } else if let file, !file.isAnimatedSticker, !file.isVideoSticker, !file.isVideo, let account,
-                   let name = images.sticker(file, account: account, size: size) {
+                if let file, let artwork = ChatLoomDrawnInlineEmoji.bundleArtwork(file, side: size.width, template: file.paintToText),
+                   let name = images.admit([artwork])?.first {
                     facts.image = name
                     if file.paintToText { facts.tint = facts.color }
-                } else {
-                    let source = TextInputTextCustomEmojiAttribute(fileId: fileId, file: file, emoji: "")
-                    facts.emoji = ChatLoomDrawnInlineEmoji.register(InlineStickerItem(source: .attribute(source)), textColor: color,
-                                                                    policy: .playCount(2), checkStatus: true)
+                } else if let source = images.frameSource(fileId, file: file, playback: .playCount(2)) {
+                    facts.emoji = source
+                } else if let file, let account {
+                    facts.image = images.sticker(file, account: account, size: size)
+                    if file.paintToText { facts.tint = facts.color }
                 }
             case let .effect(file, fallback):
-                if let bundle = ChatLoomDrawnInlineEmoji.bundle(file) {
-                    facts.emoji = bundle
+                if let artwork = ChatLoomDrawnInlineEmoji.bundleArtwork(file, side: 12, template: false),
+                   let name = images.admit([artwork])?.first {
+                    facts.image = name
                 } else if let image = account.flatMap({ images.sticker(file, account: $0, size: CGSize(width: 12, height: 12), fallback: fallback) }) {
                     if images.isPendingSticker(image) { facts.emoji = image } else { facts.image = image }
                 }
@@ -418,7 +418,7 @@ struct ChatLoomDrawnRowChrome {
                remainingEntries: Int = .max, remainingCost: Int = .max) -> Admitted? {
         guard !isEmpty else { return Self.emptyAdmission }
         guard let texts = hostTexts(prefix: prefix, palette: palette),
-              case let .success(admitted) = ChatLoomAdmittedTexts.admit(texts.batch, in: registry, remainingEntries: remainingEntries, remainingCost: remainingCost) else { return nil }
+              case let .success(admitted) = ChatLoomAdmittedTexts.admit(texts.batch, in: registry, images: images, remainingEntries: remainingEntries, remainingCost: remainingCost) else { return nil }
         var committed = false
         defer {
             if !committed { admitted.unregister(from: registry) }

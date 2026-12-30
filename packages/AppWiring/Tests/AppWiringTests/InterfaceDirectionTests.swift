@@ -57,26 +57,26 @@ final class InterfaceDirectionTests: XCTestCase {
     }
 
     func testTheInterfaceTurnsWithTheLanguageAndTheSwitch() {
-        let enabled = FastSettings.rightToLeftInterfaceEnabled
+        let enabled = DeviceSettings.rightToLeftInterfaceEnabled
         var turns: [Bool] = []
         apply("ar")
-        FastSettings.rightToLeftInterfaceEnabled = true
+        DeviceSettings.rightToLeftInterfaceEnabled = true
         let following = AppInterfaceDirection.follow {
             XCTAssertEqual(LoomView.interfaceRightToLeft, $0)
             turns.append($0)
         }
         defer {
             following.dispose()
-            FastSettings.rightToLeftInterfaceEnabled = enabled
+            DeviceSettings.rightToLeftInterfaceEnabled = enabled
             apply("en")
             LoomView.setInterfaceRightToLeft(false)
         }
         settle()
         XCTAssertEqual(turns, [true])
-        FastSettings.rightToLeftInterfaceEnabled = false
+        DeviceSettings.rightToLeftInterfaceEnabled = false
         settle()
         XCTAssertEqual(turns, [true, false])
-        FastSettings.rightToLeftInterfaceEnabled = true
+        DeviceSettings.rightToLeftInterfaceEnabled = true
         settle()
         apply("he")
         settle()

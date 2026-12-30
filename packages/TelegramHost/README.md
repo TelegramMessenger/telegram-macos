@@ -71,7 +71,7 @@ On Linux, install Tesseract 5 and language data to read text in photos. For Engl
 
 | Option | Effect |
 |---|---|
-| `--root <folder>` | keeps the accounts, settings and speech models in this folder. The switches that `FastSettings` keeps in `UserDefaults` are shared by all folders |
+| `--root <folder>` | keeps the accounts, settings and speech models in this folder. On first use each folder imports the old desktop settings, then keeps its own copy |
 | `--open <screen id>` | opens this screen instead of the sign-in and connects no account. With `--sample` a screen that is not in the program or needs a caller is named on stderr and the program ends with 1. With an account it opens beside the chat list, and a card over it |
 | `--sample <folder>` | in a Debug build, signs in to a made-up account with a few chats and no connection, the one that `TG_OFFLINE_SEED` opens on the Mac. Photos and files of its messages come from the folder, which may be empty. With `--open` the screen opens in this account. `TG_OFFLINE_SEED_MESSAGES=1` in the environment adds the group Message Lab with formatted text, links, code, a quote, replies, reactions, an album, polls, a place, a link preview, a checklist and pinned messages |
 | `--peer <id>` | with `--sample`, the chat that `--open chat.screen` shows, by its peer id |

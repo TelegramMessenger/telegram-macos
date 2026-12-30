@@ -119,7 +119,7 @@ final class StoryInputComposer {
     }
 
     private func enterPressed(_ event: PlatformInputEvent) -> Bool {
-        if FastSettings.checkSendingAbility(for: event) {
+        if InterfaceRules.checkSendingAbility(for: event) {
             let text = field.textView.string().trimmed
             if !text.isEmpty, let story, let peerId = story.peerId {
                 arguments?.actions?.sendMessage(peerId, story.storyItem.id)

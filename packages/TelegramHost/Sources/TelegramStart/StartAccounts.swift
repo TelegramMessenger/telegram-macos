@@ -1,3 +1,4 @@
+import InAppSettings
 import ApiCredentials
 import AppWiring
 import BuildConfig
@@ -112,6 +113,8 @@ enum StartAccounts {
         _ = listCopy.restore()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: accessChallenge(key), encryptionParameters: encryption)
+        DesktopSettingsBackend.open(manager, in: folder.url)
+        atexit { DesktopSettingsBackend.flush() }
         let wallpapers = "\(root)/\(ApiEnvironment.prefix)/Wallpapers", frames = "\(root)/\(ApiEnvironment.prefix)/lottie-animations"
         [wallpapers, frames].forEach(manager.mediaBox.protect)
         TelegramEngine.migrateMediaDirectories(cleaning: [wallpapers, frames], encrypting: [wallpapers])

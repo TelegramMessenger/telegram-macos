@@ -1,5 +1,9 @@
 import ColorPalette
 import HostedRows
+import InputTextView
+import LottiePlayer
+import PlatformServices
+import TelegramCore
 #if canImport(AppKit)
 import LoomAppKit
 #endif
@@ -352,5 +356,122 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         guard case let .record(rRec) = scope.registration(for: 3)?.value else { return XCTFail("Missing reactions row") }
         XCTAssertTrue(rRec["media"]?.asList?.count == 0 && scope.mediaControl(source: "chatreactions:3", size: NSSize(width: 80, height: 24)) == nil)
         withExtendedLifetime((g1, g2, g3)) {}
+    }
+
+    private final class StubFrameSource: FrameSourceProviding {
+        var descriptors: [FrameSourceDescriptor] = [], active = 0, cancelled = 0
+        private var keys: [FrameSourceDescriptor: String] = [:]
+        func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? {
+            descriptors.append(descriptor)
+            let key = keys[descriptor] ?? "fs_\(keys.count + 1)"
+            keys[descriptor] = key
+            active += 1
+            return FrameSourceRegistration(key: key) { [weak self] in
+                self?.active -= 1
+                self?.cancelled += 1
+            }
+        }
+        func resolve(_: String, _: @escaping (String) -> FrameSourceResolved?) {}
+        func open(_: String) {}
+        func frames(_: UInt64, key _: String, first _: Int, count _: Int, step _: Int, width _: Int32, height _: Int32) {}
+        func close(_: String) {}
+        func attach(_: FrameSourceSink?) {}
+    }
+
+    func testCustomEmojiFramesDeduplicateCloseConcealAndKeepText() throws {
+        let base: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 15), .foregroundColor: PlatformColor.black.textValue]
+        func tgsFile(_ id: Int64, singleColor: Bool = false) -> TelegramMediaFile {
+            localTestFile(id, mime: "application/x-tgsticker", attributes: [
+                .FileName(fileName: "e\(id).tgs"), .CustomEmoji(isPremium: false, isSingleColor: singleColor, alt: "😀", packReference: nil)
+            ])
+        }
+        func emoji(_ id: Int64, _ file: TelegramMediaFile? = nil, _ policy: LottiePlayPolicy = .loop) -> InlineStickerItem {
+            InlineStickerItem(source: .attribute(TextInputTextCustomEmojiAttribute(fileId: id, file: file, emoji: "😀")), playPolicy: policy)
+        }
+        let loop = emoji(701, tgsFile(701, singleColor: true)), link = LinkValue(), mask = try image(), palette = LoomTheme.light.identity
+        let webp = localTestFile(702, mime: "image/webp", attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil)])
+        let webm = localTestFile(707, mime: "video/webm", attributes: [.FileName(fileName: "e.webm"), .CustomEmoji(isPremium: false, isSingleColor: false, alt: "😀", packReference: nil)])
+        func rowBubble(_ stickers: [InlineStickerItem], spoiler: Bool = false, withLink: Bool = false) -> ChatLoomTextBubble {
+            let s = NSMutableAttributedString(string: "", attributes: base)
+            for sticker in stickers {
+                let range = NSRange(location: s.length, length: 2)
+                s.append(NSAttributedString(string: "🤡 ", attributes: base))
+                s.addAttribute(TextInputAttributes.embedded, value: sticker, range: range)
+                if spoiler { s.addAttribute(TextInputAttributes.spoiler, value: true as NSNumber, range: range) }
+            }
+            if withLink { s.append(NSAttributedString(string: "tap", attributes: base.merging([.link: link]) { _, b in b })) }
+            var b = bubble(TelegramTextLayout(s, width: 320).selectable(spoilerColor: spoiler ? PlatformColor(0xff0000) : nil), mask: mask, edited: false)
+            b.families = withLink ? [.links, .richText] : .richText
+            return b
+        }
+        let twelve = rowBubble(Array(repeating: loop, count: 12), withLink: true)
+        let noSource = ChatLoomDrawnRows(textOffset: 0), noToken = NSObject()
+        FrameSource.install(nil)
+        noSource.begin(noToken, key: 1, revision: 1, palette: palette, candidate: .bubble(twelve))
+        XCTAssertEqual(noSource.registry.entry(try XCTUnwrap(noSource.registration(for: 1)).registrations[0].id)?.layout.emojis.count, 12)
+        noSource.end(noToken)
+
+        let stub = StubFrameSource(), scope = ChatLoomDrawnRows(textOffset: 0)
+        FrameSource.install(stub)
+        defer { FrameSource.install(nil) }
+        var theme = LoomTheme.light
+        theme.images = { [weak images = scope.images] in images?.image($0) }
+        let view = try boundView(ChatLiveRowsScene.document(), scope: scope, theme: theme, frame: CGRect(x: 0, y: 0, width: 360, height: 180)) { _ in .bubble(twelve) }
+        view.structuralAnimation = 0
+        publish([(1, 1)], in: view)
+        let row = try XCTUnwrap(scope.registration(for: 1)), host = try XCTUnwrap(scope.registry.entry(row.registrations[0].id)?.layout)
+        XCTAssertTrue(stub.descriptors == [FrameSourceDescriptor(kind: .lottie, contentId: "emoji/701", tintable: true)] && stub.active == 1)
+        XCTAssertTrue(host.emojis.isEmpty && (host.string as String).contains("tap") && (scope.link("\(row.registrations[0].id)#0")?.value as? LinkValue) === link)
+        func assertFrames(_ mode: String) {
+            let frames = view.elements(where: { $0.kind == .media && $0.style.image.hasPrefix("frames:") })
+            XCTAssertEqual(frames.count, 12)
+            for frame in frames {
+                XCTAssertEqual(frame.style.image, "frames:fs_1:\(mode):tint")
+                XCTAssertEqual(frame.style.foreground, .rgba(0x000000ff))
+                XCTAssertTrue(frame.style.hitThrough)
+                XCTAssertEqual(frame.style.accessibilityRole, "none")
+            }
+        }
+        assertFrames("loop")
+        view.runtime.set("reducedMotion", .bool(true))
+        view.updateNow()
+        assertFrames("still")
+
+        let (prevCount, prevCost) = (scope.registry.count, scope.registry.cost)
+        scope.stage([(1, 2)], palette: theme.identity) { _ in .bubble(twelve) }
+        XCTAssertEqual(stub.active, 2)
+        scope.finishPublication(previousCount: prevCount, previousCost: prevCost)
+        XCTAssertTrue(stub.active == 1 && stub.cancelled == 1)
+        publish([], in: view)
+        XCTAssertTrue(stub.active == 0 && stub.cancelled == 2)
+
+        func field(_ value: Value?, _ key: String) -> Value? {
+            guard case let .record(record)? = value else { return nil }
+            return record[key]
+        }
+        let cases: [([InlineStickerItem], Bool, Int, [String], Int)] = [
+            ([loop], true, 0, [], 0), ([loop], false, 0, ["loop"], 1),
+            ([emoji(702, webp), emoji(707, webm), emoji(708, nil), emoji(703, tgsFile(703), .once), emoji(704, tgsFile(704), .onceEnd),
+              emoji(705, tgsFile(705), .playCount(2)), emoji(706, tgsFile(706), .framesCount(1))],
+             false, 0, ["still", "loop", "loop", "once:end=first", "once:end=last", "once:count=2:end=first", "still"], 7),
+        ]
+        for (i, c) in cases.enumerated() {
+            let token = NSObject(), before = stub.descriptors.count
+            scope.begin(token, key: 10 + i, revision: 1, palette: palette, candidate: .bubble(rowBubble(c.0, spoiler: c.1)))
+            let reg = try XCTUnwrap(scope.registration(for: 10 + i)), em = field(field(reg.value, "tf"), "em")?.asList ?? []
+            XCTAssertTrue(scope.registry.entry(reg.registrations[0].id)?.layout.emojis.count == c.2 && em.compactMap { field($0, "m")?.asString } == c.3 && stub.descriptors.count - before == c.4)
+            if i == 2 {
+                XCTAssertEqual(Array(stub.descriptors[before...].map(\.kind).prefix(3)), [.stillImage, .videoWebm, .auto])
+                XCTAssertEqual(em.map { field($0, "p") == .bool(true) }, [false, false, true, false, false, false, false])
+                let widths = Set(em.compactMap { field($0, "w")?.asDouble }), heights = Set(em.compactMap { field($0, "h")?.asDouble })
+                XCTAssertTrue(widths.count == 1 && widths == heights)
+            }
+            scope.end(token)
+        }
+        var regs: [FrameSourceRegistration] = [], seen: [FrameSourceDescriptor: FrameSourceRegistration] = [:]
+        let lite = scope.inlineEmoji.extractFrames(from: try XCTUnwrap(ChatLoomPreparedText(TelegramTextLayout(twelve.body.layout.attributedString, width: 320)).hostLayout()), registrations: &regs, seen: &seen, still: true)
+        XCTAssertTrue(lite.emojis.count == 12 && lite.emojis.allSatisfy { field($0, "m")?.asString == "still" } && stub.active == 1)
+        regs.forEach { $0.cancel() }
+        XCTAssertEqual(stub.active, 0)
     }
 }

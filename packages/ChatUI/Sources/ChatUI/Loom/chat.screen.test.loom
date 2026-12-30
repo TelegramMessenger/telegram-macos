@@ -1049,6 +1049,8 @@ test "cluster assets follow document choice and route to the originating part" {
             "icons": ["voice": ["icon": "voice", "w": 20, "h": 20], "menu": ["icon": "menu", "w": 20, "h": 20],
                 "done": ["icon": "done", "w": 20, "h": 20], "forum": ["icon": "forum", "w": 20, "h": 20],
                 "panel": ["icon": "panel", "w": 20, "h": 20], "puzzle": ["icon": "", "w": 0, "h": 0]]])
+    expect(headerCluster(cluster, doc).enter == false)
+    expect(headerCluster(cluster, [...doc, "duration": 0.2]).enter == true)
     expect(headerCluster(cluster, doc).buttons[0].icon == "voice")
     expect(headerCluster(cluster, doc).buttons[1].selected)
     expect(element("cluster|call").frame.x < element("cluster|panel").frame.x)
@@ -4434,4 +4436,44 @@ test "a message over the limit names the characters to remove" {
     expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove 2 characters."]])
     handle("returnKey", args: [["length": 6000, "limit": 4096, "premium": true, "sendShortcut": true]])
     expectEvent("composerResult", args: [["action": "limit", "message": "Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters."]])
+}
+
+test "the first history layout reserves the pinned bar before the message count arrives" {
+    handle("initialScreen", args: [460, 700, 62, false, [:]])
+    handle("place", args: [["w": 460, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 460, "overflow": 0, "barHeight": 62,
+        "inset": 0, "inputHeight": 52, "panels": [["key": "p", "kind": "pinned"]], "animated": false], ["w": 460, "inset": 12, "back": true], nil])
+    expect(screenPlacement(resolved(laidOut)).content == headerArea[3] && headerArea[3] == 102)
+    expect(placing.d == 0 && stack.duration == 0 && !stack.animated && stackSlotFade(stack.slots[0]) == "")
+    handle("place", args: [[...laidOut, "panels": [["key": "p", "kind": "pinned"], ["key": "t", "kind": "translate"]], "animated": true], ["w": 460, "inset": 12, "back": true], "panels"])
+    expect(stack.animated && stack.duration == panelDuration() && headerArea[3] == 138)
+    expect(stackSlotFade(stack.slots[1]) == "fade/0.2|fade/0.2")
+}
+
+test "the history and the header agree on the first layout with stacked panels" {
+    set(parts: ["a": ["kind": "report", "statusFileId": "4"]])
+    handle("initialScreen", args: [460, 700, 62, false, [:]])
+    handle("place", args: [["w": 460, "h": 700, "windowHeight": 700, "shadowX": 0, "shadowWidth": 460, "overflow": 0, "barHeight": 62,
+        "inset": 0, "inputHeight": 52, "animated": false, "panels": [["key": "a", "kind": "actions"], ["key": "g", "kind": "groupcall"],
+            ["key": "r", "kind": "pendingrequests"], ["key": "t", "kind": "translate"]]], ["w": 460, "inset": 12, "back": true], nil])
+    expect(headerArea[3] == 240 && screenPlacement(resolved(laidOut)).content == headerArea[3])
+    expect(placing.d == 0 && stack.duration == 0 && !stack.animated)
+}
+
+test "the first nonempty history shows the scroll button immediately" {
+    handle("scroll", args: [0, true, true, false])
+    handle("scroll", args: [300, nil, false, false])
+    expect(!scroller.hidden && scroller.duration == 0 && !scroller.fadesIn)
+    handle("scroll", args: [0, nil, false, false])
+    handle("scroll", args: [300, nil, false, false])
+    expect(!scroller.hidden && scroller.duration == 0.2 && scroller.fadesIn)
+}
+
+test "a partial opening batch has not reached the newest message" {
+    handle("scroll", args: [0, true, true, false, false])
+    handle("scroll", args: [50, nil, false, false, false])
+    expect(!scroller.hidden && scroller.duration == 0 && !scroller.fadesIn)
+    handle("scroll", args: [6000, nil, false, false, true])
+    expect(!scroller.hidden && !scroller.fadesIn)
+    handle("scroll", args: [50, nil, false, false, true])
+    expect(scroller.hidden && scroller.duration == 0.2)
 }

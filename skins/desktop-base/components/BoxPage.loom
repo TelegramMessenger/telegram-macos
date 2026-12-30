@@ -62,7 +62,18 @@ component BoxPage(sections: [PageSection], ready = true) {
                 }
                 inline for s in sections {
                     inline for r in s.rows {
-                        if contains(["link", "value", "action", "check", "input"], r.kind) { KitRow(r: r) { slot row(x) { slot row(x) { } } } }
+                        if r.kind == "input" {
+                            let limit = r.limit ?? 0
+                            let remaining = limit - utf16(r.value)
+                            FieldFrame(counter: r.counter == true && remaining != 0 && remaining <= limit / 3 ? str(remaining) : "", over: remaining < 0) {
+                                PlainTextInput(text: r.value, placeholder: r.placeholder ?? "", fill: "clear")
+                                    .limit(r.counter == true ? 0 : limit).lineLimit(r.multiline == true ? limit : 0)
+                                    .fillWidth().accessibility(r.placeholder ?? r.title).id(r.id)
+                                    .onChange { emit("input", r.id, newValue) }.onTap { emit("submit", r.id) }
+                            }
+                        } else if contains(["link", "value", "action", "check"], r.kind) {
+                            KitRow(r: r) { slot row(x) { slot row(x) { } } }
+                        }
                     }
                 }
                 for s, i in sections key i {

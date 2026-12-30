@@ -367,14 +367,12 @@ final class ChatListLoomBody {
             let name = element.style.image
             if name.hasPrefix("portrait:"), let id = Int64(name.dropFirst("portrait:".count)), let peer = avatars.peer(EnginePeer.Id(id)) { return LoomMediaPlayerLayer(context: context, peer: peer) }
             if name.hasPrefix(ChatListLoomRows.archiveLottiePrefix) { return ArchiveAvatarLayer(name: name) }
-            if name.hasPrefix(TopicIconLayer.prefix) { return TopicIconLayer(context: context) }
-            if nativeEmoji, name.hasPrefix(LoomEmojiStatusLayer.prefix) { return LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context) }
             return nil
         }
         let accountMedia = (context as? LoomUIContextProviding)?.loomMedia
         screen.media = { element, changed in
             let name = element.style.image
-            return name.hasPrefix("portrait:") || name.hasPrefix(ChatListLoomRows.archiveLottiePrefix) || name.hasPrefix(TopicIconLayer.prefix) || nativeEmoji && name.hasPrefix(LoomEmojiStatusLayer.prefix) ? nil : accountMedia?(element, changed)
+            return name.hasPrefix("portrait:") || name.hasPrefix(ChatListLoomRows.archiveLottiePrefix) ? nil : accountMedia?(element, changed)
         }
     }
 
@@ -1133,68 +1131,7 @@ final class ChatListLoomBody {
         }
     }
 
-    final class TopicIconLayer: LoomSlotArtwork {
-        static let prefix = "chatlist-topic:"
-        private let context: any AccountContextProtocol
-        private let isSidebarTag: Bool
-        private var plays = false
-        private var icon: InlineStickerItemLayer?
-        private var name = ""
-        private var ink: LoomColor?
 
-        init(context: any AccountContextProtocol, isSidebarTag: Bool = false) {
-            self.context = context
-            self.isSidebarTag = isSidebarTag
-            super.init(playsMedia: isSidebarTag)
-            layer.masksToBounds = false
-        }
-
-        static func parse(_ name: String) -> (fileId: Int64, color: Int32, general: Bool, title: String)? {
-            let rest = name.dropFirst(prefix.count)
-            guard rest.count > 2 else { return nil }
-            let parts = rest.dropFirst(2).split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
-            guard parts.count == 4, let fileId = Int64(parts[0]), let color = Int32(parts[1]) else { return nil }
-            return (fileId, color, parts[2] == "1", String(parts[3]))
-        }
-
-        override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
-            let name = slot.image
-            let side = isSidebarTag ? size : TopicIconLayer.renderSize(size)
-            let ink = loomTheme.color(slot.tint, default: "accent")
-            if name != self.name || icon?.size != side || ink != self.ink {
-                self.name = name
-                self.ink = ink
-                icon?.removeFromSuperlayer()
-                icon = nil
-                guard let spec = TopicIconLayer.parse(name) else { return }
-                let next: InlineStickerItemLayer
-                if spec.fileId != 0 {
-                    next = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: spec.fileId, file: nil, emoji: ""), size: side, playPolicy: .framesCount(1), textColor: PlatformColor(ink))
-                } else {
-                    next = InlineStickerItemLayer(account: context.account, file: TopicIcon.file(title: spec.title, iconColor: spec.color, isGeneral: spec.general), size: side, playPolicy: .framesCount(1))
-                }
-                next.superview = host
-                next.isPlayable = isSidebarTag ? plays : host != nil
-                layer.addSublayer(next)
-                icon = next
-            }
-            withoutLayerActions { icon?.frame = CGRect(origin: .zero, size: size) }
-        }
-
-        static func renderSize(_ slot: CGSize) -> NSSize {
-            slot.width < 20 ? NSMakeSize(20, 20) : NSMakeSize(30, 30)
-        }
-
-        override func hostChanged() {
-            icon?.superview = host
-            if !isSidebarTag { icon?.isPlayable = host != nil }
-        }
-
-        override func playbackChanged() {
-            plays = isPlayable && !isLite(.emoji)
-            icon?.isPlayable = plays
-        }
-    }
 }
 
 extension ChatListLoomBody: StoryRevealBody {
