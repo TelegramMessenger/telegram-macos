@@ -108,8 +108,10 @@ extension ChatHistoryMediaModeTests {
             }
         }
         XCTAssertEqual(hits, ["mention tap", "mention hold", "reaction tap", "reaction hold", "poll tap", "reaction hold"])
+        chat.view.onHostLayout = nil
         chat.show(unread: .init(messages: 5, mentions: 2, reactions: 4, pollVotes: 6))
         nav.updateNow()
+        XCTAssertTrue(chat.isPlaced, "new buttons over the chat are not a new layout of the chat")
         for (id, button) in zip(ids, buttons) { XCTAssertTrue(nav.element(id: id) === button) }
         chat.show(unread: .init())
         nav.updateNow()

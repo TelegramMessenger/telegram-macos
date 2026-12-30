@@ -357,6 +357,7 @@ func paintEdges(next, selecting, duration, curve) {
 }
 
 func paintChrome(next, duration, curve) {
+    drawn = next
     nav = map(next.nav, b => [...b, "d": duration, "c": curve])
     spinner = next.progress
     paintEdges(next.edges, next.selecting, duration, curve)
@@ -644,6 +645,7 @@ func screenPlacement(g) {
 }
 
 state laidOut = nil
+state drawn = nil
 state barInputs = nil
 state barPlaced = nil
 
@@ -690,7 +692,8 @@ func repaintChrome(d) {
 on resolve(f, bar) {
     let facts = panelFacts(f)
     measureBar(facts, bar)
-    emit("screenResult", screenPlacement(resolved(facts)))
+    let plan = screenPlacement(resolved(facts))
+    emit("screenResult", [...plan, "drawn": drawn == plan.chrome])
 }
 
 on chrome(f, bar, move) {
@@ -783,7 +786,7 @@ func placeScreen(facts, g, plan, next, d, c) {
         groupCallMotionState.tickAnimation = nil
     }
     emit("anchor", plan.anchor, d, c)
-    emit("screenResult", [...plan, "head": barPlaced.plan, "widths": panelWidths(g, plan), "motion": placeMotion(d, c), "panelMotion": placeMotion(panelDuration(), "easeOut"), "slide": placeMotion(d, slideCurve(c))])
+    emit("screenResult", [...plan, "drawn": true, "head": barPlaced.plan, "widths": panelWidths(g, plan), "motion": placeMotion(d, c), "panelMotion": placeMotion(panelDuration(), "easeOut"), "slide": placeMotion(d, slideCurve(c))])
 }
 
 on open(w, h, wallpaper) {
