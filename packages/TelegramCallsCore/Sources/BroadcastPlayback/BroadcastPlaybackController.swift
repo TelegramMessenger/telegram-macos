@@ -1,5 +1,6 @@
 // Live position and quality ported from hls.js v1.7.3 (src/controller/latency-controller.ts, src/controller/stream-controller.ts, src/controller/abr-controller.ts), Copyright (c) Dailymotion and hls.js contributors, Apache License 2.0.
 
+import CallRules
 import Foundation
 import HLSPlayback
 
@@ -158,7 +159,7 @@ public final class BroadcastPlaybackController {
     private var loadedEndMs: Int64?
     // When each recent segment's last part landed (the abandon rule watches a load from its predecessor's).
     private var completionTimes: [Int64: Double] = [:]
-    private var timeline: BroadcastListenerTimeline
+    private let timeline: BroadcastListenerTimeline
     // The newest audio part's mapping, and its segment.
     private var newestMapping: [String: Int32]?
     private var newestMappingTimestamp: Int64 = Int64.min
@@ -166,7 +167,6 @@ public final class BroadcastPlaybackController {
     private var refetches: [Refetch] = []
 
     private var networkClass: HLSNetworkClass = .unknown
-    private var levelBitrates = BroadcastLevelBitrates()
     private var ttfb = BroadcastTTFBEstimator()
     private var lastChosen: [String: BroadcastQuality] = [:]
 
@@ -182,7 +182,7 @@ public final class BroadcastPlaybackController {
     // buffer, segments complete but not yet handed to the player, and those it holds.
     private var playerPositionMs: Int64?
     private var playerIsPlaying = false
-    private var pendingUnifiedPosition: Int64?
+    private var pendingUnified: BroadcastLivePosition?
     private var isHoldingAfterStall = false
     private var isAwaitingResyncEdge = false
     private var held: [BroadcastSegment] = []
@@ -331,7 +331,7 @@ public final class BroadcastPlaybackController {
         }
         self.isRejoining = false
         if let next = self.nextSegmentTimestamp, let edge = self.liveEdgeMs, next < edge - self.configuration.windowMs {
-            self.reanchor(edgeMs: edge)
+            self.reanchor(self.livePosition(edge))
         }
         self.requestSegmentsIfNeeded()
     }
@@ -359,14 +359,13 @@ public final class BroadcastPlaybackController {
             self.scheduleEdgeRetry()
             return
         }
-        let edge = BroadcastLivePosition.edgeMs(format: self.format, reportedMs: reportedMs)
-        let position = self.liveSyncPosition(edgeMs: edge)
-        if position <= 0 {
+        let live = self.livePosition(reportedMs, in: self.format)
+        if live.positionMs <= 0 {
             self.scheduleEdgeRetry()
             return
         }
         self.isAwaitingResyncEdge = false
-        self.reanchor(edgeMs: edge, position: position)
+        self.reanchor(live)
         self.requestSegmentsIfNeeded()
     }
 
@@ -380,28 +379,25 @@ public final class BroadcastPlaybackController {
         })
     }
 
-    private func liveSyncPosition(edgeMs: Int64) -> Int64 {
-        let targetLatency = BroadcastLivePosition.targetLatencyMs(liveSyncDurationCount: self.configuration.liveSyncDurationCount, stallCount: self.stallCount, liveSyncOnStallIncrease: self.configuration.liveSyncOnStallIncrease)
-        return BroadcastLivePosition.liveSyncPositionMs(edgeMs: edgeMs, targetLatencyMs: targetLatency, windowMs: self.configuration.windowMs)
+    private func livePosition(_ reportedMs: Int64, in format: BroadcastFormat = .listener) -> BroadcastLivePosition {
+        return BroadcastLivePosition(reportedMs: reportedMs, isStream: format == .unified, stallCount: self.stallCount, windowMs: self.configuration.windowMs, liveSyncDurationCount: self.configuration.liveSyncDurationCount, liveSyncOnStallIncrease: self.configuration.liveSyncOnStallIncrease)
     }
 
-    private func reanchor(edgeMs: Int64, position: Int64? = nil) {
-        self.edgeMs = edgeMs
+    private func reanchor(_ live: BroadcastLivePosition) {
+        self.edgeMs = live.edgeMs
         self.edgeHostTime = self.environment.now
-        let position = position ?? self.liveSyncPosition(edgeMs: edgeMs)
-        let anchor = BroadcastLivePosition.partTimestamp(containing: position)
-        if let end = self.loadedEndMs, anchor <= end {
+        if let end = self.loadedEndMs, live.partMs <= end {
             self.nextSegmentTimestamp = end
             return
         }
-        self.nextSegmentTimestamp = anchor
+        self.nextSegmentTimestamp = live.partMs
         switch self.format {
         case .listener:
             if self.loadedEndMs == nil {
-                self.timeline.firstOffsetMs = Int(position - anchor)
+                self.timeline.begin(offsetMs: live.positionMs - live.partMs)
             }
         case .unified:
-            self.pendingUnifiedPosition = position
+            self.pendingUnified = live
         }
     }
 
@@ -417,10 +413,16 @@ public final class BroadcastPlaybackController {
             return self.timeline.bufferedAheadMs(now: self.environment.now)
         case .unified:
             guard !self.held.isEmpty || !self.unifiedDelivered.isEmpty,
-                  let position = self.pendingUnifiedPosition ?? self.playerPositionMs, let loadedEnd = self.loadedEndMs else {
+                  let position = self.pendingUnified?.positionMs ?? self.playerPositionMs, let loadedEnd = self.loadedEndMs else {
                 return 0
             }
             return max(0, Int(loadedEnd - position))
+        }
+    }
+
+    private var videoBitsPerSecond: [Double] {
+        return BroadcastQuality.allCases.map { quality in
+            self.timeline.bitsPerSecond(level: (self.format == .listener ? BroadcastPartKind.video(channelId: 0, quality: quality) : .unified(quality: quality)).level)
         }
     }
 
@@ -522,11 +524,11 @@ public final class BroadcastPlaybackController {
             }
             return lhs.endpointId < rhs.endpointId
         })
-        let video = self.format == .listener
+        let bitsPerSecond = self.videoBitsPerSecond
         let inputs = ordered.map { channel in
-            BroadcastChannelLevelInput(floor: BroadcastQuality.lower(channel.minQuality, channel.maxQuality), ceiling: channel.maxQuality, lastChosen: self.lastChosen[channel.endpointId], bitsPerSecond: self.levelBitrates.bitsPerSecond(video: video))
+            BroadcastChannelLevelInput(floor: BroadcastQuality.lower(channel.minQuality, channel.maxQuality), ceiling: channel.maxQuality, lastChosen: self.lastChosen[channel.endpointId], bitsPerSecond: bitsPerSecond)
         }
-        let fixed = self.format == .listener ? self.levelBitrates.bitsPerSecond(.audio) : 0.0
+        let fixed = self.format == .listener ? self.timeline.bitsPerSecond(level: BroadcastPartKind.audio.level) : 0.0
         let chosen = BroadcastQualityChooser.choose(inputs, fixedBitsPerSecond: fixed, estimate: estimator.estimate, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0)
         for (channel, quality) in zip(ordered, chosen) {
             result[channel.endpointId] = quality
@@ -600,7 +602,7 @@ public final class BroadcastPlaybackController {
         load.token = nil
         if case let .data(bytes, _, _) = outcome {
             load.charged = self.bandwidthStore.endLoad(token, now: now)
-            self.levelBitrates.observe(BroadcastBitrateKey(load.request.kind), bytes: bytes)
+            self.timeline.observe(level: load.request.kind.level, bytes: bytes)
         } else {
             self.bandwidthStore.cancelLoad(token, now: now)
             if load.issuedWhileIdle {
@@ -636,7 +638,7 @@ public final class BroadcastPlaybackController {
             self.dropLoading()
             switch self.format {
             case .listener:
-                self.reanchor(edgeMs: Int64((responseTimestamp * 1000.0).rounded(.down)))
+                self.reanchor(self.livePosition(Int64((responseTimestamp * 1000.0).rounded(.down))))
                 self.requestSegmentsIfNeeded()
             case .unified:
                 // A stream asks its edge again (`last_timestamp_ms`), as today.
@@ -756,15 +758,15 @@ public final class BroadcastPlaybackController {
             self.replaceVideo(in: segment, endpointId: endpointId, with: .video(channelId: channelId, quality: choice))
         }
         // Delivered segments not yet playing: fetch again, and deliver again when it lands.
-        for entry in self.timeline.queue {
-            guard let segment = self.delivered[entry.timestampMs], let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.kind, quality.isLower(than: choice) else {
+        for timestampMs in self.timeline.queue {
+            guard let segment = self.delivered[timestampMs], let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.kind, quality.isLower(than: choice) else {
                 continue
             }
-            if self.refetches.contains(where: { $0.request.timestampMs == entry.timestampMs && $0.endpointId == endpointId && !($0.quality ?? .thumbnail).isLower(than: choice) }) {
+            if self.refetches.contains(where: { $0.request.timestampMs == timestampMs && $0.endpointId == endpointId && !($0.quality ?? .thumbnail).isLower(than: choice) }) {
                 continue
             }
-            self.dropRefetches(where: { $0.request.timestampMs == entry.timestampMs && $0.endpointId == endpointId })
-            let refetch = Refetch(.init(timestampMs: entry.timestampMs, kind: .video(channelId: channelId, quality: choice)), endpointId: endpointId)
+            self.dropRefetches(where: { $0.request.timestampMs == timestampMs && $0.endpointId == endpointId })
+            let refetch = Refetch(.init(timestampMs: timestampMs, kind: .video(channelId: channelId, quality: choice)), endpointId: endpointId)
             self.refetches.append(refetch)
             self.issueRefetch(refetch)
         }
@@ -790,7 +792,7 @@ public final class BroadcastPlaybackController {
             if refetch.tokenClass == self.networkClass {
                 self.takeSample(bytes: bytes, chargedSeconds: refetch.charged, openedBusyPeriod: refetch.issuedWhileIdle)
             }
-            if self.timeline.queue.contains(where: { $0.timestampMs == refetch.request.timestampMs }), var segment = self.delivered[refetch.request.timestampMs], let old = segment.video[refetch.endpointId] {
+            if self.timeline.queue.contains(refetch.request.timestampMs), var segment = self.delivered[refetch.request.timestampMs], let old = segment.video[refetch.endpointId] {
                 segment.video[refetch.endpointId] = refetch.request
                 self.delivered[refetch.request.timestampMs] = segment
                 self.environment.deliver(segment)
@@ -867,10 +869,10 @@ public final class BroadcastPlaybackController {
                 if !quality.isHigher(than: floor) {
                     continue
                 }
-                let isVideo = self.format == .listener
                 let start = max(load.issueTime, watchedSince ?? load.issueTime)
-                let context = HLSAbrContext(levels: self.levelBitrates.levels(video: isVideo), averageSegmentDuration: [1.0, 1.0, 1.0], levelErrors: [0, 0, 0], minAutoLevel: floor.rawValue, maxAutoLevel: channel.maxQuality.rawValue, lastLoadedLevel: self.lastChosen[endpointId]?.rawValue, currentSegmentDuration: 1.0, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0, lastLevelLoadSeconds: 0.0)
-                let expectedBytes = Int64(self.levelBitrates.bitsPerSecond(BroadcastBitrateKey(load.request.kind)) / 8.0)
+                let levels = zip([180, 360, 720], self.videoBitsPerSecond).map { HLSLevel(key: $0, width: $0 * 16 / 9, height: $0, bandwidth: Int($1.rounded())) }
+                let context = HLSAbrContext(levels: levels, averageSegmentDuration: [1.0, 1.0, 1.0], levelErrors: [0, 0, 0], minAutoLevel: floor.rawValue, maxAutoLevel: channel.maxQuality.rawValue, lastLoadedLevel: self.lastChosen[endpointId]?.rawValue, currentSegmentDuration: 1.0, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0, lastLevelLoadSeconds: 0.0)
+                let expectedBytes = Int64(self.timeline.bitsPerSecond(level: load.request.kind.level) / 8.0)
                 let input = HLSAbandonInput(fragmentLevel: quality.rawValue, fragmentDuration: 1.0, expectedBytes: expectedBytes, loadedBytes: load.progressBytes, elapsedMs: (now - start) * 1000.0, estimator: current, playbackRate: 1.0, isPaused: false, context: context)
                 guard let decision = HLSAbr.abandonDecision(input), let level = BroadcastQuality(rawValue: min(max(decision.level, floor.rawValue), channel.maxQuality.rawValue)), level.isLower(than: quality) else {
                     continue
@@ -911,7 +913,7 @@ public final class BroadcastPlaybackController {
             case .listener:
                 self.delivered[first.timestampMs] = value
                 self.environment.deliver(value)
-                self.timeline.append(BroadcastListenerTimeline.Entry(timestampMs: first.timestampMs, audioDurationMs: value.info.audioDurationMs, hasVideo: !value.video.isEmpty, readyTime: now))
+                self.timeline.append(timestampMs: first.timestampMs, audioDurationMs: value.info.audioDurationMs, hasVideo: !value.video.isEmpty, readyTime: now)
             case .unified:
                 self.held.append(value)
             }
@@ -933,8 +935,8 @@ public final class BroadcastPlaybackController {
             return
         }
         self.held.sort(by: { $0.timestampMs < $1.timestampMs })
-        if let target = self.pendingUnifiedPosition {
-            let anchor = BroadcastLivePosition.partTimestamp(containing: target)
+        if let live = self.pendingUnified {
+            let target = live.positionMs, anchor = live.partMs
             var end = anchor
             for segment in self.held where segment.timestampMs == end {
                 end += BroadcastPlaybackController.partDurationMs
@@ -948,7 +950,7 @@ public final class BroadcastPlaybackController {
             }
             self.unifiedDelivered.removeAll()
             self.held.removeAll(where: { $0.timestampMs < anchor })
-            self.pendingUnifiedPosition = nil
+            self.pendingUnified = nil
             // Where the player is until it reports otherwise.
             self.playerPositionMs = target
             self.environment.setUnifiedPosition(target)
@@ -983,7 +985,7 @@ public final class BroadcastPlaybackController {
                 self.dropRefetches(where: { $0.request.timestampMs <= timestampMs })
                 self.state = .playing
                 self.startAbandonTimerIfNeeded()
-            case let .stall(hostTime):
+            case .stall:
                 self.forgetPlayedSegments(before: Int64.max)
                 self.stallCount += 1
                 self.state = .stalled

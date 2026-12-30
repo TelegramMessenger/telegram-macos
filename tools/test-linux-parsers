@@ -128,7 +128,7 @@ SUITES = [
     {"package": "InstantPageRendering", "suite": "InstantPageCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "rust_bridge": True, "submodules": [], "optimized": False},
     {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": []},
-    {"package": "BroadcastPlayback", "suite": "BroadcastPlaybackTests", "submodules": []},
+    {"package": "TelegramCallsCore", "suite": "BroadcastPlaybackTests", "rust_bridge": True, "submodules": []},
     {"package": "Svg", "suite": "SvgTests", "rust_bridge": True, "submodules": []},
     {"package": "Svg", "suite": "SvgPlaybackTests", "rust_bridge": True, "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "rust_bridge": True, "submodules": ["packages/Loom"], "platform": "linux"},

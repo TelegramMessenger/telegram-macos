@@ -35,6 +35,14 @@ public enum BroadcastPartKind: Hashable {
     case audio
     case video(channelId: Int32, quality: BroadcastQuality)
     case unified(quality: BroadcastQuality)
+
+    var level: Int {
+        switch self {
+        case .audio: return 0
+        case let .video(_, quality): return 1 + quality.rawValue
+        case let .unified(quality): return 4 + quality.rawValue
+        }
+    }
 }
 
 // One 1-second part: `timestampMs` is the part's start on the server's millisecond grid (a multiple of 1000).

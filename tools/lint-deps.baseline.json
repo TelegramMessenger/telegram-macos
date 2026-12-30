@@ -40,7 +40,6 @@
   "cycle": {},
   "small_package": {
     "ApiCredentials": ["small package"],
-    "BroadcastPlayback": ["small package"],
     "CallVideoLayer": ["small package"],
     "CallsMediaIsolation": ["small package"],
     "CurrencyFormat": ["small package"],

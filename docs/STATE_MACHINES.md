@@ -795,7 +795,7 @@ Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadc
 
 ## Media playback and recording
 
-Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
+Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback` (a target of `packages/TelegramCallsCore`), `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
 
 **Confidence labels:**
 - **CONFIRMED**: every step was followed in the code.
@@ -1105,9 +1105,9 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 **Findings:** none here; [recording-send](https://github.com/TelegramMessenger/telegram-macos/tree/9a404110bc87975a38ad11dca176aff56005938f/tools/tests/recording-send) and [recording-resume](https://github.com/TelegramMessenger/telegram-macos/tree/a6ab30fdccb9dd88a64a322d0909c1e82b7c95bc/tools/tests/recording-resume) cover this machine. It forwards `stop()` to MEDIA-M6/M7, which is where MEDIA-B5 and MEDIA-B6 surface.
 
 #### MEDIA-M9. `BroadcastPlaybackController` (skimmed only; calls code uses it)
-**File:** `packages/BroadcastPlayback/Sources/BroadcastPlaybackController.swift`.
+**File:** `packages/TelegramCallsCore/Sources/BroadcastPlayback/BroadcastPlaybackController.swift`. When a part plays and when the sound stalls is decided in [`rust/broadcast-timeline`](../rust/broadcast-timeline/README.md).
 
-**States:** `State = .idle | .starting | .playing | .stalled | .stopped` (41-47). Sub-flags: `isRejoining` (190), `isAwaitingResyncEdge` (200), `pendingUnifiedPosition` (198), `isHoldingAfterStall` (199), `hasStartedPlaying` (192).
+**States:** `State = .idle | .starting | .playing | .stalled | .stopped` (41-47). Sub-flags: `isRejoining` (190), `isAwaitingResyncEdge` (200), `pendingUnified` (198), `isHoldingAfterStall` (199), `hasStartedPlaying` (192).
 
 **Transitions**
 - `start` (278-284): idle → starting.

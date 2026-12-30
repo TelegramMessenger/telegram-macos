@@ -58,7 +58,6 @@ mod export_archive;
 
 mod pixel;
 mod particles;
-mod sticker_frames;
 mod theme_filter;
 mod qr_page;
 mod qr_writer;
@@ -431,5 +430,6 @@ mod poll_rules;
 mod proxy_rules;
 mod avatar_video;
 mod isolated_session;
+mod broadcast_timeline;
 mod drop_target;
 mod link_parts;
