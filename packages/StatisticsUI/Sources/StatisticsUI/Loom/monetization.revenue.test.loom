@@ -65,6 +65,9 @@ test "ads toggle gates on boostLevel readiness and threshold" {
     set(ads: ["level": 50, "restricted": false, "boostLevel": 50])
     tap("ads")
     expectCall("monetization.setAdsRestricted", args: ["42", true])
+    set(ads: ["level": 50, "restricted": true, "boostLevel": 50])
+    tap("ads.switch")
+    expectCall("monetization.setAdsRestricted", args: ["42", false], count: 1)
 }
 
 test "The small part of a balance and of its dollars begins at the decimal separator of the region" {

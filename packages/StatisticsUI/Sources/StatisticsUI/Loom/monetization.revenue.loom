@@ -50,6 +50,13 @@ on select(id, index) {
 
 on link(url) { if url != "" { navigate.link(url) } }
 
+on toggleAds() {
+    if ads.boostLevel != nil {
+        if adsUnlocked() { monetization.setAdsRestricted(revenuePeerId, !ads.restricted) }
+        else { navigate.boost(revenuePeerId, "noAds:\(ads.level)") }
+    }
+}
+
 on withdrawTon() {
     if tonWithdrawalEnabled() {
         withdrawal = nil
@@ -297,13 +304,10 @@ Screen {
                                     BoostTag(label: l10n("Boost.Badge.Level", ads.level)).margin(leading: 5, top: 1)
                                 }
                                 Spacer()
-                                RowSwitch(on: ads.restricted == true, controlled: true).accessibility(l10n("Monetization.SwitchOffAds"), role: "switch", value: ads.restricted == true).id("ads.switch")
-                            }.onTap {
-                                if ads.boostLevel != nil {
-                                    if adsUnlocked() { monetization.setAdsRestricted(revenuePeerId, !ads.restricted) }
-                                    else { navigate.boost(revenuePeerId, "noAds:\(ads.level)") }
-                                }
-                            }
+                                RowSwitch(on: ads.restricted == true, controlled: true)
+                                    .accessibility(l10n("Monetization.SwitchOffAds"), role: "switch", value: ads.restricted == true).id("ads.switch")
+                                    .onTap { emit("toggleAds") }.onAccessibilityPress { emit("toggleAds") }
+                            }.onTap { emit("toggleAds") }
                         }
                         Footer(text: l10n("Monetization.SwitchOffAdsInfo"))
                     }
