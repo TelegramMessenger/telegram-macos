@@ -3,8 +3,8 @@ component StickerSectionHeader(section, height, sectionTitle, width, packPending
         if section.kind == "found" {
             BuiltIn()
         } else if sectionTitle != "" {
-            Text(sectionTitle).font(size: 13, weight: .semibold).color("secondary").lineLimit(1)
-                .frame(maxWidth: width - 60).margin(leading: 14, top: max(0, height - 23)).id("title." + section.id).onTap { emit("headerTap", section) }
+            Text(sectionTitle).font(size: 13, weight: .semibold).color("#999999|#7C8D9E").lineLimit(1)
+                .frame(maxWidth: width - 60).margin(leading: 14, top: 10).id("title." + section.id).onTap { emit("headerTap", section) }
             if section.kind == "recent" && mode == "common" {
                 HStack(spacing: 0) {
                     Spacer()
