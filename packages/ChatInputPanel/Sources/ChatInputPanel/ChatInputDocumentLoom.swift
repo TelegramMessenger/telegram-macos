@@ -10,6 +10,8 @@ import LoomUI
 
 final class ChatInputPlannerEnvironment: LoomEnvironment, LoomTextFontProvider {
     var theme: LoomTheme?
+    var textFontsKey: Int? { theme?.identity }
+    var loomTextStyles: [String] { theme.map { Array(Set($0.fontSizes.keys).union($0.nativeFonts.keys)) } ?? [] }
 
     func localized(_ key: String) -> String { translate(key: key, []) }
 
@@ -224,8 +226,6 @@ public final class ChatInputDocumentHost {
     public func canvasRect(forComposer rect: NSRect) -> NSRect {
         NSRect(x: rect.minX, y: composerFrame.maxY - rect.maxY, width: rect.width, height: rect.height)
     }
-
-    func composerRect(forCanvas rect: NSRect) -> NSRect { canvasRect(forComposer: rect) }
 
     private var canvas: LoomRecord {
         ["w": loomD(composerFrame.width), "h": loomD(composerFrame.maxY), "top": loomD(composerFrame.minY), "tint": rootGlass?.tint ?? .null,
