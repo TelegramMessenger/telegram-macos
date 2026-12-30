@@ -1115,6 +1115,15 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_existing_cache_file_is_rejected_without_traceback(self):
+        cache = self.put("engine/cache", b"keep")
+        result = subprocess.run([sys.executable, "-B", stage.__file__, str(cache.parent)],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not a directory: choose another folder", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(cache.read_bytes(), b"keep")
+
     def test_file_ancestor_is_rejected_without_traceback(self):
         parent = self.put("parent", b"existing file")
         for options in ((), ("--save",)):
