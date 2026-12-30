@@ -105,7 +105,7 @@ export func editorItems(m) = groups([
 
 func heading(m, level) {
     let id = "heading" + str(level)
-    let title = "Heading " + str(level)
+    let title = l10n("RichTextEditor.Heading") + " " + str(level)
     let size = [16, 15, 14, 13, 13, 12][level - 1]
     let weight = level <= 3 ? "bold" : level == 4 ? "semibold" : "medium"
     return ["title": title, "glyph": "menu_heading_" + str(level), "id": id, "checked": m.style == id, "lock": !m.premium,
