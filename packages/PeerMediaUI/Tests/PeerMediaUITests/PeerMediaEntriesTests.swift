@@ -1,8 +1,6 @@
 import XCTest
 import TelegramCore
-import InAppSettings
 import ChatHistoryModel
-import ChatModeTypes
 @testable import PeerMediaUI
 
 final class PeerMediaEntriesTests: XCTestCase {
@@ -26,32 +24,7 @@ final class PeerMediaEntriesTests: XCTestCase {
             attributes: attributes ?? [.FileName(fileName: "doc-\(id).pdf")],
             alternativeRepresentations: []
         )
-        return EngineRawMessage(
-            stableId: UInt32(id),
-            stableVersion: 0,
-            id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id),
-            globallyUniqueId: nil,
-            groupingKey: nil,
-            groupInfo: nil,
-            threadId: nil,
-            timestamp: timestamp,
-            flags: [],
-            tags: tags,
-            globalTags: [],
-            localTags: [],
-            customTags: [],
-            forwardInfo: nil,
-            author: nil,
-            text: "",
-            attributes: timer,
-            media: [file],
-            peers: EngineSimpleDictionary(),
-            associatedMessages: EngineSimpleDictionary(),
-            associatedMessageIds: [],
-            associatedMedia: [:],
-            associatedThreadInfo: nil,
-            associatedStories: [:]
-        )
+        return mediaMessage(id: id, timestamp: timestamp, peerId: peerId, tags: tags, attributes: timer, media: [file])
     }
 
     func testInstantVideoTargetRequiresVideoKeyDownloadedMessageAndRoundFile() {

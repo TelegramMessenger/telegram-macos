@@ -1,16 +1,11 @@
-import FeatureNavigation
 import ChatHistoryModel
-import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
-import PeerMediaPaging
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
-import TelegramUtils
 
 final class SavedMessagesHistory {
     static func voteRestriction(poll: TelegramMediaPoll, chatPeer: EngineRawPeer?) -> Value {

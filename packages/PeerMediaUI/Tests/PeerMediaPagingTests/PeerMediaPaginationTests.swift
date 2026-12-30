@@ -1,10 +1,12 @@
-import Foundation
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import PeerMediaPaging
 
 final class PeerMediaPaginationTests: XCTestCase {
+    private let loadMore = ValuePipe<Void>()
+    private var requestedOffsets: [String] = []
+    private var emissions: [[String]] = []
     private let botId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
 
     private func makeResult(_ id: String) -> ChatContextResult {
@@ -37,7 +39,7 @@ final class PeerMediaPaginationTests: XCTestCase {
         )
     }
 
-    private func requestNext(_ loadMore: ValuePipe<Void>) {
+    private func requestNext() {
         loadMore.putNext(())
         drainMainQueue()
     }
@@ -46,6 +48,47 @@ final class PeerMediaPaginationTests: XCTestCase {
         let done = expectation(description: "drain")
         DispatchQueue.main.async { DispatchQueue.main.async { done.fulfill() } }
         wait(for: [done], timeout: 5)
+    }
+
+    func testMusicSearchShowsChatsWhileGlobalIsPendingAndDropsCancelledResults() {
+        let chats = ValuePipe<[String]?>()
+        let old = ValuePipe<[String]>()
+        let current = ValuePipe<[String]>()
+        let search = MetaDisposable()
+        var pages: [(tracks: [String], chatCount: Int)?] = []
+
+        func start(_ global: ValuePipe<[String]>) {
+            let results = sendAudioSearchResults(chats: chats.signal(), global: global.signal(), id: \.self)
+            search.set(results.start(next: { page in
+                pages.append(page)
+            }))
+        }
+        defer {
+            search.dispose()
+        }
+
+        start(old)
+        chats.putNext([])
+        XCTAssertEqual(pages.map { $0?.tracks }, [nil])
+        chats.putNext(["a", "a", "b"])
+        XCTAssertEqual(pages.map { $0?.tracks }, [nil, ["a", "b"]])
+        chats.putNext([])
+        XCTAssertEqual(pages.map { $0?.tracks }, [nil, ["a", "b"], nil])
+
+        pages.removeAll()
+        start(current)
+        chats.putNext(["c", "d"])
+        old.putNext(["late"])
+        XCTAssertEqual(pages.map { $0?.tracks }, [nil, ["c", "d"]])
+        current.putNext(["z", "c", "z"])
+        XCTAssertEqual(pages.map { $0?.tracks }, [nil, ["c", "d"], ["c", "d", "z"]])
+
+        start(old)
+        old.putNext([])
+        XCTAssertEqual(pages.count, 4)
+        chats.putNext([])
+        XCTAssertEqual(pages.compactMap { $0?.tracks }.last, [])
+        XCTAssertEqual(pages.map { $0?.chatCount }, [nil, 2, 2, nil, 0])
     }
 
     func testBotPaginationDeduplicatesResultsAcrossPagesAndStopsAtEmptyOffset() {
@@ -57,49 +100,43 @@ final class PeerMediaPaginationTests: XCTestCase {
     }
 
     private func checkBotPagination(first: [String], second: [String], combined: [String], nextOffset: String) {
-        let loadMore = ValuePipe<Void>()
-        var requestedOffsets: [String] = []
-        var emissions: [[String]] = []
         let pages = [
             "": makeCollection(ids: first, nextOffset: "page-2"),
             "page-2": makeCollection(ids: second, nextOffset: nextOffset)
         ]
         let disposable = sendAudioBotSearchResults(loadMore: loadMore.signal(), request: { offset in
-            requestedOffsets.append(offset)
+            self.requestedOffsets.append(offset)
             return .single(pages[offset])
-        }).start(next: { emissions.append($0.map(\.id)) })
+        }).start(next: { self.emissions.append($0.map(\.id)) })
         defer { disposable.dispose() }
 
         drainMainQueue()
         XCTAssertEqual(requestedOffsets, [""])
         XCTAssertEqual(emissions, [first])
         for _ in 0..<2 {
-            requestNext(loadMore)
+            requestNext()
             XCTAssertEqual(requestedOffsets, ["", "page-2"])
             XCTAssertEqual(emissions, [first, combined])
         }
     }
 
     func testBotPaginationIgnoresLoadMoreWhileInFlightAndRetriesAfterNilOrEmptyCompletion() {
-        let loadMore = ValuePipe<Void>()
-        var requestedOffsets: [String] = []
-        var emissions: [[String]] = []
         var subscribers: [Subscriber<ChatContextResultCollection?, NoError>] = []
 
         let disposable = sendAudioBotSearchResults(loadMore: loadMore.signal(), request: { offset in
-            requestedOffsets.append(offset)
+            self.requestedOffsets.append(offset)
             return Signal { subscriber in
                 subscribers.append(subscriber)
                 return EmptyDisposable
             }
-        }).start(next: { emissions.append($0.map(\.id)) })
+        }).start(next: { self.emissions.append($0.map(\.id)) })
         defer { disposable.dispose() }
 
         drainMainQueue()
         XCTAssertEqual(requestedOffsets, [""])
         XCTAssertEqual(emissions, [])
 
-        requestNext(loadMore)
+        requestNext()
         XCTAssertEqual(requestedOffsets, [""])
 
         subscribers[0].putNext(nil)
@@ -107,14 +144,14 @@ final class PeerMediaPaginationTests: XCTestCase {
         drainMainQueue()
         XCTAssertEqual(emissions, [[]])
 
-        requestNext(loadMore)
+        requestNext()
         XCTAssertEqual(requestedOffsets, ["", ""])
 
         subscribers[1].putCompletion()
         drainMainQueue()
         XCTAssertEqual(emissions, [[], []])
 
-        requestNext(loadMore)
+        requestNext()
         XCTAssertEqual(requestedOffsets, ["", "", ""])
 
         subscribers[2].putNext(makeCollection(ids: ["final"], nextOffset: nil))
@@ -122,13 +159,11 @@ final class PeerMediaPaginationTests: XCTestCase {
         drainMainQueue()
         XCTAssertEqual(emissions, [[], [], ["final"]])
 
-        requestNext(loadMore)
+        requestNext()
         XCTAssertEqual(requestedOffsets, ["", "", ""])
     }
 
     func testBotPaginationTakesFirstValueAndDisposesInFlightRequest() {
-        let loadMore = ValuePipe<Void>()
-        var emissions: [[String]] = []
         var secondSubscriber: Subscriber<ChatContextResultCollection?, NoError>?
         var secondDisposed = false
 
@@ -147,12 +182,12 @@ final class PeerMediaPaginationTests: XCTestCase {
                     secondDisposed = true
                 }
             }
-        }).start(next: { emissions.append($0.map(\.id)) })
+        }).start(next: { self.emissions.append($0.map(\.id)) })
 
         drainMainQueue()
         XCTAssertEqual(emissions, [["first"]])
 
-        requestNext(loadMore)
+        requestNext()
         XCTAssertNotNil(secondSubscriber)
         XCTAssertFalse(secondDisposed)
 
@@ -166,7 +201,6 @@ final class PeerMediaPaginationTests: XCTestCase {
     }
 
     func testSearchPaginationEmitsInitialNilHandlesInFlightEmptyCompletionAndDisposal() {
-        let loadMore = ValuePipe<Void>()
         var requestCount = 0
         var receivedNilStateCount = 0
         var emissions: [[EngineRawMessage]?] = []
@@ -196,7 +230,7 @@ final class PeerMediaPaginationTests: XCTestCase {
         XCTAssertEqual(emissions.count, 1)
         XCTAssertNil(emissions[0])
 
-        requestNext(loadMore)
+        requestNext()
         XCTAssertEqual(requestCount, 1)
 
         subscribers[0].putCompletion()
@@ -204,7 +238,7 @@ final class PeerMediaPaginationTests: XCTestCase {
         XCTAssertEqual(emissions.count, 2)
         XCTAssertEqual(emissions[1]?.count, 0)
 
-        requestNext(loadMore)
+        requestNext()
         XCTAssertEqual(requestCount, 2)
         XCTAssertFalse(disposedFlags[1])
 
@@ -214,13 +248,12 @@ final class PeerMediaPaginationTests: XCTestCase {
 
     func testClearingSearchDisposesPendingPageAndRejectsItsLateResult() {
         let query = ValuePipe<String>()
-        let more = ValuePipe<Void>()
         var requests: [Subscriber<String, NoError>] = []
         var cancelled = false
         var updates: [String] = []
         let pages = query.signal() |> mapToSignal { text -> Signal<String, NoError> in
             guard !text.isEmpty else { return .single("history") }
-            return peerMediaPaginate(loadMore: more.signal(), initialState: "", currentOutput: { $0 }, request: { cursor in
+            return peerMediaPaginate(loadMore: self.loadMore.signal(), initialState: "", currentOutput: { $0 }, request: { cursor in
                 Signal { subscriber in
                     requests.append(subscriber)
                     return ActionDisposable { if cursor == "first" { cancelled = true } }
@@ -233,12 +266,12 @@ final class PeerMediaPaginationTests: XCTestCase {
         drainMainQueue()
         requests.first?.putNext("first")
         drainMainQueue()
-        requestNext(more)
+        requestNext()
         XCTAssertEqual(requests.count, 2)
         XCTAssertFalse(cancelled)
         query.putNext("")
         requests.last?.putNext("late")
-        requestNext(more)
+        requestNext()
         XCTAssertTrue(cancelled)
         XCTAssertEqual(requests.count, 2)
         query.putNext("rain")
@@ -255,7 +288,6 @@ final class PeerMediaPaginationTests: XCTestCase {
             var items: [String] = []
         }
 
-        let loadMore = ValuePipe<Void>()
         var requestedCursors: [Int?] = []
         var emissions: [[String]?] = []
 
@@ -285,12 +317,12 @@ final class PeerMediaPaginationTests: XCTestCase {
         XCTAssertNil(emissions[0])
         XCTAssertEqual(emissions[1], ["m1"])
 
-        requestNext(loadMore)
+        requestNext()
         XCTAssertEqual(requestedCursors, [nil, 10])
         XCTAssertEqual(emissions.count, 3)
         XCTAssertEqual(emissions[2], ["m1", "m2"])
 
-        requestNext(loadMore)
+        requestNext()
         XCTAssertEqual(requestedCursors, [nil, 10])
     }
 }
