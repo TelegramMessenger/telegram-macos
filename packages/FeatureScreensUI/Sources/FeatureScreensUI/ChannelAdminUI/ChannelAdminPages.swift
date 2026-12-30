@@ -87,7 +87,6 @@ final class ChannelAdminsPage: LoomBoundLibrary, LoomPageBackend {
     func perform(_ request: LoomActionRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
         let peers = context.engine.peers, peerId = peerId
         switch request.fields {
-        case .channelAdminsSetSignatures(_, let sign, let show): _ = peers.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: sign, profilesEnabled: show).startStandalone()
         case .channelAdminsEventLog:
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStandalone(next: { [context, weak screen] peer in
                 guard let peer, let navigation = screen?.navigationController else { return }

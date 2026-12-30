@@ -37,8 +37,6 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         return manager
     }()
 
-    func addToCommunity() { pushLoomScreen("community.intro", state: ["peerId": .int(Int(peerId.toInt64()))]) }
-
     func removeFromCommunity(_ communityId: EnginePeer.Id) {
         let context = self.context, peerId = self.peerId, notice = self.notice
         LoomAppUI.ask(isBroadcastInfo ? L.peerInfo.removeChannelConfirm : L.groupInfo.removeGroupFromCommunityConfirm, title: isBroadcastInfo ? L.peerInfo.removeChannelCommunity : L.groupInfo.removeGroupFromCommunity, ok: L.groupInfo.remove, for: context.window) { answer in
@@ -77,7 +75,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         case "blocked": blocked()
         case "recentActions": eventLog()
         case "discussion", "linkedChannel": setupDiscussion()
-        case "addToCommunity": addToCommunity()
+        case "addToCommunity": pushLoomScreen("community.intro", state: ["peerId": .int(Int(peerId.toInt64()))])
         case "balance": openStats(canSeeTon: role["ton"] == .bool(true), canSeeStars: role["stars"] == .bool(true))
         case "leave", "leaveChannel": delete()
         default: super.perform(key, role)
@@ -160,7 +158,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         if let title = changes.title { requests.append(engine.updatePeerTitle(peerId: peerId, title: title) |> mapError { _ in .generic } |> ignoreValues) }
         if let about = changes.description { requests.append(engine.updatePeerDescription(peerId: peerId, description: about.isEmpty ? nil : about) |> mapError { _ in .generic } |> ignoreValues) }
         if let flags = draft?.signatureFlags {
-            requests.append(engine.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: flags.contains(.messagesShouldHaveSignatures), profilesEnabled: flags.contains(.messagesShouldHaveProfiles)) |> castError(UpdateError.self) |> ignoreValues)
+            requests.append(context.engine.setSignatures(flags.contains(.messagesShouldHaveSignatures), profiles: flags.contains(.messagesShouldHaveProfiles), in: peerId) |> castError(UpdateError.self) |> mapToSignal { $0 ? .complete() : .fail(.generic) })
         }
         if let enabled = draft?.autoTranslate { requests.append(autoTranslation(enabled)) }
         updateState { $0.savingData = true }
