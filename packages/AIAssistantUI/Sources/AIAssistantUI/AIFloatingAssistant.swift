@@ -103,7 +103,6 @@ public final class AIFloatingAssistant {
     public static var navigationChanges: ((any AccountContextProtocol) -> Signal<Void, NoError>)?
     public static var selectedMessages: ((any AccountContextProtocol) -> (peer: EngineRawPeer, ids: [EngineMessage.Id], clear: () -> Void)?)?
     public static var windowTargets: [(any AccountContextProtocol, PlatformWindow, NSPoint) -> AIFloatingWindowTarget?] = []
-    public static var contextTargetAdapter: ((any AccountContextProtocol, AssistantDropTarget) -> AIFloatingWindowTarget?)?
     private static let hoverSlack: CGFloat = 16
 
     private static let shownKey = "ai_floating_assistant_shown"
@@ -157,13 +156,6 @@ public final class AIFloatingAssistant {
 
     public static func closeAll() {
         instances.allObjects.forEach { $0.close(animated: true, reason: "close all") }
-    }
-
-    @discardableResult
-    public static func open(for context: any AccountContextProtocol, with target: AssistantDropTarget, attachment: AIAssistantAttachment? = nil) -> Bool {
-        guard !isLocked, let assistant = instances.allObjects.first(where: { $0.context.account.peerId == context.account.peerId }) ?? instances.allObjects.first else { return false }
-        assistant.open(with: target, attachment: attachment)
-        return true
     }
 
     static func messageShortcuts(context: any AccountContextProtocol, message: EngineRawMessage) -> [ChatCustomActionChip]? {
@@ -1154,10 +1146,7 @@ public final class AIFloatingAssistant {
         return AIFloatingExternalWindow.resolve(number: number).map(HoverTarget.external)
     }
 
-    private func makeFloatingWindowTarget(from dropTarget: AssistantDropTarget, attachment explicit: AIAssistantAttachment? = nil) -> AIFloatingWindowTarget {
-        if explicit == nil, let adapted = AIFloatingAssistant.contextTargetAdapter?(context, dropTarget) {
-            return adapted
-        }
+    private func makeFloatingWindowTarget(from dropTarget: AssistantDropTarget) -> AIFloatingWindowTarget {
         let key = dropTarget.id
         let hostView: PlatformHost = dropTarget.view ?? dropTarget.window?.contentHost ?? host ?? LoomHostView(frame: .zero)
         let rect = dropTarget.highlightRectInWindow.isEmpty ? hostView.rect(hostView.bounds, toHost: nil) : dropTarget.highlightRectInWindow
@@ -1172,27 +1161,23 @@ public final class AIFloatingAssistant {
             conversationKey: dropTarget.conversationKey ?? key,
             contextTarget: dropTarget,
             attach: { [weak self] contents in
-                if let explicit {
-                    contents.attachment = explicit
-                } else {
-                    contents.attachment = AIAssistantAttachment(
-                        key: key,
-                        title: dropTarget.title,
-                        chipLabel: dropTarget.chipLabel,
-                        symbol: dropTarget.symbol,
-                        zone: dropTarget.zone,
-                        context: dropTarget.contextSummary,
-                        commands: [
-                            AIAssistantAttachment.Command(text: "detach", description: L.aiFloating.assistantDetachFrom(dropTarget.chipLabel), run: { [weak self, weak contents] in
-                                contents?.detach(key: key, note: nil)
-                                self?.contextDropController.detach()
-                            })
-                        ],
-                        onDetach: { [weak self] in
-                            self?.contextDropController.undockKeepingContext()
-                        }
-                    )
-                }
+                contents.attachment = AIAssistantAttachment(
+                    key: key,
+                    title: dropTarget.title,
+                    chipLabel: dropTarget.chipLabel,
+                    symbol: dropTarget.symbol,
+                    zone: dropTarget.zone,
+                    context: dropTarget.contextSummary,
+                    commands: [
+                        AIAssistantAttachment.Command(text: "detach", description: L.aiFloating.assistantDetachFrom(dropTarget.chipLabel), run: { [weak self, weak contents] in
+                            contents?.detach(key: key, note: nil)
+                            self?.contextDropController.detach()
+                        })
+                    ],
+                    onDetach: { [weak self] in
+                        self?.contextDropController.undockKeepingContext()
+                    }
+                )
             }
         )
     }
@@ -1318,17 +1303,6 @@ public final class AIFloatingAssistant {
         dragPoint = nil
         endHover()
         return armed
-    }
-
-    public func open(with target: AssistantDropTarget, attachment: AIAssistantAttachment? = nil) {
-        if overlay == nil {
-            updateVisibility()
-        }
-        if let targetWindow = target.window, let screen = Platform.current.screens.screen(for: targetWindow.frame), AIFloatingPlacement.space(on: screen) != overlaySpace {
-            moveOverlay(to: screen)
-        }
-        let windowTarget = makeFloatingWindowTarget(from: target, attachment: attachment)
-        attach(to: windowTarget)
     }
 
     private func syncPositionToDockedWindow(_ docked: LoomHostWindow) {

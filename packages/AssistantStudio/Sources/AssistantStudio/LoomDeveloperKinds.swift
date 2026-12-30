@@ -1,7 +1,7 @@
 import Foundation
 
 public enum LoomDeveloperKind: String, CaseIterable {
-    case addon, screen, demo, skin
+    case addon, screen, demo, skin, file
 
     public static func of(_ key: String) -> LoomDeveloperKind {
         allCases.first { $0 != .addon && key.hasPrefix($0.rawValue + ":") } ?? .addon

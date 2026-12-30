@@ -15,10 +15,6 @@ enum LoomDemoBrowser {
         LoomDemoCatalog.decodeImage = { data in
             ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(thumbnail: false, transform: false))?.image
         }
-        LoomEditorView.openDemo = {
-            guard let account = appDelegate?.activeContext(for: nil) else { return }
-            LoomDeveloperWindow.openDemos(context: account)
-        }
     }
 
     static func previewConfiguration(_ page: LoomGalleryPage) -> LoomEditorConfiguration? {
@@ -38,28 +34,6 @@ enum LoomDemoBrowser {
         store.prepare(namespace)
         let session = store.session(namespace)
         config.context.libraries = config.context.libraries.merged(with: LoomStoreLibrary.make(session))
-        config.demoTools?.store = LoomDemoStore(read: {
-            Dictionary(uniqueKeysWithValues: session.keys(prefix: "").compactMap { key in session.get(key).map { (key, $0) } })
-        }, write: { key, value in
-            let operation = value.map { LoomStoreOp.set(key, $0) } ?? .remove(key)
-            if let error = session.store.apply(session.namespace, [operation], generation: session.generation) { throw error }
-        })
-        config.demoTools?.sourceLimits = { name in
-            guard name.hasPrefix("telegram.") else { return nil }
-            let limits = TelegramReadLimits()
-            return "Telegram reads · \(limits.concurrent) concurrent · \(limits.burst) burst · \(limits.startsPerSecond) starts/s"
-        }
-        let demoStrings = config.demoTools?.localized
-        config.demoTools?.localized = { key, locale in
-            if let value = demoStrings?(key, locale) { return value }
-            let language = String(locale.identifier.prefix(2))
-            guard let path = Bundle.main.path(forResource: language, ofType: "lproj"), let bundle = Bundle(path: path) else { return nil }
-            let value = bundle.localizedString(forKey: key, value: nil, table: nil)
-            return value == key ? nil : value
-        }
-        #if DEBUG
-        if LoomDebugEditor.installed { config.demoTools?.agent = { LoomDebugEditor.agentTools } }
-        #endif
         guard let account else { return config }
         LoomEditorTools.attachAccountMedia(&config, account: account)
         if config.trust == .app {

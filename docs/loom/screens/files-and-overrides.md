@@ -100,9 +100,9 @@ Every override id, and `components`, keeps its versions in `<id>.loom.history` n
 - **Sidecars.** The app signs every override it writes: the editor's Save, the in-app agent tools, and later user customisation. Each file gets a `<file>.sig` sidecar. It holds HMAC-SHA256 over the file name (id and extension) and the file's exact bytes. This covers `<id>.loom` and `components.loom`. A signature gives no permission to load an external `.loomb`.
 - **Key.** One key per install, kept in the app's Keychain item (`org.telegram.loom.override-key.v1`, the database device key helper). The app reads it only when an override exists or when it writes one. Bundled screens, labs, `swift test` and loomc never touch the Keychain.
 - **Strict mode.** Signatures are required outside Debug, and in Debug with `TG_LOOM_SIGNED_OVERRIDES=1`. An unsigned file, a changed file, a signature copied to another screen, or a missing key is rejected (`rejectedOverride`), and the bundled screen is shown. No other process can swap the UI.
-- **Debug default.** Unsigned files are accepted, so hand edits and `loomc tool loom_write_screen` keep working. The editor title says "unsigned override" for them.
+- **Debug default.** Unsigned files are accepted, so hand edits and `loomc tool loom_write_screen` keep working.
 - **API.** `LoomScreenResolver` writes overrides through `writeOverride(id:source:request:baseSource:state:)`, `removeOverride(id:)` (which also removes the record) and `writeComponents(_:)`; `writeOverride(id:binary:)` always throws, since only `.loom` source is accepted. A writer without a key drops any stale signature. `signature(of:)` tells signed, unsigned, mismatch and no key apart.
 
 ## Opening files from a chat (Debug)
 
-Clicking a `.loom` or `.loomb` document in a chat opens it in a Loom window, with the app's context and the prelude (`LoomDebugPreview.swift`).
+Clicking a `.loom` document in a chat opens it in [Loom Developer](../tools/loom-developer.md#chat-files) with the app's prelude, always untrusted.

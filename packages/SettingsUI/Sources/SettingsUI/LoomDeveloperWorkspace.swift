@@ -89,6 +89,7 @@ final class LoomDeveloperWorkspace {
     var key: String?
     var path = "plugin.json"
     var skin: SkinProject? { didSet { TelegramSkins.shared.project = skin } }
+    var file: (name: String, source: String)?
     var dirty = false { didSet { skin?.dirty = dirty; window?.markDocumentEdited(dirty) } }
     var notice = "" { didSet { noticeRecord = .null } }
     private var noticeRecord: Value = .null
@@ -147,6 +148,10 @@ final class LoomDeveloperWorkspace {
         Hosts.current.clip(editor)
         editor.onChange = { [weak self] text in
             guard let self else { return }
+            if self.kind == .file {
+                self.file?.source = text
+                return self.previewEdited(text)
+            }
             let wasDirty = self.dirty
             self.dirty = true
             self.markChanges(text)
@@ -178,7 +183,8 @@ final class LoomDeveloperWorkspace {
     }
 
     func detach() {
-        if skin != nil { skin = nil; key = nil; dirty = false }
+        if skin != nil || kind == .file { skin = nil; key = nil; dirty = false }
+        file = nil
         if dirty { load() }
         window = nil
         listeners.removeAll()
@@ -202,7 +208,7 @@ final class LoomDeveloperWorkspace {
         case .addon: return runner
         case .screen: return screens
         case .demo: return demos
-        case .skin: return nil
+        case .skin, .file: return nil
         }
     }
 
@@ -221,6 +227,13 @@ final class LoomDeveloperWorkspace {
 
     func open(_ key: String, check: Bool = true) { open(key, check: check, skin: nil) }
 
+    func open(file name: String, source: String) {
+        let key = LoomDeveloperKind.file.key(name)
+        file = (name, source)
+        if self.key == key { previewKey = nil }
+        open(key)
+    }
+
     func open(_ key: String, check: Bool = true, skin: SkinProject?) {
         guard (LoomDeveloperKind.of(key) == .skin) == (skin != nil) else { return }
         if dirty, self.skin != nil { return save { [weak self] in self?.open(key, check: check, skin: skin) } }
@@ -232,6 +245,7 @@ final class LoomDeveloperWorkspace {
         case .skin: path = skin?.entry ?? ""
         case .addon: path = "plugin.json"
         case .screen, .demo: path = LoomDeveloperKind.id(key) + ".loom"
+        case .file: path = LoomDeveloperKind.id(key)
         }
         notice = ""
         load()
@@ -246,6 +260,7 @@ final class LoomDeveloperWorkspace {
         case .screen: return screens?.text(key) ?? ""
         case .demo: return demos.text(key)
         case .skin: return skin?.files[path] ?? ""
+        case .file: return file?.source ?? ""
         }
     }
 
@@ -269,8 +284,8 @@ final class LoomDeveloperWorkspace {
         appliedSource = kind == .screen ? screens?.host.source(of: LoomDeveloperKind.id(key)) : nil
         let text = self.text()
         configureCompletion()
-        editor.setText(text, language: path.hasSuffix(".loom") ? .loom : (path.hasSuffix(".json") ? .json : .plain))
-        editor.isEditable = kind == .skin || kind == .addon || (kind == .screen && screen?.refusal == nil)
+        editor.setText(text, language: kind == .file || path.hasSuffix(".loom") ? .loom : (path.hasSuffix(".json") ? .json : .plain))
+        editor.isEditable = kind == .skin || kind == .addon || kind == .file || (kind == .screen && screen?.refusal == nil)
         markChanges(text)
         previewEdited(text)
         dirty = false
@@ -302,7 +317,7 @@ final class LoomDeveloperWorkspace {
     }
 
     func save(announce: Bool = false, then: (() -> Void)? = nil) {
-        guard let key else { return }
+        guard let key, kind != .file else { return }
         let name = (path as NSString).lastPathComponent
         guard dirty else {
             if announce { showFlash(name); publish() }
@@ -331,7 +346,7 @@ final class LoomDeveloperWorkspace {
                     if error == nil { then?() }
                 }
                 return
-            case .demo: return
+            case .demo, .file: return
             }
             notice = ""
             showFlash(name)
@@ -490,6 +505,7 @@ final class LoomDeveloperWorkspace {
 
     func run() {
         guard let key else { return }
+        if kind == .file { return refreshPreview(restart: true) }
         save()
         active?.run(key)
     }
@@ -574,7 +590,7 @@ final class LoomDeveloperWorkspace {
             fields["name"] = title.map(Value.string) ?? .null
             fields["paths"] = .list((skin?.files.keys.sorted() ?? [path]).map(Value.string))
             fields["phase"] = .string((active?.phase(of: key) ?? .stopped).rawValue)
-            if kind != .skin { fields["access"] = .string(LoomDeveloperAccess.full.rawValue) }
+            if kind != .skin, kind != .file { fields["access"] = .string(LoomDeveloperAccess.full.rawValue) }
             if kind == .screen {
                 fields["overridden"] = .bool(screen?.overridden == true)
                 fields["draft"] = .bool(screens?.hasDraft(key) ?? false)
