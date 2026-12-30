@@ -15,6 +15,35 @@ func pageClick(x, width, selectedText, control, recognition, pip) =
 func releasedDrag(dx, dy, recognized) =
     abs(dx) >= 10 || abs(dy) >= 10 ? (recognized ? "forward" : "consume") : "click"
 
+func sameGroup(selected, candidate) {
+    return selected.rich
+        ? candidate.rich && candidate.peer == selected.peer && candidate.messageId == selected.messageId
+        : candidate.group == selected.group
+}
+
+func albumSelection(entries, index, selected, empty) {
+    let total = count(entries)
+    let before = findIndex(reverse(slice(entries, 0, index)), candidate => !sameGroup(selected, candidate))
+    let after = findIndex(slice(entries, index + 1, total), candidate => !sameGroup(selected, candidate))
+    let start = before == -1 ? 0 : index - before
+    let end = after == -1 ? total : index + after + 1
+    return end - start < 2 ? empty : ["index": index, "start": start, "end": end]
+}
+
+func thumbnailSelection(entries, requested) {
+    let total = count(entries)
+    let index = requested == total && total > 0 && entries[total - 1].kind == "photo" ? total - 1 : requested
+    let empty = ["index": index, "start": 0, "end": 0]
+    let all = ["index": index, "start": 0, "end": total]
+    let selected = entries[index]
+    return total < 2 ? empty
+        : (any(entries, entry => entry.kind == "instantMedia") ? all
+            : (index < 0 || index >= total ? empty
+                : (selected.kind != "message" ? all
+                    : (!selected.rich && selected.group == nil ? empty : albumSelection(entries, index, selected, empty)))))
+}
+
+on thumbnails(entries, requested) { decision = thumbnailSelection(entries, requested) }
 on pagerContentClick(x, width, prev, next, selectedText) { decision = contentClick(x, width, prev, next, selectedText) }
 on pagerClick(x, width, selectedText, control, recognition, pip) { decision = pageClick(x, width, selectedText, control, recognition, pip) }
 on pagerDragRelease(dx, dy, recognized) { decision = releasedDrag(dx, dy, recognized) }
