@@ -1099,10 +1099,6 @@ public final class LoomPluginRuntime {
         return sandboxed
     }
 
-    public static func validate(_ doc: Document, manifest: LoomPluginManifest, documentID: String, trust: LoomTrust = .user) throws {
-        try LoomPluginDocumentRules.validate(doc, manifest: manifest, documentID: documentID, trust: trust)
-    }
-
     public static func validate(_ doc: Document, manifest: LoomPluginManifest, background: Bool = false, overlay: Bool = false, trust: LoomTrust = .user) throws {
         try LoomPluginDocumentRules.validate(doc, manifest: manifest, background: background, overlay: overlay, trust: trust)
     }
