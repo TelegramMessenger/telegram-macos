@@ -455,3 +455,14 @@ test "A voice message with a transcript and a reaction draws while a screen read
     set(ix: ["1": ["al": "Voice message", "av": "Duration: 5 seconds", "ah": "", "aa": ["Reply"]]])
     expect(element("m1").exists && element("reaction-a").exists)
 }
+
+test "Similar channels open one by one, close from the corner and offer Premium for the rest" {
+    scenario("similar-channels")
+    expect(element("similar.7").frame.width == 420 && element("similar.7").frame.height == 146)
+    tap("similar.7.102")
+    expectEvent("similarChannels", args: [7, "102"])
+    tap("similar.7.premium")
+    expectEvent("similarChannels", args: [7, "premium"])
+    tap("similar.close.7")
+    expectEvent("similarChannels", args: [7, "toggle"])
+}

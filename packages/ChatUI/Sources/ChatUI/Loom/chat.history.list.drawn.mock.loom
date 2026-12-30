@@ -121,3 +121,13 @@ scenario "voice" {
         "reactions": [["id": "a", "alt": "👍", "fallback": "👍", "total": 12, "text": "12", "count": true, "tw": 24, "x": 20, "y": 90, "w": 52, "h": 26, "iw": 16, "ix": 6, "bg": "#2481cc@0.1", "fg": "#2481cc"]]]])
     state(rows: [["k": 1, "h": 180, "r": 0]])
 }
+
+scenario "similar-channels" {
+    width(460)
+    height(200)
+    library("app.rowData", ["value": ["svc": true, "kind": "service", "layers": [],
+        "similar": ["x": 20, "y": 32, "w": 420, "h": 146, "more": 27, "fill": "background", "ink": "text", "secondary": "grayText", "channels": [
+            ["id": "101", "image": "icon.menuCocoon", "title": "Lab Notes", "subscribers": 812],
+            ["id": "102", "image": "icon.menuCocoon", "title": "The Long Experiment With a Long Name", "subscribers": 48200]]]]])
+    state(rows: [["k": 7, "h": 184, "r": 0]])
+}

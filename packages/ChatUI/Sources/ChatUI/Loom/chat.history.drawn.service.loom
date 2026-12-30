@@ -1,5 +1,6 @@
 import "./chat.history.warning.geometry.loom"
 import "./chat.history.drawn.interaction.loom"
+import "./chat.history.similar.loom"
 
 component ServiceLayer(l, ins = 0) {
     ServiceMessage(l: l, ins: ins)
@@ -16,6 +17,7 @@ component ServiceRow(s, x = null, ins = 0, separatorKey = nil, separatorHeight =
         UnreadSeparator(layers: s.layers, text: s.label ?? "", height: separatorHeight)
     } else {
         ServiceMessageRow(s: servicePresentation(s), x: x, ins: ins, separatorKey: separatorKey, separatorHeight: separatorHeight)
+        if s.similar { SimilarChannels(s: s.similar, k: separatorKey) }
     }
 }
 

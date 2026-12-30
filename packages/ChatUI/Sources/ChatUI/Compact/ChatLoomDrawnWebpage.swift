@@ -164,10 +164,7 @@ enum ChatLoomDrawnWebpage {
     }
 
     static func auctionOrigin(_ layout: WPLayout) -> CGPoint {
-        guard layout.textCutout == nil else {
-            return CGPoint(x: 0, y: layout.imageInsets.top)
-        }
-        return CGPoint(x: 0, y: layout.textLayout.map { $0.layoutSize.height + layout.imageInsets.top } ?? 0)
+        CGPoint(x: 0, y: imageOrigin(layout, size: .zero).y)
     }
 
     static func textY(_ layout: WPLayout) -> CGFloat {
