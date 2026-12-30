@@ -41,12 +41,6 @@ final class ThemeDissolveRun {
         return true
     }
 
-    fileprivate static func begin(in window: PlatformWindow, snapshot: LoomPixelImage, intoDark: Bool, bubbled: Bool?) -> Bool {
-        assert(Thread.isMainThread)
-        guard let aligned = alignedSnapshot(snapshot, for: window), let run = make(in: window, snapshot: aligned, intoDark: intoDark, bubbled: bubbled, radial: false) else { return false }
-        return run.start(in: window)
-    }
-
     fileprivate static func make(in window: PlatformWindow, snapshot: LoomPixelImage, intoDark: Bool, bubbled: Bool?, radial: Bool) -> ThemeDissolveRun? {
         guard ThemeDissolve.isAvailable, let contentView = window.contentHost, !contentView.bounds.isEmpty else { return nil }
         return ThemeDissolveRun(window: window, contentView: contentView, image: snapshot, intoDark: intoDark, bubbled: bubbled, radial: radial)
@@ -165,7 +159,9 @@ public enum ThemeDissolve {
 
     @discardableResult
     public static func start(in window: PlatformWindow, snapshot: LoomPixelImage, intoDark: Bool, bubbled: Bool? = nil) -> Bool {
-        return ThemeDissolveRun.begin(in: window, snapshot: snapshot, intoDark: intoDark, bubbled: bubbled)
+        assert(Thread.isMainThread)
+        guard let aligned = ThemeDissolveRun.alignedSnapshot(snapshot, for: window), let run = ThemeDissolveRun.make(in: window, snapshot: aligned, intoDark: intoDark, bubbled: bubbled, radial: false) else { return false }
+        return run.start(in: window)
     }
 
     public static func cover(in window: PlatformWindow, snapshot: LoomPixelImage) -> ThemeDissolveCover? {
@@ -194,7 +190,12 @@ public final class ThemeDissolveCover {
         assert(Thread.isMainThread)
         guard !revealed else { return }
         revealed = true
-        guard let window, run.host.layer.superlayer != nil else { return run.host.layer.removeFromSuperlayer() }
-        if !run.start(in: window) { run.fade() }
+        guard let window, run.host.layer.superlayer != nil else {
+            run.host.layer.removeFromSuperlayer()
+            return
+        }
+        if !run.start(in: window) {
+            run.fade()
+        }
     }
 }
