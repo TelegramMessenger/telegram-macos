@@ -251,6 +251,18 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(interaction.presentation.effectiveInput.inputText, "hello")
         XCTAssertEqual(engine.levels, 1)
         XCTAssertFalse(dictation.isActive)
+        let window = UITestBootstrap.window(), provider = LoomAsk.presentProvider
+        (context.playbackWindow, LoomAsk.presentProvider) = (window, nil)
+        defer { LoomAsk.presentProvider = provider; window.close() }
+        for (token, end) in [(1, { dictation.perform(.cancel) }), (2, { engine.onFinish?(.failed) })] as [(Int, () -> Void)] {
+            let typed = ChatTextInputState(inputText: "typed \(token)")
+            dictation.prepareComposer()
+            dictation.begin(with: engine, token: token)
+            dictation.composerDidUpdate(typed)
+            interaction.updateEffectiveInputState(typed)
+            end()
+            XCTAssertEqual(interaction.presentation.effectiveInput.inputText, typed.inputText, "what was typed during the dictation stays")
+        }
     }
 
     func testChipsFollowTheFieldAndTheDictationGlowIsDrawnWhileListeningAndIgnoresALateLevel() throws {
