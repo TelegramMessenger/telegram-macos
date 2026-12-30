@@ -1146,6 +1146,13 @@ test "a code header of a story that can't be shared copies nothing and says so" 
     tap("captionCode.0")
     expectEvent("captionCopyCode", count: 0)
     expectCall("ui.toast", args: ["You can't share this story"])
+    set(protected: false)
+    tap("captionCode.0")
+    expectEvent("captionCopyCode", args: [0], count: 1)
+    set(protected: true)
+    tap("captionCode.0")
+    expectEvent("captionCopyCode", count: 1)
+    expectCall("ui.toast", count: 3)
 }
 
 test "Story areas retain their source index and share one pixel-aligned frame with reaction playback" {
