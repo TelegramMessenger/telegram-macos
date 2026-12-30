@@ -162,7 +162,63 @@
               "value": "1,000.000190000"
             },
             "200000": {
-              "value": "$2,000.00"
+              "value": "$2,000"
+            }
+          }
+        }
+      }
+    },
+    "collectibleFrancs": {
+      "state": {
+        "collectible": {
+          "subject": "durov",
+          "purchaseDate": 1668945600,
+          "cryptoAmount": 1000000190000,
+          "cryptoCurrency": "TON",
+          "amount": 123456,
+          "currency": "CHF",
+          "url": "https://fragment.com/username/durov"
+        }
+      },
+      "libraries": {
+        "app.now": {
+          "value": 1800000000
+        },
+        "format.currency": {
+          "byArgument": {
+            "1000000190000": {
+              "value": "1,000.000190000"
+            },
+            "123456": {
+              "value": "1'234.56 CHF"
+            }
+          }
+        }
+      }
+    },
+    "collectibleReais": {
+      "state": {
+        "collectible": {
+          "subject": "durov",
+          "purchaseDate": 1668945600,
+          "cryptoAmount": 1000000190000,
+          "cryptoCurrency": "TON",
+          "amount": 123456,
+          "currency": "BRL",
+          "url": "https://fragment.com/username/durov"
+        }
+      },
+      "libraries": {
+        "app.now": {
+          "value": 1800000000
+        },
+        "format.currency": {
+          "byArgument": {
+            "1000000190000": {
+              "value": "1,000.000190000"
+            },
+            "123456": {
+              "value": "R$ 1.234,56"
             }
           }
         }
