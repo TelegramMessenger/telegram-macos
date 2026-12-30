@@ -14,6 +14,8 @@ state media = nil
 state live = false
 state playing = false
 state zoomed = false
+state press = nil
+state holdTimer = nil
 
 func titleSpans() = (sponsored ?? "") == "" ? [] : [["text": sponsored, "size": 13, "weight": "medium", "color": "#ffffff"]]
 func titleSize() = text.measure(titleSpans(), ["size": 13, "weight": "medium", "rendered": true], nil, 1)
@@ -31,6 +33,25 @@ on overlays(value) {
     live = value.media != nil
     if live { media = value.media }
 }
+func endPress() {
+    holdTimer.cancel()
+    press = nil
+}
+
+on pressed(x, y, width) {
+    endPress()
+    if live && x > 80 && x < width - 80 {
+        press = ["x": x, "y": y]
+        holdTimer = after(0.3) {
+            press = nil
+            if live { emit("hold") }
+        }
+    }
+}
+on dragged(x, y) {
+    if press != nil && (abs(press.x - x) >= 10 || abs(press.y - y) >= 10) { endPress() }
+}
+on released() { endPress() }
 on playback(value) { playing = value }
 on zoom(value) { zoomed = value }
 on leave() {

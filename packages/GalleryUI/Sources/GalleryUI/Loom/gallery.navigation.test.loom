@@ -185,3 +185,75 @@ test "the live badge says whether the photo plays and hides while it is magnifie
     handle("zoom", args: [false])
     expect(element("livePhotoBadge").visible)
 }
+
+test "holding a live photo for three tenths of a second starts it once" {
+    scenario("live")
+    handle("pressed", args: [450, 300, 900])
+    advance(299)
+    expectEvent("hold", count: 0)
+    advance(1)
+    expectEvent("hold", count: 1)
+    handle("dragged", args: [510, 300])
+    advance(1000)
+    expectEvent("hold", count: 1)
+}
+
+test "a release before the time starts nothing" {
+    scenario("live")
+    handle("pressed", args: [450, 300, 900])
+    advance(200)
+    handle("released")
+    advance(1000)
+    expectEvent("hold", count: 0)
+}
+
+test "a move of ten points along either axis gives the hold up" {
+    scenario("live")
+    handle("pressed", args: [450, 300, 900])
+    handle("dragged", args: [460, 300])
+    advance(400)
+    handle("pressed", args: [450, 300, 900])
+    handle("dragged", args: [450, 290])
+    advance(400)
+    expectEvent("hold", count: 0)
+    handle("pressed", args: [450, 300, 900])
+    handle("dragged", args: [459.5, 290.5])
+    advance(400)
+    expectEvent("hold", count: 1)
+}
+
+test "the edges that turn the page do not hold" {
+    scenario("live")
+    handle("pressed", args: [80, 300, 900])
+    advance(400)
+    handle("pressed", args: [820, 300, 900])
+    advance(400)
+    expectEvent("hold", count: 0)
+    handle("pressed", args: [80.5, 300, 900])
+    advance(400)
+    handle("pressed", args: [819.5, 300, 900])
+    advance(400)
+    expectEvent("hold", count: 2)
+}
+
+test "a second press counts its own time" {
+    scenario("live")
+    handle("pressed", args: [450, 300, 900])
+    advance(200)
+    handle("pressed", args: [450, 300, 900])
+    advance(200)
+    expectEvent("hold", count: 0)
+    advance(100)
+    expectEvent("hold", count: 1)
+}
+
+test "only a live photo that is still shown is held" {
+    handle("pressed", args: [450, 300, 900])
+    advance(400)
+    handle("overlays", args: [["media": ["x": 0, "y": 0, "w": 400, "h": 300]]])
+    handle("pressed", args: [450, 300, 900])
+    advance(200)
+    handle("overlays", args: [[:]])
+    advance(200)
+    expectEvent("hold", count: 0)
+}
