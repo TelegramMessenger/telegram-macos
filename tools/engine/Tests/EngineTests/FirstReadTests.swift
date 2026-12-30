@@ -22,18 +22,19 @@ final class FirstReadTests: FolderTests {
         _ = postbox.transaction(changing: []) { _ in self.held.wait() }.start()
         _ = postbox.transaction(changing: [saved]) { _ in self.note("save") }.start()
         _ = postbox.transaction(changing: []) { _ in self.note("write") }.start()
-        _ = postbox.first(history(of: .peer(peerId: saved, threadId: nil), in: postbox), of: saved).start(next: { _ in self.note("saved chat") })
-        _ = postbox.first(history(of: .peer(peerId: other, threadId: nil), in: postbox), of: other).start(next: { _ in
+        _ = postbox.first(history(of: .peer(peerId: saved, threadId: nil), in: postbox), of: [saved]).start(next: { _ in self.note("saved chat") })
+        _ = postbox.first(history(of: .peer(peerId: other, threadId: nil), in: postbox), of: [other]).start(next: { _ in
             self.note("other chat")
-            _ = postbox.transaction { _ in self.note("nested write") }.start()
+            _ = postbox.transaction { _ in self.note("nested write") }.start(completed: { done.fulfill() })
         })
-        _ = data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: other)).start(next: { _ in self.note("single read") })
+        _ = data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: other)).start(next: { _ in self.note("read once") })
         _ = data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: other)).start(next: { _ in self.note("followed") })
-        _ = postbox.transaction { _ in self.note("last") }.start(completed: { done.fulfill() })
+        _ = data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: saved)).start(next: { _ in self.note("saved peer") })
+        _ = postbox.transaction { _ in self.note("last") }.start()
         held.signal()
 
         wait(for: [done], timeout: 30)
-        XCTAssertEqual(seen.with { $0 }, ["other chat", "followed", "save", "saved chat", "write", "nested write", "single read", "last"])
+        XCTAssertEqual(seen.with { $0 }, ["other chat", "read once", "followed", "save", "saved chat", "saved peer", "write", "last", "nested write"])
     }
 
     func testReadsThatStartEachOtherLetTheWaitingWritesThrough() throws {
@@ -41,7 +42,7 @@ final class FirstReadTests: FolderTests {
         let done = expectation(description: "the last read")
 
         func read(_ number: Int) {
-            _ = postbox.first(history(of: .peer(peerId: other, threadId: nil), in: postbox), of: other).start(next: { _ in
+            _ = postbox.first(history(of: .peer(peerId: other, threadId: nil), in: postbox), of: [other]).start(next: { _ in
                 self.note("read \(number)")
                 number == 500 ? done.fulfill() : read(number + 1)
             })
@@ -72,28 +73,103 @@ final class FirstReadTests: FolderTests {
         }
     }
 
-    func testReceivedUpdatesNameTheChatsTheyChange() {
-        let state = AuthorizedAccountState.State(pts: 1, qts: 1, date: 1, seq: 1)
-        let start = AccountInitialState(state: state, peerIds: [], peerIdsRequiringLocalChatState: [], channelStates: [:], peerChatInfos: [:],
-                                        locallyGeneratedMessageTimestamps: [:], channelsToPollExplicitely: [])
-        var received = AccountMutableState(initialState: start, initialPeers: [:], initialReferencedReplyMessageIds: ReferencedReplyMessageIds(),
-                                           initialReferencedGeneralMessageIds: [], initialStoredMessages: [], initialStoredStories: [:],
-                                           initialReadInboxMaxIds: [:], storedMessagesByPeerIdAndTimestamp: [:], initialSentScheduledMessageIds: [])
-        func named(delivered: [Int64: PeerId] = [:]) -> Set<PeerId>? {
-            AccountFinalState(state: received, shouldPoll: false, incomplete: false, discard: false).changedChats(possiblyDelivered: delivered)
-        }
-
-        XCTAssertEqual(named(), [])
-        received.addMessages([message(4, date: 40)], location: .UpperHistoryBlock)
-        XCTAssertEqual(named(), [saved])
-        XCTAssertEqual(named(delivered: [1: other]), [saved, other])
-        received.deleteMessages([MessageId(peerId: other, namespace: Namespaces.Message.Cloud, id: 1)])
-        XCTAssertEqual(named(), [saved, other])
-        received.deleteMessagesWithGlobalIds([1])
-        XCTAssertNil(named(), "a deletion by number alone can be in any chat")
+    func testAWriteThatNamesNoChatIsWaitedForByEveryChat() throws {
+        initializeAccountManagement()
+        let comments = ReplyThreadMessageAttribute(count: 1, latestUsers: [], commentsPeerId: other, maxMessageId: nil, maxReadMessageId: nil)
+        XCTAssertEqual(try firstHistory(after: nil, shown: { $0.map { $0.attributes.count } }) { transaction in
+            transaction.addPeer(self.other)
+            let post = self.message(3, date: 30, attributes: [comments])
+            transaction.updateMessage(post.index!.id) { _ in .update(post) }
+        }, [0, 0, 0, 1])
+        XCTAssertEqual(try firstHistory(after: nil) { transaction in
+            let sending = MessageId(peerId: self.saved, namespace: Namespaces.Message.Local, id: 7)
+            transaction.updateMessage(sending) { _ in .update(self.message(5, date: 50)) }
+        }, [1, 2, 3, 5])
     }
 
-    private func firstHistory(after named: Set<PeerId>?, _ change: @escaping (Transaction) -> Void) throws -> [Int32] {
+    func testAPeerThatIsBeingAddedIsFound() throws {
+        for named in [Set([saved]), nil] {
+            for follows in [true, false] {
+                let postbox = try XCTUnwrap(testPostbox(root.appendingPathComponent(UUID().uuidString)))
+                let data = TelegramEngine.EngineData(accountPeerId: other, postbox: postbox), item = TelegramEngine.EngineData.Item.Peer.Peer(id: saved)
+                _ = postbox.transaction(changing: [other]) { _ in Thread.sleep(forTimeInterval: 0.08) }.start()
+                _ = postbox.transaction(changing: named) { $0.addPeer(self.saved) }.start()
+                let peer = awaited(follows ? data.subscribe(item) : data.get(item))
+                XCTAssertEqual(try XCTUnwrap(peer)?.id, saved)
+            }
+        }
+    }
+
+    func testAReadStartsInItsTurnAtTheLatest() {
+        let queue = Queue(), started = expectation(description: "the read")
+        queue.justDispatch { self.held.wait() }
+        queue.justDispatch { queue.justDispatch { self.note("write") } }
+        _ = queue.startFirst(when: { false }) {
+            self.note("read")
+            started.fulfill()
+        }
+        queue.justDispatch { queue.justDispatch { self.note("later write") } }
+        held.signal()
+
+        wait(for: [started], timeout: 30)
+        queue.sync {}
+        XCTAssertEqual(seen.with { $0.prefix(2) }, ["write", "read"])
+    }
+
+    func testAReadOfNoCertainChatWaitsForEveryChangeOfAChat() throws {
+        for (named, order) in [(Set([saved]), ["change", "read", "write"]), (nil, ["change", "read", "write"]), ([], ["read", "change", "write"])] {
+            let postbox = try XCTUnwrap(testPostbox(root.appendingPathComponent(UUID().uuidString))), done = expectation(description: "the last write")
+            _ = seen.swap([])
+            _ = postbox.transaction(changing: []) { _ in Thread.sleep(forTimeInterval: 0.08) }.start()
+            _ = postbox.transaction(changing: named) { _ in self.note("change") }.start()
+            let read = Signal<Void, NoError> { _ in
+                self.note("read")
+                return EmptyDisposable
+            }
+            _ = postbox.first(read, of: nil).start()
+            _ = postbox.transaction(changing: []) { _ in self.note("write") }.start(completed: { done.fulfill() })
+
+            wait(for: [done], timeout: 30)
+            XCTAssertEqual(seen.with { $0 }, order)
+        }
+    }
+
+    func testACancelledReadNeverStarts() throws {
+        let postbox = try XCTUnwrap(testPostbox(root)), done = expectation(description: "the last write")
+        let read = Signal<Void, NoError> { _ in
+            self.note("read")
+            return EmptyDisposable
+        }
+        _ = postbox.transaction(changing: [saved]) { _ in self.held.wait() }.start()
+        let waiting = [saved, other].map { postbox.first(read, of: [$0]).start() }
+        waiting.forEach { $0.dispose() }
+        held.signal()
+        _ = postbox.transaction { _ in }.start(completed: { done.fulfill() })
+
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(seen.with { $0 }, [])
+    }
+
+    func testWritesThatAReadStartsKeepTheirTurn() throws {
+        let postbox = try XCTUnwrap(testPostbox(root)), done = expectation(description: "the last write")
+        let read = Signal<Void, NoError> { _ in
+            self.note("read")
+            _ = postbox.transaction { _ in self.note("third write") }.start()
+            _ = postbox.transaction { _ in self.note("fourth write") }.start(completed: { done.fulfill() })
+            return EmptyDisposable
+        }
+        _ = postbox.transaction(changing: []) { _ in self.held.wait() }.start()
+        _ = postbox.transaction(changing: []) { _ in self.note("first write") }.start()
+        _ = postbox.transaction(changing: []) { _ in self.note("second write") }.start()
+        _ = postbox.first(read, of: [other]).start()
+        held.signal()
+
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(seen.with { $0 }, ["read", "first write", "second write", "third write", "fourth write"])
+    }
+
+    private func firstHistory(after named: Set<PeerId>?, shown: @escaping ([Message]) -> [Int] = { $0.map { Int($0.id.id) } },
+                              _ change: @escaping (Transaction) -> Void) throws -> [Int] {
         let postbox = try XCTUnwrap(testPostbox(root.appendingPathComponent(UUID().uuidString)))
         _ = awaited(postbox.transaction { transaction in
             self.store([1, 2, 3].map { self.message($0, date: $0 * 10) } + [self.message(7, date: 25, isSending: true)], in: transaction)
@@ -102,12 +178,12 @@ final class FirstReadTests: FolderTests {
         _ = postbox.transaction(changing: [other]) { _ in Thread.sleep(forTimeInterval: 0.08) }.start()
         _ = postbox.transaction(changing: named, change).start()
         _ = postbox.transaction(changing: [other]) { _ in _ = unrelated.swap(true) }.start()
-        let first = postbox.first(history(of: .peer(peerId: saved, threadId: nil), in: postbox), of: saved)
-        let shown = awaited(first |> map { view in
+        let read = postbox.first(history(of: .peer(peerId: saved, threadId: nil), in: postbox), of: [saved])
+        let first = awaited(read |> map { view in
             XCTAssertFalse(unrelated.with { $0 })
-            return view.0.entries.map { $0.message.id.id }
+            return shown(view.0.entries.map { $0.message })
         })
-        return try XCTUnwrap(shown)
+        return try XCTUnwrap(first)
     }
 
     private func store(_ messages: [StoreMessage], in transaction: Transaction) {
@@ -115,10 +191,19 @@ final class FirstReadTests: FolderTests {
         transaction.closeHistoryRange(peerId: saved, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
     }
 
-    private func message(_ number: Int32, date: Int32, isSending: Bool = false) -> StoreMessage {
+    private func message(_ number: Int32, date: Int32, isSending: Bool = false, attributes: [MessageAttribute] = []) -> StoreMessage {
         let namespace = isSending ? Namespaces.Message.Local : Namespaces.Message.Cloud
         return StoreMessage(id: MessageId(peerId: saved, namespace: namespace, id: number), customStableId: nil, globallyUniqueId: nil, groupingKey: nil,
                             threadId: nil, timestamp: date, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: nil,
-                            text: "", attributes: [], media: [])
+                            text: "", attributes: attributes, media: [])
+    }
+}
+
+private extension Transaction {
+    func addPeer(_ id: PeerId) {
+        updatePeersInternal([TelegramUser(id: id, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil,
+                                          restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil,
+                                          backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil,
+                                          verificationIconFileId: nil)]) { _, updated in updated }
     }
 }
