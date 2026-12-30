@@ -346,20 +346,19 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
 
     private func updateDimming() {
         guard reactions, textView.context != nil else { return }
-        let emojis = textView.emojis
+        let fileIds = textView.view.emojiFileIds
         var remaining = level.map(Value.int) ?? .null
-        for start in stride(from: 0, to: emojis.count, by: 64) {
-            let batch = emojis[start ..< min(start + 64, emojis.count)]
-            let flags = batch.map { Value.bool(builtin.contains($0.fileId)) }
+        var all: [Float] = []
+        all.reserveCapacity(fileIds.count)
+        for start in stride(from: 0, to: fileIds.count, by: 64) {
+            let batch = fileIds[start ..< min(start + 64, fileIds.count)]
+            let flags = batch.map { Value.bool(builtin.contains($0)) }
             guard let quota = Self.presentation("dim", [.list(flags), remaining], result: "quota"),
                   let opacities = quota["opacities"]?.asList else { return }
             remaining = quota["remaining"] ?? .null
-            for (emoji, value) in zip(batch, opacities) {
-                if let opacity = value.asFiniteFloat, emoji.attachmentLayer.opacity != opacity {
-                    emoji.attachmentLayer.opacity = opacity
-                }
-            }
+            all.append(contentsOf: opacities.map { $0.asFiniteFloat ?? 1 })
         }
+        textView.view.setEmojiOpacities(all)
     }
 
     private func updateEmoji(_ enabled: Bool, paletteChanged: Bool, tint: PlatformColor) {
@@ -465,7 +464,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         builtin = Set((options["builtin"]?.asList ?? []).compactMap { Int64($0.text) })
         let policy = Self.playPolicy(field)
         if textView.interactions.emojiPlayPolicy != policy {
-            textView.interactions.emojiPlayPolicy = policy
             textView.updatePlayPolicy(policy)
         }
         showsCounter = field["counter"]?.isTruthy == true

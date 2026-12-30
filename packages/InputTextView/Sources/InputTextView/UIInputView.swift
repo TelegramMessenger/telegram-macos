@@ -1,5 +1,6 @@
 import OnDeviceSpeech
 import AppAnalytics
+import Colors
 import Foundation
 import FoundationUtils
 import InputView
@@ -10,54 +11,10 @@ import TelegramCore
 import InAppSettings
 import TelegramUtils
 import TelegramContext
-import InlineStickerLayer
 import TelegramTheme; import PlatformServices
 import InputDataUI; import FeatureNavigation
 import LoomCore
 import LoomUI
-
-public final class InputAnimatedEmojiAttach: InputEmojiLayerAttachment {
-    public let attachmentLayer = SimpleLayer()
-    public let renderSize: CGSize
-    public var fileId: Int64 { attachment.fileId }
-
-    private let attachment: TextInputTextCustomEmojiAttribute
-    private let context: any AccountContextProtocol
-    private let textColor: PlatformColor
-    private weak var hostView: PlatformHost? { didSet { media?.superview = hostView } }
-    private var media: InlineStickerItemLayer?
-
-    init(attachment: TextInputTextCustomEmojiAttribute, size: CGSize, context: any AccountContextProtocol, textColor: PlatformColor, playPolicy: LottiePlayPolicy) {
-        self.attachment = attachment
-        self.renderSize = size
-        self.context = context
-        self.textColor = textColor
-        attachmentLayer.masksToBounds = false
-        updatePlayPolicy(playPolicy)
-    }
-
-    public func hosted(in view: LoomView?) {
-        hostView = view
-        if view != nil { media?.isPlayable = !isLite(.emoji) }
-    }
-
-    public func setRenderFrame(_ frame: CGRect) {
-        media?.frame = frame
-    }
-
-    public func updatePlayPolicy(_ playPolicy: LottiePlayPolicy) {
-        let previousFrame = media?.frame
-        media?.removeFromSuperlayer()
-        let media = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                           emoji: .init(fileId: fileId, file: attachment.file, emoji: ""),
-                                           size: renderSize, playPolicy: playPolicy, textColor: textColor)
-        media.superview = hostView
-        media.isPlayable = hostView != nil && !isLite(.emoji)
-        if let previousFrame { media.frame = previousFrame }
-        attachmentLayer.addSublayer(media)
-        self.media = media
-    }
-}
 
 public final class TextView_Interactions {
     public private(set) var presentation: Updated_ChatTextInputState
@@ -466,22 +423,23 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         self.interactions = interactions
         view.delegate = self
 
-        self.view.emojiLayerProvider = { [weak self] attachment, size, theme in
+        self.view.emojiFrameProvider = { [weak self] attachment, _, theme in
             guard let self, let context = self.context else { return nil }
-            return InputAnimatedEmojiAttach(attachment: self.withKnownFile(attachment), size: size, context: context,
-                                            textColor: theme.textColor, playPolicy: self.interactions.emojiPlayPolicy)
+            let resolved = self.withKnownFile(attachment)
+            let still = isLite(.emoji) || Platform.current.accessibility.reduceMotion
+            guard let reg = EmojiFrames.register(fileId: resolved.fileId, file: resolved.file, context: context,
+                                                 textColor: theme.textColor, explicitColor: resolved.color,
+                                                 resolveFile: { [weak context] id in context?.inlinePacksContext.load(fileId: id) ?? .single(nil) }) else { return nil }
+            let mode = self.interactions.emojiPlayPolicy.frameMode(still: still || reg.kind == .stillImage)
+            return InputEmojiFrame(key: reg.key, mode: mode, tint: reg.tint?.loomSRGBHex(uppercase: false),
+                                   dimensions: resolved.file?.dimensions?.size, registration: reg.registration)
         }
         observeInput()
     }
-    
+
     public func updatePlayPolicy(_ playPolicy: LottiePlayPolicy) {
-        for emoji in emojis {
-            emoji.updatePlayPolicy(playPolicy)
-        }
-    }
-    
-    public var emojis:[InputAnimatedEmojiAttach] {
-        return view.emojiAttachments.compactMap { $0 as? InputAnimatedEmojiAttach }
+        interactions.emojiPlayPolicy = playPolicy
+        view.invalidateEmojiFrames()
     }
     
     
