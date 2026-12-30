@@ -38,7 +38,7 @@ public struct ChatListPreviewText: Equatable {
     }
 
     public static let clown = "🤡"
-    public static let previewCharactersPerLine = String.previewCharactersPerLine
+    public static let previewCharactersPerLine = 400
 
     public private(set) var text: String
     public private(set) var marks: [Mark]
