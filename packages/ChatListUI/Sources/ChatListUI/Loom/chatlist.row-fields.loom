@@ -65,7 +65,7 @@ func preview(chat, active) = active && chat.textActive != nil ? chat.textActive 
 
 export func folderTag(title, marks, color, single, animated) {
     let label = upper(title)
-    let runs = count(marks) == 0 ? [] : textRuns(label, marks, ["weight": "bold"])
+    let runs = count(marks) == 0 ? [] : map(textRuns(title, marks, ["weight": "bold"]), r => r.emoji == nil ? [...r, "text": upper(r.text)] : r)
     let visible = count(runs) == 0 ? label : join(map(runs, r => r.emoji == nil ? r.text : "🤡"), "")
     let still = !animated && count(runs) > 0
     return ["text": label, "color": "chatListFolderTagInk." + str(color), "fill": "chatListFolderTagFill." + str(color),
