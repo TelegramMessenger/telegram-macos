@@ -224,6 +224,19 @@ class CopyTests(FolderTests):
         self.assertEqual((old / changed.name).stat().st_mode, changed.stat().st_mode)
         self.assertTrue(os.path.samefile(unchanged, old / unchanged.name))
 
+    def test_failed_copy_preserves_an_existing_regular_file(self):
+        old = self.put("old/a", b"before")
+        self.put("new/a", b"after")
+
+        def incomplete(source, destination):
+            Path(destination).write_bytes(b"partial")
+            raise OSError("no space left")
+
+        with patch.object(files.shutil, "copyfile", incomplete), self.assertRaisesRegex(OSError, "no space left"):
+            files.mirror(self.root / "new", self.root / "old")
+        self.assertEqual(old.read_bytes(), b"before")
+        self.assertEqual(list(old.parent.iterdir()), [old])
+
     def test_failed_mirror_copy_does_not_change_a_hard_link(self):
         original = self.put("original/a.swift", b"before")
         self.put("new/a.swift", b"after")
