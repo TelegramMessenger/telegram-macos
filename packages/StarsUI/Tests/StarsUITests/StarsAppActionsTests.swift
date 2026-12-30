@@ -34,4 +34,17 @@ final class StarsAppActionsTests: EnglishTestCase {
         XCTAssertTrue(AppActions.isRegistered(.starsCanManageOnchainGift))
         XCTAssertTrue(AppActions.isRegistered(.starsPerformOnchainGiftAction))
     }
+
+    func testGiftTransferRejectsGroupChannelsButAcceptsBroadcastChannels() {
+        func channel(_ info: TelegramChannelInfo) -> EnginePeer {
+            EnginePeer(TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1)), accessHash: nil,
+                title: "Test", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: info,
+                flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
+                nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil,
+                approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil,
+                linkedMonoforumId: nil))
+        }
+        XCTAssertFalse(giftTransferRecipientIsAllowed(channel(.group(.init(flags: [])))))
+        XCTAssertTrue(giftTransferRecipientIsAllowed(channel(.broadcast(.init(flags: [])))))
+    }
 }

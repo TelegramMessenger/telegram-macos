@@ -11,6 +11,18 @@ import TelegramTheme
 import TelegramContext
 import TelegramCore
 
+func giftTransferRecipientIsAllowed(_ peer: EnginePeer) -> Bool {
+    switch peer {
+    case let .user(user):
+        return user.botInfo == nil
+    case let .channel(channel):
+        if case .broadcast = channel.info { return true }
+        return false
+    default:
+        return false
+    }
+}
+
 func presentGiftTransfer(
     context: any AccountContextProtocol,
     window: PlatformWindow,
@@ -48,12 +60,15 @@ func presentGiftTransfer(
         }
         guard let id = Int64(value.text).map(EnginePeer.Id.init),
               HiddenChatsContext.context(for: context.account).current.isVisible(id),
-              let stored = avatars.peer(id), id != context.peerId, !EnginePeer(stored).isDeleted,
-              stored.isChannel || (stored.isUser && !stored.isBot) else {
+              let stored = avatars.peer(id), id != context.peerId, !EnginePeer(stored).isDeleted else {
             _ = screen.handle("recipientUnavailable")
             return
         }
         let peer = EnginePeer(stored)
+        guard giftTransferRecipientIsAllowed(peer) else {
+            _ = screen.handle("recipientUnavailable")
+            return
+        }
         let transferContext = analyticsContext.restricting(peerId: id)
         let lifetime = transferContext.beginPresentation()
         guard let page = LoomScreens.controller("stars.gift.transfer.confirm", context: context,
