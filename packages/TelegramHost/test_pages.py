@@ -1361,6 +1361,18 @@ class PageSelectionTests(unittest.TestCase):
                     self.assertEqual(self.refuse(folder / "Telegram"),
                                      f"Cannot read page registry {manifest}: expected a list of page objects with string ids.")
 
+    def test_invalid_page_inputs_are_refused_with_the_field_and_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary).resolve()
+            manifest = folder / "Broken.resources" / "Loom" / "screens.json"
+            manifest.parent.mkdir(parents=True)
+            for field in ("requires", "libraries"):
+                for value in (None, "account", {}, ["account", 1], [[]]):
+                    with self.subTest(field=field, value=value):
+                        manifest.write_text(json.dumps([{"id": "settings.root", field: value}]), encoding="utf-8")
+                        self.assertEqual(self.refuse(folder / "Telegram"),
+                                         f"Cannot read page registry {manifest}: settings.root.{field} must be a list of strings.")
+
     def test_a_program_that_cannot_start_is_refused_in_one_sentence(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(pages, "documents", return_value={}), \
                 patch.object(pages, "registry", return_value=({"chat.screen": {"id": "chat.screen"}}, {})):
