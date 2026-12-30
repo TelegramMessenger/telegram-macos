@@ -12,6 +12,7 @@ import monetization
 import navigate
 import time
 import ui
+import "telegram:refusals"
 import timer from "telegram:timer"
 
 state peerId = ""
@@ -49,8 +50,8 @@ on withdrawChosen(amount) {
     if amount != nil && amount > 0 && !checking {
         checking = true
         try {
-            await monetization.checkWithdrawal()
-            emit("withdrawChecked", amount, "none")
+            let late = await race(monetization.checkWithdrawal(), time.sleep(saveReplyTimeout))
+            emit("withdrawChecked", amount, late == true ? "timeout" : "none")
         } catch err {
             emit("withdrawChecked", amount, err)
         }
@@ -61,7 +62,7 @@ on withdrawChecked(amount, result) {
     if checking {
         checking = false
         if result == "tooFresh" { ui.info(l10n("Monetization.Withdraw.Error.Text")) }
-        if result == "unknown" { ui.info(l10n("UnknownError")) }
+        if result == "unknown" || result == "timeout" { ui.info(refusal(result)) }
         if result == "password" {
             monetization.authorizeWithdrawal(peerId, "withdrawalURL", amount, l10n("Monetization.Withdraw.EnterPassword.Title"), l10n("Monetization.Withdraw.EnterPassword.Text"), l10n("Login.FloodWait"), l10n("Monetization.Withdraw.Error.Text"), minimumText(withdrawalMinimum ?? 1000))
         }

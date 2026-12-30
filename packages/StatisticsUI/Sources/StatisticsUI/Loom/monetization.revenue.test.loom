@@ -38,6 +38,20 @@ test "transaction presentation computes titles, dates, details, icons and positi
     expect(element("tx-topup").text == "Play Market Stars Top-Up Nov 21 +10")
 }
 
+test "a withdrawal without an answer gives both buttons back after 30 seconds and asks for no password later" {
+    scenario("silent")
+    handle("withdrawalChosen", args: [1500])
+    advance(29999)
+    expect(starsPending() && !tonWithdrawalEnabled())
+    advance(1)
+    expect(!starsPending() && tonWithdrawalEnabled())
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(20000)
+    expectCall("monetization.authorizeWithdrawal", count: 0)
+    handle("withdrawTon")
+    expectCall("monetization.checkWithdrawal", count: 2)
+}
+
 test "ads toggle gates on boostLevel readiness and threshold" {
     set(
         revenue: [

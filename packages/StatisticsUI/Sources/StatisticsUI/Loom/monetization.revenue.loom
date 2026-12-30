@@ -12,6 +12,7 @@ import navigate
 import text
 import time
 import ui
+import "telegram:refusals"
 import amounts from "telegram:amounts"
 import timer from "telegram:timer"
 
@@ -74,8 +75,8 @@ on withdrawalChosen(value) {
 
 on checkWithdrawal() {
     try {
-        await monetization.checkWithdrawal()
-        emit("withdrawalChecked", "none")
+        let late = await race(monetization.checkWithdrawal(), time.sleep(saveReplyTimeout))
+        emit("withdrawalChecked", late == true ? "timeout" : "none")
     } catch err {
         emit("withdrawalChecked", err)
     }
@@ -91,7 +92,7 @@ on withdrawalChecked(result) {
         else {
             if result == "tooFresh" { ui.info(l10n("Monetization.Withdraw.Error.Text")) }
             else {
-                if result == "unknown" { ui.info(l10n("UnknownError")) }
+                if result == "unknown" || result == "timeout" { ui.info(refusal(result)) }
             }
         }
     }
