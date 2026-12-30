@@ -23,6 +23,7 @@ state configMax = nil from account.config("ton_stargift_resale_amount_max")
 state locale = nil from app.locale()
 state openedText = nil
 state unsaved = false from ui.unsaved(hasDraft())
+state answered = false
 
 let defaultMinimum = 10000000
 let defaultMaximum = 1000000000000000
@@ -107,7 +108,8 @@ on primary() {
     let amount = validAmount(amountText)
     if amount == nil {
         ui.shake("price")
-    } else {
+    } else if !answered {
+        answered = true
         ui.done(amount)
     }
 }
