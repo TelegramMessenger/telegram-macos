@@ -55,6 +55,7 @@ test "ads toggle gates on boostLevel readiness and threshold" {
         revenuePeerId: "42"
     )
     expect(!element("withdraw-ton").exists)
+    expect(element("ads.switch").exists)
     tap("ads")
     expectCall("navigate.boost", count: 0)
     expectCall("monetization.setAdsRestricted", count: 0)
