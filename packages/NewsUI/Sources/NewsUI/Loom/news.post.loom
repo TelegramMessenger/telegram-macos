@@ -404,7 +404,8 @@ func newsFileExtBadge(name) {
     let segs = name == nil ? [] : split(name, "/")
     let base = count(segs) > 0 ? segs[count(segs) - 1] : ""
     let parts = base == "" ? [] : split(base, ".")
-    let ext = count(parts) > 2 || (count(parts) == 2 && parts[0] != "") ? upper(parts[count(parts) - 1]) : ""
+    let tail = count(parts) > 2 || (count(parts) == 2 && parts[0] != "") ? upper(parts[count(parts) - 1]) : ""
+    let ext = contains(tail, " ") ? "" : tail
     return count(ext) <= 4 ? ext : substring(ext, 0, 4)
 }
 
