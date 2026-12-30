@@ -1,5 +1,5 @@
 {
-  "libraries": {"ui.ask": {"value": {"button": "ok", "ok": true, "checked": false}}, "app.now": {"value": 1700000900}},
+  "libraries": {"ui.ask": {"value": {"button": "ok", "ok": true, "checked": false}, "delayMs": 1}, "app.now": {"value": 1700000900}},
   "state": {"locale": {"language": "en_GB", "decimalSeparator": ".", "groupingSeparator": ","}, "info": {"ready": true, "phase": "wallet", "canSign": false, "canExportPhrase": true, "canEnableBackup": true, "backupEnabled": true, "previous": [
     {"id": "w1", "address": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "balance": 1000000000, "lastUsedAt": 1700000500},
     {"id": "w2", "address": "EQCa7Hn3Lp0Qw8ZrT2bVx5KyMs9DfG4jUe6NoPiRtWlBhCkA", "balance": 12500000000, "lastUsedAt": 1699910000},

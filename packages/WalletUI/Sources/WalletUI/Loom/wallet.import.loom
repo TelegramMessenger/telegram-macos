@@ -26,6 +26,7 @@ import "./wallet.address.loom"
 state data = ["ready": false, "mode": "importWallet", "words": [], "suggestions": nil, "pending": false] from app.secretWords()
 state button = ["title": "Wallet.ImportController.Import", "enabled": false, "loading": false]
 state backupVerification = false
+state askingClose = false
 state invalidAt = -1
 state announcesImport = false
 state insets = ["top": 0, "bottom": 0]
@@ -68,7 +69,7 @@ on appear() { app.wordClipboard() }
 on reappear() { app.wordClipboard() }
 
 on select(id, index) {
-    if id == "word_count" {
+    if id == "word_count" && !submitting() && !isVerification() {
         app.wordCount(index == 1 ? 24 : 12)
     }
 }
@@ -84,6 +85,7 @@ on wordFocused(index) {
 }
 
 on wordSubmit(index) {
+    if submitting() { return }
     let word = data.words[index]
     let isLast = index == count(data.words) - 1
     if word != nil {
@@ -228,8 +230,15 @@ on completed(shouldClose) {
 
 on close() {
     if backupVerification {
-        let answer = await ui.ask(["title": l10n("Wallet.WordsController.CancelDisablingTitle"), "text": l10n("Wallet.WordsController.CancelDisablingInfo"), "ok": l10n("Wallet.WordsController.CancelDisabling"), "cancel": l10n("Wallet.WordsController.Continue"), "palette": "wallet"])
-        if answer.ok { app.cancelSecret() }
+        if !askingClose {
+            askingClose = true
+            var answer = nil
+            try {
+                answer = await ui.ask(["title": l10n("Wallet.WordsController.CancelDisablingTitle"), "text": l10n("Wallet.WordsController.CancelDisablingInfo"), "ok": l10n("Wallet.WordsController.CancelDisabling"), "cancel": l10n("Wallet.WordsController.Continue"), "palette": "wallet"])
+            } catch _ {}
+            askingClose = false
+            if answer.ok { app.cancelSecret() }
+        }
     } else {
         app.cancelWords()
         ui.done()
