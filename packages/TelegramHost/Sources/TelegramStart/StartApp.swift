@@ -32,7 +32,7 @@ final class StartApp {
     private static let savingTime: TimeInterval = 2
     let window: PortableWindow
     private(set) var unopened: String?
-    private var waitingLink: (link: String, receivedWhileLocked: Bool)?, waitingFiles: [URL] = []
+    private var waitingLinks: [(link: String, receivedWhileLocked: Bool)] = [], waitingFiles: [URL] = []
     private let folder: StartFolder
     let warn: (String) -> Void
     private let language: AppLanguage
@@ -138,7 +138,7 @@ final class StartApp {
         switch arrival {
         case let .link(link):
             guard AppLinks.accepts(link) else { return }
-            waitingLink = (link, receivedWhileLocked || shared.lock.state.isPasscodeLocked)
+            waitingLinks.append((link, receivedWhileLocked || shared.lock.state.isPasscodeLocked))
         case let .files(files): for file in files where !waitingFiles.contains(file) { waitingFiles.append(file) }
         }
         window.makeKeyAndOrderFront(nil)
@@ -148,14 +148,14 @@ final class StartApp {
     private func openArrivals() {
         if let quit = waitingQuit, !shared.lock.state.isLocked { waitingQuit = nil; leave(openWindows, then: quit) }
         guard !shared.lock.state.isPasscodeLocked, context != nil || signIn != nil && shared.openAccounts.state?.primary == nil else { return }
-        if let (link, startsInteractively) = waitingLink {
+        let links = waitingLinks
+        waitingLinks = []
+        for (link, startsInteractively) in links {
             if let context {
-                waitingLink = nil
                 NotificationNavigation.uncoverChats()
-                window.makeKeyAndOrderFront(nil)
                 AppLinks.open(link, startsInteractively: startsInteractively, in: context)
-            } else if AppLinks.openSignedOut(link, accountManager: shared.accountManager) {
-                waitingLink = nil
+            } else if !AppLinks.openSignedOut(link, accountManager: shared.accountManager) {
+                waitingLinks.append((link, startsInteractively))
             }
         }
         let files = waitingFiles
