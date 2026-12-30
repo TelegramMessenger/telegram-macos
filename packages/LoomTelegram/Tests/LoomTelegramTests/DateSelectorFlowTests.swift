@@ -13,32 +13,25 @@ final class DateSelectorFlowTests: XCTestCase {
         var loomTimeZone: TimeZone { calendar?.timeZone ?? TimeZone(secondsFromGMT: 0)! }
         func localized(_ key: String) -> String { DateSelectorFlowTests.strings[key] ?? key }
         let today = 20 * 86400
-        var now: Double = 0
+        lazy var now = Double(today + 10 * 3600 + 30 * 60 + 15)
         var online = false
         var premium = true
         var calls: [Call] = []
         var results: [Value] = []
         var calendar: Calendar?
 
-        init() { now = Double(today + 10 * 3600 + 30 * 60 + 15) }
-
         func moment(_ seconds: Int) -> Value {
-            if let calendar {
-                let date = Date(timeIntervalSince1970: Double(seconds)), start = calendar.startOfDay(for: date)
-                let clock = calendar.dateComponents([.day, .hour, .minute, .second], from: date)
-                return [
-                    "start": .int(Int(start.timeIntervalSince1970)), "title": .string("Day \(clock.day!)"),
-                    "today": .bool(calendar.isDate(date, inSameDayAs: Date(timeIntervalSince1970: now))),
-                    "hours": .int(clock.hour!), "minutes": .int(clock.minute!), "seconds": .int(clock.second!),
-                    "time": .string(String(format: "%02d:%02d", clock.hour!, clock.minute!)),
-                ]
-            }
-            let start = seconds - seconds % 86400
-            let clock = seconds - start, hours = clock / 3600, minutes = clock % 3600 / 60
+            var local = calendar ?? Calendar(identifier: .gregorian)
+            local.timeZone = loomTimeZone
+            let date = Date(timeIntervalSince1970: Double(seconds))
+            let start = Int(local.startOfDay(for: date).timeIntervalSince1970)
+            let clock = local.dateComponents([.day, .hour, .minute, .second], from: date)
+            let title = calendar == nil ? (start == today ? "Today" : "Day \(start / 86400)") : "Day \(clock.day!)"
             return [
-                "start": .int(start), "title": .string(start == today ? "Today" : "Day \(start / 86400)"), "today": .bool(start == Int(now) - Int(now) % 86400),
-                "hours": .int(hours), "minutes": .int(minutes), "seconds": .int(clock % 60),
-                "time": .string(String(format: "%02d:%02d", hours, minutes)),
+                "start": .int(start), "title": .string(title),
+                "today": .bool(local.isDate(date, inSameDayAs: Date(timeIntervalSince1970: now))),
+                "hours": .int(clock.hour!), "minutes": .int(clock.minute!), "seconds": .int(clock.second!),
+                "time": .string(String(format: "%02d:%02d", clock.hour!, clock.minute!)),
             ]
         }
     }
@@ -84,13 +77,11 @@ final class DateSelectorFlowTests: XCTestCase {
         libraries.implementAction("ui.done") { args, _ in fixture.results.append(args.first ?? .null) }
         LoomTelegramModules.register()
         let document = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
-        XCTAssertEqual(document.meta["presentation"], "modal")
-        XCTAssertEqual(document.meta["analytics"], "app.date_picker")
-        XCTAssertEqual(document.meta["closeButton"], true)
-        XCTAssertEqual(document.meta["width"], 330)
-        XCTAssertEqual(document.meta["ready"], "online")
-        XCTAssertEqual(document.meta["returnKey"], "primary")
-        XCTAssertEqual(document.meta["buttonState"], "button")
+        let metadata: [String: Value] = [
+            "presentation": "modal", "analytics": "app.date_picker", "closeButton": true, "width": 330,
+            "ready": "online", "returnKey": "primary", "buttonState": "button",
+        ]
+        for (key, value) in metadata { XCTAssertEqual(document.meta[key], value, key) }
         let runtime = LoomRustSession(document: document, environment: fixture, initialState: [
             "mode": .string(mode), "peerId": .string(mode == "schedule" ? "2" : ""), "start": start.map { .int($0) } ?? .null, "period": period,
             "info": .string(info), "action": .string(action), "doneTitleKey": .string(doneTitleKey),
@@ -191,10 +182,15 @@ final class DateSelectorFlowTests: XCTestCase {
     }
 
     func testSendReturnsTheMoment() throws {
-        let runtime = try screen(fixture, start: fixture.today + 12 * 3600, period: 86400)
+        let start = fixture.today + 12 * 3600
+        let result: Value = ["date": .int(start), "period": 86400]
+        let runtime = try screen(fixture, start: start, period: 86400)
         try tap(runtime, "send")
+        XCTAssertEqual(fixture.results, [result])
         XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.results, [["date": .int(fixture.today + 12 * 3600), "period": 86400], ["date": .int(fixture.today + 12 * 3600), "period": 86400]])
+        XCTAssertEqual(fixture.results, [result])
+        XCTAssertTrue(try screen(fixture, start: start, period: 86400).handle("primary"))
+        XCTAssertEqual(fixture.results, [result, result])
     }
 
     func testPastTimeShakesInsteadOfSending() throws {
@@ -249,17 +245,17 @@ final class DateSelectorFlowTests: XCTestCase {
 
     func testClockChangeDaysKeepThePickedTime() throws {
         for (month, day) in [(3, 14), (11, 7)] {
-            let (fixture, unix, midnight) = try newYork(month, day - 2, 12)
-            let runtime = try screen(fixture, start: midnight + 86400 + 15 * 3600)
-            XCTAssertTrue(runtime.handle("dayPicked", [.int(unix(month, day, 0, 0))]))
-            _ = runtime.flush()
-            XCTAssertEqual(runtime.value(of: "time"), time(15, 0))
             for (hour, minute) in [(0, 30), (9, 0), (15, 0), (23, 30)] {
+                let (fixture, unix, midnight) = try newYork(month, day - 2, 12)
+                let runtime = try screen(fixture, start: midnight + 86400 + 15 * 3600)
+                XCTAssertTrue(runtime.handle("dayPicked", [.int(unix(month, day, 0, 0))]))
+                _ = runtime.flush()
+                XCTAssertEqual(runtime.value(of: "time"), time(15, 0))
                 try pickTime(time(hour, minute), in: runtime)
                 XCTAssertEqual(runtime.value(of: "time"), time(hour, minute))
                 XCTAssertEqual(runtime.value(of: "sendTitle"), .string(String(format: "Send on Day %d at %02d:%02d", day, hour, minute)))
                 try tap(runtime, "send")
-                XCTAssertEqual(fixture.results.last, ["date": .int(unix(month, day, hour, minute)), "period": .null])
+                XCTAssertEqual(fixture.results, [["date": .int(unix(month, day, hour, minute)), "period": .null]])
             }
         }
     }
@@ -290,13 +286,9 @@ final class DateSelectorFlowTests: XCTestCase {
         let menu = try XCTUnwrap(fixture.calls.first)
         XCTAssertEqual(menu.name, "ui.menu")
         XCTAssertEqual(menu.args.first, "periodPicked")
-        let items = (menu.args[1].asList ?? []).map { item -> (String, Int) in
-            guard case let .record(fields) = item else { return ("", -1) }
-            return (fields["title"]?.text ?? "", fields["id"]?.asInt ?? -1)
-        }
-        let titles = items.map(\.0)
-        XCTAssertEqual(titles, ["Never", "Every Day", "Every Week", "Every Two Weeks", "Every Month", "Every Three Months", "Every Six Months", "Every Year"])
-        XCTAssertEqual(items.map(\.1), Array(0...7))
+        let items = try XCTUnwrap(menu.args[1].asList)
+        XCTAssertEqual(items.map { $0.field("title")?.text }, ["Never", "Every Day", "Every Week", "Every Two Weeks", "Every Month", "Every Three Months", "Every Six Months", "Every Year"])
+        XCTAssertEqual(items.map { $0.field("id")?.asInt }, Array(0...7))
         XCTAssertTrue(runtime.handle("periodPicked", [.int(4)]))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "period"), 2592000)
@@ -337,7 +329,10 @@ final class DateSelectorFlowTests: XCTestCase {
     func testCloseAndEscapeCancel() throws {
         let runtime = try screen(fixture, start: fixture.today + 86400)
         XCTAssertTrue(runtime.handle("closeButton"))
+        XCTAssertEqual(fixture.results, ["cancel"])
         XCTAssertTrue(runtime.handle("key", ["escape"]))
+        XCTAssertEqual(fixture.results, ["cancel"])
+        XCTAssertTrue(try screen(fixture, start: fixture.today + 86400).handle("key", ["escape"]))
         XCTAssertEqual(fixture.results, ["cancel", "cancel"])
         for name in ["return", "tab", "up", "down", "left", "right", "delete", "search", "cmd1"] {
             XCTAssertTrue(runtime.handle("key", [.string(name)]))
@@ -348,7 +343,10 @@ final class DateSelectorFlowTests: XCTestCase {
     }
 
     func testDateActionShowsInfoAndAction() throws {
-        let runtime = try screen(fixture, mode: "dateAction", start: fixture.today + 86400 + 3600 + 42, info: "Publish the post at the chosen time.", action: "Publish Now")
+        func open() throws -> LoomRustSession {
+            try screen(fixture, mode: "dateAction", start: fixture.today + 86400 + 3600 + 42, info: "Publish the post at the chosen time.", action: "Publish Now")
+        }
+        let runtime = try open()
         XCTAssertEqual(element("info", in: runtime)?.style.text, "Publish the post at the chosen time.")
         XCTAssertEqual(texts(runtime), ["Day 21", "at", "Publish the post at the chosen time.", "Publish Now"])
         XCTAssertNil(element("repeat", in: runtime))
@@ -358,6 +356,8 @@ final class DateSelectorFlowTests: XCTestCase {
         try tap(runtime, "action")
         XCTAssertEqual(fixture.results, ["action"])
         XCTAssertTrue(runtime.handle("primary"))
+        XCTAssertEqual(fixture.results, ["action"])
+        XCTAssertTrue(try open().handle("primary"))
         XCTAssertEqual(fixture.results, ["action", ["date": .int(fixture.today + 86400 + 3600 + 42), "period": .null]])
     }
 
