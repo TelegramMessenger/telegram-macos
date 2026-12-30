@@ -144,6 +144,16 @@ test "the badges stand where the pager puts them" {
     expectEvent("livePhoto", count: 1)
 }
 
+test "the public photo scenario shows its badge alone" {
+    scenario("publicPhoto")
+    expect(element("publicPhotoBadge").visible && element("publicPhotoTitle").frame.width > 0 && !element("sponsoredButton").exists)
+}
+
+test "the sponsored scenario shows its button alone" {
+    scenario("sponsored")
+    expect(element("sponsoredButton").visible && element("sponsoredTitle").frame.width > 0 && !element("publicPhotoBadge").exists)
+}
+
 test "the public photo badge rounds its place in a window of an odd width" {
     scenario("odd")
     handle("overlays", args: [["controls": 160, "publicPhoto": "peer:1"]])

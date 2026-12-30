@@ -354,6 +354,21 @@ test "the ad clock wakes only for the next number and stands still under the men
     expect(adTickDelay(121) == nil)
 }
 
+test "the ad number follows the system clock through a sleep, like the deadline of the ring" {
+    scenario("slept")
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    expect(adRemaining() == 14)
+    advance(1000)
+    expect(adRemaining() == 14)
+    advance(1)
+    expect(state("data").adClock == 108 && state("data").adDeadline == 115 && adRemaining() == 7)
+    handle("adMenuOpen")
+    expect(state("data").adPausedAt == 109 && adRemaining() == 6)
+    advance(5000)
+    handle("adMenuClose")
+    expect(state("data").adClock == 130 && state("data").adDeadline == 136 && adRemaining() == 6)
+}
+
 test "a menu over an ad that ran out or was removed starts nothing again" {
     handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
     handle("adTick", args: [115])

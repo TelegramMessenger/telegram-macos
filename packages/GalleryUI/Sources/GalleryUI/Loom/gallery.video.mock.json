@@ -1,7 +1,13 @@
 {
   "width": 640,
   "height": 360,
+  "libraries": {
+    "app.now": {"value": 105.5}
+  },
   "scenarios": {
+    "slept": {
+      "libraries": {"app.now": {"sequence": [{"value": 108}, {"value": 109}, {"value": 130}]}}
+    },
     "pending": {
       "state": {
         "reportingAd": true,

@@ -1,9 +1,9 @@
+import app
 import messages
 import ui
 import motion
 import store
 import text
-import time
 import entities from "telegram:entities"
 import "./gallery.geometry.loom"
 
@@ -57,7 +57,6 @@ state idleTimer = nil
 state optionsMenuOpened = false
 state adMenuOpened = false
 state adGeneration = 0
-state adOrigin = 0
 state adTimer = nil
 state adLimit = nil
 
@@ -217,7 +216,6 @@ on adMenu() {
     }
 }
 
-func adTime() = adOrigin + time.media()
 func adTickDelay(now) {
     let remaining = data.adDeadline - now
     let shown = floor(min(remaining, data.adMinDuration * 0.99))
@@ -229,7 +227,7 @@ on adTick(now) {
     adTimer.cancel()
     data = [...data, "adClock": now]
     let delay = adTickDelay(now)
-    if delay != nil { adTimer = after(delay) { emit("adTick", adTime()) } }
+    if delay != nil { adTimer = after(delay) { emit("adTick", app.now()) } }
 }
 
 on adChanged(ad, now, shortest, longest) {
@@ -238,7 +236,6 @@ on adChanged(ad, now, shortest, longest) {
     adGeneration = adGeneration + 1
     data = [...data, "ad": ad == nil ? nil : [...ad, "generation": adGeneration], "adPausedAt": nil]
     if ad != nil {
-        adOrigin = now - time.media()
         data = [...data, "adDeadline": now + shortest, "adMinDuration": shortest]
         emit("adTick", now)
         adLimit = after(longest) { ui.publish(["nextAd"]) }
@@ -247,12 +244,12 @@ on adChanged(ad, now, shortest, longest) {
 
 on adMenuOpen() {
     adMenuOpened = true
-    emit("adHeld", adTime())
+    emit("adHeld", app.now())
 }
 
 on adMenuClose() {
     adMenuOpened = false
-    emit("adReleased", adTime())
+    emit("adReleased", app.now())
 }
 
 on adHeld(now) {
