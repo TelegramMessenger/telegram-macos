@@ -1,6 +1,4 @@
-import LoomApp
-
-package final class GiftRecordCache {
+package final class GiftRecordCache<Value> {
     package struct Environment {
         let theme: AnyObject
         let language: AnyObject

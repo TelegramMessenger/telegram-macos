@@ -9,7 +9,6 @@ import InputDataUI
 import TelegramMedia
 import AppAnalytics
 import LoomCore
-import LoomUI
 
 public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     public func bind(_ screen: inout LoomScreenConfiguration) {
