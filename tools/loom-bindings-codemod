@@ -52,7 +52,10 @@ def load_catalog():
         raise ValueError("not a list of libraries, each with a name and named functions")
     for library in libraries:
         for function in library["functions"]:
-            functions[function_key(library["name"], function)] = (library["name"], function)
+            name, kind = function_key(library["name"], function)
+            if not isinstance(kind, str):
+                raise ValueError(f"{name}: function kind must be a string")
+            functions[name, kind] = (library["name"], function)
     return functions
 
 
