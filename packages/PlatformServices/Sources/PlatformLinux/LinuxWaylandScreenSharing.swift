@@ -9,7 +9,8 @@ public final class LinuxWaylandScreenSharing: PlatformListedScreenSharing {
     public static let sourceID = "desktop_capturer_pipewire"
 
     public static func isWaylandSession(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
-        environment["XDG_SESSION_TYPE"]?.hasPrefix("wayland") == true && environment["WAYLAND_DISPLAY"]?.isEmpty == false
+        guard environment["WAYLAND_DISPLAY"]?.isEmpty == false else { return false }
+        return environment["XDG_SESSION_TYPE"].map { $0.hasPrefix("wayland") } ?? true
     }
 
     private let lock = NSLock()

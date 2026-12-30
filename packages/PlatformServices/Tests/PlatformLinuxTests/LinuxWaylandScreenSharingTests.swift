@@ -30,6 +30,7 @@ final class LinuxWaylandScreenSharingTests: XCTestCase {
 
     func testOnlyAWaylandSessionWithItsSocketIsOne() {
         XCTAssertTrue(LinuxWaylandScreenSharing.isWaylandSession(["XDG_SESSION_TYPE": "wayland", "WAYLAND_DISPLAY": "wayland-0"]))
+        XCTAssertTrue(LinuxWaylandScreenSharing.isWaylandSession(["WAYLAND_DISPLAY": "wayland-0"]))
         for other in [["XDG_SESSION_TYPE": "wayland"], ["XDG_SESSION_TYPE": "wayland", "WAYLAND_DISPLAY": ""], ["XDG_SESSION_TYPE": "x11", "WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"], [:]] { XCTAssertFalse(LinuxWaylandScreenSharing.isWaylandSession(other)) }
     }
 }
