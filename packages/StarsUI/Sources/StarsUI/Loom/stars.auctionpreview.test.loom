@@ -104,6 +104,13 @@ test "a waiting bought gifts link ignores another tap" {
     expectCall("navigate.giftAuction", count: 1)
 }
 
+test "a missing auction has an explanation and a dismiss button" {
+    set(data: ["ready": true, "hasGift": false])
+    handle("change", args: ["data"])
+    expect(button.title == "Modal.OK")
+    expect(element("unavailable").text == "Auction doesn't exist")
+}
+
 test "the variants of an auction that is gone say so" {
     scenario("gone")
     handle("link", args: ["variants"])
