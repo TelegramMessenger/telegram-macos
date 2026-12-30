@@ -319,7 +319,9 @@ on cropDrag(dx, dy, ended, x, y) {
                 ? rect(drag.ox - (drag.px - ceil(x + dx - 2)), drag.oy - (drag.py - ceil(y + dy - 2)), rw, rh)
                 : crop.resized(drag.mode, prev, min(max(0, ceil(x + dx - 2)), w), min(max(0, ceil(y + dy - 2)), h), w, h)
             let corner = drag.mode == "move" ? "" : drag.mode
-            emit("commitRect", applyRect(target, corner, prev, w, h, aspect, false), false)
+            let next = corner == "" ? rect(clamp(target.x, 0, w - rw), clamp(target.y, 0, h - rh), rw, rh)
+                : applyRect(target, corner, prev, w, h, aspect, false)
+            emit("commitRect", next, false)
             emit("statusChanged", ["reframed": true])
         }
     }

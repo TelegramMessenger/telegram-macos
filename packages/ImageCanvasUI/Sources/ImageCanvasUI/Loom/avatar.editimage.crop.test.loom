@@ -437,6 +437,15 @@ test "reopening a small saved crop does not enlarge it to the drag minimum" {
     expect(currentEdit().crop == rect(1160, 760, 40, 40))
 }
 
+test "Moving a narrow reopened crop preserves its pixel size" {
+    set(sourceWidth: 1200, sourceHeight: 800, savedCrop: ["x": 200, "y": 200, "w": 40, "h": 240])
+    handle("canvasSize", args: [608, 408])
+    handle("cropDrag", args: [30, 0, false, 112, 162])
+    handle("cropDrag", args: [30, 0, true, 112, 162])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(260, 200, 40, 240))
+}
+
 test "resizing after a flip uses the edited crop" {
     set(sourceWidth: 1200, sourceHeight: 800, savedCrop: ["x": 600, "y": 400, "w": 600, "h": 400])
     handle("canvasSize", args: [608, 408])
