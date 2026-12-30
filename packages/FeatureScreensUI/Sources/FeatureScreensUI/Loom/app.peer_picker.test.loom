@@ -491,3 +491,112 @@ test "new rows wait for the scroll" {
     handle("change", args: ["list"])
     expectCall("ui.request", count: 0)
 }
+
+test "the people can't be changed while their invitation is being sent" {
+    set(purpose: "bot.invite", bot: ["id": "77", "title": "Helper"], initData: ["ready": true, "selected": [], "limit": 5],
+        list: ["ready": true, "items": [
+            ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true],
+            ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:2", "enabled": true]]])
+    handle("appear")
+    tap("1")
+    handle("primary")
+    handle("togglePeer", args: ["2"])
+    handle("removeToken", args: [selected[0].tokenId])
+    expect(selectedIds() == ["1"])
+    handle("invited", args: ["", ["1"]])
+    expectCall("ui.done", args: [["1"]], count: 1)
+}
+
+test "an invitation without an answer frees the choice after half a minute" {
+    set(purpose: "bot.invite", bot: ["id": "77", "title": "Helper"], initData: ["ready": true, "selected": [], "limit": 5],
+        list: ["ready": true, "items": [
+            ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true],
+            ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:2", "enabled": true]]])
+    handle("appear")
+    tap("1")
+    handle("primary")
+    advance(29999)
+    expect(confirming)
+    advance(1)
+    expect(!confirming && button.enabled && selectedIds() == ["1"])
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("invited", args: ["", ["1"]])
+    expectCall("ui.done", args: [["1"]], count: 1)
+}
+
+test "a late answer about other people doesn't close the window" {
+    set(purpose: "bot.invite", bot: ["id": "77", "title": "Helper"], initData: ["ready": true, "selected": [], "limit": 5],
+        list: ["ready": true, "items": [
+            ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true],
+            ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:2", "enabled": true]]])
+    handle("appear")
+    tap("1")
+    handle("primary")
+    advance(30000)
+    handle("togglePeer", args: ["2"])
+    handle("invited", args: ["", ["1"]])
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+    handle("primary")
+    handle("invited", args: ["", ["1"]])
+    expect(confirming)
+    handle("invited", args: ["", ["1", "2"]])
+    expectCall("ui.done", args: [["1", "2"]], count: 1)
+}
+
+test "a late refusal says nothing" {
+    set(purpose: "bot.invite", bot: ["id": "77", "title": "Helper"], initData: ["ready": true, "selected": [], "limit": 5],
+        list: ["ready": true, "items": [
+            ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true],
+            ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:2", "enabled": true]]])
+    handle("appear")
+    tap("1")
+    handle("primary")
+    advance(30000)
+    handle("invited", args: ["tooManyUsers", ["1"]])
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a late answer doesn't take away what was typed and not sent" {
+    set(purpose: "bot.invite", bot: ["id": "77", "title": "Helper"], initData: ["ready": true, "selected": [], "limit": 5],
+        list: ["ready": true, "items": [
+            ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true],
+            ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:2", "enabled": true]]])
+    handle("appear")
+    tap("1")
+    handle("primary")
+    advance(30000)
+    handle("searchChanged", args: ["bo"])
+    handle("invited", args: ["", ["1"]])
+    expectCall("ui.done", count: 0)
+    expect(query == "bo")
+}
+
+test "a second try is not ended by the timer of the first one" {
+    set(purpose: "bot.invite", bot: ["id": "77", "title": "Helper"], initData: ["ready": true, "selected": [], "limit": 5],
+        list: ["ready": true, "items": [
+            ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true],
+            ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:2", "enabled": true]]])
+    handle("appear")
+    tap("1")
+    handle("primary")
+    handle("invited", args: ["failed", ["1"]])
+    advance(20000)
+    handle("primary")
+    advance(15000)
+    expect(confirming)
+    expectCall("ui.info", count: 0)
+}
+
+test "a double click on a person asks for the next step once" {
+    set(initData: ["ready": true, "selected": [], "limit": 1],
+        list: ["ready": true, "items": [["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true]]])
+    handle("appear")
+    tap("1")
+    tap("1")
+    expectCall("ui.request", args: [["confirm", "confirmDone", ["1"]]], count: 1)
+    advance(1000)
+    tap("1")
+    expectCall("ui.request", args: [["confirm", "confirmDone", ["1"]]], count: 2)
+}
