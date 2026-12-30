@@ -31,9 +31,10 @@ func candidates(m) = m.initial > 0 ? [fraction(m.initial, 999), reacted(m.initia
 
 func summary(m) {
     let n = count(m.readers)
+    let reactors = m.more || m.pending || count(m.reactions) < (m.total ?? 0) ? m.total : count(unique(map(m.reactions, "peer")))
     let first = m.readers[0]
     return m.pending ? (m.initial > 0 ? reacted(m.initial) : "")
-        : count(m.reactions) > 0 ? (n > m.total ? fraction(m.total, n) : reacted(m.total))
+        : count(m.reactions) > 0 ? (n > reactors ? fraction(reactors, n) : reacted(reactors))
         : n == 0 ? empty(m)
         : n > 1 ? seen(m, n)
         : m.direct && first.time != nil ? receiptTime(m, first.time) : clipped(first.shortName, 20)
