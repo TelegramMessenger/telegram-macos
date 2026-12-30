@@ -186,6 +186,14 @@ test "the first click cannot open while the second click is being checked" {
     expectCall("navigate.chat", args: ["2"])
 }
 
+test "Option Down wraps within the filtered people list" {
+    set(query: "al", data: ["ready": true, "query": "al", "items": [["id": "1", "title": "Alice"], ["id": "2", "title": "Albert"]]], cursor: "2")
+    handle("moveSelection", args: [1, true])
+    expect(cursor == "1")
+    handle("moveSelection", args: [-1, true])
+    expect(cursor == "2")
+}
+
 test "a late click cannot overwrite a newer click" {
     scenario("clicks")
     tap("1")
