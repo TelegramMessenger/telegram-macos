@@ -175,11 +175,9 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
     }
 
     func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect { contentFrame }
-    func toggleSelect() { select() }
-
-    func select(selected: Bool? = nil) {
+    func toggleSelect() {
         guard isSelectable else { return }
-        chatInteraction.toggleSelection(of: messages, selected: selected)
+        chatInteraction.toggleSelection(of: messages, selected: nil)
     }
 
     func drawn() -> ChatLoomDrawnService {

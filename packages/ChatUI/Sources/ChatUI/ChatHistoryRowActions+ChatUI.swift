@@ -46,7 +46,6 @@ extension ChatHistoryRowActions {
     private static func compactActions(_ row: ChatHistoryMessageRow, message: EngineRawMessage, sending: Bool, isFailed: Bool, checksMessageRestrictions: Bool) -> Self {
         let interaction = row.chatInteraction
         return Self(
-            isSelectable: row.isSelectable,
             sending: sending,
             isFailed: isFailed,
             resendFailed: resend(interaction),

@@ -57,8 +57,9 @@ final class ChatPreviewParagraphActionTests: ChatUITestCase {
 
     final class PointerHost: DesktopInputHost {
         var currentEvent: DesktopInputEvent?
+        var pressedMouseButtons = 0
         let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil
-        let mouseLocation = CGPoint.zero, pressedMouseButtons = 0, idleTime: TimeInterval = 0
+        let mouseLocation = CGPoint.zero, idleTime: TimeInterval = 0
         let keyboardSelectionDidChange = Notification.Name("ChatPreviewParagraphActionTests.keyboardSelection")
         func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
     }

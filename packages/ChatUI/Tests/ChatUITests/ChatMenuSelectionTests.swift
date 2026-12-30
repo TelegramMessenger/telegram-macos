@@ -174,20 +174,37 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAHeldWholeMessageSelectionStartsWhereItBeganAfterAMessageArrives() throws {
-        let previous = theme
-        defer { telegramUpdateTheme(previous, animated: false) }
-        telegramUpdateTheme(generateTheme(palette: previous.colors, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: previous.wallpaper, liquidGlass: false), animated: false)
-        try withRows(5141, (1 ... 6).map { Line(text: "message \($0)") }, held: 1) { rows in
+        try withRows(5141, (1 ... 6).map { Line(text: "message \($0)") }, bubbles: true, held: 1) { rows in
             let start = try rows.point(1, 300), end = try rows.point(4, 300)
-            func selected() -> Set<EngineMessage.Id>? { rows.interaction.presentation.selectionState?.selectedIds }
-            rows.interaction.withToggledSelectedMessage = { rows.interaction.update($0) }
             rows.send(.mouseDown, start)
             rows.send(.mouseDragged, end)
-            XCTAssertEqual(selected(), Set((2 ... 5).map(rows.id)))
+            XCTAssertEqual(rows.selected, Set((2 ... 5).map(rows.id)))
             rows.arrive()
             rows.send(.mouseDragged, CGPoint(x: end.x + 5, y: end.y))
-            XCTAssertEqual(selected(), Set((2 ... 6).map(rows.id)))
+            XCTAssertEqual(rows.selected, Set((2 ... 6).map(rows.id)))
             rows.send(.mouseUp, end)
+        }
+    }
+
+    func testScrollingWithTheButtonHeldSelectsEveryMessageBetween() throws {
+        let input = ChatPreviewParagraphActionTests.PointerHost(), platform = Platform.current, pin = TelegramMediaAction(action: .pinnedMessageUpdated)
+        defer { Platform.install(platform) }
+        try withRows(5142, (1 ... 60).map { Line(text: "message \($0)", media: $0 == 30 ? [pin] : []) }, bubbles: true) { rows in
+            Platform.install(Platform.headless(input: DesktopInput(host: input)))
+            input.pressedMouseButtons = 1
+            for (before, unchanged) in [([], [30]), ([20], [20, 30]), (Array(1 ... 60), [])] as [([Int32], [Int32])] {
+                _ = rows.show(59)
+                rows.interaction.update { $0.withoutSelectionState().withSelectedMessages(before.map(rows.id)) }
+                let start = try rows.point(57, 300)
+                rows.send(.mouseDown, start)
+                rows.send(.mouseDragged, CGPoint(x: start.x, y: start.y + 12))
+                for row in [5, 40, 5] {
+                    let first = rows.show(row), changed = Set(try XCTUnwrap(rows.selected).map(\.id)).symmetricDifference(before)
+                    XCTAssertLessThan(abs(first - Int32(row)), 15)
+                    XCTAssertEqual(changed, Set(first ... 58).subtracting(unchanged), "\(before.count) \(row)")
+                }
+                rows.send(.mouseUp, start)
+            }
         }
     }
 
@@ -222,7 +239,9 @@ extension ChatHistoryMediaModeTests {
         let openWindow: (ChatInteraction) -> Void
         let send: (PlatformEventKind, CGPoint) -> Void
         let arrive: () -> Void
+        let show: (Int) -> Int32
 
+        var selected: Set<EngineMessage.Id>? { interaction.presentation.selectionState?.selectedIds }
         func point(_ row: Int, _ x: CGFloat, part: Int? = nil) throws -> CGPoint { try place(row, part, x) }
         func id(_ value: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: interaction.peerId, namespace: Namespaces.Message.Cloud, id: value) }
     }
@@ -236,12 +255,16 @@ extension ChatHistoryMediaModeTests {
         var replyTo: Int?
     }
 
-    private func withRows(_ id: Int64, _ lines: [Line], render: ChatItemRenderType = .bubble, album: Bool = false, supergroup: Bool = false, held: Int = 0, _ body: (Rows) throws -> Void) throws {
+    private func withRows(_ id: Int64, _ lines: [Line], render: ChatItemRenderType = .bubble, album: Bool = false, supergroup: Bool = false, bubbles: Bool = false, held: Int = 0, _ body: (Rows) throws -> Void) throws {
         applyMacEnglishStrings()
+        let previous = theme
+        defer { telegramUpdateTheme(previous, animated: false) }
+        if bubbles { telegramUpdateTheme(generateTheme(palette: previous.colors, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: previous.wallpaper, liquidGlass: false), animated: false) }
         installChatHistoryTestHooks(forwardObject: { NoForward() })
         let chat = try resizeConversation(id: id, title: "Copied rows"), interaction = chat.interaction
         let context = try sharedCardAccount()
         interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }
+        interaction.withToggledSelectedMessage = { interaction.update($0) }
         let group = album ? EngineMessage.GroupInfo(stableId: UInt32(id)) : nil
         var messages: [EngineRawMessage] = []
         for (index, line) in lines.enumerated() {
@@ -303,6 +326,10 @@ extension ChatHistoryMediaModeTests {
             model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.reversed().prefix(held).enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
             view.updateNow()
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        }, show: { row in
+            model.scroll(to: .center(id: items[row].stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+            return Int32(items.count - host.selectionRow(at: host.selectionCoordinates?.point(fromWindow: window.pointerLocation) ?? .zero))
         }))
         }
     }

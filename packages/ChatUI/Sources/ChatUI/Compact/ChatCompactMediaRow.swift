@@ -282,12 +282,7 @@ extension ChatDrawnMediaGroup where Self: ChatCompactBubbleItem {
     var lastMessage: EngineRawMessage? { messages.last }
 
     func toggleSelect() {
-        select(at: nil, selected: nil)
-    }
-
-    func select(at point: CGPoint?, selected: Bool?) {
-        let targets = point.flatMap(message(at:)).map { [$0] } ?? messages
-        chatInteraction.toggleSelection(of: targets, selected: selected)
+        chatInteraction.toggleSelection(of: messages, selected: nil)
     }
 }
 

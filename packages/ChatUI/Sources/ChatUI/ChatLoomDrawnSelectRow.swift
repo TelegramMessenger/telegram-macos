@@ -75,18 +75,13 @@ final class ChatLoomDrawnSelectRow {
         let message = point.flatMap { album?.message(at: $0) } ?? target.item.message
         return message.map { presentation.isSelectedMessageId($0.id) } ?? false
     }
+}
 
-    func toggleSelected(_ select: Bool, in point: NSPoint) {
-        if let message = target.item.message, !chatHistoryDragTakes(message, selecting: select) { return }
-        if let album = target.item as? ChatCompactMediaItem, album.messages.count > 1 {
-            album.select(at: local(windowPoint: point), selected: select)
-        } else if let files = target.item as? ChatCompactGroupedAudioItem, files.messages.count > 1 {
-            files.select(at: local(windowPoint: point), selected: select)
-        } else if let fallback = target.item as? ChatHistoryContentFallbackItem {
-            fallback.select(selected: select)
-        } else {
-            target.actions.selectMessage(in: target.item, selected: select)
-        }
+extension ChatHistoryMessageRow {
+    func dragTargets(selecting: Bool, at point: CGPoint?) -> [EngineRawMessage] {
+        if let message, !chatHistoryDragTakes(message, selecting: selecting) { return [] }
+        guard let group = self as? ChatDrawnMediaGroup, messages.count > 1 else { return isSelectable ? messages : [] }
+        return point.flatMap(group.message(at:)).map { [$0] } ?? messages
     }
 }
 

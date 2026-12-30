@@ -832,10 +832,8 @@ final class ChatLoomDrawnRowNative {
                 target.actions.resendFailed(messageId)
             } else if item.message?.pendingProcessingAttribute != nil {
                 LoomTooltip.show(at: .init(view: root, rect: target.rootRect(time)), text: L.chat.videoProccessingTooltip)
-            } else if item is ChatDrawnMediaGroup, item.messages.count > 1 {
+            } else if item.isSelectable || item is ChatDrawnMediaGroup && item.messages.count > 1 {
                 item.toggleSelect()
-            } else {
-                target.actions.selectMessage(in: item)
             }
             return
         }

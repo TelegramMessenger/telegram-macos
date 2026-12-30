@@ -282,8 +282,6 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
         return result
     }
 
-    func select(at _: CGPoint?, selected: Bool?) { historyRowActions.selectMessage(in: self, selected: selected) }
-
     var captionQuoteLayout: ChatLoomQuoteLayout? { captionState?.quoteLayout }
 
     override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {

@@ -48,7 +48,7 @@ extension ChatCompactActionRow {
 
     func compactActions(sending: Bool, isFailed: Bool, resend: @escaping (EngineMessage.Id) -> Void,
                         menuItems: ((CGFloat, CGPoint) -> Signal<[ContextMenuItem], NoError>)? = nil) -> ChatHistoryRowActions {
-        ChatHistoryRowActions(isSelectable: isSelectable, sending: sending, isFailed: isFailed, resendFailed: resend,
+        ChatHistoryRowActions(sending: sending, isFailed: isFailed, resendFailed: resend,
             reply: { [weak self] in self?.replyAction() ?? false },
             edit: { [weak self] in
                 guard let self, let message = self.message, self.allowsEdit(message),
