@@ -9,3 +9,24 @@ test "selection waits for peer records and wraps" {
     handle("confirm")
     expect(state("finished") == true)
 }
+
+test "large negative steps wrap, invalid picks do not confirm, and post-finish inputs are ignored" {
+    set(peers: ["ready": true, "items": [
+        ["id": "1", "index": 0, "title": "Anna", "saved": false, "avatar": "peer:1"],
+        ["id": "2", "index": 1, "title": "Bob", "saved": false, "avatar": "peer:2"]
+    ]], selected: 0)
+    handle("step", args: [-3])
+    expect(selected == 1)
+    handle("pick", args: [-1])
+    handle("pick", args: [5])
+    expect(!finished)
+    expectCall("navigate.chat", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("pick", args: [0])
+    expect(finished && selected == 0)
+    expectCall("navigate.chat", args: ["1"], count: 1)
+    expectCall("ui.done", count: 1)
+    handle("step", args: [1])
+    handle("select", args: [1])
+    expect(selected == 0)
+}

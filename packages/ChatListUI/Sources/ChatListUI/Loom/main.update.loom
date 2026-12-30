@@ -40,6 +40,8 @@ on change(slot) {
                 }
                 critical = critical || update.critical == true
                 visible = true
+            } else if installing() {
+                visible = true
             }
             bar = barFrame()
         }
@@ -57,7 +59,7 @@ on layout(isCompact, width) {
 }
 
 on skin(next) {
-    tokens = next
+    tokens = next ?? [:]
     bar = barFrame()
 }
 
@@ -116,9 +118,12 @@ if visible {
             .id("install-update").cursor("pointingHand")
             .accessibility(l10n("Update.UpdateTelegram"), role: "button")
             .onTap {
-                if !installing() {
+                if visible && update.status == "ready" {
                     app.installUpdateWithNotes()
-                    if update.store == true { visible = false }
+                    if update.store == true {
+                        visible = false
+                        lastUpdatePresentation = nil
+                    }
                 }
             }
     }.fillWidth().padding(top: 20, bottom: 20)
