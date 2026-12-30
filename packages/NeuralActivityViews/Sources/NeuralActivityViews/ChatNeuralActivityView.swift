@@ -94,12 +94,7 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
     private var tint: ChatNeuralTint?
     private var mask: ChatNeuralMask?
     private var holds = 0
-    private var engaged = false
     private let raster = NeuralRaster()
-    var settled: (() -> Void)?
-    var burst: (() -> Void)?
-    var tore: (() -> Void)?
-    var landed: (() -> Void)?
 
     var now: Double {
         return PlatformClock.now - started
@@ -111,45 +106,8 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
         lock.unlock()
     }
 
-    func setReach(_ value: CGFloat?) {
-        lock.lock()
-        cloud.reach = value.flatMap { $0 > 0 ? Float($0) : nil }
-        lock.unlock()
-    }
-
     func flush() -> ChatNeuralRasterOutput? {
         Self.queue.sync { draw(step: false, synced: true) }
-    }
-
-    func calm() {
-        lock.lock()
-        cloud.calm()
-        engaged = false
-        lock.unlock()
-    }
-
-    func grab(at point: CGPoint) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        let grabbed = cloud.grab(at: SIMD2(Float(point.x), Float(point.y)), time: now, size: size)
-        if grabbed {
-            engaged = true
-        }
-        return grabbed
-    }
-
-    func drag(to point: CGPoint) -> Float? {
-        lock.lock()
-        defer { lock.unlock() }
-        return cloud.drag(to: SIMD2(Float(point.x), Float(point.y)), size: size)
-    }
-
-    func release() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        cloud.release(at: now)
-        engaged = cloud.engaged
-        return engaged
     }
 
     func configure(tint: ChatNeuralTint?, size: CGSize, scale: CGFloat) {
@@ -159,12 +117,6 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
             generation += 1
         }
         configureGeometry(size: size, scale: scale)
-        lock.unlock()
-    }
-
-    func excite() {
-        lock.lock()
-        cloud.excite(at: now)
         lock.unlock()
     }
 
@@ -195,25 +147,7 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
             holds = 2
         }
         if step {
-            let tears = cloud.tears
-            let bursts = cloud.bursts
-            let landings = cloud.landings
             cloud.step(to: time, size: size)
-            if cloud.tears != tears, let tore {
-                DispatchQueue.main.async(execute: tore)
-            }
-            if cloud.bursts != bursts, let burst {
-                DispatchQueue.main.async(execute: burst)
-            }
-            if cloud.landings != landings, let landed {
-                DispatchQueue.main.async(execute: landed)
-            }
-            if engaged, !cloud.engaged {
-                engaged = false
-                if let settled {
-                    DispatchQueue.main.async(execute: settled)
-                }
-            }
             if holds > 0 {
                 holds -= 1
                 lock.unlock()
@@ -280,7 +214,7 @@ public class ChatNeuralSurface {
 }
 
 public final class ChatNeuralActivitySurface: ChatNeuralSurface {
-    private var centersInkOnResize: Bool
+    private let centersInkOnResize: Bool
     private let driver = ChatNeuralDriver()
     private var color: LoomColor?
     private var space: LoomColorSpace?
@@ -326,61 +260,10 @@ public final class ChatNeuralActivitySurface: ChatNeuralSurface {
         updateTimer()
     }
 
-    public var cloudSide: CGFloat? {
-        didSet {
-            centersInkOnResize = (cloudSide ?? 0) > 0
-            driver.setSide(cloudSide)
-        }
-    }
-
-    public var settled: (() -> Void)? {
-        get { driver.settled }
-        set { driver.settled = newValue }
-    }
-
-    public var burst: (() -> Void)? {
-        get { driver.burst }
-        set { driver.burst = newValue }
-    }
-
-    public var tore: (() -> Void)? {
-        get { driver.tore }
-        set { driver.tore = newValue }
-    }
-
-    public var landed: (() -> Void)? {
-        get { driver.landed }
-        set { driver.landed = newValue }
-    }
-
-    public func excite() {
-        driver.excite()
-    }
-
-    public func setReach(_ reach: CGFloat?) {
-        driver.setReach(reach)
-    }
-
     public func flush() {
         if let output = driver.flush() {
             show(output)
         }
-    }
-
-    public func grab(at point: CGPoint) -> Bool {
-        driver.grab(at: point)
-    }
-
-    public func drag(to point: CGPoint) -> Float? {
-        driver.drag(to: point)
-    }
-
-    public func release() -> Bool {
-        driver.release()
-    }
-
-    public func calm() {
-        driver.calm()
     }
 
     public func setPlaying(_ playing: Bool) {

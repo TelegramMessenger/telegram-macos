@@ -46,14 +46,8 @@ package enum WebAppBridgeSecurity {
     static func rejection(event: String, payload: MiniAppPayload?) -> (name: String, data: String)? {
         guard var r = miniAppCall(31, payload: payload, { $0.str(event) }), r.u8() == 1 else { return nil }; return r.event()
     }
-    static func rejection(event: String, eventData: [String: Any]?) -> (name: String, data: String)? {
-        rejection(event: event, payload: MiniAppPayload(dictionary: eventData))
-    }
     package static func rejectionScript(event: String, payload: MiniAppPayload?, sameOrigin: Bool, mainFrame: Bool, senderOrigin: String?) -> String? {
         var r = miniAppCall(32, payload: payload) { $0.str(event); $0.bool(sameOrigin); $0.bool(mainFrame); $0.optStr(senderOrigin) }; return r?.optStr()
-    }
-    package static func rejectionScript(event: String, eventData: [String: Any]?, sameOrigin: Bool, mainFrame: Bool, senderOrigin: String?) -> String? {
-        rejectionScript(event: event, payload: MiniAppPayload(dictionary: eventData), sameOrigin: sameOrigin, mainFrame: mainFrame, senderOrigin: senderOrigin)
     }
 }
 

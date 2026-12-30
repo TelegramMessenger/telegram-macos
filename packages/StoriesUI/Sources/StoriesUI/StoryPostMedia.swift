@@ -199,7 +199,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
                 }
                 return .null
             })
-        case .friendsAudience: call.complete(engine.refreshedCloseFriends(), value: idList)
+        case .friendsAudience: call.complete(refreshedCloseFriends(), value: idList)
         case .blockedAudience:
             call.complete(currentBlocked() |> beforeNext { [weak self] in self?.hiddenFrom = Set($0) }, value: idList)
         case let .saveAudience(list, ids):
@@ -213,6 +213,16 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
             }
             call.complete(saving)
         default: call.fail("unsupported")
+        }
+    }
+
+    private func refreshedCloseFriends() -> Signal<[EnginePeer.Id], UpdatedRemotePeerError> {
+        let engine = context.engine, friends = TelegramEngine.EngineData.Item.Contacts.CloseFriends()
+        return engine.data.get(friends) |> castError(UpdatedRemotePeerError.self) |> mapToSignal { current -> Signal<[EnginePeer.Id], UpdatedRemotePeerError> in
+            let references = current.compactMap { PeerReference($0._asPeer()) }
+            guard references.count == current.count else { return .fail(.generic) }
+            return combineLatest(references.map { engine.peers.updatedRemotePeer(peer: $0) })
+            |> mapToSignal { _ in engine.data.get(friends) |> castError(UpdatedRemotePeerError.self) |> map { $0.map(\.id) } }
         }
     }
 

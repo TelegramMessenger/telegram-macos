@@ -1,7 +1,6 @@
 import Foundation
 import HiddenChats
 import LoomCore; import PlatformServices
-import Postbox
 import TelegramCore
 
 public struct PeerPickerSettings: OptionSet {
@@ -27,13 +26,13 @@ public struct PeerPickerSettings: OptionSet {
         return contains(.botAdminChannels) ? .localChannels(count: .max) : .recent(count: 100)
     }
 
-    package func chatFilter(exclude: Set<PeerId>) -> ChatListFilterPredicate {
-        ChatListFilterPredicate(includePeerIds: [], excludePeerIds: exclude, pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: []) { peer, _, _, _, _ in
+    package func chatFilter(exclude: Set<EnginePeer.Id>) -> EngineChatListFilterPredicate {
+        EngineChatListFilterPredicate(includePeerIds: [], excludePeerIds: exclude, pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: []) { peer, _, _, _, _ in
             peer is TelegramSecretChat ? contains(.contacts) : allows(peer, exclude: exclude)
         }
     }
 
-    package func allows(_ peer: Peer, exclude: Set<PeerId>) -> Bool {
+    package func allows(_ peer: EngineRawPeer, exclude: Set<EnginePeer.Id>) -> Bool {
         if exclude.contains(peer.id) { return false }
         if contains(.botAdminChannels), let channel = peer as? TelegramChannel {
             return PickerPeerKind(channel).isBroadcast && channel.participationStatus == .member && channel.hasPermission(.addAdmins)
@@ -47,7 +46,7 @@ public struct PeerPickerSettings: OptionSet {
     }
 }
 
-public typealias PeerPickerBlock = (section: PeerPickerSection, peerIds: [PeerId])
+public typealias PeerPickerBlock = (section: PeerPickerSection, peerIds: [EnginePeer.Id])
 
 public enum PeerPickerSection: String {
     case you, birthdayToday, birthdayYesterday, birthdayTomorrow, userTypes, chats
@@ -56,12 +55,12 @@ public enum PeerPickerSection: String {
 
 package enum PeerPickerRow {
     case section(PeerPickerSection)
-    case peer(Peer, presence: PeerPresence?, enabled: Bool)
+    case peer(EngineRawPeer, presence: EngineRawPeerPresence?, enabled: Bool)
 }
 
 private struct PickerPeerKind {
-    let peer: Peer
-    init(_ peer: Peer) { self.peer = peer }
+    let peer: EngineRawPeer
+    init(_ peer: EngineRawPeer) { self.peer = peer }
     private var channel: TelegramChannel? { peer as? TelegramChannel }
     var isUser: Bool { peer is TelegramUser }
     var isBot: Bool { (peer as? TelegramUser)?.botInfo != nil }
@@ -80,12 +79,12 @@ private struct PickerPeerKind {
 }
 
 package enum PeerPickerRules {
-    package static func contactRows(contacts: [Peer], account: Peer, recent: [Peer]?, blocks: [PeerPickerBlock], defaultSelected: [PeerId], excluded: Set<PeerId>, excludeBots: Bool, visibility: HiddenChatsVisibility, presence: (PeerId) -> PeerPresence?) -> [PeerPickerRow] {
-        let ok: (Peer) -> Bool = { !$0.isDeleted && (!excludeBots || !PickerPeerKind($0).isBot) }
-        var rows: [PeerPickerRow] = [], seen: Set<PeerId> = []
+    package static func contactRows(contacts: [EngineRawPeer], account: EngineRawPeer, recent: [EngineRawPeer]?, blocks: [PeerPickerBlock], defaultSelected: [EnginePeer.Id], excluded: Set<EnginePeer.Id>, excludeBots: Bool, visibility: HiddenChatsVisibility, presence: (EnginePeer.Id) -> EngineRawPeerPresence?) -> [PeerPickerRow] {
+        let ok: (EngineRawPeer) -> Bool = { !$0.isDeleted && (!excludeBots || !PickerPeerKind($0).isBot) }
+        var rows: [PeerPickerRow] = [], seen: Set<EnginePeer.Id> = []
         var peers = contacts.filter { ok($0) && visibility.allowsActivity(from: $0.id) }.sorted(by: isPeerLess)
         let all = peers + [account]
-        func add(_ peer: Peer) {
+        func add(_ peer: EngineRawPeer) {
             seen.insert(peer.id)
             rows.append(.peer(peer, presence: presence(peer.id), enabled: !excluded.contains(peer.id)))
         }
@@ -109,8 +108,8 @@ package enum PeerPickerRules {
         return rows
     }
 
-    package static func contactMatches(local: [Peer], remote: [Peer], query: String, settings: PeerPickerSettings, visibility: HiddenChatsVisibility, accountPeerId: PeerId) -> (local: [Peer], global: [Peer]) {
-        let ok: (Peer) -> Bool = { peer in
+    package static func contactMatches(local: [EngineRawPeer], remote: [EngineRawPeer], query: String, settings: PeerPickerSettings, visibility: HiddenChatsVisibility, accountPeerId: EnginePeer.Id) -> (local: [EngineRawPeer], global: [EngineRawPeer]) {
+        let ok: (EngineRawPeer) -> Bool = { peer in
             let kind = PickerPeerKind(peer)
             if peer.isDeleted || peer.id == accountPeerId || !kind.worksWithGroups { return false }
             if settings.contains(.excludeBots) && kind.isBot { return false }
@@ -122,19 +121,19 @@ package enum PeerPickerRules {
         return (local, remote.filter { ok($0) && (visibility.allowsActivity(from: $0.id) || visibility.showsAsStranger($0.id, addressName: $0.addressName, query: query)) && !localIds.contains($0.id) })
     }
 
-    package static func contactMatchRows(_ matches: (local: [Peer], global: [Peer]), excluded: Set<PeerId>, presences: [PeerId: PeerPresence]) -> [PeerPickerRow] {
+    package static func contactMatchRows(_ matches: (local: [EngineRawPeer], global: [EngineRawPeer]), excluded: Set<EnginePeer.Id>, presences: [EnginePeer.Id: EngineRawPeerPresence]) -> [PeerPickerRow] {
         matches.local.map { .peer($0, presence: presences[$0.id], enabled: !excluded.contains($0.id)) }
             + sections([(.globalPeers, matches.global.map { .peer($0, presence: nil, enabled: !excluded.contains($0.id)) })])
     }
 
     private static func sections(_ found: [(PeerPickerSection, [PeerPickerRow])]) -> [PeerPickerRow] { found.flatMap { section, rows in rows.isEmpty ? [] : [.section(section)] + rows } }
 
-    package static func communityChats(_ peers: [Peer], query: String, excluded: Set<PeerId>, title: (Peer) -> String) -> [Peer] {
+    package static func communityChats(_ peers: [EngineRawPeer], query: String, excluded: Set<EnginePeer.Id>, title: (EngineRawPeer) -> String) -> [EngineRawPeer] {
         let lower = query.lowercased(), typed = TypedPeerName(query)
         return peers.filter { !excluded.contains($0.id) && (title($0).lowercased().contains(lower) || typed.matches($0, title: title($0))) }
     }
 
-    package static func groupMembers(_ participants: [GroupParticipant], peers: [PeerId: Peer], query: String, accountPeerId: PeerId, title: (Peer) -> String) -> [RenderedChannelParticipant]? {
+    package static func groupMembers(_ participants: [GroupParticipant], peers: [EnginePeer.Id: EngineRawPeer], query: String, accountPeerId: EnginePeer.Id, title: (EngineRawPeer) -> String) -> [RenderedChannelParticipant]? {
         guard let creator = participants.first(where: { if case .creator = $0 { return true }; return false }).flatMap({ peers[$0.peerId] }) else { return nil }
         let typed = TypedPeerName(query)
         return participants.compactMap { part in
@@ -146,24 +145,24 @@ package enum PeerPickerRules {
         }
     }
 
-    package static func memberMatches(local: [Peer], remote: [Peer], query: String, visibility: HiddenChatsVisibility, presences: [PeerId: PeerPresence]) -> (contacts: [(Peer, PeerPresence?)], global: [(Peer, PeerPresence?)]) {
-        let ok: (Peer) -> Bool = { PickerPeerKind($0).isUser }
+    package static func memberMatches(local: [EngineRawPeer], remote: [EngineRawPeer], query: String, visibility: HiddenChatsVisibility, presences: [EnginePeer.Id: EngineRawPeerPresence]) -> (contacts: [(EngineRawPeer, EngineRawPeerPresence?)], global: [(EngineRawPeer, EngineRawPeerPresence?)]) {
+        let ok: (EngineRawPeer) -> Bool = { PickerPeerKind($0).isUser }
         let contacts = local.filter { ok($0) && visibility.allowsActivity(from: $0.id) }.map { ($0, presences[$0.id]) }
         let global = (local.filter { visibility.showsAsStranger($0.id, addressName: $0.addressName, query: query) } + remote).filter(ok).map { ($0, visibility.allowsActivity(from: $0.id) ? presences[$0.id] : nil) }
         return (contacts, global)
     }
 
-    package static func memberRows(_ members: [RenderedChannelParticipant], contacts: [(Peer, PeerPresence?)], global: [(Peer, PeerPresence?)], accountPeerId: PeerId) -> [PeerPickerRow] {
-        var seen: Set<PeerId> = [accountPeerId]
+    package static func memberRows(_ members: [RenderedChannelParticipant], contacts: [(EngineRawPeer, EngineRawPeerPresence?)], global: [(EngineRawPeer, EngineRawPeerPresence?)], accountPeerId: EnginePeer.Id) -> [PeerPickerRow] {
+        var seen: Set<EnginePeer.Id> = [accountPeerId]
         let rows = members.filter { seen.insert($0.peer.id).inserted }.map(row)
         return rows + sections([(PeerPickerSection.memberContacts, contacts), (.memberGlobal, global)].map { section, found in
             (section, found.filter { seen.insert($0.0.id).inserted }.map { .peer($0.0, presence: $0.1, enabled: true) })
         })
     }
 
-    package static func ownerRows(admins: [RenderedChannelParticipant], members: [RenderedChannelParticipant], query: String, accountPeerId: PeerId, title: (Peer) -> String) -> [PeerPickerRow] {
+    package static func ownerRows(admins: [RenderedChannelParticipant], members: [RenderedChannelParticipant], query: String, accountPeerId: EnginePeer.Id, title: (EngineRawPeer) -> String) -> [PeerPickerRow] {
         let typed = TypedPeerName(query), admins = admins.filter { typed.matches($0.peer._asPeer(), title: title($0.peer._asPeer())) }
-        var seen: Set<PeerId> = [accountPeerId]
+        var seen: Set<EnginePeer.Id> = [accountPeerId]
         return sections([(PeerPickerSection.groupAdmins, admins), (.groupMembers, members)].map { section, list in
             (section, list.filter { !PickerPeerKind($0.peer._asPeer()).isBot && seen.insert($0.peer.id).inserted }.map(row))
         })
@@ -173,7 +172,7 @@ package enum PeerPickerRules {
         .peer(participant.peer._asPeer(), presence: participant.presences[participant.peer.id], enabled: true)
     }
 
-    package static func matchesBotRequest(_ peer: Peer, _ request: ReplyMarkupButtonRequestPeerType) -> Bool {
+    package static func matchesBotRequest(_ peer: EngineRawPeer, _ request: ReplyMarkupButtonRequestPeerType) -> Bool {
         let kind = PickerPeerKind(peer)
         func matchesUsername(_ expected: Bool?) -> Bool {
             guard let expected else { return true }
@@ -216,7 +215,7 @@ package enum PeerPickerRules {
         }
     }
 
-    private static func isPeerLess(_ lhs: Peer, _ rhs: Peer) -> Bool {
+    private static func isPeerLess(_ lhs: EngineRawPeer, _ rhs: EngineRawPeer) -> Bool {
         switch (lhs.indexName, rhs.indexName) {
         case let (.title(a, _), .title(b, _)), let (.personName(_, a, _, _), .title(b, _)): return SystemLanguage.compare(a, b) == .orderedAscending
         case let (.title(a, _), .personName(_, b, _, _)): return SystemLanguage.compare(a, b) != .orderedDescending

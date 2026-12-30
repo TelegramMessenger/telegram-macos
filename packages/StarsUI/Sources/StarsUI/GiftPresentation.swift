@@ -877,7 +877,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                 ok: L.starGift.removeDescriptionConfirm(L.star.listItemCount(Int(price))),
                 options: [],
                 mode: .confirm(text: L.modal.cancel, isThird: false),
-                footer: StarGiftOriginalDetailsFooter.footer(context: self.context, details: details)
+                footer: .init(id: "footer", loom: .init(source: .bundled(id: "stars.gift.remove_original_details_footer", bundle: .module), state: ["info": details], account: context))
             )
             showModalAlert(for: window, data: data, completion: { [weak self, weak window] _ in
                 guard let self, window != nil, !self.removingOriginalInfo else { return }

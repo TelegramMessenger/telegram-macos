@@ -3,7 +3,6 @@ import Foundation
 import FoundationUtils
 import InlineText
 import InputView
-import LoomCore
 import PlatformServices
 import XCTest
 @testable import ChatUI

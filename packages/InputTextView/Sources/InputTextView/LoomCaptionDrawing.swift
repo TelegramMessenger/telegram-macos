@@ -1,7 +1,6 @@
 @_exported import CaptionText
 import Colors
 import Foundation
-import LoomCore
 import LoomUI
 import PlatformServices
 import TelegramTheme

@@ -1,10 +1,9 @@
 import ImageDecodeXPC
 import Cocoa
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramThemeShare
-import LoomCore
 import LoomUI
 
 class ShareObject {
@@ -198,24 +197,37 @@ final class SESelectController {
         let libraries = library.makeLibraries()
         self.library = library
 
-        if let document = ShareExtensionDocumentLoader.cached() {
-            mountLoomView(document, frame: frame, library: library, libraries: libraries)
+        let mount = { [weak self] in
+            guard let self else { return }
+            let document = ShareExtensionDocumentLoader.cached()
+            let loomView = LoomView(
+                document: document ?? ShareExtensionDocumentLoader.empty,
+                context: shareExtensionLoomContext(theme, libraries: libraries),
+                initialState: ["commentFontSize": .double(Double(theme.fontSize))],
+                frame: frame,
+                images: library.images,
+                media: library.makeMediaFactory(),
+                trust: .app
+            )
+            loomView.autoresizingMask = [.width, .height]
+            loomView.backgroundToken = document == nil ? "card" : "clear"
+            library.loomView = loomView
+            self.view = loomView
+            loomView.updateNow()
+            if document == nil || self.readyPending {
+                self.readyOnce()
+            }
+        }
+
+        if ShareExtensionDocumentLoader.cached() != nil {
+            mount()
             return
         }
 
         let bundle = Bundle(for: SESelectController.self)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let document = ShareExtensionDocumentLoader.load(bundle: bundle, libraries: libraries)
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                if let document {
-                    self.mountLoomView(document, frame: frame, library: library, libraries: libraries)
-                } else {
-                    self.mountLoomView(Document(state: [], exprs: [], nodes: []), frame: frame, library: library, libraries: libraries)
-                    self.view?.backgroundToken = "card"
-                    self.readyOnce()
-                }
-            }
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = ShareExtensionDocumentLoader.load(bundle: bundle, libraries: libraries)
+            DispatchQueue.main.async(execute: mount)
         }
     }
 
@@ -228,26 +240,5 @@ final class SESelectController {
         guard view != nil, !readyDelivered else { return }
         readyDelivered = true
         ready.set(.single(true))
-    }
-
-    private func mountLoomView(_ document: Document, frame: NSRect, library: ShareExtensionLoomLibrary, libraries: LoomLibraries) {
-        let uiContext = shareExtensionLoomContext(theme, libraries: libraries)
-        let loomView = LoomView(
-            document: document,
-            context: uiContext,
-            initialState: ["commentFontSize": .double(Double(theme.fontSize))],
-            frame: frame,
-            images: library.images,
-            media: library.makeMediaFactory(),
-            trust: .app
-        )
-        loomView.autoresizingMask = [.width, .height]
-        loomView.backgroundToken = "clear"
-        library.loomView = loomView
-        self.view = loomView
-        loomView.updateNow()
-        if readyPending {
-            readyOnce()
-        }
     }
 }

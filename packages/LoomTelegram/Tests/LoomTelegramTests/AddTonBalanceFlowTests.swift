@@ -1,6 +1,5 @@
 import XCTest
 import LoomCore
-import LoomCompiler
 import LoomTelegram
 
 final class AddTonBalanceFlowTests: XCTestCase {

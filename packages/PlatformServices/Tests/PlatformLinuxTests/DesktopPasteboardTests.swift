@@ -247,6 +247,12 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertEqual(clipboard.reads, [uri, uri, gnome])
     }
 
+    func testListKeepsFilePathsAndConvertsTheWebHostOnce() {
+        clipboard.copyElsewhere(["text/uri-list": Data("file:////tmp/.\nfile:///tmp/a%0Ab\nhttp://[::1%25%A0]/p\nhttp://a\u{a0}b.com/p".utf8)])
+        XCTAssertEqual(pasteboard.pasteboardItems.compactMap { $0.fileURL?.absoluteString }, ["file:////tmp/.", "file:///tmp/a%0Ab"])
+        XCTAssertEqual(pasteboard.string(forType: .url), "http://a b.com/p")
+    }
+
     func testGnomeFilesAreReadWithoutAURIList() {
         clipboard.copyElsewhere(["x-special/gnome-copied-files": Data("cut\nfile:///tmp/one\nfile:///tmp/two\0".utf8)])
         XCTAssertEqual(pasteboard.filePaths, ["/tmp/one", "/tmp/two"])

@@ -10,9 +10,6 @@ extension LoomRustSession {
     }
 
     func fixtureElement(_ id: String) -> Element? {
-        if root.style.id == id { return root }
-        var found: Element?
-        root.forEachDescendant { if found == nil && $0.style.id == id { found = $0 } }
-        return found
+        find(self, id)
     }
 }

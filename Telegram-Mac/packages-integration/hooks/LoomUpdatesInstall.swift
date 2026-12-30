@@ -2,7 +2,6 @@ import AppWiring
 import CryptoKit
 import Foundation
 import InputDataUI
-import LoomUI
 #if DEBUG
 import LoomTools
 #endif

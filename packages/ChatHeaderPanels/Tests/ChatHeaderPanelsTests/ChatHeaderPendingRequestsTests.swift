@@ -1,4 +1,3 @@
-import LoomCore
 import SharedCore
 import TelegramCore
 import XCTest

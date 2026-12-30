@@ -4,21 +4,21 @@ import TelegramCore
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private func expandableQuoteMessage(peer: Peer, media: [Media], id: Int32 = 1, group: MessageGroupInfo? = nil, quoteOnly: Bool = false) -> Message {
+    private func expandableQuoteMessage(peer: EngineRawPeer, media: [EngineRawMedia], id: Int32 = 1, group: EngineMessage.GroupInfo? = nil, quoteOnly: Bool = false) -> EngineRawMessage {
         let quote = "First line\nSecond line\nThird line\nFourth line\nFifth line"
         let text = quoteOnly ? quote : "Before the quote\n\(quote)\nAfter the quote"
         let range = (text as NSString).range(of: quote)
-        return Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, threadId: nil, timestamp: 1_800_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: range.location ..< NSMaxRange(range), type: .BlockQuote(isCollapsed: true))])], media: media, peers: SimpleDictionary([peer.id: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        return EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, threadId: nil, timestamp: 1_800_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: range.location ..< NSMaxRange(range), type: .BlockQuote(isCollapsed: true))])], media: media, peers: EngineSimpleDictionary([peer.id: peer]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    private func expandableQuoteEntry(_ message: Message, revealed: Set<Int>) -> ChatHistoryEntry {
+    private func expandableQuoteEntry(_ message: EngineRawMessage, revealed: Set<Int>) -> ChatHistoryEntry {
         .MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(quoteRevealed: revealed)))
     }
 
     private func expandableQuoteFile(id: Int64, music: Bool = false) -> TelegramMediaFile {
         var attributes: [TelegramMediaFileAttribute] = [.FileName(fileName: music ? "example.mp3" : "example.zip")]
         if music { attributes.append(.Audio(isVoice: false, duration: 12, title: "Track", performer: "Artist", waveform: nil)) }
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: music ? "audio/mpeg" : "application/zip", size: 4096, attributes: attributes, alternativeRepresentations: [])
+        return TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: music ? "audio/mpeg" : "application/zip", size: 4096, attributes: attributes, alternativeRepresentations: [])
     }
 
     func testQuoteFollowedByAZeroWidthNoBreakSpaceStillDraws() throws {
@@ -64,7 +64,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertTrue(expH == Double(expRun.layout.layoutSize.height) && expH > collapsedH && expanded.height > collapsed.height)
             }
 
-            let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 1), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 480), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 1), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 480), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             let photoMessage = expandableQuoteMessage(peer: peer, media: [photo]), store = ChatLoomVisualStore(owner: nil)
             var photoRevealed: Set<Int> = []
             interaction.toggleQuote = { photoRevealed.insert($0.index) }
@@ -102,7 +102,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertTrue(eAudioRun.frame.height == eAudioRun.layout.layoutSize.height && e.height > c.height)
             }
 
-            let group = MessageGroupInfo(stableId: 31)
+            let group = EngineMessage.GroupInfo(stableId: 31)
             let first = expandableQuoteMessage(peer: peer, media: [expandableQuoteFile(id: 1)], id: 1, group: group)
             let second = expandableQuoteMessage(peer: peer, media: [expandableQuoteFile(id: 2)], id: 2, group: group)
             var albumRev: Set<Int> = []

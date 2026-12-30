@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -23,21 +22,21 @@ private struct StoredResetBackup: Codable {
 
 public struct DeveloperAppResetBackupStore {
     fileprivate static let queue = Queue(name: "DeveloperAppResetBackup")
-    private static let table = ValueBoxTable(id: 0, keyType: .int64, compactValuesOnCreation: false)
+    private static let table = EngineValueBoxTable(id: 0, keyType: .int64, compactValuesOnCreation: false)
     public let accountId: AccountRecordId
     private let path: String
     private let accountBasePath: String
-    private let encryptionParameters: ValueBoxEncryptionParameters
+    private let encryptionParameters: EngineValueBoxEncryptionParameters
 
-    public init(accountBasePath: String, accountId: AccountRecordId, encryptionParameters: ValueBoxEncryptionParameters) {
+    public init(accountBasePath: String, accountId: AccountRecordId, encryptionParameters: EngineValueBoxEncryptionParameters) {
         self.path = accountBasePath + "/developer-reset-backup"
         self.accountBasePath = accountBasePath
         self.accountId = accountId
         self.encryptionParameters = encryptionParameters.withForceEncryptionIfNoSet(true)
     }
 
-    private var key: ValueBoxKey {
-        let key = ValueBoxKey(length: 8)
+    private var key: EngineDataBuffer {
+        let key = EngineDataBuffer(length: 8)
         key.setInt64(0, value: accountId.int64)
         return key
     }
@@ -64,12 +63,12 @@ public struct DeveloperAppResetBackupStore {
         return try result.get()
     }
 
-    private func access<T>(path: String, readOnly: Bool, _ body: (SqliteValueBox) throws -> T) throws -> T {
+    private func access<T>(path: String, readOnly: Bool, _ body: (EngineSqliteValueBox) throws -> T) throws -> T {
         var result: Result<T, Error>!
         Self.queue.sync {
             result = Result {
                 let isNewDatabase = !FileManager.default.fileExists(atPath: path + "/db_sqlite")
-                guard let box = SqliteValueBox(basePath: path, queue: Self.queue, isTemporary: false, isReadOnly: readOnly, useCaches: false, removeDatabaseOnError: !readOnly && isNewDatabase, encryptionParameters: encryptionParameters, upgradeProgress: { _ in }) else {
+                guard let box = EngineSqliteValueBox(basePath: path, queue: Self.queue, isTemporary: false, isReadOnly: readOnly, useCaches: false, removeDatabaseOnError: !readOnly && isNewDatabase, encryptionParameters: encryptionParameters, upgradeProgress: { _ in }) else {
                     throw DeveloperAppResetBackupError.unavailable
                 }
                 return try body(box)
@@ -87,7 +86,7 @@ public struct DeveloperAppResetBackupStore {
             defer { try? FileManager.default.removeItem(atPath: stagingPath) }
             try access(path: stagingPath, readOnly: false) { box in
                 box.begin()
-                box.set(Self.table, key: key, value: MemoryBuffer(data: data))
+                box.set(Self.table, key: key, value: EngineMemoryBuffer(data: data))
                 box.commit()
                 box.checkpoint()
                 guard box.get(Self.table, key: key)?.makeData() == data else {

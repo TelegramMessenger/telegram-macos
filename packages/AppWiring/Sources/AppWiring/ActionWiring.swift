@@ -18,7 +18,6 @@ import HTMLBubbles
 import InputDataUI
 import InputTextView
 import Localization
-import LoomCore
 import LoomUI
 import LottiePlayer
 import NewsUI

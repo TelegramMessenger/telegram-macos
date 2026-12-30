@@ -843,3 +843,18 @@ test "the duration menu marks the current choice" {
     handle("customDeadlinePicked", args: [1760529600])
     expect(count(where(deadlineMenu(), "checked", true)) == 1 && where(deadlineMenu(), "checked", true)[0].id == "custom")
 }
+
+test "spaces around the description and the explanation of a quiz are not sent" {
+    handle("fieldInput", args: ["question", "Sky?", []])
+    handle("fieldInput", args: ["opt_1", "Blue", []])
+    handle("fieldInput", args: ["description", "   ", []])
+    expect(pollDraft().description == "")
+    handle("fieldInput", args: ["description", "  Look up ", [["type": "bold", "offset": 2, "length": 4]]])
+    expect(pollDraft().description == "Look up")
+    expect(pollDraft().descriptionEntities == [["type": "bold", "offset": 0, "length": 4]])
+    handle("toggleQuiz")
+    handle("fieldInput", args: ["explanation", "  ", []])
+    expect(pollDraft().explanation == "")
+    handle("fieldInput", args: ["explanation", " It scatters ", []])
+    expect(pollDraft().explanation == "It scatters")
+}

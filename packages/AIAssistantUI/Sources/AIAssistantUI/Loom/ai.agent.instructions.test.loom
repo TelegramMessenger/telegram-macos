@@ -38,7 +38,7 @@ test "changed instructions count as unsaved until they are put back or saved" {
     expect(!hasDraft())
     set(instructions: "Be brief.")
     tap("save")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"], nil])
     expect(hasDraft())
 }

@@ -1,4 +1,4 @@
-import Foundation; import LoomUI; import Colors
+import Foundation; import Colors
 import TelegramCore
 import TelegramContext
 
@@ -19,7 +19,7 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
 
     private let context: any AccountContextProtocol
     private let meshView: QrStudioMeshBackgroundView
-    private let nodesLayer = SimpleLayer()
+    private let nodesLayer = qrStudioMakeRootLayer(masksToBounds: false)
     private var files: [TelegramMediaFile]
     private var chain: [(files: [TelegramMediaFile], at: Double)] = []
     private var phasedAnimations: [Int64: QrStudioPhasedAnimation] = [:]

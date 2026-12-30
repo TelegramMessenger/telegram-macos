@@ -1,5 +1,10 @@
 {
   "scenarios": {
+    "listing": {
+      "libraries": {"gifts.listForSale": {"error": "failed", "delayMs": 500}},
+      "state": {"amountText": "500", "currency": "stars"},
+      "actions": [{"handle": "appear"}]
+    },
     "ready": {
       "libraries": {
         "gifts.resaleFloor": {

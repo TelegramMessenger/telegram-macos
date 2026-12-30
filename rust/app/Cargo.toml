@@ -158,6 +158,7 @@ telegram-caption-offsets = { path = "../caption-offsets" }
 telegram-caption-wire = { path = "../caption-wire" }
 telegram-installed-fonts = { path = "../installed-fonts" }
 telegram-wav-pcm = { path = "../wav-pcm" }
+telegram-clipboard-links = { path = "../clipboard-links" }
 telegram-clipboard-format = { path = "../clipboard-format" }
 telegram-plugin-composer = { path = "../plugin-composer" }
 

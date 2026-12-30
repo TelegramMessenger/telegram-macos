@@ -16,22 +16,15 @@ struct DesktopClipboardLinks: Equatable {
 
 extension DesktopClipboardLinks {
     init(_ data: Data, format: String) {
-        if DesktopClipboardFormat.normalized(format) == Self.mozilla {
-            guard data.count.isMultiple(of: 2), let text = String(data: data, encoding: .utf16LittleEndian) else { return }
-            let lines = text.drop(while: { $0 == "\u{FEFF}" }).prefix { $0 != "\0" }
-                .split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
-            for index in stride(from: 0, to: lines.count, by: 2) {
-                if let url = URL(string: String(lines[index])), Self.isWebURL(url) { web.append(url) }
-            }
-            return
-        }
-        for bytes in data.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
-            guard let line = String(data: bytes, encoding: .utf8) else { continue }
-            let uri = line.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0")))
-            if let file = DesktopFileURI.fileURL(uri, isDirectory: uri.hasSuffix("/")) {
-                files.append(file)
-            } else if let url = URL(string: uri), Self.isWebURL(url) {
-                web.append(url)
+        let browser = DesktopClipboardFormat.normalized(format) == Self.mozilla
+        let bytes = [UInt8](data)
+        guard let result = telegram_clipboard_links(browser ? 1 : 0, bytes, bytes.count).bytes else { return }
+        for item in result.split(separator: 0xff) {
+            let text = String(decoding: item.dropFirst(), as: UTF8.self)
+            if item.first == 2 {
+                if let url = URL(string: text) { web.append(url) }
+            } else {
+                files.append(URL(fileURLWithPath: text, isDirectory: item.first == 1))
             }
         }
     }

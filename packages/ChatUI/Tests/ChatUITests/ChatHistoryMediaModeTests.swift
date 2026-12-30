@@ -437,7 +437,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] { [] }
     var premiumIsBlocked: Bool { false }
     var contentConfig = ContentSettingsConfiguration.default
-    lazy var fetchManager: FetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: nil)
+    lazy var fetchManager: FetchManager = FetchManagerImpl(engine: engine, storeManager: nil)
     var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }
     lazy var starsContext = engine.payments.peerStarsContext()
     lazy var tonContext = engine.payments.peerTonContext()
@@ -465,7 +465,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
         (self.account, self.accountManager) = (account, accountManager)
     }
 
-    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { .peer(peerId: location.peerId, threadId: location.threadId) }
+    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> EngineChatLocationInput { .peer(peerId: location.peerId, threadId: location.threadId) }
     func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<EngineMessage.Id?, NoError> { .single(nil) }
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { .single(0) }
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) {

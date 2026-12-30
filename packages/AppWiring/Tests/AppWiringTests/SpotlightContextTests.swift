@@ -1,4 +1,4 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 @testable import AppWiring
 import Foundation
 import HiddenChats

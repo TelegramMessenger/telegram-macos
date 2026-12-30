@@ -1,4 +1,4 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import LoomUI
 import PlatformServices
 import SwiftSignalKit

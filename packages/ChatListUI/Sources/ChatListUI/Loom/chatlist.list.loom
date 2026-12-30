@@ -393,9 +393,18 @@ func markIcon(name, active, archived) = name + (archived ? "Archived" : "") + (a
 
 func chatLabel(chat) = rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless)
 
+func deliverySpoken(chat) {
+    let state = rowFields.delivery(chat)
+    return state == "icon.chatListFailed" ? l10n("VoiceOver.Chat.Failed")
+        : state == "icon.chatListSending" ? l10n("VoiceOver.Chat.Sending")
+        : state == "icon.chatListRead" && chat.chatType != "broadcast" ? l10n(chat.chatType == "private" ? "VoiceOver.Chat.SeenByRecipient" : "VoiceOver.Chat.SeenByRecipients")
+        : ""
+}
+
 func chatSpoken(chat) {
-    let sender = !chat.topics && (chat.chatType ?? "group") == "group" ? chat.senderName : nil
-    return join(filter([sender, chat.topics ? nil : chat.spoken, chat.date], s => s != nil && s != ""), ", ")
+    let named = (chat.chatType ?? "group") == "group" ? chat.senderName ?? "" : ""
+    let sender = named == "" && rowFields.delivery(chat) != "" ? l10n("VoiceOver.Chat.YourMessage") : named
+    return join(filter(chat.topics ? [chat.date] : [sender, deliverySpoken(chat), chat.spoken, chat.date], s => s != nil && s != ""), ", ")
 }
 
 func hasUnreadIcons(chat) = chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant

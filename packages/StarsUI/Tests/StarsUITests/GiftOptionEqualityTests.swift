@@ -1,7 +1,6 @@
 import ChatModeTypes
 import TelegramCore
 import XCTest
-import LoomCore
 @testable import StarsUI
 
 final class GiftOptionEqualityTests: XCTestCase {

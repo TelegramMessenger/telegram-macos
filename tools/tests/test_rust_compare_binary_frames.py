@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import runpy
 import shutil
@@ -16,6 +17,15 @@ SENTINEL = b"last verified answers\n"
 
 def frame(payload, prefix=b""):
     return prefix + struct.pack("<I", len(payload)) + payload
+
+
+def split_frames(data):
+    at = 0
+    while at < len(data):
+        length = struct.unpack_from("<I", data, at)[0]
+        at += 4
+        yield data[at:at + length]
+        at += length
 
 
 def count_frames(data, prefix=0):
@@ -87,14 +97,40 @@ class BinaryFrameTests(unittest.TestCase):
                     n = count_frames(Path(args[-1]).read_bytes())
                     piece = frame(b"answer")
                 else:
-                    n = count_frames(kwargs["input"])
+                    snapshots = list(split_frames(kwargs["input"]))
                     if args[-1] == "write":
                         stages.append("writer")
-                        data = frame(b"written")
+                        entries = [b"W" + hashlib.sha256(raw).digest() for raw in snapshots if raw]
+                        if fault == "empty-writer":
+                            entries = []
+                        elif fault == "short-writer":
+                            entries = entries[:-1]
+                        elif fault == "extra-writer" and entries:
+                            entries.append(entries[0])
+                        elif fault == "reordered-writer":
+                            entries.reverse()
+                        elif fault == "corrupt-writer" and entries:
+                            entries[0] = b"W" + bytes(32)
+                        elif fault == "duplicate-writer" and len(entries) > 1:
+                            entries[1] = entries[0]
+                        data = b"".join(frame(entry) for entry in entries)
                         if fault == "truncated-writer":
                             data = data[:-1]
                         return subprocess.CompletedProcess(args, 0, data)
-                    piece = struct.pack("<I", 1) + frame(b"name") + frame(b"value")
+                    replies = [struct.pack("<I", 0xffffffff) if not raw else
+                               struct.pack("<I", 1) + frame(b"name") + frame(raw[1:] if raw.startswith(b"W") and len(raw) == 33 else hashlib.sha256(raw).digest())
+                               for raw in snapshots]
+                    if fault in ("both-short", side + "-short"):
+                        replies = replies[:-1]
+                    if fault in ("both-extra", side + "-extra"):
+                        replies.append(struct.pack("<I", 0xffffffff))
+                    stream = b"".join(replies)
+                    if fault == "truncated-body":
+                        stream = stream[:-1]
+                    if fault == "truncated-header":
+                        stream += b"\x01"
+                    stages.append(side)
+                    return subprocess.CompletedProcess(args, 0, stream)
                 stages.append(side)
                 return subprocess.CompletedProcess(args, 0, response(n, piece, side))
 
@@ -153,7 +189,14 @@ class BinaryFrameTests(unittest.TestCase):
                 self.assertEqual(data, SENTINEL)
         code, stages, _ = self.exercise("studio-snapshot", "truncated-writer")
         self.assertNotEqual(code, 0)
-        self.assertNotIn("rust", stages)
+        self.assertIn("writer", stages)
+
+    def test_writer_must_preserve_all_accepted_snapshots(self):
+        for fault in ("empty-writer", "short-writer", "extra-writer", "reordered-writer", "corrupt-writer", "duplicate-writer"):
+            with self.subTest(fault=fault):
+                code, stages, _ = self.exercise("studio-snapshot", fault, count=0)
+                self.assertNotEqual(code, 0)
+                self.assertIn("writer", stages)
 
     def test_invalid_sizes_fail_before_build(self):
         for name, count in (("emoji-glyphs", 0), ("emoji-glyphs", -1), ("studio-snapshot", -1), ("markdown-article", 0), ("markdown-article", -1)):

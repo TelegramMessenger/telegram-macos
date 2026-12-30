@@ -1,6 +1,5 @@
 import PlatformServices
 import AppKit
-import LoomUI
 @_exported import InAppSettings
 
 public extension Shortcuts {

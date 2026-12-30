@@ -4,7 +4,7 @@ import InAppSettings
 import InputDataUI
 import ChatInputText
 import FoundationUtils
-import Foundation; import LoomUI; import PlatformServices; import TelegramTheme
+import Foundation; import PlatformServices; import TelegramTheme
 import TelegramContext
 import TelegramCore
 import TelegramUtils

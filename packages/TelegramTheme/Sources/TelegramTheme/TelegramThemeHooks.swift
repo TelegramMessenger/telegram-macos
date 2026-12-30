@@ -2,7 +2,7 @@ import Foundation
 #if canImport(ObjcUtils)
 import ObjcUtils
 #endif
-import LoomCore; import LoomUI; import PlatformServices; import Colors
+import LoomUI; import PlatformServices; import Colors
 import ColorPalette
 import TelegramIconsTheme
 import InAppSettings

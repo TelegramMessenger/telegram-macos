@@ -1,6 +1,5 @@
 import Foundation
 import InputDataUI
-import LoomUI
 import XCTest
 import TelegramContext
 import TelegramCore

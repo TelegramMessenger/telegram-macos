@@ -16,9 +16,16 @@ args = parser.parse_args()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
-sources = crate.parents[1] / "packages/PlatformServices/Sources/PlatformLinux"
-clipboard = (sources / "DesktopClipboardFormat.swift").read_text(encoding="utf-8")
-files = (sources / "DesktopFileURI.swift").read_text(encoding="utf-8")
+revision = "4050e34ca162e7e2606ec9950a6a298438e372a9"
+
+
+def original(name):
+    source = f"{revision}:packages/PlatformServices/Sources/PlatformLinux/{name}.swift"
+    return subprocess.check_output(["git", "show", source], cwd=crate, encoding="utf-8")
+
+
+clipboard = original("DesktopClipboardFormat")
+files = original("DesktopFileURI")
 
 
 def between(source, start, end):

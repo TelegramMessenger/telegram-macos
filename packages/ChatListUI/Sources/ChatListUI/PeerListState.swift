@@ -1,5 +1,6 @@
 import Foundation
-import LoomCore; import LoomUI; import PlatformServices
+import LoomUI
+import PlatformServices
 import TelegramCore
 import InAppSettings; import InputDataUI
 import TelegramTheme

@@ -5,7 +5,7 @@ import AppKit
 import PlatformMac
 @_exported import PlatformServices
 @_exported import WindowChrome
-import ColorPalette; import Strings
+import ColorPalette
 import SwiftSignalKit
 
 extension LoomView: @retroactive MacWidgetSurface {}
@@ -103,7 +103,7 @@ public extension Window {
 
     static func makePickerWindow(_ content: LoomScreenHost, name: String, size: CGSize) -> Window {
         let origin = Platform.current.screens.main.map {
-            CGPoint(x: $0.frame.minX + floorToScreenPixels(System.backingScale, ($0.frame.width - size.width) / 2), y: $0.frame.minY + floorToScreenPixels(System.backingScale, ($0.frame.height - size.height) / 2))
+            CGPoint(x: $0.frame.minX + floorToScreenPixels($0.backingScaleFactor, ($0.frame.width - size.width) / 2), y: $0.frame.minY + floorToScreenPixels($0.backingScaleFactor, ($0.frame.height - size.height) / 2))
         } ?? .zero
         let window = Window(contentRect: CGRect(origin: origin, size: size), styleMask: [.fullSizeContentView, .borderless, .closable, .titled], backing: .buffered, defer: true)
         window.minSize = size

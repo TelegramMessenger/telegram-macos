@@ -1,4 +1,4 @@
-import Colors; import EditorTextGeometry; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Colors; import EditorTextGeometry; import Foundation; import LoomCore; import PlatformServices
 
 @available(macOS 12, *)
 final class BlockLayout {

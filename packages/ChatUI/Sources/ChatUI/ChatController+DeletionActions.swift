@@ -3,7 +3,6 @@ import TelegramCore
 import SwiftSignalKit
 import LockdownDialogs
 import InputDataUI
-import LoomCore
 import ChatModeTypes
 import ChatPermissions
 import TelegramContext

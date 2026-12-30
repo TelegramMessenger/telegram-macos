@@ -2,7 +2,6 @@ import ContentDigest
 import LoomAssetWire
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
 import LoomStore
 import XCTest
 @_spi(AssistantStudio) @_spi(LoomPluginTools) @testable import LoomPlugins

@@ -51,10 +51,15 @@ test "free slots read from the raw status boost this peer" {
 }
 
 test "the next level adds as many custom reactions as its number" {
-    set(facts: ["peer": ["id": "10", "group": false, "creator": true], "target": ["kind": "reactions", "amount": 0], "infoOnly": true], status: ["level": 0, "count": 0, "floor": 0, "next": 1, "slots": []])
+    set(facts: ["peer": ["id": "10", "group": false, "creator": true], "target": ["kind": "reactions", "amount": 1], "infoOnly": true], status: ["level": 0, "count": 0, "floor": 0, "next": 1, "slots": []])
     expect(indexOf(infoText(), "Your channel needs to reach **Level 1** to add 1 custom emoji as reactions.") == 0)
-    set(status: ["level": 2, "count": 5, "floor": 4, "next": 6, "slots": []])
+    set(facts: [...facts, "target": ["kind": "reactions", "amount": 3]], status: ["level": 2, "count": 5, "floor": 4, "next": 6, "slots": []])
     expect(indexOf(infoText(), "Your channel needs to reach **Level 3** to add 3 custom emoji as reactions.") == 0)
+}
+
+test "the level for custom reactions is the number chosen, not the next one" {
+    set(facts: ["peer": ["id": "10", "group": false, "creator": true], "target": ["kind": "reactions", "amount": 5], "infoOnly": true], status: ["level": 1, "count": 1, "floor": 1, "next": 2, "slots": []])
+    expect(indexOf(infoText(), "Your channel needs to reach **Level 5** to add 5 custom emoji as reactions.") == 0)
 }
 
 test "a group reads its own boost levels and a channel reads the channel ones" {

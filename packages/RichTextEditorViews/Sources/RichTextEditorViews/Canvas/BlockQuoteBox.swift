@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Foundation; import LoomCore; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -63,8 +63,7 @@ final class BlockQuoteBox {
     }
 
     var lineHeight: CGFloat {
-        let font = mapper.styleSheet.font(for: .body, attributes: .plain)
-        return font.ascender - font.descender + font.leading
+        mapper.styleSheet.font(for: .body, attributes: .plain).editorLineHeight
     }
     var previewHeight: CGFloat {
         guard let layout = previewLayout else { return 0 }

@@ -42,11 +42,11 @@ let values: [Target.Dependency] = portableOnly
 let core: [Target] = [
     .target(
         name: "InstantPageCore",
-        dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "CodeHighlightXPC", package: "TelegramXPC"), .product(name: "TelegramRust", package: "TelegramRust")] + values,
+        dependencies: [.product(name: "CodeHighlightXPC", package: "TelegramXPC"), .product(name: "TelegramRust", package: "TelegramRust")] + values,
         exclude: hasEngine ? [] : ["Article"]),
     .testTarget(
         name: "InstantPageCoreTests",
-        dependencies: ["InstantPageCore", .product(name: "LoomCore", package: "Loom"), .product(name: "CodeHighlightXPC", package: "TelegramXPC")] + values,
+        dependencies: ["InstantPageCore", .product(name: "CodeHighlightXPC", package: "TelegramXPC")] + values,
         exclude: hasEngine ? [] : ["Article"]),
 ]
 

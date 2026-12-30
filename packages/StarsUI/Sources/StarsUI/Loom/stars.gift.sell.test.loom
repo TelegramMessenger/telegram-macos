@@ -164,6 +164,20 @@ test "a price in Stars with a fraction is not listed or converted, and a grouped
     expectCall("gifts.listForSale", args: [1255, "stars"], count: 1)
 }
 
+test "the price can't be changed while the gift is being put on sale, and can after a refusal" {
+    scenario("listing")
+    handle("submit", args: ["amount"])
+    expect(element("amount").disabled)
+    tap("onlyTon")
+    expect(currency == "stars" && amountText == "500")
+    advance(600)
+    expectCall("gifts.listForSale", args: [500, "stars"], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(!element("amount").disabled)
+    tap("onlyTon")
+    expect(currency == "ton" && amountText == "2.17")
+}
+
 test "selling compares the edited price and currency with the opening listing" {
     set(sale: ["tonOnly": false, "prices": [["currency": "stars", "amount": 500]]])
     handle("appear")

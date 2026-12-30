@@ -1,7 +1,6 @@
 import Foundation
 import HTMLBubbles
 import Localization
-import LoomCore
 import LoomUI
 import TelegramCore
 import TelegramTheme

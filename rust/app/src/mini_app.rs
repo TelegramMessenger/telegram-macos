@@ -286,11 +286,6 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 if !r.rest.is_empty() { return None; }
                 push_opt_str(&mut out, rules::sanitize_download_file_name(raw).as_deref());
             }
-            7 => {
-                let name = r.str()?;
-                if !r.rest.is_empty() { return None; }
-                out.push(download_kind_code(rules::download_kind(name)));
-            }
             8 => {
                 if !r.rest.is_empty() { return None; }
                 match rules::download_request(payload) {
@@ -329,12 +324,6 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                     }
                     None => out.push(0),
                 }
-            }
-            11 => {
-                let raw = r.opt_str()?;
-                let is_simple = r.bool()?;
-                if !r.rest.is_empty() { return None; }
-                push_opt_str(&mut out, rules::send_data(raw, is_simple).as_deref());
             }
             12 => {
                 let is_simple = r.bool()?;

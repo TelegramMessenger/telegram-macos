@@ -51,6 +51,16 @@ test "more menu picks open an app, close all, or reach the selected page" {
     expectCall("ui.publish", args: [["hideAll"]], count: 1)
 }
 
+test "Close All asks first when a mini app wants a confirmation, also when its tab is not on screen" {
+    set(data: ["fullscreen": false, "tabs": [["id": "t1", "selected": true, "origin": ["kind": "webapp"], "pageReady": true, "loadingState": "none", "pageError": false, "needConfirmation": false],
+        ["id": "t2", "selected": false, "origin": ["kind": "webapp"], "pageReady": true, "loadingState": "none", "pageError": false, "needConfirmation": true]]])
+    handle("browserMenuPicked", args: ["browser.closeAll"])
+    expectCall("ui.publish", args: [["hideAll"]], count: 0)
+    expectCall("ui.confirm", args: ["confirmCloseAll", nil, "Changes that you made may not be saved.", "Close Anyway"], count: 1)
+    handle("confirmCloseAll")
+    expectCall("ui.publish", args: [["hideAll"]], count: 1)
+}
+
 test "the More button and the tab's right click hand the menu to the document" {
     handle("openMenu")
     expectCall("ui.publish", args: [["moreMenu", "more", "moreMenu"]], count: 1)

@@ -273,9 +273,9 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             }
             let reference = FileMediaReference.message(message: MessageReference(message), media: file)
             return Signal { subscriber in
-                let fetch = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(channelPeerId), userContentType: .file, reference: reference.resourceReference(file.resource)).start()
-                let data = (account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)).start(next: { resource in
-                    if resource.size <= Int64(maxSize), let bytes = resource.read(), bytes.count <= maxSize {
+                let fetch = engine.resources.fetch(reference: reference.resourceReference(file.resource), userLocation: .peer(channelPeerId), userContentType: .file).start()
+                let data = (engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter { $0.isComplete } |> take(1)).start(next: { resource in
+                    if resource.availableSize <= Int64(maxSize), let bytes = resource.read(), bytes.count <= maxSize {
                         do {
                             try EmojiPanelStore.shared.installRemoteOrdering(data: bytes, signature: signature)
                             Logger.shared.log("RemoteAnimations", "installed emoji ordering \(version)")
@@ -431,11 +431,11 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             }
             let reference = FileMediaReference.message(message: MessageReference(message), media: file)
             return Signal { subscriber in
-                let fetch = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(peerId), userContentType: .other, reference: reference.resourceReference(file.resource)).start()
-                let data = (account.postbox.mediaBox.resourceData(file.resource, option: .incremental(waitUntilFetchStatus: false))
-                |> filter { $0.complete || $0.size > entry.size }
+                let fetch = TelegramEngine(account: account).resources.fetch(reference: reference.resourceReference(file.resource), userLocation: .peer(peerId), userContentType: .other).start()
+                let data = (TelegramEngine(account: account).resources.data(resource: EngineMediaResource(file.resource), incremental: true)
+                |> filter { $0.isComplete || $0.availableSize > entry.size }
                 |> take(1)).start(next: { data in
-                    guard data.complete, data.size == entry.size, let bytes = data.read(), RemoteAnimationsCache.verified(bytes, size: entry.size, sha256: entry.sha256) else {
+                    guard data.isComplete, data.availableSize == entry.size, let bytes = data.read(), RemoteAnimationsCache.verified(bytes, size: entry.size, sha256: entry.sha256) else {
                         Logger.shared.log("RemoteAnimations", "\(entry.fileName): content does not match the manifest")
                         subscriber.putNext(nil)
                         subscriber.putCompletion()

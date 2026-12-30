@@ -97,6 +97,26 @@ test "a label over the limit keeps the editor open" {
     expectCall("ui.done", count: 1)
 }
 
+test "an address over its limit keeps the editor open" {
+    set(label: "Code", actionText: padEnd("https://example.org/", 1025, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["url"], count: 1)
+    expectCall("ui.done", count: 0)
+    set(actionText: padEnd("https://example.org/", 1024, "a"))
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "a text to copy over its limit keeps the editor open" {
+    set(label: "Code", actionKind: "copyText", actionText: padEnd("", 4097, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["url"], count: 1)
+    expectCall("ui.done", count: 0)
+    set(actionText: padEnd("", 4096, "a"))
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
 test "a changed label, link or style counts as unsaved, the button it opened with does not" {
     set(label: "Open", actionText: "https://example.org", color: "danger")
     handle("appear")

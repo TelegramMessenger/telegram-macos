@@ -233,6 +233,19 @@ test "the last day to convert a gift is written in the Telegram language" {
     expectCall("ui.confirm", args: ["convertConfirmed", "Convert Gift to Stars", "Do you want to convert this gift from **Ann** to **25 Stars**?\n\nConversion option available until 15.10.2025.\n\nThis action cannot be undone.", "Convert"], count: 1)
 }
 
+test "a gift from an unknown sender can be sold for Stars" {
+    scenario("giftTable")
+    set(appLocale: ["language": "en"], model: [...model, "peer": nil])
+    handle("change", args: ["model"])
+    expect(where(state("tx").rows, "id", "value")[0].badgeAction == "convertStars")
+    handle("badge", args: ["convertStars", ""])
+    expectCall("ui.confirm", args: ["convertConfirmed", "Convert Gift to Stars", "Do you want to convert this gift from **Unknown User** to **200 Stars**?\n\nConversion option available until Nov 27, 2026.\n\nThis action cannot be undone.", "Convert"], count: 1)
+    set(model: [...model, "peer": ["id": "777000", "name": "Telegram", "compact": "Telegram"]])
+    handle("change", args: ["model"])
+    handle("badge", args: ["convertStars", ""])
+    expectCall("ui.confirm", args: ["convertConfirmed", "Convert Gift to Stars", "Do you want to convert this gift from **Unknown User** to **200 Stars**?\n\nConversion option available until Nov 27, 2026.\n\nThis action cannot be undone.", "Convert"], count: 2)
+}
+
 test "a gift badge opens the recipient catalog with its full peer id" {
     handle("badge", args: ["sendGift", "9007199254740993"])
     expectCall("ui.modal", args: ["stars.gifting", ["recipient": "9007199254740993"], ""])
