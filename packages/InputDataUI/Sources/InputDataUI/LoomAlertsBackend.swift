@@ -78,7 +78,7 @@ enum LoomAlertsBackend {
         override var containerBackground: PlatformColor { .clear }
         override var contentBelowBackground: Bool { true }
         override var redirectMouseAfterClosing: Bool { true }
-        override var shouldCloseAllTheSameModals: Bool { closable }
+        override var shouldCloseAllTheSameModals: Bool { true }
         override var responderPriority: HandlerPriority { .modal }
         override var canBecomeResponder: Bool { false }
         override func firstResponder() -> LoomFocusTarget? { nil }
@@ -94,7 +94,8 @@ enum LoomAlertsBackend {
 
     static func presentNotice(_ controller: LoomScreenController, size: CGSize, for window: PlatformWindow, fades: Bool = false) -> (() -> Void)? {
         let notice = NoticeModal(controller, size: size, clickable: true)
-        guard LoomScreens.present(notice, for: window, style: (fades ? LoomModalStyle.fade : .alert).overlaid, replacesSameClass: false) else { return nil }
+        notice.isNotice = true
+        guard LoomScreens.present(notice, for: window, style: (fades ? LoomModalStyle.fade : .alert).overlaid, replacesSameClass: false, ordersFront: false) else { return nil }
         return { [weak notice] in notice?.close() }
     }
 

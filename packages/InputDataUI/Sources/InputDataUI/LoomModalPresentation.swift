@@ -128,7 +128,7 @@ public extension LoomScreens {
             return true
         }
         let standalone = !(controller is LoomNavigationHost) || controller.chromePlacement != nil
-        for modal in LoomDocumentModal.presented where (replacesSameClass ?? standalone) && overlayPresentation == nil && modal.overlayPresentation == nil {
+        for modal in LoomModals.stack where (replacesSameClass ?? standalone) && overlayPresentation == nil && modal.overlayPresentation == nil {
             if let presented = modal.content as? ModalPresentable, type(of: presented) == type(of: controller), presented.shouldCloseAllTheSameModals { modal.close() }
         }
         if !style.overlay, let box = controller as? LoomScreenModal, box.presentation == nil, let look = LoomModals.look(over: window) { (box.presentation, box.screen.presentationOverride) = (look, look) }
@@ -198,8 +198,9 @@ public enum LoomModals {
     public static let stackDidChange = Notification.Name("ModalStackDidChange")
     fileprivate static let backdrop = ValuePipe<(HandlerWindow, NSPoint)>()
     public static var backdropDismissals: Signal<(HandlerWindow, NSPoint), NoError> { backdrop.signal() }
-    private static func presented(in window: PlatformWindow?) -> [LoomDocumentModal] { LoomDocumentModal.presented.filter { modal in window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true } }
-    private static func closable(in window: PlatformWindow?) -> [LoomDocumentModal] { presented(in: window).filter { ($0.content as? ModalPresentable)?.closable == true } }
+    fileprivate static var stack: [LoomDocumentModal] { LoomDocumentModal.presented.filter { ($0.content as? LoomScreenModal)?.isNotice != true } }
+    private static func presented(in window: PlatformWindow?, of modals: [LoomDocumentModal] = stack) -> [LoomDocumentModal] { modals.filter { modal in window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true } }
+    private static func closable(in window: PlatformWindow?) -> [LoomDocumentModal] { presented(in: window, of: LoomDocumentModal.presented).filter { ($0.content as? ModalPresentable)?.closable == true } }
     public static func has(in window: PlatformWindow? = nil) -> Bool { !presented(in: window).isEmpty }
     public static func blocksContent(in window: PlatformWindow, of page: LoomScreenHost? = nil) -> Bool {
         guard let window = window as? HandlerWindow, let top = LoomDocumentModal.presented.last(where: { $0.blocksContentInteraction && $0.isPresented(in: window.native()) }) else { return false }
@@ -214,14 +215,14 @@ public enum LoomModals {
         return top.content.map { view.isDescendant(of: $0.view) } ?? false
     }
     public static func controllers(in window: PlatformWindow) -> [ModalPresentable] {
-        LoomDocumentModal.presented.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
+        stack.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
     }
     public static func holds(_ window: PlatformWindow) -> Bool {
         window.hasSheet || Platform.current.filePanels.isOpen(over: window) || controllers(in: window).contains { $0.modal?.isClosing == false }
     }
     public static func hasDialog(in window: PlatformWindow) -> Bool { presented(in: window).contains { ($0.content as? ModalPresentable)?.redirectMouseAfterClosing != true } }
     public static func find<T: AnyObject>(_ type: T.Type, above controller: AnyObject? = nil) -> T? {
-        let stack = LoomDocumentModal.presented.compactMap(\.content), first = stack.firstIndex { $0 === controller }.map { $0 + 1 } ?? 0
+        let stack = stack.compactMap(\.content), first = stack.firstIndex { $0 === controller }.map { $0 + 1 } ?? 0
         return stack[first...].first { ObjectIdentifier(Swift.type(of: $0)) == ObjectIdentifier(type) } as? T
     }
     public static func keep(_ page: AnyObject, in window: PlatformWindow) { controllers(in: window).forEach { ($0 as? LoomScreenModal)?.keptPages.append(page) } }
