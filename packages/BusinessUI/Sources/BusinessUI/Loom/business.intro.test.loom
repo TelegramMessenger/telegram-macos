@@ -134,3 +134,13 @@ test "spaces around the start page texts are not sent" {
     handle("done")
     expectCall("business.setIntro", args: ["Hi", "Ask us", ""], count: 1)
 }
+
+test "reset clears unchanged padded fields after the server replies" {
+    scenario("slowReset")
+    set(title: " Hi ", message: " Ask us \n")
+    handle("reset")
+    expect(saving.loading)
+    advance(400)
+    expect(title == "" && message == "" && !canSave && !saving.enabled)
+    expectCall("business.setIntro", args: ["", "", ""], count: 1)
+}

@@ -72,13 +72,13 @@ on done() {
 }
 on reset() {
     if customized() && saving?.loading != true {
-        let sent = draft()
+        let beforeReset = ["title": title, "message": message, "sticker": sticker]
         saving = ["loading": true]
         try {
             await business.setIntro("", "", "")
-            if title == sent.title { title = "" }
-            if message == sent.message { message = "" }
-            if sticker == sent.sticker { sticker = "" }
+            if title == beforeReset.title { title = "" }
+            if message == beforeReset.message { message = "" }
+            if sticker == beforeReset.sticker { sticker = "" }
             saved = ["title": "", "message": "", "sticker": ""]
             canSave = draft() != saved
             ui.toast(l10n("Business.Updated"))
