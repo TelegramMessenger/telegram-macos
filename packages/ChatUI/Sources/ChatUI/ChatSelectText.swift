@@ -179,7 +179,7 @@ final class SelectManager {
         
         guard let (selectedText, copy) = renderSelectedText(copying: true) else { return }
         if !selectedText.isEmpty {
-            if !FastSettings.enableRTF || copy?.write() != true {
+            if !DeviceSettings.enableRTF || copy?.write() != true {
                 Platform.current.pasteboard.copy(selectedText)
             }
         } else if let chatInteraction, let selectionState = chatInteraction.presentation.selectionState {

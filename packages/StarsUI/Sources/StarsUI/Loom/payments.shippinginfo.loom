@@ -52,21 +52,22 @@ func startForm(model) {
     opened = info()
 }
 
+func typed(value) = value == nil ? nil : trim(value)
 func info() = [
-    "address1": address1, "address2": address2, "city": city, "region": region, "country": country, "postcode": postcode,
-    "name": name, "email": email, "phone": phone
+    "address1": typed(address1), "address2": typed(address2), "city": typed(city), "region": typed(region), "country": country, "postcode": typed(postcode),
+    "name": typed(name), "email": typed(email), "phone": typed(phone)
 ]
 
 func hasDraft() = !finished && request == nil && opened != nil && info() != opened
 func missingField() =
-    address1 != nil && address1 == "" ? "address1" :
-    address1 != nil && count(city) < 2 ? "city" :
-    address1 != nil && lower(country) == "us" && count(region) < 2 ? "region" :
+    address1 != nil && typed(address1) == "" ? "address1" :
+    address1 != nil && count(typed(city)) < 2 ? "city" :
+    address1 != nil && lower(country) == "us" && count(typed(region)) < 2 ? "region" :
     address1 != nil && country == "" ? "country" :
-    address1 != nil && count(postcode) < 2 ? "postcode" :
-    name == "" ? "name" :
-    email == "" ? "email" :
-    phone == "" ? "phone" : ""
+    address1 != nil && count(typed(postcode)) < 2 ? "postcode" :
+    typed(name) == "" ? "name" :
+    typed(email) == "" ? "email" :
+    typed(phone) == "" ? "phone" : ""
 
 func fieldLimit(id) = id == "postcode" ? 12 : (contains(["name", "email", "phone"], id) ? 255 : 64)
 

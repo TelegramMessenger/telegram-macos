@@ -12,6 +12,7 @@
       "views": 2048,
       "publicShares": 5,
       "totalShares": 17,
+      "reactions": 1250,
       "charts": [
         {
           "id": "interactions",
@@ -55,6 +56,7 @@
     "postId": "message:-1001:0:7"
   },
   "scenarios": {
+    "longTitle": {"strings": {"Channel.Stats.Overview.Views": "Views of this message by everyone who saw it"}},
     "ready": {},
     "loading": {
       "state": {

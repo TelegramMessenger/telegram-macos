@@ -9,6 +9,7 @@ test "Apply keeps the spinner in the button and closes once when the pack is app
 test "a failed download gives Apply back with the error" {
     scenario("applyFails")
     handle("primary")
+    advance(1)
     expect(state("button").loading == false)
     expect(applying == false)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
@@ -20,4 +21,20 @@ test "a pack made by users says in percent how much of it is translated" {
     expect(translationProgress(translatedStringCount, totalStringCount) == "64%")
     set(totalStringCount: 0, translatedStringCount: 0)
     expect(translationProgress(translatedStringCount, totalStringCount) == "0%")
+}
+
+test "an empty language code does not invoke apply" {
+    set(code: "")
+    handle("primary")
+    expectCall("language.apply", count: 0)
+    expect(!applying && !state("button").loading)
+}
+
+test "a language from a link gives Apply back after 30 seconds without an answer" {
+    scenario("noAnswer")
+    handle("primary")
+    advance(30000)
+    expect(!applying && !state("button").loading)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
 }

@@ -202,8 +202,17 @@ test "Stars link opens the shared promo" {
     expectCall("ui.modal", args: ["stars.promo", [:], ""], count: 1)
 }
 
+test "the link of a gift in a transaction is the address Telegram gave it, not its title" {
+    set(model: ["purpose": "unavailableGift", "txId": "", "linkPrefix": "https://example.test/", "uniqueTitle": "Jack-in-the-Box", "uniqueNumber": 1, "uniqueSlug": "JackInTheBox-1"])
+    handle("change", args: ["model"])
+    handle("actionPicked", args: ["shareNft"])
+    expectCall("ui.share", args: ["https://example.test/nft/JackInTheBox-1"])
+    handle("actionPicked", args: ["copyNft"])
+    expectCall("ui.copy", args: ["https://example.test/nft/JackInTheBox-1", "Copied to Clipboard"])
+}
+
 test "copying and sharing a collectible use the account link prefix" {
-    set(model: ["purpose": "unavailableGift", "txId": "", "linkPrefix": "https://example.test/", "uniqueTitle": "Ann’s Gift", "uniqueNumber": 10003])
+    set(model: ["purpose": "unavailableGift", "txId": "", "linkPrefix": "https://example.test/", "uniqueTitle": "Ann’s Gift", "uniqueNumber": 10003, "uniqueSlug": "AnnsGift-10003"])
     handle("change", args: ["model"])
     handle("actionPicked", args: ["shareNft"])
     expectCall("ui.share", args: ["https://example.test/nft/AnnsGift-10003"])

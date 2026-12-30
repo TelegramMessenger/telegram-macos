@@ -1,3 +1,5 @@
+import app
+
 let catalog = [
     ["id": "af", "title": "🇿🇦 Afrikaans", "key": "Translate.Language.Afrikaans"],
     ["id": "sq", "title": "🇦🇱 Albanian", "key": "Translate.Language.Albanian"],
@@ -111,13 +113,14 @@ let catalog = [
 
 func entries(code) = code == nil ? [] : catalog
 
-func matches(entry, code) = entry.id == code || (code == "zh" && entry.id == "zh-CN") || (code == "iw" && entry.id == "he")
+func matches(entry, code) = entry.id == code || (code == "zh" && entry.id == "zh-CN") || (code == "iw" && entry.id == "he") || (code == "fil" && entry.id == "tl")
 
 func normalizeCode(code) {
     let raw = code ?? ""
     let exact = first(entries(raw), e => matches(e, raw))
     let parts = split(lower(raw), "-")
-    let base = exact != nil ? raw : (parts[0] == "zh" && contains(parts, "hant") ? "zh-TW" : (contains(raw, "-") ? split(raw, "-")[0] : raw))
+    let traditional = parts[0] == "zh" && !contains(parts, "hans") && any(["hant", "tw", "hk", "mo"], part => contains(parts, part))
+    let base = exact != nil ? raw : (traditional ? "zh-TW" : (contains(raw, "-") ? split(raw, "-")[0] : raw))
     return base == "nb" ? "no" : base
 }
 
@@ -128,10 +131,16 @@ func languageKey(code) {
     return found?.key
 }
 
+func localizedEntries() {
+    let names = map(catalog, e => l10n(e.key))
+    return map(app.localizedOrder(names, false), i => [...catalog[i], "title": split(catalog[i].title, " ")[0] + " " + names[i]])
+}
+
 func menu(selected) {
     let raw = selected ?? ""
     let norm = raw == "" ? "" : normalizeCode(raw)
-    let idx = norm == "" ? -1 : findIndex(entries(norm), e => matches(e, norm))
-    let items = map(entries(norm), (e, i) => ["title": e.title, "id": e.id, "checked": i == idx])
+    let languages = localizedEntries()
+    let idx = norm == "" ? -1 : findIndex(languages, e => matches(e, norm))
+    let items = map(languages, (e, i) => ["title": e.title, "id": e.id, "checked": i == idx])
     return idx > 0 ? [items[idx]] + removeAt(items, idx) : items
 }

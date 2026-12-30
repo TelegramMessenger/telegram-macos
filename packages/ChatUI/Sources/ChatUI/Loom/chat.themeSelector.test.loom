@@ -115,3 +115,12 @@ test "A new theme is still applied together with Colorful" {
     expectCall("themes.bubbles", count: 0)
     expectCall("ui.done", args: [false])
 }
+
+test "a theme without an emoji still has a name for a screen reader" {
+    scenario("many")
+    expect(element("emoji:").exists)
+    expect(previewLabel(["id": "emoji:", "emoji": "", "image": "theme-thumb"], ["none": "No Theme", "loading": "Loading", "gift": "Gift"]) == "Theme")
+    expect(previewLabel(["id": "emoji:❤", "emoji": "❤", "image": "theme-thumb"], ["none": "No Theme", "loading": "Loading", "gift": "Gift"]) == "❤")
+    expect(previewLabel(["id": "gift:1", "image": "theme-thumb"], ["none": "No Theme", "loading": "Loading", "gift": "Gift"]) == "Gift")
+    expect(previewLabel(["id": "emoji:", "emoji": "", "image": ""], ["none": "No Theme", "loading": "Loading", "gift": "Gift"]) == "Loading")
+}

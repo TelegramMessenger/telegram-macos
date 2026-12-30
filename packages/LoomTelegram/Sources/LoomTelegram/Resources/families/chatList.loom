@@ -1,3 +1,4 @@
+let storyStripTitleSize = 10
 component CommunityAvatarStack(size) {
     Image("theme:Icon_Community_AvatarStack").contentMode("stretch").frame(width: size, height: size)
         .scale(240 / 158).accessibility(role: "none")
@@ -10,13 +11,13 @@ component SectionTitle(title, maxWidth = 0, variant = "list") {
         }
     } else if variant == "band" {
         HStack(spacing: 0) {
-            Label(text: upper(title), role: .callout, tone: .secondary).offset(y: -1).lineLimit(1)
+            Label(text: upper(title), role: .callout, tone: .secondary).offset(y: -1).lineLimit(2)
             Spacer()
-        }.pixelCenter("round").padding(leading: 10, trailing: 10).frame(height: 26).fillWidth().background(.surface)
+        }.pixelCenter("round").padding(leading: 10, trailing: 10).padding(v: 4).frame(minHeight: 26).fillWidth().background(.surface)
     } else if variant == "countBand" {
         Label(title, role: .callout, tone: .secondary).lineLimit(1).padding(leading: 10).offsetY(-1).frame(height: 20).fillWidth().background(.surface)
     } else if variant == "sidebar" {
-        Text(title).font(size: 13, weight: .semibold).color(.text).lineLimit(1).frame(maxWidth: maxWidth)
+        Text(title).font(size: 13, weight: .semibold).color(.text).lineLimit(2).frame(maxWidth: maxWidth)
     } else if variant == "preview" {
         Text(title).font(size: 22, weight: .semibold).lineLimit(1)
     } else {
@@ -365,6 +366,7 @@ component ChatListScrollUpButton() {
         Icon(name: "icon.chatListScrollUp", size: 38).pressImage("icon.chatListScrollUpActive")
     }.frame(width: 40, height: 40)
         .glass(radius: 999, shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
+        .focusable(false).onTap { emit("activate", "scrollUp") }
 }
 component SearchFieldFrame(facts, width, height, motion = 0, resize = 0, role = "header") {
     let inset = facts.inset ?? 10
@@ -403,7 +405,13 @@ component MonoforumHolderTag(active = false) {
     }.padding(2).background(active ? "chatHolderSelected" : color("secondary", 0.15)).cornerRadius(5)
 }
 component TopicIconMedia(name, active = false, size = 30) {
-    Media(name).tint(active ? "listSelectionText" : "accent").frame(width: size, height: size).disabled(true).accessibility(role: "none")
+    ZStack {
+        if startsWith(name, "chatlist-topic:") {
+            Image(name).contentMode("fit").frame(width: size, height: size)
+        } else {
+            Media(name).color(active ? "listSelectionText" : "accent").frame(width: size, height: size)
+        }
+    }.frame(width: size, height: size).disabled(true).accessibility(role: "none")
 }
 component TopicIconFilterTag(selected = false) {
     Image("theme:Icon_SavedMessages_Premium_Tag").tint(selected ? "accent" : "surface|white@0.1").contentMode("nine 3 5 3 15")
@@ -665,10 +673,10 @@ component ChannelIntroArt(title, subscribers, views) {
         ChannelIntroLens(x: 43, y: 4, side: 64, band: 50) {
             Text(title).font(size: 12, weight: "semibold").color(.text).lineLimit(1)
                 .frame(maxWidth: 56).margin(top: 16)
-            Text(subscribers).font(size: 7).color(.secondary).lineLimit(1).frame(maxWidth: 60).margin(top: 33)
+            Text(subscribers).font(size: 7).color(.secondary).lineLimit(1).frame(maxWidth: 64).margin(top: 33)
         }
         ChannelIntroLens(x: 84, y: 84, side: 60, band: 46) {
-            Text(views).font(size: 10).color(.secondary).lineLimit(1).frame(maxWidth: 52).margin(top: 12)
+            Text(views).font(size: count(views) > 12 ? 7 : 10).color(.secondary).lineLimit(1).frame(maxWidth: 58).margin(top: 12)
             HStack(spacing: 3) {
                 ZStack {
                     Path("M0 0.5Q0.5 -0.2 1 0.5Q0.5 1.2 0 0.5Z").background("secondary").frame(width: 13, height: 9)
@@ -776,6 +784,7 @@ component SearchTabsReveal(entering = false, leaving = false, opacity = [], scal
     VStack(spacing: 0) { content }.fillWidth().opacity(leaving ? 0 : 1)
         .keyframes(opacity: opacity, scale: scale, y: y, duration: 0.4)
 }
+let chatBadgeIcons = ["mention": "icon.chatListMention", "reaction": "icon.chatListReaction", "poll": "icon.chatListPoll"]
 component ChatBadge(active = false, muted = false, mutedInk = "chatBadgeMutedIcon", variant = "star") {
     if variant == "gram" {
         ZStack {
@@ -787,6 +796,11 @@ component ChatBadge(active = false, muted = false, mutedInk = "chatBadgeMutedIco
             Circle().frame(width: 20, height: 20).fill(active ? "chatBadgeSelected" : (muted ? "chatBadgeMuted" : "chatBadge"))
             Icon(name: "icon.chatListAssistant").tint(active ? "chatBadgeSelectedText" : (muted ? mutedInk : "card"))
         }.frame(width: 20, height: 20).pixelCenter("round").accessibility(role: "none")
+    } else if chatBadgeIcons[variant] != nil {
+        ZStack {
+            UnreadCount(variant: .avatar, text: " ", state: active ? "selected" : muted ? "muted" : "unread")
+            Icon(name: chatBadgeIcons[variant], size: 12).tint(active ? "chatBadgeSelectedText" : "card")
+        }.frame(width: 20, height: 20).accessibility(role: "none")
     } else {
         ZStack {
             Icon(name: "theme:Icon_Star_Outline", role: .onBadge, size: 24)

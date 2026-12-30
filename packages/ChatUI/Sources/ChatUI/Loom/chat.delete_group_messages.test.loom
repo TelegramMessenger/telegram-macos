@@ -56,6 +56,29 @@ test "Multiple authors keep source order and skip unresolved rows" {
     expect(banned == ["91", "92", "90"])
 }
 
+test "Deleting everything of one author leaves the choice about the others visible" {
+    scenario("many")
+    tap("expand.history")
+    tap("history.92")
+    expect(deleteTicked())
+    tap("delete")
+    expect(!deleteTicked())
+    handle("primary")
+    expectCall("messages.moderate", args: [[
+        "delete": false, "spam": false, "history": ["92"], "reactions": [], "ban": [], "banFully": true,
+        "bans": 67535872, "community": false, "creatorIds": []
+    ]])
+}
+
+test "Deleting everything of every author keeps the messages ticked" {
+    scenario("many")
+    tap("history")
+    tap("delete")
+    expect(deleteTicked())
+    tap("history")
+    expect(deleteTicked())
+}
+
 test "Compact author names fall back to surname, phone or group title" {
     expect(compactName(["lastName": "Stein", "phone": "123"]) == "Stein")
     expect(compactName(["phone": "123"]) == "123")
@@ -192,4 +215,10 @@ test "An administrator who may not be edited is not chosen for banning" {
 
 test "An author with only a number is named by the number" {
     expect(authorTitle(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
+}
+
+test "the switch of Send Media says its name and how many kinds are allowed" {
+    scenario("restrict")
+    expect(element("permission.media.switch").exists)
+    expect(mediaSwitchName("Send Media", "9/10") == "Send Media, 9/10")
 }

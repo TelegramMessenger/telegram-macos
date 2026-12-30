@@ -1,13 +1,10 @@
-import ChatModeTypes
 import Foundation
 import HiddenChats
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramUtils
 
 final class StarLedger {
     let transactions: StarsTransactionsContext
@@ -218,7 +215,8 @@ extension StarsScreenContext {
     }
 
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        guard case let .purchaseStars(key) = write.fields, active, let ledger, !ledger.purchasing, let option = ledger.options[key] else { return false }
+        guard case let .purchaseStars(key) = write.fields, active, let ledger, let option = ledger.options[key] else { return false }
+        if ledger.purchasing { call.reply("pending"); return true }
         buy(option, ledger, call)
         return true
     }
@@ -227,6 +225,9 @@ extension StarsScreenContext {
         let (kind, peer, _, _) = intent, engine = context.engine
         let recipient = kind == "gift" ? peer?.id : nil
         let product = option.storeProductId.flatMap { ledger.products[$0] == nil ? nil : $0 }
+        let topUp = StarsTopUpOption(count: option.count, storeProductId: product, currency: option.currency, amount: option.amount, isExtended: false)
+        let source: BotPaymentInvoiceSource = recipient.map { .starsGift(peerId: $0, count: option.count, currency: option.currency, amount: option.amount) }
+            ?? .stars(option: topUp, peerId: peer?.id)
         call.waiveTimeout()
         ledger.purchasing = true
         if capabilities.store, let product, let (currency, price) = ledger.products[product] {
@@ -236,12 +237,12 @@ extension StarsScreenContext {
                 |> mapToSignal { [weak self] allowed -> Signal<String, NoError> in
                     guard allowed, let self, active, let current = ledger.products[product],
                           current == (currency, price) else { return .single("cancelled") }
-                    return self.purchase(product, purpose, option.count, call)
+                    return self.purchase(product, purpose, option.count, call, source)
                 }
             var answered = false
             call.onCancel((purchase |> take(1)).start(next: { result in
                 answered = true
-                if result == "paid" { call.reply("paid") }
+                if result == "paid" || result == "pending" { call.reply(.string(result)) }
                 else { ledger.purchasing = false; call.fail(.string(result)) }
             }, completed: {
                 if !answered { ledger.purchasing = false; call.fail("cancelled") }
@@ -249,9 +250,6 @@ extension StarsScreenContext {
             return
         }
         guard capabilities.invoice else { ledger.purchasing = false; return call.fail("disabled") }
-        let topUp = StarsTopUpOption(count: option.count, storeProductId: product, currency: option.currency, amount: option.amount, isExtended: false)
-        let source: BotPaymentInvoiceSource = recipient.map { .starsGift(peerId: $0, count: option.count, currency: option.currency, amount: option.amount) }
-            ?? .stars(option: topUp, peerId: peer?.id)
         var answered = false
         let request = engine.payments.fetchBotPaymentInvoice(source: source) |> take(1) |> deliverOnMainQueue
         call.onCancel(request.start(next: { [weak self, weak ledger] invoice in

@@ -343,7 +343,7 @@ public final class ChatInputView {
             handle(.Return) { input, event in
                 guard input.chatInteraction.richTextDraft != nil else { return .rejected }
                 let silentResult = input.processRichDraftSilentSendShortcut(event)
-                guard silentResult == .rejected, FastSettings.checkSendingAbility(for: event) else { return silentResult }
+                guard silentResult == .rejected, InterfaceRules.checkSendingAbility(for: event) else { return silentResult }
                 input.chatInteraction.sendMessage(false, nil, input.chatInteraction.presentation.messageEffect)
                 return .invoked
             }
@@ -405,7 +405,7 @@ public final class ChatInputView {
         let plan = ChatInputRootPlanner.shared.resolve("returnKey", [[
             "silent": .bool(silent), "marked": .bool(silent && textView.hasMarkedText), "repeating": .bool(event.isARepeat),
             "silentAvailable": .bool(silent && !event.isARepeat && ChatSilentSendShortcut.isAvailable(for: interaction)),
-            "sendShortcut": .bool(silent || FastSettings.checkSendingAbility(for: event)),
+            "sendShortcut": .bool(silent || InterfaceRules.checkSendingAbility(for: event)),
             "transcribing": .bool(transcription?.isActive == true), "length": .int(length), "limit": .int(Int(interaction.maxInputCharacters)),
             "premium": .bool(context.isPremium), "premiumBlocked": .bool(context.premiumIsBlocked), "files": .bool(container.hasStagedFiles),
             "forwards": .bool(!interaction.presentation.interfaceState.forwardIdsForSending.isEmpty), "editing": .bool(interaction.presentation.state == .editing)
@@ -496,7 +496,7 @@ public final class ChatInputView {
             "thread": .bool(chatInteraction.chatLocation.threadId != nil), "edit": .bool(state.interfaceState.editState != nil),
             "keyboard": state.keyboardButtonsMessage?.replyMarkup?.placeholder.map(Value.string) ?? .null,
             "anonymous": .bool((peer as? TelegramChannel)?.hasPermission(.canBeAnonymous) == true),
-            "channel": .bool(peer?.isChannel == true), "muted": .bool(peer.map { $0.isChannel && FastSettings.isChannelMessagesMuted($0.id, account: chatInteraction.context.peerId) } == true),
+            "channel": .bool(peer?.isChannel == true), "muted": .bool(peer.map { $0.isChannel && AccountPreferences(chatInteraction.context.account.id.int64).isChannelMessagesMuted($0.id) } == true),
             "account": .bool(chatInteraction.peerIsAccountPeer)
         ]
         return ChatInputRootPlanner.shared.resolve("placeholder", [info], document: document, cache: false)["text"]?.asString ?? ""

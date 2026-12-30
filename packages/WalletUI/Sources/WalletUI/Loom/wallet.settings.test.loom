@@ -182,3 +182,33 @@ test "amounts take the Mac's number separators from app.locale" {
     expect(feeText(["required": 1230000000, "unitsPerGram": 3, "currencySymbol": "$"]) == "1,23 Grams" + " (~$3,69)")
     expect(walletBalance(12500000000000) == "12 500 Grams")
 }
+
+test "previous wallet rows ignore taps while another wallet operation is pending" {
+    set(info: [
+        "ready": true, "phase": "wallet", "canSign": true, "canExportPhrase": true, "canEnableBackup": true, "backupEnabled": false,
+        "previous": [["id": "w1", "address": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "balance": 1000000000, "lastUsedAt": 1700000500]],
+        "pending": "enable_backup"
+    ])
+    tap("w1")
+    expectCall("navigate.openPrevious", count: 0)
+    set(authorizing: true)
+    tap("w1")
+    expectCall("navigate.openPrevious", args: ["w1"], count: 1)
+}
+
+test "delete wallet does not stack confirmation dialogs or run if another operation becomes pending" {
+    handle("open", args: ["delete_wallet"])
+    handle("open", args: ["delete_wallet"])
+    handle("open", args: ["enable_backup"])
+    set(info: [...info, "pending": "enable_backup"])
+    advance(1)
+    expectCall("ui.ask", count: 1)
+    expectCall("payments.enableBackup", count: 0)
+    expectCall("navigate.deleteWallet", count: 0)
+
+    set(info: [...info, "pending": ""])
+    handle("open", args: ["delete_wallet"])
+    advance(1)
+    expectCall("ui.ask", count: 2)
+    expectCall("navigate.deleteWallet", count: 1)
+}

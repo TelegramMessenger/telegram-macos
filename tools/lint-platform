@@ -11,7 +11,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lint_common import CountBaseline, SWIFT_PATHS, grown_totals, lowered_counts, plural, production_swift, source_owner as package_of
+from lint_common import CountBaseline, SWIFT_PATHS, check_complete_sources, grown_totals, lowered_counts, plural, production_swift, source_owner as package_of
 from swift_masking import mask_source as masked_source
 
 BASELINE = "tools/lint-platform.baseline.json"
@@ -245,9 +245,11 @@ def main(argv):
         return 1
     started = time.time()
     try:
+        if args.ci or args.update_baseline:
+            check_complete_sources(root, SWIFT_PATHS, counted)
         uses = scan(root, args.paths)
         ceilings = load_baseline(root)
-    except (RuntimeError, ValueError, OSError) as error:
+    except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"error: {error}")
         return 1
     if args.update_baseline:

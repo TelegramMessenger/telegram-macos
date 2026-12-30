@@ -1,3 +1,4 @@
+import CallSoundFixtures
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
@@ -5,6 +6,11 @@ import XCTest
 #if os(Windows)
 import WinSDK
 #endif
+
+private extension Shared where Value == Int {
+    func add() { change { $0 += 1 } }
+    func reaches(_ goal: Int, within seconds: TimeInterval) -> Bool { wait(seconds: seconds) { $0 >= goal } }
+}
 
 final class WindowsSystemProxyChangesTests: XCTestCase {
     private final class Host: WindowsSystemProxyHost, @unchecked Sendable {
@@ -19,28 +25,8 @@ final class WindowsSystemProxyChangesTests: XCTestCase {
         }
     }
 
-    private final class Count: @unchecked Sendable {
-        private let condition = NSCondition()
-        private var value = 0
-
-        func add() {
-            condition.lock()
-            value += 1
-            condition.broadcast()
-            condition.unlock()
-        }
-
-        func reaches(_ goal: Int, within seconds: TimeInterval) -> Bool {
-            let limit = Date(timeIntervalSinceNow: seconds)
-            condition.lock()
-            defer { condition.unlock() }
-            while value < goal { if !condition.wait(until: limit) { return value >= goal } }
-            return true
-        }
-    }
-
     func testOnlySettingsThatDifferAreReported() throws {
-        let host = Host(), proxy = WindowsSystemProxy(host: host), reports = Count()
+        let host = Host(), proxy = WindowsSystemProxy(host: host), reports = Shared(0)
         let observation = try XCTUnwrap(proxy.observeSettings { reports.add() })
         host.changed?()
         XCTAssertFalse(reports.reaches(1, within: 0))
@@ -57,7 +43,7 @@ final class WindowsSystemProxyChangesTests: XCTestCase {
     }
 
     func testAChangeBeforeTheFirstNoticeIsNotLost() throws {
-        let host = Host(), proxy = WindowsSystemProxy(host: host), reports = Count()
+        let host = Host(), proxy = WindowsSystemProxy(host: host), reports = Shared(0)
         let observation = try XCTUnwrap(proxy.observeSettings { reports.add() })
         host.settings = SystemProxySettings(autoDetect: true)
         host.changed?()
@@ -72,7 +58,7 @@ final class WindowsSystemProxyChangesTests: XCTestCase {
     }
 
     func testTheRegistryReportsAKeyAndTheKeysInsideUntilItIsCancelled() throws {
-        let path = #"Software\TelegramRegistryWatchTests-"# + UUID().uuidString, notices = Count()
+        let path = #"Software\TelegramRegistryWatchTests-"# + UUID().uuidString, notices = Shared(0)
         write("first", at: path)
         defer { RegDeleteTreeW(HKEY_CURRENT_USER, Array(path.utf16) + [0]) }
         let observation = try XCTUnwrap(WindowsRegistryWatch(path)).follow { notices.add() }
@@ -84,7 +70,7 @@ final class WindowsSystemProxyChangesTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.2)
         observation.cancel()
         Thread.sleep(forTimeInterval: 0.2)
-        let late = Count()
+        let late = Shared(0)
         let other = try XCTUnwrap(WindowsRegistryWatch(path)).follow { late.add() }
         XCTAssertTrue(late.reaches(1, within: 10))
         write("third", at: path)
@@ -99,7 +85,7 @@ final class WindowsSystemProxyChangesTests: XCTestCase {
 
     func testTheWatchEndsWithItsObservation() throws {
         weak var watch: WindowsRegistryWatch?
-        let notices = Count()
+        let notices = Shared(0)
         var observation: PlatformObservation?
         try {
             let made = try XCTUnwrap(WindowsRegistryWatch("Software"))
@@ -116,7 +102,7 @@ final class WindowsSystemProxyChangesTests: XCTestCase {
     }
 
     func testTheSettingsOfThisUserAreFollowedAndReportNothingByThemselves() throws {
-        let reports = Count()
+        let reports = Shared(0)
         let observation = try XCTUnwrap(WindowsSystemProxy.system.observeSettings { reports.add() })
         XCTAssertFalse(reports.reaches(1, within: 1))
         observation.cancel()

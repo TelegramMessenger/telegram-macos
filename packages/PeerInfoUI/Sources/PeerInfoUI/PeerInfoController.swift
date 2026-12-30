@@ -58,6 +58,10 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     func beginLoomEditSession() { _ = editSession.modify { PeerInfoEditSession(id: ($0?.id ?? 0) + 1) } }
     func loomEditSession(matching id: Int) -> PeerInfoEditSession? { editSession.with { $0?.id == id ? $0 : nil } }
     var ownedLoomEditSession: PeerInfoEditSession? { editSession.with { $0 } }
+    func refuseEdit(_ field: PeerInfoEditFieldId?) -> Bool {
+        ownedLoomEditSession?.refusedField = field
+        return false
+    }
     var isLoomEditSaving: Bool { ownedLoomEditSession?.hasPendingLoomSubmission == true }
     func acceptsLoomEditInput(session id: Int, savingData: Bool) -> Bool { loomEditSession(matching: id)?.acceptsInput(savingData: savingData) == true }
     func clearSubmittedLoomDraft(session id: Int) { if loomEditSession(matching: id)?.finishSubmission() == true { dismissEdition() } }
@@ -1032,7 +1036,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
 
 
     public func returnKeyAction() -> KeyHandlerResult {
-        if let currentEvent = Platform.current.input.currentEvent, state == .Edit, FastSettings.checkSendingAbility(for: currentEvent) {
+        if let currentEvent = Platform.current.input.currentEvent, state == .Edit, InterfaceRules.checkSendingAbility(for: currentEvent) {
             page?.handle("action", [.string("edit")])
             return .invoked
         }
@@ -1324,8 +1328,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             }
             let updateState = arguments.updateEditable(state == .Edit, mainPeer: peerViewMainPeer(peerView), cachedData: peerView.cachedData, controller: self)
             let table = self.surface.list
-            if !updateState, state == .Normal, let item = self.loomEditItem(session: arguments.loomEditSession), item.requiredField != nil {
-                item.editSession?.needsValidationShake = true
+            if !updateState, state == .Normal, let item = self.loomEditItem(session: arguments.loomEditSession), item.editSession?.refusedField != nil {
                 table.peerInfoApplyValidationShake()
                 table.peerInfoScroll(to: .top(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: 0), toVisible: true) { [weak table] completed in
                     if completed { DispatchQueue.main.async { [weak table] in table?.peerInfoApplyValidationShake() } }
@@ -1434,7 +1437,11 @@ enum PeerInfoBirthdayFlight {
 }
 
 func isChat(_ screen: LoomScreenHost?, with peerId: EnginePeer.Id) -> Bool { chatSession(screen).map { $0.chatLocation.peerId == peerId && $0.chatLocation.threadId == nil } ?? false }
-func openChatSearch(_ screen: LoomScreenHost?) { chatSession(screen)?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }
+func openChatSearch(_ screen: LoomScreenHost?) {
+    let chat = chatSession(screen)?.chatInteraction
+    chat?.update { $0.updatedSearchMode(.init(inSearch: true)) }
+    chat?.focusSearch()
+}
 
 func clockMinutes(every interval: Double = 5, now: @escaping () -> Date = Date.init) -> Signal<Int, NoError> {
     return Signal<Int, NoError> { subscriber in

@@ -16,6 +16,13 @@ test "rows write the general settings" {
     tap("calls")
     expectCall("ui.open", args: ["calls.settings"], count: 1)
 }
+test "the switch of suggested emoji stays when they are on and turns them off" {
+    expect(predictEmoji == true && element("predictEmoji").exists)
+    tap("predictEmoji")
+    expectCall("settings.set", args: ["emoji.suggest", false], count: 1)
+    set(predictEmoji: false)
+    expect(element("predictEmoji").exists)
+}
 test "the assistant hides the contacts tab and shows the customization rows" {
     scenario("assistant")
     expect(!element("contactsTab").exists)

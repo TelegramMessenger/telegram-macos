@@ -15,6 +15,9 @@
     }
   },
   "scenarios": {
-    "confirmed": {"libraries": {"ui.confirmDestructive": {"value": true}}}
+    "confirmed": {"libraries": {"ui.confirmDestructive": {"value": true}}},
+    "pinLimit": {"libraries": {"savedMessages.togglePin": {"error": "5"}, "account.limits": {"value": {"premium": false, "max": {"pinnedSavedChats": 100}}}}},
+    "pinLimitPremium": {"libraries": {"savedMessages.togglePin": {"error": "100"}, "account.limits": {"value": {"premium": true, "max": {"pinnedSavedChats": 100}}}}},
+    "pinFailed": {"libraries": {"savedMessages.togglePin": {"error": "failed"}}}
   }
 }

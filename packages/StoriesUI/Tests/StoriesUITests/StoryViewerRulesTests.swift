@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import LoomSignalBridge
 import LoomTelegram
-import LoomUI
 import TelegramCore
 import UITestSupport
 import XCTest

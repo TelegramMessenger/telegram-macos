@@ -1,4 +1,3 @@
-import Foundation
 import LoomCore
 @testable import LoomTelegramAPI
 import XCTest

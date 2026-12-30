@@ -10,14 +10,14 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
     let listed = Set(rules.flatMap { $0.includePeers.peers + $0.includePeers.pinnedPeers + $0.excludePeers })
     let users = listed.filter { $0.namespace == Namespaces.Peer.CloudUser }
     let secretIds = listed.filter { $0.namespace == Namespaces.Peer.SecretChat }
-    let postbox = engine.account.postbox
-    let owners = postbox.transaction { transaction in
+    let seed = telegramPostboxSeedConfiguration
+    let owners = engine.withStoredData { data in
         Dictionary(uniqueKeysWithValues: secretIds.compactMap { id in
-            transaction.getPeer(id)?.associatedPeerId.map { (id, $0) }
+            data.peer(id)?.associatedPeerId.map { (id, $0) }
         })
     }
     let associatedPeerIdsKey: EngineRawPostboxViewKey = .associatedPeerIds(peerIds: users)
-    let associations = postbox.combinedView(keys: [associatedPeerIdsKey])
+    let associations = engine.combinedView(keys: [associatedPeerIdsKey])
     |> map { ($0.views[associatedPeerIdsKey] as? EngineRawAssociatedPeerIdsView)?.associatedPeerIds ?? [:] }
     |> distinctUntilChanged
     return combineLatest(owners, associations)
@@ -47,24 +47,23 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
             }
         }
 
-        return postbox.combinedView(keys: keys)
+        return engine.combinedView(keys: keys)
         |> filter { view -> Bool in
             let associatedPeerIds = (view.views[associatedPeerIdsKey] as? EngineRawAssociatedPeerIdsView)?.associatedPeerIds ?? [:]
             return associatedPeerIds == associations
         }
         |> mapToSignal { view in
-            let seed = postbox.seedConfiguration
             let threaded = additionalPeerIds.filter { id in
                 guard let peer = (view.views[.basicPeer(id)] as? EngineRawBasicPeerView)?.peer else { return false }
                 return seed.peerSummaryIsThreadBased(peer, nil).value
             }
-            let badges: Signal<[EnginePeer.Id: Bool], NoError> = threaded.isEmpty ? .single([:]) : postbox.transaction { transaction in
+            let badges: Signal<[EnginePeer.Id: Bool], NoError> = threaded.isEmpty ? .single([:]) : engine.withStoredData { data in
                 var badges: [EnginePeer.Id: Bool] = [:]
                 for id in threaded {
-                    if transaction.getPeerCachedData(peerId: id).map(seed.decodeDisplayPeerAsRegularChat) == true {
-                        if transaction.getCombinedPeerReadState(id)?.isUnread == true { badges[id] = true }
+                    if data.displaysAsRegularChat(id) {
+                        if data.readState(id)?.isUnread == true { badges[id] = true }
                     } else {
-                        let topics = transaction.getMessageHistoryThreadIndex(peerId: id, limit: 20)
+                        let topics = data.threadIndex(peerId: id, limit: 20)
                         for topic in topics where topic.info.summary.totalUnreadCount > 0 {
                             let ownMute = topic.info.summary.mutedUntil.map { PeerMuteRules.State.mutedUntil($0) } ?? .followDefault
                             badges[id] = badges[id] == true || !PeerMuteRules.isMuted(ownMute, inherited: false, serverNow: PeerMuteRules.serverNow())
@@ -104,10 +103,10 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
                 guard let peerView = view.views[.basicPeer(peerId)] as? EngineRawBasicPeerView, let peer = peerView.peer, let groupId = peerView.groupId else {
                     continue
                 }
-                let threaded = postbox.seedConfiguration.peerSummaryIsThreadBased(peer, nil).value
+                let threaded = seed.peerSummaryIsThreadBased(peer, nil).value
                 guard threaded ? badges[peerId] != nil : state?.isUnread == true else { continue }
                 let settingsView = userIdBySecretChatId[peerId].flatMap { view.views[.basicPeer($0)] as? EngineRawBasicPeerView } ?? peerView
-                let tag = postbox.seedConfiguration.peerSummaryCounterTags(peer, settingsView.isContact)
+                let tag = seed.peerSummaryCounterTags(peer, settingsView.isContact)
                 let isMutedByDefault = !globalNotificationSettingsAccessor.defaultIncludePeer(peer)
                 let notificationSettings = settingsView.notificationSettings as? TelegramPeerNotificationSettings
                 let isMuted = PeerMuteRules.isMuted(notificationSettings, byDefault: isMutedByDefault, serverNow: PeerMuteRules.serverNow())

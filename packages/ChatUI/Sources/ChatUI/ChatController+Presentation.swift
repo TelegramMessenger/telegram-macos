@@ -27,7 +27,7 @@ extension ChatController {
                 guard let self else { return }
                 self.entertainmentUpdateScheduled = false
                 guard self.context.bindings.rootNavigation().controller === self.page else { return }
-                self.context.bindings.panes?.focusEmoji(FastSettings.sidebarShown, animated: false)
+                self.context.bindings.panes?.focusEmoji(DeviceSettings.sidebarShown, animated: false)
             }
         }
 
@@ -64,7 +64,7 @@ extension ChatController {
         }
 
         if value.interfaceState.inputState != oldValue.interfaceState.inputState, appliedInitialHistory {
-            page?.handle("draftChanged", [.bool(value.interfaceState.inputState.inputText.isEmpty)])
+            draftRule?.handle("draftChanged", [.bool(value.interfaceState.inputState.inputText.isEmpty)])
         }
 
         if let filter = selection?["historyFilter"]?.asString {
@@ -291,6 +291,7 @@ extension ChatController {
             "thread": value.chatLocation.threadId.map { .string(String($0)) } ?? .null,
             "oldThread": oldValue.chatLocation.threadId.map { .string(String($0)) } ?? .null,
             "hidePin": .bool(value.hidePinnedMessage), "oldHidePin": .bool(oldValue.hidePinnedMessage),
+            "requests": .int(Int(value.inviteRequestsPending ?? 0)), "oldRequests": .int(Int(oldValue.inviteRequestsPending ?? 0)),
             "historyCount": value.historyCount.map(Value.int) ?? .null, "oldHistoryCount": oldValue.historyCount.map(Value.int) ?? .null,
             "peer": .bool(value.peer != nil), "oldPeer": .bool(oldValue.peer != nil),
             "inaccessible": .bool(value.isNotAccessible), "oldInaccessible": .bool(oldValue.isNotAccessible),
@@ -299,7 +300,7 @@ extension ChatController {
                 value.searchMode != oldValue.searchMode, value.pinnedMessageId != oldValue.pinnedMessageId, value.peerStatus != oldValue.peerStatus,
                 value.interfaceState.dismissedPinnedMessageId != oldValue.interfaceState.dismissedPinnedMessageId, value.initialAction != oldValue.initialAction,
                 value.restrictionInfo != oldValue.restrictionInfo, value.groupCall != oldValue.groupCall,
-                value.inviteRequestsPendingPeers != oldValue.inviteRequestsPendingPeers, value.threadInfo?.isClosed != oldValue.threadInfo?.isClosed,
+                value.header.inviteRequestsPendingPeers != oldValue.header.inviteRequestsPendingPeers, value.threadInfo?.isClosed != oldValue.threadInfo?.isClosed,
                 value.translateState != oldValue.translateState, value.savedMessageTags != oldValue.savedMessageTags,
                 value.connectedBot != oldValue.connectedBot, value.adMessage != oldValue.adMessage,
                 value.removePaidMessageFeeData != oldValue.removePaidMessageFeeData, value.managedBotNeedsPhoto != oldValue.managedBotNeedsPhoto
@@ -333,26 +334,24 @@ extension ChatController {
     }
 
     private func applyPendingInviteRequests(_ value: ChatPresentationInterfaceState, previous oldValue: ChatPresentationInterfaceState) {
-        if value.inviteRequestsPending != oldValue.inviteRequestsPending,
-           let count = value.inviteRequestsPending, count > 0,
-           !chatInteraction.presentation.isTopicMode,
-           let peer = value.peer as? TelegramChannel, peer.groupAccess.canCreateInviteLink {
-            let peerId = chatLocation.peerId, accountId = context.peerId
-            let current = tempImportersContext ?? {
-                let importersContext = context.engine.peers.peerInvitationImporters(peerId: peerId, subject: .requests(query: nil))
-                importersContext.loadMore()
-                return importersContext
-            }()
-            tempImportersContext = current
-            run(.joinRequests, (current.state |> filter { !$0.isLoadingMore } |> deliverOnMainQueue).start(next: { [weak self] state in
-                let check = FastSettings.canBeShownPendingRequests(state.importers.compactMap { $0.peer.peer?.id }, for: peerId, account: accountId)
-                if check || state.importers.isEmpty {
-                    self?.chatInteraction.update { $0.withUpdatedInviteRequestsPendingPeers(state.importers) }
-                }
-            }))
-        } else if value.inviteRequestsPending == nil || value.inviteRequestsPending == 0 {
+        guard value.inviteRequestsPending != oldValue.inviteRequestsPending else { return }
+        guard let count = value.inviteRequestsPending, count > 0, !value.isTopicMode,
+              (value.peer as? TelegramChannel)?.groupAccess.canCreateInviteLink == true else {
             tempImportersContext = nil
             cancel(.joinRequests)
+            return
         }
+        let peerId = chatLocation.peerId
+        var reused = tempImportersContext != nil
+        let current = tempImportersContext ?? context.engine.peers.peerInvitationImporters(peerId: peerId, subject: .requests(query: nil))
+        tempImportersContext = current
+        if !reused { current.loadMore() }
+        run(.joinRequests, (current.state |> filter { $0.hasLoadedOnce && !$0.isLoadingMore } |> deliverOnMainQueue).start(next: { [weak self, weak current] state in
+            guard let self, let current, self.tempImportersContext === current, self.chatInteraction.presentation.inviteRequestsPending == count else { return }
+            if reused && state.count != count { current.reload() }
+            reused = false
+            let show = state.count == count && AccountPreferences(self.context.account.id.int64).canBeShownPendingRequests(state.importers.compactMap { $0.peer.peer?.id }, for: peerId)
+            self.chatInteraction.update { $0.updatingHeader { $0.inviteRequestsPendingPeers = show ? state.importers : nil } }
+        }))
     }
 }

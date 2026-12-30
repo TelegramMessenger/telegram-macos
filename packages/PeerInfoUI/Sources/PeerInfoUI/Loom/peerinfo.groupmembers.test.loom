@@ -282,7 +282,7 @@ test "Channel moderator sees edit, restrict, promote and delete in order" {
     ]])
     handle("picked", args: [["peer": "4", "action": "promote"]])
     expectCall("ui.publish", args: [["4", "promote"]])
-    expect(!canPromote(member("6")) && !canPromote(member("7")) && !canPromote(member("1")))
+    expect(!canPromote(member("6"), data) && !canPromote(member("7"), data) && !canPromote(member("1"), data))
     tap("showMore")
     expect(state("expanded") && !element("showMore").exists)
 }
@@ -491,4 +491,10 @@ test "a member goes after a yes" {
     handle("viewportChanged", args: [0, 700, 0])
     handle("picked", args: [["peer": "7", "action": "remove"]])
     expectCall("peers.removeMember", args: ["", "7", "removeFailed"], count: 1)
+}
+
+test "the stories ring of a member says Stories and whose they are" {
+    scenario("stories")
+    expect(element("story:7").exists && element("story:5").exists)
+    expect(memberStoryName("Ann") == "Stories, Ann")
 }

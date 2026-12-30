@@ -278,6 +278,24 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "PhotoService").read_text(), before)
         self.assertFalse((self.output / stamp.NAME).exists())
 
+    def test_helpers_of_a_package_share_one_path_query_in_each_run(self):
+        asked = []
+
+        def run(*command, cwd=None, **options):
+            if "--show-bin-path" in command:
+                asked.append(cwd.name)
+            return self.run_command(*command, cwd=cwd, **options)
+
+        with patch.object(build, "run", run), patch.object(build, "HELPERS", {"Photos": ["PhotoService", "PhotoCore"], "Films": ["FilmService"]}):
+            self.assertEqual(self.helpers(), ["PhotoService", "PhotoCore", "FilmService"])
+            self.assertEqual(asked, ["Photos", "Films"])
+            asked.clear()
+            self.assertEqual(self.helpers(), [])
+            self.assertEqual(asked, [])
+            shutil.rmtree(self.ready)
+            self.assertEqual(self.helpers(), ["PhotoService", "PhotoCore", "FilmService"])
+            self.assertEqual(asked, ["Photos", "Films"])
+
     def test_unchanged_programs_stay_in_place_and_same_size_edits_are_repaired(self):
         self.shared_windows_build()
         film = self.output / "FilmService.exe"
@@ -308,12 +326,14 @@ class BuildTests(unittest.TestCase):
     def test_a_running_helper_finishes_while_new_launches_get_its_replacement(self):
         self.helpers()
         film = self.output / "FilmService"
-        shutil.copy2(shutil.which("cat"), film)
-        shutil.copy2(shutil.which("true"), self.ready / "FilmService/FilmService")
-        with subprocess.Popen([film], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
+        shutil.copy2("/bin/sh", film)
+        command = ["sh", "-c", "printf 'ready\\n'\nIFS= read -r value\nprintf '%s' \"$value\""]
+        write_helper(self.ready / "FilmService/FilmService", b"#!/bin/sh\nexit 0\n")
+        with subprocess.Popen(command, executable=film, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
+            self.assertEqual(running.stdout.readline(), b"ready\n")
             build.place_helpers(self.output, self.ready)
             self.assertIsNone(running.poll())
-            self.assertEqual(subprocess.check_output([film], input=b"new", timeout=5), b"")
+            self.assertEqual(subprocess.check_output(command, executable=film, input=b"new", timeout=5), b"")
             self.assertEqual(running.communicate(b"old", timeout=5)[0], b"old")
             self.assertEqual(running.returncode, 0)
 
@@ -833,6 +853,68 @@ class BuildTests(unittest.TestCase):
             self.check()
         self.assertEqual(self.helpers(), ["FilmService"])
         self.assertEqual(self.helpers(), [])
+
+    def test_default_bridge_tracks_embedded_compiler_and_export_inputs(self):
+        self.write("packages/Films/Package.swift", 'let bridge = root + "/rust/app/build"')
+        self.write("rust/app/build.sh", "build")
+        self.write("packages/Loom/rust/compiler/build.rs", "build")
+        compiler = "packages/Loom/rust/compiler/FEATURES.md"
+        intro = "packages/Loom/rust/tools/resources/library-intro.md"
+        templates = "packages/ChatExportUI/Sources/ChatExport/Templates"
+        inputs = [compiler, intro, *(f"{templates}/{name}" for name in ("message.html", "base.css", "script.js"))]
+        for path in inputs:
+            self.write(path, "one")
+        self.git("add", "packages", "rust")
+        libraries = [(*build.BRIDGE, "")]
+        archive = self.root / "rust/app/build/libloom_bridge.a"
+
+        def compile_bridge(script):
+            contents = "".join((self.root / path).read_text() for path in inputs)
+            if not archive.exists() or archive.read_text() != contents:
+                archive.write_text(contents)
+
+        rebuild = Mock(side_effect=compile_bridge)
+        with patch.multiple(build, HELPER_LIBRARIES=libraries, RUST=[], rust_library=self.rust_library, bash=rebuild):
+            self.assertEqual(self.helpers(libraries=libraries), ["PhotoService", "FilmService"])
+            self.write("packages/Loom/rust/compiler/README.md", "documentation")
+            self.write(f"{templates}/notes.txt", "documentation")
+            self.write("packages/ChatExportUI/Sources/ChatExport/Export.swift", "app")
+            self.write("packages/Screens/Sources/Screens/page.loom", "edit")
+            self.check()
+            self.assertEqual(self.helpers(libraries=libraries), [])
+            rebuild.assert_called_once()
+            with patch.object(build, "native_link_inputs", side_effect=AssertionError("warm archive read")):
+                self.assertEqual(self.helpers(libraries=libraries), [])
+                self.check()
+            for name in ("swift", "manifest_title"):
+                with self.subTest(test=name):
+                    rebuild.reset_mock()
+                    path = f"rust/app-manifest/tests/{name}.rs"
+                    self.write(path, "#[test] fn check() {}")
+                    self.git("add", path)
+                    with self.assertRaisesRegex(SystemExit, "older: loom_bridge[.]"):
+                        self.check()
+                    self.assertEqual(self.helpers(libraries=libraries), [])
+                    rebuild.assert_called_once_with(build.BRIDGE[0])
+                    self.check()
+            for path in inputs:
+                with self.subTest(path=path):
+                    rebuild.reset_mock()
+                    self.write(path, "two")
+                    with self.assertRaisesRegex(SystemExit, "older: loom_bridge[.]"):
+                        self.check()
+                    rebuild.assert_not_called()
+                    self.assertEqual(self.helpers(libraries=libraries), ["FilmService"])
+                    self.check()
+                    self.assertEqual(self.helpers(libraries=libraries), [])
+                    rebuild.assert_called_once_with(build.BRIDGE[0])
+            previous = stamp.saved(archive.parent)[0]
+            stamp.finish(archive.parent, previous)
+            with self.assertRaisesRegex(SystemExit, "older: loom_bridge"):
+                self.check()
+            rebuild.reset_mock()
+            self.assertEqual(self.helpers(libraries=libraries), [])
+            rebuild.assert_called_once_with(build.BRIDGE[0])
 
     def test_only_the_helpers_linked_to_a_rust_library_follow_its_compiler_flags(self):
         script = "films/build.sh"
@@ -1598,6 +1680,59 @@ class BuildTests(unittest.TestCase):
         self.write("shared/bin/Films_FilmService.bundle/asset.txt", "film")
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
 
+    def test_interrupted_external_bridge_link_does_not_leave_a_reusable_product(self):
+        self.shared_windows_build()
+        self.write("packages/Films/Package.swift", 'let bridge = Context.environment["LOOM_RUST_LIBRARY"]')
+        program = self.root / "shared/bin/FilmService.exe"
+        run = build.run
+
+        def interrupted(*command, **options):
+            if "--product" in command:
+                program.write_bytes(b"unfinished")
+                raise OSError("interrupted")
+            return run(*command, **options)
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOOM_RUST_LIBRARY=folder):
+            (Path(folder) / "loom_bridge.lib").write_bytes(b"one")
+            with patch.object(build, "run", interrupted), self.assertRaisesRegex(OSError, "interrupted"):
+                self.helpers()
+
+        def retry(*command, **options):
+            if "FilmService" in command:
+                self.assertFalse(program.exists())
+            return run(*command, **options)
+
+        with patch.object(build, "run", retry):
+            self.assertIn("FilmService", self.helpers())
+
+    def test_external_bridge_replacement_relinks_only_the_consumer(self):
+        self.shared_windows_build()
+        self.write("packages/Films/Package.swift", 'let bridge = Context.environment["LOOM_RUST_LIBRARY"]')
+        program = self.root / "shared/bin/FilmService.exe"
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOOM_RUST_LIBRARY=folder):
+            archive = Path(folder) / "loom_bridge.lib"
+            archive.write_bytes(b"one")
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.check()
+            self.assertEqual(self.helpers(), [])
+            previous = archive.stat()
+            archive.write_bytes(b"two")
+            os.utime(archive, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+            with self.assertRaisesRegex(SystemExit, "older: FilmService"):
+                self.check()
+            run = build.run
+
+            def incremental(*command, **options):
+                if "--product" in command:
+                    self.assertFalse(program.exists())
+                return run(*command, **options)
+
+            with patch.object(build, "run", incremental):
+                self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), [])
+        with patch.object(build, "run", incremental):
+            self.assertEqual(self.helpers(), ["FilmService"])
+
     def test_windows_a_cached_helper_cannot_overwrite_a_rebuilt_helpers_resources(self):
         self.shared_windows_build()
         photo, film = Path("Photos_PhotoCore.resources/asset.txt"), Path("Films_FilmService.bundle/asset.txt")
@@ -2092,6 +2227,59 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(encoding="utf-16"), '"a" = "source";')
             self.assertEqual(extra.read_text(), "keep")
 
+    def test_windows_official_skin_retirement_matches_fresh_staging(self):
+        source = self.root / "OfficialSkins"
+        source.mkdir()
+        target = self.output / source.name
+        fresh = self.root / "fresh"
+        fresh.mkdir()
+        for name in ("base.tgskin", "base.tgskin.sig", "old.tgskin", "old.tgskin.sig", "old.compiled", "base.compiled"):
+            (source / name).write_text(name)
+        with patch.multiple(build, SYSTEM="Windows", OFFICIAL_SKINS=source):
+            build.place(source, self.output)
+            (source / "old.tgskin").rename(source / "new.tgskin")
+            for name in ("base.tgskin.sig", "old.tgskin.sig", "old.compiled", "base.compiled"):
+                (source / name).unlink()
+            with patch.object(shutil, "copytree", side_effect=OSError("copy failed")), self.assertRaises(OSError):
+                build.place(source, self.output)
+            self.assertTrue((target / "old.tgskin").exists())
+            build.place(source, fresh)
+            for _ in range(2):
+                build.place(source, self.output)
+                self.assertEqual({p.name: p.read_bytes() for p in target.iterdir()},
+                                 {p.name: p.read_bytes() for p in (fresh / source.name).iterdir()})
+
+    def test_windows_official_skin_retirement_requires_an_unchanged_copy(self):
+        source = self.root / "OfficialSkins"
+        source.mkdir()
+        target = self.output / source.name
+        with patch.multiple(build, SYSTEM="Windows", OFFICIAL_SKINS=source):
+            for name in ("edited.tgskin", "linked.compiled", "missing.tgskin", "invalid.tgskin"):
+                (source / name).write_bytes(b"skin")
+            build.place(source, self.output)
+            edited = target / "edited.tgskin"
+            saved = edited.stat().st_mtime_ns
+            edited.write_bytes(b"edit")
+            os.utime(edited, ns=(saved, saved))
+            outside = self.root / "outside"
+            outside.hardlink_to(target / "linked.compiled")
+            (target / "local.tgskin").write_bytes(b"mine")
+            (source / "edited.tgskin").unlink()
+            (source / "linked.compiled").unlink()
+            build.place(source, self.output)
+            self.assertEqual(edited.read_bytes(), b"edit")
+            self.assertTrue(outside.samefile(target / "linked.compiled"))
+            self.assertEqual((target / "local.tgskin").read_bytes(), b"mine")
+            record = self.output / "host-skins.json"
+            record.unlink()
+            (source / "missing.tgskin").unlink()
+            build.place(source, self.output)
+            record.write_bytes(b"{")
+            (source / "invalid.tgskin").unlink()
+            build.place(source, self.output)
+            for name in ("missing.tgskin", "invalid.tgskin"):
+                self.assertEqual((target / name).read_bytes(), b"skin")
+
     def test_windows_official_skins_discard_only_missing_sidecars_of_copied_archives(self):
         source = self.root / "OfficialSkins"
         source.mkdir()
@@ -2107,6 +2295,7 @@ class ResourceStagingTests(unittest.TestCase):
             (source / "signed.tgskin.sig").write_text("new signature")
             (source / "retired.tgskin").unlink()
             (source / "retired.tgskin.sig").unlink()
+            (self.output / "host-skins.json").unlink()
             (source / "directory.tgskin").write_text("new")
             (target / "directory.tgskin.sig").mkdir()
             (target / "directory.tgskin.sig" / "keep").write_text("untouched")
@@ -2115,6 +2304,7 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual((target / "changed.tgskin").read_text(), "new")
             self.assertFalse((target / "changed.tgskin.sig").exists())
             self.assertEqual((target / "signed.tgskin.sig").read_text(), "new signature")
+            self.assertEqual((target / "retired.tgskin").read_text(), "old")
             self.assertEqual((target / "retired.tgskin.sig").read_text(), "old signature")
             self.assertEqual((target / "directory.tgskin.sig/keep").read_text(), "untouched")
             self.assertEqual((target / "custom.txt").read_text(), "keep")
@@ -3230,21 +3420,23 @@ class SwiftTempDirectoryTests(unittest.TestCase):
     def test_scoped_fallback_and_cleanup(self):
         real = tempfile.TemporaryDirectory
         used = []
-        def temporary(*args, **kwargs):
-            used.append(kwargs["dir"])
-            if kwargs["dir"] == "/tmp":
-                raise PermissionError("unavailable")
-            return real(*args, **kwargs)
-        captured = []
-        def run(command, **kwargs):
-            captured.append(kwargs["env"]["TMPDIR"])
-            self.assertTrue(Path(captured[-1]).is_dir())
-            return subprocess.CompletedProcess(command, 0, stdout="ok")
-        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
-            self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
-        self.assertEqual(used, ["/tmp", "/var/tmp"])
-        self.assertTrue(captured[0].startswith("/var/tmp/"))
-        self.assertFalse(Path(captured[0]).exists())
+        with real() as fallback:
+            def temporary(*args, **kwargs):
+                used.append(kwargs["dir"])
+                if kwargs["dir"] == "/tmp":
+                    raise PermissionError("unavailable")
+                return real(prefix=kwargs.get("prefix"), dir=fallback)
+            captured = []
+            def run(command, **kwargs):
+                captured.append(kwargs["env"]["TMPDIR"])
+                self.assertTrue(Path(captured[-1]).is_dir())
+                return subprocess.CompletedProcess(command, 0, stdout="ok")
+            with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
+                self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
+            self.assertEqual(used, ["/tmp", "/var/tmp"])
+            self.assertTrue(Path(captured[0]).name.startswith("telegram-swift-"))
+            self.assertEqual(Path(captured[0]).parent, Path(fallback))
+            self.assertFalse(Path(captured[0]).exists())
 
     def test_no_ascii_directory_reports_failure(self):
         with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=PermissionError), patch.object(build.subprocess, "run") as run:

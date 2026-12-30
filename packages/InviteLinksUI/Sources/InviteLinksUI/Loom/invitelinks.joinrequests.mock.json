@@ -132,6 +132,7 @@
     }
   },
   "scenarios": {
+    "longButtons": {"strings": {"RequestJoin.List.Approve.Group": "Add this person to the group", "RequestJoin.List.Approve.Dismiss": "Dismiss the request"}, "width": 360},
     "wide": {"width": 936},
     "pageEnd": {"libraries": {"app.listDate": {"value": "10:42"}}},
     "channel": {

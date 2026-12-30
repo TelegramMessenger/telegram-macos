@@ -26,7 +26,7 @@ runtime="${SWIFT_RUNTIME:-$HOME/Library/org.swift.swiftpm/swift-sdks/swift-${swi
 
 export LOOM_PORTABLE=1
 export PYTHON="${PYTHON:-$(python3 -c 'import sys; print(sys.executable)')}"
-export LOOM_ANDROID_HOST="${LOOM_ANDROID_HOST:-$loom/target/aarch64-linux-android/release}"
+export LOOM_ANDROID_HOST="${LOOM_ANDROID_HOST:-$scratch/window/aarch64-linux-android/release}"
 export TELEGRAM_ANDROID_MEDIA_NATIVE="${TELEGRAM_ANDROID_MEDIA_NATIVE:-$scratch/media-native/lib}"
 products="${PRODUCTS:-}"
 
@@ -41,7 +41,8 @@ build=(swift build --package-path "$host" --scratch-path "$scratch/swift" --swif
 
 if [[ "${SKIP_SWIFT:-0}" != 1 ]]; then
     (cd "$TELEGRAM_ENGINE/native" && cargo ndk -t arm64-v8a --platform 28 build --release --lib -j "$jobs")
-    (cd "$loom" && cargo ndk -t arm64-v8a --platform 28 build --release --locked -p loomhost -j "$jobs")
+    cp "$loom/Cargo.lock" "$here/window/Cargo.lock"
+    (cd "$here/window" && cargo ndk -t arm64-v8a --platform 28 build --release --lib --target-dir "$scratch/window" -j "$jobs")
     bash "$here/build-media-native.sh" "$(dirname "$TELEGRAM_ANDROID_MEDIA_NATIVE")" android-lottie-helper,android-image-helper
     "$ndk/bin/aarch64-linux-android28-clang" -std=c11 -Oz -shared -fPIC -fvisibility=hidden \
         -Wl,-soname,libMediaContext.so,-z,max-page-size=16384,--no-undefined "$here/media-context.c" -o "$TELEGRAM_ANDROID_MEDIA_NATIVE/libMediaContext.so"
@@ -56,22 +57,37 @@ apk="$scratch/apk"
 rm -rf "$apk"
 mkdir -p "$apk/lib" "$apk/assets" "$apk/classes" "$apk/icons"
 
-python3 -B -I "$root/skins/pack.py" --official
-python3 -B "$here/pack.py" files --products "$products" --configuration "$configuration" --folder "$apk/app" --archive "$apk/assets/app.tar"
-python3 -B "$here/pack.py" libraries --readelf "$ndk/bin/llvm-readelf" --system "$sysroot/28" --search "$products" --search "$TELEGRAM_ANDROID_MEDIA_NATIVE" --search "$LOOM_ANDROID_HOST" --search "$runtime" --search "$sysroot" --output "$apk/lib/arm64-v8a" "$LOOM_ANDROID_HOST/libloomhost.so" "$products/libTelegram.so" "$products/libImageDecodeService.so" "$products/libLottieRenderService.so"
+if [[ -n "${TELEGRAM_PHONE_LAB:-}" && -f "${LAB_BASE:-}" ]]; then
+    cp "$LAB_BASE" "$apk/base.apk"
+else
+    python3 -B -I "$root/skins/pack.py" --official
+    python3 -B "$here/pack.py" files --products "$products" --configuration "$configuration" --folder "$apk/app" --archive "$apk/assets/app.tar"
 
-icon="$root/Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_512.png"
-for density in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-    mkdir -p "$apk/icons/mipmap-${density%:*}"
-    sips -Z "${density#*:}" "$icon" --out "$apk/icons/mipmap-${density%:*}/icon.png" > /dev/null
-done
-find "$loom/java" "$here/java" "$root/packages/PlatformIsolation/Android/java" -name '*.java' -print0 | xargs -0 javac --release 11 -Xlint:-options -classpath "$platform" -d "$apk/classes"
-find "$apk/classes" -name '*.class' -print0 | xargs -0 d8 --min-api 28 --lib "$platform" --output "$apk"
-aapt2 compile --dir "$here/res" -o "$apk/res.zip"
-aapt2 compile --dir "$apk/icons" -o "$apk/icons.zip"
-aapt2 link "$apk/res.zip" "$apk/icons.zip" -I "$platform" --manifest "$here/AndroidManifest.xml" -A "$apk/assets" -0 tar -o "$apk/base.apk"
-(cd "$apk" && zip -q -0 base.apk classes.dex && zip -q -1 base.apk lib/arm64-v8a/*.so)
-zipalign -f -p 4 "$apk/base.apk" "$apk/aligned.apk"
+    icon="$root/Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_512.png"
+    for density in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+        mkdir -p "$apk/icons/mipmap-${density%:*}"
+        sips -Z "${density#*:}" "$icon" --out "$apk/icons/mipmap-${density%:*}/icon.png" > /dev/null
+    done
+    java=("$loom/java" "$here/java" "$root/packages/PlatformIsolation/Android/java")
+    manifest="$here/AndroidManifest.xml"
+    if [[ -n "${TELEGRAM_PHONE_LAB:-}" ]]; then
+        java+=("$loom/lab/LabActivity.java")
+        manifest="$TELEGRAM_PHONE_LAB/AndroidManifest.xml"
+    fi
+    find "${java[@]}" -name '*.java' -print0 | xargs -0 javac --release 11 -Xlint:-options -classpath "$platform" -d "$apk/classes"
+    find "$apk/classes" -name '*.class' -print0 | xargs -0 d8 --min-api 28 --lib "$platform" --output "$apk"
+    aapt2 compile --dir "$here/res" -o "$apk/res.zip"
+    aapt2 compile --dir "$apk/icons" -o "$apk/icons.zip"
+    aapt2 link "$apk/res.zip" "$apk/icons.zip" -I "$platform" --manifest "$manifest" -A "$apk/assets" -0 tar -o "$apk/base.apk"
+    (cd "$apk" && zip -q -0 base.apk classes.dex)
+    if [[ -n "${TELEGRAM_PHONE_LAB:-}" && -n "${LAB_BASE:-}" ]]; then
+        cp "$apk/base.apk" "$LAB_BASE.tmp"
+        mv "$LAB_BASE.tmp" "$LAB_BASE"
+    fi
+fi
+python3 -B "$here/pack.py" libraries --readelf "$ndk/bin/llvm-readelf" --system "$sysroot/28" --search "$products" --search "$TELEGRAM_ANDROID_MEDIA_NATIVE" --search "$LOOM_ANDROID_HOST" --search "$runtime" --search "$sysroot" --output "$apk/lib/arm64-v8a" "$LOOM_ANDROID_HOST/libloomhost.so" "$products/libTelegram.so" "$products/libImageDecodeService.so" "$products/libLottieRenderService.so"
+(cd "$apk" && zip -q -1 base.apk lib/arm64-v8a/*.so)
+zipalign -f -P 16 4 "$apk/base.apk" "$apk/aligned.apk"
 [[ -f "$scratch/debug.jks" ]] || keytool -genkeypair -keystore "$scratch/debug.jks" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 3650 -dname 'CN=Android Debug'
 apksigner sign --ks "$scratch/debug.jks" --ks-pass pass:android --out "$scratch/TelegramAndroid.apk" "$apk/aligned.apk"
 apksigner verify "$scratch/TelegramAndroid.apk"

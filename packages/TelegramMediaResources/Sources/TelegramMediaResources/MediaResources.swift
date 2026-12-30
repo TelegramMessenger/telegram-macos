@@ -11,8 +11,7 @@ public extension UnsizedMediaResource {
 }
 
 public final class VideoMediaResourceAdjustments: EnginePostboxCoding {
-    let data: EngineMemoryBuffer
-    let digest: EngineMemoryBuffer
+    let data: EngineMemoryBuffer, digest: EngineMemoryBuffer
     
     public init(decoder: EnginePostboxDecoder) {
         self.data = decoder.decodeBytesForKey("d")!
@@ -29,9 +28,7 @@ final class VideoLibraryMediaResource: UnsizedMediaResource {
     let localIdentifier: String
     let adjustments: VideoMediaResourceAdjustments?
     
-    var headerSize: Int32 {
-        return 32 * 1024
-    }
+    var headerSize: Int32 { 32 * 1024 }
     
     required init(decoder: EnginePostboxDecoder) {
         self.localIdentifier = decoder.decodeStringForKey("i", orElse: "")
@@ -49,12 +46,9 @@ final class VideoLibraryMediaResource: UnsizedMediaResource {
     
     var id: EngineRawMediaResourceId {
         let base = "vi-\(localIdentifier.replacingOccurrences(of: "/", with: "_"))"
-        if let digest = adjustments?.digest {
-            return .init("\(base)-\(digest.description)")
-        }
+        if let digest = adjustments?.digest { return .init("\(base)-\(digest.description)") }
         return .init(base)
     }
-
 }
 
 public class LocalPathMediaResource: UnsizedMediaResource {
@@ -66,8 +60,7 @@ public class LocalPathMediaResource: UnsizedMediaResource {
     public var headerSize: Int32 { 0 }
 
     public init(randomId: Int64, path: String) {
-        self.randomId = randomId
-        self.path = path
+        (self.randomId, self.path) = (randomId, path)
     }
 
     public required init(decoder: EnginePostboxDecoder) {
@@ -92,6 +85,19 @@ public final class LocalFileArchiveMediaResource: LocalPathMediaResource {
     public override var headerSize: Int32 { 32 * 1024 }
     private let stagingStamp: Atomic<String?>?
     public var isStagingDirectory: Bool { stagingStamp != nil }
+    public var stagingVersion: String? { stagingStamp?.with { $0 } }
+    public override func isEqual(to other: EngineRawMediaResource) -> Bool {
+        guard let other = other as? LocalFileArchiveMediaResource else { return false }
+        return randomId == other.randomId && path == other.path && stagingVersion == other.stagingVersion
+    }
+    public func isStored(in engine: TelegramEngine) -> Bool {
+        engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(id)) != nil
+    }
+    @discardableResult public func finishStorage(in engine: TelegramEngine) -> Bool {
+        guard isStored(in: engine) else { return false }
+        if isStagingDirectory, !PlatformFiles.hasQueuedArchive(URL(fileURLWithPath: path)), matchesStagingDirectory(consume: true) { try? FileManager.default.removeItem(atPath: path) }
+        return true
+    }
     public init(randomId: Int64, path: String, isStagingDirectory: Bool = false) {
         stagingStamp = isStagingDirectory ? Atomic(value: nil) : nil
         super.init(randomId: randomId, path: path)
@@ -159,21 +165,15 @@ public final class LottieSoundMediaResource: UnsizedMediaResource {
         encoder.encodeData(self.data, forKey: "d")
     }
     
-    public var id: EngineRawMediaResourceId {
-        return .init("lottie-sound-\(randomId)")
-    }
-    
+    public var id: EngineRawMediaResourceId { .init("lottie-sound-\(randomId)") }
 }
 
 public class ExternalMusicAlbumArtResource: UnsizedMediaResource {
-    public let title: String
-    public let performer: String
+    public let title: String, performer: String
     public let isThumbnail: Bool
     
     public init(title: String, performer: String, isThumbnail: Bool) {
-        self.title = title
-        self.performer = performer
-        self.isThumbnail = isThumbnail
+        (self.title, self.performer, self.isThumbnail) = (title, performer, isThumbnail)
     }
     
     public required init(decoder: EnginePostboxDecoder) {
@@ -196,22 +196,14 @@ public class ExternalMusicAlbumArtResource: UnsizedMediaResource {
         return .init(id)
         #endif
     }
-
 }
 
-
 public class LocalBundleResource: UnsizedMediaResource {
-    
-    
-    public let name: String
-    public let ext: String
+    public let name: String, ext: String
     public let color: PlatformColor?
     public let resize: Bool
     public init(name: String, ext: String, color: PlatformColor? = nil, resize: Bool = true) {
-        self.name = name
-        self.ext = ext
-        self.color = color
-        self.resize = resize
+        (self.name, self.ext, self.color, self.resize) = (name, ext, color, resize)
     }
     
     public required init(decoder: EnginePostboxDecoder) {
@@ -234,31 +226,21 @@ public class LocalBundleResource: UnsizedMediaResource {
     
     public var id: EngineRawMediaResourceId {
         let base = "local-bundle-\(name)-\(ext)"
-        if let color {
-            return .init("\(base)-\(color.hexString)-\(resize ? 1 : 0)")
-        }
+        if let color { return .init("\(base)-\(color.hexString)-\(resize ? 1 : 0)") }
         return .init(resize ? base : "\(base)-nr")
     }
 
-    public var path: String? {
-        return LocalBundleResources.path(name: name, ext: ext)
-    }
+    public var path: String? { LocalBundleResources.path(name: name, ext: ext) }
 }
 
-
 public class ForumTopicIconResource: UnsizedMediaResource {
-    
-    
     public let title: String
     public let iconColor: Int32
     public let bgColors: [PlatformColor]
     public let strokeColors: [PlatformColor]
 
     public init(title: String, bgColors: [PlatformColor], strokeColors: [PlatformColor], iconColor: Int32) {
-        self.title = title
-        self.bgColors = bgColors
-        self.strokeColors = strokeColors
-        self.iconColor = iconColor
+        (self.title, self.bgColors, self.strokeColors, self.iconColor) = (title, bgColors, strokeColors, iconColor)
     }
     
     public required init(decoder: EnginePostboxDecoder) {
@@ -282,5 +264,4 @@ public class ForumTopicIconResource: UnsizedMediaResource {
     public var id: EngineRawMediaResourceId {
         return .init("forum-topic-icon-\(title)-\(bgColors.map { $0.hexString })-\(strokeColors.map { $0.hexString })")
     }
-
 }

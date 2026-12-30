@@ -9,7 +9,7 @@ func restrictionUntil(seconds) = seconds == nil || seconds == 0 || seconds == 21
 
 func adminOrder() = [
     [1, "ChangeInfo"], [2, "PostMessages"], [131072, "ManageDirect"], [4, "EditMessages"], [8, "DeleteMessages"], [16, "BanUsers"],
-    [32, "AddUsers"], [128, "PinMessages"], [8192, "Topics"], [2048, "Calls"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"],
+    [32, "AddUsers"], [262144, "Channel.EditAdmin.ManageRanks"], [128, "PinMessages"], [8192, "Topics"], [2048, "Calls"], [512, "AddNewAdmins"], [1024, "RemainAnonymous"],
     [16384, "Channel.EditAdmin.PostStories"], [32768, "Channel.EditAdmin.EditStories"], [65536, "Channel.EditAdmin.DeleteStories"],
     [1048576, "Channel.EditAdmin.Permission.ManageWelcomeMessages"]
 ]
@@ -41,6 +41,7 @@ func memberMessage(e, name, handle, changedRank) {
     return e.kind == "defaults" ? l10n("EventLog.Service.ChangedDefaultsRights") + rightsDiff(e, true)
         : e.kind == "restriction" ? restrictionText(e, name, handle)
         : e.kind == "transfer" ? l10n("Channel.EventLog.MessageTransferedName1", name, handle)
+        : e.kind == "rank" && (e.rank ?? "") == "" ? name + (handle != "" ? " " + handle : "") + rankDiff
         : e.kind == "rank" || rankOnly ? l10n("Channel.EventLog.MessageRankName", handle != "" ? handle : name, title)
         : (e.prevFlags != nil ? l10n("EventLog.Service.Promoted.Changed1", name, handle) : l10n("EventLog.Service.Promoted1", name, handle)) + rightsDiff(e, false) + rankDiff
 }
@@ -64,6 +65,7 @@ func serviceMessage(e) {
         : e.kind == "autoTranslation" ? (e.enabled ? l10n("Channel.EventLog.Service.EnableAutoTranslation", actor) : l10n("Channel.EventLog.Service.DisableAutoTranslation", actor))
         : e.kind == "emojiPack" ? (e.enabled ? l10n("EventLog.Service.ChangedEmojiPack", actor) : l10n("EventLog.Service.RemovedEmojiPack", actor))
         : e.kind == "emojiStatus" ? (e.enabled ? l10n("EventLog.Service.ChangedEmojiStatus", actor) : l10n("EventLog.Service.RemovedEmojiStatus", actor))
+        : e.kind == "profileColor" && e.enabled && e.iconChanged ? l10n("EventLog.Service.ChangedProfileColor", actor) + "\n" + l10n("EventLog.Service.ChangedProfileEmoji", actor)
         : e.kind == "profileColor" ? (e.enabled ? l10n("EventLog.Service.ChangedProfileColor", actor) : l10n("EventLog.Service.ChangedProfileEmoji", actor))
         : e.kind == "linkActivated" ? (l10n("EventLog.Service.ActivatedLink", actor, detail))
         : e.kind == "linkDeactivated" ? (l10n("EventLog.Service.DeactivatedLink", actor, detail))
@@ -110,6 +112,7 @@ func serviceMessage(e) {
         : e.kind == "unlinkedGroup" ? (l10n("Channel.EventLog.MessageChangedUnlinkedGroup", actor))
         : e.kind == "callMuted" ? (e.enabled ? l10n("Channel.AdminLog.MutedParticipant", actor, detail) : l10n("Channel.AdminLog.UnmutedMutedParticipant", actor, detail))
         : e.kind == "callVolume" ? (l10n("Channel.AdminLog.ChangedParticipantVolume", actor, detail, extra))
+        : e.kind == "publicApproval" ? l10n(e.group ? "ChatService.UserJoinedGroupByRequest" : "ChatService.UserJoinedChannelByRequest", actor)
         : e.kind == "approved" ? (l10n("Channel.AdminLog.JoinedViaRequest", actor, detail, extra))
         : e.kind == "deleted" ? (e.count > 1 ? (e.enabled ? l10n("EventLog.Service.DeletedMessageMultiple.Hide_other", actor, e.count, detail) : l10n("EventLog.Service.DeletedMessageMultiple.Show_other", actor, e.count, detail)) : l10n("EventLog.Service.DeletedMessage", actor))
         : ""
@@ -120,7 +123,7 @@ func eventName(p, compact) = p.user == nil ? (p.title ? p.title : " ") : compact
 
 func peerSpan(p, compact) = ["text": eventName(p, compact), "link": "peer:" + p.id]
 func plainSpan(text) = ["text": text]
-func plainText(spans) = join(map(spans, "text"), "")
+func plainText(spans) = join(map(spans, s => s.emoji == nil ? s.text : l10n("InstalledStickers.CustomEmoji")), "")
 
 func substitute(run, values, toggle) = reduce(split(run.text, "§"), [], (a, piece, i) =>
     a + (i % 2 == 1 ? values[piece] ?? [] : piece == "" ? [] : [run.link == "s" ? ["text": piece, "link": toggle] : plainSpan(piece)]))
@@ -165,12 +168,16 @@ func serviceKind(e, group) = e.kind == "linkedPeer" ? (e.updated != nil ? "linke
     : e.kind == "topicEdited" ? topicChange(e)
     : e.kind == "links" ? linkChange(e)
     : e.kind == "topicPinned" && e.value == nil ? "topicUnpinned"
+    : e.kind == "approved" && (e.value ?? "") == "" ? "publicApproval"
     : contains(["deleteInvite", "editInvite", "revokeInvite", "joinInvite", "approved"], e.kind) && e.value == nil ? ""
     : contains(["approved", "callMuted", "callVolume"], e.kind) && e.member == nil ? "" : e.kind
 
 func serviceEnabled(e, kind, expanded, account) = kind == "deleted" ? expanded : kind == "mediaEdit" ? e.hadMedia
     : kind == "callEnd" ? e.author.id == account : kind == "pinned" ? e.hasMessage
     : kind == "nameColor" || kind == "profileColor" ? e.prevColor != e.color : contains(["about", "link"], kind) ? e.value != "" : e.enabled
+
+func reactionSpan(id) = startsWith(id, "custom:") ? ["text": "🤡", "emoji": substring(id, 7)]
+    : plainSpan(id == "stars" ? "⭐️" : id)
 
 func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets(events))
     : kind == "callMuted" || kind == "callVolume" ? [peerSpan(e.member, false)]
@@ -180,7 +187,7 @@ func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets
     : kind == "subscription" ? (e.until == nil ? [] : [plainSpan(formatDate(e.until, "shortDateTime"))])
     : kind == "linked" || kind == "unlinked" ? [peerSpan(e.updated ?? e.previous, false)]
     : kind == "callEnd" || kind == "historyTTL" || kind == "slowMode" ? [plainSpan(timer.timerPeriod(e.seconds))]
-    : kind == "reactions" ? [plainSpan(join(e.reactions, ", "))]
+    : kind == "reactions" ? reduce(e.reactions, [], (a, reaction, i) => a + (i > 0 ? [plainSpan(", ")] : []) + [reactionSpan(reaction)])
     : [plainSpan(contains(["deleteInvite", "editInvite", "revokeInvite", "joinInvite", "approved"], kind) ? replace(e.value, "https://", "") : kind == "topicUnpinned" ? e.old : e.value)]
 
 func summarySpans(events, group, expanded, account, id) {
@@ -188,7 +195,7 @@ func summarySpans(events, group, expanded, account, id) {
     let kind = serviceKind(e, group)
     let empty = kind == "subscription" ? e.until == nil : kind == "nameColor" ? e.prevIcon == e.icon : (kind == "historyTTL" || kind == "slowMode") && (e.seconds ?? 0) <= 0
     let sentence = serviceMessage(["kind": kind, "actor": "§actor§", "group": group, "detail": empty ? "" : "§detail§", "extra": "§extra§",
-        "count": count(events), "enabled": serviceEnabled(e, kind, expanded, account), "same": e.equalMedia])
+        "count": count(events), "iconChanged": e.prevIcon != e.icon, "enabled": serviceEnabled(e, kind, expanded, account), "same": e.equalMedia])
     return e.actor == nil || contains(["promotion", "restriction", "rank", "defaults"], kind) ? []
         : linkedSentence(sentence, ["actor": [peerSpan(e.actor, false)], "detail": detailSpans(e, kind, events), "extra": [kind == "callVolume" ? plainSpan(str(round(e.volume / 100)) + "%") : peerSpan(e.member, false)]], "toggle:" + id)
 }

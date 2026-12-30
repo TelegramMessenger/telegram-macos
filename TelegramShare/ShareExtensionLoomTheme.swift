@@ -69,12 +69,12 @@ func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomT
     var loomTheme = LoomTheme(colors: cg, fontSizes: fonts, isDark: colors.isDark, images: { name in
         named[name]?()
     })
-    loomTheme.imageScale = System.backingScale
+    loomTheme.imageScale = Platform.current.screens.main?.backingScaleFactor ?? 1
     loomTheme.hostTextContentFilter = theme.hostTextContentFilter
     return loomTheme
 }
 
-func shareExtensionLoomContext(_ presentation: TelegramPresentationTheme, libraries: LoomLibraries) -> LoomUIContext {
+func shareExtensionLoomContext(_ presentation: TelegramPresentationTheme, libraries: LoomLibraries = LoomLibraries()) -> LoomUIContext {
     var context = LoomUIContext(theme: shareExtensionLoomTheme(presentation), localize: _NSLocalizedString)
     context.libraries = libraries
     context.format = { key, args in
@@ -84,9 +84,37 @@ func shareExtensionLoomContext(_ presentation: TelegramPresentationTheme, librar
     return context
 }
 
+extension LoomView {
+    static var shareSmoothText: Bool { (Platform.current.screens.main?.backingScaleFactor ?? 1) == 1 }
+
+    func trackShareSmoothText() {
+        onWindowChange = { [weak self] change in
+            let window: NSWindow? = switch change {
+            case let .attachment(attached): attached
+            case let .backingProperties(changed): changed
+            }
+            self?.publish("smoothText", .bool((window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 1) == 1))
+        }
+    }
+}
+
 enum ShareExtensionDocumentLoader {
+    static let empty = Document(state: [], exprs: [], nodes: [])
     private static let lock = NSLock()
     private static var cachedDocument: Document?
+
+    static func bundled(_ name: String, in bundle: Bundle, required: Bool = true) -> Document? {
+        guard let url = bundle.url(forResource: name, withExtension: "loomb") else {
+            if required { NSLog("ShareLoom: missing %@.loomb", name) }
+            return nil
+        }
+        do {
+            return try Document(data: Data(contentsOf: url), limits: .bundled)
+        } catch {
+            NSLog("ShareLoom: failed to load %@.loomb: %@", name, String(describing: error))
+            return nil
+        }
+    }
 
     static func cached() -> Document? {
         lock.lock()
@@ -98,13 +126,9 @@ enum ShareExtensionDocumentLoader {
         if let existing = cached() {
             return existing
         }
-        var loaded: Document?
-        if let binaryURL = bundle.url(forResource: "share.extension", withExtension: "loomb"),
-           let data = try? Data(contentsOf: binaryURL),
-           let document = try? Document(data: data, limits: .bundled) {
-            loaded = document
-        } else if let sourceURL = bundle.url(forResource: "share.extension", withExtension: "loom"),
-                  let source = try? String(contentsOf: sourceURL, encoding: .utf8) {
+        var loaded = bundled("share.extension", in: bundle, required: false)
+        if loaded == nil, let sourceURL = bundle.url(forResource: "share.extension", withExtension: "loom"),
+           let source = try? String(contentsOf: sourceURL, encoding: .utf8) {
             do {
                 loaded = try LoomCompilation.document(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
             } catch {

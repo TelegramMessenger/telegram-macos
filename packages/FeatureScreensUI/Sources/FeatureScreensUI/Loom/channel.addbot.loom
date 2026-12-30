@@ -10,9 +10,11 @@ meta host = "FeatureScreensUI.BotAdminPage"
 
 import "./channel.admin.errors.loom"
 import "./channel.admin.labels.loom"
+import "telegram:refusals"
 import peers
 import channelAdmin
 import text
+import time
 import ui
 
 state peerId = ""
@@ -92,13 +94,13 @@ func hasDraft() = setup.ready && phase != "closed" && (!isAdmin || (rankTyped &&
 func primaryButton() = ["title": isAdmin ? "Channel.AddBot.Button.Admin" : "Channel.AddBot.Button.Member", "loading": phase == "adding" || phase == "closed"]
 
 on toggle(id) {
-    if phase == "idle" {
+    if setup.ready && phase == "idle" {
         if id == "admin" {
             if setup.isGroup {
                 isAdmin = !isAdmin
                 button = primaryButton()
             }
-        } else if canEdit(id) {
+        } else if isAdmin && contains(order(), id) && canEdit(id) {
             rights = isOn(id) ? without(members(id)) : without(members(id)) + members(id)
         }
     }
@@ -106,20 +108,22 @@ on toggle(id) {
 
 on check(id) {
     let group = groupOf(id)
-    if phase == "idle" && group != nil && mayGrant(id) {
+    if setup.ready && isAdmin && phase == "idle" && group != nil && contains(order(), group) && mayGrant(id) {
         rights = has(id) ? without([id]) : current() + [id]
     }
 }
 
 on expand(id) {
-    if canEdit(id) {
+    if setup.ready && isAdmin && contains(order(), id) && isGroupRow(id) && canEdit(id) {
         expanded = isExpanded(id) ? filter(expanded, e => e != id) : expanded + [id]
     }
 }
 
 on input(id, raw) {
-    rank = text.withoutEmoji(raw)
-    rankTyped = true
+    if setup.ready && phase == "idle" && id == "rank" && isAdmin && setup.isGroup {
+        rank = text.withoutEmoji(raw)
+        rankTyped = true
+    }
 }
 
 on submit(id) { emit("primary") }
@@ -148,8 +152,11 @@ on addBot() {
         phase = "adding"
         button = primaryButton()
         try {
-            let result = await peers.addBotAdmin(peerId, setup.adminId, isAdmin, isAdmin ? current() : [], isAdmin && rankTyped ? rank : nil)
-            emit("added", result ?? ["ok": false, "memberError": "generic"])
+            let picked = isAdmin ? current() : []
+            let title = isAdmin && rankTyped ? trim(rank) : nil
+            let result = isAdmin && setup.kind == "group" ? await peers.addBotAdmin(peerId, setup.adminId, isAdmin, picked, title)
+                : await race(peers.addBotAdmin(peerId, setup.adminId, isAdmin, picked, title), time.sleep(saveReplyTimeout))
+            emit("added", result == nil || result == true ? ["ok": false, "memberError": "generic"] : result)
         } catch e {
             emit("added", e == "cancelled" ? ["ok": false] : e)
         }
@@ -184,12 +191,15 @@ component BotRow(avatar, title, status) {
     }.pixelCenter().padding(leading: 14, top: 2, bottom: 1, trailing: 14).frame(height: 59).fillWidth().id("bot")
 }
 
+func groupSwitchName(title, picked, total) = "\(title), \(picked)/\(total)"
+
 component RightGroupRow(title, picked, total, on, id, enabled) {
     PressRow {
     HStack(spacing: 0) {
         RichLabel(spans: [["text": title, "role": "list"], ["text": " \(picked)/\(total)", "role": "count"]], tone: enabled ? "" : "secondary").lineLimit(1).padding(top: 2, bottom: 1)
         Spacer()
         HStack(spacing: 0) { RowSwitch(on: on, enabled: enabled) }.onTap { if enabled { emit("toggle", id) } }.id("\(id).switch")
+            .accessibility(groupSwitchName(title, picked, total), role: "switch", value: on)
     }.padding(h: rowInset).frame(height: listRowHeight).fillWidth()
     }.fillWidth().disabled(!enabled).onTap { if enabled { emit("expand", id) } }.id(id)
 }

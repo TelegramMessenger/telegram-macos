@@ -180,6 +180,11 @@ extension ChatLoomHistoryList {
                 _ = date.accessibilityPerformPress()
                 return
             }
+            if name == "similarChannels" {
+                guard arguments.count == 2, let key = arguments[0].asInt, case let .string(target) = arguments[1] else { return }
+                (self?.item(for: key) as? ChatLoomHistoryServiceItem)?.openSimilar(target)
+                return
+            }
             if name == "drawnTopic" {
                 guard let self, let key = arguments.first?.asInt, let topic = self.item(for: key) as? ChatLoomHistoryTopicItem,
                       !self.floatingSeparators.contains(key) else { return }

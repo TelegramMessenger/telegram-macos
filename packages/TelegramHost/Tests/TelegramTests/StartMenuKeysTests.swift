@@ -23,21 +23,16 @@ final class StartMenuKeysTests: XCTestCase {
             sendKeyPress(key, modifiers, in: window)
         }
         XCTAssertEqual(done, ["quit", "minimize", "close"])
-        let key = "interfaceScale" + (ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"].map { "." + $0 } ?? "")
-        let saved = UserDefaults.settings.object(forKey: key) as? Int
-        let desktop = FastSettings.steppedScale(100, displayed: 100, step: 0)
-        defer {
-            FastSettings.interfaceScale = saved ?? desktop
-            if saved == nil { UserDefaults.settings.removeObject(forKey: key) }
-        }
+        let chosen = DeviceSettings.interfaceScale, desktop = InterfaceRules.steppedScale(100, displayed: 100, step: 0)
+        defer { DeviceSettings.interfaceScale = chosen }
         StartMenuKeys.install(in: window) { [weak window] in $0 === window ? 1.5 : 1 }
         let steps: [(Int, KeyboardKey, DesktopKeyModifiers, Int)] = [
             (100, .Equal, .meta, 110), (110, .Equal, [.meta, .shift], 125), (125, .Minus, .meta, 110), (110, .Zero, .meta, desktop),
             (100, .Minus, [], 100), (100, .Minus, .meta, 100), (0, .Equal, .meta, 175), (0, .Minus, .meta, 125), (0, .Zero, .meta, 0)]
         for (selected, key, modifiers, scale) in steps {
-            FastSettings.interfaceScale = selected
+            DeviceSettings.interfaceScale = selected
             sendKeyPress(key, modifiers, in: window)
-            XCTAssertEqual(FastSettings.interfaceScale, scale)
+            XCTAssertEqual(DeviceSettings.interfaceScale, scale)
         }
     }
 

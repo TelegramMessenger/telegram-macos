@@ -13,6 +13,8 @@ import app
 import archive
 import dataStorage
 import ui
+import time
+import "telegram:refusals"
 import dates from "telegram:dates"
 import timer from "telegram:timer"
 
@@ -60,11 +62,9 @@ on disabled(id) { }
 on clearDraftsConfirmed() {
     if busy == "" {
         busy = "cloudDraft"
-        try {
-            await account.clearDrafts()
-        } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
+        var reply = nil
+        try { reply = await race(account.clearDrafts(), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
         busy = ""
     }
 }

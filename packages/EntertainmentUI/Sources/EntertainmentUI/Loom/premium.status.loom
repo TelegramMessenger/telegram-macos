@@ -131,6 +131,8 @@ on reactionMenu(value) {
     if menuItem != nil && !finishing {
         if value == "copy" {
             emojiStatus.copyEmoji(menuItem.id, itemRules.copyText(menuItem), menuItem.stickerText == nil)
+        } else if value == "quick" && rules.reactionIsCustom(menuItem) && !catalog.premium {
+            emit("choose", menuItem, menuTile, nil)
         } else if value == "quick" {
             stickers.setQuickReaction(menuItem.stickerText != nil ? ["builtin": menuItem.stickerText] : ["custom": itemRules.fileId(menuItem)])
         }
@@ -151,7 +153,7 @@ on packAction(section) {
 
 on packMenu(id) {
     menuPack = id
-    ui.menu("packMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_delete"]])
+    ui.menu("packMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_delete", "destructive": true]])
 }
 
 on packMenuPicked(value) {
@@ -237,7 +239,7 @@ component PickerSection(section) {
                 if canClearRecent(section) {
                     ImageButton(image: "icon.recentDismiss", width: 20, height: 20, scale: 0.92)
                         .id("clearRecent").accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
-                        .onTap { stickers.clearReactions() }
+                        .onTap { if (await ui.ask(removals.recentReactions())).ok { stickers.clearReactions() } }
                 }
                 let locked = isSectionLocked(section, catalog.premium)
                 if section.pack && (locked || !section.installed) {

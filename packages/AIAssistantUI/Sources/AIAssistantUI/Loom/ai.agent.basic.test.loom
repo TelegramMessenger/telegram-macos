@@ -60,7 +60,16 @@ test "a new agent counts as unsaved only when something was changed" {
     tap("call_notes")
     expect(hasDraft())
     handle("primary")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"]])
+    expect(hasDraft())
+}
+
+test "spaces added around the name or the instructions of an agent are not an unsaved change" {
+    scenario("both")
+    handle("appear")
+    set(name: " " + name + " ", instructions: instructions + " \n")
+    expect(!hasDraft())
+    set(instructions: instructions + "x")
     expect(hasDraft())
 }

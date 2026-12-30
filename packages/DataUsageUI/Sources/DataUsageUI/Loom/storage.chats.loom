@@ -37,7 +37,7 @@ on rowMenu(item) {
             storageUsage.toggle(item.peer)
         } else if item.action == "clear" {
             menuPeer = item.peer
-            ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.All"))
+            ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.Part"))
         }
     }
 }

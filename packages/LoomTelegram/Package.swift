@@ -64,7 +64,6 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
-        .package(path: "../NumberPluralization"),
         .package(path: "../PlatformServices"),
         .package(path: "../Strings"),
         .package(path: "../TelegramRust"),
@@ -75,7 +74,6 @@ let package = Package(
             dependencies: [
                 .product(name: "Colors", package: "Strings"),
                 .product(name: "LoomCore", package: "Loom"),
-                "NumberPluralization",
                 "PlatformServices",
                 "TelegramRust",
             ],

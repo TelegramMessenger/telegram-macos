@@ -29,8 +29,8 @@ func isCallAgent() = agentId != nil && agentId == callAgentId
 func callNotesEnabled() = callNotes ?? isCallAgent()
 func showsCallNotesSwitch() = showsCallNotes ?? (callNotesSupported && isCallAgent())
 
-func fields() = [name, instructions, callNotesEnabled()]
-func hasDraft() = !saving && opened != nil && fields() != opened
+func fields() = [trim(name), trim(instructions), callNotesEnabled()]
+func hasDraft() = opened != nil && fields() != opened
 
 func submitAgent() {
     if trim(name) == "" {

@@ -90,7 +90,7 @@ final class AIFloatingMessageHighlight {
         screen.view.setAccessibilityElement(false)
         screen.view.setAccessibilityHidden(true)
         if place.bottom {
-            place.view.attachSlot(screen.view, below: (place.view as? LoomHost)?.childHosts.first as? PlatformHost)
+            place.view.attachSlot(screen.view, below: place.view.subhosts.first)
         } else {
             place.view.attachSlot(screen.view, below: nil)
             screen.view.layer?.zPosition = AIFloatingMessageHighlight.raisedZ

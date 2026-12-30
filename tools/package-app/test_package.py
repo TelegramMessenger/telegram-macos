@@ -499,6 +499,32 @@ class LicenceTests(unittest.TestCase):
         source.write_bytes(b"marker /* embedded licence */ end")
         self.assertEqual(package.licence_text(self.root, "LIC*#marker"), b"/* embedded licence */\n")
 
+    def test_pacman_matches_one_partial_search_by_resolved_path(self):
+        first = self.root / "lib first.so"
+        alias = self.root / "subdir" / ".." / first.name
+        second = self.root / "second.so"
+        missing = self.root / "missing.so"
+        lines = f"{second} is owned by second-lib 2-1\n{first} is owned by first-lib 1:3-1\n"
+        with patch("shutil.which", return_value="pacman"), patch("subprocess.run") as search:
+            search.return_value = subprocess.CompletedProcess([], 1, lines)
+            owners = package.pacman_owners([first, alias, missing, second])
+        self.assertEqual(owners, {first: "first-lib", alias: "first-lib", second: "second-lib"})
+        search.assert_called_once()
+        self.assertEqual(search.call_args.args[0], ["pacman", "--color", "never", "-Qo", "--",
+                                                    str(first), str(missing), str(second)])
+        self.assertEqual(search.call_args.kwargs["env"]["LC_ALL"], "C")
+
+    def test_pacman_reads_plain_licence_fields_even_when_colour_is_configured(self):
+        def query(command, **options):
+            self.assertEqual(command[:3], ["pacman", "--color", "never"])
+            return subprocess.CompletedProcess(command, 0, "Licenses        : GPL2  LGPL3" if "-Qi" in command else "")
+
+        notice = Path("/usr/share/licenses/spdx/GPL-2.0-or-later.txt")
+        with patch("subprocess.run", side_effect=query), patch.object(package, "pacman_spdx_files", return_value=[notice]) as lookup, \
+                patch("shutil.copy2"):
+            self.assertTrue(package.copy_pacman_licences("libidn2", self.output, set()))
+        self.assertEqual([entry.args[0] for entry in lookup.call_args_list], ["GPL2", "LGPL3"])
+
     def test_pacman_resolves_legacy_names_and_requires_the_spdx_exception(self):
         common = self.root / "spdx"
         exception = common / "exceptions/Linux-syscall-note.txt"
@@ -529,8 +555,12 @@ class LicenceTests(unittest.TestCase):
                          [lgpl, gpl, exception])
         self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only AND GPL-2.0-or-later WITH Linux-syscall-note OR MPL-1.1", common),
                          [lgpl, gpl, exception, mpl])
+        self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only AND (MPL-1.1)", common), [lgpl, mpl])
+        self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only AND (MPL-1.1 OR (GPL2 WITH Linux-syscall-note))", common),
+                         [lgpl, mpl, gpl, exception])
         for invalid in ("LGPL-2.1-only OR Missing", "LGPL-2.1-only OR ", "LGPL-2.1-only OR ../MPL-1.1",
-                        "LGPL-2.1-only AND Missing", "LGPL-2.1-only AND ", "LGPL-2.1-only AND (MPL-1.1)",
+                        "LGPL-2.1-only AND Missing", "LGPL-2.1-only AND ", "LGPL-2.1-only AND (MPL-1.1",
+                        "LGPL-2.1-only (MPL-1.1)", "(LGPL-2.1-only AND )", "LGPL-2.1-only AND ()", "MPL-1.1)",
                         "LGPL-2.1-only AND GPL-2.0-or-later WITH Missing", "LGPL-2.1-only OR (MPL-1.1 AND MPL-2.0)"):
             with self.subTest(expression=invalid):
                 self.assertEqual(package.pacman_spdx_files(invalid, common), [])
@@ -805,6 +835,31 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    def test_another_projects_manifest_is_rejected_before_packaging(self):
+        tree = REPOSITORY / "tools/voxel-clash"
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "output"
+            result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"), str(output)],
+                                    cwd=tree, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"cannot read package manifest {tree / 'package.json'}: missing required fields", result.stderr)
+            self.assertIn("programs", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertFalse(output.exists())
+
+    def test_script_manifest_names_the_missing_engine_field(self):
+        description = json.loads((HOST / "package.json").read_text("utf-8"))
+        del description["engine"]
+        with tempfile.TemporaryDirectory() as folder:
+            tree = Path(folder).resolve()
+            manifest, output = tree / "package.json", tree / "output"
+            manifest.write_text(json.dumps(description), "utf-8")
+            result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"),
+                                     "--tree", str(tree), str(output)], cwd=tree, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr, f"cannot read package manifest {manifest}: missing required fields engine\n")
+            self.assertFalse(output.exists())
+
     @unittest.skipUnless(sys.platform == "linux", "Linux package output")
     def test_filesystem_root_is_rejected_as_package_output(self):
         result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"),
@@ -822,6 +877,22 @@ class TelegramPackageTests(unittest.TestCase):
             self.assertIn(f"package manifest not found: {tree / 'package.json'}", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
             self.assertFalse(output.exists())
+
+    def test_unreadable_manifest_reports_error_without_creating_output(self):
+        for contents in (b"{", b"\xff", b"[]", None):
+            with self.subTest(contents=contents), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                manifest, output = root / "package.json", root / "output"
+                if contents is None:
+                    manifest.mkdir()
+                else:
+                    manifest.write_bytes(contents)
+                result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"),
+                                         "--tree", str(root), str(output)], cwd=root, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"cannot read package manifest {manifest}:", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertFalse(output.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "Linux desktop resources")
     def test_linux_desktop_files_are_checked_before_build(self):
@@ -919,6 +990,38 @@ class TelegramPackageTests(unittest.TestCase):
             for name in ("sent.mp3", "opening.m4a", "voip_connecting.mp3", "voip_busy.caf", "voip_end.caf", "voip_fail.caf", "voip_ringback.caf"):
                 self.assertEqual((output / name).read_bytes(), (REPOSITORY / "Resources/audio" / name).read_bytes())
 
+    @unittest.skipIf(os.name == "nt", "Linux resource symlinks")
+    def test_linux_packages_current_resources_when_a_restored_build_has_regular_copies(self):
+        build = package.load(HOST / "build.py")
+        with tempfile.TemporaryDirectory(prefix="Linux resources ") as folder:
+            root = Path(folder)
+            (root / "package.json").write_text(json.dumps({"script": "build.py", "engine": "stage.py", "programs": [], "licenses": {}, "smoke": []}))
+            countries, skins, sound = root / "PhoneCountries.txt", root / "OfficialSkins", root / "sent.mp3"
+            skins.mkdir()
+            countries.write_bytes(b"current countries")
+            (skins / "day.tgskin").write_bytes(b"current skin")
+            sound.write_bytes(b"sound")
+            internal = root / ".build/helper"
+            with patch.multiple(build, SYSTEM="Linux", HELPERS={}, helper_files=lambda: [], resources=lambda: [countries, skins, sound, internal]), \
+                    patch.multiple(package, SYSTEM="Linux", load=lambda _: build, run=MagicMock()):
+                app = package.App(root)
+                products, output = root / ".build/release", root / "packed"
+                (products / skins.name).mkdir(parents=True)
+                output.mkdir()
+                (products / countries.name).write_bytes(b"stale")
+                (products / skins.name / "local").write_bytes(b"keep")
+                (products / "unrelated").write_bytes(b"private")
+                internal.write_bytes(b"internal")
+                (products / internal.name).write_bytes(b"restored")
+                (products / "internal").symlink_to(internal)
+                build.place_resources(None, None, products)
+                app.collect(output, *app.build("release"))
+            self.assertEqual({p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file()},
+                             {"PhoneCountries.txt", "OfficialSkins/day.tgskin", "sent.mp3"})
+            self.assertEqual((output / countries.name).read_bytes(), countries.read_bytes())
+            self.assertEqual((output / skins.name / "day.tgskin").read_bytes(), b"current skin")
+            self.assertEqual((products / countries.name).read_bytes(), b"stale")
+            self.assertEqual((products / skins.name / "local").read_bytes(), b"keep")
 
     def test_the_app_and_every_helper_of_the_build_script_are_packed(self):
         app = package.App(HOST)
@@ -1448,12 +1551,12 @@ class LinuxPackageTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("readlink"), "requires Linux and readlink")
     def test_launcher_preserves_newlines_at_the_end_of_its_directory(self):
-        script = package.LAUNCHER.replace("@PROGRAM@", "Telegram.bin").replace("@MULTIARCH@", "")
+        script = package.LAUNCHER.replace("@PROGRAM@", "readlink").replace("@MULTIARCH@", "")
         for suffix in ("", "\n", "\n\n"):
             folder = f"Release{suffix}"
             launcher = self.put(f"{folder}/Telegram", script)
             launcher.chmod(0o755)
-            binary = launcher.with_name("Telegram.bin")
+            binary = launcher.with_name("readlink")
             shutil.copy2(shutil.which("readlink"), binary)
             link = self.root / f"link-{len(suffix)}"
             link.symlink_to(launcher.relative_to(self.root))
@@ -1705,6 +1808,17 @@ class LinuxPackageTests(unittest.TestCase):
         self.assertIn("undefined symbol: fixture", report)
         with self.assertRaisesRegex(SystemExit, "needs libfixture.so.1, which was not found"):
             package.check_package(self.output, ["App"])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("ldd"), "needs Linux and ldd")
+    def test_a_failed_ldd_names_the_program_and_reports_the_error(self) -> None:
+        program = self.put("output/App", b"\x7fEL")
+        program.chmod(0o755)
+        checks = ((package.collect_libraries, ([],)), (package.check_package, ()))
+        for check, options in checks:
+            with self.subTest(check=check.__name__):
+                with self.assertRaises(SystemExit) as stopped:
+                    check(self.output, ["App"], *options)
+                self.assertIn(f"cannot inspect libraries of {program}: ldd: not a dynamic executable", str(stopped.exception))
 
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
     def test_the_package_refuses_a_library_missing_a_required_symbol(self):
@@ -2351,8 +2465,8 @@ int main(int argc, char **argv) {
     @unittest.skipUnless(sys.platform == "linux", "reads /proc")
     def test_a_running_app_is_not_removed(self):
         self.installed()
-        shutil.copy2(shutil.which("sleep"), self.output / "Telegram.bin")
-        running = subprocess.Popen([self.output / "Telegram.bin", "60"])
+        sleeper = shutil.copy2(shutil.which("sleep"), self.output / "sleep")
+        running = subprocess.Popen([sleeper, "60"])
         try:
             self.assertIn("Telegram is running", self.script("uninstall").stderr)
             self.assertTrue((self.output / "Telegram").exists())
@@ -2430,6 +2544,60 @@ int main(int argc, char **argv) {
                 self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
                 expected = written.replace(str(first), str(self.output)) if kind == "missing binary" else written
                 self.assertEqual(entry.read_text(), expected)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_autostart_follows_a_moved_package_without_a_menu_entry(self):
+        desktop = json.loads((HOST / "package.json").read_text(encoding="utf-8"))["desktop"]
+        package.add_menu_entry(HOST, desktop, self.output)
+        for program in ("Telegram", "Telegram.bin"):
+            self.put(f"output/{program}").chmod(0o755)
+        old = self.output
+        self.output = self.root / "Moved Telegram"
+        shutil.copytree(old, self.output)
+        menu = self.root / "data/applications/telegram.desktop"
+        original = (f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={old}/Telegram\n"
+                    f'Exec="{old}/Telegram"\nTerminal=false\n')
+        entry = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop", original)
+
+        def check(expected):
+            result = self.script("add-to-menu", "--moved")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(entry.read_text(), expected)
+
+        check(original)
+        other = old.rename(self.root / "Another copy")
+        old.symlink_to(self.root / "missing", target_is_directory=True)
+        check(original)
+        old.unlink()
+        self.link("data/applications/telegram.desktop", "missing")
+        check(original)
+        self.assertTrue(menu.is_symlink())
+        menu.unlink()
+        foreign = f"[Desktop Entry]\nTryExec={other}/Telegram\n"
+        menu.write_text(foreign)
+        check(original)
+        self.assertEqual(menu.read_text(), foreign)
+        menu.unlink()
+        for changed in (original + "Hidden=true\n", original + "X-GNOME-Autostart-enabled=false\n",
+                        original.replace("Name=Telegram", "Name=Other"), original.replace("Type=Application", "Type=Link"),
+                        original.replace('Exec="', 'Exec=custom "'), original + f"TryExec={old}/Telegram\n"):
+            with self.subTest(entry=changed):
+                entry.write_text(changed)
+                check(changed)
+        entry.write_text(original)
+        linked = entry.rename(self.root / "linked.desktop")
+        entry.symlink_to(linked)
+        check(original)
+        self.assertTrue(entry.is_symlink())
+        linked.replace(entry)
+        destination = self.output
+        self.output = destination.rename(self.root / "a=b 50%")
+        check(original)
+        self.output = self.output.rename(destination)
+        moved = original.replace(str(old), str(self.output))
+        check(moved)
+        check(moved)
+        self.assertFalse(menu.exists())
 
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_autostart_follows_a_moved_release(self):
@@ -2809,6 +2977,20 @@ class SmokeTests(unittest.TestCase):
     def test_drawn_window_passes(self):
         rows = b"".join(b"\0" + bytes(range(row * 32, row * 32 + 32)) for row in range(8))
         self.assertIn("64 colours in 8x8", self.smoke('[ "$3" = --sample ] && cp "$(dirname "$0")/ready.png" "$7"', rows))
+
+    def test_archive_name_cannot_occupy_the_profile_or_screenshot(self):
+        rows = b"".join(b"\0" + bytes(range(row * 32, row * 32 + 32)) for row in range(8))
+        (self.folder / "ready.png").write_bytes(png(8, 8, 6, rows))
+        program = self.folder / "App"
+        program.write_text('#!/bin/sh\n[ ! -e "$2" ] && [ ! -e "$4" ] && cp "$(dirname "$0")/ready.png" "$4"\n')
+        program.chmod(0o755)
+        for name in ("data", "shot.png"):
+            with self.subTest(name=name):
+                self.folder = self.folder.rename(self.folder.with_name(name))
+                archive = package.archive_package(self.folder, "gztar")
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    package.smoke(archive, "App", [])
+                self.assertIn("64 colours in 8x8", output.getvalue())
 
     @unittest.skipUnless(sys.platform == "linux", "starts the Linux package wrapper")
     def test_smoke_of_an_archive_does_not_move_the_installed_menu_entry(self):

@@ -1,6 +1,6 @@
-use crate::aes::Aes256;
 use crate::sha256::{Digest, Mac};
-use crate::wipe::wipe;
+use telegram_digests::Aes256;
+use telegram_digests::wipe;
 
 pub const SALT: usize = 16;
 pub const EXPORT_ID: usize = 16;
@@ -60,9 +60,9 @@ pub fn hexadecimal(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Keys, header, hexadecimal};
-    use crate::aes::Aes256;
     use crate::sha256::{Mac, hash};
     use std::array::from_fn;
+    use telegram_digests::Aes256;
 
     const NONCE: [u8; 8] = [9, 8, 7, 6, 5, 4, 3, 2];
 

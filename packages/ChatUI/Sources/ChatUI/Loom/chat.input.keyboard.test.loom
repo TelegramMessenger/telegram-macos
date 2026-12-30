@@ -15,7 +15,7 @@ test "one keyboard matches Swift" {
         "iconPrefix": "chatKeyboard:1:",
         "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
     ], "revision": "one"], 0])
-    expect(element("b0_0").visible && element("b0_0").text == "Start")
+    expect(element("b0_0").visible && element("b0_0.title").text == "Start")
     expect(!element("b0_1").exists)
     expect(element("b0_0").frame.y - element("b0_0").frame.y == 0)
     tap("b0_0")
@@ -25,7 +25,7 @@ test "one keyboard matches Swift" {
 
 test "many keyboard matches Swift" {
     handle("update", args: [["width": 400, "scale": 2, "content": [
-        "rows": [[["title": "Open", "action": "url", "style": 2, "emojiFileId": 9223372036854775807], ["title": "Emoji URL", "action": "url", "style": 1, "singleEmojiURL": true], ["title": "Not a plain URL", "action": "urlAuth"], ["title": "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC", "action": "disabled", "style": 0], ["title": "", "action": "text"]],
+        "rows": [[["title": "Open", "action": "url", "style": 2, "emojiKey": "9223372036854775807"], ["title": "Emoji URL", "action": "url", "style": 1, "singleEmojiURL": true], ["title": "Not a plain URL", "action": "urlAuth"], ["title": "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC", "action": "disabled", "style": 0], ["title": "", "action": "text"]],
             [],
             [["title": "Pay", "action": "payment"], ["title": "Share", "action": "switchInline"], ["title": "Profile", "action": "openUserProfile"], ["title": "App", "action": "openWebApp"], ["title": "Web", "action": "openWebView"], ["title": "Copy", "action": "copyText"]]],
         "track": ["token": "track", "hex": "#3d414dff", "global": "#3d414dff"],
@@ -34,19 +34,22 @@ test "many keyboard matches Swift" {
         "iconPrefix": "chatKeyboard:1:",
         "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
     ], "revision": "many"], 0])
-    expect(element("b0_0").visible && element("b0_0").text == "🤡  Open")
-    expect(element("b0_1").visible && element("b0_1").text == "Emoji URL")
-    expect(element("b0_2").visible && element("b0_2").text == "Not a plain URL")
-    expect(element("b0_3").visible && element("b0_3").text == "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC")
-    expect(element("b0_4").visible && element("b0_4").text == "")
+    expect(element("b0_0").visible && element("b0_0.title").text == "Open")
+    expect(element("b0_0.emoji").visible && element("b0_0.emoji").frame.width == 13 && element("b0_0.emoji").frame.height == 13)
+    expect(!element("b0_1.emoji").exists)
+    expect(chatInputKbEmoji("9223372036854775807") == "frames:9223372036854775807:loop:rate=30:tint")
+    expect(element("b0_1").visible && element("b0_1.title").text == "Emoji URL")
+    expect(element("b0_2").visible && element("b0_2.title").text == "Not a plain URL")
+    expect(element("b0_3").visible && element("b0_3.title").text == "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC")
+    expect(element("b0_4").visible && element("b0_4.title").text == "")
     expect(!element("b0_5").exists)
     expect(!element("b1_0").exists)
-    expect(element("b2_0").visible && element("b2_0").text == "Pay")
-    expect(element("b2_1").visible && element("b2_1").text == "Share")
-    expect(element("b2_2").visible && element("b2_2").text == "Profile")
-    expect(element("b2_3").visible && element("b2_3").text == "App")
-    expect(element("b2_4").visible && element("b2_4").text == "Web")
-    expect(element("b2_5").visible && element("b2_5").text == "Copy")
+    expect(element("b2_0").visible && element("b2_0.title").text == "Pay")
+    expect(element("b2_1").visible && element("b2_1.title").text == "Share")
+    expect(element("b2_2").visible && element("b2_2.title").text == "Profile")
+    expect(element("b2_3").visible && element("b2_3.title").text == "App")
+    expect(element("b2_4").visible && element("b2_4.title").text == "Web")
+    expect(element("b2_5").visible && element("b2_5.title").text == "Copy")
     expect(!element("b2_6").exists)
     expect(element("b2_0").frame.y - element("b0_0").frame.y == 38)
     tap("b0_0")
@@ -76,7 +79,7 @@ test "many keyboard matches Swift" {
 
 test "custom keyboard matches Swift" {
     handle("update", args: [["width": 400, "scale": 2, "content": [
-        "rows": [[["title": "Open", "action": "url", "style": 2, "emojiFileId": 9223372036854775807], ["title": "Emoji URL", "action": "url", "style": 1, "singleEmojiURL": true], ["title": "Not a plain URL", "action": "urlAuth"], ["title": "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC", "action": "disabled", "style": 0], ["title": "", "action": "text"]],
+        "rows": [[["title": "Open", "action": "url", "style": 2, "emojiKey": "9223372036854775807"], ["title": "Emoji URL", "action": "url", "style": 1, "singleEmojiURL": true], ["title": "Not a plain URL", "action": "urlAuth"], ["title": "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC", "action": "disabled", "style": 0], ["title": "", "action": "text"]],
             [["title": "Pay", "action": "payment"], ["title": "Share", "action": "switchInline"], ["title": "Profile", "action": "openUserProfile"], ["title": "App", "action": "openWebApp"], ["title": "Web", "action": "openWebView"], ["title": "Copy", "action": "copyText"]]],
         "track": ["token": "track", "hex": "#3d414dff", "global": "#e9e9e9ff"],
         "text": ["token": "text", "hex": "#e9e9e9ff"],
@@ -84,18 +87,21 @@ test "custom keyboard matches Swift" {
         "iconPrefix": "chatKeyboard:1:",
         "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
     ], "revision": "custom"], 0])
-    expect(element("b0_0").visible && element("b0_0").text == "🤡  Open")
-    expect(element("b0_1").visible && element("b0_1").text == "Emoji URL")
-    expect(element("b0_2").visible && element("b0_2").text == "Not a plain URL")
-    expect(element("b0_3").visible && element("b0_3").text == "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC")
-    expect(element("b0_4").visible && element("b0_4").text == "")
+    expect(element("b0_0").visible && element("b0_0.title").text == "Open")
+    expect(element("b0_0.emoji").visible && element("b0_0.emoji").frame.width == 13 && element("b0_0.emoji").frame.height == 13)
+    expect(!element("b0_1.emoji").exists)
+    expect(chatInputKbEmoji("9223372036854775807") == "frames:9223372036854775807:loop:rate=30:tint")
+    expect(element("b0_1").visible && element("b0_1.title").text == "Emoji URL")
+    expect(element("b0_2").visible && element("b0_2.title").text == "Not a plain URL")
+    expect(element("b0_3").visible && element("b0_3.title").text == "مدخل طويل للغاية مع أرقام ١٢٣ ونص مختلط ABC")
+    expect(element("b0_4").visible && element("b0_4.title").text == "")
     expect(!element("b0_5").exists)
-    expect(element("b1_0").visible && element("b1_0").text == "Pay")
-    expect(element("b1_1").visible && element("b1_1").text == "Share")
-    expect(element("b1_2").visible && element("b1_2").text == "Profile")
-    expect(element("b1_3").visible && element("b1_3").text == "App")
-    expect(element("b1_4").visible && element("b1_4").text == "Web")
-    expect(element("b1_5").visible && element("b1_5").text == "Copy")
+    expect(element("b1_0").visible && element("b1_0.title").text == "Pay")
+    expect(element("b1_1").visible && element("b1_1.title").text == "Share")
+    expect(element("b1_2").visible && element("b1_2.title").text == "Profile")
+    expect(element("b1_3").visible && element("b1_3.title").text == "App")
+    expect(element("b1_4").visible && element("b1_4.title").text == "Web")
+    expect(element("b1_5").visible && element("b1_5.title").text == "Copy")
     expect(!element("b1_6").exists)
     expect(element("b1_0").frame.y - element("b0_0").frame.y == 36)
     tap("b0_0")
@@ -121,6 +127,20 @@ test "custom keyboard matches Swift" {
     tap("b1_5")
     expectEvent("partKeyboardPress", args: ["", 1, 5, "custom"], count: 1)
     expectEvent("partKeyboardPress", count: 11)
+}
+
+test "a skin sets the keys of the reply keyboard" {
+    set(stripMetrics: ["tokens": ["replyKeyHeight": 38, "replyKeyGap": 10, "replyKeyFont": 15, "replyKeyPadding": 10]])
+    handle("update", args: [["width": 400, "scale": 2, "content": [
+        "rows": [[["title": "A"], ["title": "B"]], [["title": "C"]]],
+        "track": ["token": "track"], "text": ["token": "text"], "styles": [:]
+    ], "revision": "bar"], 0])
+    expect(element("b0_0").frame.height == 38)
+    expect(element("b0_1").frame.x - element("b0_0").frame.x == 205)
+    expect(element("b1_0").frame.y - element("b0_0").frame.y == 48)
+    expect(replyKeyboardContentHeight(2, replyKeyboardMetrics(stripMetrics)) == 86)
+    expect(replyKeyboardMaxHeight(replyKeyboardMetrics(stripMetrics)) == 259)
+    set(stripMetrics: [:])
 }
 
 test "keyboard inks keep the token for the global palette" {

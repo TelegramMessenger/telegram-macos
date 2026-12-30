@@ -1,14 +1,9 @@
 import XCTest
 import AppAnalytics
 import ChatModeTypes
-import FeatureNavigation
-import InputDataUI
-import SwiftSignalKit
 import PlatformServices; import Colors
 import TelegramContext
 import TelegramCore
-import TelegramMedia
-import TelegramUtils
 @testable import StarsUI
 
 final class StarsAppActionsTests: XCTestCase {

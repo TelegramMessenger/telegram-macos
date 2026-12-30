@@ -56,6 +56,7 @@ ScrollView {
             TextButtonFrame(title: l10n("Login.QR.Cancel")) {
                 Label(text: l10n("Login.QR.Cancel"), role: "authAction").lineLimit(1).textAlign(.center)
             }.spacing(0).pressScale(1.03).pressOpacity(1).margin(top: 20).id("cancel")
+                .accessibility(l10n("Login.QR.Cancel"), role: "button")
                 .onTap { auth.cancelQr() }
             TextButtonFrame(title: l10n("Auth.LoginWithPasskey")) {
                 Label(text: l10n("Auth.LoginWithPasskey"), role: "authAction").lineLimit(1).textAlign(.center)

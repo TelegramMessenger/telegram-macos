@@ -1,6 +1,6 @@
 test "narrow German Last Seen summary shows both exceptions" {
     scenario("narrowGermanSummaries")
-    set(data: ["loaded": true, "privacy": ["presence": ["mode": "contacts", "denied": [12], "allowed": [5]]]])
+    set(groupedSecurity: false, data: ["loaded": true, "privacy": ["presence": ["mode": "contacts", "denied": [12], "allowed": [5]]]])
     expect(element("presence.value").text == "Meine Kontakte (-12, +5)")
     expect(element("presence.value").frame.height > 24)
     expect(element("presence.value").frame.y >= element("presence").frame.y)
@@ -11,7 +11,7 @@ test "narrow German Last Seen summary shows both exceptions" {
 
 test "narrow Russian Messages summary shows who can message" {
     scenario("narrowRussianSummaries")
-    set(data: ["loaded": true, "privacy": ["messages": ["mode": "contacts"]]])
+    set(groupedSecurity: false, data: ["loaded": true, "privacy": ["messages": ["mode": "contacts"]]])
     expect(element("messages.value").text == "Мои контакты и пользователи Telegram Premium")
     expect(element("messages.value").frame.height > 24)
     expect(element("messages.value").frame.y >= element("messages").frame.y)
@@ -200,4 +200,12 @@ test "the menu of the account's removal marks the current time" {
     expect(count(where(timeoutMenu(), "checked", true)) == 1 && where(timeoutMenu(), "checked", true)[0].id == 15552000)
     set(data: [...data, "accountTimeout": 31536000])
     expect(count(where(timeoutMenu(), "checked", true)) == 1 && where(timeoutMenu(), "checked", true)[0].id == 31536000)
+}
+
+test "deleting cloud drafts gives the row back after 30 seconds without an answer" {
+    scenario("noAnswer")
+    handle("clearDraftsConfirmed")
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
 }

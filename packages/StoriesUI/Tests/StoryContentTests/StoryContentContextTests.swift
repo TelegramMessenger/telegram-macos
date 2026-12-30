@@ -113,6 +113,8 @@ final class StoryContentContextTests: StoryTestCase {
         _ = try first(source.subscriptions(false) |> filter { [self] in $0.items.map(\.peer.id) == [boris.id, clara.id, anna.id] })
         context.navigate(navigation: .peer(.next))
         expect(context, key(boris, 4), stories: (nil, 5), people: (anna, clara))
+        TelegramEngine(account: account).peers.updatePeerStoriesHidden(id: boris.id, isHidden: true)
+        expect(context, key(anna, 1), stories: (nil, 2), people: (nil, clara))
     }
 
     func testTheNextStoriesArePreloadedAcrossPeople() throws {

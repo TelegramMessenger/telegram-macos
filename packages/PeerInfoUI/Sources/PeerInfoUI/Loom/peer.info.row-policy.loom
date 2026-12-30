@@ -22,7 +22,7 @@ func profileUsernameAction(d) {
 
 func profileBirthday(d) {
     let age = d.years == nil || d.years <= 0 ? nil : l10n("Birthday.YearsOld_other", d.years)
-    let text = age == nil ? d.date : (d.today ? "🎂 " : "") + d.date + " (" + age + ")"
+    let text = (d.today ? "🎂 " : "") + d.date + (age == nil ? "" : " (" + age + ")")
     return ["text": text, "gift": d.today || d.tomorrow || d.yesterday]
 }
 

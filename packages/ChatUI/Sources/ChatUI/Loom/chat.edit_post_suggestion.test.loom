@@ -255,3 +255,54 @@ test "Restored terms close without asking" {
     expectCall("ui.confirm", count: 0)
     expectCall("ui.done", count: 1)
 }
+
+test "A suggested post without a price stays free until a price is typed" {
+    set(mode: "edit", channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    expect(state("amountText") == "0")
+    set(configuredMinStars: 7)
+    expect(state("amountText") == "0")
+    handle("datePicked", args: [1800000000])
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "XTR", "amount": 0, "nanos": 0, "date": 1800000000]], count: 1)
+}
+
+test "Changes to a paid suggestion can make it free, and an emptied price goes back to the minimum" {
+    set(mode: "suggest", opening: ["currency": "XTR", "amount": 50, "nanos": 0], channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: [""])
+    handle("primary")
+    expect(state("amountText") == "5")
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["0"])
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "XTR", "amount": 0, "nanos": 0, "date": nil]], count: 1)
+}
+
+test "A price too small to keep is refused, it doesn't make a suggestion free" {
+    set(mode: "suggest", opening: ["currency": "TON", "amount": 5000000000], channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: ["0.001"])
+    handle("primary")
+    expect(state("nanotons") == 1000000000)
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["0.0"])
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "TON", "amount": 0, "nanos": 0, "date": nil]], count: 1)
+}
+
+test "A letter in an emptied price field doesn't make a suggestion free" {
+    set(mode: "suggest", opening: ["currency": "XTR", "amount": 50, "nanos": 0], channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: [""])
+    handle("input", args: ["x"])
+    handle("primary")
+    expect(state("stars") == 5)
+    expectCall("ui.done", count: 0)
+}
+
+test "A grouped decimal quote pastes back with its unit too" {
+    set(currency: "TON")
+    handle("input", args: ["1,250.75 TON"])
+    expect(nanotons == 1250750000000 && amountText == "1250.75")
+}

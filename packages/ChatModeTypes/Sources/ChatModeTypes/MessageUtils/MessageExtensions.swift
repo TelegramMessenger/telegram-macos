@@ -3,6 +3,12 @@ import TelegramTheme
 import TelegramMediaImages
 import TelegramUtils
 
+public extension TelegramUser {
+    static func named(_ name: String) -> TelegramUser {
+        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(0)), accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    }
+}
+
 public extension EngineRawMessage {
     private func firstAttribute<Attribute: EngineMessage.Attribute>() -> Attribute? {
         for case let attribute as Attribute in attributes { return attribute }
@@ -18,16 +24,14 @@ public extension EngineRawMessage {
     var replyMarkup: ReplyMarkupMessageAttribute? { firstAttribute() }
     var effectAttribute: EffectMessageAttribute? { firstAttribute() }
     var isExpiredStory: Bool {
-        if let media = media.first as? TelegramMediaStory, let data = associatedStories[media.storyId] {
-            return data.get(Stories.StoredItem.self) == nil
-        }
-        return false
+        isExpired((media.first as? TelegramMediaStory)?.storyId)
     }
     var isExpiredReplyStory: Bool {
-        if let reply = self.storyAttribute, let data = associatedStories[reply.storyId] {
-            return data.get(Stories.StoredItem.self) == nil
-        }
-        return false
+        isExpired(storyAttribute?.storyId)
+    }
+    private func isExpired(_ story: EngineStoryId?) -> Bool {
+        guard let story, let data = associatedStories[story] else { return false }
+        return data.get(Stories.StoredItem.self) == nil
     }
     
     var isMediaSpoilered: Bool {
@@ -48,11 +52,13 @@ public extension EngineRawMessage {
     }
     
     var isImported: Bool {
-        if let forwardInfo = self.forwardInfo, forwardInfo.flags.contains(.isImported) {
-            return true
-        }
-        return false
+        forwardInfo?.flags.contains(.isImported) == true
     }
+    var shownForward: EngineMessage.ForwardInfo? { isImported ? nil : forwardInfo }
+    var forwardSender: EngineRawPeer? {
+        forwardInfo.flatMap { $0.author ?? $0.authorSignature.map(TelegramUser.named) }
+    }
+
     func hasRestrictedContent(_ contentSettings: ContentSettings?) -> Bool {
         #if APP_STORE || DEBUG
         for attr in attributes {
@@ -149,6 +155,7 @@ public extension EngineRawMessage {
     func chatPeer(_ accountPeerId: EnginePeer.Id) -> EngineRawPeer? {
         if adAttribute != nil { return author }
         if id.peerId == verifyCodePeerId { return forwardInfo?.author ?? author }
+        if isImported, let sender = forwardSender { return sender }
 
         let main = coreMessageMainPeer(self)
         if let channel = main as? TelegramChannel, case .broadcast = channel.info { return author ?? channel }

@@ -46,7 +46,14 @@ final class PickerPressPreview: QuickPreviewSource {
         return pickerHit(
             at: view.convert(point, from: nil), visible: view.visibleRect, root: root,
             cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil,
-            mediaKey: { $0.kind == .media ? $0.style.image : nil }, frame: view.rect(of:),
+            mediaKey: { element in
+                guard element.kind == .media else { return nil }
+                let id = element.style.id
+                if plan.cellAnchor, id.hasPrefix("cell."), let end = id.lastIndex(of: "."), end > id.index(id.startIndex, offsetBy: 4) {
+                    return stickerCellPrefix + id[..<end].dropFirst(5) + ":" + id[id.index(after: end)...]
+                }
+                return id.hasPrefix("emojiesFile:") || id.hasPrefix("packFile:") ? id : element.style.image
+            }, frame: view.rect(of:),
             children: \.children, resolve: resolve
         )
     }

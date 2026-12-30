@@ -29,8 +29,8 @@ func changedAvatar() {
     return avatar.emoji != initial.emoji || avatar.palette != initial.palette || avatar.shape != initial.shape ? avatar : nil
 }
 
-func fields() = [name, instructions, draftAvatar()]
-func hasDraft() = !saving && opened != nil && fields() != opened
+func fields() = [trim(name), trim(instructions), draftAvatar()]
+func hasDraft() = opened != nil && fields() != opened
 
 func saveAgent() {
     if trim(name) == "" { ui.shake("name") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {

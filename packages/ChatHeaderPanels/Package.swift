@@ -67,6 +67,7 @@ package = Package(
             name: "ChatHeaderPanelsTests",
             dependencies: [
                 "ChatHeaderPanels",
+                .product(name: "ChatCore", package: "ChatCore"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),

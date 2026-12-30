@@ -77,7 +77,7 @@ enum StoryCreationSurface {
         }
 
         bind(\.asString, [
-            ("selectCollage", session.selectCollage), ("openDraft", session.openDraft), ("editTool", session.editTool),
+            ("selectCollage", session.selectCollage), ("openDraft", session.openDraft), ("editTool", { session.editMedia(tool: $0) }),
             ("dismissSettled", session.finishDismissSettle),
         ])
         bind(\.asInt, [
@@ -1224,7 +1224,7 @@ final class StoryCreationSession: LoomPageBackend {
             "editingCollageTile": .bool(tile != nil), "editingAudibleTile": .bool(tile?.hasAudio == true),
             "collageTilePlaying": .bool(collageTilePlaying), "collageTileVolume": .double(Double(tile?.playbackVolume ?? 1)),
             "collageClips": .list(collageTiles.map { tile in
-                let values = [Double(tile.playbackVolume), tile.range?.lowerBound ?? 0, tile.range?.upperBound ?? 0]
+                let values: [Double] = [Double(tile.playbackVolume), tile.range?.lowerBound ?? 0, tile.range?.upperBound ?? 0]
                 return .record(["file": .string(tile.file.url.path), "values": .list(values.map(Value.double) + tile.framing.values)])
             }),
             "isPlaying": .bool(isPlayingVideoOrAudio), "isMuted": .bool(adjustments.muted == true), "period": .int(storyPeriod),
@@ -2466,16 +2466,6 @@ final class StoryCreationSession: LoomPageBackend {
         }
     }
 
-    func editTool(_ toolName: String) {
-        switch toolName {
-        case "draw": editMedia(tool: .draw)
-        case "text": editMedia(tool: .text)
-        case "stickers": editMedia(tool: .stickers)
-        case "link": editMedia(tool: .link)
-        default: break
-        }
-    }
-
     func clickPreview(at point: CGPoint) {
         let facts = editorFacts.record.merging(["inInset": .bool(videoInset(at: point) != nil), "insetSelected": .bool(videoInsetSelected)])
         let route = decide("previewTap", facts).asString
@@ -2489,13 +2479,13 @@ final class StoryCreationSession: LoomPageBackend {
             focusHostView()
             publishState()
         case "edit":
-            editMedia(tool: .preview(point))
+            editMedia(at: point)
         default:
             break
         }
     }
 
-    private func editMedia(tool: StoryCreationTool) {
+    func editMedia(tool: String? = nil, at point: CGPoint? = nil) {
         guard let context, !busy, embeddedCanvas == nil, let source, window != nil else { return }
         let playback = suspendPreview()
         let frame = source.videoDuration.flatMap { _ in source.videoFrame(at: playback.position) } ?? source.frame
@@ -2508,7 +2498,7 @@ final class StoryCreationSession: LoomPageBackend {
             preview = StoryCreationRendering.photo(frame, adjustments: values, note: note?.frame(at: playback.position))
         }
         guard let previewImage = preview, let image = pixelImage(previewImage) else { resumePreview(playback); return }
-        let setup = StoryCanvasSetup(tool: tool, sourceLocation: source.location?.coordinate, legacyLink: adjustments.link, previewFrame: { [weak self] in self?.previewFrame($0, editor: true) ?? .zero })
+        let setup = StoryCanvasSetup(tool: tool, previewPoint: point, sourceLocation: source.location?.coordinate, legacyLink: adjustments.link, previewFrame: { [weak self] in self?.previewFrame($0, editor: true) ?? .zero })
         setup.output.edits = canvasEdits
         guard let controller = StoriesHooks.makeStoryCanvas(context, image, setup, { [weak self] applied in
             guard let self, !self.closing else { return }

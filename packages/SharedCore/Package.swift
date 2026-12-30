@@ -48,7 +48,7 @@ let package = Package(
         .package(name: "TelegramApi", path: "../../submodules/telegram-ios/submodules/TelegramApi"),
         .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore"),
         .package(name: "WebProxyTransport", path: "../../submodules/telegram-ios/submodules/WebProxyTransport"),
-    ] + ["ColorPalette", "CurrencyFormat", "FoundationUtils", "ImageDecodeXPC", "InAppSettings", "Localization", "Loom", "NumberPluralization", "Strings", "Svg", "TelegramIconsTheme", "TelegramMediaResources", "ThemeSettings"].map { .package(name: $0, path: "../" + $0) },
+    ] + ["ColorPalette", "CurrencyFormat", "FoundationUtils", "ImageDecodeXPC", "InAppSettings", "Localization", "Loom", "Strings", "Svg", "TelegramIconsTheme", "TelegramMediaResources", "ThemeSettings"].map { .package(name: $0, path: "../" + $0) },
     targets: [
         .target(name: "TGUIKit", dependencies: [.product(name: "LoomUIShared", package: "Loom")]),
         .target(name: "LoomSignalBridge", dependencies: [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")], exclude: ["Portable"]),
@@ -69,7 +69,7 @@ let package = Package(
                 .product(name: "SwiftSignalKit", package: "SSignalKit"),
                 .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "Colors", package: "Strings"),
                 .target(name: "SharedCoreExports", condition: mac),
-            ] + ["BuildConfig", "ColorPalette", "Crc32", "CryptoUtils", "CurrencyFormat", "DarwinDirStat", "Emoji", "EncryptionProvider", "FlatBuffers", "FlatSerialization", "FoundationUtils", "ImageDecodeXPC", "InAppSettings", "Localization", "ManagedFile", "MediaPreuploadRegistry", "NetworkPrimitives", "MurMurHash32", "NetworkLogging", "NumberPluralization", "PasscodeCore", "Postbox", "RangeSet", "Reachability", "sqlcipher", "StringTransliteration", "Svg", "TelegramApi", "TelegramCore", "TelegramIconsTheme", "TelegramMediaResources", "ThemeSettings", "WebProxyTransport"].map { .product(name: $0, package: $0) },
+            ] + ["BuildConfig", "ColorPalette", "Crc32", "CryptoUtils", "CurrencyFormat", "DarwinDirStat", "Emoji", "EncryptionProvider", "FlatBuffers", "FlatSerialization", "FoundationUtils", "ImageDecodeXPC", "InAppSettings", "Localization", "ManagedFile", "MediaPreuploadRegistry", "NetworkPrimitives", "MurMurHash32", "NetworkLogging", "PasscodeCore", "Postbox", "RangeSet", "Reachability", "sqlcipher", "StringTransliteration", "Svg", "TelegramApi", "TelegramCore", "TelegramIconsTheme", "TelegramMediaResources", "ThemeSettings", "WebProxyTransport"].map { .product(name: $0, package: $0) },
             path: "Sources/SharedCore",
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-dead_strip"], .when(configuration: .release)),
@@ -96,7 +96,7 @@ let engineModules = [
     "sqlcipher", "StringTransliteration", "SwiftSignalKit", "TelegramApi", "TelegramCore", "WebProxyTransport",
 ]
 let portableModules = [
-    "ColorPalette", "CurrencyFormat", "FoundationUtils", "ImageDecodeXPC", "InAppSettings", "Localization", "NumberPluralization", "Strings", "Svg", "TelegramIconsTheme",
+    "ColorPalette", "CurrencyFormat", "FoundationUtils", "ImageDecodeXPC", "InAppSettings", "Localization", "Strings", "Svg", "TelegramIconsTheme",
     "TelegramMediaResources", "ThemeSettings",
 ]
 if portableOnly {

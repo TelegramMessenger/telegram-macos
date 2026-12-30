@@ -22,6 +22,7 @@
     }
   },
   "scenarios": {
+    "noAnswer": {"libraries": {"session.terminate": {"value": null, "delayMs": 45000}}},
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "other": {
       "state": {

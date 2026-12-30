@@ -47,3 +47,37 @@ test "a comment over the limit is not sent" {
     handle("primary")
     expectCall("calls.rate", count: 1)
 }
+
+test "an audio call ignores video reasons and unknown tags without trailing newlines" {
+    set(video: false, comment: "Echo")
+    handle("toggle", args: ["distorted_video"])
+    handle("toggle", args: ["unknown_reason"])
+    expect(picked == [])
+    expect(message() == "Echo")
+    handle("primary")
+    expectCall("calls.rate", args: ["sample", 2, "Echo", false, true], count: 1)
+}
+
+test "a comment of only spaces is not sent with the rating" {
+    type("comment", "  ")
+    expect(!hasDraft())
+    tap("echo")
+    handle("primary")
+    expectCall("calls.rate", args: ["sample", 2, "#echo", false, true], count: 1)
+}
+
+test "spaces around a comment are not sent and do not count to its limit" {
+    set(comment: " " + padEnd("", 255, "a") + " ")
+    expect(remainingCommentUnits() == 0)
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("calls.rate", args: ["sample", 2, padEnd("", 255, "a"), false, true], count: 1)
+}
+
+test "the comment counter counts internal spaces and UTF-16 units" {
+    set(comment: " " + padEnd("", 253, "a") + " 🌙 ")
+    expect(remainingCommentUnits() == -1)
+    handle("primary")
+    expectCall("ui.shake", args: ["comment"], count: 1)
+    expectCall("calls.rate", count: 0)
+}

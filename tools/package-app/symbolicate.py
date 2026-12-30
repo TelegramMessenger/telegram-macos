@@ -212,7 +212,10 @@ def places(tool, path, offsets, relative):
     if not relative and (base := elf_base(path)):
         offsets = [base + offset for offset in offsets]
     command = [tool, f"--obj={path}", *(["--relative-address"] if relative else [])]
-    text = subprocess.run(command, check=True, capture_output=True, encoding="utf-8", errors="replace", input="\n".join(map(hex, offsets)) + "\n").stdout
+    environment = os.environ.copy()
+    environment.pop("LLVM_SYMBOLIZER_OPTS", None)
+    text = subprocess.run(command, check=True, capture_output=True, encoding="utf-8", errors="replace",
+                          env=environment, input="\n".join(map(hex, offsets)) + "\n").stdout
     blocks = [block.splitlines() for block in text.strip("\n").split("\n\n")]
     return [list(zip(block[::2], block[1::2])) for block in blocks]
 

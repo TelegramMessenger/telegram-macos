@@ -4,64 +4,7 @@ import Foundation
 import IOSurface
 import PlatformServices
 
-public final class XPCFrameSurface: IsolatedFrameSurface {
-    private let surface: IOSurface
-
-    public init?(byteCount: Int, rowBytes: Int) {
-        guard byteCount > 0, (1 ... Int(Int32.max)).contains(rowBytes) else { return nil }
-        let aligned = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, max(16, rowBytes))
-        guard aligned >= rowBytes else { return nil }
-        let rows = (byteCount - 1) / aligned + 1
-        guard rows <= Int.max / aligned,
-              let surface = IOSurface(properties: [.width: aligned / 4, .height: rows, .bytesPerElement: 4, .bytesPerRow: aligned, .pixelFormat: 0x42475241]),
-              surface.allocationSize >= byteCount else { return nil }
-        self.surface = surface
-    }
-
-    public var allocationSize: Int { surface.allocationSize }
-    public var attachment: AnyObject { surface }
-
-    public static func writeFrames(to attachment: AnyObject, byteCount: Int, maximumBytes: Int, width: Int32, height: Int32, bytesPerRow: Int32,
-                                   render: @escaping (Int32, UnsafeMutablePointer<UInt8>, Int32, Int32, Int32) -> Bool,
-                                   draw: (_ write: (Int32, Int) -> Bool) -> Bool) -> Bool {
-        guard width > 0, height > 0, Int(bytesPerRow) >= Int(width) * 4, bytesPerRow % 4 == 0 else { return false }
-        let frameBytes = Int(height) * Int(bytesPerRow)
-        guard frameBytes <= byteCount else { return false }
-        return withWritableAttachment(attachment, minimumBytes: byteCount, maximumBytes: maximumBytes) { surface in
-            guard IOSurfaceGetPlaneCount(surface) == 0 else { return false }
-            let base = IOSurfaceGetBaseAddress(surface)
-            return draw { index, offset in
-                guard offset >= 0, offset <= byteCount - frameBytes, offset % 4 == 0 else { return false }
-                return base.advanced(by: offset).withMemoryRebound(to: UInt8.self, capacity: frameBytes) {
-                    render(index, $0, width, height, bytesPerRow)
-                }
-            }
-        }
-    }
-
-    public static func withWritableAttachment(_ attachment: AnyObject, minimumBytes: Int, maximumBytes: Int, draw: (IOSurfaceRef) -> Bool) -> Bool {
-        guard let surface = attachment as? IOSurface, surface.allocationSize >= minimumBytes, surface.allocationSize <= maximumBytes,
-              surface.lock(options: [], seed: nil) == kIOReturnSuccess else { return false }
-        defer { surface.unlock(options: [], seed: nil) }
-        return draw(surface as IOSurfaceRef)
-    }
-
-    public static func warmUpWrites() {
-        if let surface = IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4]) {
-            _ = withWritableAttachment(surface, minimumBytes: 0, maximumBytes: Int.max) { _ in true }
-        }
-    }
-
-    public func copy(offset: Int, count: Int, into pixels: inout [UInt8]) -> Bool {
-        guard surface.planeCount == 0, count > 0, count <= pixels.count,
-              SurfaceBytes.contains(surface, offset: offset, count: count),
-              surface.lock(options: .readOnly, seed: nil) == kIOReturnSuccess else { return false }
-        defer { surface.unlock(options: .readOnly, seed: nil) }
-        guard let bytes = BMSurfaceCreateBytesNoCopy(surface as IOSurfaceRef, offset, count, false) as NSData?, bytes.length == count else { return false }
-        bytes.getBytes(&pixels, length: count)
-        return true
-    }
-}
+public enum XPCFrameSurface {}
 
 private let sRGBProfile = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
 

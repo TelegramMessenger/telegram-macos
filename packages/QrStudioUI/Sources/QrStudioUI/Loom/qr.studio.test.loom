@@ -1,35 +1,35 @@
 test "card and sheet dimensions match base fixtures across screen heights" {
-    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "", "screenHeight": 560, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "", "screenHeight": 560, "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "", "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
     expect(element("card").frame.height == 300)
     tap("tab-color")
     expect(element("sheet-tab-color").frame.width == 44)
     expect(element("sheet-tab-color").frame.height == 32)
     expect(element("sheet").frame.height == 219)
 
-    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "", "screenHeight": 568, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "", "screenHeight": 568, "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "", "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
     expect(element("sheet").frame.height == 222)
 
-    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "", "screenHeight": 640, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "", "screenHeight": 640, "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "", "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
     expect(element("sheet").frame.height == 250)
 
-    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 740, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 740, "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "", "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
     expect(element("card").frame.height == 319)
     expect(element("sheet").frame.height == 290)
 
-    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 874, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 874, "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "", "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
     expect(element("sheet").frame.height == 342)
 
-    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 900, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 900, "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "", "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
     expect(element("sheet").frame.height == 352)
 }
 
 test "without gifts the whole button is in the panel and a low window scrolls to it" {
-    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 740, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 740, "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "", "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
     tap("tab-gift")
     advance(600)
     expect(element("sheet").frame.y + element("sheet").frame.height - element("browse-gifts").frame.y - 40 >= 12)
     expect(element("browse-gifts").frame.height == 40)
-    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 560, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 560, "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "", "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
     advance(600)
     expect(element("browse-gifts").frame.height == 40)
     expect(element("browse-gifts").visible == false)
@@ -40,14 +40,14 @@ test "without gifts the whole button is in the panel and a low window scrolls to
 
 test "paid and expiring labels share geometry with the burn artwork" {
     set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "screenHeight": 740])
-    set(fee: ["price": 50, "removeFee": false, "expires": false, "remaining": 0, "scale": 2, "isLight": false])
+    set(fee: ["price": 50, "removeFee": false, "expires": false, "remaining": 0, "scale": 2])
     handle("change", args: ["fee"])
     expect(pill.kind == 0 && pill.titleW > 0 && pill.detailW > 0)
     expect(pill.title[0].text == "Remove" && pill.detail[0].text == "50 fee")
     expect(pillTitleX() < pillStarX())
     expect(pillStarX() < pillDetailX())
     expect(element("pill-burn-ink").frame.width == element("pill-body").frame.width)
-    set(fee: ["price": 50, "removeFee": true, "expires": true, "remaining": 59.2, "scale": 2, "isLight": false])
+    set(fee: ["price": 50, "removeFee": true, "expires": true, "remaining": 59.2, "scale": 2])
     handle("change", args: ["fee"])
     expect(pill.kind == 2 && pill.remainingSeconds == 60)
     expect(pill.detail[0].text == "Expires in 1:00")
@@ -55,18 +55,18 @@ test "paid and expiring labels share geometry with the burn artwork" {
     expect(pillStarX() < pillTitleX())
     expect(pillTitleX() < pillDotX())
     expect(pillDotX() < pillDetailX())
-    set(fee: ["price": 50, "removeFee": true, "expires": true, "remaining": 42, "scale": 1, "isLight": true])
+    set(fee: ["price": 50, "removeFee": true, "expires": true, "remaining": 42, "scale": 1])
     handle("change", args: ["fee"])
-    expect(pill.remainingSeconds == 42 && pill.fade == 0.35)
-    set(fee: ["price": 50, "removeFee": true, "expires": false, "remaining": 0, "scale": 1, "isLight": true])
+    expect(pill.remainingSeconds == 42)
+    set(fee: ["price": 50, "removeFee": true, "expires": false, "remaining": 0, "scale": 1])
     handle("change", args: ["fee"])
-    expect(pill.kind == 1 && pill.fade == 0.2)
+    expect(pill.kind == 1)
 }
 
 test "pill widths and bump state match base fixtures" {
     set(
-        data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "", "screenHeight": 740, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false],
-        pill: ["kind": 0, "isLight": false, "title": [], "titleW": 44, "titleH": 14, "titleY": 5, "detail": [], "detailW": 42, "detailH": 14, "detailY": 5, "scale": 2, "price": 250, "remainingSeconds": 0, "fade": 0.2]
+        data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "", "screenHeight": 740, "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "", "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false],
+        pill: ["kind": 0, "title": [], "titleW": 44, "titleH": 14, "titleY": 5, "detail": [], "detailW": 42, "detailH": 14, "detailY": 5, "scale": 2, "price": 250, "remainingSeconds": 0]
     )
     expect(element("pill-body").frame.width == 128)
     expect(element("code-pill").frame.width == 148)
@@ -77,11 +77,11 @@ test "pill widths and bump state match base fixtures" {
     expectCall("app.animateCard", args: ["expire"], count: 1)
     expect(state("toast").kind == "codeFree")
 
-    set(pill: ["kind": 2, "isLight": false, "title": [], "titleW": 25, "titleH": 14, "titleY": 5, "detail": [], "detailW": 81, "detailH": 14, "detailY": 5, "scale": 2, "price": nil, "remainingSeconds": 55, "fade": 0.2])
+    set(pill: ["kind": 2, "title": [], "titleW": 25, "titleH": 14, "titleY": 5, "detail": [], "detailW": 81, "detailH": 14, "detailY": 5, "scale": 2, "price": nil, "remainingSeconds": 55])
     expect(element("pill-body").frame.width == 158)
     expect(element("pill-dot").exists)
 
-    set(pill: ["kind": 1, "isLight": true, "title": [], "titleW": 25, "titleH": 14, "titleY": 5, "detail": [], "detailW": 60, "detailH": 14, "detailY": 5, "scale": 2, "price": nil, "remainingSeconds": 0, "fade": 0.2])
+    set(pill: ["kind": 1, "title": [], "titleW": 25, "titleH": 14, "titleY": 5, "detail": [], "detailW": 60, "detailH": 14, "detailY": 5, "scale": 2, "price": nil, "remainingSeconds": 0])
     expect(element("pill-body").frame.width == 137)
     expect(element("pill-dot").exists)
 }
@@ -89,12 +89,11 @@ test "pill widths and bump state match base fixtures" {
 test "swatch selection precedence and chunking work across tabs" {
     set(data: [
         "ready": true, "canEdit": true, "hasPaidPrice": false, "username": "", "screenHeight": 740,
-        "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
+        "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
         "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2,
         "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0,
-        "fillColors": [], "codeRemoveFee": false, "codeExpires": false,
-        "lookKind": "color", "selectedThemeId": "", "paletteKind": "b", "paletteId": 2, "backdropId": 2, "hasThemeId": false, "giftId": "9001",
-        "themes": [["id": "t1", "colors": ["#6ba587"]]],
+        "codeRemoveFee": false, "codeExpires": false,
+        "lookKind": "color", "paletteKind": "b", "paletteId": 2, "backdropId": 2, "giftId": "9001",
         "palettes": [
             ["id": 0, "colors": ["#111827"]],
             ["id": 1, "colors": ["#3b82f6"]], ["id": 2, "colors": ["#22c55e"]],
@@ -114,43 +113,15 @@ test "swatch selection precedence and chunking work across tabs" {
     handle("openTab", args: ["color"])
     expect(element("palette-ring-b:2").exists)
     expect(!element("palette-ring-b:1").exists)
-    expect(!element("theme-ring-t1").exists)
     expect(element("palette-b:7").frame.y > element("palette-b:1").frame.y)
 
     set(data: [
         "ready": true, "canEdit": true, "hasPaidPrice": false, "username": "", "screenHeight": 740,
-        "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
+        "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
         "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2,
         "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0,
-        "fillColors": [], "codeRemoveFee": false, "codeExpires": false,
-        "lookKind": "color", "selectedThemeId": "t1", "paletteKind": "b", "paletteId": 2, "backdropId": 2, "hasThemeId": true, "giftId": "9001",
-        "themes": [
-            ["id": "t1", "colors": ["#6ba587"]],
-            ["id": "empty", "colors": []],
-            ["id": "pair", "colors": ["#111827", "#22c55e"]],
-            ["id": "mesh", "colors": ["#111827", "#22c55e", "#3b82f6", "#ef4444"]]
-        ],
-        "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]], ["id": 2, "colors": ["#22c55e"]]],
-        "giftsLoaded": true,
-        "gifts": [["id": "9001", "ringColor": "#ec4899", "label": "Star"]],
-        "temporary": false
-    ])
-    expect(element("theme-ring-t1").exists)
-    expect(element("theme-ring-t1").frame.width == 48)
-    expect(element("theme-empty").frame.width == 58)
-    expect(element("theme-pair").frame.height == 58)
-    expect(element("theme-mesh").frame.width == 58)
-    expect(!element("theme-ring-mesh").exists)
-    expect(!element("palette-ring-b:2").exists)
-
-    set(data: [
-        "ready": true, "canEdit": true, "hasPaidPrice": false, "username": "", "screenHeight": 740,
-        "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
-        "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2,
-        "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0,
-        "fillColors": [], "codeRemoveFee": false, "codeExpires": false,
-        "lookKind": "emoji", "selectedThemeId": "", "paletteKind": "b", "paletteId": 1, "backdropId": 2, "hasThemeId": false, "giftId": "9001",
-        "themes": [["id": "t1", "colors": ["#6ba587"]]],
+        "codeRemoveFee": false, "codeExpires": false,
+        "lookKind": "emoji", "paletteKind": "b", "paletteId": 1, "backdropId": 2, "giftId": "9001",
         "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]], ["id": 2, "colors": ["#22c55e"]]],
         "giftsLoaded": true,
         "gifts": [["id": "9001", "ringColor": "#ec4899", "label": "Star"]],
@@ -160,12 +131,11 @@ test "swatch selection precedence and chunking work across tabs" {
 
     set(data: [
         "ready": true, "canEdit": true, "hasPaidPrice": false, "username": "", "screenHeight": 740,
-        "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
+        "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
         "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2,
         "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0,
-        "fillColors": [], "codeRemoveFee": false, "codeExpires": false,
-        "lookKind": "emoji", "selectedThemeId": "", "paletteKind": "b", "paletteId": 1, "backdropId": 0, "hasThemeId": false, "giftId": "9001",
-        "themes": [["id": "t1", "colors": ["#6ba587"]]],
+        "codeRemoveFee": false, "codeExpires": false,
+        "lookKind": "emoji", "paletteKind": "b", "paletteId": 1, "backdropId": 0, "giftId": "9001",
         "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]]],
         "giftsLoaded": true,
         "gifts": [["id": "9001", "ringColor": "#ec4899", "label": "Star"]],
@@ -176,12 +146,11 @@ test "swatch selection precedence and chunking work across tabs" {
 
     set(data: [
         "ready": true, "canEdit": true, "hasPaidPrice": false, "username": "", "screenHeight": 740,
-        "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
+        "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
         "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2,
         "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0,
-        "fillColors": [], "codeRemoveFee": false, "codeExpires": false,
-        "lookKind": "color", "selectedThemeId": "", "paletteKind": "c", "paletteId": 1, "backdropId": nil, "hasThemeId": false, "giftId": "9001",
-        "themes": [["id": "t1", "colors": ["#6ba587"]]],
+        "codeRemoveFee": false, "codeExpires": false,
+        "lookKind": "color", "paletteKind": "c", "paletteId": 1, "backdropId": nil, "giftId": "9001",
         "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]]],
         "giftsLoaded": true,
         "gifts": [["id": "9001", "ringColor": "#ec4899", "label": "Star"]],
@@ -202,12 +171,12 @@ test "swatch selection precedence and chunking work across tabs" {
 test "sheet delayed kind switch fires on timer and cancels on close" {
     set(data: [
         "ready": true, "canEdit": true, "hasPaidPrice": false, "username": "", "screenHeight": 740,
-        "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
+        "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
         "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2,
         "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0,
-        "fillColors": [], "codeRemoveFee": false, "codeExpires": false,
-        "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "",
-        "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false
+        "codeRemoveFee": false, "codeExpires": false,
+        "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "",
+        "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false
     ])
     handle("openTab", args: ["emoji"])
     advance(449)
@@ -231,12 +200,12 @@ test "sheet delayed kind switch fires on timer and cancels on close" {
 test "toast auto dismisses after 2700ms and subscribe dismisses immediately" {
     set(data: [
         "ready": true, "canEdit": true, "hasPaidPrice": false, "username": "", "screenHeight": 740,
-        "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
+        "baseColor": "#1c1d1e", "ink": "#050506", "glassBase": [0.245, 0.25, 0.255],
         "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2,
         "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0,
-        "fillColors": [], "codeRemoveFee": false, "codeExpires": false,
-        "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "",
-        "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false
+        "codeRemoveFee": false, "codeExpires": false,
+        "lookKind": "color", "paletteKind": "", "paletteId": nil, "backdropId": nil, "giftId": "",
+        "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false
     ])
     handle("showToast", args: ["linkCopied"])
     expect(element("toast").exists)
@@ -284,14 +253,11 @@ test "paletteKey fixtures 1" {
     expect(paletteKey("x", 1) == "")
 }
 
-test "swatch ring takes the theme's last color and the palette's fifth or first" {
-    expect(swatchRingColor([], true) == "#808080")
-    expect(swatchRingColor([], false) == "#808080")
-    expect(swatchRingColor(["#111111"], true) == "#111111")
-    expect(swatchRingColor(["#111111", "#222222", "#333333"], true) == "#333333")
-    expect(swatchRingColor(["#111111", "#222222", "#333333", "#444444"], false) == "#111111")
-    expect(swatchRingColor(["#111111", "#222222", "#333333", "#444444", "#555555"], false) == "#555555")
-    expect(swatchRingColor(["#111111", "#222222", "#333333", "#444444", "#555555", "#666666"], false) == "#555555")
+test "swatch ring takes the palette's fifth or first color" {
+    expect(swatchRingColor([]) == "#808080")
+    expect(swatchRingColor(["#111111", "#222222", "#333333", "#444444"]) == "#111111")
+    expect(swatchRingColor(["#111111", "#222222", "#333333", "#444444", "#555555"]) == "#555555")
+    expect(swatchRingColor(["#111111", "#222222", "#333333", "#444444", "#555555", "#666666"]) == "#555555")
 }
 
 test "The modal height follows the window once, between 560 and 760 pt" {
@@ -354,12 +320,10 @@ test "a server response respects a newer local palette and temporary fee setting
     set(style: ["theme": ["kind": "emoji", "emoji": [["text":"🎉"]], "backdropId": 9], "received": true, "backdrops": []])
     handle("change", args: ["style"])
     expect(artworkKind == "emoji" && symbols == [["text":"🎉"]] && profileColor == nil && backdrop == 9)
-    handle("chooseArtwork", args: ["theme", "winter"])
-    expect(wallpaperId == "winter")
     handle("chooseArtwork", args: ["palette", 0])
     set(style: ["theme": ["kind": "gift", "id": "7"], "backdrops": []])
     handle("change", args: ["style"])
-    expect(artworkKind == "color" && backdrop == 0 && wallpaperId == nil)
+    expect(artworkKind == "color" && backdrop == 0)
 }
 
 test "read only artwork waits for media or the half second fallback" {

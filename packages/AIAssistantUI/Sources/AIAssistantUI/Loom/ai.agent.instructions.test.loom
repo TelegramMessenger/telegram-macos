@@ -38,7 +38,16 @@ test "changed instructions count as unsaved until they are put back or saved" {
     expect(!hasDraft())
     set(instructions: "Be brief.")
     tap("save")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"], nil])
+    expect(hasDraft())
+}
+
+test "spaces and empty lines added around the instructions are not an unsaved change" {
+    set(instructions: "Be brief.")
+    handle("appear")
+    set(instructions: " Be brief.\n\n")
+    expect(!hasDraft())
+    set(instructions: "Be very brief.")
     expect(hasDraft())
 }

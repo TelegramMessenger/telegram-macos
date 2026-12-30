@@ -196,6 +196,17 @@ test "a chosen color or zoom counts as unsaved and the close button asks before 
     expectCall("ui.done", count: 1)
 }
 
+test "Letters typed before the emoji and patterns load are shown, count as unsaved and stay when they load" {
+    set(data: ["ready": false, "names": [], "emojis": [:], "stickers": [:], "patterns": []])
+    handle("selectItem", args: ["m"])
+    expect(currentText() == nil && !hasDraft())
+    set(monogram: "XY")
+    expect(currentText() == "XY" && hasDraft())
+    set(data: ["ready": true, "names": ["Alice", "Bob"], "emojis": [:], "stickers": [:], "patterns": []])
+    handle("change", args: ["data"])
+    expect(state("monogram") == "XY" && currentText() == "XY" && hasDraft())
+}
+
 test "Empty gradient overrides fall back to the seven day-classic swatches" {
     set(gradients: [])
     set(data: ["ready": false, "names": [], "emojis": [:], "stickers": [:], "patterns": []])
@@ -204,4 +215,13 @@ test "Empty gradient overrides fall back to the seven day-classic swatches" {
     handle("pickColor", args: ["g6"])
     expect(still().colors == [14721779, 14051821])
     expect(element("preview.gradient.g6").frame.width == 150)
+}
+
+test "the preview draws letters and stickers in the size of the finished photo" {
+    handle("setZoom", args: [0])
+    expect(abs(monogramSize() * foregroundScale(nil) / previewSide() - still().textSize / 640) < 0.0001 && abs(0.8 * foregroundScale(["key": "sticker"]) - still().scale) < 0.0001)
+    handle("setZoom", args: [0.5])
+    expect(abs(monogramSize() * foregroundScale(nil) / previewSide() - still().textSize / 640) < 0.0001 && abs(0.8 * foregroundScale(["key": "sticker"]) - still().scale) < 0.0001)
+    handle("setZoom", args: [1])
+    expect(abs(monogramSize() * foregroundScale(nil) / previewSide() - still().textSize / 640) < 0.0001 && abs(0.8 * foregroundScale(["key": "sticker"]) - still().scale) < 0.0001)
 }

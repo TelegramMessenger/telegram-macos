@@ -120,6 +120,25 @@ test "other location pickers keep their original controls" {
     expect(!element("mapLayer").exists)
 }
 
+test "the accuracy under my location is that of the point that is sent, not of the first fix" {
+    set(searchReady: true, searchLocation: ["latitude": 55.75, "longitude": 37.61, "accuracy": 5000])
+    handle("mapEvent", args: [["event": "user", "latitude": 55.7512, "longitude": 37.6184, "accuracy": 20]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 55.7512, "longitude": 37.6184]])
+    expect(currentStatus() == accuracyText() && accuracyText() != "Locating...")
+    expectCall("app.formatDistance", args: [5000], count: 0)
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 55.7512, "longitude": 37.6184, "accuracy": 20], "venue": nil]], count: 1)
+}
+
+test "with the nearby list open the accuracy stays that of the point that would be sent" {
+    set(searchReady: true, searchLocation: ["latitude": 55.75, "longitude": 37.61, "accuracy": 5000], userLocation: ["latitude": 55.7512, "longitude": 37.6184, "accuracy": 5])
+    set(mode: "expanded", expandedLocation: ["latitude": 55.7511, "longitude": 37.6183, "accuracy": 20])
+    expect(currentStatus() == accuracyText() && selectedLocation().accuracy == 20)
+    expectCall("app.formatDistance", args: [5000], count: 0)
+    expectCall("app.formatDistance", args: [5], count: 0)
+}
+
 test "a send waiting for the first fix sends the real location" {
     tap("current")
     handle("confirmed", args: [nil])
@@ -563,4 +582,59 @@ test "return starts at the first result after clearing and retyping the search" 
     set(query: "cafe")
     handle("key", args: ["return"])
     expectCall("locationPicker.confirm", args: ["confirmed", "a"], count: 1)
+}
+
+test "escape clears the place search before it closes the window" {
+    set(mode: "expanded", venues: ["loading": false, "query": "cafe", "items": []], venueRows: [
+        ["id": "a", "message": "mapLocation", "title": "Cafe A", "color": "#008df2"],
+        ["id": "b", "message": "mapLocation", "title": "Cafe B", "color": "#008df2"]
+    ])
+    focus("search")
+    type("search", "cafe")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "b")
+    handle("key", args: ["escape"])
+    expect(query == "" && mark == nil && state("mode") == "expanded" && element("search").exists)
+    expectCall("ui.pass", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+    expectCall("ui.done", count: 0)
+    expectCall("locationPicker.confirm", count: 0)
+}
+
+test "after escape Return does not send a place of the cleared search" {
+    set(mode: "expanded", venues: ["loading": false, "query": "cafe", "items": []], venueRows: [
+        ["id": "a", "message": "mapLocation", "title": "Cafe A", "color": "#008df2"],
+        ["id": "b", "message": "mapLocation", "title": "Cafe B", "color": "#008df2"]
+    ])
+    focus("search")
+    type("search", "cafe")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    handle("key", args: ["escape"])
+    expect(count(resultIds()) == 0)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expect(mark == nil)
+    expectCall("locationPicker.confirm", count: 0)
+    type("search", "cafe")
+    handle("key", args: ["return"])
+    expectCall("locationPicker.confirm", args: ["confirmed", "a"], count: 1)
+}
+
+test "an answer that comes after escape does not bring the cleared place search back" {
+    set(mode: "expanded")
+    type("search", "cafe")
+    set(venueResult: ["loading": false, "query": "cafe", "cached": false, "items": [["id": "late", "reference": "external", "message": "mapLocation"]]])
+    handle("change", args: ["venueResult"])
+    advance(100)
+    key("escape")
+    advance(400)
+    expect(query == "" && venues.query == "" && count(where(venueRows, "id", "late")) == 0)
+    expectCall("ui.pass", count: 0)
+    focus("search")
+    handle("key", args: ["return"])
+    expectCall("locationPicker.confirm", count: 0)
 }

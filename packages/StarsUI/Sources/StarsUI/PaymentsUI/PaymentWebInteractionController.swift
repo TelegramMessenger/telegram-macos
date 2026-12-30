@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 import LockdownMode
-import TelegramContext
 import TelegramLinks
 import InAppSettings
 import LockdownDialogs
@@ -63,7 +62,7 @@ final class PaymentWebPage {
         (self.session, self.verification) = (session, verification)
         self.changed = changed
         var setup = PlatformPaymentPageSetup()
-        setup.isInspectable = FastSettings.debugWebApp
+        setup.isInspectable = DeviceSettings.debugWebApp
         setup.configure = { LockdownMode.applyWebLockdown(to: $0) }
         setup.decide = { [weak self] navigation, decision in
             guard let self else { return decision(false) }

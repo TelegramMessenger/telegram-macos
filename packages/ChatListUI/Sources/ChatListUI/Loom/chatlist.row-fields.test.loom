@@ -1,3 +1,11 @@
+test "only eligible statuses carry the frame key and selection leaves topic frames shared" {
+    expect(status(["peerStatus": ["emoji": true, "source": "frames:fs_5:still:rate=30:tint"]]) == "frames:fs_5:still:rate=30:tint")
+    expect(status(["peerStatus": ["emoji": true, "source": "frames:fs_5:still:rate=30:tint", "fake": true]]) == "")
+    expect(status(["peerStatus": ["emoji": true, "source": "frames:fs_5:still:rate=30:tint", "scam": true]]) == "")
+    expect(topicSource(["topicIcon": "frames:fs_5:still:rate=30:tint"], true) == "frames:fs_5:still:rate=30:tint" && topicSource(["topicIcon": "frames:fs_5:still:rate=30:tint"], false) == "frames:fs_5:still:rate=30:tint")
+    expect(topicSource(["topicIcon": ":0:12:0:a:b"], true) == "chatlist-topic:1:0:12:0:a:b")
+}
+
 test "a chat shows the mark of its account" {
     expect(mark(["peerStatus": ["scam": true, "premium": true]]) == "icon.peerScam" && mark(["peerStatus": ["fake": true, "emoji": true]]) == "icon.peerFake")
     expect(mark(["peerStatus": ["premium": true]]) == "icon.peerPremium" && mark(["peerStatus": ["verified": true, "emoji": true]]) == "" && mark([:]) == "")

@@ -5,3 +5,23 @@ test "the standalone toolbar reserves the more slot and finishes a selection" {
     tap("done")
     expectCall("ui.publish", args: [["action": "toggleSelection"]], count: 1)
 }
+
+test "more menu actions respect archive and empty-list availability" {
+    set(data: ["selecting": false, "archived": true, "itemCount": 0])
+    handle("more", args: ["archive"])
+    handle("more", args: ["select"])
+    expectCall("ui.publish", count: 0)
+}
+
+test "an empty archive has no more button because its menu would be empty" {
+    set(data: ["selecting": false, "archived": true, "itemCount": 0])
+    expect(!element("more").exists && !element("done").exists)
+    set(data: ["selecting": false, "archived": true, "itemCount": nil])
+    expect(element("more").exists)
+    set(data: ["selecting": false, "archived": true, "itemCount": 1])
+    expect(element("more").frame.width == 70 && element("more").frame.height == 50)
+    tap("more")
+    expectCall("ui.menu", args: ["more", moreMenu()], count: 1)
+    set(data: ["selecting": false, "archived": false, "itemCount": 0])
+    expect(element("more").exists)
+}

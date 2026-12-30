@@ -31,7 +31,7 @@ on change(slot) {
         status = ["premium": premium, "cooldownUntil": stealth.cooldownUntil, "timeDifference": stealth.timeDifference]
     }
     if status != nil && (slot == "stealth" || slot == "premium" || slot == "timestamp") {
-        clockRunning = !finished && isPremium() == true && cooldownRemaining() > 0
+        clockRunning = !finished && isPremium() == true && (timestamp == nil ? status.cooldownUntil != nil : cooldownRemaining() > 0)
     }
 }
 
@@ -45,6 +45,7 @@ on primary() {
             navigate.premium("storiesStealthMode", false, "dark")
         } else if cooldownKnown() && cooldownRemaining() == 0 {
             finished = true
+            clockRunning = false
             ui.done(true)
         }
     }

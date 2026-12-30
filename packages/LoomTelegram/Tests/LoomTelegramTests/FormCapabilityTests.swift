@@ -17,7 +17,9 @@ final class FormCapabilityTests: XCTestCase {
         let now = Date().timeIntervalSince1970.rounded()
         #if os(macOS)
         func dateTime(_ date: Date) -> String { legacyDateTime.string(from: date) }
+        func spaced(_ text: String) -> String { text }
         #else
+        func spaced(_ text: String) -> String { text.replacingOccurrences(of: "\u{202F}", with: "\u{A0}") }
         let day = legacy(.medium, .none)
         let nearDays = [now: "Today", now + 86400: "Tomorrow", now - 86400: "Yesterday"]
         func dateTime(_ date: Date) -> String {
@@ -28,8 +30,8 @@ final class FormCapabilityTests: XCTestCase {
         #endif
         for seconds in [now, now + 86400, now - 86400, now + 86400 * 40, 1_800_000_000] {
             let date = Date(timeIntervalSince1970: seconds)
-            XCTAssertEqual(f.callPure("format.dateTime", [.int(Int(seconds))]), .string(dateTime(date)))
-            XCTAssertEqual(f.callPure("format.time", [.double(seconds)]), .string(legacyTime.string(from: date)))
+            XCTAssertEqual(f.callPure("format.dateTime", [.int(Int(seconds))]), .string(spaced(dateTime(date))))
+            XCTAssertEqual(f.callPure("format.time", [.double(seconds)]), .string(spaced(legacyTime.string(from: date))))
         }
         XCTAssertEqual(f.callPure("format.dateTime", [.null]), .null)
         XCTAssertEqual(f.callPure("format.time", [.string("soon")]), .null)
@@ -143,21 +145,12 @@ final class FormCapabilityTests: XCTestCase {
         let doc = try Document(data: LoomCompiler.compile(screen, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user).encoded())
         let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .user)
         func element(_ id: String) throws -> Element {
-            var found: Element?
-            func visit(_ e: Element) { if found == nil { if e.style.id == id { found = e } else { e.children.forEach(visit) } } }
-            visit(runtime.root)
-            return try XCTUnwrap(found, id)
+            try XCTUnwrap(find(runtime, id), id)
         }
         func drain() {
             let drained = expectation(description: "main queue drained")
             DispatchQueue.main.async { drained.fulfill() }
             wait(for: [drained], timeout: 5)
-        }
-        func texts() -> [String] {
-            var out: [String] = []
-            func visit(_ e: Element) { if e.kind == .text { out.append(e.style.text) }; e.children.forEach(visit) }
-            visit(runtime.root)
-            return out
         }
 
         let field = try element("name")
@@ -184,7 +177,7 @@ final class FormCapabilityTests: XCTestCase {
         drain()
         XCTAssertEqual(runtime.value(of: "removed"), .string("chat:7"))
 
-        XCTAssertTrue(texts().contains("Not set"))
+        XCTAssertTrue(texts(runtime.root).contains("Not set"))
         let next = try element("next")
         runtime.perform(action: try XCTUnwrap(next.style.onTap), on: next)
         XCTAssertEqual(dates, [[.string("picked"), .int(0), .string("Next Run"), .string("Done"), .int(60)]])
@@ -194,6 +187,6 @@ final class FormCapabilityTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "next"), .int(picked))
         _ = runtime.flush()
         let shown = try XCTUnwrap(LoomLibraries.standard.callPure("format.dateTime", [.int(picked)]).text as String?)
-        XCTAssertTrue(texts().contains(shown), "the row shows format.dateTime of the picked date")
+        XCTAssertTrue(texts(runtime.root).contains(shown), "the row shows format.dateTime of the picked date")
     }
 }

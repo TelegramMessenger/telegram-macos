@@ -9,7 +9,7 @@ on menu(m) {
 
 func keyed(title, icon, id, key) = ["title": title, "icon": icon, "id": id, "key": key]
 
-func note(title, icon) = ["title": title, "icon": icon]
+func note(title, icon) = ["title": title, "icon": icon, "inert": true]
 
 func service(m) = m.action || m.saved || m.preview || m.log || m.storyMention
 
@@ -108,10 +108,19 @@ func todoMenu(m, t) {
 func zeroBlock(m) {
     let task = m.todo == nil ? [] : todoMenu(m, m.todo)
     return present([
-        count(task) == 0 ? nil : [...note(m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "menu_more"), "items": task],
+        count(task) == 0 ? nil : ["title": m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "icon": "menu_more", "items": task],
         m.canViewAuthor ? ["custom": "author"] : nil
     ])
 }
+
+func ratingBlock(m) = m.transcription != nil && m.transcription.id != 0 && !m.transcription.didRate && !service(m) ? [[
+    "title": l10n("Chat.Context.RateTranscription"),
+    "icon": "menu_voice",
+    "items": [
+        ["title": l10n("Chat.Context.RateTranscription.Good"), "id": ["rateTranscription", "good"]],
+        ["title": l10n("Chat.Context.RateTranscription.Bad"), "id": ["rateTranscription", "bad"]]
+    ]
+]] : []
 
 func quotes(m) = m.canReply && !m.ephemeralNoReply && m.textSelected && m.mode != "pinned" && m.mode != "scheduled" && !m.saved && m.customContents == nil
     && !m.translating && !m.summarizing && !m.log
@@ -120,7 +129,7 @@ func scheduledActions(m) = m.scheduledCloud && m.hasPeer && !service(m)
 
 func firstBlock(m) = present([
     quotes(m) ? entry(l10n("Chat.Message.Context.Quote"), "menu_quote", "quote") : nil,
-    m.showsPinnedSource ? ["title": l10n("Chat.MessageAction.ShowMessage"), "id": "showMessage"] : nil,
+    m.showsPinnedSource ? entry(l10n("Message.Context.Goto"), "menu_show_message", "showMessage") : nil,
     m.repliesAuthor != nil && !service(m)
         ? entry(m.repliesAuthor == "user" ? l10n("Chat.Context.BlockUser") : l10n("Chat.Context.BlockGroup"), "menu_restrict", "blockAuthor") : nil,
     !m.messageMenuLayout && scheduledActions(m) ? entry(l10n("Chat.Context.Scheduled.SendNow"), "menu_send_now", "sendNow") : nil,
@@ -131,11 +140,13 @@ func firstBlock(m) = present([
     m.log && m.antiSpamEvent ? entry(l10n("Chat.Context.ReportFalsePositive"), "menu_report_false_positive", "reportFalsePositive") : nil
 ])
 
+func canRetractVote(p) = p.voted && !p.revotingDisabled && (!p.quiz || p.hasPollHash)
+
 func pollItems(m, p) = present([
-    !p.closed && published(m) && p.voted && !p.quiz && !p.revotingDisabled ? entry(l10n("Chat.Poll.Unvote"), "menu_retract_vote", "unvote") : nil,
+    !p.closed && published(m) && canRetractVote(p) ? entry(l10n("Chat.Poll.Unvote"), "menu_retract_vote", "unvote") : nil,
     !p.closed && published(m) && p.canStop ? entry(p.quiz ? l10n("Chat.Quiz.Stop") : l10n("Chat.Poll.Stop"), "menu_stop_poll", "stopPoll") : nil,
     p.canViewStats ? entry(l10n("ChatMessageMenuItems.ViewStats"), "menu_statistics", "pollStats") : nil,
-    p.canDeleteOption && !m.scheduled ? entry(l10n("ChatMenu.DeleteOption"), "menu_delete", "deleteOption") : nil
+    !p.closed && p.canDeleteOption && !m.scheduled ? danger(l10n("ChatMenu.DeleteOption"), "menu_delete", "deleteOption") : nil
 ])
 
 func pollBlock(m) = m.poll == nil ? [] : pollItems(m, m.poll)
@@ -259,7 +270,7 @@ func addedByTitle(a) = l10n("ChatMenu.AddedBy", a.you ? l10n("ChatMenu.AddedByYo
 func sevenBlock(m) = present([
     !service(m) && m.edited != nil
         ? note(m.edited.primary ? l10n("ChatMessageMenu.SentAt", dates.relativeTimestamp(m.edited.date, m.now)) : l10n("Chat.Context.EditedAt", dates.relativeTimestamp(m.edited.date, m.now)), "menu_edited") : nil,
-    m.processing ? ["title": l10n("Chat.VideoProccessing.Context"), "tail": false] : nil,
+    m.processing ? ["title": l10n("Chat.VideoProccessing.Context"), "tail": false, "inert": true] : nil,
     m.addedBy != nil ? ["custom": "addedBy", "title": addedByTitle(m.addedBy)] : nil
 ])
 
@@ -286,9 +297,9 @@ func compactActions(m) {
 }
 
 export func generalMenu(m) = withPlugins(m, m.messageMenuLayout ? groups([
-    timeBlock(m), compactActions(m), fourthBlock(m), sixBlock(m), sevenBlock(m)
+    timeBlock(m), ratingBlock(m), compactActions(m), fourthBlock(m), sixBlock(m), sevenBlock(m)
 ]) : groups([
-    timeBlock(m), zeroBlock(m), firstBlock(m), pollBlock(m), thirdBlock(m), secondBlock(m),
+    timeBlock(m), ratingBlock(m), zeroBlock(m), firstBlock(m), pollBlock(m), thirdBlock(m), secondBlock(m),
     fourthBlock(m), fifthBlock(m), sixBlock(m), sevenBlock(m)
 ]))
 

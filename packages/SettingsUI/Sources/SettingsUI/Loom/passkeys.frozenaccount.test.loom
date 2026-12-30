@@ -1,0 +1,13 @@
+test "an appeal opens its link" {
+    handle("primary")
+    expectCall("navigate.url", args: ["https://t.me/spambot"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a second press on the appeal opens the link once" {
+    handle("primary")
+    handle("primary")
+    handle("link", args: ["appeal"])
+    expectCall("navigate.url", count: 1)
+    expectCall("ui.done", count: 1)
+}

@@ -69,12 +69,21 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testOutgoingMediaAlbumDiceLocationAndCardSendingStates() throws {
-        try cardContext { _, peer, interaction in
+        try cardContext { context, peer, interaction in
             let size = CGSize(width: 460, height: 0)
             let zip = localTestFile(12, mime: "application/zip", attributes: [.FileName(fileName: "Telegram Archive.zip")])
             let archive = zip.withUpdatedResource(LocalFileArchiveMediaResource(randomId: 12, path: "/archive"))
             let upload = deliveryMessage(flags: [.Unsent], chat: peer, media: [archive])
             XCTAssertNotNil(ChatCompactAttachmentItem.make(size, entry: bubbleTestEntry(upload, isRead: false), interaction: interaction, presentation: theme))
+            for (stored, isReady) in [(.Local, true), (.Remote(progress: 0), false)] as [(EngineMediaResourceStatus, Bool)] {
+                let known = expectation(description: "\(stored)")
+                let status = ChatLoomDrawnRichMediaStatus.fileStatus(.single(stored), message: deliveryMessage(chat: peer, media: [archive]), context: context, archive: archive.resource as? LocalFileArchiveMediaResource)
+                _ = status.start(next: {
+                    XCTAssertEqual($0.archive == nil, isReady)
+                    known.fulfill()
+                })
+                wait(for: [known], timeout: 5)
+            }
             for round in [true, false] {
                 for (flags, sending, failed) in deliveryCases {
                     let ns = flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local

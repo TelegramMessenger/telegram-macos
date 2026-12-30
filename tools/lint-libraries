@@ -4,6 +4,7 @@ from bisect import bisect_right
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -67,8 +68,14 @@ def scan(root):
     counts, uses = {}, {}
     for path in sorted({entry[2:] for entry in entries}):
         full = os.path.join(root, path)
-        if not os.path.isfile(full):
-            continue
+        try:
+            mode = os.stat(full).st_mode
+        except FileNotFoundError:
+            if not os.path.islink(full):
+                continue
+            raise RuntimeError(f"{path} points to a missing Swift file") from None
+        if not stat.S_ISREG(mode):
+            raise RuntimeError(f"{path} is not a regular Swift file")
         with open(full, encoding="utf-8-sig") as handle:
             text = handle.read()
         found = {"lines": sum(1 for line in text.split("\n") if line.strip())}

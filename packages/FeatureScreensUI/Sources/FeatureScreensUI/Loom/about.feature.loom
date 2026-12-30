@@ -15,6 +15,7 @@ state kind = "cocoon"
 state premium = false from account.isPremium()
 state rate = nil from account.config("ton_usd_rate")
 state button = ["title": "Monetization.Intro.Understood"]
+state answered = false
 
 func feature(icon, title, text) = ["icon": icon, "title": l10n(title), "text": l10n(text)]
 func introduction() {
@@ -55,6 +56,8 @@ on updateButton() {
 }
 
 on primary() {
+    if answered { return }
+    answered = true
     if kind == "sharing" && premium {
         ui.done(true)
     } else {
@@ -64,10 +67,16 @@ on primary() {
 }
 
 on key(name) {
-    if name == "return" { ui.done() } else { ui.pass() }
+    if name == "return" {
+        answered = true
+        ui.done()
+    } else { ui.pass() }
 }
 
-on linked() { ui.done() }
+on linked() {
+    answered = true
+    ui.done()
+}
 
 component Introduction(about, iconSize) {
     InfoSheet(bottom: 0, blocks: [
@@ -94,7 +103,10 @@ component Introduction(about, iconSize) {
                     SheetIconButton(image: "icon.glassClose")
                         .margin(top: 10, leading: 10)
                         .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
-                        .onTap { ui.done() }
+                        .onTap {
+                            answered = true
+                            ui.done()
+                        }
                 }.fillWidth().accessibility(about.title)
             } else if b.kind == "headline" {
                 VStack(spacing: 0, alignment: .center) {

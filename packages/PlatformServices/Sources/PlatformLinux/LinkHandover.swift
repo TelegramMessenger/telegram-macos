@@ -6,8 +6,8 @@ import PlatformServices
 private let clientFlags = SOCK_CLOEXEC | SOCK_NONBLOCK, packetSocket = SOCK_SEQPACKET | clientFlags
 #else
 private let clientFlags = Int32(SOCK_CLOEXEC.rawValue | SOCK_NONBLOCK.rawValue), packetSocket = Int32(SOCK_SEQPACKET.rawValue) | clientFlags
-#endif
 @_silgen_name("accept4") private func accept4(_ socket: Int32, _ address: OpaquePointer?, _ length: OpaquePointer?, _ flags: Int32) -> Int32
+#endif
 
 public final class LinkHandover {
     private let arrivals: DispatchSourceRead

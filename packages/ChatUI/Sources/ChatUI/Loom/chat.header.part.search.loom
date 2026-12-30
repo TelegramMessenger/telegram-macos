@@ -279,15 +279,19 @@ component HeaderSearchTags(p, width, ns) {
                         .pressOpacity(1)
                         .id(t.kind == "unlock" ? ns + "unlock" : ns + "tag." + t.key)
                         .accessibility(t.label, role: "button", value: t.value)
-                        .onTap { if t.kind == "unlock" { navigate.premium("savedTags", true) } else { if t.enabled { emit("selectSearchTag", ns, t.selected ? "" : t.key) } } }
+                        .onTap { if t.kind == "unlock" || t.enabled == false { navigate.premium("savedTags", true) } else if t.enabled { emit("selectSearchTag", ns, t.selected ? "" : t.key) } }
                         .onMenu {
-                            if t.kind == "tag" {
+                            if t.enabled == false {
+                                navigate.premium("savedTags", true)
+                            } else if t.kind == "tag" {
                                 let picked = await ui.menu(searchTagMenuItems(t))
                                 if picked == "label" { navigate.editSavedTag(t.reaction, t.title ?? "", "searchTagMenu") }
                             }
                         }
                         .onLongPress {
-                            if t.kind == "tag" {
+                            if t.enabled == false {
+                                navigate.premium("savedTags", true)
+                            } else if t.kind == "tag" {
                                 let picked = await ui.menu(searchTagMenuItems(t))
                                 if picked == "label" { navigate.editSavedTag(t.reaction, t.title ?? "", "searchTagMenu") }
                             }

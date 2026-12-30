@@ -44,6 +44,7 @@ private final class ArchiveStatusContext {
     var status: ArchiveStatus = .none { didSet { updates.set(status) } }
     var run: (source: ArchiveSource, destination: URL, cancelled: Atomic<Bool>)?
     var handedOver = false, checking = false, observers = 0
+    var moved: (() -> Void)?
 
     func cancel() {
         guard let run else { return }
@@ -81,16 +82,14 @@ public class ArchiverContext {
 
     public init() {}
 
-    public func remove(_ source: ArchiveSource) {
-        queue.async { self.contexts[source]?.cancel(); self.release(source) }
-    }
+    public func remove(_ source: ArchiveSource) { queue.async { self.contexts[source]?.cancel(); self.release(source) } }
 
     private func release(_ source: ArchiveSource, delay: Double = 1) {
         guard let context = contexts[source], context.observers == 0 else { return }
         if case .fail = context.status { return contexts[source] = nil }
         guard let run = context.run else { return contexts[source] = nil }
         guard context.handedOver, !context.checking else { return }
-        guard FileManager.default.fileExists(atPath: run.destination.path) else { return contexts[source] = nil }
+        guard FileManager.default.fileExists(atPath: run.destination.path) else { context.moved?(); return contexts[source] = nil }
         context.checking = true
         queue.after(delay) { [weak self, weak context] in
             context?.checking = false
@@ -120,14 +119,12 @@ public class ArchiverContext {
         } |> runOn(queue)
     }
 
-    public func fetch(_ source: ArchiveSource) -> Signal<ArchiveStatus, NoError> {
+    public func fetch(_ source: ArchiveSource, moved: (() -> Void)? = nil) -> Signal<ArchiveStatus, NoError> {
         archive(source, startIfNeeded: true) |> beforeNext { [weak self] status in
             guard case let .done(url) = status, let context = self?.contexts[source], !context.handedOver,
                   let run = context.run, run.destination == url else { return }
             context.handedOver = true
-            if source.file !== run.source.file { _ = source.file.matchesStagingDirectory(consume: true) }
-            guard run.source.file.matchesStagingDirectory(consume: true) else { return }
-            try? FileManager.default.removeItem(atPath: run.source.file.path)
+            context.moved = moved
         }
     }
 }

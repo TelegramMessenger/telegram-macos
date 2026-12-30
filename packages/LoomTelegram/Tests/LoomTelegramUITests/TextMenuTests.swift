@@ -249,8 +249,8 @@ final class TextMenuTests: XCTestCase {
         let tb = try XCTUnwrap(view.textBox(footer))
         XCTAssertGreaterThan(tb.lines.count, 1)
         let last = tb.lines.count - 1
-        let lastWidth = tb.lineFrame(last).width
-        XCTAssertLessThan(lastWidth, tb.size.width - 10)
+        let geometry = TextLineGeometry(lines: tb.lines, origins: tb.origins, lineHeight: tb.lineHeight, string: tb.string, skipsTokens: tb.truncationSource != nil)
+        XCTAssertLessThan(geometry.frame(ofLine: last).width, tb.size.width - 10)
         let zero = view.textPoint(footer, tb, root: .zero)
         let p = CGPoint(x: tb.size.width - 2 - zero.x, y: tb.origins[last].y - 3 - zero.y)
         view.rightMouseDown(with: event(.rightMouseDown, view, p))
@@ -393,7 +393,8 @@ final class TextMenuTests: XCTestCase {
         XCTAssertGreaterThan(last, 0)
         let zero = view.textPoint(element, box, root: .zero)
         let outside = CGPoint(x: box.size.width - 1 - zero.x, y: box.origins[last].y - 4 - zero.y)
-        XCTAssertGreaterThan(outside.x + zero.x, box.lineFrame(last).maxX)
+        let geometry = TextLineGeometry(lines: box.lines, origins: box.origins, lineHeight: box.lineHeight, string: box.string, skipsTokens: box.truncationSource != nil)
+        XCTAssertGreaterThan(outside.x + zero.x, geometry.frame(ofLine: last).maxX)
         view.rightMouseDown(with: event(.rightMouseDown, view, outside))
         XCTAssertEqual(recordedMenu.shown.last?.attributedText?.string, contents)
         XCTAssertFalse(view.usesNativeParagraphTextInteraction)
@@ -435,6 +436,7 @@ final class TextMenuTests: XCTestCase {
         let menuSelection = try XCTUnwrap(recordedMenu.shown.last?.attributedText)
         var clipboard: NSAttributedString?
         view.copyAttributedText = { clipboard = $0; return true }
+        view.copyText = { _ in XCTFail("Expected attributed text"); return true }
         XCTAssertTrue(view.tryToPerform(NSSelectorFromString("copy:"), with: nil))
         let keyboardSelection = try XCTUnwrap(clipboard)
         for selection in [menuSelection, keyboardSelection] {

@@ -38,6 +38,7 @@ func sourceChoices(id) {
 func anySourceChoice(types) = types != nil && (types.photo == true || types.video == true || types.file == true)
 func sameSourceChoices(a, b) = a != nil && b != nil && a.photo == b.photo && a.video == b.video && a.file == b.file
 func sourceEnabled(id) = anySourceChoice(sourceChoices(id))
+func sourceSwitchName(id) = l10n(sourceTitles[id])
 func sourcePending(id) = pendingSources[id] != nil && !sameSourceChoices(sourceChoices(id), pendingSources[id])
 func restoredSourceChoices(id) {
     let saved = savedSources[id]
@@ -235,6 +236,7 @@ SettingsPage(ready: loaded, sections: [
                 HStack(spacing: 0) {
                     RowSwitch(on: data.autoDownload && sourceEnabled(r.id), enabled: data.autoDownload && savedSources != nil, controlled: true)
                 }.padding(leading: 12).frame(height: 39).id("toggle." + r.id).onTap { emit("toggleSource", r.id) }
+                    .accessibility(sourceSwitchName(r.id), role: "switch", value: data.autoDownload && sourceEnabled(r.id))
             }
         } else if r.kind == "category" && groupedDownloads {
             Row(id: r.id, enabled: r.enabled) {

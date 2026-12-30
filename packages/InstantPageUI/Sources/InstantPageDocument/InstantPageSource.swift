@@ -422,6 +422,6 @@ package struct InstantPageSource {
         }
         let index = gallery.count
         gallery.append(InstantPageMedia(index: index, media: item.media._asMedia(), webpage: webPage, url: link, caption: caption.text, credit: caption.credit))
-        return (tile(nextKey(prefix), kind, item, ["index": .int(index)]), size)
+        return (tile(nextKey(prefix), kind, item, ["index": .int(index), "url": link.map { Value.string($0.url) } ?? .null, "webpageId": .string(ArticleIdentifiers.encodeMediaId(link?.webpageId))]), size)
     }
 }

@@ -34,7 +34,7 @@ public enum DictatorArtwork {
         if let installed = installed(), let image = Platform.current.workspace.iconImage(forFile: installed.path, pixelSize: iconSize)?.cgImage {
             source = image
         } else if let bundled = LoomImage(named: "DictatorAppIcon") {
-            source = bundled.cgImage(scale: System.backingScale, size: CGSize(width: size, height: size))
+            source = bundled.cgImage(scale: Platform.current.screens.main?.backingScaleFactor ?? 2, size: CGSize(width: size, height: size))
         } else {
             return AIAssistantArtwork.badge(size: size, cornerRadius: size / 4)
         }

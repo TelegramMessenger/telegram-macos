@@ -29,6 +29,7 @@ state findPage = ""
 state found = ["status": "idle", "count": 0]
 state findIndex = nil
 state findMoves = []
+state menu = []
 
 func contentWidth() = windowed ? min(width, 720) : width
 func contentHeight() = windowed ? max(0, height - 50) : height
@@ -53,6 +54,13 @@ func windowTitle(page) = page.title != nil && page.title != "" ? page.title : (p
 on fontPicked(id) {
     if id == "sanFrancisco" || id == "sans" { articles.setSerif(false) }
     if id == "georgia" || id == "serif" { articles.setSerif(true) }
+}
+
+on menuRequested() {
+    menu = [
+        ["id": "sans", "title": l10n("Appearance.Settings.Font.System"), "icon": serif ? nil : "menu_check_selected"],
+        ["id": "serif", "title": l10n("Appearance.Settings.Font.Serif"), "icon": serif ? "menu_check_selected" : nil],
+    ]
 }
 
 on enqueue(next) {
@@ -284,8 +292,8 @@ Surface(role: .page) {
                                 .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
                                 .onTap {
                                     ui.menu("fontPicked", [
-                                        ["id": "sanFrancisco", "title": "San Francisco", "checked": !serif],
-                                        ["id": "georgia", "title": "Georgia", "checked": serif]
+                                        ["id": "sanFrancisco", "title": l10n("Appearance.Settings.Font.System"), "checked": !serif],
+                                        ["id": "georgia", "title": l10n("Appearance.Settings.Font.Serif"), "checked": serif]
                                     ])
                                 }
                         }

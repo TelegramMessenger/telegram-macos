@@ -11,15 +11,7 @@ import TelegramMedia
 
 
 class MGalleryPeerPhotoItem: MGalleryItem {
-    let media: TelegramMediaImage
-
-    override init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: NSSize) {
-        self.media = entry.photo!
-        super.init(context, entry, pagerSize)
-        if let publicPhoto = entry.publicPhoto, let peer = entry.peer as? TelegramUser {
-            self.publicPhoto = .init(image: publicPhoto, peer: peer)
-        }
-    }
+    var media: TelegramMediaImage { entry.photo! }
 
     private var displayRepresentation: TelegramMediaImageRepresentation? {
         media.representationForDisplayAtSize(PixelDimensions(1280, 1280))

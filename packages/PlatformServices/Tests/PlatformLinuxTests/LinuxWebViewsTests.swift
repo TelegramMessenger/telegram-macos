@@ -265,6 +265,7 @@ final class LinuxWebViewsTests: XCTestCase {
                 browser.view.goBack()
                 browser.page.send(.address(back))
                 XCTAssertEqual(post(origin), shown, "\(back) \(end)")
+                XCTAssertEqual(post("HTTPS://A.TEST"), shown, "\(back) \(end)")
                 XCTAssertNil(post("https://b.test"))
                 if end != "early stop" {
                     browser.page.enter(back)

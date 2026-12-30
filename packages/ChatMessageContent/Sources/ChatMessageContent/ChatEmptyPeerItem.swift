@@ -34,18 +34,12 @@ extension ChatHistoryEmptyCard {
 public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
 
     public enum Metrics {
-        public static let textMeasureWidthDefault: CGFloat = 250
-        public static let textMeasureWidthWithStandImage: CGFloat = 280
-        public static let textMeasureWidthMargin: CGFloat = 80
-        public static let containerMinWidth: CGFloat = 300
-        public static let containerPadding: CGFloat = 20
         public static let stickerSide: CGFloat = 150
         public static let mediaContentWidth: CGFloat = 300
         static let standImageSmall: CGFloat = 50
         static let standImagePremium: CGFloat = 100
         static let managedBotPreview = NSSize(width: 300, height: 200)
         public static let introInfoWidth: CGFloat = 240
-        public static let monoforumXOffset: CGFloat = 40
     }
 
     public private(set) var text: ChatResizableLabel
@@ -84,7 +78,6 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
     public func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { overlay.layer(element) }
     public func facts(width: CGFloat, view: LoomView) -> Value? { overlay.facts(width: width, view: view) }
     public func perform(_ name: String, _ arguments: [Value], over view: LoomView) -> Bool { overlay.perform(name, arguments, over: view) }
-    public static let obstructionGap: CGFloat = 16
 
     public init(chatInteraction: ChatInteraction, theme: TelegramPresentationTheme) {
         self.chatInteraction = chatInteraction

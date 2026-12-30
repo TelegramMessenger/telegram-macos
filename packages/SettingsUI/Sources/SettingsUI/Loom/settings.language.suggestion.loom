@@ -19,6 +19,8 @@ import app
 import language
 import text
 import ui
+import time
+import "telegram:refusals"
 
 state data = nil
 state theme = nil from app.theme()
@@ -78,16 +80,15 @@ on primary() {
     if !applying {
         applying = true
         button = ["loading": true]
-        try {
-            await language.apply(current())
+        var reply = nil
+        try { reply = await race(language.apply(current()), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if reply == nil {
             language.dismissSuggestion(data.code)
             ui.done()
-        } catch err {
-            if err != "cancelled" {
-                applying = false
-                button = ["loading": false]
-                ui.info(l10n("UnknownError"))
-            }
+        } else if reply != "cancelled" {
+            applying = false
+            button = ["loading": false]
+            if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
         }
     }
 }

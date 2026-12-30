@@ -1,4 +1,3 @@
-import Foundation
 import NewsRules
 import XCTest
 

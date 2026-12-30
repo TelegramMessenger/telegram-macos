@@ -28,6 +28,16 @@ test "More menu matches native gif rows" {
     ]])
 }
 
+test "the photo of a link has a Save button only where saving is allowed" {
+    set(data: ["entry": ["kind": "message", "ad": false, "protected": true, "media": ["kind": "webpage", "playable": false]]])
+    handle("controlsChanged", args: [data])
+    expect(element("rotate").exists)
+    expect(!element("fastSave").exists)
+    set(data: ["entry": ["kind": "message", "ad": false, "protected": false, "media": ["kind": "webpage", "playable": false]]])
+    handle("controlsChanged", args: [data])
+    expect(element("fastSave").exists)
+}
+
 test "More menu matches native protected rows" {
     handle("prepareMoreMenu", args: [["protected": true, "delete": ["current": ["photo": true], "members": []]]])
     expectCall("ui.menu", args: ["controlsMenuPick", [
@@ -353,6 +363,13 @@ test "The context menu offers attached stickers" {
     ]])
 }
 
+test "More and the context menu offer to report a profile photo" {
+    handle("prepareMoreMenu", args: [["protected": true, "report": true]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [["id": "report", "title": "Report", "icon": "menu_report"]]])
+    handle("prepareContextMenu", args: [["report"]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [["id": "report", "title": "Report", "icon": "menu_report"]]], count: 2)
+}
+
 test "the album strip clears the controls in a narrow viewer" {
     scenario("narrow")
     expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("zoomOut").frame.y)
@@ -379,4 +396,42 @@ test "a yes deletes the profile photo once, other picks run at once" {
     handle("controlsMenuPick", args: ["mainPhoto"])
     expectCall("ui.ask", count: 1)
     expectCall("ui.publish", args: [["perform": "mainPhoto"]], count: 1)
+}
+
+test "profile photo deletion does not stack prompts or delete after switching items, and hidden tools do not fire" {
+    scenario("noDate")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    expectCall("ui.ask", count: 1)
+    handle("controlsChanged", args: [["entry": ["kind": "photo", "videoCount": 1]]])
+    advance(15)
+    expectCall("ui.publish", count: 0)
+
+    handle("controlsChanged", args: [["entry": ["kind": "message", "ad": true]]])
+    handle("galleryTool", args: ["zoomIn"])
+    handle("galleryTool", args: ["zoomOut"])
+    handle("galleryTool", args: ["rotate"])
+    handle("galleryTool", args: ["fastSave"])
+    handle("galleryTool", args: ["share"])
+    handle("galleryTool", args: ["more"])
+    expectCall("ui.publish", count: 0)
+}
+
+test "a confirmation belongs to one photo even when both photos have no video" {
+    scenario("noDate")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    handle("stripChanged", args: [[...strip, "selectedKey": "c", "index": 2]])
+    advance(15)
+    expectCall("ui.publish", count: 0)
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    advance(15)
+    expectCall("ui.publish", args: [["perform": "deleteProfile"]], count: 1)
+}
+
+test "a new More menu invalidates a pending delete confirmation" {
+    scenario("noDate")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    handle("prepareMoreMenu", args: [["ownProfile": true, "protected": true]])
+    advance(15)
+    expectCall("ui.publish", count: 0)
 }

@@ -78,6 +78,9 @@ class LintLinuxTests(unittest.TestCase):
     def dump(self, folder, linux, cache, engine=None):
         manifest = Path(folder) / "manifest.json"
         mac_manifest = manifest.with_name("manifest-macos.json")
+        engine_manifest = manifest.with_name("manifest-engine.json")
+        if linux and engine and engine_manifest.exists():
+            manifest = engine_manifest
         if not linux and mac_manifest.exists():
             manifest = mac_manifest
         with manifest.open(encoding="utf-8") as handle:
@@ -159,6 +162,19 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
                 for linux, name in ((False, "Mac"), (True, "Portable")):
                     self.assertEqual(self.originals[1](os.path.join(self.root, folder), linux, self.cache)["name"], name, folder)
 
+    @unittest.skipUnless(shutil.which("swift"), "reads the CLI manifest with a real Swift toolchain")
+    def test_telegram_cli_uses_the_portable_loom_tools(self):
+        graph = lint.Graph(self.root, self.cache)
+        package = "packages/LoomTelegramCLI"
+        source = (TOOLS.parent / package / "Package.swift").read_text()
+        folder = os.path.dirname(self.write(package + "/Package.swift", source))
+        with unittest.mock.patch.object(lint, "dump", self.originals[1]):
+            manifest = graph.read(folder, self.cache)
+        cli = next(target for target in manifest["targets"] if target["name"] == "loomc-telegram")
+        products = {item["product"][0] for item in cli["dependencies"] if "product" in item}
+        self.assertIn("LoomTools", products)
+        self.assertNotIn("LoomCommandLine", products)
+
     def test_records_the_modules_that_compile_and_fails_when_one_stops(self):
         self.two_packages()
         code, _ = self.run_lint("--update-baseline")
@@ -169,6 +185,40 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         code, output = self.run_lint("--ci")
         self.assertEqual(code, 1)
         self.assertIn("packages/Feature/Sources/Feature/File.swift:1: no such module 'AppKit'", output)
+
+    def test_creates_the_baseline_in_a_root_without_tools(self):
+        os.rmdir(os.path.join(self.root, "tools"))
+        self.package("Base", [target("Base")])
+        self.assertEqual(self.run_lint("Base", "--update-baseline")[0], 0)
+        self.assertEqual(self.recorded(), {"total": 1, "packages": ["Base"], "modules": {"Base": ["Base"]}})
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
+    def test_a_failed_baseline_replacement_preserves_the_previous_file(self):
+        self.package("Base", [target("Base")])
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        baseline = Path(self.root) / lint.BASELINE
+        previous = baseline.read_bytes()
+        self.package("Feature", [target("Feature")])
+        with unittest.mock.patch.object(lint.os, "replace", side_effect=OSError("cannot replace file")):
+            code, output = self.run_lint("--update-baseline")
+        self.assertEqual(code, 2)
+        self.assertIn(f"cannot write {lint.BASELINE}", output)
+        self.assertEqual(baseline.read_bytes(), previous)
+        self.assertEqual(list(baseline.parent.iterdir()), [baseline])
+
+    def test_explicit_selection_fails_for_an_unrecorded_module(self):
+        self.package("Probe", [target("Working"), target("Broken")], sources={"Broken": "import AppKit\n"})
+        self.assertEqual(self.run_lint("Working", "--update-baseline")[0], 0)
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        for selection in ("Broken", "Probe"):
+            with self.subTest(selection=selection):
+                code, text = self.run_lint(selection)
+                self.assertEqual(code, 1)
+                self.assertIn("Selected modules that do not compile for Linux", text)
+                self.assertNotIn("linux ok", text)
+                code, text = self.run_lint(selection, "--json")
+                self.assertEqual(code, 1)
+                self.assertEqual(json.loads(text)["failed"], ["Broken"])
 
     def git(self, *args):
         subprocess.run(["git", "-C", self.root, *args], check=True, capture_output=True)
@@ -249,6 +299,64 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         code, output = self.run_lint("--ci")
         self.assertEqual(code, 0)
         self.assertIn("skipped 1 recorded modules", output)
+
+    def engine_package(self, *extra):
+        view = unittest.mock.patch.object(lint, "HOST_VIEW", {"packages/Pages"})
+        view.start()
+        self.addCleanup(view.stop)
+        self.package("tree", [target("Engine")], folder="engine")
+        self.package("Pages", [target("Core"), *extra], [("engine", "tree")])
+        manifest = Path(self.root, "packages/Pages/manifest.json")
+        manifest.replace(manifest.with_name("manifest-engine.json"))
+        self.package("Pages", [target("Core")])
+        return "--engine", os.path.join(self.root, "engine/tree")
+
+    def test_updates_without_the_engine_keep_recorded_targets_for_the_next_engine_check(self):
+        engine = self.engine_package(target("Renderer", product("Engine", "tree")))
+        self.package("Other", [target("Other")])
+        self.assertEqual(self.run_lint("--update-baseline", *engine)[0], 0)
+        expected = {"total": 3, "packages": ["Other", "Pages"], "modules": {"Other": ["Other"], "Pages": ["Core", "Renderer"]}}
+        self.assertEqual(self.recorded(), expected)
+        self.write("packages/Pages/Sources/Renderer/File.swift", "import AppKit\n")
+        for names in ((), ("Other",)):
+            with self.subTest(names=names):
+                code, output = self.run_lint("--update-baseline", "--json", *names)
+                self.assertEqual(code, 0, output)
+                self.assertNotIn("Renderer", json.loads(output)["packages"].get("Pages", {}))
+                self.assertEqual(self.recorded(), expected)
+                code, output = self.run_lint("--ci", *engine)
+                self.assertEqual(code, 1, output)
+                self.assertIn("Pages/Renderer", output)
+
+    def test_a_renamed_engine_target_counts_only_after_it_passes(self):
+        engine = self.engine_package(target("Old"))
+        self.assertEqual(self.run_lint("--update-baseline", *engine)[0], 0)
+        self.engine_package(target("New"))
+        for _ in range(2):
+            self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+            self.assertEqual(self.recorded(), {"total": 1, "packages": [], "modules": {"Pages": ["Core"]}})
+        self.assertEqual(self.run_lint("--update-baseline", *engine)[0], 0)
+        self.assertEqual(self.recorded(), {"total": 2, "packages": ["Pages"], "modules": {"Pages": ["Core", "New"]}})
+        self.engine_package(target("New", path="Tests/Helper"), target("Suite", kind="test"))
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.assertEqual(self.recorded(), {"total": 1, "packages": ["Pages"], "modules": {"Pages": ["Core"]}})
+
+    def test_an_unreadable_engine_view_leaves_the_baseline_intact(self):
+        engine = self.engine_package(target("Renderer"))
+        self.assertEqual(self.run_lint("--update-baseline", *engine)[0], 0)
+        before = Path(self.root, lint.BASELINE).read_bytes()
+
+        def unreadable(folder, linux, cache, engine=None):
+            if engine:
+                raise RuntimeError("cannot read Pages with the engine")
+            return self.dump(folder, linux, cache)
+
+        with unittest.mock.patch.object(lint, "dump", unreadable):
+            self.assertEqual(self.run_lint("--ci")[0], 0)
+            code, output = self.run_lint("--update-baseline")
+        self.assertEqual(code, 2, output)
+        self.assertIn("cannot read Pages with the engine", output)
+        self.assertEqual(Path(self.root, lint.BASELINE).read_bytes(), before)
 
     def test_test_helpers_are_not_recorded(self):
         self.package("Feature", [target("Feature"), target("Helper", path="Tests/Helper")])
@@ -378,6 +486,18 @@ let package = Package(name: "Base", targets: [library])
         self.two_packages()
         self.write(lint.BASELINE, json.dumps({"total": 5, "modules": {"Base": ["Base"]}}))
         self.assertEqual(self.run_lint("--ci")[0], 2)
+
+    def test_a_baseline_that_is_not_an_object_reports_baseline_error(self):
+        self.package("Base", [target("Base")])
+        for text in ("[]", "null", '"modules"'):
+            with self.subTest(text=text):
+                self.write(lint.BASELINE, text)
+                for argument in ("--ci", "--update-baseline"):
+                    code, output = self.run_lint(argument)
+                    self.assertEqual(code, 2)
+                    self.assertEqual(output, f"error: {lint.BASELINE}: expected a JSON object\n")
+                with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
+                    self.assertEqual(handle.read(), text)
 
     def test_nested_native_headers_invalidate_dependents(self):
         self.package("Wallet", [target("Library", kind="binary", path="Library.xcframework"), target("Wallet", {"byName": ["Library", None]})])

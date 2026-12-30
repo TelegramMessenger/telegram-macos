@@ -8,5 +8,5 @@ component ReplyKeyboardKey(id, width, height, motion, fill, topLeading, topTrail
     .background(fill)
     .hoverColor("track")
     .ripple("track")
-    .cornerRadius(4)
+    .cornerRadius(topLeading: max(6, topLeading), topTrailing: max(6, topTrailing), bottomLeading: max(6, bottomLeading), bottomTrailing: max(6, bottomTrailing))
 }

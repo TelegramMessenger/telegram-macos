@@ -163,17 +163,27 @@ impl Request {
                     _ => return None,
                 };
                 let offset = reader.word()? as usize;
-                Self::ModelPart { part, offset, bytes: reader.bytes(MAXIMUM_PART_BYTES)?.to_vec() }
+                if offset > MAXIMUM_MODEL_BYTES { return None; }
+                let bytes = reader.final_bytes(MAXIMUM_PART_BYTES)?;
+                if bytes.is_empty() { return None; }
+                Self::ModelPart { part, offset, bytes: bytes.to_vec() }
             }
             Operation::FinishLoad => Self::FinishLoad,
             Operation::Open => {
-                Self::Open { stream: reader.stream()?, languages: reader.string(MAXIMUM_LANGUAGES_LENGTH)?.to_owned() }
+                let stream = reader.stream()?;
+                if stream <= 0 { return None; }
+                let languages = std::str::from_utf8(reader.final_bytes(MAXIMUM_LANGUAGES_LENGTH)?).ok()?;
+                if languages.is_empty() { return None; }
+                Self::Open { stream, languages: languages.to_owned() }
             }
-            Operation::Append => Self::Append {
-                stream: reader.stream()?,
-                sequence: reader.word()?,
-                samples: reader.bytes(MAXIMUM_APPEND_SAMPLES * 4)?.to_vec(),
-            },
+            Operation::Append => {
+                let stream = reader.stream()?;
+                if stream <= 0 { return None; }
+                let sequence = reader.word()?;
+                let samples = reader.final_bytes(MAXIMUM_APPEND_SAMPLES * 4)?;
+                if samples.is_empty() || samples.len() % 4 != 0 { return None; }
+                Self::Append { stream, sequence, samples: samples.to_vec() }
+            }
             Operation::Finish => Self::Finish { stream: reader.stream()?, sequence: reader.word()? },
             Operation::Close => Self::Close { stream: reader.stream()? },
             Operation::Release => Self::Release,

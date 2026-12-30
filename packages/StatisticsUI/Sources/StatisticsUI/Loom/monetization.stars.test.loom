@@ -76,3 +76,32 @@ test "zero whole stars transactions use amountNanos sign" {
     expect(txValuePositive(["amountValue": 0, "amountNanos": 500000000, "isTon": false]))
     expect(!txValueNegative(["amountValue": 0, "amountNanos": 500000000, "isTon": false]))
 }
+
+test "authorizing a Stars withdrawal passes the minimum withdrawal error and ignores stray replies" {
+    set(peerId: "-1001000000", checking: false)
+    handle("withdrawChecked", args: [1500, "password"])
+    expectCall("monetization.authorizeWithdrawal", count: 0)
+
+    set(checking: true)
+    handle("withdrawChecked", args: [1500, "password"])
+    expect(checking == false)
+    expectCall("monetization.authorizeWithdrawal", args: [
+        "-1001000000", "withdrawalURL", 1500,
+        "Enter Password",
+        "Please enter your Two-Step Verification password to complete this action.",
+        "Attempts exceeded, please try again later.",
+        "You can only collect rewards if:\n\n• 2-Step Verification was enabled for your account more than 7 days ago.\n\n• You have logged in on this device more than 24 hours ago.\n\nPlease come back later.",
+        "You cannot withdraw less than 1,000 Stars."
+    ], count: 1)
+
+    set(checking: true, withdrawalMinimum: 2500)
+    handle("withdrawChecked", args: [2500, "password"])
+    expectCall("monetization.authorizeWithdrawal", args: [
+        "-1001000000", "withdrawalURL", 2500,
+        "Enter Password",
+        "Please enter your Two-Step Verification password to complete this action.",
+        "Attempts exceeded, please try again later.",
+        "You can only collect rewards if:\n\n• 2-Step Verification was enabled for your account more than 7 days ago.\n\n• You have logged in on this device more than 24 hours ago.\n\nPlease come back later.",
+        "You cannot withdraw less than 2,500 Stars."
+    ], count: 1)
+}

@@ -15,7 +15,7 @@ final class WindowsCameraSessionTests: XCTestCase {
         var links = ["Camera-Link#{first}"]
 
         func audioEndpoints(_ flow: WindowsAudioFlow) -> [WindowsAudioEndpoint] { [] }
-        func communicationsEndpoint(_ flow: WindowsAudioFlow) -> String? { nil }
+        func endpointsForCalls(_ flow: WindowsAudioFlow) -> (endpoints: [WindowsAudioEndpoint], preferredID: String?) { ([], nil) }
         func cameras() -> [WindowsCamera] {
             enumerated += 1
             return links.map { WindowsCamera(link: $0, name: "Camera") }

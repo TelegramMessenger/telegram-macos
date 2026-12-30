@@ -1,6 +1,7 @@
 import importlib.util
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -45,7 +46,8 @@ class HostHelpersTests(unittest.TestCase):
                 self.assertEqual(bash.call_count, builds)
 
             cargo = Path(folder, "external/speech-native")
-            files = ("Cargo.toml", "Cargo.lock", "src/lib.rs", "patched/tinyasr/Cargo.toml", "patched/tinyasr/src/lib.rs")
+            files = ("Cargo.toml", "Cargo.lock", "src/lib.rs", "patched/tinyasr/Cargo.toml", "patched/tinyasr/src/lib.rs",
+                     "upstream/tinylid/Cargo.toml", "upstream/tinylid/src/lib.rs")
             for name in files:
                 (cargo / name).parent.mkdir(parents=True, exist_ok=True)
                 (cargo / name).touch()
@@ -56,6 +58,37 @@ class HostHelpersTests(unittest.TestCase):
                 (cargo / name).touch()
                 self.assertTrue(build.rust_library(*args, build=False, cargo_tree=cargo))
             self.assertEqual(bash.call_count, 2)
+
+    def test_a_pinned_speech_checkout_restores_missing_sources_without_replacing_local_edits(self):
+        script = (ROOT / "core-xprojects/speech-native/speech-native/build.sh").read_text(encoding="utf-8")
+        fetch = re.search(r"^fetch_source\(\) \{.*?^\}", script, re.M | re.S).group()
+        environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        environment.update(GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        with tempfile.TemporaryDirectory(prefix="speech cache ") as folder, mock.patch.dict(os.environ, environment, clear=True):
+            cache = Path(folder).resolve()
+            checkout = cache / "upstream/tinylid"
+            (checkout / "src").mkdir(parents=True)
+
+            def git(*arguments):
+                return subprocess.check_output(["git", "-C", checkout, *arguments], text=True).strip()
+
+            git("init", "-q")
+            sources = ("Cargo.toml", "src/lib.rs", "src/model.rs")
+            for name in sources:
+                (checkout / name).write_bytes(b"pinned")
+            git("add", "--", *sources)
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "speech")
+            revision = git("rev-parse", "HEAD")
+            probe = cache / "recover.sh"
+            probe.write_bytes(f'set -euo pipefail\nENGINE_CARGO_DIR="$1"\n{fetch}\nfetch_source tinylid "$2"\n'.encode())
+            (checkout / "src/model.rs").write_bytes(b"local edit")
+            for name in ("Cargo.toml", "src/lib.rs"):
+                with self.subTest(missing=name):
+                    (checkout / name).unlink()
+                    build.bash(probe, cache.as_posix(), revision)
+                    self.assertTrue((checkout / name).is_file())
+                    self.assertEqual((checkout / name).read_bytes(), b"pinned")
+                    self.assertEqual((checkout / "src/model.rs").read_bytes(), b"local edit")
 
     def test_a_rust_library_is_built_once_and_again_after_a_change(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(build, "ROOT", Path(folder)), mock.patch.object(build, "SYSTEM", "Linux"), \

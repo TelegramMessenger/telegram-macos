@@ -17,15 +17,15 @@ state peerId = ""
 state data = ["ready": false, "charts": [], "forwards": []] from stats.post(postId)
 
 component OverviewTile(id, title = "", value = "", loading = false) {
-    Surface(shape: .card) { VStack(spacing: 3, alignment: .leading) {
+    Surface(shape: .card) { VStack(spacing: loading ? 3 : 4, alignment: .leading) {
         if loading {
             SkeletonBlock(radius: 5, tone: .faint).frame(width: 84, height: 10).margin(top: 3, bottom: 3)
             SkeletonBlock(radius: 7, tone: .faint).frame(width: 118, height: 18).margin(top: 3, bottom: 3)
         } else {
-            Label(text: title, role: .callout, tone: .secondary).lineLimit(1)
-            StatsValue(text: value, kind: .counter)
+            Label(text: title, role: .callout).lineLimit(2).id(id + ".title")
+            StatsValue(text: value, kind: .counter).id(id + ".value")
         }
-    }.padding(h: rowInset, top: 11, bottom: 12).fillWidth() }.fillWidth().clip().id(id)
+    }.padding(h: rowInset, top: 11, bottom: loading ? 12 : 11).fillWidth() }.fillWidth().clip().id(id)
 }
 
 func privateShares(total, publicShares) = max(0, total - publicShares)
@@ -37,6 +37,13 @@ func uniqueForwards(items) {
 
 func chartTitleKey(id) = id == "interactions" ? "Stats.MessageInteractionsTitle" : "Stats.MessageReactionsTitle"
 func interactionsKind(delta) = delta == 3600 ? "twoAxisHourlyStep" : delta == 300 ? "twoAxis5MinStep" : "twoAxisStep"
+
+func postGraphs(stats) {
+    if stats.ready == false && stats.charts == nil {
+        return map(["interactions", "reactions"], id => ["id": id, "chart": ["id": id, "state": "skeleton", "source": "loading-" + id, "seriesCount": 2]])
+    }
+    return filter(stats.charts ?? [], item => item.chart.state != "empty")
+}
 
 component ChartSection(chart) {
     let base = chart.id == "interactions" && chart.delta != nil && chart.chart.kind != nil ? [...chart.chart, "kind": interactionsKind(chart.delta)] : chart.chart
@@ -102,6 +109,9 @@ FillScreen(bottom: data.ready ? 20 : 0) {
                     if data.publicShares > 0 {
                         OverviewTile(id: "publicShares", title: l10n("Stats.MessagePublicForwardsTitle"), value: format.number(data.publicShares))
                     }
+                    if data.reactions != nil {
+                        OverviewTile(id: "reactionCount", title: l10n("PeerInfo.Reactions"), value: format.number(data.reactions))
+                    }
                     OverviewTile(id: "privateShares", title: l10n(privateSharesKey(isStory)), value: "≈" + format.number(privateShares(data.totalShares, data.publicShares)))
                 } else {
                     for index in range(3) key index {
@@ -110,7 +120,7 @@ FillScreen(bottom: data.ready ? 20 : 0) {
                 }
             }.padding(h: pageInset)
 
-            for chart in filter(data.charts, item => item.chart.state != "empty") key chart.id {
+            for chart in postGraphs(data) key chart.id {
                 ChartSection(chart: chart)
             }
             let forwards = uniqueForwards(data.forwards)

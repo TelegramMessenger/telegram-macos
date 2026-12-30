@@ -34,10 +34,10 @@ state browse = ["saved": [], "shared": nil, "savedLoading": true] from messages.
 state results = nil from messages.searchAudio(source, query)
 state playback = nil from media.audio()
 
-func hasDraft() = count(picks) > 0 || comment != ""
+func hasDraft() = count(picks) > 0 || trim(comment) != ""
 func searching() = query != ""
 func captionLimit() = limits != nil ? limits.current.captionLength : 1024
-func captionExcess() = utf16(comment) - captionLimit()
+func captionExcess() = utf16(trim(comment)) - captionLimit()
 func waiting() = searching() && (results.query != query || results.tracks == nil)
 func browseLoaded() = !browse.savedLoading && browse.shared != nil
 func empty() = searching() ? !waiting() && count(results.tracks) == 0 : browseLoaded() && count(browse.saved) == 0 && count(browse.shared) == 0
@@ -100,6 +100,7 @@ on dismiss(result) {
 on filesSelected(paths) { if count(paths) > 0 { emit("dismiss", ["paths": paths]) } }
 func pickOf(track) = find(pickedTracks, picked => picked.resource == track.resource && contains(picks, picked.id))?.id
 func chosen(track) = pickOf(track) != nil
+func previewName(track, playing) = l10n(playing ? "VoiceOver.Common.Pause" : "VoiceOver.Common.Play") + ", " + trackTitle(track)
 func toggled(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : count(ids) < 100 ? ids + [id] : ids
 on sendTrack(id) {
     if mediaSendDialog == 1 {
@@ -130,7 +131,7 @@ on submitMusic(silent) {
         if extra > 0 {
             ui.info(counts.grouped(l10n("Chat.Input.Error.MessageTooLong_other", extra), extra))
         } else {
-            ui.publish(["tracks": picks, "caption": comment, "silent": silent])
+            ui.publish(["tracks": picks, "caption": trim(comment), "silent": silent])
         }
     }
 }
@@ -144,6 +145,7 @@ component Track(track, separator) {
             AudioTrackCover(artwork: track.artworkResource != nil ? "send-audio-artwork:\(track.id):\(track.artworkResource)" : nil, state: current ? (playback.phase == "playing" ? .playing : .paused) : .idle)
                 .id("\(track.id)_preview")
                 .onTap { ui.publish(track.id) }
+                .accessibility(previewName(track, current && playback.phase == "playing"), role: "button")
             VStack(spacing: 0, alignment: .leading) {
                 if subtitle == "" { Spacer().grow() } else { Spacer().frame(height: 2) }
                 Label(text: title, role: .textMedium).lineLimit(1)
@@ -204,6 +206,7 @@ component MusicTracks(tracks, scope, title) {
                 HStack(spacing: 10) {
                     AudioTrackCover(artwork: track.artworkResource != nil ? "send-audio-artwork:\(track.id):\(track.artworkResource)" : nil, state: active ? .playing : .idle)
                         .id("\(track.id)_preview").onTap { ui.publish(track.id) }
+                        .accessibility(previewName(track, active), role: "button")
                     VStack(spacing: 1, alignment: .leading) {
                         Label(text: trackTitle(track), role: .textMedium).lineLimit(1)
                         if subtitle != "" { Label(text: subtitle, role: .callout, tone: .secondary).lineLimit(1) }
@@ -272,7 +275,7 @@ if mediaSendDialog == 1 {
             TextFieldFrame(focused: focusedField == "caption", error: captionExcess() > 0, composer: true, placeholder: l10n("PreviewSender.Dialog.Caption"), filled: comment != "") {
                 slot input(fill, hint) {
                     TextInput(text: $comment, placeholder: hint, size: 14, fill: fill)
-                        .id("caption").lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5)
+                        .id("caption").lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5).accessibility(l10n("PreviewSender.Dialog.Caption"))
                         .onTap { emit("submitMusic", false) }
                 }
             }.margin(h: 7, v: 5)

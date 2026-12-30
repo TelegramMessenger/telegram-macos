@@ -259,7 +259,7 @@ private final class SilentServer: OfflineServer {
     private static func bytes(_ words: [UInt32]) -> Data { Data(words.flatMap { word in (0 ..< 4).map { UInt8(truncatingIfNeeded: word >> (8 * $0)) } }) }
 }
 
-private final class OfflineContext: AccountContextProtocol, SharedAccountContextProtocol {
+final class OfflineContext: AccountContextProtocol, SharedAccountContextProtocol {
     let account: Account, accountManager: OfflineAccount.Manager, cancelGlobalSearch = ValuePromise<Bool>(false)
     lazy var engine = TelegramEngine(account: account)
     lazy var starsContext = engine.payments.peerStarsContext()

@@ -59,7 +59,9 @@ on open(id) {
 on key(name, modifiers, repeated) {
     let available = count(selected) < limit ? found() : filter(found(), country => contains(map(selected, "id"), country.id))
     let hit = searchField.pressResult(name, modifiers, repeated, map(available, "id"), mark, query)
-    if hit == nil && name == "return" && trim(query) == "" && !repeated {
+    if name == "escape" && query != "" {
+        query = ""
+    } else if hit == nil && name == "return" && trim(query) == "" && !repeated {
         emit("primary")
     } else if hit == nil {
         ui.pass()

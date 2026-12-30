@@ -17,13 +17,15 @@ import removals from "telegram:removals"
 
 state gallery = ["ready": false, "items": [], "phase": 0] from themes.wallpaperGallery()
 state removedIds = []
+state chat = false
 
 func canPreview(item) = item.kind == "photo" || item.kind == "pattern" || item.kind == "color" || item.kind == "gradient"
 func canDelete(item) = item.cloud && !item.selected && item.kind != "default" && item.kind != "builtin"
 func rgb(value) = bitAnd(value, 16777215)
 func hexColor(value) = "#" + padStart(hex(rgb(value)), 6, "0")
 func tileColors(item) = item.kind == "builtin" ? ["#dbddbb", "#6ba587", "#d5d88d", "#88b884"] : map(item.colors, c => hexColor(c))
-func visibleItems() = filter(gallery.items, item => !contains(removedIds, item.id))
+func settable(item) = !chat || item.selected || item.kind != "builtin"
+func visibleItems() = filter(gallery.items, item => settable(item) && !contains(removedIds, item.id))
 func kindLabel(item) = item.kind == "color" ? l10n(shades.nameKey(shades.rgbComponents(item.colors[0]))) :
     item.kind == "gradient" ? l10n("VoiceOver.Wallpaper.Gradient") :
     item.kind == "pattern" ? l10n("VoiceOver.Wallpaper.Pattern") :

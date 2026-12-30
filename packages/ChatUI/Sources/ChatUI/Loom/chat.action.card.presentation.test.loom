@@ -72,6 +72,12 @@ test "An answered or expired offer keeps its text and has no buttons" {
     expect(count(layout.buttons) == 0 && !layout.ticks && contains(layout.marked, "This offer has expired."))
 }
 
+test "An offer retains the extra half day" {
+    handle("labels", args: [["kind": "offer", "title": "Cap", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+        "expires": 130600, "rate": 0.013, "commission": 800]])
+    expect(contains(layout.marked, "This offer expires in 36:00:00."))
+}
+
 test "A build that sells gifts only for Stars can still refuse a TON offer" {
     handle("labels", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 2500000000, "incoming": true, "now": 1000, "expires": 4600,
                             "rate": 0.013, "commission": 800, "ton": true, "starsOnly": true]])

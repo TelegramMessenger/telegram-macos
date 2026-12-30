@@ -447,13 +447,13 @@ public func urlPreviewStateForChatInterfacePresentationState(_ chatPresentationI
             subscriber.putNext((url, webpagePreview(account: context.account, urls: [url]) |> filter { $0 != .progress } |> map { value in { _ in value.result } }))
         }
         guard chatPresentationInterfaceState.chatLocation.peerId.namespace == Namespaces.Peer.SecretChat else { loadLinkPreview(); return EmptyDisposable }
-        if let isAvailable = FastSettings.isSecretChatWebPreviewAvailable(for: context.account.id.int64) {
+        if let isAvailable = AccountPreferences(context.account.id.int64).secretChatWebPreviewAvailable {
             if isAvailable { loadLinkPreview() } else { finishWithoutPreview() }
             return EmptyDisposable
         }
         if link?.canPrompt == true {
             LoomAppUI.ask(L.chat.secretChatPreviewText, title: L.chat.secretChatPreviewHeader, ok: L.chat.secretChatPreviewOK, cancel: L.chat.secretChatPreviewNO, for: context.window) { answer in
-                FastSettings.setSecretChatWebPreviewAvailable(for: context.account.id.int64, value: answer.ok)
+                AccountPreferences(context.account.id.int64).secretChatWebPreviewAvailable = answer.ok
                 if answer.ok { loadLinkPreview() } else { finishWithoutPreview() }
             }
         }

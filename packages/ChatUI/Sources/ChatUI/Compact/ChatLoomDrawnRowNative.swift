@@ -124,7 +124,7 @@ struct ChatLoomDrawnRowTarget {
         regions.last(where: { $0.frame.contains(local) })?.region
     }
 
-    private static let pressable: Set<ChatLoomTextBubble.Region> = [.adminBadge, .avatar, .codeCopy, .comments, .commentsOverlay, .effect, .forwardName, .forwardPhoto,
+    private static let pressable: Set<ChatLoomTextBubble.Region> = [.adminBadge, .avatar, .boost, .codeCopy, .comments, .commentsOverlay, .effect, .forwardName, .forwardPhoto,
                                                                     .psa, .quoteExpand, .reply, .replyInfo, .share, .spoiler, .status, .verification]
     private static let inert: Set<String> = ["invoice", "invoice:media", "poll:explanation", "richtext", "richtext:tableScroller", "richtext:unsupported", "todo", "todo:title"]
 
@@ -939,7 +939,7 @@ final class ChatLoomDrawnRowNative {
             return
         }
         let result: Bool
-        switch FastSettings.forceTouchAction {
+        switch DeviceSettings.forceTouchAction {
         case .edit:
             result = target.actions.edit()
         case .reply:

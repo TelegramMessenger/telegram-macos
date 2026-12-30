@@ -43,11 +43,16 @@ on change(name) {
     }
 }
 
+func selectionPinned() = count(panel.selection) > 0 && all(panel.selection, id => contains(data.pinnedIds, id))
 func withSelection(pinned, selection) = pinned + filter(selection, id => !contains(pinned, id))
 
 on pinSelection() {
     let selection = panel.selection
-    if count(selection) > 0 {
+    if mutation != nil || panel.archived || count(selection) == 0 { return }
+    if selectionPinned() {
+        pinCount = count(selection)
+        stories.mediaSetPinned("unpinned", filter(data.pinnedIds, id => !contains(selection, id)), selection)
+    } else {
         let next = withSelection(data.pinnedIds, selection)
         if count(next) > data.pinLimit {
             ui.toast(l10n("StoryMedia.Tooltip.Limit_other", data.pinLimit))
@@ -62,17 +67,27 @@ on pinned() {
     ui.toast(l10n("StoryMedia.Tooltip.Pinned_other", pinCount))
 }
 
+on unpinned() {
+    ui.toast(l10n("StoryMedia.Tooltip.Unpinned_other", pinCount))
+}
+
 on archived() {
     ui.toast(storyArchiveToast(panel.archived, data.isChannel))
 }
 
 on deleteReady(ids, token) {
-    pendingDelete = ["ids": ids, "token": token]
-    ui.confirm("deleteConfirmed", nil, l10n("StoryMedia.DeleteConfirm_other", count(ids)), l10n("Modal.Delete"))
+    if mutation == nil && count(ids) > 0 {
+        pendingDelete = ["ids": ids, "token": token]
+        ui.confirm("deleteConfirmed", nil, l10n("StoryMedia.DeleteConfirm_other", count(ids)), l10n("Modal.Delete"))
+    }
 }
 
 on deleteConfirmed() {
-    stories.mediaDeleteStories(pendingDelete.ids, pendingDelete.token)
+    let request = pendingDelete
+    pendingDelete = ["ids": [], "token": ""]
+    if mutation == nil && count(request.ids) > 0 {
+        stories.mediaDeleteStories(request.ids, request.token)
+    }
 }
 
 ZStack(alignment: .topLeading) {
@@ -83,7 +98,8 @@ ZStack(alignment: .topLeading) {
                     if panel.archived {
                         Spacer().frame(width: 40)
                     } else {
-                        SelectionButton(icon: "theme:Icon_ChatSwipingPin:text", action: "pin", title: l10n("VoiceOver.Common.Pin"))
+                        let unpins = selectionPinned()
+                        SelectionButton(icon: unpins ? "theme:Icon_GroupCall_Unpin:text" : "theme:Icon_ChatSwipingPin:text", action: "pin", title: l10n(unpins ? "VoiceOver.Common.Unpin" : "VoiceOver.Common.Pin"))
                             .id("pin").onTap { if mutation == nil { emit("pinSelection") } }
                     }
                     Spacer()

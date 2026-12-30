@@ -33,6 +33,7 @@ state newError = ""
 state repeatError = ""
 state editedDuringRequest = false
 state resetReason = ""
+state finished = false
 
 func modeTitle(mode) = mode == "change" ? "PasscodeController.Change.Title"
     : mode == "disable" ? "PasscodeController.Disable.Title"
@@ -70,7 +71,7 @@ on measured(next) {
 }
 
 on done() {
-    if interactive && !bar.loading {
+    if interactive && !bar.loading && !finished {
         resetReason = ""
         editedDuringRequest = false
         if mode == "install" {
@@ -83,6 +84,7 @@ on done() {
 }
 
 on verified(valid) {
+    if finished || !bar.loading { return }
     setSaving(false)
     if !editedDuringRequest {
         if valid {
@@ -96,6 +98,7 @@ on verified(valid) {
 }
 
 on apply(walletResetConfirmed) {
+    if !interactive || bar.loading || finished { return }
     editedDuringRequest = false
     setSaving(true)
     if hasNewCode() {
@@ -106,6 +109,7 @@ on apply(walletResetConfirmed) {
 }
 
 on checked(newEmpty, againEmpty, different, matchesDefaultKey, walletResetConfirmed) {
+    if finished || !bar.loading { return }
     setSaving(false)
     if !editedDuringRequest {
         let mismatch = !newEmpty && !againEmpty && different
@@ -124,9 +128,11 @@ on checked(newEmpty, againEmpty, different, matchesDefaultKey, walletResetConfir
 }
 
 on applied(status, seconds) {
+    if finished || !bar.loading { return }
     let saved = status == "saved" || status == "installedWithoutWalletProtection"
     setSaving(saved)
     if saved {
+        finished = true
         if status == "installedWithoutWalletProtection" { ui.info(l10n("PasscodeController.WalletProtectionFailed")) }
         ui.done()
     } else if status == "earlierWalletPasscode" || status == "differentWalletPasscode" {
@@ -152,7 +158,7 @@ on applied(status, seconds) {
 }
 
 on resetAcknowledged(checked) {
-    if resetReason != "" {
+    if !finished && resetReason != "" {
         resetReason = ""
         if checked && !bar.loading { emit("apply", true) }
     }

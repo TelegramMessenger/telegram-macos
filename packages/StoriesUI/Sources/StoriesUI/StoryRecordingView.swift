@@ -11,17 +11,13 @@ import LoomUI
 import MediaRecorder
 import TelegramTheme
 
-
-typealias RecorderWindow = HandlerWindow & DesktopWindow
-
 final class StoryRecorderOverlayWindowController {
     private let overlay: LoomEmbeddedScreen?
     private var previousTime = Date()
-    private let window: RecorderWindow
-    private let parent: RecorderWindow
+    private let window: OverlayWindow
+    private let parent: HandlerWindow
     private let micDisposable = MetaDisposable()
-    private var startMouseLocation: NSPoint = .zero
-    private let lockWindow: RecorderWindow
+    private var startY: CGFloat = 0
     private let arguments: StoryArguments
     private let lock: LoomEmbeddedScreen?
     private weak var bar: StoryInputBar?
@@ -37,7 +33,7 @@ final class StoryRecorderOverlayWindowController {
     private var visible = false
     private(set) var removing = false
 
-    init?(bar: StoryInputBar, recorder: ChatRecordingState, arguments: StoryArguments, parent: RecorderWindow, animated: Bool) {
+    init?(bar: StoryInputBar, recorder: ChatRecordingState, arguments: StoryArguments, parent: HandlerWindow, animated: Bool) {
         self.bar = bar
         Self.serial += 1
         key = "storyInput:recording:\(Self.serial)"
@@ -72,11 +68,9 @@ final class StoryRecorderOverlayWindowController {
         overlay?.view.layer?.masksToBounds = true
         overlay?.view.layer?.cornerRadius = size.width / 2
 
-        let lockFrame = NSMakeRect(0, 0, 26, 50)
-        lock = screen(lockFrame)
-        guard let window = parent.makeOverlay(overlay?.view, size: size) as? RecorderWindow,
-              let lockWindow = parent.makeOverlay(lock?.view, size: lockFrame.size) as? RecorderWindow else { return nil }
-        (self.window, self.lockWindow) = (window, lockWindow)
+        lock = screen(NSMakeRect(0, 0, 26, 50))
+        guard let window = Hosts.current.overlayWindow(over: parent, margin: 120) else { return nil }
+        self.window = window
         lock?.onEvent = { [weak self] name, _ in
             if name == "held" { self?.hold() }
         }
@@ -107,7 +101,7 @@ final class StoryRecorderOverlayWindowController {
 
     private func publishOverlay(peak: Value = .null) {
         overlay?.handle("microphone", [.bool(pointerInside), .bool(!visible),
-                                        .double(window.frame.width), .double(window.frame.height), peak])
+                                        .double(Double(overlay?.view.frame.width ?? 0)), .double(Double(overlay?.view.frame.height ?? 0)), peak])
     }
 
     private func stopAndSend() {
@@ -137,13 +131,22 @@ final class StoryRecorderOverlayWindowController {
         }
     }
     
-    private var restingOrigin: CGPoint {
-        guard let bar else { return window.frame.origin }
-        let frame = bar.activeRect ?? bar.bounds
-        let anchor = NSMakeRect(frame.maxX - 25, frame.minY + round((frame.height - 1) / 2), 1, 1)
-        let rect = parent.convertToScreen(bar.view.convert(anchor, to: nil))
-        let radius = window.frame.width / 2
-        return NSMakePoint(rect.minX - radius, rect.minY - radius + 1)
+    static func frames(over bar: CGRect, rise: CGFloat = 0) -> (mic: CGRect, lock: CGRect) {
+        let mic = CGRect(x: bar.maxX - 85, y: bar.minY + round((bar.height - 1) / 2) - 60, width: 120, height: 120)
+        return (mic.offsetBy(dx: 0, dy: -rise), CGRect(x: mic.midX - 12.5, y: mic.minY - 90, width: 26, height: 50))
+    }
+
+    private var pointerY: CGFloat { bar.map { $0.view.convert(parent.pointerLocation, from: nil).y } ?? startY }
+
+    private func place(_ view: LoomView?, _ frame: CGRect) {
+        guard let view, let bar, let content = window.contentHost else { return }
+        let rect = bar.view.convert(frame, to: nil)
+        view.frame = content.rect(CGRect(origin: window.point(rect.origin, from: parent), size: rect.size), fromHost: nil)
+    }
+
+    private func placeMic(rise: CGFloat = 0) {
+        guard let bar else { return }
+        place(overlay?.view, Self.frames(over: bar.activeRect ?? bar.bounds, rise: rise).mic)
     }
 
     private func publishLock(distance: CGFloat) {
@@ -151,34 +154,30 @@ final class StoryRecorderOverlayWindowController {
         lock?.handle("lockProgress", [.double(distance), .double(view.backingScaleFactor), .double(view.frame.width), .double(view.frame.height)])
     }
 
-    private func moveWindow() {
-        let location = window.pointerLocation
-        let origin = restingOrigin
-        window.setFrameOrigin(NSMakePoint(origin.x, max(window.frame.minY - (startMouseLocation.y - location.y), origin.y)))
-        publishLock(distance: window.frame.minY - origin.y)
+    private func moveMic() {
+        let rise = max(0, startY - pointerY)
+        placeMic(rise: rise)
+        publishLock(distance: rise)
     }
 
     private func hold() {
         arguments.interaction.presentation.inputRecording?.holdpromise.set(true)
         arguments.interaction.presentation.inputRecording?.analyticsRecordingJourney?.lock()
-        
-        let defaultY = restingOrigin.y
-        
+
         overlay?.handle("hold")
         publishOverlay()
-        window.slide(by: CGSize(width: 0, height: defaultY - window.frame.minY))
-        
-        parent.detach(lockWindow)
+        placeMic()
+
         lock?.handle("leave", [false])
-        lockWindow.orderOut(nil)
+        lock?.view.removeFromSuperview()
     }
 
     private var locked: Bool { overlay?.view.runtime.value(of: "locked")?.isTruthy == true }
 
     private func insideButton(_ event: PlatformInputEvent) -> Bool {
-        guard let point = window.point(of: event) else { return false }
-        let radius = window.frame.width / 2
-        return hypot(point.x - radius, point.y - radius) <= radius
+        guard let mic = overlay?.view, let location = parent.point(of: event) else { return false }
+        let point = mic.convert(window.point(location, from: parent), from: nil)
+        return hypot(point.x - mic.bounds.midX, point.y - mic.bounds.midY) <= mic.bounds.width / 2
     }
 
     func setAttached(_ inWindow: Bool) {
@@ -186,13 +185,12 @@ final class StoryRecorderOverlayWindowController {
         guard visible != attached else { return }
         visible = attached
         guard attached else { return hide() }
-        window.setFrameOrigin(restingOrigin)
-        lockWindow.setFrameOrigin(NSMakePoint(window.frame.midX - 12.5, window.frame.minY + 160))
-
         guard let recorder = arguments.interaction.presentation.inputRecording else { return }
 
-        parent.attach(lockWindow)
-        parent.attach(window)
+        window.attach()
+        for view in [lock?.view, overlay?.view].compactMap({ $0 }) { window.contentHost?.attachSlot(view, below: nil) }
+        placeMic()
+        if let bar { place(lock?.view, Self.frames(over: bar.activeRect ?? bar.bounds).lock) }
 
         micDisposable.set((recorder.micLevel |> deliverOnMainQueue).start(next: { [weak self] value in
             let now = Date()
@@ -209,7 +207,7 @@ final class StoryRecorderOverlayWindowController {
                     self.pointerInside = self.insideButton(event)
                     if kind == .mouseMoved || kind == .mouseDragged {
                         self.publishOverlay()
-                        if kind == .mouseDragged && !self.locked { self.moveWindow() }
+                        if kind == .mouseDragged && !self.locked { self.moveMic() }
                     } else {
                         guard self.arguments.actions?.modalsAbove.allSatisfy({ $0 === self.arguments.recordingPreview }) == true else { return .rejected }
                         guard self.locked == (kind == .mouseDown) else { return kind == .mouseDown ? .invoked : .rejected }
@@ -222,21 +220,18 @@ final class StoryRecorderOverlayWindowController {
         if recorder.autohold {
             lock?.handle("hold")
         }
-        startMouseLocation = window.pointerLocation
+        startY = pointerY
         publishOverlay()
         publish(duration: .double(0), held: .bool(false))
     }
 
     private func hide() {
         micDisposable.set(nil)
-        parent.detach(window)
-        parent.detach(lockWindow)
         lock?.handle("leave", [true])
         publishOverlay()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, window, lockWindow] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, window] in
             guard self?.visible != true else { return }
-            window.orderOut(nil)
-            lockWindow.orderOut(nil)
+            window.detach()
         }
         parent.removeAllHandlers(for: self)
         window.removeAllHandlers(for: self)

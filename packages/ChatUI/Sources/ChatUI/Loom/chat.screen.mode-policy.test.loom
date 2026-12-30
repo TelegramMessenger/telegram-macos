@@ -65,7 +65,8 @@ test "Back protects the recording and prompts only for an edited link" {
 test "Back confirms deletion only for empty reply editors" {
     handle("format", args: [["kind": "leave", "contents": "greetingMessageInput", "historyCount": 0]])
     expect(output.title == "Remove Greeting Message")
-    expect(output.text == output.title)
+    expect(output.text == "")
+    expect(output.ok == "Delete")
     handle("format", args: [["kind": "leave", "contents": "awayMessageInput", "historyCount": 0]])
     expect(output.title == "Remove Away Message")
     expect(output.text == "You didn't create an away message. Exiting will remove it.")

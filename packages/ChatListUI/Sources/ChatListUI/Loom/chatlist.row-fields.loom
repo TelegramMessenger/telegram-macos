@@ -113,7 +113,9 @@ func iconWidth(name) = (imageSize(name) ?? [0, 0])[0]
 
 func emojiStatus(peer) = peer.emoji == true && peer.scam != true && peer.fake != true
 
-func status(chat) = chat.peerStatus == nil ? "" : emojiStatus(chat.peerStatus) ? "peerStatus:" + chat.peerId : ""
+func status(chat) = chat.peerStatus != nil && emojiStatus(chat.peerStatus) ? chat.peerStatus.source ?? "" : ""
+
+func topicSource(chat, active) = startsWith(chat.topicIcon, ":") ? "chatlist-topic:" + (active ? "1" : "0") + chat.topicIcon : chat.topicIcon
 
 func mark(chat) {
     let peer = chat.peerStatus

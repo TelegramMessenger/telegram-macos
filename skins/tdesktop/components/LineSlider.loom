@@ -1,4 +1,4 @@
-component LineSlider(id, value, min = 0, max = 100, step = 1, role = "settings") {
+component LineSlider(id, value, min = 0, max = 100, step = 1, role = "settings", label = "", spoken = "") {
     let diameter = role == "preview" ? 9 : 15
     let edge = floor(diameter / 2)
     let fraction = max > min ? clamp((value - min) / (max - min), 0, 1) : 0
@@ -8,7 +8,7 @@ component LineSlider(id, value, min = 0, max = 100, step = 1, role = "settings")
             .tint("#40A7E3|#5288C1").background("#E1EAEF|#364554")
             .frame(height: 15).fillWidth().margin(leading: edge, trailing: diameter - edge).cursor("pointingHand")
             .onChange { emit("sliderChange", id, newValue) }
-            .accessibility(role: "slider", value: value)
+            .accessibility(label, role: "slider", value: spoken == "" ? str(value) : spoken)
         HStack(spacing: 0, alignment: .center) {
             if fraction > 0 { Rect().fill(.clear).frame(height: 1).grow(fraction) }
             Circle().fill("#40A7E3|#5288C1").frame(width: diameter, height: diameter)

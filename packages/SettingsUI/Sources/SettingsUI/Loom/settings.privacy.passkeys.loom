@@ -27,7 +27,7 @@ state busy = ""
 state closed = false
 
 on primary() {
-    if createEnabled && !closed && initial != nil {
+    if createEnabled && busy == "" && !closed && initial != nil {
         let limit = floor(limitConfig ?? 5)
         if count(items) >= limit {
             ui.info(l10n("Passkeys.MaxLimitReached", limit))
@@ -39,7 +39,7 @@ on primary() {
 }
 
 on deletePicked(id) {
-    if !closed && busy == "" && find(items, item => item.id == id) != nil {
+    if !closed && createEnabled && busy == "" && find(items, item => item.id == id) != nil {
         deleteCandidate = id
         ui.confirm("deleteConfirmed", l10n("Passkeys.DeleteTitle"), l10n("Passkeys.DeleteConfirmation"), l10n("Passkeys.Delete"), true, l10n("Modal.Cancel"))
     }
@@ -48,7 +48,7 @@ on deletePicked(id) {
 on deleteConfirmed() {
     let id = deleteCandidate
     deleteCandidate = ""
-    if !closed && busy == "" && find(items, item => item.id == id) != nil {
+    if !closed && createEnabled && busy == "" && find(items, item => item.id == id) != nil {
         busy = id
         try {
             let deleted = await passkeys.delete(id)
@@ -70,7 +70,7 @@ on change(name) {
     if !closed {
         if name == "initial" { items = initial }
         if name == "creation" && creation != nil && creation.attempt == createAttempt && !createEnabled {
-            if creation.status == "created" {
+            if creation.status == "created" && creation.passkey != nil {
                 items = [creation.passkey] + filter(items, item => item.id != creation.passkey.id)
             }
             createEnabled = true

@@ -75,3 +75,13 @@ test "a skin with a close button shows it in the top corner together with the co
     handle("controlsChanged", args: [["opacity": 0, "duration": 0]])
     expect(!element("close").visible)
 }
+
+test "unavailable edges do not navigate and hide stale arrows" {
+    handle("pointer", args: [10, 1000, true, true, true])
+    handle("availability", args: [false, false])
+    expect(!state("arrows").showPrev && !state("arrows").showNext)
+    tap("navigationPrev")
+    tap("navigationNext")
+    expectEvent("prev", count: 0)
+    expectEvent("next", count: 0)
+}

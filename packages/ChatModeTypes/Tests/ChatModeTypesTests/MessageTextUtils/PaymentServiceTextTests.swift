@@ -6,8 +6,8 @@ import XCTest
 
 final class PaymentServiceTextTests: XCTestCase {
     func testOwnPaidMessageRefundNamesTheOtherUser() {
-        applyStrings([.string(key: "Notification.PaidMessageRefundYou", value: "You refunded %1$@ to %2$@")])
-        defer { applyStrings([]) }
+        MessageTextTestFixtures.applyStrings([.string(key: "Notification.PaidMessageRefundYou", value: "You refunded %1$@ to %2$@")])
+        defer { MessageTextTestFixtures.applyStrings([]) }
         let account = MessageTextTestFixtures.user(id: 1, firstName: "Alex")
         let peer = MessageTextTestFixtures.user(id: 2, firstName: "Ada")
         var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
@@ -22,9 +22,5 @@ final class PaymentServiceTextTests: XCTestCase {
 
     func testPaidStarsCarryTheMarkOfTheStarIcon() {
         XCTAssertEqual(paymentServiceAmount(42, currency: XTR), XTR + "42")
-    }
-
-    private func applyStrings(_ entries: [LocalizationEntry]) {
-        MessageTextTestFixtures.applyStrings(entries)
     }
 }

@@ -24,6 +24,25 @@ test "isolating the Other slice keeps excluded categories out of the clear reque
     expect(selectedBytes() == data.total)
 }
 
+test "only the page of the whole storage offers to clear the entire cache" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
+        ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]
+    ]])
+    expect(element("clear.title").text == "Clear Entire Cache")
+    expect(element("clear.size").text == sizeText(800000000))
+    expect(contains(element("clear").text, "Clear Entire Cache"))
+    handle("clearAll")
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Entire Cache"], count: 1)
+    set(data: [...data, "peer": "1", "title": "Weekend Plans", "allTotal": 1600000000])
+    expect(element("clear.title").text == "Clear Selected")
+    expect(element("clear.size").text == sizeText(800000000))
+    expect(contains(element("clear").text, "Clear Selected"))
+    handle("clearAll")
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Selected"], count: 1)
+    handle("clearAllConfirmed")
+    expectCall("storageUsageScreen.clearAll", args: [["photos", "videos"], true], count: 1)
+}
+
 test "Tab goes from one category to the next and never stops on the check box of the same row" {
     set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
         ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]
@@ -163,4 +182,30 @@ test "an empty cache shows zero bytes until a full clear" {
     expect(cacheState() == "used")
     set(data: [...data, "cleared": true])
     expect(cacheState() == "cleared")
+}
+
+test "empty category clears, out-of-bounds limits, and stale retention picks are ignored" {
+    set(unselected: ["photos", "videos", "files", "music", "stickers", "avatars", "misc", "other"])
+    handle("clearAll")
+    expectCall("ui.confirm", count: 0)
+    handle("clearAllConfirmed")
+    expectCall("storageUsageScreen.clearAll", count: 0)
+
+    handle("select", args: ["limit", -1])
+    handle("select", args: ["limit", 4])
+    expectCall("storageUsageScreen.limit", count: 0)
+
+    handle("keepPicked", args: [86400])
+    expectCall("storageUsageScreen.keepMedia", count: 0)
+    handle("keepSelect", args: ["groups"])
+    handle("keepPicked", args: [86400])
+    handle("keepPicked", args: [604800])
+    expectCall("storageUsageScreen.keepMedia", args: ["groups", 86400], count: 1)
+    expectCall("storageUsageScreen.keepMedia", count: 1)
+}
+
+test "the check box of a kind of data says its kind and its size" {
+    expect(element("category.videos.check").exists && element("category.other.check").exists)
+    expect(categoryCheckName("videos", 1500000) == "Videos, 1.5 MB")
+    expect(categoryCheckName("other", 0) == "Other, 0 B")
 }

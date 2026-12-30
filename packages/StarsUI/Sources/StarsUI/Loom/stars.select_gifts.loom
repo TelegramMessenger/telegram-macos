@@ -19,6 +19,7 @@ state data = ["ready": false, "gifts": [], "sorting": "date", "filter": [:]] fro
 state selected = []
 state unselected = []
 state draft = [:]
+state answered = false
 state unsaved = false from ui.unsaved(hasDraft())
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": false]
 
@@ -138,5 +139,8 @@ on key(name) {
 }
 
 on primary() {
-    ui.done([selected, unselected])
+    if !answered {
+        answered = true
+        ui.done([selected, unselected])
+    }
 }

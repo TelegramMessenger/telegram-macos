@@ -16,14 +16,14 @@ public struct ImageDecodePDFImageHeader: Equatable {
     }
 }
 
-enum ImageDecodeBytes {
+public enum ImageDecodeBytes {
     static func u64(_ bytes: [UInt8], _ offset: Int) -> UInt64 {
         var value: UInt64 = 0
         for index in 0 ..< 8 { value |= UInt64(bytes[offset + index]) << (index * 8) }
         return value
     }
 
-    static func i64(_ bytes: [UInt8], _ offset: Int) -> Int {
+    public static func i64(_ bytes: [UInt8], _ offset: Int) -> Int {
         Int(Int64(bitPattern: u64(bytes, offset)))
     }
 }

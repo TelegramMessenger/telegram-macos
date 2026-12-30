@@ -12,7 +12,7 @@ final class DeviceKeyRecovery {
     private(set) var isWaiting = false
     private var generation = 0
     var isActive: Bool { startedAt != nil }
-    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, schedule: @escaping (TimeInterval, @escaping () -> Void) -> Disposable = DeviceKeyRecovery.schedule, observe: @escaping (@escaping () -> Void) -> Disposable = DeviceKeyRecovery.observe, log: @escaping (String) -> Void = { _ in }) {
+    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, schedule: @escaping (TimeInterval, @escaping () -> Void) -> Disposable = DeviceKeyRecovery.schedule, observe: @escaping (@escaping () -> Void) -> Disposable = { DeviceKeyRecovery.observe(action: $0) }, log: @escaping (String) -> Void = { _ in }) {
         (self.now, self.schedule) = (now, schedule)
         (self.observe, self.log) = (observe, log)
     }
@@ -88,10 +88,7 @@ final class DeviceKeyRecovery {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
         return ActionDisposable { work.cancel() }
     }
-    private static func observe(_ action: @escaping () -> Void) -> Disposable {
-        return observe(workspace: Platform.current.workspace.observe, action: action)
-    }
-    static func observe(workspace: (PlatformWorkspaceEvent, @escaping () -> Void) -> PlatformObservation, action: @escaping () -> Void) -> Disposable {
+    static func observe(workspace: (PlatformWorkspaceEvent, @escaping () -> Void) -> PlatformObservation = Platform.current.workspace.observe, action: @escaping () -> Void) -> Disposable {
         let observations = [PlatformWorkspaceEvent.sessionDidBecomeActive, .screensDidWake, .didWake, .screenDidUnlock].map { workspace($0, action) }
         return ActionDisposable { observations.forEach { $0.cancel() } }
     }

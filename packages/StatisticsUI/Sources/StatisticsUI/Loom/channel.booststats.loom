@@ -112,15 +112,15 @@ component BoostLevel(status, group) {
 component OverviewTile(title, value, detail = "") {
     Surface(shape: .card) {
         VStack(spacing: 3, alignment: .leading) {
-            Label(text: title, role: .callout, tone: .secondary).lineLimit(1)
+            Label(text: title, role: .callout, tone: .secondary).lineLimit(2)
             HStack(spacing: 8) {
                 StatsValue(text: value)
                 if detail != "" {
                     TintedLabel(text: detail, font: 11, ink: "secondary", weight: "semibold").lineLimit(1)
                 }
             }.pixelCenter()
-        }.padding(h: rowInset, top: 11, bottom: 12).frame(height: 66).fillWidth()
-    }.grow()
+        }.padding(h: rowInset, top: 11, bottom: 12).frame(minHeight: 66).fillWidth().fillHeight()
+    }.grow().fillHeight()
 }
 
 component Overview(status) {
@@ -128,7 +128,11 @@ component Overview(status) {
     VStack(spacing: 8) {
         HStack(spacing: 8) {
             OverviewTile(title: l10n("Stats.Boosts.Level"), value: str(status.level))
-            OverviewTile(title: l10n("Stats.Boosts.PremiumSubscribers"), value: "~" + str(floor(status.premiumValue ?? 0)), detail: amounts.percent(premiumFraction(status), 2))
+            if (status.premiumTotal ?? 0) > 0 {
+                OverviewTile(title: l10n("Stats.Boosts.PremiumSubscribers"), value: "~" + str(floor(status.premiumValue ?? 0)), detail: amounts.percent(premiumFraction(status), 2))
+            } else {
+                Spacer().grow()
+            }
         }
         HStack(spacing: 8) {
             OverviewTile(title: l10n("Stats.Boosts.ExistingBoosts"), value: format.number(status.boosts))
@@ -260,6 +264,8 @@ FillScreen(bottom: 0) {
                 }
                 Spacer().frame(height: sectionGap)
             }.frame(width: "infinity", maxWidth: 640)
+        } else if source != nil {
+            EmptyState(text: l10n("UnknownError")).id("boost-error")
         } else {
             VStack(spacing: 0, alignment: .leading) {
                 SectionGap()

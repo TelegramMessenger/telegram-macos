@@ -21,7 +21,7 @@ state saving = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func nameLimit() = 60
-func hasDraft() = !saving && (name != "" || count(members) > 0)
+func hasDraft() = trim(name) != "" || count(members) > 0
 
 on change(slot) {
     if slot == "agentList" && agentList.revision == agentRevision {

@@ -173,7 +173,7 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(row["size"], .list([1280.0, 720.0]))
         XCTAssertEqual(plain(row["caption"]), "caption")
         XCTAssertEqual(plain(row["credit"]), "credit")
-        XCTAssertEqual(row["tile"], .record(["key": "image_0", "kind": "photo", "image": "media:image_0", "gif": .null, "index": 0]))
+        XCTAssertEqual(row["tile"], .record(["key": "image_0", "kind": "photo", "image": "media:image_0", "gif": .null, "index": 0, "url": "https://example.com/photo", "webpageId": "3:9"]))
         XCTAssertEqual(rows(source)[1]["upper"], "cover")
         XCTAssertEqual(source.drawn["image_0"]?.role, .photo)
         XCTAssertEqual(source.gallery.map(\.url), [InstantPageUrlItem(url: "https://example.com/photo", webpageId: EngineMedia.Id(namespace: 3, id: 9))])

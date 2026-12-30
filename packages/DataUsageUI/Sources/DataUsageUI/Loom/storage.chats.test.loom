@@ -47,3 +47,11 @@ test "the menu of a selected chat offers to deselect it" {
     handle("rowMenu", args: [["action": "select", "peer": "picked"]])
     expectCall("storageUsage.toggle", args: ["picked"], count: 1)
 }
+
+test "clearing one chat from its menu does not speak of the entire cache" {
+    set(chats: ["ready": true, "editing": false, "peers": [["id": "one", "title": "Weekend Plans", "bytes": 420000000, "namespace": 0, "peerId": 1]]])
+    handle("rowMenu", args: [["action": "clear", "peer": "one"]])
+    expectCall("ui.confirm", args: ["clearConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Selected"], count: 1)
+    handle("clearConfirmed")
+    expectCall("storageUsage.clear", args: ["one"], count: 1)
+}

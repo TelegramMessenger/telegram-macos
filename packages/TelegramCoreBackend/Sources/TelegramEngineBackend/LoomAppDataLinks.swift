@@ -1,7 +1,6 @@
 import LoomCore
 import LoomTelegramAPI
 import NetworkPrimitives
-import SwiftSignalKit
 import TelegramCore
 
 extension LoomAppDataAccountBackend {

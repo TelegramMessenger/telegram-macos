@@ -389,6 +389,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             "bot": .bool(editsBot), "originalFirst": (user?.firstName ?? (editsBot ? nil : "")).map(Value.string) ?? .null,
             "contactFirst": user?.firstName.map(Value.string) ?? .null, "originalLast": (editsBot ? cached?.about : user?.lastName).map(Value.string) ?? .null,
             "first": draft?.editingFirstName.map(Value.string) ?? .null, "last": draft?.editingLastName.map(Value.string) ?? .null, "opened": .record(opened),
+            "typedNote": draft?.texts["note"] ?? .null,
             "noteChanged": .bool(draft?.editingNotes != nil && ["note", "entities"].contains { opened[$0] != draft?.texts[$0] } && draft?.editingNotes != (cached?.note ?? .init(text: "", entities: [])))
         ])
     }
@@ -407,7 +408,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }
         guard let draft = (state as? UserInfoState)?.editingState else { return true }
         let changes = changes(mainPeer, cachedData)
-        guard changes["invalid"] == .bool(false) else { return false }
+        guard changes["invalid"] == .bool(false) else { return refuseEdit(changes["refused"]?.asString.flatMap(PeerInfoEditFieldId.init)) }
         guard changes["changed"] == .bool(true) else { dismissEdition(); return true }
         let first = changes["first"]?.asString
         let last = changes["last"]?.asString
@@ -516,7 +517,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let result = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectGroupOrChannel, source: .chats(settings: [.groups, .channels]), limit: 1)
         |> mapToSignal { selection -> Signal<(dest: EngineRawPeer, source: EngineRawPeer), NoError> in
             guard let sourceId = selection.first else { return .complete() }
-            return combineLatest(context.account.postbox.loadedPeerWithId(peerId), context.account.postbox.loadedPeerWithId(sourceId)) |> map {
+            return combineLatest(context.engine.profileLoadedPeer(peerId), context.engine.profileLoadedPeer(sourceId)) |> map {
                 (dest: $0, source: $1)
             }
         } |> deliverOnMainQueue
@@ -617,7 +618,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let notice = self.notice
         let peerId = self.peerId
         let pendingWork = PeerInfoWork.current
-        let peer = context.account.postbox.loadedPeerWithId(peerId)
+        let peer = context.engine.profileLoadedPeer(peerId)
         let premiumRequired = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.IsPremiumRequiredForMessaging(id: peerId))
         let signal = combineLatest(peer, premiumRequired) |> castError(CreateSecretChatError.self) |> deliverOnMainQueue |> mapToSignal { peer, premiumRequired -> Signal<EnginePeer.Id?, CreateSecretChatError> in
             if !context.isPremium && premiumRequired {
@@ -967,7 +968,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, a
         "stars": .bool((stars?.overallRevenue.amount.value ?? 0) > 0), "ton": .bool((ton?.overallRevenue.amount.value ?? 0) > 0),
         "starsBalance": .int(Int(stars?.currentBalance.amount.value ?? 0)), "tonBalance": ton.map { .string($0.currentBalance.amount.string(.ton)) } ?? .null,
         "emoji": .bool(cached?.flags.contains(.botCanManageEmojiStatus) == true), "geo": webAppLocationAllowed.map(Value.bool) ?? .null,
-        "mediaList": .bool(LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1), "showId": .bool(FastSettings.canViewPeerId)
+        "mediaList": .bool(LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1), "showId": .bool(DeviceSettings.canViewPeerId)
     ], environment: LoomStrings.shared)
 
     func agentRow(_ row: LoomRecord) -> Content {

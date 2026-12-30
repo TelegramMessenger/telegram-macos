@@ -48,7 +48,7 @@ component ChatInputIconButtonPart(key, st) {
         ZStack {
             if st.s.off != true {
                 ChatInputIconButtonPartBody(key: key, st: st)
-                    .transition("grow@1|shrink@0.01")
+                    .transition(st.s.anim == true ? "grow@1|shrink@0.01" : "|shrink@0.01")
                     .animation(duration: st.s.anim == true ? 0.2 : 0, curve: "easeOut")
             }
         }

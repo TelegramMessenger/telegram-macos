@@ -22,6 +22,11 @@ state events = nil
 state selection = nil
 state excludedAdmins = []
 state expanded = []
+state submitted = false
+state initialFilter = nil
+state unsaved = false from ui.unsaved(!submitted && initialFilter != nil && filterChoices() != initialFilter)
+
+func filterChoices() = [sort(chosenEvents()), sort(excludedAdmins)]
 
 func filterName(key) = l10n("ChannelEventFilter." + key)
 func toggle(values, id) = contains(values, id) ? filter(values, value => value != id) : values + [id]
@@ -69,21 +74,25 @@ on appear() {
     } else if events == nil {
         events = eventIds()
     }
+    if initialFilter == nil { initialFilter = filterChoices() }
 }
 
 on expand(id) { expanded = toggle(expanded, id) }
 on toggleGroup(id) {
     let group = find(groups(), group => group.id == id)
-    let children = map(group.events, "id")
-    let chosen = chosenEvents()
-    events = all(children, child => contains(chosen, child)) ? filter(chosen, event => !contains(children, event)) : chosen + filter(children, child => !contains(chosen, child))
+    if group != nil {
+        let children = map(group.events, "id")
+        let chosen = chosenEvents()
+        events = all(children, child => contains(chosen, child)) ? filter(chosen, event => !contains(children, event)) : chosen + filter(children, child => !contains(chosen, child))
+    }
 }
-on toggleEvent(id) { events = toggle(chosenEvents(), id) }
+on toggleEvent(id) { if contains(eventIds(), id) { events = toggle(chosenEvents(), id) } }
 on toggleAdmins() { excludedAdmins = allAdminsSelected() ? map(administrators(), "id") : [] }
-on toggleAdmin(id) { excludedAdmins = toggle(excludedAdmins, id) }
+on toggleAdmin(id) { if any(administrators(), admin => admin.id == id) { excludedAdmins = toggle(excludedAdmins, id) } }
 on primary() {
     let selected = chosenEvents()
-    if model.ready && count(selected) > 0 {
+    if !submitted && model.ready && count(selected) > 0 {
+        submitted = true
         let ids = map(administrators(), "id")
         let excluded = listedExclusions()
         ui.done(["events": selected, "excludedAdmins": excluded, "allAdmins": ids, "expanded": expanded,

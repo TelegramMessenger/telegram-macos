@@ -33,7 +33,6 @@ let nativeTests: [Target.Dependency] = [
 
 let engineValues: [Target.Dependency] = engine.isEmpty ? [] : [
     .product(name: "InAppSettings", package: "InAppSettings"),
-    .product(name: "Postbox", package: "TelegramEngine"),
     .product(name: "TelegramCore", package: "TelegramEngine"),
 ]
 let values: [Target.Dependency] = portableOnly

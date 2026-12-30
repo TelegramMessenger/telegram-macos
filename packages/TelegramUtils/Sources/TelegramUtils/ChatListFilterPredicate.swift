@@ -55,7 +55,7 @@ private func applyCommunityChatListSummaries(_ list: EngineChatList, account: Ac
         return nil
     }
     guard !communityIds.isEmpty else { return .single(list) }
-    return communityChatListItemSummaries(postbox: account.postbox, communityIds: communityIds) |> map { summaries in
+    return TelegramEngine(account: account).messages.communityChatListItemSummaries(communityIds: communityIds) |> map { summaries in
         let newItems = list.items.map { item -> EngineChatList.Item in
             if case .community = item.renderedPeer.peer, let summary = summaries[item.renderedPeer.peerId], summary.hasLinkedPeers {
                 return item.withUpdatedCommunitySummary(messages: summary.topMessage.map { [$0] } ?? item.messages, readCounters: summary.readCounters ?? item.readCounters)
@@ -95,6 +95,31 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
     case let .forum(peerId):
         return TelegramEngine(account: account).messages.threadList(peerId: peerId, isMonoforum: false) |> map { ChatListViewUpdate(list: $0, scroll: nil) }
     case let .savedMessagesChats(peerId):
-        return TelegramEngine(account: account).messages.threadList(peerId: peerId, isMonoforum: true) |> map { ChatListViewUpdate(list: $0, scroll: nil) }
+        let indexKey = EngineRawPostboxViewKey.savedMessagesIndex(peerId: peerId)
+        let draftKey = EngineRawPostboxViewKey.chatInterfaceState(peerId: peerId)
+        return TelegramEngine(account: account).combinedView(keys: [indexKey, draftKey]) |> map { views in
+            guard let view = views.views[indexKey] as? EngineRawMessageHistorySavedMessagesIndexView else { preconditionFailure() }
+            let draft = (views.views[draftKey] as? EngineRawChatInterfaceStateView)?.value.flatMap { state -> EngineChatList.Draft? in
+                guard state.overrideChatTimestamp != nil, let input = _internal_decodeStoredChatInterfaceState(state: state)?.synchronizeableInputState else { return nil }
+                return EngineChatList.Draft(text: input.text, entities: input.entities)
+            }
+            let items = view.items.reversed().compactMap { item -> EngineChatList.Item? in
+                guard let peer = item.peer else { return nil }
+                let id = EnginePeer.Id(item.id)
+                let message = EngineMessage.Index(id: EngineMessage.Id(peerId: id, namespace: item.index.id.namespace, id: item.index.id.id), timestamp: item.index.timestamp)
+                let index = EngineChatListIndex(pinningIndex: item.pinnedIndex.flatMap { UInt16(exactly: $0) }, messageIndex: message)
+                let counters = EnginePeerReadCounters(incomingReadId: 0, outgoingReadId: 0, count: Int32(clamping: item.unreadCount), markedUnread: item.markedUnread)
+                return EngineChatList.Item(
+                    id: .chatList(id), index: .chatList(index), messages: item.topMessage.map { [EngineMessage($0)] } ?? [],
+                    readCounters: counters, isMuted: false, draft: id == account.peerId ? draft : nil, threadData: nil,
+                    renderedPeer: EngineRenderedPeer(peer: EnginePeer(peer)), presence: nil, hasUnseenMentions: false,
+                    hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [],
+                    hasFailed: false, isContact: false, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false,
+                    isPremiumRequiredToMessage: false, mediaDraftContentType: nil
+                )
+            }
+            let list = EngineChatList(items: items, groupItems: [], additionalItems: [], hasEarlier: false, hasLater: false, isLoading: view.isLoading)
+            return ChatListViewUpdate(list: list, scroll: nil)
+        }
     }
 }

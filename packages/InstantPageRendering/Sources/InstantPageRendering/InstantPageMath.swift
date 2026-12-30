@@ -45,8 +45,7 @@ public func instantPageMathImageForAuthoring(latex: String, fontSize: CGFloat, c
 
 private func makeInstantPageMathAttachment(latex: String, fontSize: CGFloat, textColor: PlatformColor, mode: InstantPageMathMode, authoring: Bool) -> InstantPageMathAttachment? {
     let mode: MTMathUILabelMode = mode == .inline ? .text : .display, fontSize = fontSize * 1.12
-    let formula = authoring ? MTMathRenderer.renderForAuthoring(latex: latex, fontSize: fontSize, mode: mode)
-        : MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: mode)
+    let formula = MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: mode, isAuthoring: authoring)
     guard let formula, let pixels = formula.drawing.raster(scale: System.backingScale, color: textColor.sRGB)?.cgImage else { return nil }
     return InstantPageMathAttachment(rendered: InstantPageMathRenderResult(image: LoomImage(pixels, size: formula.size), size: formula.size,
                                                                            ascent: formula.ascent, descent: formula.descent))

@@ -18,6 +18,7 @@ state creating = false
 state newKind = "empty"
 state newName = ""
 state renaming = ""
+state editedProject = nil
 state renameText = ""
 state fieldText = ""
 state navFilter = ""
@@ -69,17 +70,22 @@ func copyToolSetup(client) {
 }
 func errorCount() = count(ws.diagnostics)
 func hasPreview() = ws.preview.available ?? false
+func shownScope() = !hasPreview() && (scope == "state" || scope == "events" || scope == "tree") ? "all" : scope
 func accessTitle(access) = access == "app" ? l10n("LoomDeveloper.AccessApp") : (access == "user" ? l10n("LoomDeveloper.AccessUser") : l10n("LoomDeveloper.AccessFull"))
 func kindOf() = ws.project.kind ?? "addon"
 func isAddon() = kindOf() == "addon"
 func isSkin() = kindOf() == "skin"
-func kindTitle() = isSkin() ? l10n("Appearance.Skin.Title") : kindOf() == "screen" ? l10n("LoomDeveloper.KindScreen") : (kindOf() == "demo" ? l10n("LoomDeveloper.KindDemo") : "")
+func isFile() = kindOf() == "file"
+func hasAssistant() = !isSkin() && !isFile()
+func kindTitle() = isSkin() ? l10n("Appearance.Skin.Title") : kindOf() == "screen" ? l10n("LoomDeveloper.KindScreen") : (kindOf() == "demo" ? l10n("LoomDeveloper.KindDemo") : isFile() ? l10n("StorageUsage.Media.File") : "")
 func schemeTitle() = isAddon() ? accessTitle(ws.project.access) : kindTitle()
 func projectPhase() = isAddon() ? (ws.addonRunner.key == ws.project.key ? ws.addonRunner.phase : "stopped") : ws.project.phase
 func projectNotice() = kindOf() == "screen" ? (ws.project.refusal ?? "") : (ws.project.recordNotice ?? "")
 func projectName() = kindOf() == "demo" ? (ws.project.name ?? ws.project.id) : ws.project.name
 func canRevertScreen() = ws.project.refusal == nil && ((ws.project.overridden ?? false) || (ws.project.draft ?? false))
 func grantAllowed(grant) = !contains(ws.project.denied ?? [], grant.id)
+func toolsSwitchName() = l10n("LoomDeveloper.ToolSetup.Allow")
+func grantSwitchName(grant) = (grant.reason ?? "") == "" ? grant.id : "\(grant.id), \(grant.reason)"
 func availablePermissions() {
     let declared = map(ws.project.grants ?? [], "id")
     return filter(ws.project.catalog ?? [], permission => !contains(declared, permission.id))
@@ -370,6 +376,7 @@ component AIToolsSheet(tools) {
             Surface(role: .page, shape: .panel) { HStack(spacing: 10, alignment: .center) {
                 Label(text: l10n("LoomDeveloper.ToolSetup.Allow"), role: .textBold).lineLimit(1).grow(1)
                 Switch(on: ws.bridge.enabled ?? false).onTap { loomdev.setToolsEnabled(!(ws.bridge.enabled ?? false)) }.id("aiToolsEnabled")
+                    .accessibility(toolsSwitchName(), role: "switch", value: ws.bridge.enabled ?? false)
             }.padding(h: rowInset).frame(height: 44).fillWidth() }.fillWidth()
             if ws.bridge.startFailed ?? false {
                 Label(text: l10n("LoomDeveloper.ToolSetupStartFailed"), role: .small, tone: .destructive).padding(h: rowInset, top: 6).fillWidth().id("aiToolsProblem")
@@ -481,19 +488,19 @@ on tool(id) {
     if id == "pairedTools" { withAnimation(0.2) { toolsOpen = !toolsOpen } }
     if id == "navigatorToggle" { withAnimation(0.2) { navigatorOpen = !navigatorOpen } }
     if id == "debugToggle" { withAnimation(0.2) { debugOpen = !debugOpen } }
-    if (id == "inspectorToggle" || id == "assistantToggle") && !isSkin() { withAnimation(0.2) { assistantOpen = !assistantOpen } }
+    if (id == "inspectorToggle" || id == "assistantToggle") && hasAssistant() { withAnimation(0.2) { assistantOpen = !assistantOpen } }
     if id == "run" { loomdev.run() }
     if id == "stop" { loomdev.stop() }
     if id == "new" { creating = true; newName = "" }
     if id == "library" { creating = true; newName = "" }
     if id == "open" { loomdev.linkFolder() }
-    if id == "scheme" && isSkin() { emit("tool", "pairedTools") } else if id == "scheme" { ui.menu("scheme", schemeMenu()) }
+    if id == "scheme" && isSkin() { emit("tool", "pairedTools") } else if id == "scheme" && !isFile() { ui.menu("scheme", schemeMenu()) }
     if id == "status" && isSkin() { ui.copy(ws.project.id, l10n("Context.Alert.Copied")) } else if id == "status" { navigatorOpen = true; navigator = "issues" }
-    if id == "browseScreens" { browsing = true; navigatorOpen = true; navigator = "screens"; if count(ws.screens ?? []) == 0 { loomdev.fetchScreens() } }
+    if id == "browseScreens" { browsing = true; emit("navigator", "screens") }
     if id == "create" { creating = false; loomdev.newProject(newKind, newName) }
     if id == "cancelCreate" { creating = false }
     if id == "addMenu" { ui.menu("add", [["title": l10n("LoomDeveloper.AddDocument"), "id": "document"], ["title": l10n("LoomDeveloper.NewProjectMenu"), "id": "project"]]) }
-    if id == "clearLog" { if scope == "events" { loomdev.clearEvents() } else { loomdev.clearLog() } }
+    if id == "clearLog" { if shownScope() == "events" { loomdev.clearEvents() } else { loomdev.clearLog() } }
     if id == "previewToggle" { withAnimation(0.2) { previewOpen = !previewOpen } }
     if id == "restartPreview" { loomdev.restartPreview() }
     if id == "docClose" { loomdev.readDoc("") }
@@ -517,8 +524,12 @@ on shortcut(name) {
     if name == "stop" && hasProject() { loomdev.stop() }
     if name == "navigator" { withAnimation(0.2) { navigatorOpen = !navigatorOpen } }
     if name == "debug" { withAnimation(0.2) { debugOpen = !debugOpen } }
-    if (name == "inspector" || name == "assistant") && !isSkin() { withAnimation(0.2) { assistantOpen = !assistantOpen } }
-    if name == "escape" && toolsOpen { withAnimation(0.2) { toolsOpen = false } } else if name == "escape" && assistantOpen { withAnimation(0.2) { assistantOpen = false } }
+    if (name == "inspector" || name == "assistant") && hasAssistant() { withAnimation(0.2) { assistantOpen = !assistantOpen } }
+    if name == "escape" && (renaming != "" || renamingFile != "" || editingSlot != "") {
+        renaming = ""
+        renamingFile = ""
+        editingSlot = ""
+    } else if name == "escape" && toolsOpen { withAnimation(0.2) { toolsOpen = false } } else if name == "escape" && assistantOpen { withAnimation(0.2) { assistantOpen = false } }
     if name == "new" { creating = true; newName = "" }
     if name == "save" { loomdev.save() }
     if name == "preview" { withAnimation(0.2) { previewOpen = !previewOpen } }
@@ -528,6 +539,7 @@ on shortcut(name) {
 on navigator(id) {
     navigator = id
     navigatorOpen = true
+    if id == "screens" && count(ws.screens ?? []) == 0 { loomdev.fetchScreens() }
     if id == "library" { loomdev.searchLibrary(libQuery, libFilter) }
     if id == "docs" && trim(docQuery) != "" { loomdev.searchDocs(docsQuery(docQuery)) }
 }
@@ -535,6 +547,11 @@ on promoToggle() { withAnimation(0.2) { promoExpanded = !promoExpanded } }
 on openDemo(id) { loomdev.openDemo(id) }
 on change(name) {
     if name == "ws" { emit("presentNotices") }
+    if name == "ws" && ws.project.key != editedProject {
+        if startsWith(renaming, "field:") { renaming = "" }
+        renamingFile = ""
+        editingSlot = ""
+    }
     if name == "ws" && (ws.library.revision ?? 0) != libraryRevision {
         libraryRevision = ws.library.revision
         if libraryItem(librarySelection) == nil { librarySelection = first(ws.library.items ?? []).id ?? "" }
@@ -567,11 +584,15 @@ on libraryFilter(id) {
     libFilter = id
     loomdev.searchLibrary(libQuery, id)
 }
-on browse(id) { browsing = true; navigator = id; navigatorOpen = true }
+on browse(id) {
+    browsing = true
+    emit("navigator", id)
+}
 on openScreen(id) { loomdev.openScreen(id) }
 on screenGroup(group) { openGroup = openGroup == group ? "" : group }
 on scope(id) { scope = id }
 on editSlot(name, value) {
+    editedProject = ws.project.key
     editingSlot = name
     slotText = value
 }
@@ -602,6 +623,7 @@ on add(id) {
 }
 
 on editField(id, value) {
+    editedProject = ws.project.key
     renaming = "field:\(id)"
     fieldText = value
 }
@@ -639,13 +661,13 @@ on rename() {
 }
 
 on fileMenu(action) {
-    if action == "rename" { renamingFile = menuFile; fileName = "" }
+    if action == "rename" { editedProject = ws.project.key; renamingFile = menuFile; fileName = "" }
     if action == "duplicate" { loomdev.duplicateFile(menuFile) }
     if action == "delete" { loomdev.removeFile(menuFile, l10n("LoomDeveloper.UndoDelete", fileBaseName(menuFile))) }
 }
 
 on renameFile() {
-    if trim(fileName) != "" { loomdev.renameFile(renamingFile, trim(fileName), l10n("LoomDeveloper.UndoRenameFile", fileBaseName(renamingFile))) }
+    if renamingFile != "" && trim(fileName) != "" { loomdev.renameFile(renamingFile, trim(fileName), l10n("LoomDeveloper.UndoRenameFile", fileBaseName(renamingFile))) }
     renamingFile = ""
 }
 
@@ -711,7 +733,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
             ToolbarButton(image: "plus", identifier: "new", tip: l10n("LoomDeveloper.TipNew"))
             ToolbarButton(image: "square.on.square", identifier: "library", tip: l10n("LoomDeveloper.TipLibrary"))
         }.frame(height: 32).priority(3).id("addGroup")
-        if !isSkin() { ToolbarGlassCapsule {
+        if hasAssistant() { ToolbarGlassCapsule {
             Surface(role: assistantOpen ? "accent" : "plain", shape: .capsule) { HStack(spacing: 6) {
                 SymbolIcon(name: "sparkles", ink: assistantOpen ? "accentText" : "accent").frame(width: 13, height: 13)
                 Label(text: l10n("LoomDeveloper.Assistant"), role: .noteMedium, tone: assistantOpen ? "onAccent" : "primary").lineLimit(1)
@@ -956,7 +978,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                             }
                                             HStack(spacing: 6) {
                                                 TintedLabel(text: l10n("LoomDeveloper.LibraryHint"), font: 10, ink: "secondary").grow(1)
-                                                CompactButton(title: l10n("LoomDeveloper.LibraryInsert"), kind: .primary, weight: "semibold", enabled: isAddon() || (kindOf() == "screen" && ws.project.refusal == nil)).onTap { emit("insertLibrary", selected.id) }.padding(h: 8, v: 2).id("libraryInsert")
+                                                CompactButton(title: l10n("LoomDeveloper.LibraryInsert"), kind: .primary, weight: "semibold", enabled: isAddon() || isFile() || (kindOf() == "screen" && ws.project.refusal == nil)).onTap { emit("insertLibrary", selected.id) }.padding(h: 8, v: 2).id("libraryInsert")
                                             }
                                         }.padding(8).fillWidth() }.fillWidth().id("libraryDetail")
                                     }
@@ -1119,14 +1141,14 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                         HStack(spacing: 4) {
                             ScrollView(.horizontal) {
                             HStack(spacing: 4) {
-                            ScopeButton(title: l10n("LoomDeveloper.ScopeAll"), identifier: "all", selected: scope == "all")
-                            ScopeButton(title: errorCount() > 0 ? "\(l10n("LoomDeveloper.ScopeErrors")) \(errorCount())" : l10n("LoomDeveloper.ScopeErrors"), identifier: "errors", selected: scope == "errors")
-                            ScopeButton(title: l10n("LoomDeveloper.Journal"), identifier: "journal", selected: scope == "journal")
-                            ScopeButton(title: l10n("LoomDeveloper.Access"), identifier: "access", selected: scope == "access")
+                            ScopeButton(title: l10n("LoomDeveloper.ScopeAll"), identifier: "all", selected: shownScope() == "all")
+                            ScopeButton(title: errorCount() > 0 ? "\(l10n("LoomDeveloper.ScopeErrors")) \(errorCount())" : l10n("LoomDeveloper.ScopeErrors"), identifier: "errors", selected: shownScope() == "errors")
+                            ScopeButton(title: l10n("LoomDeveloper.Journal"), identifier: "journal", selected: shownScope() == "journal")
+                            ScopeButton(title: l10n("LoomDeveloper.Access"), identifier: "access", selected: shownScope() == "access")
                             if hasPreview() {
-                                ScopeButton(title: l10n("LoomDeveloper.ScopeState"), identifier: "state", selected: scope == "state")
-                                ScopeButton(title: l10n("LoomDeveloper.ScopeEvents"), identifier: "events", selected: scope == "events")
-                                ScopeButton(title: l10n("LoomDeveloper.ScopeTree"), identifier: "tree", selected: scope == "tree")
+                                ScopeButton(title: l10n("LoomDeveloper.ScopeState"), identifier: "state", selected: shownScope() == "state")
+                                ScopeButton(title: l10n("LoomDeveloper.ScopeEvents"), identifier: "events", selected: shownScope() == "events")
+                                ScopeButton(title: l10n("LoomDeveloper.ScopeTree"), identifier: "tree", selected: shownScope() == "tree")
                             }
                             }
                             }.grow(1).frame(height: 24).id("scopeTabs")
@@ -1139,7 +1161,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                         Separator()
                         ScrollView {
                             VStack(spacing: 1, alignment: .leading) {
-                                if scope == "all" || scope == "errors" {
+                                if shownScope() == "all" || shownScope() == "errors" {
                                     let error = runError()
                                     if error != "" {
                                         CodeLabel(text: error, size: 11, ink: "red").fillWidth().id("runError")
@@ -1154,11 +1176,11 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                             CodeLabel(text: item.message, size: 11, ink: "text").fillWidth()
                                         }.cursor("pointingHand").onTap { loomdev.revealDiagnostic(item.index) }.id("diagnostic:\(item.index)")
                                     }
-                                    if scope == "errors" && errorCount() == 0 && error == "" {
+                                    if shownScope() == "errors" && errorCount() == 0 && error == "" {
                                         Label(text: l10n("LoomDeveloper.NoProblems"), role: .small, tone: .secondary)
                                     }
                                 }
-                                if scope == "all" {
+                                if shownScope() == "all" {
                                     if count(ws.log) == 0 && errorCount() == 0 { Label(text: l10n("LoomDeveloper.NoLog"), role: .small, tone: .secondary).id("noLog") }
                                     let log = recentRows(ws.log, 80)
                                     let lines = logFilter == "" ? log : filter(log, line => matches(line.text, logFilter))
@@ -1169,7 +1191,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                         }
                                     }
                                 }
-                                if scope == "journal" {
+                                if shownScope() == "journal" {
                                     if (projectNotice()) != "" { Label(text: projectNotice(), role: .small, tone: .destructive) }
                                     if count(ws.journal) == 0 { Label(text: l10n("LoomDeveloper.NoJournal"), role: .small, tone: .secondary) }
                                     let journal = recentRows(ws.journal, 60)
@@ -1183,7 +1205,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                         }
                                     }
                                 }
-                                if scope == "state" {
+                                if shownScope() == "state" {
                                     for slot in ws.preview.state ?? [] key slot.name {
                                         HStack(spacing: 8) {
                                             CodeLabel(text: slot.name, size: 11, ink: "secondary").lineLimit(1).frame(width: 160, alignment: .leading)
@@ -1196,7 +1218,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                         }
                                     }
                                 }
-                                if scope == "events" {
+                                if shownScope() == "events" {
                                     if count(ws.preview.events ?? []) == 0 { Label(text: l10n("LoomDeveloper.NoEvents"), role: .small, tone: .secondary).id("noEvents") }
                                     for event in ws.preview.events ?? [] key event.index {
                                         HStack(spacing: 8) {
@@ -1205,7 +1227,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                         }.id("event:\(event.index)")
                                     }
                                 }
-                                if scope == "tree" {
+                                if shownScope() == "tree" {
                                     for row in ws.preview.tree ?? [] key row.index {
                                         HStack(spacing: 8) {
                                             Spacer().frame(width: row.depth * 12)
@@ -1216,11 +1238,12 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                         }.id("tree:\(row.index)")
                                     }
                                 }
-                                if scope == "access" {
+                                if shownScope() == "access" {
                                     Label(text: l10n("LoomDeveloper.AccessHelp"), role: .small, tone: .secondary).fillWidth().padding(bottom: 4)
                                     for grant in slice(ws.project.grants ?? [], 0, 48) key grant.id {
                                         HStack(spacing: 8) {
                                             Switch(on: grantAllowed(grant)).onTap { loomdev.setGrant(grant.id, !grantAllowed(grant), l10n("LoomDeveloper.UndoPermission", grant.id)) }.id("grant:\(grant.id)")
+                                                .accessibility(grantSwitchName(grant), role: "switch", value: grantAllowed(grant))
                                             CodeLabel(text: grant.id, size: 11, ink: "text")
                                             Label(text: grant.reason, role: .small, tone: .secondary).lineLimit(1)
                                         }
@@ -1249,7 +1272,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
         }.padding(8).grow(1).fillWidth()
     }
 }.fillWidth().fillHeight() }.fillWidth().fillHeight()
-    if assistantOpen && !isSkin() {
+    if assistantOpen && hasAssistant() {
         HStack(spacing: 0) {
             Spacer()
             WorkspaceFloatingSurface { VStack(spacing: 0, alignment: .leading) {

@@ -30,6 +30,10 @@ test "only the all-chats search gives local and remote-local rows the add button
         "remoteLocalPeers": [["id": "21", "title": "News Plus", "isChannel": true]]], false, [], false)[2].control == "add")
 }
 
+test "forum inbox finds a conversation by its fallback name" {
+    expect(last(buildActiveRows(["target": "forum", "query": "Kim", "topics": [["id": "7", "fallbackTitle": "Alex Kim", "fallbackPeerId": "8"]]], false, [], false)).id == "topic.7")
+}
+
 test "Saved Messages only appears in tabs that accept the account peer" {
     expect(buildActiveRows(["target": "common", "query": "Saved", "listType": "bots", "accountPeerId": "1",
         "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[0].id == "empty")
@@ -50,6 +54,15 @@ test "a link result only appears in tabs that match its peer type" {
         "inLinkPeer": ["id": "20", "title": "News", "username": "news", "isChannel": true]], false, [], false)[1].id == "local.20")
     expect(buildActiveRows(["target": "common", "query": "t.me/miniapp", "listType": "bots", "accountPeerId": "1",
         "inLinkPeer": ["id": "30", "title": "MiniApp", "username": "miniapp", "hasWebApp": true]], false, [], false)[1].id == "local.30")
+}
+
+test "community search matches a public handle" {
+    expect(last(buildActiveRows(["target": "community", "query": "@garden", "communityPeers": [["id": "8", "title": "Park", "username": "garden"]]], false, [], false)).peerId == "8")
+}
+
+test "Saved Messages is found when a space follows its name" {
+    expect(buildActiveRows(["target": "common", "query": "saved messages ", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[1].id == "saved")
+    expect(buildActiveRows(["target": "common", "query": "messages", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[0].kind == "empty")
 }
 
 test "the messages header has a source menu only when the source filters the search" {

@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-mod aes;
 mod base64;
 mod chunks;
 mod error;
@@ -14,7 +13,6 @@ mod scan;
 mod seal;
 mod sha256;
 mod temporary;
-mod wipe;
 mod writer;
 
 pub use error::Error;

@@ -7,3 +7,20 @@ test "a typed language counts as unsaved until it is put back" {
     set(language: "python")
     expect(!hasDraft())
 }
+
+test "over-limit language shakes, repeat appear keeps baseline, and submit closes once" {
+    scenario("filled")
+    handle("appear")
+    type("language", "3")
+    handle("appear")
+    expect(hasDraft())
+    set(language: padEnd("", 31, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["language"], count: 1)
+    expectCall("ui.done", count: 0)
+    set(language: "python3")
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: ["python3"], count: 1)
+    expect(!hasDraft())
+}

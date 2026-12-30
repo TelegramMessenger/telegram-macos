@@ -57,11 +57,9 @@ final class GalleryLoomScreensTests: XCTestCase {
         let current = [first, second]
         XCTAssertEqual(first, replacement)
         XCTAssertTrue(GalleryThumbnails.canReuseThumbnails(current, for: [first, second]))
-        XCTAssertFalse(GalleryThumbnails.canReuseThumbnails(current, for: [replacement, second]))
-        XCTAssertFalse(GalleryThumbnails.canReuseThumbnails(current, for: [second, first]))
-        XCTAssertFalse(GalleryThumbnails.canReuseThumbnails(current, for: [second]))
-        XCTAssertFalse(GalleryThumbnails.canReuseThumbnails(current, for: [first, second, replacement]))
-        XCTAssertFalse(GalleryThumbnails.canReuseThumbnails(current, for: []))
+        for next in [[replacement, second], [second, first], [second], [first, second, replacement], []] {
+            XCTAssertFalse(GalleryThumbnails.canReuseThumbnails(current, for: next), "\(next)")
+        }
     }
 
     func testUnchangedThumbnailStripStillPublishesEachRevision() throws {

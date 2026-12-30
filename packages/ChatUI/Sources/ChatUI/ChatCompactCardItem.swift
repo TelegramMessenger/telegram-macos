@@ -170,7 +170,8 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         if bubbled {
             chrome.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: isIncoming, isList: false)
         }
-        let markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation, isIncoming: isIncoming)
+        let markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation,
+                                                         isIncoming: isIncoming, isLogInteraction: interaction.isLogInteraction)
         guard markupSource.supported else { return nil }
         chrome.markup = markupSource.source
         chrome.forward = bubbled && ChatCompactChrome.showsForward(message, accountPeerId: context.peerId) == true ? ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: isIncoming) : nil
@@ -205,7 +206,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         } else if let source = ChatCompactGiveawayCard.source(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isBubbled: bubbled),
                   let giveaway = ChatCompactGiveawayCard.make(source, blockWidth: blockWidth) {
             card = .giveaway(giveaway)
-        } else if bubbled || message.forwardInfo == nil, chrome.markup == nil, chrome.forward == nil,
+        } else if bubbled || message.shownForward == nil, chrome.markup == nil, chrome.forward == nil,
                   let source = ChatCompactGiftCodeCard.source(EngineMessage(message), interaction: interaction, presentation: presentation, isIncoming: isIncoming, isBubbled: bubbled),
                   let gift = ChatCompactGiftCodeCard.make(source, blockWidth: blockWidth) {
             card = .gift(gift)
@@ -548,17 +549,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     private func share(_ geometry: ChatCompactCardGeometry) -> ChatLoomDrawnRowChrome.Button? {
         ChatCompactChrome.shareButton(bubble: geometry.bubbleFrame, stamp: geometry.stampFrame, presentation: presentation,
-                                      scale: presentation.scaleFactor, shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming)
-    }
-
-    func perform(_ region: ChatLoomTextBubble.Region) -> Bool {
-        region == .verification ? openVerification() : performChrome(region, message: firstMessage, isSharable: isSharable, chrome: chrome)
-    }
-
-    func openInfo() {
-        guard let peer = chrome.peer, let message = firstMessage else { return }
-        context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
-        chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
+                                      scale: presentation.scaleFactor, shares: isSharable, source: chrome.source != nil, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming)
     }
 
     private var family: ChatLoomBubbleFamilies {

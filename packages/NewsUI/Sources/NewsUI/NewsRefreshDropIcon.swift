@@ -1,6 +1,4 @@
 import Colors
-import Foundation
-import LoomCore
 import LoomUI
 import LocalAnimations
 import TelegramMedia

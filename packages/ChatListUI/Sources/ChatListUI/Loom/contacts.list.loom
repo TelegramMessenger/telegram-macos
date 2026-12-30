@@ -107,7 +107,7 @@ on restoreChatSelection(id) {
 }
 
 on open(id) {
-    if visible && (query == nil || (data.query == query && find(data.items, row => row.id == id) != nil)) {
+    if visible && (query == nil || data.query == query) && find(data.items, row => row.id == id) != nil {
         cancelSelection()
         pending = [["id": id]]
         emit("validate", selection)
@@ -133,7 +133,7 @@ on moveSelection(direction, wraps) {
             navigate.chat(chosen)
             ui.closeModals(true)
         }
-    } else if visible && count(data.items) > 0 {
+    } else if visible && direction != 0 && count(data.items) > 0 {
         pending.append(["direction": direction, "wraps": wraps])
         if count(pending) == 1 { emit("validate", selection) }
     }
@@ -149,6 +149,7 @@ func candidates(start, direction, wraps) {
 }
 
 on validate(start) {
+    if !visible || count(pending) == 0 { return }
     pending[0].start = start
     let step = pending[0]
     let ids = step.id != nil ? [step.id] : candidates(start, step.direction, step.wraps)

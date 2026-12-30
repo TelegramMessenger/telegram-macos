@@ -169,3 +169,26 @@ test "the menu of inactive sessions marks the current time" {
     set(data: [...data, "ttlDays": 45])
     expect(count(where(ttlMenu(), "checked", true)) == 0)
 }
+
+test "picking the already active ttl does not trigger a redundant save" {
+    handle("ttlPicked", args: [180])
+    expectCall("sessions.setTtl", count: 0)
+}
+
+test "terminating other sessions is ignored when no other sessions exist" {
+    scenario("only-current")
+    handle("open", args: ["terminateOthers"])
+    expectCall("ui.confirm", count: 0)
+    handle("terminateOthersConfirmed")
+    expectCall("sessions.terminateOthers", count: 0)
+}
+
+test "ending all other sessions gives the row back after 30 seconds without an answer" {
+    scenario("noAnswer")
+    handle("terminateOthersConfirmed")
+    advance(29999)
+    expect(busy == "terminateOthers")
+    advance(1)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}

@@ -93,3 +93,14 @@ test "an exception menu marks that chat's stored duration" {
     expect(count(where(keepMenu(172800), "checked", true)) == 0)
     expect(count(where(keepMenu(0), "checked", true)) == 0)
 }
+
+test "adding an exception does not stack pickers while one is open" {
+    scenario("groups")
+    tap("add")
+    tap("add")
+    expectCall("ui.pickChats", count: 1)
+    advance(15)
+    expectCall("storage.addExceptions", args: [["42"]], count: 1)
+    tap("add")
+    expectCall("ui.pickChats", count: 2)
+}

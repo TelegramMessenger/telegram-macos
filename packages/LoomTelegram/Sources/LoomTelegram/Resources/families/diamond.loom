@@ -3,29 +3,21 @@ let gramDiamondSpeed = 0.5961250569
 let gramDiamondBoost = 12.6
 let gramDiamondDecay = 0.6785714286
 let gramDiamondTurn = 6.283185307179586
-
 func gramDiamondExp(x) = pow(2.718281828459045, x)
-
 func gramDiamondMotion() = ["yaw": 0, "pitch": gramDiamondPitch, "targetYaw": 0, "targetPitch": gramDiamondPitch, "rawPitch": 0,
     "yawSpring": 0, "pitchSpring": 0, "yawVelocity": 0, "spin": 0, "spinDecay": 0.7, "tap": nil, "release": 10,
     "dragging": false, "lastDrag": 0, "interrupted": false, "time": 0, "bursts": [["at": 0, "seed": 0, "tap": false]], "seed": 1, "turns": 0]
-
 func gramDiamondExtra(t) = gramDiamondBoost * gramDiamondDecay * (1 - gramDiamondExp(-max(0, t) / gramDiamondDecay))
-
 let gramDiamondReferenceEnd = 179 / 60
-
 let gramDiamondReferenceYaws = [0.00000, -0.00030, -0.00125, -0.00288, -0.00524, -0.00840, -0.01240, -0.01731, -0.02319, -0.03010, -0.03811, -0.04728, -0.05765, -0.06924, -0.08206, -0.09607, -0.11118, -0.12724, -0.14403, -0.16129, -0.17871, -0.19597, -0.21276, -0.22882, -0.24393, -0.25794, -0.27076, -0.28235, -0.29272, -0.30189, -0.30990, -0.31681, -0.32269, -0.32760, -0.33160, -0.33476, -0.33712, -0.33875, -0.33970, -0.34000, -0.33958, -0.33832, -0.33621, -0.33325, -0.32944, -0.32477, -0.31925, -0.31287, -0.30564, -0.29755, -0.28861, -0.27881, -0.26818, -0.25670, -0.24440, -0.23129, -0.21739, -0.20272, -0.18732, -0.17121, -0.15446, -0.13714, -0.11933, -0.10115, -0.08276, -0.06438, -0.04632, -0.02903, -0.01321, 0.00000, 0.01282, 0.02817, 0.04495, 0.06248, 0.08032, 0.09817, 0.11582, 0.13311, 0.14992, 0.16618, 0.18181, 0.19676, 0.21100, 0.22449, 0.23722, 0.24915, 0.26029, 0.27061, 0.28012, 0.28880, 0.29665, 0.30367, 0.30986, 0.31522, 0.31975, 0.32345, 0.32632, 0.32837, 0.32959, 0.33000, 0.32993, 0.32972, 0.32936, 0.32885, 0.32818, 0.32735, 0.32635, 0.32517, 0.32382, 0.32228, 0.32054, 0.31860, 0.31646, 0.31410, 0.31152, 0.30872, 0.30567, 0.30239, 0.29885, 0.29506, 0.29100, 0.28667, 0.28207, 0.27719, 0.27203, 0.26658, 0.26085, 0.25484, 0.24855, 0.24198, 0.23515, 0.22807, 0.22076, 0.21323, 0.20551, 0.19762, 0.18959, 0.18145, 0.17324, 0.16500, 0.15676, 0.14855, 0.14041, 0.13238, 0.12449, 0.11677, 0.10924, 0.10193, 0.09485, 0.08802, 0.08145, 0.07516, 0.06915, 0.06342, 0.05797, 0.05281, 0.04793, 0.04333, 0.03900, 0.03494, 0.03115, 0.02761, 0.02433, 0.02128, 0.01848, 0.01590, 0.01354, 0.01140, 0.00946, 0.00772, 0.00618, 0.00483, 0.00365, 0.00265, 0.00182, 0.00115, 0.00064, 0.00028, 0.00007, 0.00000]
-
 func gramDiamondReferenceYaw(time) {
     let frame = min(179, max(0, time * 60))
     let i = min(178, floor(frame))
     return gramDiamondReferenceYaws[i] + (gramDiamondReferenceYaws[i + 1] - gramDiamondReferenceYaws[i]) * (frame - i)
 }
-
 func gramDiamondTravel(m, from, to, speed) = m.mode == "reference" ? (speed == 0 ? 0 : gramDiamondReferenceYaw(to) - gramDiamondReferenceYaw(from))
     : m.interrupted || speed == 0 ? speed * (to - from)
     : speed * max(0, to - from) + (speed > 0 ? 1 : -1) * (gramDiamondExtra(to) - gramDiamondExtra(from))
-
 func gramDiamondTapStep(tap, dt, speed) {
     let boost = tap.boost * gramDiamondExp(-dt / tap.decay)
     let moving = tap.velocity + (speed + boost - tap.velocity) * (1 - gramDiamondExp(-dt / tap.response))
@@ -33,7 +25,6 @@ func gramDiamondTapStep(tap, dt, speed) {
     let velocity = settled ? speed : moving
     return ["tap": [...tap, "velocity": velocity, "boost": settled ? 0 : boost], "travel": (tap.velocity + velocity) * 0.5 * dt]
 }
-
 func gramDiamondFree(m, step, speed) {
     let decay = gramDiamondExp(-4.2 * step)
     let fade = gramDiamondExp(-step / m.spinDecay)
@@ -48,11 +39,8 @@ func gramDiamondFree(m, step, speed) {
         "yaw": m.yaw + spinTravel + travel, "spin": abs(faded) < 0.002 ? 0 : faded,
         "tap": tapped == nil ? nil : tapped.tap, "targetPitch": gramDiamondPitch + (m.tilt ?? 0) + gramDiamondSway(m, m.time + step)]
 }
-
 func gramDiamondSway(m, t) = (m.sway ?? 0) == 0 ? 0 : m.sway * (0.17 * sin(1.1855148 * t + 1.3) + 0.10 * sin(0.7059730 * t + 4.1))
-
 func gramDiamondSpin(m, velocity, decay) = [...m, "spin": m.spin + velocity, "spinDecay": max(decay, 0.05)]
-
 func gramDiamondSpring(m, step) {
     let k = 355.3057584392169
     let d = 30.159289474462014
@@ -66,9 +54,7 @@ func gramDiamondSpring(m, step) {
     return [...m, "yawSpring": yawSpring, "pitchSpring": settled ? 0 : pitchSpring, "yaw": m.yaw + yawSpring * step, "pitch": settled ? m.targetPitch : pitch,
         "time": m.time + step, "impulse": impulse && !settled]
 }
-
 func gramDiamondSubstep(m, step, speed) = gramDiamondSpring(m.dragging ? m : gramDiamondFree(m, step, speed), step)
-
 func gramDiamondStep(m, dt) {
     let speed = m.speed ?? gramDiamondSpeed
     let span = min(max(dt, 0), 0.05)
@@ -82,12 +68,9 @@ func gramDiamondStep(m, dt) {
         "pitch": resting ? gramDiamondPitch : moved.pitch, "pitchSpring": resting ? 0 : moved.pitchSpring,
         "bursts": filter(moved.bursts, b => moved.time - b.at < 6.4)]
 }
-
 func gramDiamondBurst(m, tap) = [...m, "bursts": slice(m.bursts, max(0, count(m.bursts) - 2), count(m.bursts)) + [["at": m.time, "seed": m.seed, "tap": tap]], "seed": (m.seed + 1) % 65536]
-
 func gramDiamondSpinning(m, direction, velocity, fast) = [...m, "tap": ["velocity": velocity, "boost": direction * (fast ? gramDiamondBoost : 3.36),
     "decay": fast ? gramDiamondDecay : 0.85, "response": fast ? 0.08 : 0.16, "fast": fast], "interrupted": true, "yawVelocity": 0, "release": 0.75]
-
 func gramDiamondTap(m, offset) {
     let speed = gramDiamondSpeed
     let direction = offset < 0 ? -1 : 1
@@ -102,13 +85,11 @@ func gramDiamondTap(m, offset) {
     let spun = gramDiamondSpinning(m, direction, current + m.yawVelocity, fast)
     return locked ? m : fast ? gramDiamondBurst(spun, false) : spun
 }
-
 func gramDiamondPress(m, now) {
     let offset = min(1.099, max(-1.099, m.pitch - gramDiamondPitch))
     return [...m, "dragging": true, "tap": nil, "targetYaw": m.yaw, "targetPitch": m.pitch, "rawPitch": offset / (1 - abs(offset) / 1.1),
         "yawSpring": 0, "pitchSpring": 0, "yawVelocity": 0, "spin": 0, "lastDrag": now]
 }
-
 func gramDiamondMove(m, dx, dy, scale, now) {
     let sensitivity = 3.141592653589793 / max(scale, 100)
     let raw = m.rawPitch + dy * sensitivity
@@ -116,7 +97,6 @@ func gramDiamondMove(m, dx, dy, scale, now) {
     return !m.dragging ? m : [...m, "targetYaw": m.targetYaw + dx * sensitivity, "rawPitch": raw,
         "targetPitch": gramDiamondPitch + raw / (1 + abs(raw) / 1.1), "yawVelocity": min(5, max(-5, dx * sensitivity / dt)), "lastDrag": now]
 }
-
 func gramDiamondRelease(m, now, velocityX, cancelled) {
     let stale = cancelled || now - m.lastDrag > 0.12
     let released = [...m, "dragging": false, "release": 0, "targetPitch": gramDiamondPitch, "yawVelocity": stale ? 0 : m.yawVelocity,
@@ -125,20 +105,14 @@ func gramDiamondRelease(m, now, velocityX, cancelled) {
     let flung = [...gramDiamondSpinning([...released, "targetYaw": released.yaw, "yawSpring": 0], direction, released.yawSpring, true)]
     return !m.dragging ? m : !cancelled && abs(velocityX) > 600 ? gramDiamondBurst(flung, false) : released
 }
-
 func gramDiamondSwayPitch(m, t) = gramDiamondPitch + (m.tilt ?? 0) + m.sway * (0.1698107 * sin(1.1855148 * t + 1.2091917) + 0.0999606 * sin(0.7059730 * t + 4.0459460))
-
 func gramDiamondSwayRate(m, t) = m.sway * (0.2013131 * cos(1.1855148 * t + 1.2091917) + 0.0705695 * cos(0.7059730 * t + 4.0459460))
-
 func gramDiamondLifting(m) = (m.sway ?? 0) == 0 ? abs(m.pitchSpring) > 0.0001 || abs(m.pitch - gramDiamondPitch) > 0.0001
     : abs(m.pitchSpring - gramDiamondSwayRate(m, m.time)) > 0.03 || abs(m.pitch - gramDiamondSwayPitch(m, m.time)) > 0.004
-
 func gramDiamondBusy(m) = m.dragging || m.tap != nil || abs(m.spin) > 1 || m.release < 0.75 || abs(m.yawVelocity) > 0.0001
     || abs(m.yawSpring) > 0.0001 || gramDiamondLifting(m) || abs(m.targetYaw - m.yaw) > 0.0001
     || (!m.interrupted && m.time < 1.5)
-
 func gramDiamondAdvance(m, span) = reduce(range(max(0, ceil(span * 20 - 0.000001))), m, (acc, i) => gramDiamondStep(acc, min(0.05, span - i * 0.05)))
-
 func gramDiamondShown(now, ahead, ease) {
     let span = max(ahead.time - now.time, 0.0001)
     let turn = ahead.yaw + ahead.turns * gramDiamondTurn - now.yaw - now.turns * gramDiamondTurn
@@ -146,7 +120,6 @@ func gramDiamondShown(now, ahead, ease) {
     return ["yaw": ahead.yaw + ahead.turns * gramDiamondTurn, "pitch": ahead.pitch, "stretch": gramDiamondWidthScale(ahead.yaw, ahead.pitch),
         "highlight": gramDiamondHighlightTime(ahead.time), "time": ahead.time, "speed": ease > 0 ? sqrt(turn * turn + lift * lift) / span : gramDiamondAngularSpeed(now), "ease": ease]
 }
-
 func gramDiamondCoast(m, span) {
     let fade = m.spin == 0 ? 0 : gramDiamondExp(-span / m.spinDecay)
     let faded = m.spin * fade
@@ -158,28 +131,21 @@ func gramDiamondCoast(m, span) {
         "pitch": sways ? gramDiamondSwayPitch(m, m.time + span) : m.pitch, "pitchSpring": sways ? gramDiamondSwayRate(m, m.time + span) : m.pitchSpring,
         "spin": abs(faded) < 0.002 ? 0 : faded, "time": m.time + span, "release": m.release + span, "bursts": filter(m.bursts, b => m.time + span - b.at < 6.4)]
 }
-
 let gramDiamondEighth = 0.7853981633974483
-
 func gramDiamondFast(m) = abs(m.speed ?? 0) > 1.5
-
 func gramDiamondLegStart(m, legEnd, now) = now >= legEnd && now - legEnd < 0.1 ? legEnd : now
-
 func gramDiamondLegTime(m, start) {
     let speed = abs(m.speed ?? 0)
     let from = gramDiamondCoast(m, start - m.time).yaw * (m.speed ?? 0) / max(speed, 0.0001)
     let left = (floor(from / gramDiamondEighth + 1.25) * gramDiamondEighth - from) / max(speed, 0.0001)
     return gramDiamondFast(m) ? left : 0.12
 }
-
 func gramDiamondTickFps(m, legEnd) = gramDiamondBusy(m) ? 0 : (gramDiamondFast(m) ? 1 / clamp(legEnd - m.time, 0.004, 0.2) : 10)
-
 func gramDiamondAhead(m, start) {
     let leg = gramDiamondLegTime(m, start)
     let late = gramDiamondFast(m) ? start + leg - m.time : leg
     return [...gramDiamondShown(m, gramDiamondCoast(m, start + leg - m.time), leg), "turnEase": late, "turnCurve": gramDiamondFast(m) ? "easeInOut" : "linear"]
 }
-
 let gramDiamondWidths = [0.9976412, 0.997593, 0.9974522, 0.9972483, 0.9969482, 0.996552, 0.9961778, 0.9970306, 0.9977937, 0.9984671, 0.9990506, 0.9995444, 0.9999485, 1.000263, 1.000487, 1.001301, 1.002674, 1.003962, 1.005167, 1.006287, 1.007344, 1.008326, 1.009222, 1.010035, 1.011475, 1.013374, 1.015195, 1.01694, 1.018651, 1.020282, 1.021833, 1.023305, 1.024696, 1.026407, 1.028796, 1.03111, 1.033349, 1.035513, 1.03762, 1.039661, 1.041627, 1.043532, 1.045397, 1.047186, 1.048899, 1.050537, 1.052098, 1.053584, 1.054994, 1.056328, 1.057586, 1.058768, 1.059874, 1.060904, 1.061882, 1.062806, 1.063654, 1.064425, 1.06512, 1.065738, 1.06628, 1.066745, 1.067158, 1.067495, 1.067757, 1.067941, 1.068081, 1.068178, 1.068199, 1.068315, 1.069909, 1.071431, 1.072868, 1.074271, 1.075589, 1.076822, 1.077969, 1.079031, 1.080007, 1.080898, 1.081703, 1.082422, 1.083055, 1.083603, 1.084101, 1.084574, 1.084961, 1.085261, 1.085476, 1.085605, 1.085648]
 func gramDiamondWidthScale(yaw, pitch) {
     let quarter = 1.5707963267948966
@@ -197,25 +163,20 @@ func gramDiamondWidthScale(yaw, pitch) {
     let tilt = clamp((abs(sin(pitch)) - 0.24740395925452294) / (0.8191915683009983 - 0.24740395925452294), 0, 1)
     return 1 + (target / width - 1) * (1 - tilt * tilt * (3 - 2 * tilt))
 }
-
 func gramDiamondHighlightTime(t) = max(0, t) + 4 * gramDiamondDecay * (1 - gramDiamondExp(-max(0, t) / gramDiamondDecay))
-
 func gramDiamondAngularSpeed(m) {
     let ahead = gramDiamondStep(m, 0.008333333333333333)
     let turn = atan2(sin(ahead.yaw - m.yaw), cos(ahead.yaw - m.yaw))
     let lift = ahead.pitch - m.pitch
     return sqrt(turn * turn + lift * lift) * 120
 }
-
 func gramDiamondBurstSlots(bursts) {
     let a = count(bursts) > 0 ? bursts[0] : ["at": 0, "seed": 0]
     let b = count(bursts) > 1 ? bursts[1] : ["at": 0, "seed": 0]
     let c = count(bursts) > 2 ? bursts[2] : ["at": 0, "seed": 0]
     return [[a.at, a.seed, b.at, b.seed], [c.at, c.seed, min(3, count(bursts)), 0]]
 }
-
 func gramDiamondNow(m, now) = gramDiamondBusy(m) ? gramDiamondAdvance(m, now - m.time) : gramDiamondCoast(m, now - m.time)
-
 let gramDiamondLoose = ["from": 0, "at": -1, "holding": false, "value": 0]
 func gramDiamondGrip(g, now) {
     let elapsed = max(0, now - g.at)
@@ -234,9 +195,7 @@ func gramDiamondFlash(flash, from, to, span, time) {
     let shines = half != floor((from.yaw + from.turns * gramDiamondTurn) * 2 / gramDiamondTurn) && time - flash[1] >= 0.08 && random(half * 31 + flash[0]) < (turned / max(span, 0.0001) >= gramDiamondTurn ? 0.05 : 0.6)
     return shines ? [flash[0] + 1, time] : flash
 }
-
 let gramDiamondStars = ["on": true, "zoom": 1, "opacity": 1, "emission": 1, "fade": 0.5, "burst": 1, "steady": true]
-
 component GramDiamondView(m, shown, width, height, origin = 0, appearance = 0, reduced = false, backdrop = [0, 0, 0, 1], tickFps = 0, zoom = 0.72, stars = gramDiamondStars, mode = "entrance", paused = false, lens = nil, tint = [0, 0, 0, 0], flash = nil) {
     let entrance = mode == "entrance"
     let reference = mode == "reference"

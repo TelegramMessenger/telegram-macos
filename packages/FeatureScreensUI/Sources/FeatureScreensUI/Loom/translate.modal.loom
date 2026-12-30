@@ -38,6 +38,7 @@ state customPrompt = ""
 state revealed = false
 state limitNoticeShown = false
 state pendingDeleteStyleId = ""
+state finished = false
 
 state data = [
     "ready": false,
@@ -374,14 +375,17 @@ on rightButton() {
 func copyTranslationResult() { translate.copyTranslation(); ui.toast(l10n("Share.Link.Copied")) }
 
 on primary() {
-    if canFinish() {
+    if canFinish() && !finished {
         if data.limitExceeded {
+            finished = true
             ui.done()
             navigate.premium("aiCompose")
         } else if data.isInputMode {
+            finished = true
             translate.apply(false)
             ui.done()
         } else if data.dismissOnly {
+            finished = true
             ui.done()
         } else {
             copyTranslationResult()
@@ -390,7 +394,8 @@ on primary() {
 }
 
 on extraAction() {
-    if canFinish() && data.isInputMode && data.hasSend && !data.limitExceeded {
+    if canFinish() && !finished && data.isInputMode && data.hasSend && !data.limitExceeded {
+        finished = true
         translate.apply(true)
         ui.done()
     }
@@ -723,6 +728,9 @@ Screen {
                         Media("translate.rich:" + translatedRichKey()).selectable(data.canCopy).fillWidth().id("translated_rich")
                     } else {
                         RichLabel(spans: translatedSpans(), role: .text).selectable(data.canCopy).fillWidth().id("translated_text")
+                        if data.failed {
+                            TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("try_again").onTap { request() }
+                        }
                     }
                 }.padding(leading: rowInset, top: 12, bottom: showCopy ? 16 : 12, trailing: rowInset).fillWidth().id("translated")
 

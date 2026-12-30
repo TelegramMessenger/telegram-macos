@@ -41,6 +41,9 @@ state matches = ["peers": [], "messages": [], "loading": false, "completed": nil
 state target = ""
 state unlinking = ""
 state appLocale = nil from app.locale()
+state shortcuts = nil from app.shortcuts()
+
+func searchHint() = names.searchHint(shortcuts)
 
 func searchSources() = [
     ["id": "all", "key": "Search.Filter.AllChats"],
@@ -175,7 +178,7 @@ on search(text) {
     mark = nil
     query = text
     page = 0
-    if !searching {
+    if !searching || (tagged && text == "") {
         externalPeer = ""
         tagged = false
         filter = "chats"
@@ -196,7 +199,8 @@ on globalSearch(text, peer, public) {
 }
 
 on searchFilter(id) {
-    if filter != id || messageSource != "all" { mark = nil }
+    if filter == id { return }
+    mark = nil
     filter = id
     messageSource = "all"
     page = 0
@@ -205,6 +209,7 @@ on searchFilter(id) {
 on searchSourceMenu() { ui.menu("searchSource", sourceOptions()) }
 
 on searchSource(id) {
+    if tagged && filter == "thisChat" { return }
     if find(searchSources(), source => source.id == id) != nil {
         if messageSource != id { mark = nil }
         messageSource = id
@@ -285,7 +290,7 @@ component CommunityHeader() {
             }.frame(height: 50).fillWidth()
             HStack(spacing: 10) {
                 if !searching && backWidth == 0 { CommunityBack() }
-                BorderedSearchInput(text: $query, placeholder: keyLabel(l10n("ChatList.Search.Placeholder"))).frame(height: 30).fillWidth()
+                BorderedSearchInput(text: $query, placeholder: searchHint()).frame(height: 30).fillWidth()
                     .id("search")
                     .onChange { emit("search", newValue) }.onFocus { emit("searchFocus", focused && (responder || query != "")) }
             }.frame(height: 30).margin(leading: 10, bottom: 10, trailing: 10).fillWidth()
@@ -420,6 +425,8 @@ VStack(spacing: 0) {
                             if tagged && (filter == "publicPosts" || filter == "myMessages") {
                                 LinkRow(title: l10n("Search.Separator.ShowAsMessages"), id: "show-tagged-messages")
                                     .onTap { emit("showTaggedMessages") }
+                            } else if tagged && filter == "thisChat" {
+                                Header(text: l10n("Search.Separator.Messages"))
                             } else {
                                 let source = find(searchSources(), source => source.id == messageSource)
                                 SectionBandPicker(text: upper(l10n("Search.Separator.Messages")), value: l10n("Search.Filter.From", l10n(source.key)))

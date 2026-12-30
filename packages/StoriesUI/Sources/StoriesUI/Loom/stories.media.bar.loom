@@ -15,9 +15,9 @@ func hasItems() = data.itemCount == nil || data.itemCount > 0
 func moreMenu() = data.archived ? (hasItems() ? [selectItem()] : []) : (hasItems() ? [archiveItem(), selectItem()] : [archiveItem()])
 
 on more(id) {
-    if id == "archive" {
+    if id == "archive" && !data.archived {
         ui.publish(["action": "openArchive"])
-    } else if id == "select" {
+    } else if id == "select" && hasItems() {
         ui.publish(["action": "toggleSelection"])
     }
 }
@@ -26,13 +26,9 @@ ZStack {
     if data.selecting {
         TextButton(title: l10n("Navigation.Done"), size: 13, weight: "medium", color: "accent")
             .id("done").onTap { ui.publish(["action": "toggleSelection"]) }
-    } else {
+    } else if count(moreMenu()) > 0 {
         ImageButton(image: "icon.chatActions", highlightImage: "icon.chatActionsActive", width: 70, height: 50)
             .accessibility(l10n("VoiceOver.Common.More"), role: "button")
-            .id("more").tapOnPress().onTap {
-                if count(moreMenu()) > 0 {
-                    ui.menu("more", moreMenu())
-                }
-            }
+            .id("more").tapOnPress().onTap { ui.menu("more", moreMenu()) }
     }
 }.frame(width: 70, height: 50)

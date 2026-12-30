@@ -1,5 +1,6 @@
 import Foundation
 import InputDataUI
+import InAppSettings
 import AppAnalytics
 import ChatCore
 import ChatHistoryModel
@@ -437,7 +438,6 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
         } else {
             textEffect = nil
         }
-        updateComposer()
         chatInteraction.focusInputField()
         aura?.setListening(true, animated: true)
     }
@@ -447,7 +447,9 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
         guard isActive, !updatingComposer, let chatInteraction else { return }
         textEffect?.cancelReveal()
         let current = chatInteraction.presentation.effectiveInput
-        guard input.inputText != current.inputText || input.attributes != current.attributes || input.selectionRange != current.selectionRange else { return }
+        let isEdited = input.inputText != current.inputText || input.attributes != current.attributes
+        guard isEdited || input.selectionRange != current.selectionRange else { return }
+        if isEdited { composerBase = input }
         insertion = makeInsertion(input, consumedTranscript: text)
         sessionStart = nil
     }
@@ -485,8 +487,7 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
 
     private func updateComposer() {
         guard let insertion, let chatInteraction else { return }
-        let result = insertion.compose(text)
-        let state = result.text.textInputState()
+        let state = insertion.compose(text).text.textInputState()
         guard state != chatInteraction.presentation.effectiveInput else { return }
         let previousText = chatInteraction.presentation.effectiveInput.inputText
         updatingComposer = true
@@ -511,7 +512,7 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
         guard recordedAudio else {
             return ["live": .bool(Self.isLiveDictationEnabled), "active": .bool(isActive),
                     "recording": .bool(chatInteraction?.presentation.recordingState != nil),
-                    "shortcut": .string(ChatDictationShortcut.current.rawValue)]
+                    "shortcut": .string(ChatDictationShortcut.current.rawValue), "shortcutKey": .string(Shortcuts.shared.shortcuts(for: "edit_media").first?.text ?? "")]
         }
         guard Self.hasSystemSpeech else { return ["recorded": true] }
         typealias Factory = ChatDictationEngineFactory

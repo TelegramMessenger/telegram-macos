@@ -26,15 +26,14 @@ extension ChatControllerView {
             guard let index = history.item(stableId: ChatHistoryEntryId.bottom).flatMap(history.index(of:)) else { return }
             if slides && (history.positionBridge.isPinned || history.visibleRows().contains(index)) {
                 history.noteHeightOfRowWithVerticalAnimation(index)
-            } else {
-                history.noteHeightOfRow(index, false)
-            }
+            } else { history.noteHeightOfRow(index, false) }
         }
     }
 
     public func inputChanged(height: CGFloat, animated: Bool) {
         Platform.current.compositor.batch {
-            if view.superview != nil { moveComposer(animated: animated) }
+            defer { loomHistoryList.motion.policy.slideCurve = nil }
+            if view.superview != nil { moveComposer(height: height, animated: animated) }
             syncHistoryInset(height, animated: animated)
         }
     }

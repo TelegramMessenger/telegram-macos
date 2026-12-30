@@ -45,25 +45,25 @@ extension TelegramEngine {
         let data = data
         let previousPeerCache = Atomic<[EnginePeer.Id: EnginePeer]>(value: [:])
         let previousActivities = Atomic<PeerListState.InputActivities?>(value: nil)
-        return account.allPeerInputActivities()
+        #if TELEGRAM_PHONE_LAB
+        let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_780_012))
+        let activities = Signal<[PeerActivitySpace: [(EnginePeer.Id, PeerInputActivity)]], NoError>.single([PeerActivitySpace(peerId: id, category: .global): [(id, .typingText)]])
+        #else
+        let activities = account.allPeerInputActivities()
+        #endif
+        return activities
             |> mapToSignal { activitiesByPeerId -> Signal<[PeerActivitySpace: [PeerListState.InputActivities.Activity]], NoError> in
-                var foundAllPeers = true
-                var cachedResult: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [:]
-                previousPeerCache.with { dict -> Void in
-                    for (chatPeerId, activities) in activitiesByPeerId {
-                        var cachedChatResult: [PeerListState.InputActivities.Activity] = []
-                        for (peerId, activity) in activities {
-                            if let peer = dict[peerId] {
-                                cachedChatResult.append(.init(peer, activity))
-                            } else {
-                                foundAllPeers = false
-                                break
-                            }
-                            cachedResult[chatPeerId] = cachedChatResult
+                let cached = previousPeerCache.with { peers -> [PeerActivitySpace: [PeerListState.InputActivities.Activity]]? in
+                    var result: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [:]
+                    for (space, activities) in activitiesByPeerId {
+                        for (id, activity) in activities {
+                            guard let peer = peers[id] else { return nil }
+                            result[space, default: []].append(.init(peer, activity))
                         }
                     }
+                    return result
                 }
-                if foundAllPeers { return .single(cachedResult) }
+                if let cached { return .single(cached) }
                 return data.get(EngineDataMap(Set(activitiesByPeerId.values.joined().map(\.0)).map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:)))) |> map { peers in
                     var result: [PeerActivitySpace: [PeerListState.InputActivities.Activity]] = [:]
                     var peerCache: [EnginePeer.Id: EnginePeer] = [:]
@@ -78,8 +78,6 @@ extension TelegramEngine {
                     return result
                 }
             }
-            |> map { activities in
-                previousActivities.modify { mergePeerListInputActivities(current: $0, next: activities) } ?? .init(activities: [:])
-            }
+            |> map { activities in previousActivities.modify { mergePeerListInputActivities(current: $0, next: activities) } ?? .init(activities: [:]) }
     }
 }

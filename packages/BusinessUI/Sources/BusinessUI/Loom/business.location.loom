@@ -17,6 +17,7 @@ import "./business.shared.loom"
 
 state loc = nil from business.location()
 state address = ""
+state automaticAddress = false
 state addressLoaded = false
 state editedPoint = nil
 state changed = false
@@ -39,25 +40,32 @@ on change(name) {
         if address == "" { address = savedAddress() ?? "" }
     }
 }
-on edited() { changed = mapped(address, currentPoint()) != mapped(savedAddress(), loc ?? ["lat": nil, "lon": nil]) }
+on edited() {
+    changed = mapped(address, currentPoint()) != mapped(savedAddress(), loc ?? ["lat": nil, "lon": nil])
+    if saving != nil { saving = ["loading": saving.loading == true, "enabled": changed] }
+}
 on input(id, text) {
     time.cancelAwaits()
+    automaticAddress = false
     emit("edited")
 }
 on picked(lat, lon) {
     time.cancelAwaits()
     editedPoint = ["lat": lat, "lon": lon]
+    if automaticAddress { address = "" }
     emit("edited")
     if address == "" {
+        automaticAddress = true
         let street = await app.geocode(lat, lon)
         if address == "" {
-            address = street
+            address = street ?? ""
             emit("edited")
         }
     }
 }
 on removeMap() {
     time.cancelAwaits()
+    automaticAddress = false
     editedPoint = ["lat": nil, "lon": nil]
     emit("edited")
 }
@@ -69,7 +77,7 @@ on done() {
         saving = ["loading": true]
         var failure = nil
         try {
-            if (await race(business.setLocation(address, point.lat, point.lon), time.sleep(businessSaveTimeout))) == true {
+            if (await race(business.setLocation(trim(address), point.lat, point.lon), time.sleep(businessSaveTimeout))) == true {
                 failure = "timeout"
             } else {
                 ui.toast(l10n("Business.Updated"))
@@ -78,7 +86,7 @@ on done() {
         } catch error {
             failure = error
         }
-        saving = ["loading": false]
+        saving = ["loading": false, "enabled": changed]
         if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
     }
 }

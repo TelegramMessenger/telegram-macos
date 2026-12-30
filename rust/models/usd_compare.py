@@ -197,29 +197,48 @@ if arguments.count >= 3, arguments[1] == "dump" {
 '''
 
 
+def swift_sources(folder):
+    files = sorted(folder.glob("*.swift"))
+    if not files:
+        parser.error(f"No Swift reference sources in {folder}")
+    for path in files:
+        bridge = re.search(r"\bimport\s+(TelegramRust|CLoomBridge)\b", path.read_text(encoding="utf-8"))
+        if bridge:
+            parser.error(f"{path} imports {bridge[1]}. Use --swift-app and --loom from before the Rust port.")
+    return files
+
+
 def build(out, loom, readers, inflate):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     swiftc = os.environ.get("SWIFTC", "swiftc")
     flags = ["-O", "-wmo", "-package-name", "loom", "-j", "8", "-module-cache-path", str(out / "modules")]
-    sources = Path(loom) / "Sources"
+    sources = loom.resolve() / "Sources"
+    files = swift_sources(readers)
     modules = [("LoomPortableSIMD", sources, []), ("LoomSIMD", sources, []), ("LoomWireBytes", sources, []), ("LoomModelPayload", sources, []),
                ("BoundedInflate", Path(inflate), [])]
     for module, base, _ in modules:
-        files = sorted((base / module).glob("*.swift"))
+        module_files = swift_sources(base / module)
         subprocess.run([swiftc, *flags, "-parse-as-library", "-emit-object", "-emit-module", "-module-name", module,
-                        "-emit-module-path", out / f"{module}.swiftmodule", "-I", out, *files, "-o", out / f"{module}.o"], check=True, cwd=out)
+                        "-emit-module-path", out / f"{module}.swiftmodule", "-I", out, *module_files, "-o", out / f"{module}.o"], check=True, cwd=out)
     program = out / "swift-reference"
     driver = out / "main.swift"
     driver.write_text(SWIFT)
-    files = sorted(Path(readers).glob("*.swift"))
     objects = [out / f"{module}.o" for module, _, _ in modules]
     subprocess.run([swiftc, *flags, "-I", out, *files, driver, *objects, "-o", program], check=True, cwd=out)
     return program
 
 
+def check_record(path):
+    if path.is_file():
+        with path.open("rb") as previous:
+            if any(line.count(b"\t") > 4 for line in previous):
+                parser.error(f"{path} contains answers for multiple platforms. Use --record with a separate file.")
+
+
 parser = argparse.ArgumentParser(description="Compare the Rust and Swift USD readers.")
 parser.add_argument("out", type=Path)
+parser.add_argument("--swift-app", type=Path, help="local telegram-macos checkout with the Swift USD reader and BoundedInflate")
 parser.add_argument("--loom", type=Path, required=True, help="Loom sources at the pinned commit (Sources/LoomModelPayload, LoomSIMD, LoomPortableSIMD, LoomWireBytes)")
 parser.add_argument("--modes", default="layer")
 parser.add_argument("--random", type=int, default=2000)
@@ -227,15 +246,20 @@ parser.add_argument("--thin", type=int, default=1)
 parser.add_argument("--scenes", type=int, default=150)
 parser.add_argument("--skeletons", type=int, default=120)
 parser.add_argument("--compositions", type=int, default=150)
-parser.add_argument("--record", type=Path, help="write answers of Swift that Rust gives too, for tests/usd.txt")
+parser.add_argument("--record", type=Path, help="write matching answers to a single-platform file with --modes payload")
 parser.add_argument("--strict", action="store_true", help="a refusal for a feature that is not in yet counts as a difference")
 args = parser.parse_args()
+if args.record:
+    check_record(args.record)
+    if "payload" not in args.modes.split(","):
+        parser.error("no payload answers to record without --modes payload")
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
 repo = crate.parents[1]
-readers = repo / "packages/ModelPreviewUI/Sources/ModelPreviewReaders"
-swift = build(out, args.loom, readers, repo / "packages/BoundedInflate/Sources")
+reference = (args.swift_app or repo).resolve()
+readers = reference / "packages/ModelPreviewUI/Sources/ModelPreviewReaders"
+swift = build(out, args.loom, readers, reference / "packages/BoundedInflate/Sources")
 env = dict(os.environ, CARGO_TARGET_DIR=str(out / "target"), RUSTFLAGS="-C overflow-checks=on")
 subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "usd_compare"], env=env, check=True)
 rust = out / "target/release/examples/usd_compare"
@@ -480,9 +504,13 @@ if args.record:
         chosen += pick.sample(errors[kind], min(len(errors[kind]), 6))
     for mode in accepted:
         chosen += pick.sample(accepted[mode], min(len(accepted[mode]), 30))
-    with open(args.record, "w") as handle:
-        for index in sorted(set(chosen)):
-            mode, limit, data, files = cases[index]
-            names = ",".join(f"{name.encode().hex()}:{content.hex()}" for name, content in files)
-            handle.write(f"{mode}\t{limit}\t{data.hex()}\t{names}\t{fingerprint(swift_out[index])}\n")
-    print(f"recorded {len(set(chosen))} answers in {args.record}")
+    if not chosen:
+        parser.error("no payload answers matched the recording criteria")
+    records = []
+    for index in sorted(set(chosen)):
+        mode, limit, data, files = cases[index]
+        names = ",".join(f"{name.encode().hex()}:{content.hex()}" for name, content in files)
+        records.append(f"{mode}\t{limit}\t{data.hex()}\t{names}\t{fingerprint(swift_out[index])}\n")
+    check_record(args.record)
+    args.record.write_text("".join(records), encoding="utf-8")
+    print(f"recorded {len(records)} answers in {args.record}")

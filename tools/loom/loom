@@ -13,36 +13,33 @@ case "$1" in help|--help|-h) echo '  loom drive <screen-id>    open a mock and a
 export LOOM_DEVELOPER_CLI=1
 run_loom_binary() {
     if [ "$2" = "--print-bin-path" ]; then printf '%s\n' "$1"; exit 0; fi
-    case "$2" in
-        lsp|fuzz|fuzz-run|fuzz-input)
-            if [[ "$OSTYPE" != darwin* && -z "${LOOM_BIN:-}" ]]; then
-                local swift="$1"
-                shift
-                exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "$key" "$@"
-            fi
-            ;;
-        check|compile|*.loom)
-            local swift="$1"
+    local swift="$1"
+    shift
+    case "$1" in
+        export-profile) unset LOOM_DEVELOPER_CLI; exec "$swift" "$@" ;;
+        contracts|skin-report|skin-check|skin-contracts|dev|mcp)
+            exec "$swift" "$@" ;;
+        docs)
+            if [[ $# == 2 && $2 == loom-dev-mcp ]]; then exec "$swift" "$@"; fi ;;
+        test|validate|tree|run|profile|budget|record|bench|task|shot|query|previews|tool|tools|help|--help|-h|lsp|fuzz|fuzz-run|fuzz-input)
+            if [[ "$OSTYPE" == darwin* ]]; then exec "$swift" "$@"; fi ;;
+        compile)
             shift
-            if [ "$1" = compile ]; then
-                shift
-                if [ "$#" = 0 ]; then echo 'usage: loom compile <input.loom> [-o output.loomb]' >&2; exit 2; fi
-                set -- "$@" --host-prelude
-            fi
-            if [ -n "${LOOM_BIN:-}" ] || [ "${2:-}" = --drive ]; then
-                if [ "$1" != check ] && [ "${2:-}" != --drive ]; then unset LOOM_DEVELOPER_CLI; fi
-                exec "$swift" "$@"
-            fi
-            exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "$key" "$@"
-            ;;
+            if [ "$#" = 0 ]; then echo 'usage: loom compile <input.loom> [-o output.loomb]' >&2; exit 2; fi
+            set -- "$@" --host-prelude ;;
+        *.loom)
+            if [[ "$OSTYPE" == darwin* && "${2:-}" == --drive ]]; then exec "$swift" "$@"; fi ;;
     esac
-    exec "$@"
+    exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "${key:-}" "$@"
 }
 if [ -n "${LOOM_BIN:-}" ]; then run_loom_binary "$LOOM_BIN" "$@"; fi
+usable_cli() {
+    [[ -f "$1" && -s "$1" && -x "$1" ]]
+}
 sh "$root/tools/loom/require-engine.sh" "$root"
 mkdir -p "$build/module-cache" "$build/cache" "$build/config" "$build/security"
 stamp="$build/loomc-telegram.stamp"
-packages=(Loom TelegramRust LoomStore LoomTelegram LoomTelegramCLI LoomCompilerXPC LoomTelegramAPI BoundedInflate NumberPluralization PlatformServices Strings)
+packages=(Loom TelegramRust LoomStore LoomTelegram LoomTelegramCLI LoomCompilerXPC LoomTelegramAPI BoundedInflate PlatformServices Strings)
 inputs=(Sources Plugins Package.swift Package.resolved)
 rust="$root/rust/app"
 export LOOM_RUST_LIBRARY="$build/bridge"
@@ -122,10 +119,15 @@ for file in map(Path, sys.argv[2:]):
     deps = file.parent / "deps"
     artifacts = {lib.stem[3:] for lib in deps.glob("lib*.rlib")}
     artifacts.update(p.stem for p in deps.glob("telegram_rust-*.d"))
-    if not crates <= {name.rpartition("-")[0] for name in artifacts}:
+    records = {deps / (name + ".d"): name.rpartition("-")[0] for name in artifacts}
+    root = deps / "telegram_rust.d"
+    if root.is_symlink() or root.exists():
+        records[root] = "telegram_rust"
+    if not crates <= set(records.values()):
         sys.exit(1)
-    records = (deps / (name + ".d") for name in artifacts if name.rpartition("-")[0] in crates)
-    for record in records:
+    for record, crate in records.items():
+        if crate not in crates:
+            continue
         if record.is_symlink() or not record.is_file():
             sys.exit(1)
         with record.open() as f:
@@ -141,6 +143,9 @@ source_key() {
     local paths=(tools/loom-bindings tools/loom_app_data.py tools/l10n_generate.py tools/loom/compiler.py
                  rust ':(exclude,glob)rust/*/compare*.py') package input
     for package in "${packages[@]:1}"; do for input in "${inputs[@]}"; do paths+=("packages/$package/$input"); done; done
+    if [[ "$bridge" = libloom_bridge.dylib && ( "${LOOM_PORTABLE:-}" != 1 || -n "${TELEGRAM_ENGINE:-}" ) ]]; then
+        paths+=(packages/PlatformMac/Package.swift packages/PlatformMac/Sources/PlatformColorMac)
+    fi
     {
         printf '%s\0' "$bridge"
         if [ "${CARGO_ENCODED_RUSTFLAGS+x}" ]; then
@@ -162,7 +167,7 @@ if [ -f "$stamp" ] && [ -f "$stamp.key" ] && [ -f "$bridge_file" ] && [ -s "$bri
         full="$(source_key full)"
         if [ "$saved" = "$full" ]; then key="$full"; fi
     fi
-    if [ -x "$stamped_bin" ] && [ -n "$key" ] && [ "$saved" = "$key" ]; then
+    if usable_cli "$stamped_bin" && [ -n "$key" ] && [ "$saved" = "$key" ]; then
         run_loom_binary "$stamped_bin" "$@"
     fi
 fi
@@ -171,6 +176,7 @@ if [ "${LOOM_CLI_NO_BUILD:-0}" = 1 ]; then
     exit 3
 fi
 full="${full:-$(source_key full)}"
+rm -f "$stamp"
 : > "$stamp.key"
 "$rust/build.sh" >&2
 key="$(standalone_key built)" || key="$full"
@@ -186,8 +192,10 @@ compile_log="$(mktemp "$build/loom-build.XXXXXXXX")"
 : > "$stamp.$$"
 trap 'rm -f "$compile_log" "$stamp.$$"' EXIT
 if ! swift build -j 4 "${build_args[@]}" --product loomc-telegram -Xswiftc -num-threads -Xswiftc 4 -Xswiftc -DLOOM_DIAGNOSTICS >"$compile_log" 2>&1 ||
-   ! bin="$(swift build "${build_args[@]}" --show-bin-path 2>>"$compile_log")"; then
+   ! bin="$(swift build "${build_args[@]}" --show-bin-path 2>>"$compile_log")" ||
+   ! usable_cli "$bin/loomc-telegram"; then
     cat "$compile_log" >&2
+    if [ -n "${bin:-}" ]; then printf 'Swift did not produce an executable loomc-telegram at %s\n' "$bin" >&2; fi
     if [[ " $* " == *" --json "* ]]; then
         printf '%s\n' '{"ok":false,"error":"Loom CLI build failed; see stderr"}'
     fi

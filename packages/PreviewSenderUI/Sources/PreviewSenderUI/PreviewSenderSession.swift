@@ -851,14 +851,14 @@ private final class PreviewSenderSession {
         prepareSenderOptions(_urls) { [weak self] options in
             guard let self else { return }
             guard let state = self.policy.initial(asMedia: self.asMedia, onlyMedia: options == [.media], canCollage: self.canCollage,
-                wantsCollage: FastSettings.isNeedCollage, slowMode: self.chat.presentation.slowMode != nil, count: self._urls.count) else { return }
+                wantsCollage: DeviceSettings.isNeedCollage, slowMode: self.chat.presentation.slowMode != nil, count: self._urls.count) else { return }
             self.sendingState = state
             self.submitMediaRequest()
         }
     }
 
     private func submitMediaRequest() {
-        sendingState.photoLimit = FastSettings.photoDimension
+        sendingState.photoLimit = DeviceSettings.photoDimension
         guard let request = attachments.request() else { return flushPendingRenderSend() }
         urlsAndStateValue.set(request)
     }
@@ -1176,7 +1176,7 @@ private final class PreviewSenderSession {
     func togglePaid() {
         guard !pendingActions.isClosed, !sent else { return }
         if sendingState.payAmount == nil {
-            let childAction = PreviewSenderChildAction(context: analyticsContext, isCurrent: capturePendingAction())
+            let childAction = AnalyticsDecision(context: analyticsContext, endOnResolve: false, isCurrent: capturePendingAction())
             analyticsMediaJourney?.step(.openPrice)
             guard let controller = LoomScreens.controller(
                 "media.paidprice", context: context,
@@ -1775,34 +1775,27 @@ private final class PreviewSenderSession {
 
     func returnKey(event: String, call: LoomCall) {
         guard AttachmentComposer.isFrontmost(hostModal),
-              let currentEvent = Platform.current.input.currentEvent, FastSettings.checkSendingAbility(for: currentEvent),
+              let currentEvent = Platform.current.input.currentEvent, InterfaceRules.checkSendingAbility(for: currentEvent),
               isReady, !textView.hasMarkedText else { return }
         call.send(event, [.string(currentEvent.modifiers.contains(.command) ? "cmdEnter" : "enter")])
-    }
-
-    func closeSent() {
-        hostModal?.closeDirectly(animationType: .noMorph)
     }
 
     func confirmDiscard(event: String, title: String, text: String, ok: String, call: LoomCall) {
         guard !pendingActions.isClosed, !sent else { return }
         analyticsMediaJourney?.step(.openConfirmation)
-        let childAction = PreviewSenderChildAction(context: analyticsContext, isCurrent: capturePendingAction())
+        let childAction = AnalyticsDecision(context: analyticsContext, endOnResolve: false, isCurrent: capturePendingAction())
+        let navigate = hostModal?.takeNavigationAfterDismissal()
         LoomAppUI.ask(text, title: title, ok: ok, for: context.window) { [weak self] answer in
-            if answer.ok {
-                childAction.resolve { call.send(event, []) }
-            } else {
-                childAction.resolve { self?.analyticsMediaJourney?.step(.cancelConfirmation) }
+            childAction.resolve {
+                if answer.ok {
+                    call.send(event, [])
+                    navigate?()
+                } else {
+                    self?.analyticsMediaJourney?.step(.cancelConfirmation)
+                }
             }
             childAction.dismissed()
         }
-    }
-
-    func prepareClose() {
-        if !sent {
-            analyticsMediaJourney?.cancel()
-        }
-        cleanup()
     }
 
     private func removeEffectOverlay() {
@@ -1922,7 +1915,7 @@ private final class PreviewSenderSession {
     }
 
     private func processEnter(_ event: PlatformInputEvent) -> Bool {
-        guard FastSettings.checkSendingAbility(for: event) else { return false }
+        guard InterfaceRules.checkSendingAbility(for: event) else { return false }
         if !textView.hasMarkedText, isReady {
             let via = event.modifiers.contains(.command) ? "cmdEnter" : "enter"
             _ = loomView?.handle("enterPressed", [.string(via)])
@@ -2136,14 +2129,18 @@ private final class PreviewSenderSession {
             openSendMenu(event: event, anchorId: anchor, entries: items, showEffects: effects, effectsTitle: title, call: call)
         case .clearMessageEffect: setMessageEffect(nil)
         case let .captionReturn(event): returnKey(event: event, call: call)
-        case .closeSentDraft: closeSent()
+        case .closeSentDraft: hostModal?.closeDirectly(animationType: .noMorph)
         case let .confirmDraftDiscard(event, title, text, ok): confirmDiscard(event: event, title: title, text: text, ok: ok, call: call)
         case let .confirmSendPayment(title, text, ok, checkbox): confirmPayment(title: title, text: text, ok: ok, checkbox: checkbox)
         case let .shakeCaption(all): shakeCaption(selectAll: all)
         case let .openCaptionLimitPremium(length): openCaptionLimitPremium(length: length)
         case .boostToUnrestrict: boostToUnrestrict()
         case let .trackMediaStep(step): trackStep(step)
-        case .closeAttachmentDraft: prepareClose()
+        case .closeAttachmentDraft:
+            if !sent {
+                analyticsMediaJourney?.cancel()
+            }
+            cleanup()
         }
     }
 

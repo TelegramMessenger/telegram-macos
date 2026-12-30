@@ -54,10 +54,14 @@ test "hideMembers waits for the size limit and reads it as a number or a text, o
     expect(!showHideMembers())
 }
 
-test "hideMembers needs the invite permission, a group and a known state" {
-    set(data: [...data, "canAddMembers": false])
+test "hideMembers needs the right to ban, a group and a known state" {
+    set(data: [...data, "canAddMembers": true, "canBanMembers": false])
     expect(!showHideMembers())
-    set(data: [...data, "canAddMembers": true, "isChannel": true])
+    expect(!element("hideMembers").exists)
+    set(data: [...data, "canAddMembers": false, "canBanMembers": true])
+    expect(showHideMembers())
+    expect(element("hideMembers").exists)
+    set(data: [...data, "isChannel": true])
     expect(!showHideMembers())
     set(data: [...data, "isChannel": false, "membersHidden": nil])
     expect(!showHideMembers())

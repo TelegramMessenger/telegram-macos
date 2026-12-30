@@ -1,4 +1,5 @@
 title "News.Settings.TranslateTo"
+meta host = "NewsUI.NewsSettingsPage"
 requires account
 
 import searchField from "telegram:searchfield"

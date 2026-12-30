@@ -68,7 +68,10 @@ extension ChatLoomDrawnService {
         if interactive {
             result.layers = [.clip(frame, radius: 0, result.layers, press: layout.dimension("press"), key: "text")]
         }
-        result.regions.append((.text, frame))
+        result.regions.append((item.similar == nil ? .text : .similar, frame))
+        if layout["similar"]?.asList != nil, let more = layout["more"] {
+            result.similar = item.similarStrip(layout.frame("similar"), more: more)
+        }
         if layout["wallet"]?.asList != nil {
             result.layers.append(.walletTransfer(layout.frame("wallet")))
         }
@@ -110,6 +113,8 @@ extension ChatLoomDrawnService {
         case let (.topic, item as ChatLoomHistoryTopicItem):
             guard let interaction = item.interaction, case let .topicSeparator(_, type, _, _) = item.entry else { return false }
             interaction.updateChatLocationThread(type.threadId)
+        case let (.similar, item as ChatLoomHistoryServiceItem):
+            item.openSimilar("toggle")
         case let (.datePill, item as ChatLoomHistoryDateItem):
             item.activateDate()
         case let (.updateApp, item as ChatCompactUnsupportedItem):

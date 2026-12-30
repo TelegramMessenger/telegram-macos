@@ -50,15 +50,15 @@ enum StartMapPictures {
     }
 
     static func fetchedData(_ account: Account, _ resource: TelegramMediaResource) -> Signal<Data?, NoError> {
-        let mediaBox = account.postbox.mediaBox
+        let resources = TelegramEngine(account: account).resources
         let ended = Signal<Data?, NoError> { subscriber in
-            return fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .image, reference: .standalone(resource: resource))
+            return resources.fetch(reference: .standalone(resource: resource), userLocation: .other, userContentType: .image)
             .start(error: { _ in subscriber.putCompletion() }, completed: { subscriber.putCompletion() })
         }
-        let read = mediaBox.resourceData(resource, option: .complete(waitUntilFetchStatus: false), attemptSynchronously: true)
+        let read = resources.data(resource: EngineMediaResource(resource), attemptSynchronously: true)
         |> take(1)
         |> map { data -> Data? in
-            guard data.complete, data.size > 0, data.size <= Int64(largestAnswer) else { return nil }
+            guard data.isComplete, data.availableSize > 0, data.availableSize <= Int64(largestAnswer) else { return nil }
             return data.read()
         }
         return ended |> then(read)

@@ -1,8 +1,13 @@
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -154,6 +159,27 @@ class RewriteManifestTests(unittest.TestCase):
             tool.rewrite_manifest('.package(path: "TGUIKit")'),
             '.package(name: "LoomNative", path: "LoomNative")',
         )
+
+
+class MainTests(unittest.TestCase):
+    def test_a_swift_file_that_is_not_utf8_is_named_and_the_rest_is_still_handled(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            (root / "packages/A").mkdir(parents=True)
+            (root / "packages/A/Latin.swift").write_bytes(b"// caf\xe9\nimport TGUIKit\n")
+            (root / "packages/A/Plain.swift").write_text("import TGUIKit\n", encoding="utf-8")
+            for arguments, rewritten in (["--check"], "import TGUIKit\n"), ([], "import LoomNative\n"):
+                with self.subTest(arguments=arguments):
+                    out, errors = io.StringIO(), io.StringIO()
+                    with patch.object(tool, "ROOT", name), patch.object(sys, "argv", ["tguikit-imports", *arguments]), \
+                            contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+                        code = tool.main()
+                    self.assertEqual(code, 1)
+                    self.assertEqual(errors.getvalue().splitlines()[0], "error: packages/A/Latin.swift is not UTF-8")
+                    self.assertEqual(out.getvalue(), "packages/A/Plain.swift\n")
+                    self.assertEqual((root / "packages/A/Latin.swift").read_bytes(), b"// caf\xe9\nimport TGUIKit\n")
+                    self.assertEqual((root / "packages/A/Plain.swift").read_text(encoding="utf-8"), rewritten)
 
 
 if __name__ == "__main__":

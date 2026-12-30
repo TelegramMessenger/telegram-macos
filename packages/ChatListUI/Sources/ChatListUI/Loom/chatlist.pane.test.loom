@@ -175,3 +175,23 @@ test "only the contacts box has the sort button, and it changes the stored order
     handle("skinChanged", args: [["searchOverlay": 1], true])
     expect(sortButton.hidden)
 }
+
+test "hidden sort button, empty or repeat search shows, and closing idle search are ignored" {
+    set(width: 320, height: 600, list: "rows", contacts: false, boxed: false)
+    handle("rightButton")
+    expectCall("settings.set", count: 0)
+    handle("showSearch", args: ["", true])
+    handle("closeSearch", args: [true])
+    expect(search == "" && outgoing == "")
+    expectEvent("siblingSearch", count: 0)
+    expectEvent("leaveSearch", count: 0)
+    expectEvent("release", count: 0)
+    handle("showSearch", args: ["s1", true])
+    handle("showSearch", args: ["s1", true])
+    expectEvent("siblingSearch", count: 1)
+    handle("closeSearch", args: [true])
+    handle("closeSearch", args: [true])
+    expectEvent("siblingSearch", count: 2)
+    expectEvent("release", count: 0)
+    expect(outgoing == "s1")
+}

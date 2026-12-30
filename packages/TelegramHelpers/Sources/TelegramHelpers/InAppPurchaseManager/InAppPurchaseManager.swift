@@ -5,48 +5,13 @@ import TelegramCore
 import InAppSettings
 import TelegramContext
 
-
-
-
-private let productIdentifiers = [
-    "org.telegram.telegramPremium.annual",
-    "org.telegram.telegramPremium.semiannual",
-    "org.telegram.telegramPremium.monthly",
-    "org.telegram.telegramPremium.twelveMonths",
-    "org.telegram.telegramPremium.sixMonths",
-    "org.telegram.telegramPremium.threeMonths",
-
-    "org.telegram.telegramPremium.threeMonths.code_x1",
-    "org.telegram.telegramPremium.sixMonths.code_x1",
-    "org.telegram.telegramPremium.twelveMonths.code_x1",
-    
-    "org.telegram.telegramPremium.threeMonths.code_x5",
-    "org.telegram.telegramPremium.sixMonths.code_x5",
-    "org.telegram.telegramPremium.twelveMonths.code_x5",
-    
-    "org.telegram.telegramPremium.threeMonths.code_x10",
-    "org.telegram.telegramPremium.sixMonths.code_x10",
-    "org.telegram.telegramPremium.twelveMonths.code_x10",
-    
-    "org.telegram.telegramStars.topup.x15",
-    "org.telegram.telegramStars.topup.x25",
-    "org.telegram.telegramStars.topup.x50",
-    "org.telegram.telegramStars.topup.x75",
-    "org.telegram.telegramStars.topup.x100",
-    "org.telegram.telegramStars.topup.x150",
-    "org.telegram.telegramStars.topup.x250",
-    "org.telegram.telegramStars.topup.x350",
-    "org.telegram.telegramStars.topup.x500",
-    "org.telegram.telegramStars.topup.x750",
-    "org.telegram.telegramStars.topup.x1000",
-    "org.telegram.telegramStars.topup.x1500",
-    "org.telegram.telegramStars.topup.x2500",
-    "org.telegram.telegramStars.topup.x5000",
-    "org.telegram.telegramStars.topup.x10000",
-    "org.telegram.telegramStars.topup.x25000",
-    "org.telegram.telegramStars.topup.x35000"
-
-]
+private let productIdentifiers: Set<String> = {
+    let durations = ["threeMonths", "sixMonths", "twelveMonths"]
+    let codes = [1, 5, 10].flatMap { count in durations.map { "\($0).code_x\(count)" } }
+    let premium = (["annual", "semiannual", "monthly"] + durations + codes).map { "org.telegram.telegramPremium." + $0 }
+    let bundles = [15, 25, 50, 75, 100, 150, 250, 350, 500, 750, 1000, 1500, 2500, 5000, 10000, 25000, 35000]
+    return Set(premium + bundles.map { "org.telegram.telegramStars.topup.x\($0)" })
+}()
 
 public final class InAppPurchaseManager {
     public typealias Product = InAppPurchaseProduct
@@ -56,21 +21,27 @@ public final class InAppPurchaseManager {
 
     private final class PaymentTransactionContext {
         let purpose: PendingInAppPurchaseState.Purpose
-        let subscriber: (TransactionState) -> Void
+        let subscriber: Subscriber<PurchaseState, PurchaseError>
         
-        init(purpose: PendingInAppPurchaseState.Purpose, subscriber: @escaping (TransactionState) -> Void) {
-            self.purpose = purpose
+        init(_ purpose: AppStoreTransactionPurpose, _ subscriber: Subscriber<PurchaseState, PurchaseError>) {
+            self.purpose = .init(appStorePurpose: purpose)
             self.subscriber = subscriber
         }
-    }
     
-    private enum TransactionState {
-        case purchased(transactionId: String?)
-        case restored(transactionId: String?)
-        case purchasing
-        case failed(error: PlatformStoreError?)
-        case assignFailed
-        case deferred
+        func purchased(_ id: String?) {
+            guard let id else { return subscriber.putError(.generic) }
+            subscriber.putNext(.purchased(transactionId: id))
+            subscriber.putCompletion()
+        }
+
+        func failed(_ error: PlatformStoreError?) {
+            switch error?.reason {
+            case .cancelled: subscriber.putError(.cancelled)
+            case .network: subscriber.putError(.network)
+            case .notAllowed: subscriber.putError(.notAllowed)
+            default: subscriber.putError(.generic)
+            }
+        }
     }
     
     private let environment: InAppPurchaseEnvironment
@@ -101,8 +72,8 @@ public final class InAppPurchaseManager {
                 self?.update(transactions)
             case .restored:
                 self?.finishRestoring()
-            case let .restoreFailed(error):
-                self?.failRestoring(error)
+            case .restoreFailed:
+                self?.failRestoring()
             }
         }
         self.requestProducts()
@@ -119,7 +90,7 @@ public final class InAppPurchaseManager {
             }
             Logger.shared.log("InAppPurchaseManager", "Requesting products")
             self.isRequestingProducts = true
-            store.products(Set(productIdentifiers)) { [weak self] result in
+            store.products(productIdentifiers) { [weak self] result in
                 Queue.mainQueue().async {
                     self?.finishProductsRequest(result)
                 }
@@ -149,225 +120,74 @@ public final class InAppPurchaseManager {
     }
     
     public func buyProduct(_ product: Product, quantity: Int32 = 1, purpose: AppStoreTransactionPurpose) -> Signal<PurchaseState, PurchaseError> {
-        guard let store = self.environment.store, store.canMakePayments else {
-            return .fail(.cantMakePayments)
-        }
-        guard let storeProduct = product.storeProduct as? PlatformStoreProduct else {
-            return .fail(.generic)
-        }
-                
-        let accountPeerId = self.environment.accountPeerId
-        
-        Logger.shared.log("InAppPurchaseManager", "Buying: account \(accountPeerId), product \(product.id), price \(product.price)")
-        
-        let purpose = PendingInAppPurchaseState.Purpose(appStorePurpose: purpose)
-        
-        store.buy(storeProduct, quantity: Int(quantity), username: accountPeerId)
-        
-        let productIdentifier = product.id
-        let signal = Signal<PurchaseState, PurchaseError> { subscriber in
-            let disposable = MetaDisposable()
-            
-            self.stateQueue.async {
-                let paymentContext = PaymentTransactionContext(purpose: purpose, subscriber: { state in
-                    switch state {
-                        case let .purchased(transactionId), let .restored(transactionId):
-                            if let transactionId = transactionId {
-                                subscriber.putNext(.purchased(transactionId: transactionId))
-                                subscriber.putCompletion()
-                            } else {
-                                subscriber.putError(.generic)
-                            }
-                        case let .failed(error):
-                            if let error = error {
-                                let mappedError: PurchaseError
-                                switch error.reason {
-                                    case .cancelled:
-                                        mappedError = .cancelled
-                                    case .network:
-                                        mappedError = .network
-                                    case .notAllowed:
-                                        mappedError = .notAllowed
-                                    case .other:
-                                        mappedError = .generic
-                                }
-                                subscriber.putError(mappedError)
-                            } else {
-                                subscriber.putError(.generic)
-                            }
-                        case .assignFailed:
-                            subscriber.putError(.assignFailed)
-                        case .deferred, .purchasing:
-                            break
-                    }
-                })
-                self.paymentContexts[productIdentifier] = paymentContext
-                
-                disposable.set(ActionDisposable { [weak paymentContext] in
-                    self.stateQueue.async {
-                        if let current = self.paymentContexts[productIdentifier], current === paymentContext {
-                            self.paymentContexts.removeValue(forKey: productIdentifier)
-                        }
-                    }
-                })
+        guard let store = environment.store, store.canMakePayments else { return .fail(.cantMakePayments) }
+        guard let item = product.storeProduct as? PlatformStoreProduct else { return .fail(.generic) }
+        return Signal { [self] subscriber in
+            let context = PaymentTransactionContext(purpose, subscriber)
+            var claimed = false
+            stateQueue.sync {
+                guard self.paymentContexts[product.id] == nil else { return }
+                self.paymentContexts[product.id] = context
+                claimed = true
             }
-            
-            return disposable
+            guard claimed else { subscriber.putError(.notAllowed); return EmptyDisposable }
+            store.buy(item, quantity: Int(quantity), username: environment.accountPeerId)
+            return ActionDisposable { [weak context] in
+                self.stateQueue.async {
+                    if self.paymentContexts[product.id] === context { self.paymentContexts[product.id] = nil }
+                }
+            }
         }
-        return signal
     }
     
     private func finishProductsRequest(_ result: Result<[PlatformStoreProduct], Error>) {
-        self.isRequestingProducts = false
-        switch result {
-        case let .success(response):
-            let products = response.map { Product($0) }
-            Logger.shared.log("InAppPurchaseManager", "Received products \(products.map({ $0.id }).joined(separator: ", "))")
-            self.products = products
-            self.productsPromise.set(.single(products))
-        case let .failure(error):
-            Logger.shared.log("InAppPurchaseManager", "Product request failed: \(error.localizedDescription)")
-        }
+        isRequestingProducts = false
+        guard case let .success(response) = result else { return }
+        products = response.map(Product.init)
+        productsPromise.set(.single(products))
     }
     
-    private func receiptData() -> Data? {
-        do {
-            return try self.environment.store?.receipt()
-        } catch {
-            Logger.shared.log("InAppPurchaseManager", "Couldn't read receipt data with error: \(error.localizedDescription)")
-            return nil
-        }
-    }
+    private func receiptData() -> Data? { try? environment.store?.receipt() }
     
     private func update(_ transactions: [PlatformPurchase]) {
-        self.stateQueue.async { [self] in
-            let accountPeerId = self.environment.accountPeerId
-            
-            let paymentContexts = self.paymentContexts
-            
-            var transactionsToAssign: [PlatformPurchase] = []
-            for transaction in transactions {
-                if let applicationUsername = transaction.applicationUsername, applicationUsername != accountPeerId {
-                    continue
-                }
-                
-                let productIdentifier = transaction.productIdentifier
-                let transactionState: TransactionState?
-                switch transaction.state {
-                    case .purchased:
-                        switch self.assignments.status(of: transaction.transactionIdentifier) {
-                        case .new:
-                            transactionState = .purchased(transactionId: transaction.transactionIdentifier)
-                            Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? ""), original transaction \(transaction.originalTransactionIdentifier ?? "none") purchased")
-                            transactionsToAssign.append(transaction)
-                        case .inProgress:
-                            transactionState = nil
-                            Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") is already being assigned")
-                        case .finished:
-                            transactionState = nil
-                            Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") was already assigned, finishing")
-                            transaction.finish()
-                        }
-                    case .restored:
-                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? ""), original transaction \(transaction.originalTransactionIdentifier ?? "") restroring")
-                        let transactionIdentifier = transaction.transactionIdentifier
-                        transactionState = .restored(transactionId: transactionIdentifier)
-                    case let .failed(error):
-                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") failed \(error?.message ?? "")")
-                        transactionState = .failed(error: error)
-                        transaction.finish()
-                    case .purchasing:
-                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") purchasing")
-                        transactionState = .purchasing
-                        if let paymentContext = self.paymentContexts[transaction.productIdentifier] {
-                            let _ = self.environment.updatePendingState(
-                                transaction.productIdentifier,
-                                PendingInAppPurchaseState(
-                                    productId: transaction.productIdentifier,
-                                    purpose: paymentContext.purpose
-                                )
-                            ).start()
-                        }
-                    case .deferred:
-                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") deferred")
-                        transactionState = .deferred
-                    case nil:
-                        transactionState = nil
-                }
-                if let transactionState = transactionState {
-                    if let context = self.paymentContexts[productIdentifier] {
-                        context.subscriber(transactionState)
+        stateQueue.async { [self] in
+            let contexts = paymentContexts
+            var purchased: [PlatformPurchase] = []
+            for tx in transactions {
+                if let name = tx.applicationUsername, name != environment.accountPeerId { continue }
+                let product = tx.productIdentifier, buyer = contexts[product]
+                switch tx.state {
+                case .purchased:
+                    switch assignments.status(of: tx.transactionIdentifier) {
+                    case .new: purchased.append(tx); buyer?.purchased(tx.transactionIdentifier)
+                    case .inProgress: break
+                    case .finished: tx.finish()
                     }
+                case .restored: buyer?.purchased(tx.transactionIdentifier)
+                case let .failed(error): tx.finish(); buyer?.failed(error)
+                case .purchasing:
+                    if let buyer {
+                        _ = environment.updatePendingState(product, PendingInAppPurchaseState(productId: product, purpose: buyer.purpose)).startStandalone()
+                    }
+                case .deferred, nil: break
                 }
             }
-            
-            if !transactionsToAssign.isEmpty {
-                let transactionIds = transactionsToAssign.compactMap({ $0.transactionIdentifier }).joined(separator: ", ")
-                Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), sending receipt for transactions [\(transactionIds)]")
-                
-                guard let transaction = transactionsToAssign.first else {
-                    return
+            guard let id = purchased.first?.productIdentifier else { return }
+            let product = availableProducts |> filter { !$0.isEmpty } |> take(1) |> map { $0.first { $0.id == id } }
+            let pending = contexts[id].map { Signal<PendingInAppPurchaseState.Purpose?, NoError>.single($0.purpose) }
+                ?? (environment.pendingState(id) |> map { $0?.purpose })
+            let receipt = receiptData() ?? Data()
+            let ids = purchased.compactMap { $0.transactionIdentifier }
+            assignments.begin(ids)
+            let assign = combineLatest(product, pending) |> take(1) |> castError(AssignAppStoreTransactionError.self)
+                |> mapToSignal { [environment] item, purpose -> Signal<Never, AssignAppStoreTransactionError> in
+                    guard let purpose else { return .complete() }
+                    return environment.sendReceipt(receipt, purpose.appStorePurpose(product: item))
                 }
-                let productIdentifier = transaction.productIdentifier
-                
-                let products = self.availableProducts
-                |> filter { products in
-                    return !products.isEmpty
-                }
-                |> take(1)
-                
-
-                let product: Signal<InAppPurchaseManager.Product?, NoError> = products
-                |> map { products in
-                    if let product = products.first(where: { $0.id == productIdentifier }) {
-                        return product
-                    } else {
-                        return nil
-                    }
-                }
-                
-                let purpose: Signal<AppStoreTransactionPurpose, NoError>
-                if let paymentContext = paymentContexts[productIdentifier] {
-                    purpose = product
-                    |> map { product in
-                        return paymentContext.purpose.appStorePurpose(product: product)
-                    }
-                } else {
-                    purpose = combineLatest(
-                        product,
-                        self.environment.pendingState(productIdentifier)
-                    )
-                    |> mapToSignal { product, state -> Signal<AppStoreTransactionPurpose, NoError> in
-                        if let state = state {
-                            return .single(state.purpose.appStorePurpose(product: product))
-                        } else {
-                            return .complete()
-                        }
-                    }
-                }
-                
-                let receiptData = self.receiptData() ?? Data()
-                
-                self.environment.saveDebugReceipt(receiptData)
-                
-                self.assignments.begin(transactionsToAssign.compactMap { $0.transactionIdentifier })
-                
-                let assignedTransactions = transactionsToAssign
-                self.disposableSet.set(
-                    (purpose
-                    |> castError(AssignAppStoreTransactionError.self)
-                    |> mapToSignal { purpose -> Signal<Never, AssignAppStoreTransactionError> in
-                        return self.environment.sendReceipt(receiptData, purpose)
-                    }).start(error: { [weak self] _ in
-                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transactions [\(transactionIds)] failed to assign")
-                        self?.completeAssignment(of: assignedTransactions, paymentContexts: paymentContexts, failed: true)
-                    }, completed: { [weak self] in
-                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transactions [\(transactionIds)] successfully assigned")
-                        self?.completeAssignment(of: assignedTransactions, paymentContexts: paymentContexts, failed: false)
-                    }),
-                    forKey: transactionIds
-                )
+            let complete: (Bool) -> Void = { [weak self, purchased] failed in
+                self?.completeAssignment(of: purchased, paymentContexts: contexts, failed: failed)
             }
+            disposableSet.set(assign.start(error: { _ in complete(true) }, completed: { complete(false) }), forKey: ids.joined(separator: ", "))
         }
     }
     
@@ -381,7 +201,7 @@ public final class InAppPurchaseManager {
                     continue
                 }
                 if failed, let context {
-                    context.subscriber(.assignFailed)
+                    context.subscriber.putError(.assignFailed)
                 }
                 let _ = self.environment.updatePendingState(productIdentifier, nil).start()
             }
@@ -423,10 +243,9 @@ public final class InAppPurchaseManager {
         }
     }
     
-    private func failRestoring(_ error: PlatformStoreError?) {
+    private func failRestoring() {
         Queue.mainQueue().async {
             if let onRestoreCompletion = self.onRestoreCompletion {
-                Logger.shared.log("InAppPurchaseManager", "Transactions restoration failed with error \(error?.message ?? "")")
                 onRestoreCompletion(.failed)
                 self.onRestoreCompletion = nil
             }
@@ -437,45 +256,15 @@ public final class InAppPurchaseManager {
 
 
 final class PendingInAppPurchaseState: Codable {
-    enum CodingKeys: String, CodingKey {
-        case productId
-        case purpose
-        case storeProductId
-    }
-    
     enum Purpose: Codable {
-        enum DecodingError: Error {
-            case generic
-        }
-        
+        enum DecodingError: Error { case generic }
         enum CodingKeys: String, CodingKey {
-            case type
-            case peer
-            case peers
-            case boostPeer
-            case additionalPeerIds
-            case countries
-            case onlyNewSubscribers
-            case showWinners
-            case prizeDescription
-            case randomId
-            case untilDate
-            case stars
-            case users
-            case text
-            case entities
+            case type, peer, peers, boostPeer, additionalPeerIds, countries, onlyNewSubscribers, showWinners
+            case prizeDescription, randomId, untilDate, stars, users, text, entities
         }
         
         enum PurposeType: Int32 {
-            case subscription
-            case upgrade
-            case restore
-            case gift
-            case giftCode
-            case giveaway
-            case stars
-            case starsGift
-            case starsGiveaway
+            case subscription, upgrade, restore, gift, giftCode, giveaway, stars, starsGift, starsGiveaway
         }
         
         case subscription
@@ -661,19 +450,6 @@ final class PendingInAppPurchaseState: Codable {
         self.purpose = purpose
     }
     
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-
-        self.productId = try container.decode(String.self, forKey: .productId)
-        self.purpose = try container.decode(Purpose.self, forKey: .purpose)
-    }
-    
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-
-        try container.encode(self.productId, forKey: .productId)
-        try container.encode(self.purpose, forKey: .purpose)
-    }
 }
 
 private func pendingInAppPurchaseState(engine: TelegramEngine, productId: String) -> Signal<PendingInAppPurchaseState?, NoError> {
@@ -700,7 +476,6 @@ private func updatePendingInAppPurchaseState(engine: TelegramEngine, productId: 
 struct InAppPurchaseEnvironment {
     let accountPeerId: String
     let store: PlatformStore?
-    let saveDebugReceipt: (Data) -> Void
     let sendReceipt: (Data, AppStoreTransactionPurpose) -> Signal<Never, AssignAppStoreTransactionError>
     let pendingState: (String) -> Signal<PendingInAppPurchaseState?, NoError>
     let updatePendingState: (String, PendingInAppPurchaseState?) -> Signal<Never, NoError>
@@ -709,18 +484,6 @@ struct InAppPurchaseEnvironment {
         return InAppPurchaseEnvironment(
             accountPeerId: "\(engine.account.peerId.toInt64())",
             store: Platform.current.store,
-            saveDebugReceipt: { receiptData in
-#if DEBUG
-                let id = Int64.random(in: Int64.min ... Int64.max)
-                let fileResource = LocalFileMediaResource(fileId: id, size: Int64(receiptData.count), isSecretRelated: false)
-                engine.resources.storeResourceData(id: EngineMediaResource.Id(fileResource.id), data: receiptData)
-
-                let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: fileResource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/text", size: Int64(receiptData.count), attributes: [.FileName(fileName: "Receipt.dat")], alternativeRepresentations: [])
-                let message: EnqueueMessage = .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
-
-                let _ = enqueueMessages(account: engine.account, peerId: engine.account.peerId, messages: [message]).start()
-#endif
-            },
             sendReceipt: { receiptData, purpose in
                 return engine.payments.sendAppStoreReceipt(receipt: receiptData, purpose: purpose)
             },

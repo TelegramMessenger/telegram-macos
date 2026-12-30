@@ -13,47 +13,21 @@ extension TelegramChatColors {
         return message.associatedMessages[replyAttribute.messageId]?.effectiveAuthor
     }
 
+    private func line(_ own: PeerNameColors.Colors?, shown: Bool, _ color: PlatformColor, side: PlatformColor) -> PeerNameColors.Colors {
+        if let own, shown { return own }
+        return .init(main: color, secondary: own?.secondary == nil ? nil : side, tertiary: own?.tertiary == nil ? nil : side)
+    }
+
     public func replyTitle(message: EngineRawMessage?, incoming: Bool, bubbled: Bool, hasBubble: Bool, context: any AccountContextProtocol, presentation app: TelegramPresentationTheme) -> PeerNameColors.Colors {
-        var hasSecondary: Bool = false
-        var hasTertiary: Bool = false
-        
-        if let nameColor = replyAuthor(message)?.nameColor {
-            let color = nameColor.nameColors(context)
-            if (incoming || !bubbled) && !app.colors.parent.isMonochrome {
-                return color
-            }
-            hasSecondary = color.secondary != nil
-            hasTertiary = color.tertiary != nil
-        }
         let color = hasBubble ? (incoming ? app.colors.chatReplyTitleBubble_incoming : app.colors.chatReplyTitleBubble_outgoing) : app.colors.chatReplyTitle
-        
-        let secondary = hasSecondary ? color : nil
-        let tertiary = hasTertiary ? color : nil
-
-        return .init(main: color, secondary: secondary, tertiary: tertiary)
-
+        return line(replyAuthor(message)?.nameColor?.nameColors(context), shown: (incoming || !bubbled) && !app.colors.parent.isMonochrome, color, side: color)
     }
     
     public func blockColor(_ colors: PeerNameColors, message: EngineRawMessage, isIncoming: Bool, bubbled: Bool) -> PeerNameColors.Colors {
-        var hasSecondary: Bool = false
-        var hasTertiary: Bool = false
         let author = message.forwardInfo != nil ? message.forwardInfo?.author : message.effectiveAuthor
-        if let nameColor = author?.nameColor {
-            let color = nameColor.nameColors(colors)
-            if (isIncoming || !bubbled) && !palette.parent.isMonochrome {
-                return color
-            }
-            hasSecondary = color.secondary != nil
-            hasTertiary = color.tertiary != nil
-        }
         let color = bubbled ? (isIncoming ? self.palette.chatReplyTitleBubble_incoming : self.palette.chatReplyTitleBubble_outgoing) : self.palette.chatReplyTitle
-        
-        let secondary = hasSecondary ? color.withAlphaComponent(0.2) : nil
-        let tertiary = hasTertiary ? color.withAlphaComponent(0.2) : nil
-
-        return .init(main: color, secondary: secondary, tertiary: tertiary)
+        return line(author?.nameColor?.nameColors(colors), shown: (isIncoming || !bubbled) && !palette.parent.isMonochrome, color, side: color.withAlphaComponent(0.2))
     }
-    
     
     public func replyPattern(_ message: EngineRawMessage?) -> Int64? {
         return replyAuthor(message).flatMap { backgroundEmojiId(of: $0, nameColor: $0.nameColor) }

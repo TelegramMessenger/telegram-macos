@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegram

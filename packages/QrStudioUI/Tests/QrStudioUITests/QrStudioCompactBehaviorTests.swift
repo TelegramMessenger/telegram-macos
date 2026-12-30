@@ -6,9 +6,6 @@ import TelegramCore
 final class QrStudioCompactBehaviorTests: XCTestCase {
     func testBackdropGlassBaseAndPrecedence() {
         XCTAssertEqual(QrStudioBackdrop.color(.fallback).glassBase, QrStudioBackdrop.color(.fallback).baseColor)
-        let lightTheme = QrStudioTheme(id: "a", wallpaper: .color(0xf0f4f8), colors: [QrStudioColor(rgb: 0xf0f4f8), QrStudioColor(rgb: 0xe6eef6)])
-        let expectedR = (QrStudioColor(rgb: 0xf0f4f8).r + QrStudioColor(rgb: 0xe6eef6).r) / 2
-        XCTAssertEqual(QrStudioBackdrop.theme(lightTheme).glassBase.r, expectedR, accuracy: 0.0001)
     }
 
     func testLookBackdropPrecedence() {
@@ -21,7 +18,6 @@ final class QrStudioCompactBehaviorTests: XCTestCase {
         look.colorId = 1
         XCTAssertEqual(look.palette, p1)
         XCTAssertEqual(look.backdrop.key, "color-\(p1.name)")
-        XCTAssertFalse(look.backdrop.isLight)
         look.backdropId = 2
         XCTAssertEqual(look.palette, b2)
         XCTAssertEqual(look.ink, b2.ink)

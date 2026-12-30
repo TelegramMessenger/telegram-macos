@@ -7,8 +7,8 @@ extension TelegramEngine {
     }
 
     func profileNotificationSettings() -> Signal<GlobalNotificationSettings, NoError> {
-        account.postbox.preferencesView(keys: [PreferencesKeys.globalNotifications]) |> map {
-            $0.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self) ?? .defaultSettings
+        data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()) |> map {
+            GlobalNotificationSettings(toBeSynchronized: nil, remote: $0._asGlobalNotificationSettings())
         }
     }
 }

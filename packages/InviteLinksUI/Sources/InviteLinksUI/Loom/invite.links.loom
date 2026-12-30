@@ -12,7 +12,6 @@ import invite from "./invite.shared.loom"
 import peers
 import time
 import ui
-import countdown from "telegram:countdown"
 import removals from "telegram:removals"
 
 state peerId = ""
@@ -41,7 +40,7 @@ func adminTitle() = data.admin != nil ? invite.peerTitle(data.admin) : nil
 func adminIsBot() = data.admin != nil && data.admin.bot
 func displayURL(url) = indexOf(url, "://") >= 0 ? substring(url, indexOf(url, "://") + 3) : url
 func exhausted(link) = invite.exhausted(link.joined, link.limit)
-func expired(link) = exhausted(link) || ((link.expires ?? 0) > 0 && link.expires <= floor(now))
+func expired(link) = invite.ended(link, now)
 func hasCountdown() {
     let second = floor(now)
     return data.ready && ((data.primary.expires != nil && !data.primary.revoked && !exhausted(data.primary) && data.primary.expires > second)
@@ -52,21 +51,7 @@ func rowID(link) = link.revoked ? "revoked:\(link.url)" : "active:\(link.url)"
 func selected(url) = url == data.primary.url ? data.primary : find((activeLinks() ?? []) + revokedLinks(), link => link.url == url)
 func menuItem(url, action, key, icon) = ["id": ["url": url, "action": action], "title": l10n(key), "icon": icon]
 
-func shortCount(text, n) = n < 1000 ? text : replace(text, str(n), formatCompactNumber(n))
-func timeLeft(seconds) = countdown.expiry(seconds)
-func usage(link) {
-    let joined = link.joined ?? 0
-    let requests = link.requested ?? 0
-    let ended = expired(link)
-    let countText = joined > 0 ? shortCount(l10n("InviteLink.JoinedNew_other", joined), joined)
-        : !ended && !link.revoked && (link.limit ?? 0) > 0 ? l10n("InviteLink.CanJoin_other", link.limit)
-        : l10n("InviteLink.JoinedRevoked")
-    let summary = joined > 0 && (link.limit ?? 0) > joined ? countText + " " + l10n("InviteLink.Remaining_other", link.limit - joined)
-        : requests > 0 ? (joined > 0 ? countText + ", " : "") + shortCount(l10n("InviteLink.Requested_other", requests), requests) : countText
-    let approval = link.approval == true ? " • " + l10n("InviteLink.ApprovalRequired") : ""
-    return link.revoked ? countText : ended ? countText + " " + trim(l10n("InviteLink.Sticker.Expired"))
-        : ((link.expires ?? 0) > floor(now) ? summary + " • " + l10n("InviteLink.Sticker.TimeLeft", timeLeft(link.expires - floor(now))) : summary) + approval
-}
+func usage(link) = invite.usage(link, now)
 
 on change(name) {
     if name == "data" && data.isAdmin {
@@ -107,7 +92,7 @@ on linkMenu(url) {
             items = [menuItem(url, "copy", "ManageLinks.Context.Copy", "menu_copy")]
         }
     } else if link.revoked && url != data.primary.url {
-        items = [menuItem(url, "delete", "ManageLinks.Delete", "")]
+        items = [[...menuItem(url, "delete", "ManageLinks.Delete", "menu_delete"), "destructive": true]]
     } else {
         items = [menuItem(url, "copy", "ManageLinks.Context.Copy", "menu_copy")]
         if url == data.primary.url {
@@ -139,18 +124,26 @@ on linkAction(choice) {
         ui.modal("invite.qr", ["link": url, "isChannel": data.isChannel], "qrClosed")
     } else if action == "edit" && link != nil && !link.revoked && !link.permanent {
         ui.modal("invite.edit", ["peerId": peerId, "invite": link], "saved")
-    } else if action == "delete" && link.revoked && busy == "" && (await ui.ask(removals.question(nil, l10n("Business.Links.ConfirmRemove"), l10n("Modal.Delete")))).ok {
-        busy = url
+    } else if action == "delete" && link != nil && link.revoked && url != data.primary.url && busy == "" {
+        let answer = await ui.ask(removals.question(nil, l10n("Business.Links.ConfirmRemove"), l10n("Modal.Delete")))
+        if answer.ok { emit("deleteLink", url) }
+    } else if action == "revoke" && link != nil && !link.revoked && !adminIsBot() && busy == "" {
+        let answer = await ui.ask(removals.inviteLink(false, data.isChannel))
+        if answer.ok { emit("revoke", url) }
+    }
+}
+
+on deleteLink(url) {
+    let link = selected(url)
+    if link != nil && link.revoked && url != data.primary.url && busy == "" {
+        busy = link.url
         try {
-            await peers.deleteInviteLink(peerId, url)
+            await peers.deleteInviteLink(peerId, link.url)
             ui.success(1.5)
         } catch e {
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         busy = ""
-    } else if action == "revoke" && link != nil && !link.revoked && !adminIsBot() && busy == "" {
-        let answer = await ui.ask(removals.inviteLink(false, data.isChannel))
-        if answer.ok { emit("revoke", url) }
     }
 }
 

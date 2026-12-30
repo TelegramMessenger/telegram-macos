@@ -76,3 +76,22 @@ test "a link being revoked is not handed out until the new one is there" {
     tap("share")
     expectCall("ui.publish", args: ["https://t.me/call/new"], count: 1)
 }
+
+test "revoking does not stack confirmations, re-checks permission after confirm, and blocks sharing while pending" {
+    scenario("slowReplacement")
+    handle("linkMenuPicked", args: ["revoke"])
+    handle("linkMenuPicked", args: ["revoke"])
+    handle("link", args: ["open"])
+    expectCall("ui.ask", count: 1)
+    expectCall("calls.joinConference", count: 0)
+    set(canRevoke: false)
+    advance(15)
+    expectCall("calls.revokeConferenceLink", count: 0)
+
+    set(canRevoke: true)
+    handle("linkMenuPicked", args: ["revoke"])
+    advance(15)
+    expect(state("pending") == "revoke")
+    handle("shareLink")
+    expectCall("ui.publish", count: 0)
+}

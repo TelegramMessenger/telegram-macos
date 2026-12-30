@@ -32,7 +32,7 @@ func compactName(peer) = (peer.firstName ?? "") != "" ? peer.firstName
     : (peer.lastName ?? "") != "" ? peer.lastName
     : (peer.phone ?? "") != "" ? peer.phone
     : peer.deleted ? l10n("Peer.DeletedUser") : (peer.title ?? " ")
-func entry(peer, index) = ["id": peer.id, "index": index, "title": compactName(peer), "saved": peer.isSelf, "avatar": peer.isSelf ? savedImage : peer.avatar]
+func entry(peer, index) = ["id": peer.id, "index": index, "title": (peer.title ?? "") != "" && any(recent, other => other.id != peer.id && !other.isSelf && compactName(other) == compactName(peer)) ? peer.title : compactName(peer), "saved": peer.isSelf, "avatar": peer.isSelf ? savedImage : peer.avatar]
 func peerTitle(item) = item.saved ? l10n("Peer.SavedMessages") : item.title
 func total() = count(peers.items)
 func rows() = total() > 4 ? [0, 1] : [0]
@@ -49,26 +49,29 @@ on change(name) {
 }
 
 on step(delta) {
+    if finished { return }
     let n = total()
     if !peers.ready { pendingSteps += delta } else if n > 0 {
-        emit("select", (selected + delta + n) % n)
+        emit("select", ((selected + delta) % n + n) % n)
     }
 }
 
 on select(index) {
-    if index != selected && index >= 0 && index < total() {
+    if !finished && peers.ready && index != selected && index >= 0 && index < total() {
         selected = index
         emit("announce", peerTitle(peers.items[index]))
     }
 }
 
 on pick(index) {
-    emit("select", index)
-    emit("confirm")
+    if !finished && peers.ready && index >= 0 && index < total() {
+        emit("select", index)
+        emit("confirm")
+    }
 }
 
 on key(name) {
-    if name == "return" {
+    if name == "return" && !finished {
         emit("confirm")
     } else {
         ui.pass()

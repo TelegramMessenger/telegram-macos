@@ -34,8 +34,6 @@ enum L {
         static func listVideo1(_ p1: Int) -> String { Localization.translate(key: "Chat.List.Video1_other", pluralHashes: .init(zeroHolder: 0x187b81008c3e191b, zero: 0x2e7dabb50a2f2541, one: 0x152160879520eb10, two: 0x63a3f191226dc762, few: 0x22a2a3c6ea8d466f, many: 0xf129d408fc3fdd90, other: 0x11f9309bc4da4fe1), [p1]) }
         static var listVoice: String { Localization.translate(key: "Chat.List.Voice", hash: 0x7b45047586818572) }
         static var messageUnsupported: String { Localization.translate(key: "Chat.Message.Unsupported", hash: 0x6a42bb1b0aee7593) }
-        static func serviceBirthdaySuggestedToOther(_ p1: String) -> String { Localization.translate(key: "Chat.Service.Birthday.SuggestedToOther", hash: 0x7df1d2fffeb8a679, [p1]) }
-        static func serviceBirthdaySuggestedToYou(_ p1: String) -> String { Localization.translate(key: "Chat.Service.Birthday.SuggestedToYou", hash: 0x499b2ffc8528fb57, [p1]) }
         static func serviceBotPermissionAllowed(_ p1: String) -> String { Localization.translate(key: "Chat.Service.BotPermissionAllowed", hash: 0x57b41871c5ff6503, [p1]) }
         static var serviceBotWriteAllowed: String { Localization.translate(key: "Chat.Service.BotWriteAllowed", hash: 0x94fb95cd67cfd91f) }
         static var serviceChannelDisabledTimer: String { Localization.translate(key: "Chat.Service.Channel.DisabledTimer", hash: 0x70bd162f9bde2bb5) }

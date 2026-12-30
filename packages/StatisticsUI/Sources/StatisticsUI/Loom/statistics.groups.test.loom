@@ -153,3 +153,40 @@ test "statistics that arrive after the deadline replace the error" {
     expect(statisticsFailed == false)
     expect(displayedStatistics(statisticsFailed, data, lastStatistics).overview.members.current == 123)
 }
+
+test "top members use the peer record's raw title flag" {
+    expect(rankingPeerIds([
+        "posters": [["id": "2", "messageCount": 3], ["id": "1", "messageCount": 2], ["id": "5", "messageCount": 0]],
+        "admins": [["id": "2", "deletedCount": 1, "kickedCount": 0, "bannedCount": 0]],
+        "inviters": [["id": "3", "inviteCount": 2]]
+    ]) == ["1", "2", "3"])
+    expect(rankedPosters([
+        "posters": [["id": "1", "messageCount": 2], ["id": "2", "messageCount": 3], ["id": "4", "messageCount": 1]]
+    ], [
+        "1": [["id": "1", "title": "Deleted Account", "hasTitle": false]],
+        "2": [["id": "2", "title": "Alice", "hasTitle": true]]
+    ]) == [["id": "2", "messageCount": 3]])
+    expect(rankedAdmins([
+        "admins": [["id": "2", "deletedCount": 0, "kickedCount": 1, "bannedCount": 0], ["id": "1", "deletedCount": 1, "kickedCount": 0, "bannedCount": 0]]
+    ], ["1": [["hasTitle": false]], "2": [["hasTitle": true]]]) == [["id": "2", "deletedCount": 0, "kickedCount": 1, "bannedCount": 0]])
+    expect(rankedInviters([
+        "inviters": [["id": "3", "inviteCount": 2]]
+    ], ["3": [["id": "3", "title": "Deleted Account", "hasTitle": false]]]) == [])
+}
+
+test "the group supplies only growth and membership while it waits" {
+    scenario("loading")
+    set(data: ["dates": nil])
+    expect(element("growthGraph").exists)
+    expect(element("membersGraph").exists)
+    expect(!element("newMembersBySourceGraph").exists)
+    expect(overviewChart(nil, "membersGraph").seriesCount == 2)
+    expect(rankingPeerIds(rankings) == [])
+    set(data: ["dates": ["minDate": 1795176000, "maxDate": 1795262400], "overview": [:], "charts": [
+        "growthGraph": ["id": "growthGraph", "state": "empty"],
+        "languagesGraph": ["id": "languagesGraph", "source": "chart:languagesGraph#2", "state": "error", "error": "Too early", "failed": true]
+    ], "posters": [], "admins": [], "inviters": []])
+    expect(!element("growthGraph").exists)
+    expect(!element("membersGraph").exists)
+    expect(element("languagesGraph").exists)
+}

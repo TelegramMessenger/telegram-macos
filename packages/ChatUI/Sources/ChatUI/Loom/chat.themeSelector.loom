@@ -27,7 +27,7 @@ state saving = false
 func ownerId() = first(catalog.themes ?? [], tile => tile.id == selection).ownerId ?? selectedOwner
 func canApply() = ready && (selection != session.installed || bubbled != session.bubbled)
 func canRemoveWallpaper() = ready && session.wallpaper != (catalog.wallpapers[selection] ?? session.defaultWallpaper)
-func previewLabel(tile, labels) = tile.id == "none" ? labels.none : (tile.image == "" ? labels.loading : (tile.emoji ?? giftLabel(tile, labels.gift)))
+func previewLabel(tile, labels) = tile.id == "none" ? labels.none : (tile.image == "" ? labels.loading : (tile.emoji == "" ? l10n("VoiceOver.Common.Theme") : (tile.emoji ?? giftLabel(tile, labels.gift))))
 func giftLabel(tile, gift) = tile.giftNumber == nil ? gift : "\(gift), \(tile.giftTitle) #\(tile.giftNumber)"
 func hideTileBorder() = catalog.appearanceBubbled && catalog.wallpaperKind != "color" && catalog.wallpaperKind != "none" && bubbled
 

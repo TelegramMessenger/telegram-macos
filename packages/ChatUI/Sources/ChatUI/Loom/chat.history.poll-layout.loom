@@ -33,9 +33,10 @@ func pollMeasure(f) {
     let timerAbove = f.deadline && f.total == nil
     let answers = reduce(f.options, ["y": heading + (timerAbove ? 18 : f.bubbled ? gap : 0), "frames": []], (acc, option) =>
         ["y": acc.y + option[1], "frames": acc.frames + [["x": 0, "y": acc.y, "w": width, "h": option[1]]]])
+    let add = f.add == nil ? 0 : pollAnswerSize(["width": 0, "height": f.add, "metrics": f.metrics]).h
     let height = answers.y + (f.bubbled && !timerAbove ? 0 : gap) + pollBlock(f.total, gap)
-        + (f.add ? f.options[0][1] ?? 33 : 0) + (f.deadline && !timerAbove ? 16 : 0) + (f.action ? gap + 15 : 0)
-    return ["width": width, "height": height, "answers": answers.frames,
+        + add + (f.deadline && !timerAbove ? 16 : 0) + (f.action ? gap + 15 : 0)
+    return ["width": width, "height": height, "answers": answers.frames, "add": add,
             "attached": attached, "description": description, "explanation": explanation]
 }
 

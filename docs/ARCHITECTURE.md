@@ -33,7 +33,7 @@ From the bottom up. A layer may depend only on layers below it.
 | A platform call | Use the [platform services](#platform-services) on `Platform.current`. Add missing capabilities to `PlatformServices` and implement them in `PlatformMac`. |
 | Something the Mac already has, for Linux or Windows | The same file, made portable. Split off only the step that differs; never a second class |
 | A string | `Telegram-Mac/en.lproj/Localizable.strings` (UTF-16), then `tools/l10n gen` |
-| A preference | `FastSettings` for this Mac, the account's preferences in `InAppSettings` for synced values |
+| A preference | `DeviceSettings` for this device and `AccountPreferences` for an account, both in `InAppSettings` |
 | A helper several features use | The lowest layer that has what it needs; a hub only when most packages need it |
 | Engine behaviour (layout, rendering, the language) | `packages/Loom`, committed in the submodule ([HOW_TO](HOW_TO.md#change-the-loom-engine)) |
 

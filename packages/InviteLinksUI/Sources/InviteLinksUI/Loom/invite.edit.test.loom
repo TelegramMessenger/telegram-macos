@@ -445,3 +445,79 @@ test "a late invite edit reply cannot close the timed-out page" {
     expectCall("ui.done", count: 0)
     expectCall("ui.info", count: 1)
 }
+
+test "Save asks for another expiry when editing picks a custom date that has passed" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], clock: 1765800000)
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": 1765886400, "limit": nil, "joined": 0, "price": nil])
+    handle("appear")
+    handle("datePicked", args: [1765799999])
+    handle("primary")
+    expectCall("peers.editInviteLink", count: 0)
+    expectCall("ui.shake", args: ["expiry"], count: 1)
+    expectCall("ui.pickDate", count: 1)
+    handle("datePicked", args: [1765807200])
+    handle("primary")
+    expectCall("peers.editInviteLink", args: ["100", "https://t.me/+AbC", ["title": nil, "expireDate": 1765807200, "usageLimit": nil, "requestNeeded": nil]], count: 1)
+}
+
+test "Save still renames an invite whose unchanged expiry has passed" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], clock: 1765800000)
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": 1765800010, "limit": nil, "joined": 0, "price": nil])
+    handle("appear")
+    set(clock: 1765800100, fixedExpiry: 1765799999, initial: ["date": 1765799999, "count": never(), "approval": false, "title": "VIP"], name: "Partners")
+    handle("primary")
+    expectCall("ui.pickDate", count: 0)
+    expectCall("peers.editInviteLink", args: ["100", "https://t.me/+AbC", ["title": "Partners", "expireDate": nil, "usageLimit": nil, "requestNeeded": nil]], count: 1)
+}
+
+test "a link name of only spaces is not sent, and spaces around a name are dropped" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], name: "")
+    handle("appear")
+    type("title", "   ")
+    handle("primary")
+    expectCall("peers.createInviteLink", args: ["100", ["title": nil, "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
+}
+
+test "spaces around a link name are not sent and do not count to its limit" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], name: "")
+    handle("appear")
+    set(name: " abcdefghijklmnopqrstuvwxyz012345 ")
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("peers.createInviteLink", args: ["100", ["title": "abcdefghijklmnopqrstuvwxyz012345", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
+}
+
+test "removing spaces from a stored name saves only an explicit edit" {
+    set(clock: 1765800000, invite: ["url": "test-url", "title": " Friends ", "approval": false, "joined": 0])
+    handle("prepare")
+    expect(edits(false, uses).title == nil)
+    set(name: "Friends")
+    expect(edits(false, uses).title == "Friends")
+    set(name: "   ")
+    expect(edits(false, uses).title == "")
+}
+
+test "adding padding to a clean invite name needs no edit" {
+    set(clock: 1765800000, invite: ["url": "test-url", "title": "Friends", "approval": false, "joined": 0])
+    handle("prepare")
+    set(name: " Friends ")
+    expect(edits(false, uses).title == nil)
+}
+
+test "spaces added around the name of a link are not an unsaved change" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], name: "")
+    handle("appear")
+    set(name: "   ")
+    expect(!hasDraft())
+    set(name: " Spring ")
+    expect(hasDraft())
+}
+
+test "spaces added around the name of an opened link are not an unsaved change" {
+    set(clock: 1765800000, invite: ["url": "test-url", "title": "Friends", "approval": false, "joined": 0])
+    handle("appear")
+    set(name: " Friends ")
+    expect(!hasDraft() && edits(false, uses).title == nil)
+    set(name: "Friends 2")
+    expect(hasDraft())
+}

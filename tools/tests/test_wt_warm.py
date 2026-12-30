@@ -36,7 +36,6 @@ class WarmWorktreeTests(unittest.TestCase):
         self.git("commit", "-qm", "fixture")
         self.git("remote", "add", "origin", self.origin)
         self.git("push", "-q", "-u", "origin", "loom")
-        # These are actual generated input paths from link_inputs, not tracked source.
         for path in ("Resources/hls", "packages/WalletBackupCrypto"):
             folder = self.app / path
             folder.mkdir(parents=True)
@@ -128,7 +127,6 @@ class WarmWorktreeTests(unittest.TestCase):
         self.assertEqual(entry.resolve(), replacement)
 
     def test_failed_untracked_scan_keeps_the_lease(self):
-        # Fail only the new read-only scan, delegating every other Git command.
         bin = self.root / "bin"
         bin.mkdir()
         git = bin / "git"

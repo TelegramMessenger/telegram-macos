@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+@testable import LoomCore
 import LoomUI
 import XCTest
 
@@ -59,9 +59,9 @@ private final class ReaderTextSurface: LoomViewSurface {
     private static func perform(_ request: LoomScrollRequest, in view: LoomView) {
         view.updateNow()
         for _ in 0 ..< 3 {
-            guard let target = view.element(id: request.id) ?? view.runtime.realizeRow(withId: request.id, in: nil) else { return }
+            guard request.resolveTarget(in: view.runtime, find: { view.element(id: $0) }, onRealized: { _ in view.updateNow() }) != nil else { return }
             view.updateNow()
-            guard let end = request.destination(from: target) else { return }
+            guard let end = request.destination(in: view.runtime) else { return }
             view.scroll(end.scroll, toOffset: end.offset, animated: false)
             view.updateNow()
         }

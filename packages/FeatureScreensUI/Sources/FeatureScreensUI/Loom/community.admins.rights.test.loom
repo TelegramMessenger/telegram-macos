@@ -15,15 +15,15 @@ test "the creator cannot be dismissed" {
 }
 
 test "admin failures are localized in the document" {
-    expect(adminRightsError("notMemberCannotInvite", true) == "Channel.Admins.Promote.UnmemberAdminError")
-    expect(adminRightsError("restricted", true) == "Group.ErrorAddBlocked")
-    expect(adminRightsError("notMutualContact", true) == "GroupInfo.AddUserLeftError")
-    expect(adminRightsError("limitExceeded", true) == "Channel.ErrorAddTooMuch")
-    expect(adminRightsError("botDoesntSupportGroups", true) == "Channel.BotDoesntSupportGroups")
-    expect(adminRightsError("tooMuchBots", true) == "Channel.TooMuchBots")
-    expect(adminRightsError("tooMuchJoined", true) == "Invite.ChannelsTooMuch")
-    expect(adminRightsError("kicked", true) == "Channel.AddAdminKickedError")
-    expect(adminRightsError("generic", true) == "Channel.Admins.AddAdminError")
+    expect(adminRightsError("notMemberCannotInvite", true) == "You can't add this user as an admin because they are not a member of this group and you are not allowed to add them.")
+    expect(adminRightsError("restricted", true) == "Sorry, you can't add this user to groups.")
+    expect(adminRightsError("notMutualContact", true) == "If a person has left the group in the past, you need to be in their Telegram contacts to add them back.\n\nThey can still join via an invite link as long as they are not on the Removed Users list.")
+    expect(adminRightsError("limitExceeded", true) == "Sorry, you can only add the first 200 members to a channel. Note that an unlimited number of people may join via the channel's link.")
+    expect(adminRightsError("botDoesntSupportGroups", true) == "Sorry, this bot is telling us it doesn't want to be added to groups. You can't add this bot unless its developers change their mind.")
+    expect(adminRightsError("tooMuchBots", true) == "There are too many bots in this group. Please remove some of the bots you're not using first.")
+    expect(adminRightsError("tooMuchJoined", true) == "Sorry, the target user is a member of too many groups and channels. Please ask them to leave some first.")
+    expect(adminRightsError("kicked", true) == "Sorry, you can't add this user as an admin because they are in the Removed Users list and you can't unban them.")
+    expect(adminRightsError("generic", true) == "Sorry, you're not allowed to promote this user to become an admin.")
 }
 
 test "a community admin waits for the answer" {
@@ -46,6 +46,7 @@ test "a switched right counts as unsaved until it is switched back" {
     expect(!hasDraft())
     handle("toggle", args: ["banUsers"])
     handle("primary")
+    advance(1)
     expect(!hasDraft())
 }
 
@@ -65,4 +66,19 @@ test "a new community admin gets every switch" {
     scenario("new")
     handle("primary")
     expectCall("peers.setCommunityAdmin", args: ["42", "7", ["changeInfo": true, "manageLinkedPeers": true, "banUsers": false, "addAdmins": true], false], count: 1)
+}
+
+test "the rights of a community admin that get no answer can be saved again after 30 seconds" {
+    scenario("silent")
+    handle("toggle", args: ["changeInfo"])
+    handle("primary")
+    advance(29999)
+    expect(phase == "updating")
+    advance(1)
+    expect(phase == "idle" && hasDraft())
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("peers.setCommunityAdmin", count: 2)
+    expectCall("ui.done", count: 1)
 }

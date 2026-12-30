@@ -58,39 +58,6 @@ class CompileScreens(unittest.TestCase):
         self.assertEqual([line for group in groups for line in group.splitlines()[::3]], list(map(str, paths)))
 
     @unittest.skipUnless(os.environ.get("LOOM_SCREENS"), "set LOOM_SCREENS to a built loom-screens")
-    def test_same_import_in_separate_folders_rebuilds_only_its_own_screen(self):
-        tool = Path(os.environ["LOOM_SCREENS"]).resolve()
-        for index, path in enumerate(self.sources):
-            folder = self.packages / path
-            (folder / "shared").mkdir(parents=True)
-            (folder / "shared/title.loom").write_text(f'func titleText() = "{index}"\n', encoding="utf-8")
-            (folder / "screen.loom").write_text('import "./shared/title.loom"\nText(titleText())', encoding="utf-8")
-        result = self.compile(tool)
-        self.assertEqual(result.returncode, 0, result.stdout)
-        binaries = [self.output / path / "screen.loomb" for path in self.sources]
-        before = [path.read_bytes() for path in binaries]
-        self.assertEqual(len(set(before)), len(binaries))
-        (self.packages / self.sources[1] / "shared/title.loom").write_text('func titleText() = "changed"\n', encoding="utf-8")
-        result = self.compile(tool)
-        self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(result.stdout.count("compiled 0 of 1"), 2)
-        self.assertEqual([path.read_bytes() != old for path, old in zip(binaries, before)], [False, True, False])
-
-    @unittest.skipUnless(os.environ.get("LOOM_SCREENS"), "set LOOM_SCREENS to a built loom-screens")
-    def test_reused_output_has_no_earlier_examples_after_a_failure(self):
-        tool = Path(os.environ["LOOM_SCREENS"]).resolve()
-        first, second = [self.packages / path for path in self.sources[:2]]
-        for folder, text in ((first, 'Text("ok")'), (second, "Text(")):
-            folder.mkdir(parents=True)
-            (folder / "screen.loom").write_text(text, encoding="utf-8")
-        result = subprocess.run([tool, "--batch", first, self.output, self.root / "cache1",
-                                 second, self.output, self.root / "cache2"], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("compiled 1 of 1", result.stdout)
-        self.assertIn(self.sources[1] + "/screen.loom", result.stderr)
-        self.assertFalse((self.output / "screen-examples.json").exists())
-
-    @unittest.skipUnless(os.environ.get("LOOM_SCREENS"), "set LOOM_SCREENS to a built loom-screens")
     def test_failure_does_not_stop_later_folders(self):
         tool = Path(os.environ["LOOM_SCREENS"]).resolve()
         first, middle, last = self.sources

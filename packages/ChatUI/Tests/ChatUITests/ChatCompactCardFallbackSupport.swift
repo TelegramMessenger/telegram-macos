@@ -12,8 +12,8 @@ func localTestPhoto(_ id: Int64) -> TelegramMediaImage {
     return TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 }
 
-func bubbleTestEntry(_ message: EngineRawMessage, isRead: Bool = true) -> ChatHistoryEntry {
-    .MessageEntry(message, message.index, isRead, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+func bubbleTestEntry(_ message: EngineRawMessage, _ render: ChatItemRenderType = .bubble, isRead: Bool = true) -> ChatHistoryEntry {
+    .MessageEntry(message, message.index, isRead, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
 }
 
 func installChatHistoryTestHooks(forwardObject: @escaping () -> ChatHistoryForwardMessagesObject = { fatalError() }) {

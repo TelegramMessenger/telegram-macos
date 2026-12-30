@@ -252,21 +252,21 @@ public enum LoomAppDataAIAssistant {
             archive("archive.new_chats", "Archive and mute new chats from people not in contacts", \.automaticallyArchiveAndMuteNonContacts),
             archive("archive.keep_unmuted", "Keep unmuted archived chats in the archive", \.keepArchivedUnmuted),
             archive("archive.keep_folders", "Keep archived chats from folders in the archive", \.keepArchivedFolders),
-            fastEnum("input.send_with", "Input", "Send messages with Enter or with Cmd+Enter (the other one starts a new line)", sendKeys, get: { FastSettings.sendingType }, set: FastSettings.changeSendingType),
+            fastEnum("input.send_with", "Input", "Send messages with Enter or with Cmd+Enter (the other one starts a new line)", sendKeys, get: { DeviceSettings.sendingType }, set: DeviceSettings.changeSendingType),
             spelling("input.spell_check", "ContinuousSpellCheckingEnabled", "Check spelling while typing"),
             spelling("input.grammar_check", "GrammarCheckingEnabled", "Check grammar with spelling"),
             spelling("input.auto_correct", "AutomaticSpellingCorrectionEnabled", "Correct spelling automatically"),
-            fast("emoji.replace", "Stickers and emoji", "Replace text smileys like :) with emoji when sending", get: { FastSettings.isPossibleReplaceEmojies }, set: FastSettings.toggleAutomaticReplaceEmojies),
-            fast("app.in_app_sounds", "App", "In-app sounds (sent message, polls, dictation)", get: { FastSettings.inAppSounds }, set: FastSettings.toggleInAppSouds),
-            fast("app.copy_formatting", "App", "Copy text formatting along with the text", get: { FastSettings.enableRTF }, set: { FastSettings.enableRTF = $0 }),
-            fast("app.show_ids", "App", "Show user, group and channel IDs in profiles", get: { FastSettings.canViewPeerId }, set: { FastSettings.canViewPeerId = $0 }),
-            fastEnum("app.force_touch", "App", "What a Force Touch click on a message does", forceTouch, get: { FastSettings.forceTouchAction }, set: FastSettings.toggleForceTouchAction),
+            fast("emoji.replace", "Stickers and emoji", "Replace text smileys like :) with emoji when sending", get: { DeviceSettings.isPossibleReplaceEmojies }, set: DeviceSettings.toggleAutomaticReplaceEmojies),
+            fast("app.in_app_sounds", "App", "In-app sounds (sent message, polls, dictation)", get: { DeviceSettings.inAppSounds }, set: DeviceSettings.toggleInAppSouds),
+            fast("app.copy_formatting", "App", "Copy text formatting along with the text", get: { DeviceSettings.enableRTF }, set: { DeviceSettings.enableRTF = $0 }),
+            fast("app.show_ids", "App", "Show user, group and channel IDs in profiles", get: { DeviceSettings.canViewPeerId }, set: { DeviceSettings.canViewPeerId = $0 }),
+            fastEnum("app.force_touch", "App", "What a Force Touch click on a message does", forceTouch, get: { DeviceSettings.forceTouchAction }, set: DeviceSettings.toggleForceTouchAction),
             LocalAgentAppSetting(key: "app.preview_chats", group: "App", title: "Click a chat's unread badge to preview it without marking it as read", read: {
                 additionalSettings(accountManager: $0.sharedContext.accountManager) |> take(1) |> map { $0.previewChats as Any }
             }, write: { context, value in
                 updateAdditionalSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.previewChats, value as? Bool ?? false) }
             }),
-            fast("media.send_large_photos", "Media", "Send photos in high quality", get: { FastSettings.sendLargePhotos }, set: FastSettings.sendLargePhotos),
+            fast("media.send_large_photos", "Media", "Send photos in high quality", get: { DeviceSettings.sendLargePhotos }, set: DeviceSettings.sendLargePhotos),
         ]
     }
 }

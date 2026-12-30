@@ -55,7 +55,7 @@ class ChatHistoryMessageItem: HostedRowItem {
         let kind = ChatMessageAccessibility.kind(for: message, revealed: revealed)
         let status: ChatMessageAccessibility.Status = incoming ? .none : delivery.failed ? .failed : delivery.sending ? .sending
             : .sent(read: delivery.read, played: consumable(kind) ? (message.consumableContent?.consumed ?? false) : nil)
-        return .init(kind: kind, isIncoming: incoming, authorName: (author ?? message.author)?.displayTitle, announceAuthor: announceAuthor,
+        return .init(kind: kind, isIncoming: incoming, authorName: (author ?? (message.isImported ? message.forwardSender : nil) ?? message.author)?.displayTitle, announceAuthor: announceAuthor,
                      caption: captioned.flatMap { ChatMessageAccessibility.caption(for: $0, kind: kind, revealed: revealed) }, timestamp: message.timestamp,
                      untilOnline: untilOnline, status: status,
                      forward: forwarded ? ChatCompactForward.accessibility(message, accountPeerId: chatInteraction.interactionContext.peerId) : nil,
@@ -181,19 +181,6 @@ class ChatCompactBubbleItem: ChatHistoryMessageItem {
         caption?.interactions.connect(self, menu: { [weak caption] row, type in
             caption.map { ChatUI.chatMenuItems(for: message, entry: row.entry, textLayout: ($0.menuText, type), chatInteraction: row.chatInteraction) } ?? .single([])
         }, open: { $0.chatInteraction.processMessageLink($1, messageId: message.id) })
-    }
-
-    func performChrome(_ region: ChatLoomTextBubble.Region, message: EngineRawMessage?, isSharable: Bool, chrome: ChatCompactChrome.Layout) -> Bool {
-        switch region {
-        case .share:
-            guard isSharable, let message else { return false }
-            ChatHistoryRowActions.share(message, interaction: chatInteraction)
-            return true
-        case .comments:
-            return ChatCompactChrome.openComments(chrome.comments, interaction: chatInteraction)
-        default:
-            return false
-        }
     }
 
     func openMessageGallery(_ message: EngineRawMessage, parameters: ChatMediaLayoutParameters?) {

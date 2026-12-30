@@ -26,3 +26,9 @@ test "a title accepts an emoji at 128 characters" {
 test "a title rejects an emoji at 129 characters" {
     expect(title(padStart("😀", 129, "a")) == "")
 }
+
+test "a contact's note has at most 128 characters and an emoji counts as two" {
+    expect(noteFits(nil) && noteFits("") && noteFits(padStart("", 128, "a")))
+    expect(!noteFits(padStart("", 129, "a")))
+    expect(noteFits("😀" + padStart("", 126, "a")) && !noteFits("😀" + padStart("", 127, "a")))
+}

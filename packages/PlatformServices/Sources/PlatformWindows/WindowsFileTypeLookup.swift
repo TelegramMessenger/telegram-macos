@@ -31,11 +31,7 @@ enum WindowsFileTypeLookup {
 
     private static func registryString(_ name: String, _ path: String) -> String? {
         #if os(Windows)
-        let registry = WindowsRegistryReader(root: HKEY_CLASSES_ROOT, access: REGSAM(KEY_QUERY_VALUE | KEY_WOW64_64KEY))
-        guard let (type, bytes) = registry.value(name, at: path),
-              type == DWORD(REG_SZ) || type == DWORD(REG_EXPAND_SZ),
-              let value = String(bytes: bytes, encoding: .utf16LittleEndian) else { return nil }
-        return String(value.prefix { $0 != "\0" })
+        return WindowsRegistryReader(root: HKEY_CLASSES_ROOT, access: REGSAM(KEY_QUERY_VALUE | KEY_WOW64_64KEY)).string(name, at: path)
         #else
         return nil
         #endif

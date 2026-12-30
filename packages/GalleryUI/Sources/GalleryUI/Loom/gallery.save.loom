@@ -18,7 +18,7 @@ func captionSpans(value) = reduce(markdown.spans(value, ["bold": [:], "link": ["
         "runs": result.runs + [span.link == nil ? span : [...span, "link": str(result.offset)]]]).runs
 
 on link(url) {
-    if first(captionSpans(noticeText(kind)), span => span.link == url && url != nil) != nil { ui.publish(url) }
+    if !dismissed && first(captionSpans(noticeText(kind)), span => span.link == url && url != nil) != nil { ui.publish(url) }
 }
 
 on dismiss() {

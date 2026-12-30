@@ -1119,3 +1119,21 @@ test "the left and right keys mark the suggestion on that side, also in a right-
     expect(keyForward("right", false) && !keyForward("left", false))
     expect(keyForward("left", true) && !keyForward("right", true))
 }
+
+test "Up on the first quick reply goes round to the last one, as Down on the last goes to the first" {
+    set(width: 400)
+    handle("update", args: [[
+        ["id": "settings", "kind": "quickReplySettings", "height": 40, "title": "", "detail": ""],
+        ["id": "hello", "kind": "shortcut", "height": 42, "shortcut": "hello", "title": "", "detail": "Hi there", "totalCount": 1],
+        ["id": "bye", "kind": "shortcut", "height": 42, "shortcut": "bye", "title": "", "detail": "See you", "totalCount": 1]
+    ], "shortcut", -1, false])
+    expect(selected == "hello")
+    handle("navKey", args: ["down"])
+    expect(selected == "bye")
+    handle("navKey", args: ["down"])
+    expect(selected == "hello")
+    handle("navKey", args: ["up"])
+    expect(selected == "bye")
+    handle("navKey", args: ["up"])
+    expect(selected == "hello")
+}

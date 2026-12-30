@@ -22,3 +22,10 @@ test "dismiss closes without cancelling" {
     expect(dismissed == true)
     expectCall("ui.done", args: ["dismiss"])
 }
+
+test "the rim is one pixel of the display" {
+    set(scale: 1)
+    expect(chrome().hairline == 1)
+    set(scale: 2)
+    expect(chrome().hairline == 0.5)
+}

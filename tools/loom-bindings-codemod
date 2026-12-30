@@ -43,7 +43,14 @@ def function_key(library, function):
 
 def load_catalog():
     functions = {}
-    for library in json.loads(CATALOG.read_text(encoding="utf-8")):
+    libraries = json.loads(CATALOG.read_text(encoding="utf-8"))
+    if not isinstance(libraries, list) or not all(
+        isinstance(library, dict) and isinstance(library.get("name"), str) and isinstance(library.get("functions"), list)
+        and all(isinstance(function, dict) and isinstance(function.get("name"), str) for function in library["functions"])
+        for library in libraries
+    ):
+        raise ValueError("not a list of libraries, each with a name and named functions")
+    for library in libraries:
         for function in library["functions"]:
             functions[function_key(library["name"], function)] = (library["name"], function)
     return functions
@@ -331,12 +338,27 @@ def main():
     parser.add_argument("files", nargs="+")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    catalog = load_catalog()
+    name = CATALOG.relative_to(ROOT).as_posix()
+    try:
+        catalog = load_catalog()
+    except UnicodeDecodeError:
+        parser.error(f"{name}: not UTF-8")
+    except OSError as error:
+        parser.error(f"{name}: {error.strerror}")
+    except ValueError as error:
+        parser.error(f"{name}: {error}")
+    sources = {}
+    for name in args.files:
+        try:
+            sources[name] = Path(name).read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            parser.error(f"{name}: not UTF-8")
+        except OSError as error:
+            parser.error(f"{name}: {error.strerror}")
     types = {}
     total = 0
-    for name in args.files:
+    for name, text in sources.items():
         path = Path(name)
-        text = path.read_text(encoding="utf-8")
         new, count = convert(text, catalog, types)
         new = follow(new)
         total += count

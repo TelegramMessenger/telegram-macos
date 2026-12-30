@@ -1,7 +1,7 @@
 #if os(Linux)
 import Foundation
-import Glibc
 import PlatformServices
+
 @_silgen_name("pipe2") func pipe2(_ pipes: inout (Int32, Int32), _ flags: Int32) -> Int32
 
 final class LinuxPressureTrigger: PlatformObservation {

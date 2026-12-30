@@ -15,8 +15,8 @@ extension PlatformWebStore {
 
     static func account(_ id: Int64) -> PlatformWebStore {
         guard #available(macOS 14.0, *) else { return .shared }
-        let isDefault = FastSettings.isDefaultAccount(id)
-        return .account(isDefault: isDefault, profile: isDefault ? nil : FastSettings.getUUID(id))
+        let isDefault = DeviceSettings.isDefaultAccount(id)
+        return .account(isDefault: isDefault, profile: isDefault ? nil : AccountPreferences(id).webProfile())
     }
 
     static func tab(_ data: BrowserTabData.Data, account id: Int64, visibility: HiddenChatsVisibility) -> PlatformWebStore {
@@ -28,7 +28,7 @@ extension PlatformWebStore {
 extension PlatformWebViewSetup {
     static func telegramPage(_ scripts: [PlatformWebScript], store: PlatformWebStore = .shared) -> PlatformWebViewSetup {
         let setup = PlatformWebViewSetup(messageName: "performAction", store: store)
-        (setup.scripts, setup.isInspectable) = (scripts, FastSettings.debugWebApp)
+        (setup.scripts, setup.isInspectable) = (scripts, DeviceSettings.debugWebApp)
         LockdownMode.applyWebLockdown(to: setup)
         return setup
     }

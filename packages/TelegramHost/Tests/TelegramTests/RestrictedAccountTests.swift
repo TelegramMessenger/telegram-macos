@@ -1,6 +1,5 @@
 import Foundation
 @testable import InputDataUI
-import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices

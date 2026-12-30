@@ -86,11 +86,11 @@ Separate reads arrive one at a time, in no fixed order. Logic that compares seve
 | `business.chatbot()`, `business.setChatbot(config)` | The connected chatbot `{bot, connected: {bot, exclude, categories, peers, excludePeers, rightsMask}}`, read once; save `{bot, exclude, categories, peers, excluded, rights}` or nil to disconnect |
 | `business.message(kind)`, `business.setMessage(kind, draft)` | Greeting (`greetings`) or away (`away`) message `{saved, shortcut}`; save `{shortcutId, exclude, ids, schedule/start/end/offline or period}` or nil to turn it off |
 | `boosts.channel(peer)`, `boosts.loadMore(peer)` | Live boost statistics of a channel or group `{status, prepaid, boosters, boosterCount, loadingMore, canLoadMore, channelId}`: every booster carries `{id, slug, date, expires, expiresAt, multiplier, giveaway, gift, unclaimed, peer, stars}` (`peer` is a peer record or nil, `stars` is nil unless a Stars giveaway); the page prefers `peer`, then `stars`, then unassigned metadata; `loadMore` fetches the next page of boosters |
-| `stats.channel(peer)`, `stats.chartDetail(source, x)` | Live channel statistics `{ready, loading, overview, charts, posts}` with recent posts and stories (`image` is a media name the screen gets automatically); `chartDetail` loads the zoomed day of a zoomable chart, with the progress toast |
-| `stats.post(id)`, `stats.loadMoreForwards(id)` | Live statistics of a channel post or story by its stats id: views, public and all shares, interactions and reactions charts and the public forwards (open them with `navigate.forward(id)`); `loadMoreForwards` fetches the next page of forwards while `canLoadMore` is true |
+| `stats.channel(peer)`, `stats.chartDetail(source, x)` | Live channel statistics start with `{ready: true, loading: true}`. The next records include `overview`, `charts` and `posts`. Charts mark server failures with `failed: true`. Recent posts include local `views` and server `statsViews`, with a null title for stories. `image` names the thumbnail. `chartDetail` loads the zoomed day with the progress toast |
+| `stats.post(id)`, `stats.loadMoreForwards(id)` | Post and story statistics start with `{ready: false, forwards: []}`. When ready, they include views, public and total shares, interactions and reactions charts (state `empty` if absent) and public forwards. Open forwards with `navigate.forward(id)`. Call `loadMoreForwards` while `canLoadMore` is true |
 | `stars.subscription(id)`, `stars.setSubscriptionCancelled(id, cancelled)`, `stars.fulfilSubscription(id)` | One of the account's Stars subscriptions `{id, peer, title, photo, amount, amountNanos, date, renewDate, status, refulfil, inviteHash}` with its peer record and product photo; cancel or resume its renewal, or restore the membership it pays for. Renew an expired one with `navigate.invite(inviteHash)` |
 | `peers.recommendedApps()` | The ids of the Mini App bots Telegram recommends, in order; read each with `peers.peer` and open it with `navigate.botApp(id)` |
-| `stats.group(peer)` | Live group statistics `{dates, overview, charts, posters, admins, inviters}`: `overview` metrics with current/previous values, `charts` keyed by graph id as Loom chart records (`skeleton`, `chart`, `error`, `empty`, on-demand graphs load when first read), member rankings with `hasTitle` and message, character, deletion, ban and invite counts |
+| `stats.group(peer)` | Live group statistics start with `{dates: nil}`, then return `{dates, overview, charts, posters, admins, inviters}` with `overview` metrics with current/previous values, `charts` keyed by graph id as Loom chart records (`skeleton`, `chart`, `error`, `empty`, on-demand graphs load when first read), member rankings with `hasTitle` and message, character, deletion, ban and invite counts |
 | `peers.searchBots(query)` | nil while searching, then up to five bot peer records with `business` |
 | `stickers.packs(kind)` | The installed packs of `kind` (`stickers`, `emoji`, `masks`) in the user's order: `{id, kind, title, shortName, count, stored, thumbnail, official}`. `thumbnail` is a name for `Media(...)` (empty when the pack has none); the screen gets the file automatically, as with avatars |
 | `stickers.featured()` | Trending sticker packs: `stickers.packs` records plus `installed` and `unread` |
@@ -207,6 +207,7 @@ A write is `kind: "async"`: `await` it in a `try`, show the wait in the button t
 | `stickers.remove(kind, id, archive?)` | Removes an installed pack, or archives it when `archive` is true. Also an action |
 | `stickers.reorder(kind, ids)` | Puts the installed packs in the order of `ids`; packs left out keep their order after them. Also an action |
 | `stickers.removeArchived(kind, id)` | Deletes an archived pack; `stickers.archived` reloads without it |
+| `stickers.markFeaturedSeen(ids)` | Marks these trending packs as seen, so `stickers.featured` stops reporting them as unread. An action |
 | `language.apply(code)` | Downloads the interface language pack and switches to it; fails with `failed` when the pack can't be downloaded |
 | `messages.setFactCheck(peerId, id, text, entities?)`, `messages.removeFactCheck(peerId, id)` | Saves or removes a channel post's fact check. Also declared as actions |
 | `chats.setPinnedTopics(peerId, threadIds)` | Replaces the forum’s pinned topics in order. IDs must be positive and unique. |
@@ -291,19 +292,19 @@ A document reads and writes only these keys. Every other key reads as nil and re
 | `power.liquid_glass` | bool | Liquid glass |
 | `power.keys` | subset of `video`, `gif`, `stickers`, `emoji`, `emoji_effects`, `animations`, `blur`, `menu_animations` | The lite mode keys that are on, in that order |
 | `emoji.suggest`, `emoji.large`, `emoji.replace` | bool | Emoji suggestions, large emoji, text smileys replaced by emoji |
-| `contacts.by_name` | bool | Contacts sorted by name instead of by last seen (`FastSettings.contactsSort`) |
+| `contacts.by_name` | bool | Contacts sorted by name instead of by last seen (`DeviceSettings.contactsSort`) |
 | `input.channel_hashtag_used` | bool | Whether a channel hashtag suggestion has already been used |
-| `emoji.suggest_custom` | bool | Animated (custom) emoji suggested while typing (`FastSettings.suggestSwapEmoji`) |
+| `emoji.suggest_custom` | bool | Animated (custom) emoji suggested while typing (`DeviceSettings.suggestSwapEmoji`) |
 | `media.group_attachments`, `media.high_quality_stories`, `media.send_large_photos` | bool | |
 | `app.calls_tab`, `app.contacts_tab`, `app.menu_bar_icon`, `app.sidebar`, `app.translate_bar`, `app.preview_chats` | bool | Base and additional app settings |
-| `app.interface_scale` | `0` (Auto) or `50` through `200` in steps of `5`, as a string | `FastSettings.interfaceScale` |
+| `app.interface_scale` | `0` (Auto) or `50` through `200` in steps of `5`, as a string | `DeviceSettings.interfaceScale` |
 | `app.manual_interface_scale` | `50` through `200` in steps of `5`, as a string | Last percentage before switching to Auto, shared by Settings and Appearance in this profile. Changing it does not resize windows. |
-| `app.copy_formatting`, `app.empty_tips`, `app.show_ids`, `app.in_app_sounds` | bool | `FastSettings` |
+| `app.copy_formatting`, `app.empty_tips`, `app.show_ids`, `app.in_app_sounds` | bool | `DeviceSettings` |
 | `input.spell_check`, `input.grammar_check`, `input.auto_correct`, `input.smart_quotes` | bool | Text input spelling and quotes. Grammar is checked only on a Mac (`app.features().grammarCheck`) |
 | `input.send_with` | `enter` or `cmd_enter` | |
 | `app.folder_tabs` | `default`, `text`, `both` or `icons` | Folder tab appearance |
 | `app.force_touch` | `react`, `reply`, `edit`, `forward` or `preview_media` | |
-| `app.autostart` | bool | Whether the system starts Telegram at login (Linux: the entry in `~/.config/autostart`). It reads the entry itself, so an entry removed by hand reads as off; false where the platform has no step |
+| `app.autostart` | bool | Whether the system starts Telegram at login (Linux: the entry in `~/.config/autostart`; Windows: the value `org.telegram.Autostart` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). It reads the entry itself, so an entry removed by hand or switched off in the system's own list reads as off; false where the platform has no step |
 | `app.close_action` | `tray`, `minimize` or `quit` | What the close button of the main window does (`PlatformCloseAction`); `tray` is the default and quits while there is no tray icon |
 
 A value of the wrong type, out of range, off the step or outside the choices is refused, and nothing changes. A write to a `power.*` key refreshes the theme, as the old Power Saving page did.

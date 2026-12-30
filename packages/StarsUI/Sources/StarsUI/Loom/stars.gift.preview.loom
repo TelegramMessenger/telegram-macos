@@ -30,6 +30,7 @@ import "telegram:timer"
 import "./stars.gift.message.loom"
 import entities from "telegram:entities"
 import markdown from "telegram:markdown"
+import "telegram:refusals"
 
 let upgradePeerMarker = "{gift-preview-peer}"
 
@@ -45,6 +46,7 @@ state button = ["title": "", "enabled": true]
 state sending = false
 state buyingPremium = false
 state canClose = true
+state limit = nil
 state recipientIsAccount = false
 state anonymous = nil
 state includeUpgrade = false
@@ -95,6 +97,9 @@ func isLimited(s) = s.availability != nil && !s.isAuction
 func canMultiBuy(s) = isLimited(s) && !s.requiresPremium
 func canUpgrade(s) = s.upgradeStars != nil && !isSelf(s) && !s.disallowsUnique
 func canComment(s) = s.kind == "premium" || fee == nil
+func outgoingWish() = canComment(live) && trim(messageText) != ""
+    ? ["text": messageText, "entities": messageEntities]
+    : ["text": "", "entities": []]
 func hasDraft() = trim(messageText) != "" && !sending && !buyingPremium
 func messageLimit(s) = commentLimit ?? (s.kind == "premium" ? 256 : 200)
 func countingDown(s) = s.auction.phase == "ongoing" && s.auction.totalRounds > s.auction.currentRound
@@ -488,15 +493,14 @@ on countPicked(n) {
 }
 
 on primary() {
+    if (sending || buyingPremium) && canClose { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !live.loading && starFunds.available && !sending && !buyingPremium {
         if canComment(live) && utf16(messageText) > messageLimit(live) {
             ui.shake("message")
         } else if live.kind == "starGift" {
-            let withMessage = canComment(live)
-            let wishText = withMessage ? messageText : ""
-            let wishEntities = withMessage ? messageEntities : []
+            let wish = outgoingWish()
             if live.isAuction {
-                navigate.giftAuctionBid(hideName(), wishText, wishEntities)
+                navigate.giftAuctionBid(hideName(), wish.text, wish.entities)
             } else {
                 let unit = unitStars(live, includeUpgrade)
                 let needed = unit * count
@@ -506,14 +510,18 @@ on primary() {
                     pendingWish = messageText
                     sending = true
                     canClose = false
+                    limit = after(saveReplyTimeout / 1000) { canClose = true }
                     button = shownButton()
                     try {
-                        await gifts.send(hideName(), includeUpgrade, count, wishText, wishEntities)
+                        await gifts.send(hideName(), includeUpgrade, count, wish.text, wish.entities)
                         ui.confetti(true)
+                        limit.cancel()
                         canClose = true
                         ui.closeModals(true)
                     } catch err {
-                        sending = false
+                        sending = err == "pending"
+                        if sending { ui.info(l10n("Monetization.Transaction.Pending")) }
+                        limit.cancel()
                         canClose = true
                         button = shownButton()
                         if err == "error" { ui.info(l10n("UnknownError")) }
@@ -537,7 +545,8 @@ on primary() {
                 buyingPremium = true
                 button = shownButton()
                 try {
-                    let result = await gifts.buyPremium(live.premiumMonths, messageText, messageEntities)
+                    let wish = outgoingWish()
+                    let result = await gifts.buyPremium(live.premiumMonths, wish.text, wish.entities)
                     if result == "paid" { ui.confetti() }
                     emit("premiumBought", result == "paid" ? "done" : result == "invoiceMissing" ? "invoiceNotExists" : result == "storeCancelled" ? "cancelled" : result == "cancelled" ? "checkout" : result, "")
                 } catch err { emit("premiumBought", "checkout", "") }
@@ -559,22 +568,28 @@ on auctionBidOpened(opened) {
 }
 
 on confirmPremStars() {
+    if sending && canClose { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !sending && !buyingPremium {
         pendingWish = messageText
         sending = true
         canClose = false
+        limit = after(saveReplyTimeout / 1000) { canClose = true }
         button = shownButton()
         try {
-            await gifts.buyPremiumWithStars(messageText, messageEntities)
+            let wish = outgoingWish()
+            await gifts.buyPremiumWithStars(wish.text, wish.entities)
             sending = false
+            limit.cancel()
             canClose = true
             ui.confetti(true)
             emit("premStarsBought", "done", "")
         } catch err {
-            sending = false
+            sending = err == "pending"
+            limit.cancel()
             canClose = true
             button = shownButton()
-            if err != "cancelled" { emit("premStarsBought", err[0], err[1]) }
+            if sending { ui.info(l10n("Monetization.Transaction.Pending")) }
+            else if err != "cancelled" { emit("premStarsBought", err[0], err[1]) }
         }
     }
 }
@@ -604,17 +619,18 @@ on premStarsBought(code, message) {
 }
 
 on close() {
-    if !sending {
+    if canClose {
         ui.done()
     }
 }
 
+on checkoutPending() { emit("premiumBought", "pending", "") }
 on checkoutShown() { emit("premiumBought", "checkout", "") }
 
 on premiumBought(code, message) {
-    buyingPremium = false
+    buyingPremium = code == "pending"
     button = shownButton()
-    if code == "checkout" {
+    if code == "checkout" || buyingPremium {
     } else if code == "done" {
         ui.done()
     } else if code == "invoiceNotExists" {

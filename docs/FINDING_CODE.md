@@ -29,7 +29,7 @@ Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"
 ## In the running Debug app
 
 - `tools/tgdev/tgdev screens` lists the visible Loom screens; `tgdev tree` prints elements with ids, frames and text ([tools/dev-inspector.md](loom/tools/dev-inspector.md)).
-- ⌘⌥L opens the front Loom screen in the editor; Inspect (or ⌥-click) jumps from a pixel to its source ([tools/editor.md](loom/tools/editor.md)).
+- ⌘⌥L opens the front Loom screen's source in Loom Developer ([tools/loom-developer.md](loom/tools/loom-developer.md)); `tgdev tree` lists the ids of the elements on screen.
 - Every chat row has a Loom subtree; a `Media("chatsurface:…")` node inside one is a widget or assistant card with its own document ([START_HERE §2](START_HERE.md#2-chat-history-and-message-bubbles)).
 
 ## Common destinations
@@ -46,7 +46,7 @@ Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"
 | Screen hosts | `packages/InputDataUI/Sources/InputDataUI/` (`LoomScreens`, `LoomScreenRegistry`, `LoomScreenController`, `LoomScreenModal`) |
 | Hook installers and app actions | `Telegram-Mac/packages-integration/hooks/` |
 | XPC services and clients | `Telegram-Mac/<Name>Service/`, `packages/<Name>XPC` |
-| Preferences | `packages/InAppSettings` (`FastSettings`) |
+| Preferences | `packages/InAppSettings` (`DeviceSettings`, `AccountPreferences`) |
 | Strings | `Telegram-Mac/en.lproj/Localizable.strings` (UTF-16) |
 | Flow tests | `packages/LoomTelegram/Tests/LoomTelegramTests/<Screen>FlowTests.swift` |
 | Crash reports | [CRASH_REPORTS.md](CRASH_REPORTS.md) |

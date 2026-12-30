@@ -58,61 +58,34 @@ public struct SvgColorPicture {
 
     func render(scale: CGFloat, mostWork: Int = 1 << 24, mostBytes: Int = 1 << 28) -> (image: SvgRasterImage, stats: SvgRenderStats)? {
         guard scale.isFinite, scale > 0 else { return nil }
-        let box = SvgFontBox(fonts)
-        var supply: [UInt8] = []
-        let hasReader: UInt8 = reader == nil ? 0 : 1
-        for step in 0 ... Self.mostSteps {
-            var input: [UInt8] = []
-            input.reserveCapacity(27 + supply.count)
-            input.append(2)
-            input.append(hasReader)
-            input.append(step == 0 ? 1 : 0)
-            SvgBytes.appendU64(&input, Double(scale).bitPattern)
-            SvgBytes.appendU64(&input, UInt64(max(0, mostWork)))
-            SvgBytes.appendU64(&input, UInt64(max(0, mostBytes)))
-            input.append(contentsOf: supply)
-            supply = []
-            guard var raw = telegram_svg_color_step(rust.id, input, input.count).bytes, let tag = raw.last else { return nil }
-            if tag == 1, raw.count >= 34 {
-                let at = raw.count - 34
-                let width = Int(SvgBytes.u32(raw, at)), height = Int(SvgBytes.u32(raw, at + 4))
-                let stats = SvgRenderStats(work: Int(clamping: SvgBytes.u64(raw, at + 8)), aside: Int(clamping: SvgBytes.u64(raw, at + 16)), effects: Int(clamping: SvgBytes.u64(raw, at + 24)), hasRoomAside: raw[at + 32] & 1 != 0, hasEffects: raw[at + 32] & 2 != 0)
-                raw.removeLast(34)
-                guard raw.count == width * height * 4, let image = SvgRasterImage(width: width, height: height, bytesPerRow: width * 4, pixels: raw) else { return nil }
-                return (image, stats)
-            }
-            if tag == 5 {
-                guard let next = Self.answer(raw, fonts: box, reader: reader) else { return nil }
-                supply = next
-                continue
-            }
-            return nil
-        }
-        return nil
+        var limits: [UInt8] = []
+        SvgBytes.appendU64(&limits, Double(scale).bitPattern)
+        SvgBytes.appendU64(&limits, UInt64(max(0, mostWork)))
+        SvgBytes.appendU64(&limits, UInt64(max(0, mostBytes)))
+        guard var raw = Self.result(rust.id, fonts: SvgFontBox(fonts), reader: reader, ask: { [2, $0, $1 ? 1 : 0] + limits }), raw.last == 1, raw.count >= 34 else { return nil }
+        let at = raw.count - 34
+        let width = Int(SvgBytes.u32(raw, at)), height = Int(SvgBytes.u32(raw, at + 4))
+        let stats = SvgRenderStats(work: Int(clamping: SvgBytes.u64(raw, at + 8)), aside: Int(clamping: SvgBytes.u64(raw, at + 16)), effects: Int(clamping: SvgBytes.u64(raw, at + 24)), hasRoomAside: raw[at + 32] & 1 != 0, hasEffects: raw[at + 32] & 2 != 0)
+        raw.removeLast(34)
+        guard raw.count == width * height * 4, let image = SvgRasterImage(width: width, height: height, bytesPerRow: width * 4, pixels: raw) else { return nil }
+        return (image, stats)
     }
 
     private static func measure(_ id: UInt64, fonts: SvgFontBox, reader: SvgPictureReader?) -> CGSize? {
+        guard let raw = result(id, fonts: fonts, reader: reader, ask: { reader, _ in [1, reader] }), raw.last == 4, raw.count == 9 else { return nil }
+        let width = SvgBytes.f32(raw, 0), height = SvgBytes.f32(raw, 4)
+        guard width > 0, height > 0, width.isFinite, height.isFinite else { return nil }
+        return CGSize(width: CGFloat(width), height: CGFloat(height))
+    }
+
+    private static func result(_ id: UInt64, fonts: SvgFontBox, reader: SvgPictureReader?, ask: (_ reader: UInt8, _ isFirst: Bool) -> [UInt8]) -> [UInt8]? {
         var supply: [UInt8] = []
-        let hasReader: UInt8 = reader == nil ? 0 : 1
-        for _ in 0 ... Self.mostSteps {
-            var input: [UInt8] = []
-            input.reserveCapacity(2 + supply.count)
-            input.append(1)
-            input.append(hasReader)
-            input.append(contentsOf: supply)
-            supply = []
-            guard let raw = telegram_svg_color_step(id, input, input.count).bytes, let tag = raw.last else { return nil }
-            if tag == 4, raw.count == 9 {
-                let width = SvgBytes.f32(raw, 0), height = SvgBytes.f32(raw, 4)
-                guard width > 0, height > 0, width.isFinite, height.isFinite else { return nil }
-                return CGSize(width: CGFloat(width), height: CGFloat(height))
-            }
-            if tag == 5 {
-                guard let next = Self.answer(raw, fonts: fonts, reader: reader) else { return nil }
-                supply = next
-                continue
-            }
-            return nil
+        for step in 0 ... mostSteps {
+            let input = ask(reader == nil ? 0 : 1, step == 0) + supply
+            guard let raw = telegram_svg_color_step(id, input, input.count).bytes else { return nil }
+            guard raw.last == 5 else { return raw }
+            guard let next = answer(raw, fonts: fonts, reader: reader) else { return nil }
+            supply = next
         }
         return nil
     }

@@ -29,6 +29,10 @@ enum L {
         static var sponsoredReportSuccess: String { Localization.translate(key: "ChatMessage.Sponsored.Report.Success", hash: 0x091980adc5e34806) }
     }
 
+    enum report {
+        static var complicatedPhotoChanged: String { Localization.translate(key: "Report.Complicated.Photo.Changed", hash: 0x5f340ac2e84369c1) }
+    }
+
     enum selectPeers {
         static var titleSearchMembers: String { Localization.translate(key: "SelectPeers.Title.SearchMembers", hash: 0xd8090c2198fed639) }
     }

@@ -151,11 +151,10 @@ final class ModelPreviewSceneTests: XCTestCase {
     func testTheTurntableNeedsFourteenSecondsAndAResetAQuarterOfASecond() throws {
         let assets = ModelPreviewAssets(), scene = ModelPreviewScene(([square()], [Self.white], [], .zero))
         let runtime = LoomRustSession(document: Self.document, initialState: ["model": assets.show(scene, isWireframe: false, orbit: facing(), pixelsHigh: 64), "camera": scene.camera(facing())], trust: .app)
-        let driver = SceneDriver3D(trust: .app, models: assets, handlers: Set(Self.document.handlers.map(\.name))) { _ = runtime.handle($0, $1) }
+        func ticks() throws -> Bool { try LoomRecordFields(runtime.root.style.scene3d).flag("ticks") }
         func run(_ seconds: Double) throws {
             for _ in 0 ..< Int((seconds / 0.05).rounded()) {
-                driver.sync(try XCTUnwrap(runtime.root))
-                driver.advance(0.05)
+                if try ticks() { runtime.handle("tick", [.double(0.05)]) }
                 _ = runtime.flush()
             }
         }
@@ -166,10 +165,10 @@ final class ModelPreviewSceneTests: XCTestCase {
         }
         try run(1)
         XCTAssertEqual(angle(), 0)
-        XCTAssertFalse(driver.wantsClock)
+        XCTAssertFalse(try ticks())
         runtime.publish("turning", true)
         try run(3.5)
-        XCTAssertTrue(driver.wantsClock)
+        XCTAssertTrue(try ticks())
         XCTAssertEqual(angle(), 90, accuracy: 3)
         try run(14)
         XCTAssertEqual(angle(), 90, accuracy: 3)
@@ -186,7 +185,7 @@ final class ModelPreviewSceneTests: XCTestCase {
         XCTAssertEqual(eye()[0], Double(side.position.x), accuracy: 0.001)
         XCTAssertEqual(eye()[2], 0, accuracy: 0.001)
         XCTAssertEqual(angle(), 0)
-        XCTAssertFalse(driver.wantsClock)
+        XCTAssertFalse(try ticks())
     }
 
     func testTheWireframeShowsEdgesOfOnePixelAndIsBounded() throws {

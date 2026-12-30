@@ -98,3 +98,62 @@ test "a title is asked for in a group and not in a channel" {
     handle("change", args: ["info"])
     expect(element("rank").exists)
 }
+
+test "a bot that gets no answer can be added again after 30 seconds" {
+    scenario("silent")
+    set(rank: "Editor", rankTyped: true)
+    handle("confirmed")
+    advance(29999)
+    expect(phase == "adding" && button.loading)
+    advance(1)
+    expect(phase == "idle" && !button.loading && rank == "Editor")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("confirmed")
+    expectCall("peers.addBotAdmin", count: 2)
+    expectCall("ui.done", count: 1)
+}
+
+test "a small group that becomes a big one for its bot is waited for" {
+    scenario("silent")
+    set(setup: [...setup, "kind": "group", "isGroup": true])
+    handle("confirmed")
+    advance(44999)
+    expect(phase == "adding")
+    advance(1)
+    expectCall("peers.addBotAdmin", count: 1)
+    expectCall("ui.done", args: ["9"], count: 1)
+}
+
+test "unavailable rights and rank edits while adding or non-admin are ignored" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "broadcast", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    handle("toggle", args: ["banUsers"])
+    handle("toggle", args: ["manageTopics"])
+    handle("input", args: ["rank", "Mod"])
+    expect(rights == nil && rank == "" && !rankTyped)
+    set(info: ["ready": true, "admin": ["id": "17"], "kind": "group", "creator": true])
+    handle("change", args: ["info"])
+    set(isAdmin: false)
+    handle("toggle", args: ["deleteMessages"])
+    handle("input", args: ["rank", "Member"])
+    expect(rights == nil && rank == "" && !rankTyped)
+    set(isAdmin: true, phase: "adding")
+    handle("input", args: ["rank", "Late"])
+    expect(rank == "" && !rankTyped)
+}
+
+test "spaces around the title of a bot admin are not sent" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "group", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    handle("input", args: ["rank", "  Helper "])
+    handle("confirmed")
+    expectCall("peers.addBotAdmin", args: ["", "17", true, current(), "Helper"], count: 1)
+    expectCall("peers.addBotAdmin", args: ["", "17", true, current(), "  Helper "], count: 0)
+}
+
+test "the switch of a group of rights of a bot says its group and how many are on" {
+    expect(element("messages.switch").exists && element("stories.switch").exists)
+    expect(groupSwitchName("Manage Messages", 2, 3) == "Manage Messages, 2/3")
+    expect(groupSwitchName("Manage Stories", 0, 3) == "Manage Stories, 0/3")
+}

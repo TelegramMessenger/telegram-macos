@@ -580,7 +580,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         }
         XCTAssertEqual(try meta(["alone": true])["backdrop"]?.asString, "blur")
         XCTAssertNil(try meta(["alone": false])["backdrop"])
-        XCTAssertEqual(try ([["alone": true], ["alone": false], ["alone": true, "overClosing": true]].map { try meta($0) } + [[:], ["avatar": true], ["story": true]].map { try meta($0, "avatar.editimage") }).map { $0["holdsInput"]?.isTruthy == true }, [true, true, false, true, false, false])
+        XCTAssertEqual(try ([["alone": true], ["alone": false], ["alone": true, "overClosing": true]].map { try meta($0) } + [[:], ["avatar": true], ["story": true]].map { try meta($0, "avatar.editimage") } + ["media.video_editor", "media.video_crop", "media.video_tools"].map { try meta([:], $0) }).map { $0["holdsInput"]?.isTruthy == true }, [true, true, false, true, false, false, true, true, true])
         XCTAssertTrue(LoomScreens.controller("media.image_canvas", environment: environment, state: ["alone": true, "embedded": true]) is LoomScreenController)
     }
 

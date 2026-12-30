@@ -40,6 +40,14 @@ test "reset compares membership when the selection has the original size" {
     expectCall("ui.done", args: [["model:2", "model:1"]])
 }
 
+test "marketplace bulk choices keep hidden collections unchanged" {
+    set(items: [["id": "a", "name": "Moon", "count": 3], ["id": "b", "name": "Sun", "count": 2], ["id": "c", "name": "Star", "count": 1]], checked: ["b"], query: "moon")
+    handle("selectAll")
+    expect(checked == ["b", "a"])
+    handle("selectAll")
+    expect(checked == ["b"])
+}
+
 test "sorting by price places collections without a floor price after priced ones" {
     set(kind: "collection", price: true, items: [
         ["id": "collection:1", "name": "Unpriced", "count": 50, "floorStars": nil, "image": "art:1"],
@@ -79,6 +87,15 @@ test "selecting and clearing crafted models preserves independent selections" {
     expect(count(checked) == 3)
     tap("selectCrafted")
     expect(checked == ["model:3"])
+}
+
+test "model selection is protected until reset" {
+    set(items: [["id": "a", "name": "Moon", "count": 2], ["id": "b", "name": "Sun", "count": 1]], started: false, checked: [])
+    handle("appear")
+    handle("toggle", args: ["a"])
+    expectCall("ui.unsaved", args: [true])
+    handle("reset")
+    expect(!changed())
 }
 
 test "a rarity is named or given as a percentage" {
@@ -128,4 +145,19 @@ test "return starts at the first result after clearing and retyping the search" 
     set(query: "moon")
     handle("key", args: ["return"])
     expect(checked == ["c", "a"])
+}
+
+test "return starts at the first result after the order changes to price" {
+    set(items: [
+        ["id": "a", "name": "Moon", "count": 3, "floorStars": 900], ["id": "b", "name": "Moonlight", "count": 2, "floorStars": 100],
+        ["id": "c", "name": "Sun", "count": 1, "floorStars": 50]
+    ], checked: ["c"], query: "moon")
+    focus("search")
+    handle("key", args: ["down"])
+    expect(mark.id == "a")
+    handle("pill", args: ["sortPrice"])
+    expect(byPrice && mark == nil)
+    expect(visible()[0].id == "b" && visible()[1].id == "a")
+    handle("key", args: ["return"])
+    expect(checked == ["c", "b"])
 }

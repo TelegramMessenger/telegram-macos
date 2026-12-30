@@ -122,7 +122,7 @@ test "a changed routine counts as unsaved until it is put back or saved" {
     handle("nextPicked", args: [1765864800])
     expect(hasDraft())
     tap("save")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"], nil])
     expect(hasDraft())
 }
@@ -150,4 +150,12 @@ test "a name or instructions over the limit are not saved" {
 test "the next run is written in the words of the app" {
     set(now: 1765861200)
     expect(element("next_run").text == "Next Run today at " + shortTime(dateParts(1765861200).hour, dateParts(1765861200).minute))
+}
+
+test "spaces added around the name or the instructions of a routine are not an unsaved change" {
+    handle("appear")
+    set(name: " " + name + " ", instructions: instructions + " \n")
+    expect(!hasDraft())
+    set(instructions: instructions + "x")
+    expect(hasDraft())
 }

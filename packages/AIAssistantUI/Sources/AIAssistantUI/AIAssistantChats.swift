@@ -780,7 +780,7 @@ public final class AIAssistantChats {
                                       "recoverable": .bool(contents.hasRecoverableRequest), "clearable": .bool(!contents.isEmpty || contents.holdsCopyKeptAside),
                                       "ordinary": .bool(conversation.map { $0.isMain || $0.isDisposable } ?? true), "temporary": .bool(conversation?.isTemporary == true),
                                       "chips": .bool(shortcuts.hasChips(contents)), "chipsHidden": .bool(shortcuts.chipsHidden)]
-        return LoomMenuHost.items("ai.chat.menu", bundle: .module, data: .record(LoomRecord(facts))) { [weak self, weak contents] id in
+        return LoomMenuHost.items("ai.chat.menu", bundle: .module, data: .record(facts)) { [weak self, weak contents] id in
             guard let self, let contents else { return }
             switch id.asString {
             case "new": newChat(from: contents, project: conversation?.project)

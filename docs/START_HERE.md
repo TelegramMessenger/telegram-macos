@@ -13,7 +13,7 @@ Paths and commands start at the repository root unless stated otherwise. Replace
 
 ## Agent quickstart
 
-From the checkout, run `git submodule update --init -- packages/Loom` and `export PATH="$PWD/tools/loom:$PWD/tools/tgdocs:$PWD/tools/tgdev:$PATH"`. The first `loom` call builds `loomc-telegram` in Release (a few minutes). Later calls start at once. The examples below exercise the CLI without opening Telegram. For markup edits use [the live loop](#4-fixing-a-ui-bug) instead.
+From the checkout, run `git submodule update --init -- packages/Loom` and `export PATH="$PWD/tools/loom:$PWD/tools/tgdocs:$PWD/tools/tgdev:$PATH"`. The first `loom` call builds the Swift host and, when needed, the Rust CLI in Release. Later calls reuse those builds. The examples below exercise the CLI without opening Telegram. For markup edits use [the live loop](#4-fixing-a-ui-bug) instead.
 
 ```sh
 loom find "Your Account is Frozen"          # visible text → string key → .loom file → host
@@ -39,7 +39,7 @@ Use `loom help` for commands and `loom tree settings.general` for a screen’s e
 | `packages/TelegramHost/` | The app for Linux and Windows: the start code and a thin start file for each system, over the same packages and documents ([README](../packages/TelegramHost/README.md)). |
 | `packages/Loom/` | The engine from the `TelegramMessenger/Loom` submodule, including `LoomCore`, `LoomCompiler`, `LoomUI`, `LoomTools`, `Loom2D`, `Loom3D`, `LoomAudio` and `loomc`. |
 | `packages/LoomTelegram/` | Telegram's host profile: `Resources/prelude.loom` and `Resources/families/*.loom` (Telegram components, split by contract family), `Resources/TelegramLibraries.json` (library declarations), `Plugins/LoomScreensPlugin` (compiles each package's `Loom/` folder at build time), and the flow tests. |
-| `packages/LoomTelegramCLI/` | The `loomc-telegram` executable behind `tools/loom/loom`, including Loom Developer commands. |
+| `packages/LoomTelegramCLI/` | The Swift host for Telegram profiles, skins, Loom Developer and Mac commands behind `tools/loom/loom`. |
 | `packages/InputDataUI/` | Loom screen hosts and their infrastructure, including `LoomScreens.open`, `LoomScreenRegistry`, `LoomScreenController` (+ extensions), `LoomScreenModal`, and `LoomEmbeddedScreen`. |
 | `packages/FeatureNavigation/` | Typed navigation actions and shared feature hook contracts (`FeatureNavigationHooks`, file panels, hidden chats, peer avatars, scene effects, Lottie render hooks). |
 | `packages/LoomStore/` | `import store`: a document's own key-value data in the account database ([engine/storage.md](loom/engine/storage.md)). |
@@ -114,7 +114,7 @@ The pipeline, renderer, native controls and safety model are in [engine/architec
 
 **In a running Debug build.**
 - `tools/tgdev/tgdev screens` prints the visible Loom screen ids; `tgdev tree` prints the element tree with ids, frames and text; `tgdev shot` saves a PNG ([tools/dev-inspector.md](loom/tools/dev-inspector.md)).
-- ⌘⌥L opens the front Loom screen in the editor (`Telegram-Mac/packages-integration/hooks/LoomDebugPreview.swift`). Its **Tree** tab lists the elements, and selecting a node outlines it and moves the caret to its source. Inspect (or ⌥-hover and ⌥-click) jumps from a pixel to its code ([tools/editor.md](loom/tools/editor.md)).
+- ⌘⌥L opens the front Loom screen in Loom Developer ([tools/loom-developer.md](loom/tools/loom-developer.md)). The **Tree** scope of its debug area lists the elements with their frames.
 - **Settings > Developer > Loom**: Loom Developer in every build ([tools/loom-developer.md](loom/tools/loom-developer.md)): add-on projects, Telegram's screens edited as overrides and applied live, the Loom demos (downloaded from GitHub on request) and the library, in one workspace; CI builds read the screens' sources from the `loom_macos` channel. Reset Loom Permissions is in every build too; Mockups and Reset Loom Overrides are Debug only. Code that uses the Telegram account runs only after a permission sheet ([tools/editor.md](loom/tools/editor.md)).
 
 **Embedded pieces.** Parts of big screens are documents too (`chat.header.title`, `chat.input.send`, `peer.info.rows`, `main.tabbar`). Native content in them comes from a `Media("<prefix>:…")` factory; grep the prefix (`grep -rn '"chatlist-activity:' packages`) to find the Swift that draws it.

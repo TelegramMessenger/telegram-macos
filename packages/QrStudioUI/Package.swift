@@ -32,7 +32,6 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("LottiePlayer", "../LottiePlayer"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("TelegramMedia", "../TelegramMedia"),
     ("TelegramRust", "../TelegramRust"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("PlatformServices", "../PlatformServices"),

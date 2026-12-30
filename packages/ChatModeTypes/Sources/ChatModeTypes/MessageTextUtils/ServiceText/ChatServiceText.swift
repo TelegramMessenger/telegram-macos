@@ -61,12 +61,8 @@ extension ServiceTextContext {
             text = ChatServicePresentation.text("wallpaper", facts.merging(["forBoth": .bool(forBoth), "peer": .string(peerName)]) { $1 }) ?? ""
         case .setSameChatWallpaper:
             text = ChatServicePresentation.text("wallpaper", facts.merging(["same": true]) { $1 }) ?? ""
-        case .suggestedBirthday(_):
-            if authorId != accountPeerId {
-                text = L.chat.serviceBirthdaySuggestedToYou(authorName)
-            } else if let peer = message.peers[message.id.peerId] {
-                text = L.chat.serviceBirthdaySuggestedToOther(peer.compactDisplayTitle)
-            }
+        case .suggestedBirthday:
+            text = ChatServicePresentation.text("suggestedBirthday", facts.merging(["peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? "")]) { $1 }) ?? ""
         case .copyProtectionToggle, .copyProtectionRequest:
             text = ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == accountPeerId, context: context)?["text"]?.asString ?? ""
         default:

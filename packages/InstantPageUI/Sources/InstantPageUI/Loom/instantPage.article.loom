@@ -140,7 +140,7 @@ func syntaxInk(kind, base) {
     return doc.colors.link
 }
 func codeSpans(b) = b.code == nil ? forced(articleSpans(b.runs, "paragraph"), ["mono": true]) : (textRuns(b.code, map(b.syntax, t => ["offset": t.offset, "length": t.length, "color": syntaxInk(t.kind, doc.fonts.paragraph.color)]), ["mono": true]) ?? [])
-func activeSlideshows() = filter(doc.blocks, b => b.kind == "slideshow" && count(b.slides) > 1)
+func activeSlideshows() = filter(doc.blocks, b => b.kind == "slideshow" && count(b.slides) > 1 && (b.path == nil || isBlockVisible(b)))
 func dividerLineWidth(w, embedDepth, leadingInset, trailingInset) {
     let bw = max(200, w > 0 ? w : 720)
     return floor(max(40, bw - (embedDepth > 0 ? leadingInset + trailingInset : 0)) / 2)
@@ -183,7 +183,12 @@ func collageItem(b) {
     let n = collagePerRow(b)
     return pixelFloor((mediaAvail(b, 60) - 2 * max(0, n - 1)) / n)
 }
-func watchUrl(url) = contains(lower(url), "youtube") && contains(lower(url), "embed/") ? replace(url, "embed/", "watch?v=") : url
+func watchUrl(url) {
+    let parts = split(url, "?")
+    let path = first(parts)
+    let query = count(parts) > 1 ? "&" + join(slice(parts, 1, count(parts)), "?") : ""
+    return contains(lower(path), "youtube") && contains(path, "embed/") ? replace(path, "embed/", "watch?v=") + query : url
+}
 func tileId(t) = t.index != nil ? "media_\(t.index)" : "media_\(t.key)"
 func tileRadius(kind) = kind == "map" ? 5 : (kind == "avatar" ? 25 : 0)
 func listBulletOffsetY(fontSize) = max(2, floor((fontSize * 1.32 - 6) / 2))
@@ -199,12 +204,11 @@ func tableCellCorners(sides) {
     let br = bottom && right ? 5 : 0
     return ["rounded": tl > 0 || tr > 0 || bl > 0 || br > 0, "tl": tl, "tr": tr, "bl": bl, "br": br]
 }
-func audioTitleSpans(performer, title, textColor, grayColor) = [
-    ["text": performer, "weight": "medium", "color": textColor],
-    ["text": " - ", "weight": "regular", "color": grayColor],
-    ["text": title, "weight": "regular", "color": grayColor]
-]
-func audioTitlePlain(performer, title) = "\(performer) - \(title)"
+func audioTitleSpans(performer, title, textColor, grayColor) =
+    (performer != "" ? [["text": performer, "weight": "medium", "color": textColor]] : [])
+    + (performer != "" && title != "" ? [["text": " - ", "weight": "regular", "color": grayColor]] : [])
+    + (title != "" ? [["text": title, "weight": "regular", "color": grayColor]] : [])
+func audioTitlePlain(performer, title) = join(filter([performer, title], part => part != ""), " - ")
 func composeAuthorDateSpans(authorSpans, dateText, template) {
     let a = indexOf(template, "%1$@")
     let d = indexOf(template, "%2$@")
@@ -313,7 +317,7 @@ on link(target) {
 
 on openUrl(url, webpageId) {
     let parsed = parseLink(url)
-    let localFragment = parsed.base == "" && doc.anchors[parsed.anchor] != nil
+    let localFragment = parsed.base == "" && (doc.anchors[parsed.anchor] != nil || doc.isComplete == false)
     if linksToTop(url, parsed) {
         emit("scrollToAnchor", "", true)
     } else if parsed.anchor != "" && (localFragment || (doc.pageUrl != "" && parsed.base == doc.pageUrl)) {
@@ -372,7 +376,7 @@ on openTile(t) {
 on slideStep(key, n, step, wrap) {
     let p = slidePages[key] ?? 0
     let t = p + step
-    if t >= 0 || wrap {
+    if n > 0 && (wrap || (t >= 0 && t < n)) {
         slideDirs[key] = step > 0 ? "pushFromRight" : "pushFromLeft"
         slidePages[key] = ((t % n) + n) % n
         slideReset += 1
@@ -469,6 +473,23 @@ component AudioRow(b, w, h) {
     }.frame(width: w, height: h)
 }
 
+component PhotoLink(t) {
+    if t.index != nil && (t.url ?? "") != "" {
+        ZStack {
+            ColorDisc(color: doc.ring, size: 28)
+            Icon(name: "theme:Icon_ExportedInvitation_Link:white", size: 20)
+        }
+            .frame(width: 40, height: 40)
+            .margin(top: 6, trailing: 6)
+            .alignSelf(.topTrailing)
+            .pressOpacity(1)
+            .accessibility(l10n("InApp.Links.OpenLink"), role: "link", value: t.url)
+            .id("media_\(t.key)_link")
+            .tooltip(t.url)
+            .onTap { emit("openUrl", t.url, t.webpageId) }
+    }
+}
+
 component MediaTile(t, w, h) {
     let st = mediaStatus[t.key]
     let ring = st != nil ? st.ring : ""
@@ -512,6 +533,7 @@ component MediaTile(t, w, h) {
                     .id("media_\(t.key)_fetch")
                     .onTap { ui.publish(["toggleMediaFetch", t.key]) }
             }
+            PhotoLink(t: t)
         }.frame(width: w, height: h)
     }
 }
@@ -542,6 +564,7 @@ component SlideshowView(b, w, h) {
             .accessibility(l10n("VoiceOver.Common.Photo"), role: "button")
             .id("\(b.id)_open")
             .onTap { emit("openTile", b.slides[page].tile) }
+        PhotoLink(t: b.slides[page].tile)
         PageDots(count: slideCount, page: page, width: w, height: h, id: b.id)
     }
         .frame(width: w, height: h)

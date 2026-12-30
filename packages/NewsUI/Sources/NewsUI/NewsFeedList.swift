@@ -628,10 +628,6 @@ final class NewsFeedList {
         Range(visibleRows(inset)).map { allItems[$0] } ?? []
     }
 
-    func enumerateVisibleItems(inset: CGFloat = 0, with f: (NewsRow) -> Bool) {
-        for item in visibleItems(inset: inset) where !f(item) { return }
-    }
-
     func visible() -> NewsFeedRows.Visible? {
         guard view != nil else { return nil }
         let inset = insets.top

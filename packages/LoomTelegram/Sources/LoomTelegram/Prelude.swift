@@ -25,7 +25,7 @@ public enum LoomPrelude {
 
     public static func styled(tokens: [String: Int]) -> String {
         var text = telegram
-        let fixed = ["tooltipGap": 4, "tooltipEdge": 10, "modalHeaderHeight": 56, "alertShowsAppName": 1, "modalFooterHeight": 60, "alertWidth": 280, "alertOptionsWidth": 350, "profileValueLeading": 14, "profileValueSize": 0, "profileColoredBody": 1, "profileCompactHeader": 0, "profileAvatarSize": 120, "profileMediaList": 0, "profileFieldLayout": 0, "profileGiftGlass": 1, "walletCardFlight": 0, "walletCardInset": 0, "walletCardFold": 0, "walletActionInset": 0, "walletRowInset": 14, "walletRowAvatar": 40, "walletRowText": 13, "walletRowGap": 2, "chatThemePanelHeight": 230, "chatThemePreviewWidth": 70, "chatThemePreviewHeight": 80, "giftDetailWidth": 0, "modalCloseTrailing": 0, "toastMeasureInWindow": 0, "chatStackBack": 0, "messageMenuLayout": 0, "compactPlayer": 0, "chatDateCalendar": 0, "datePillFullWidth": 0, "messageShareAlways": 0, "folderSettingsLayout": 0, "proxySettingsLayout": 0, "languagePackLayout": 0, "accountInfoLayout": 0, "dataStorageLayout": 0, "notificationSettingsLayout": 0, "mediaSendDialog": 0, "storyStripTitleSize": 10]
+        let fixed = ["tooltipGap": 4, "tooltipEdge": 10, "modalHeaderHeight": 56, "alertShowsAppName": 1, "modalFooterHeight": 60, "alertWidth": 280, "alertOptionsWidth": 350, "profileValueLeading": 14, "profileValueSize": 0, "profileColoredBody": 1, "profileCompactHeader": 0, "profileAvatarSize": 120, "profileMediaList": 0, "fileRowPhoto": 40, "fileRowGap": 10, "fileRowTop": 12, "fileRowBottom": 12, "fileRowTitleTop": 2, "memberRowHeight": 64, "memberPhoto": 51, "memberRowInset": 20, "memberRowGap": 16, "memberHeaderHeight": 62, "memberHeaderIcon": 35, "profileFieldLayout": 0, "profileGiftGlass": 1, "walletCardFlight": 0, "walletCardInset": 0, "walletCardFold": 0, "walletActionInset": 0, "walletRowInset": 14, "walletRowAvatar": 40, "walletRowText": 13, "walletRowGap": 2, "chatThemePanelHeight": 230, "chatThemePreviewWidth": 70, "chatThemePreviewHeight": 80, "giftDetailWidth": 0, "modalCloseTrailing": 0, "toastMeasureInWindow": 0, "chatStackBack": 0, "messageMenuLayout": 0, "compactPlayer": 0, "chatDateCalendar": 0, "datePillFullWidth": 0, "messageShareAlways": 0, "folderSettingsLayout": 0, "proxySettingsLayout": 0, "languagePackLayout": 0, "accountInfoLayout": 0, "dataStorageLayout": 0, "notificationSettingsLayout": 0, "mediaSendDialog": 0, "storyStripTitleSize": 10]
         for (name, value) in tokenDefaults.merging(fixed, uniquingKeysWith: { _, rhs in rhs }) {
             guard let adjusted = token(name, in: tokens), adjusted != value else { continue }
             text = text.replacingOccurrences(of: "let \(name) = \(value)\n", with: "let \(name) = \(adjusted)\n")
@@ -61,7 +61,7 @@ public enum LoomPrelude {
             }
         }
         guard !families.isEmpty else { return core }
-        return LoomPreludeBundle(core: core + "\n" + LoomSkinContracts.forwarding, families: families).text
+        return LoomPreludeBundle(core: core, families: families + [.init(name: "contracts", text: LoomSkinContracts.forwarding)]).text
     }
 
     public static func expand(_ text: String) -> String {

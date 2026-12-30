@@ -38,3 +38,21 @@ test "a declined or refused reset leaves the page as it is" {
     handle("resetDone", args: [["result": "error", "at": 0]])
     expectCall("ui.publish", count: 0)
 }
+
+test "confirming password reset shows loading and blocks concurrent recovery or duplicate resets" {
+    set(code: "123456")
+    handle("link", args: [""])
+    expectCall("ui.confirm", count: 1)
+    handle("resetConfirmed")
+    expect(checking && bar.loading)
+    expectCall("account.twoStepReset", args: ["resetDone"], count: 1)
+    handle("link", args: [""])
+    expectCall("ui.confirm", count: 1)
+    handle("resetConfirmed")
+    expectCall("account.twoStepReset", count: 1)
+    handle("done")
+    expectCall("account.twoStepRecover", count: 0)
+    expectCall("ui.beep", count: 1)
+    handle("resetDone", args: [["result": "error", "at": 0]])
+    expect(!checking && !bar.loading)
+}

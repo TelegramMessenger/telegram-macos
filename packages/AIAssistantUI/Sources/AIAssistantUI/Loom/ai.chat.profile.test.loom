@@ -37,3 +37,36 @@ test "agent details, join candidates and other projects come from the raw chat" 
     expect(element("agent.3").frame.height == 48)
     expect(element("agent.4").frame.height == 40)
 }
+
+test "an agent that is still being added cannot be picked a second time" {
+    handle("addAgent", args: [5])
+    handle("addAgent", args: [5])
+    expectCall("aiProfile.addAgent", args: [7, 5], count: 1)
+    expect(candidates() == [])
+    advance(400)
+    expect(candidates() == [["title": "Writer", "id": 5]])
+}
+
+test "a removal that is still running is not asked for or sent again" {
+    menu("agent.3")
+    handle("agentMenu", args: ["remove"])
+    handle("removeAgent")
+    menu("agent.3")
+    handle("agentMenu", args: ["remove"])
+    handle("removeAgent")
+    expectCall("aiProfile.removeAgent", args: [7, 3], count: 1)
+    expectCall("ui.confirm", count: 1)
+    advance(400)
+    handle("agentMenu", args: ["remove"])
+    expectCall("ui.confirm", count: 2)
+}
+
+test "an agent that left the chat while its menu was open is not removed" {
+    menu("agent.3")
+    set(chat: ["ready": true, "title": "Trip", "mainTitle": "General", "main": false, "project": "Travel", "projects": [], "pinned": true, "chatList": false, "peer": true,
+        "agents": [["id": 4, "name": "", "avatar": "", "hooks": []]], "custom": [["id": 3, "name": "Researcher"], ["id": 4, "name": ""], ["id": 5, "name": "Writer"]]])
+    handle("agentMenu", args: ["remove"])
+    expectCall("ui.confirm", count: 0)
+    handle("removeAgent")
+    expectCall("aiProfile.removeAgent", count: 0)
+}

@@ -1,7 +1,4 @@
 import ColorPalette
-import LoomCore
-import LoomUI
-import PlatformServices
 import TelegramTheme
 import XCTest
 @testable import InputDataUI
@@ -51,14 +48,17 @@ final class LoomAlertsBackendTests: XCTestCase {
         XCTAssertEqual(recordFields(modal.screen.slotValue("data"))["dark"], .bool(true))
     }
 
-#if os(macOS)
-    func testATableFooterMeasuresItsRowsFromTheDocument() {
+    func testATableFooterMeasuresItsRowsFromTheDocument() throws {
         let row = ModalAlertData.TableRow(title: "Fee", value: "10")
-        let heights = [[row], [row, row]].map { LoomAlertsBackend.makeTableFooterRegion(rows: $0, titleColor: nil, onEvent: nil).height?(300) ?? 0 }
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let heights = try [[row], [row, row]].map { rows in
+            let region = LoomAlertsBackend.makeTableFooterRegion(rows: rows, titleColor: nil, onEvent: nil)
+            let screen = try XCTUnwrap(LoomEmbeddedScreen(region.source, environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 300, height: 0), state: region.state))
+            return screen.view.measurePage(in: CGSize(width: 300, height: CGFloat.infinity)).height
+        }
         XCTAssertGreaterThan(heights[0], 0)
         XCTAssertGreaterThan(heights[1], heights[0])
     }
-#endif
 
     func testAToastWithNothingToPressLetsTheMouseThrough() throws {
         let window = UITestBootstrap.window(420, 420), content = try XCTUnwrap(window.contentView), page = LoomHostView(frame: content.bounds), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)

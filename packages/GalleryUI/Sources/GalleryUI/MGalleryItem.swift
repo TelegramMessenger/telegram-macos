@@ -223,11 +223,7 @@ public class MGalleryItem {
     let caption: GalleryMessageCaption?
     let photoCaption: GalleryPhotoCaption?
 
-    public struct PublicPhoto {
-        public let image: TelegramMediaImage
-        public let peer: TelegramUser
-    }
-    public var publicPhoto: PublicPhoto?
+    var isPublicPhotoDeleted = false
     public var disableAnimations = false
     public var modifiedSize: NSSize? = nil
     public var stableId: AnyHashable { entry.stableId }

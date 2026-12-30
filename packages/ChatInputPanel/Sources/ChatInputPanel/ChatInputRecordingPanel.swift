@@ -348,7 +348,7 @@ final class ChatInputRecordingPanel {
         let value = OverlayFacts(
             w: content.bounds.width, h: content.bounds.height, scale: System.backingScale, cx: center.x, cy: distanceFromTop(center, of: content), anchor: anchor, fade: controlsFade,
             mx: pointer[0], my: pointer[1], m: motion,
-            state: state.rawValue, more: FastSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
+            state: state.rawValue, more: DeviceSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
             flat: chatInteraction.context.isLite(.blur), ready: didUpdateSendButtonCenter, paused: isPaused, transcribing: isTranscribing, handedOff: overlayHandedOff,
             dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe, once: recorder.isOneTime,
             resuming: isResuming, submitting: recorder.isPreparingSubmission).loomValue
@@ -515,7 +515,7 @@ final class ChatInputRecordingPanel {
             pickingShape = pickerPosition(event) != nil
             if pickingShape { return .invoked }
             if self.isVideoRecorder, self.isOverPreview(event) { return .invokeNext }
-            if LoomModals.find(LoomScreenModal.self) != nil { return .rejected }
+            if LoomModals.find(LoomScreenModal.self, above: VideoRecorderModal.current) != nil { return .rejected }
             if self.shouldPassMouseEvent(includeNavigation: true) { return .invokeNext }
             if !self.isTranscribing, self.overlayMouseInside("once") || self.overlayMouseInside("pause") || self.overlayMouseInside("transcribe") { return .invokeNext }
             if self.isTranscribing, self.mouseInside("rec.delete") { return .invokeNext }
@@ -749,10 +749,6 @@ final class ChatInputRecordingPanel {
         showRecordingFailure(prompt, for: parent)
     }
 
-    private func showRecordingFailure() {
-        showRecordingFailure(recordingFeedback("failure", requested: true), for: parent)
-    }
-
     private func showRecordingFailure(_ prompt: Value?, for parent: HandlerWindow?) {
         guard let parent, let prompt, case .record = prompt else { return }
         LoomAsk.present(for: parent, spec: prompt, appName: appName, images: nil) { _ in }
@@ -787,7 +783,7 @@ final class ChatInputRecordingPanel {
             } else {
                 self.isResuming = false
                 self.applyPreview(preview)
-                self.showRecordingFailure()
+                self.showRecordingFailure(recordingFeedback("failure", requested: true), for: parent)
             }
         }))
     }
@@ -804,7 +800,7 @@ final class ChatInputRecordingPanel {
         case .failed:
             isResuming = false
             loadPreview()
-            showRecordingFailure()
+            showRecordingFailure(recordingFeedback("failure", requested: true), for: parent)
         }
     }
 
