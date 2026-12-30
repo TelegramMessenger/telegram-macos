@@ -1,7 +1,7 @@
 import Foundation
 import GalleryRecognitionModel
 import InputDataUI
-import LoomCore
+import LoomApp
 import OnDeviceSpeech
 import SwiftSignalKit
 import TelegramCore

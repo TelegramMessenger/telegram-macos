@@ -5,7 +5,7 @@ import TelegramMedia
 
 import TelegramContext
 import TelegramUtils
-import LoomCore
+import LoomApp
 import InputDataUI
 
 final class GalleryControls {

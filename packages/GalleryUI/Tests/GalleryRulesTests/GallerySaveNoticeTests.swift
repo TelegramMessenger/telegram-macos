@@ -6,12 +6,7 @@ final class GallerySaveNoticeTests: XCTestCase {
     func testSuccessNoticeNeedsASavedFile() {
         func events(path: String?) -> [String] {
             var events: [String] = []
-            let success = Signal<Void, NoError> { subscriber in
-                events.append("success")
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
-            _ = saveNotice(after: .single(path), success: success, failure: { events.append("failure") }).start()
+            saveNotice(after: .single(path), success: { events.append("success") }, failure: { events.append("failure") })
             return events
         }
         XCTAssertEqual(events(path: "/tmp/photo.jpeg"), ["success"])
