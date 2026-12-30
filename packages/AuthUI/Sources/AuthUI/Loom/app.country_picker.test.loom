@@ -125,17 +125,17 @@ test "countries stand under the names of the person's language in the order of t
 
 test "escape clears the country search before it closes the window and keeps the ticks" {
     tap("AL")
-    focus("search")
     type("search", "al")
-    handle("key", args: ["down"])
-    handle("key", args: ["down"])
+    key("down")
+    key("down")
     expect(mark != nil)
-    handle("key", args: ["escape"])
+    key("escape")
     expect(query == "" && mark == nil)
     expect(element("AF").exists && element("AE").exists)
     expect(count(selected) == 1 && selected[0].id == "AL" && picksChanged())
     expectCall("ui.done", count: 0)
     expectCall("ui.pass", count: 0)
+    focus("search")
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
     expectCall("ui.done", count: 0)
@@ -155,8 +155,8 @@ test "return starts at the first country after escape and the same search again"
 }
 
 test "escape closes the window when only the arrows marked a country" {
-    handle("key", args: ["down"])
+    key("down")
     expect(mark != nil)
-    handle("key", args: ["escape"])
+    key("escape")
     expectCall("ui.pass", count: 1)
 }

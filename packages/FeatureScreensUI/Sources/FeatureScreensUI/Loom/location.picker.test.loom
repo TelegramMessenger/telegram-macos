@@ -607,15 +607,15 @@ test "after escape Return does not send a place of the cleared search" {
 
 test "an answer that comes after escape does not bring the cleared place search back" {
     set(mode: "expanded")
-    focus("search")
     type("search", "cafe")
     set(venueResult: ["loading": false, "query": "cafe", "cached": false, "items": [["id": "late", "reference": "external", "message": "mapLocation"]]])
     handle("change", args: ["venueResult"])
     advance(100)
-    handle("key", args: ["escape"])
+    key("escape")
     advance(400)
     expect(query == "" && venues.query == "" && count(where(venueRows, "id", "late")) == 0)
     expectCall("ui.pass", count: 0)
+    focus("search")
     handle("key", args: ["return"])
     expectCall("locationPicker.confirm", count: 0)
 }
