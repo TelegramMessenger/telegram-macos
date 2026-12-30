@@ -1055,7 +1055,7 @@ public final class ChatInputView {
         hasRichDraft: Bool = false,
         canStopIncomingStreamingMessage: Bool = false
     ) -> Value {
-        let input = value.inputForSending
+        let input = value.inputForSending, state = value.interfaceState
         var request: Value = .null
         if case let .contextRequestResult(peer, data)? = value.inputQueryResult {
             request = ["name": peer.addressName.map(Value.string) ?? .null, "text": .string(input.inputText), "data": .bool(data != nil)]
@@ -1063,9 +1063,9 @@ public final class ChatInputView {
         return [
             "request": request, "restricted": .bool(value.textRestriction != nil), "draft": .bool(hasRichDraft),
             "timeout": value.slowMode?.timeout.map { .int(Int($0)) } ?? .null, "boostRestricted": .bool(value.restrictedByBoosts),
-            "boosts": .int(Int(value.boostNeed)), "edit": .bool(value.interfaceState.editState != nil), "editing": .bool(value.state == .editing),
-            "text": .bool(!input.inputText.isEmpty), "textCount": .int(value.paidTextMessageCount),
-            "forwards": .bool(!value.interfaceState.forwardIdsForSending.isEmpty), "forwardCount": .int(value.interfaceState.forwardIdsForSending.count),
+            "boosts": .int(Int(value.boostNeed)), "edit": .bool(state.editState != nil), "editing": .bool(value.state == .editing),
+            "text": .bool(!input.inputText.isEmpty), "textCount": .int(value.paidTextMessageCount), "suggestsEdit": .bool(state.suggestPost.map { $0.mode != .new } == true),
+            "forwards": .bool(!state.forwardIdsForSending.isEmpty), "forwardCount": .int(state.forwardIdsForSending.count),
             "link": .bool(value.chatMode.customChatLink != nil), "canStop": .bool(canStopIncomingStreamingMessage),
             "custom": .bool(value.chatMode.customChatContents is ChatCustomComposer), "stars": value.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
         ]

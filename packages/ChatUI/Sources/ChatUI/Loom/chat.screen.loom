@@ -1813,7 +1813,7 @@ on newsBar(enabled, member, muted) {
     emit("composerResult", ["action": action, "title": title, "accent": action == "join"])
 }
 
-func composerPlaceholder(p) = p.stars != nil ? l10n("Message.Placeholder.PaidMessage", amounts.starsLabel(p.stars))
+func composerPlaceholder(p) = p.stars != nil && !p.edit ? l10n("Message.Placeholder.PaidMessage", amounts.starsLabel(p.stars))
     : p.mode == "comments" ? l10n("Messages.Placeholder.Comment")
     : p.mode == "replies" ? l10n("Messages.Placeholder.Reply")
     : p.mode == "topic" || p.mode == "html" ? l10n("Messages.Placeholder.SentMessage")
@@ -2794,8 +2794,9 @@ func composerSendState(s) {
     let slow = ((s.timeout != nil && !s.boostRestricted) || boosted) && !s.edit && !inline
     let content = s.text || s.forwards || s.editing || s.link || (s.draft && !s.restricted)
     let stop = s.canStop && !(content && s.custom)
+    let priced = s.stars != nil && (!s.edit || s.suggestsEdit)
     let kind = stop ? "stop" : slow ? "slow" : inline && !loading ? "cancel"
-        : !content ? "voice" : s.stars != nil ? "paid" : "send"
+        : !content ? "voice" : priced ? "paid" : "send"
     let count = (s.restricted ? 0 : (s.textCount ?? 0)) + s.forwardCount
     return [
         "kind": kind, "clock": kind == "slow" ? composerSlowClock(s.timeout) : "",
