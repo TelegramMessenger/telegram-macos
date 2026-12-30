@@ -218,7 +218,7 @@ extension ChatCompactMediaChromeRow {
         }
         mediaChrome.marks?.append(to: &chrome, row: self, at: chromeStamp)
         ChatCompactChrome.shareButton(bubble: chromeBubble, stamp: chromeStamp, presentation: presentation, scale: presentation.scaleFactor,
-                                      shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming).map { chrome.addShare($0) }
+                                      shares: isSharable, source: mediaChrome.source != nil, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming).map { chrome.addShare($0) }
         if isBubbled, let comments {
             if commentsOverlay {
                 _ = ChatCompactChrome.addOverlay(comments, stamp: chromeStamp, round: commentsOverlayRound, presentation: presentation, into: &chrome)
