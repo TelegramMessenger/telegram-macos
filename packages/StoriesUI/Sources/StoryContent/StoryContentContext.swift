@@ -631,7 +631,7 @@ public final class StoryContentContextImpl: StoryContentContext {
     private var currentStateUpdatedDisposable: Disposable?
     
     private var pendingState: StateContext?
-    private var pendingStateReadyDisposable: Disposable?
+    private let pendingStateReadyDisposable = MetaDisposable()
     
     private var storySubscriptions: EngineStorySubscriptions?
     private let subscriptionOrder: StorySubscriptionOrder
@@ -721,7 +721,7 @@ public final class StoryContentContextImpl: StoryContentContext {
         preloadStoryResources.dispose()
         storyMetadataRefresh.dispose()
         currentStateUpdatedDisposable?.dispose()
-        pendingStateReadyDisposable?.dispose()
+        pendingStateReadyDisposable.dispose()
     }
 
     private func updatePeerContexts() {
@@ -763,11 +763,10 @@ public final class StoryContentContextImpl: StoryContentContext {
             nextPeerContext: centralIndex < subscriptionItems.count - 1 ? peerContext(at: centralIndex + 1) : nil
         )
         self.pendingState = pendingState
-        pendingStateReadyDisposable = (pendingState.updated.get() |> deliverOnMainQueue).startStrict(next: { [weak self, weak pendingState] _ in
+        pendingStateReadyDisposable.set((pendingState.updated.get() |> deliverOnMainQueue).startStrict(next: { [weak self, weak pendingState] _ in
             guard let self, let pendingState, self.pendingState === pendingState, pendingState.isReady else { return }
             self.pendingState = nil
-            self.pendingStateReadyDisposable?.dispose()
-            self.pendingStateReadyDisposable = nil
+            self.pendingStateReadyDisposable.set(nil)
             self.currentState = pendingState
             self.updateState()
             self.currentStateUpdatedDisposable?.dispose()
@@ -775,7 +774,7 @@ public final class StoryContentContextImpl: StoryContentContext {
                 guard let self, let pendingState, self.currentState === pendingState else { return }
                 self.updateState()
             })
-        })
+        }))
     }
 
     private func updateState() {
@@ -814,7 +813,6 @@ public final class StoryContentContextImpl: StoryContentContext {
         case let .peer(direction):
             let target = direction == .previous ? currentState.previousPeerContext : currentState.nextPeerContext
             if let slice = target?.sliceValue {
-                pendingStateReadyDisposable?.dispose()
                 pendingState = nil
                 focusedItem = (slice.peer.id, nil)
                 switchToFocusedPeerId()
