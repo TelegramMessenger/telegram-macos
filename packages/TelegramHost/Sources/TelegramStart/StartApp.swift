@@ -119,7 +119,10 @@ final class StartApp {
         shared.showUpgrade = { [window] progress, running in
             DatabaseUpgradeOverlay.update(progress, upgrading: running, in: window)
         }
-        let termination = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in self?.saveBeforeExit() }
+        let termination = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in
+            self?.saveBeforeExit()
+            TelegramLoomPlugins.shutdown()
+        }
         AppQuit.asking = { [weak self] quit in self.map { $0.leave($0.openWindows, then: quit) } ?? quit() }
         subscriptions.add(ActionDisposable { termination.cancel(); AppQuit.asking = { $0() } })
         shared.observeSettings(); shared.followSkin()
