@@ -1,11 +1,10 @@
 import AppAnalytics
 import AppWiring
-import ChatCore
 import ChatUI
-import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 @testable import StoriesUI
 import SwiftSignalKit
 import TelegramApi
@@ -97,7 +96,7 @@ final class StoriesWiringTests: WiringTestCase {
         let server = PendingPageServer("getStoryViewsList", "contacts.block"), context = try account(server: server)
         let people = (1...5).map { wiringUser(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0)), "Ada", accessHash: .personal($0)) }
         _ = context.engine.messages.debugApplySampleUpdates { $0.updatePeersInternal(people) { $1 }; $0.replaceContactPeerIds([people[0].id]) }.start()
-        let story = makeVideoStoryItem(peerId: people[0].id, id: 7, duration: 1, timestamp: 1).storyItem
+        let story = makeVideoStoryItem(peerId: people[0].id, id: 7, duration: 1, timestamp: .max - 86_400).storyItem
         let list = context.engine.messages.storyViewList(peerId: people[0].id, id: 7, views: try XCTUnwrap(story.views), listMode: .everyone, sortMode: .reactionsFirst)
         let viewers = StoryViewerImages(context: context, list: list, peerId: people[0].id, isChannel: false, story: story, presentation: darkAppearance, analyticsContext: Analytics.shared.unresolvedContext())
         var menus: [String: Value] = [:], events: [[Value]] = []
@@ -106,8 +105,8 @@ final class StoriesWiringTests: WiringTestCase {
             guard case let .record(page) = page, let rows = page["rows"]?.asList else { return }
             menus = rows.reduce(into: [:]) { if case let .record(row) = $1 { $0[row["peerId"]?.text ?? ""] = row["menu"] } }
         }
-        defer { stop() }
         func answer(_ result: Any) { server.pending.swap([]).first?.completed(.success(NetworkEngineResponse(result: BoxedMessage(result), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)))) }
+        func blocking(_ id: Int64) -> Data { Api.functions.contacts.block(flags: 0, untilDate: nil, id: .inputPeerUser(.init(userId: id, accessHash: id))).1.makeData() }
         func menu(contact: Bool = false, blocked: Bool = false, hidden: Bool = false) -> Value { ["contact": .bool(contact), "blocked": .bool(blocked), "hidesStories": .bool(hidden)] }
         waitUntil("The viewers are asked for") { server.requestCount == 1 }
         let repost = Api.StoryItem.storyItem(.init(flags: 0, id: 7, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: nil, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil))
@@ -121,12 +120,37 @@ final class StoriesWiringTests: WiringTestCase {
         }
         XCTAssertEqual(server.requestCount, 0)
         viewers.perform(try XCTUnwrap(LoomActionRequest(.updateViewer, ["4", "block"])), call: call)
-        let expected = Api.functions.contacts.block(flags: 0, untilDate: nil, id: .inputPeerUser(.init(userId: 4, accessHash: 4))).1.makeData()
-        waitUntil("Only an action that still fits is sent") { server.pending.with { $0.map(\.payload) == [expected] } }
+        waitUntil("Only an action that still fits is sent") { server.pending.with { $0.map(\.payload) == [blocking(4)] } }
         answer(Api.Bool.boolTrue)
         waitUntil("The page hears it") { events == [["viewerUpdated", "block", "Ada"]] && menus["4"] == menu(blocked: true) }
         _ = context.engine.messages.debugApplySampleUpdates { $0.replaceContactPeerIds([people[3].id]) }.start()
         waitUntil("The menus follow the contacts") { menus["1"] == menu() && menus["4"] == menu(contact: true, blocked: true) }
+        stop()
+        var items: [Value] = [], replies: [(Value) -> Void] = []
+        AppData.install(libraries, backend: AppData.backend { nil })
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
+        libraries.implementAction("ui.menu") { args, _ in items = args[1].asList ?? [] }
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
+        let modal = try XCTUnwrap(LoomScreens.modal("stories.viewers", context: context, native: ["viewers": viewers])), page = modal.screen
+        page.libraries = page.libraries.map(libraries.merged) ?? libraries
+        LoomScreens.present(modal, for: window)
+        let view = try XCTUnwrap(page.loomView)
+        func search(_ name: String, finds isFound: Bool) { page.set("query", .string(name)); waitUntil("The list has changed") { view.updateNow(); return (view.element(id: "view-3") != nil) == isFound } }
+        for (id, button, changesEarly) in [(Int64(3), "cancel", false), (3, "ok", true), (1, "ok", false)] {
+            search("", finds: true)
+            let row = view.rect(of: try XCTUnwrap(view.element(id: "view-\(id)"))), press = DesktopInputEvent(typeMask: 0, kind: .rightMouseDown, hostWindow: window, clickCount: 1, location: view.convert(CGPoint(x: row.midX, y: row.midY), to: nil))
+            view.rightMouseDown(with: try XCTUnwrap(press.loomEvent))
+            if changesEarly { search("Bob", finds: false) }
+            page.handle("viewerMenuPicked", [try XCTUnwrap(LoomRecordFields(items.last)["id"])])
+            search("Bob", finds: false)
+            waitUntil("The page asks before it acts") { replies.count == 1 && server.requestCount == 0 }
+            try XCTUnwrap(replies.popLast())(LoomAsk.answer(button: button, checked: false))
+            settle()
+            viewers.perform(try XCTUnwrap(LoomActionRequest(.updateViewer, [.string(String(id)), "block"])), call: call)
+            settle()
+            XCTAssertEqual(server.pending.with { $0.map(\.payload) }, button == "ok" ? [blocking(id)] : [], "Only a yes, once, for the person who was chosen")
+            answer(Api.Bool.boolTrue)
+        }
     }
 
     func testStoriesStayHiddenFromWhomAnotherDeviceHid() throws {

@@ -45,6 +45,79 @@ test "a viewer menu action stays on the active list" {
     expectCall("stories.updateViewer", args: ["42", "hide"], count: 1)
 }
 
+test "Delete Contact and Block User ask first and name the person" {
+    scenario("confirmed")
+    menu("v1")
+    expectCall("ui.publish", args: [["chooseViewer", "v1"]], count: 1)
+    expectCall("ui.menu", args: ["viewerMenuPicked", viewerMenu(page.rows[0])], count: 1)
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[0])[2].id])
+    expectCall("ui.ask", args: [["title": "Alice Cooper", "text": "Are you sure you want to delete this contact?", "ok": "Delete", "cancel": "Cancel", "destructive": true, "plain": true]], count: 1)
+    expectCall("stories.updateViewer", count: 0)
+    advance(100)
+    expectCall("stories.updateViewer", args: ["1", "delete"], count: 1)
+    menu("v2")
+    expectCall("ui.publish", args: [["chooseViewer", "v2"]], count: 1)
+    expectCall("ui.menu", args: ["viewerMenuPicked", viewerMenu(page.rows[1])], count: 1)
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[1])[2].id])
+    expectCall("ui.ask", args: [["title": "Block User", "text": "Do you want to block Bob Marley from messaging and calling you on Telegram?", "ok": "Block", "cancel": "Cancel", "destructive": true, "plain": true]], count: 1)
+    expectCall("stories.updateViewer", count: 1)
+    advance(100)
+    expectCall("stories.updateViewer", args: ["2", "block"], count: 1)
+    expectCall("ui.publish", count: 2)
+}
+
+test "after a no the contact stays, nobody is blocked and nothing is said" {
+    scenario("cancelled")
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[0])[2].id])
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[1])[2].id])
+    expectCall("ui.ask", count: 2)
+    expectCall("ui.publish", args: [["chooseViewer", ""]], count: 2)
+    expectCall("stories.updateViewer", count: 0)
+    expectCall("ui.toast", count: 0)
+}
+
+test "a yes after the list has changed is for the person who was chosen" {
+    scenario("confirmed")
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[1])[2].id])
+    handle("sorted", args: ["recent"])
+    set(page: ["rows": [
+        ["id": "v3", "peerId": "3", "kind": "view", "name": "Carol", "shortName": "Carol", "timestamp": 100, "menu": ["contact": false, "blocked": false, "hidesStories": false]],
+        ["id": "v1", "peerId": "1", "kind": "view", "name": "Alice Cooper", "shortName": "Alice", "timestamp": 100, "menu": ["contact": false, "blocked": false, "hidesStories": false]]
+    ], "loaded": 2, "total": 3])
+    expect(!element("v2").exists)
+    expectCall("stories.updateViewer", count: 0)
+    advance(100)
+    expectCall("stories.updateViewer", args: ["2", "block"], count: 1)
+    expectCall("stories.updateViewer", count: 1)
+}
+
+test "a second press during the question asks once and acts once" {
+    scenario("confirmed")
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[0])[2].id])
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[0])[2].id])
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[1])[2].id])
+    expectCall("stories.updateViewer", count: 0)
+    advance(200)
+    expectCall("ui.ask", count: 1)
+    expectCall("stories.updateViewer", args: ["1", "delete"], count: 1)
+    expectCall("stories.updateViewer", count: 1)
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[1])[2].id])
+    advance(200)
+    expectCall("ui.ask", count: 2)
+    expectCall("stories.updateViewer", args: ["2", "block"], count: 1)
+}
+
+test "Unblock and hiding or showing stories act at once" {
+    scenario("cancelled")
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[0])[0].id])
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[2])[0].id])
+    handle("viewerMenuPicked", args: [viewerMenu(page.rows[2])[2].id])
+    expectCall("ui.ask", count: 0)
+    expectCall("stories.updateViewer", args: ["1", "hide"], count: 1)
+    expectCall("stories.updateViewer", args: ["3", "show"], count: 1)
+    expectCall("stories.updateViewer", args: ["3", "unblock"], count: 1)
+}
+
 test "a delayed completion does not hide another viewer's spinner" {
     handle("openStory", args: ["view-42"])
     handle("storyOpened", args: ["view-1"])

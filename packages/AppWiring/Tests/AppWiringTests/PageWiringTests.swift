@@ -4,11 +4,9 @@ import ChatCore
 import ChatListUI
 import ChatModeTypes
 import ColorPalette
-import Colors
 import EntertainmentUI
 import FeatureNavigation
 @testable import FeatureScreensUI
-import Foundation
 import GroupCallScreenUI
 import HiddenChats
 import InlineStickerLayer
@@ -23,7 +21,6 @@ import LoomCompiler
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import LottiePlayer
 import NetworkPrimitives
 import PlatformServices
 import PollResultsUI
@@ -36,11 +33,8 @@ import TelegramContext
 import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMedia
-import TelegramMediaResources
-import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
-import ThemeSettings
 import XCTest
 
 final class PageWiringTests: WiringTestCase {
@@ -145,10 +139,7 @@ final class PageWiringTests: WiringTestCase {
 
     func testWithoutPremiumTheContactsSwitchLeavesMessagesAlone() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server)
-        defer {
-            LockdownPreviousPrivacy.clear(account: context.peerId)
-            context.cleanup()
-        }
+        defer { LockdownPreviousPrivacy.clear(account: context.peerId) }
         let page = LockdownPage(LoomScreenArguments(account: context)), read = try XCTUnwrap(LoomReadRequest(.lockdownPrivacy, [true]))
         var shown = Value.null, replies = 0
         func record(_ open: Bool, needPremium: Bool) -> Value { ["voiceCallsEveryone": .bool(open), "groupInvitationsEveryone": .bool(open), "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": .bool(needPremium)] }
@@ -176,10 +167,7 @@ final class PageWiringTests: WiringTestCase {
 
     func testTheContactsSwitchOfLockdownModeAsksFirstAndFinishesInTurn() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server), nobody: [Api.PrivacyRule] = [.privacyValueDisallowAll]
-        defer {
-            LockdownPreviousPrivacy.clear(account: context.peerId)
-            context.cleanup()
-        }
+        defer { LockdownPreviousPrivacy.clear(account: context.peerId) }
         var allowed = AppConfiguration.defaultValue
         allowed.data = .dictionary(["new_noncontact_peers_require_premium_without_ownpremium": .bool(true)])
         _ = context.engine.messages.debugApplySampleUpdates { [allowed] in $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: EnginePreferencesEntry(allowed)) }.start()
@@ -392,8 +380,6 @@ final class PageWiringTests: WiringTestCase {
 
     func testARefusedPublicLinkOpensThePageWhereItIsChosen() throws {
         watch("channel.visibility")
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
         var said = 0
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in
             said += 1
@@ -418,8 +404,6 @@ final class PageWiringTests: WiringTestCase {
         let context = try account(), group = EnginePeer.Id(5), limited = TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)
         watch("invite.privacyLimited", asModal: true)
         let bot: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(1), .bot(EnginePeer.Id(11))), ignored: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(2), .botDoesntSupportGroups)
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
         var said: [String] = []
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
         XCTAssertNil(context.openPrivacyLimited(group, []))
@@ -599,7 +583,6 @@ final class PageWiringTests: WiringTestCase {
     func testAGroupIsGivenOnlyAPackOfTheKindItsPageIsFor() throws {
         let kinds = [(Namespaces.ItemCollection.CloudStickerPacks, "stickers"), (Namespaces.ItemCollection.CloudMaskPacks, "masks"), (Namespaces.ItemCollection.CloudEmojiPacks, "emoji")]
         let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server = PendingPageServer("channels.setStickers"), context = try channelAccount(id, server: server)
-        defer { context.cleanup() }
         _ = context.engine.messages.debugApplySampleUpdates { [file = makeMediaFile(id: 7, resource: LocalFileMediaResource(fileId: 7))] transaction in
             for (namespace, name) in kinds {
                 let pack = EngineItemCollectionId(namespace: namespace, id: Int64(namespace) + 10)
