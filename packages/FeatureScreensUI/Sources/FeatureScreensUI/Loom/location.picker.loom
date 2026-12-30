@@ -82,8 +82,9 @@ func choiceTitle(choice) {
     return choice.id == "city" ? joinAddress([place.city, place.country]) : (exact == "" ? (place.country ?? l10n("Story.LocationChoices.Location")) : exact)
 }
 func choiceSubtitle(choice) = choice.id == "city" ? l10n("Story.LocationChoices.City") : (choice.placemark.street == nil ? l10n("Story.LocationChoices.Location") : l10n("Story.LocationChoices.Street"))
-func currentTitle() = expanded() || pickKind() == "user" ? myTitle() : thisTitle()
-func currentStatus() = expanded() || pickKind() == "user" ? accuracyText() : addressText()
+func expandedPin() = expanded() && isStory() && pickKind() == "custom"
+func currentTitle() = expandedPin() ? thisTitle() : expanded() || pickKind() == "user" ? myTitle() : thisTitle()
+func currentStatus() = expandedPin() ? (sameSpot(selectedLocation(), choices.exact) ? choiceTitle(choices.exact) : "") : expanded() || pickKind() == "user" ? accuracyText() : addressText()
 func barTitle() = expanded() ? l10n("Location.Send.HideNearby") : (isStory() ? l10n("Location.ModalController.SearchPlaces") : l10n("Location.Send.ShowNearby"))
 func venueColor(v) {
     let palette = ["#e56cd5", "#f89440", "#9986ff", "#44b3f5", "#6dc139", "#ff5d5a", "#f87aad", "#6e82b3", "#f5ba21"]

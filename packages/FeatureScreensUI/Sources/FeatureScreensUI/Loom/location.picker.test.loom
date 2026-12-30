@@ -257,6 +257,16 @@ test "a cancelled payment question does not affect the next choice" {
     expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
 }
 
+test "Searching near a story pin does not call it my position" {
+    set(destination: "story")
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 51, "longitude": 1]])
+    handle("toggleNearby")
+    expect(expanded() && currentTitle() == thisTitle())
+    handle("sendCurrent")
+    expectCall("locationPicker.storyVenue", args: ["storyResolved", ["latitude": 51, "longitude": 1, "accuracy": 0], nil])
+}
+
 test "an unchanged choice is sent once after two clicks" {
     handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
     handle("mapEvent", args: [["event": "will"]])
