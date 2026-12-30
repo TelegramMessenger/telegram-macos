@@ -55,9 +55,11 @@ func proxyConnectionStatus(server, phase) {
     return phase == "unavailable" ? l10n("ProxySettings.Item.NotAvailable") : l10n("ProxySettings.Web.NotTested")
 }
 
+func serverEndpoint(server) = (server.address ?? "") != "" ? server.address : server.host + ":" + server.port
+
 component ProxyRow(server, last) {
     let kind = server.kind == "mtp" ? l10n("ProxySettings.MTP") : (server.kind == "web" ? l10n("ProxySettings.WEB") : l10n("ProxySettings.Socks5"))
-    let endpoint = server.address != "" ? server.address : server.host + ":" + server.port
+    let endpoint = serverEndpoint(server)
     if measureButtons {
         let phase = proxyConnectionState(server)
         let status = proxyConnectionStatus(server, phase)
@@ -70,7 +72,7 @@ component ProxyRow(server, last) {
                     } else { DesktopRadio(selected: server.selected || server.active) }
                 }.frame(width: 22, height: 22).margin(trailing: 10)
                 VStack(spacing: 2, alignment: .leading) {
-                    RichLabel(spans: [["text": kind + " "], ["text": endpoint, "tone": "secondary"]], role: .headline).lineLimit(1)
+                    RichLabel(spans: [["text": kind + " "], ["text": endpoint, "tone": "secondary"]], role: .headline).id("endpoint:" + server.id)
                     HStack(spacing: 0) {
                         if phase == "checking" { BusyIndicator(variant: .standard, tone: .secondary).frame(width: 8, height: 8).margin(leading: 2, trailing: 6) }
                         Label(text: status, role: .primary, tone: proxyFailure(server) != "" ? "destructive" : (tone[phase] ?? "secondary")).lineLimit(proxyFailureLines(server)).id("reason:" + server.id)
@@ -108,9 +110,9 @@ component ProxyRow(server, last) {
             }.frame(width: 33)
             VStack(spacing: 0, alignment: .leading) {
                 if server.address != "" {
-                    Label(text: server.address, role: .headline).lineLimit(1).accessibility("", role: "none")
+                    Label(text: server.address, role: .headline).id("endpoint:" + server.id).accessibility("", role: "none")
                 } else {
-                    Label(text: "**" + server.host + "**:" + server.port, role: .secondary).markdown(["weight": "medium", "color": "text"]).lineLimit(1).accessibility("", role: "none")
+                    Label(text: "**" + server.host + "**:" + server.port, role: .secondary).markdown(["weight": "medium", "color": "text"]).id("endpoint:" + server.id).accessibility("", role: "none")
                 }
                 Spacer().frame(minHeight: 2)
                 Label(text: status, role: .secondary, tone: proxyFailure(server) != "" ? "destructive" : server.active && (server.network == "online" || server.network == "updating") ? "accent" : (!server.active && server.availability == "unavailable" ? "destructive" : "secondary")).lineLimit(proxyFailureLines(server)).id("reason:" + server.id).accessibility("", role: "none")
@@ -123,7 +125,7 @@ component ProxyRow(server, last) {
                     .onTap { proxy.edit(server.id) }.accessibility(l10n("VoiceOver.Common.Info"), role: "button")
             }
         }.onTap { proxy.connect(server.id) }.id(server.id)
-            .accessibility(server.address != "" ? server.address : server.host + ":" + server.port, role: "buttonWithChildren", value: status)
+            .accessibility(serverEndpoint(server), role: "buttonWithChildren", value: status)
             .accessibilityAction([l10n("VoiceOver.Common.Info"), l10n("VoiceOver.Common.Delete")]) {
                 if action == 0 { proxy.edit(server.id) } else { emit("askRemove", server.id) }
             }
@@ -153,7 +155,7 @@ on removeConfirmed() {
 }
 on askRemove(id) {
     let server = first(serverList(known), server => server.id == id)
-    if server != nil && (await ui.ask(removals.proxy(server.host + ":" + server.port))).ok { proxy.remove(id) }
+    if server != nil && (await ui.ask(removals.proxy(serverEndpoint(server)))).ok { proxy.remove(id) }
 }
 on proxyImportFailed() { ui.toast(l10n("ProxySettings.InvalidClipboard")) }
 

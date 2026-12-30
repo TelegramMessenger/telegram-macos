@@ -169,3 +169,14 @@ test "one-time tasks display only the time for the current local day" {
     expect(nextRunLabel(1796000000, 1795800000) == formatDate(1796000000, "shortDateTime"))
     expect(nextRunLabel(nil, 1796000000) == "")
 }
+
+test "spaces left in search bring back the chat actions" {
+    scenario("one")
+    handle("search", args: ["Long"])
+    expect(element("results:1").exists)
+    handle("search", args: ["  "])
+    expect(!element("tab-empty-search").exists)
+    expect(element("section:projects").visible)
+    tap("new-chat")
+    expectCall("assistantSidebar.request", args: ["newChat", nil])
+}

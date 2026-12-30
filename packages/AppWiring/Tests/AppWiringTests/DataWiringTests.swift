@@ -16,19 +16,18 @@ import LoomUI
 @testable import OnDeviceSpeech
 @testable import PeerInfoUI
 import PollResultsUI
-import Postbox
 @testable import SettingsUI
 @testable import StarsUI
 import SwiftSignalKit
 import TelegramApi
-@testable import TelegramCore
+@_spi(Testing) @testable import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import XCTest
 @testable import TelegramEngineBackend
 
 final class DataWiringTests: WiringTestCase {
-    private let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+    private let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
 
     private func person(_ flags: UserInfoFlags = [], bot: Bool = false) -> TelegramUser {
         TelegramUser(id: friend, accessHash: .personal(1), firstName: "Anna", lastName: "Lee", username: "anna", phone: nil, photo: [], botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: bot ? 1200 : nil, verificationIconFileId: nil)
@@ -36,9 +35,9 @@ final class DataWiringTests: WiringTestCase {
 
     private func store(_ flags: UserInfoFlags, in context: WiredAccount) throws -> LoomRecord {
         let user = person(flags)
-        var stored: PeerView?
-        _ = (context.account.postbox.transaction { $0.updatePeersInternal([user], update: { _, updated in updated }) }
-            |> mapToSignal { context.account.postbox.peerView(id: user.id) } |> take(1) |> deliverOnMainQueue).start(next: { stored = $0 })
+        var stored: EngineRawPeerView?
+        _ = (context.engine.messages.debugApplySampleUpdates { $0.updatePeersInternal([user], update: { _, updated in updated }) }
+            |> map { switch $0 {} } |> then(context.engine.loomProfileView(peerId: user.id)) |> take(1) |> deliverOnMainQueue).start(next: { stored = $0 })
         waitUntil("The user is stored") { stored != nil }
         let record = LoomPeerRecords.record(try XCTUnwrap(stored), context)
         return try XCTUnwrap(record.flatMap { if case let .record(fields) = $0 { fields } else { nil } })
@@ -65,7 +64,7 @@ final class DataWiringTests: WiringTestCase {
         let disposable = (context.hooks.visibility |> deliverOnMainQueue).start(next: { latest = $0 })
         defer { disposable.dispose() }
         waitUntil("Nothing is hidden at first") { latest?.isVisible(friend) == true }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("The chat is hidden") { latest?.isVisible(friend) == false }
         XCTAssertEqual(latest?.hiddenPeerIds, [friend])
         XCTAssertEqual(latest?.allowsActivity(from: friend), false)
@@ -84,7 +83,7 @@ final class DataWiringTests: WiringTestCase {
         let reads: [(LoomAppDataRead, [Value])] = [(.historyVisibility, [key]), (.groupsInCommon, [key]), (.expandedPhoto, [key]), (.avatarVideo, [key]), (.onlineCounts, [key, "recent"]), (.recommendedBots, [key]), (.recommendedChannels, [key])]
         for (read, values) in reads { _ = page.observe(try XCTUnwrap(LoomReadRequest(read, values)), call, backend) { shown[read] = $0.value } }
         waitUntil("The open pages show the chat") { [.historyVisibility, .groupsInCommon].allSatisfy { (read: LoomAppDataRead) in shown[read].map { $0 != .null } == true } }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("Hiding the chat clears the open pages") { shown.count == reads.count && shown.values.allSatisfy { $0 == .null } }
     }
 
@@ -97,7 +96,7 @@ final class DataWiringTests: WiringTestCase {
         let stop = page.observe(try XCTUnwrap(LoomReadRequest(.discovery, ["", false])), call, backend) { if case let .record(answer) = $0.value { recent = answer["recent"]?.asList } }
         defer { stop?() }
         waitUntil("The recent chat is offered") { if case let .record(row) = recent?.first { row["title"] == "Anna Lee" } else { false } }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("The hidden chat is gone") { recent == [] }
     }
 
@@ -110,7 +109,7 @@ final class DataWiringTests: WiringTestCase {
         let stops = [page.observe(source, call, backend) { answers.append($0.value) }, page.observe(programs, call, backend) { _ in }]
         defer { stops.forEach { $0?() } }
         waitUntil("The visible chat is answered and keeps its lists") { answers.last != nil && answers.last != .null && lists() == 1 }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { $0.adding([friend]) }.start()
         waitUntil("The chat hidden under an open page empties it") { answers.last == .null && lists() == 0 }
         _ = page.observe(programs, call, backend) { late.append($0.value) }
         waitUntil("A page opened for a hidden chat is empty") { late == [.null] }
@@ -156,16 +155,21 @@ final class DataWiringTests: WiringTestCase {
         let context = try account(), id = String(friend.toInt64())
         _ = try store([], in: context)
         let page = try XCTUnwrap(NotificationPage(LoomScreenArguments(account: context))), call = LoomCall(trust: .app) { _, _ in }
-        var shown = LoomRecord([:]), chat = LoomRecord([:])
+        var shown = LoomRecord([:]), chat = LoomRecord([:]), rules = LoomRecord([:])
         let stops = [page.observe(try XCTUnwrap(LoomReadRequest(.notificationCategory, ["privateChats"])), call: call) { if case let .record(values) = $0 { shown = values } },
-                     page.observe(try XCTUnwrap(LoomReadRequest(.notificationException, [.string(id), "privateChats"])), call: call) { if case let .record(values) = $0 { chat = values } }]
-        func titles() -> [Value?]? { shown["exceptions"]?.asList?.map { if case let .record(row) = $0 { row["title"] } else { nil } } }
-        waitUntil("No chat has a rule of its own") { titles() == [] }
+                     page.observe(try XCTUnwrap(LoomReadRequest(.notificationException, [.string(id), "privateChats"])), call: call) { if case let .record(values) = $0 { chat = values } },
+                     context.loomAppData.startScoped(try XCTUnwrap(LoomReadRequest(.chat, [.string(id)])), for: call) { if case let .record(values) = $0.value { rules = values } }]
+        func listedPeers() -> [[Value?]]? { shown["exceptions"]?.asList?.map { if case let .record(row) = $0 { [row["id"], row["user"]] } else { [] } } }
+        waitUntil("No chat has a rule of its own") { listedPeers() == [] }
+        page.perform(try XCTUnwrap(LoomActionRequest(.toggleNotificationCategory, ["privateChats"])), call: call)
+        waitUntil("A chat with no rule of its own follows the account") { listedPeers() == [] && chat["mute"] == "default" && rules["mutedUntil"] == .int(Int(Int32.max)) }
+        page.perform(try XCTUnwrap(LoomActionRequest(.toggleNotificationCategory, ["privateChats"])), call: call)
+        waitUntil("Private chats are on again") { shown["enabled"] == true && rules["mutedUntil"] == 0 }
         page.perform(try XCTUnwrap(LoomActionRequest(.saveException, [.string(id), "privateChats", "off", "", ""])), call: call)
         page.perform(try XCTUnwrap(LoomActionRequest(.toggleNotificationCategory, ["privateChats"])), call: call)
-        waitUntil("The chosen chat is listed, and private chats are off") { titles() == ["Anna Lee"] && chat["mute"] == "muted" && shown["enabled"] == false }
+        waitUntil("The chosen chat is listed, and private chats are off") { listedPeers() == [[.string(id), ["firstName": "Anna", "lastName": "Lee", "phone": .null, "anonymous": false]]] && chat["mute"] == "muted" && shown["enabled"] == false }
         page.perform(try XCTUnwrap(LoomActionRequest(.resetNotifications, [])), call: call)
-        waitUntil("Nothing is left after the reset") { titles() == [] && chat["mute"] == "default" && shown["enabled"] == true }
+        waitUntil("Nothing is left after the reset") { listedPeers() == [] && chat["mute"] == "default" && shown["enabled"] == true }
         stops.forEach { $0() }
     }
 
@@ -194,10 +198,10 @@ final class DataWiringTests: WiringTestCase {
     }
 
     func testTheLanguagePageShowsAndChangesWhatIsStored() throws {
-        let context = try account(), mirrored = FastSettings.rightToLeftInterfaceEnabled
-        defer { FastSettings.rightToLeftInterfaceEnabled = mirrored }
+        let context = try account(), mirrored = DeviceSettings.rightToLeftInterfaceEnabled
+        defer { DeviceSettings.rightToLeftInterfaceEnabled = mirrored }
         let pack = LocalizationInfo(languageCode: "custom", baseLanguageCode: nil, customPluralizationCode: nil, title: "Custom", localizedTitle: "My pack", isOfficial: false, totalStringCount: 1, translatedStringCount: 1, platformUrl: "")
-        _ = context.account.postbox.transaction { $0.setPreferencesEntry(key: PreferencesKeys.localizationListState, value: PreferencesEntry(LocalizationListState(availableOfficialLocalizations: [], availableSavedLocalizations: [pack]))) }.start()
+        _ = context.engine.messages.debugApplySampleUpdates { $0.setPreferencesEntry(key: PreferencesKeys.localizationListState, value: EnginePreferencesEntry(LocalizationListState(availableOfficialLocalizations: [], availableSavedLocalizations: [pack]))) }.start()
         let page = try XCTUnwrap(LanguagePage(LoomScreenArguments(account: context))), call = LoomCall(trust: .app) { _, _ in }
         var shown: [Value?] = []
         let stop = page.observe(try XCTUnwrap(LoomReadRequest(.languages, [])), call: call) {
@@ -244,9 +248,9 @@ final class DataWiringTests: WiringTestCase {
         waitUntil("The chat is kept forever") { timeouts() == [2_147_483_647] }
         try perform(.setStorageExceptionTimeout, [id, 604_800])
         waitUntil("The chat is kept for a week") { timeouts() == [604_800] }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("A hidden chat isn't listed") { timeouts() == [] }
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.removing([friend]) }.start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.removing([friend]) }.start()
         waitUntil("It keeps its period") { timeouts() == [604_800] }
         try perform(.removeStorageExceptions, [.list([id])])
         waitUntil("No chat is left") { timeouts() == [] }
@@ -256,12 +260,12 @@ final class DataWiringTests: WiringTestCase {
         let context = try account(), me = context.peerId, postbox = context.account.postbox, call = LoomCall(trust: .app) { _, _ in }, name = LoomPeerAvatars.savedLookNameProvider
         LoomPeerAvatars.savedLookNameProvider = { $0 == $1 ? "saved" : "peer" }
         defer { LoomPeerAvatars.savedLookNameProvider = name }
-        let note = StoreMessage(id: MessageId(peerId: me, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_000_000,
+        let note = EngineTestStoreMessage(id: EngineMessage.Id(peerId: me, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_000_000,
                                 flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: me, text: "note", attributes: [], media: [])
         var isStored = false, looks: [String: [Value?]] = [:], included = ChatListFilterIncludePeers()
-        _ = (postbox.transaction { transaction in
+        _ = (context.engine.messages.debugApplySampleUpdates { transaction in
             let seed = postbox.seedConfiguration.initializeChatListWithHole
-            for (group, hole) in [(PeerGroupId.root, seed.topLevel), (Namespaces.PeerGroup.archive, seed.groups)] {
+            for (group, hole) in [(EnginePeerGroupId.root, seed.topLevel), (Namespaces.PeerGroup.archive, seed.groups)] {
                 if let hole { transaction.replaceChatListHole(groupId: group, index: hole.index, hole: nil) }
             }
             transaction.updatePeersInternal([wiringUser(me, "Media", "Lab")]) { $1 }

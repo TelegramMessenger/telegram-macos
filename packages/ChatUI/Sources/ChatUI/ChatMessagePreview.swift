@@ -5,7 +5,6 @@ import InputDataUI
 import InputTextView
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -47,7 +46,7 @@ public enum ChatMessagePreview {
         public var sections: String = ""
     }
 
-    public static func makeNewsContent(for message: Message, column: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> NewsContent? {
+    public static func makeNewsContent(for message: EngineRawMessage, column: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> NewsContent? {
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .list, .Short(rank: nil, rankType: .none, header: .short), nil, .init())
         let initialWidth = column + 120
         let itemStarted = PlatformClock.now
@@ -116,7 +115,7 @@ public enum ChatMessagePreview {
         ChatLoomDrawnPreviewImages.shared
     }
 
-    public static func makeNewsPreview(for message: Message, column: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> NewsPreview? {
+    public static func makeNewsPreview(for message: EngineRawMessage, column: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> NewsPreview? {
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .list, .Short(rank: nil, rankType: .none, header: .short), nil, .init())
         let layoutStarted = PlatformClock.now
         guard let layout = ChatLoomDrawnNewsPreview.layout(message, entry: entry, interaction: interaction, presentation: presentation) else { return nil }
@@ -151,7 +150,7 @@ public enum ChatMessagePreview {
         return preview
     }
 
-    public static func chatBubblePrepareCost(for message: Message, width: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> Double? {
+    public static func chatBubblePrepareCost(for message: EngineRawMessage, width: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> Double? {
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
         let started = PlatformClock.now
         guard let item = ChatCompactTextItem(CGSize(width: width, height: 0), entry: entry, interaction: interaction,
@@ -170,7 +169,7 @@ public enum ChatMessagePreview {
         return (PlatformClock.now - started) * 1000
     }
 
-    public static func makeNewsBody(for message: Message, column: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> NewsBody? {
+    public static func makeNewsBody(for message: EngineRawMessage, column: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> NewsBody? {
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .list, .Short(rank: nil, rankType: .none, header: .short), nil, .init())
         let itemStarted = PlatformClock.now
         guard let item = ChatCompactTextItem(CGSize(width: column, height: 0), entry: entry, interaction: interaction,

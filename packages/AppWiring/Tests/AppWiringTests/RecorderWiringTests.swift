@@ -5,7 +5,6 @@ import ChatHistoryModel; import ChatInputPanel
 import ChatModeTypes
 import InputDataUI
 import OnDeviceSpeech
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -59,7 +58,7 @@ final class RecorderWiringTests: WiringTestCase {
     }
 
     func testARecordingIsKeptUntilItIsUploadedAndQueued() throws {
-        let context = try account(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), box = context.account.postbox.mediaBox
+        let context = try account(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), resources = context.engine.resources
         let sound = Data("sound".utf8), file = try folder().appendingPathComponent("recording"), isKept = { FileManager.default.fileExists(atPath: file.path) }
         for (id, (isVideo, isUploadedFirst)) in zip(Int64(1)..., [(false, true), (true, true), (false, false), (true, false)]) {
             var uploaded = {}, waiting: [MediaSenderContainer] = [], media: TelegramMediaFile?
@@ -74,7 +73,7 @@ final class RecorderWiringTests: WiringTestCase {
             record()
             if isUploadedFirst { uploaded() }
             let queueing = Sender.generateMedia(for: try XCTUnwrap(waiting.first), account: context.account, isSecretRelated: false).start(next: { media = $0.0 as? TelegramMediaFile })
-            waitUntil("The message has the recording") { media.flatMap { box.completedResourcePath($0.resource) }.map(MediaBoxContent.read(path:)) == sound }
+            waitUntil("The message has the recording") { media.flatMap { resources.completedResourceStoragePath(id: EngineMediaResource($0.resource).id) }.map(EngineMediaBoxContent.read(path:)) == sound }
             queueing.dispose()
             XCTAssertEqual((media?.resource as? LocalFileMediaResource)?.fileId == id, !isVideo, "Only a view-once message is uploaded anew")
             waiting = []

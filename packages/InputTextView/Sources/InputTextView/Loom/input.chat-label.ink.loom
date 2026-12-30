@@ -1,11 +1,4 @@
-meta agentVisibleTextState = "visibleText"
-
-state content = []
 state inkInset = [2, 3]
-state size = [0, 0]
-state visibleText = ""
-state spoken = ""
-state accessibilityEnabled = false
 
 state output = nil
 
@@ -25,13 +18,4 @@ on moveCharacter(location, length, textLength, cursor, forward, stopsAtEnd) {
     output = characterRange(location, length, textLength, cursor, forward, stopsAtEnd)
 }
 
-ZStack(alignment: .topLeading) {
-    MeasuredText(spans: content)
-        .padding(h: inkInset[0], v: inkInset[1])
-        .frame(width: size[0] + inkInset[0] * 2, height: size[1] + inkInset[1] * 2)
-        .offset(x: -inkInset[0], y: -inkInset[1])
-        .accessibility(role: "none")
-}
-.frame(width: size[0], height: size[1])
-.accessibility(role: !accessibilityEnabled || spoken == "" ? "none" : "staticTextValue", value: spoken)
-.hitThrough()
+Spacer()

@@ -9,6 +9,18 @@ test "clearing requires separate confirmation and respects unchecked shipping" {
     expectCall("account.clearPaymentInfo", args: [false, true], count: 1)
 }
 
+test "a stalled confirmation preserves the selected categories" {
+    tap("option.0")
+    handle("primary")
+    set(button: ["enabled": false, "loading": true])
+    advance(30000)
+    expect(button.enabled && confirming && !shipping && payment)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("account.clearPaymentInfo", args: [false, true], count: 1)
+}
+
 test "empty selection and cancelling do not clear information" {
     tap("option.0")
     tap("option.1")
@@ -19,5 +31,15 @@ test "empty selection and cancelling do not clear information" {
     handle("primary")
     handle("cancel")
     expectCall("account.clearPaymentInfo", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "cancel is ignored while clearing and does not dismiss twice" {
+    set(confirming: true, button: ["enabled": false, "loading": true])
+    handle("cancel")
+    expectCall("ui.done", count: 0)
+    set(button: ["enabled": true, "loading": false])
+    handle("cancel")
+    handle("cancel")
     expectCall("ui.done", count: 1)
 }

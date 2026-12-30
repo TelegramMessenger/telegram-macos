@@ -40,18 +40,18 @@ final class StartScaleTests: XCTestCase {
     }
 
     func testTheWindowFollowsTheInterfaceScale() {
-        let scale = FastSettings.interfaceScale
+        let scale = DeviceSettings.interfaceScale
         defer {
-            FastSettings.interfaceScale = scale
+            DeviceSettings.interfaceScale = scale
             LoomWindowScale.shared.setPercent(100)
         }
         withExtendedLifetime(StartScale(frame: .zero)) {
             for percent in [125, 150] {
-                FastSettings.interfaceScale = percent
+                DeviceSettings.interfaceScale = percent
                 XCTAssertEqual(LoomWindowScale.shared.percent, percent)
             }
         }
-        FastSettings.interfaceScale = 175
+        DeviceSettings.interfaceScale = 175
         XCTAssertEqual(LoomWindowScale.shared.percent, 150)
     }
 

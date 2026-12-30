@@ -2,8 +2,6 @@ import AppWiring
 import AvatarEditorUI
 import FeatureNavigation
 import InputDataUI
-import LoomCore
-import LoomUI
 import SettingsUI
 import StarsUI
 import SwiftSignalKit
@@ -29,10 +27,10 @@ final class SettingsWiringTests: WiringTestCase {
         let stored = expectation(description: "stored")
         _ = context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [person]) { $1 } }.start(completed: { stored.fulfill() })
         wait(for: [stored], timeout: 30)
-        var shown: LoomPixelImage?
+        var shownWidth: Int?
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: nil)
-        let request = avatars.loadImage("peer:\(id.toInt64()):letters:30", size: CGSize(width: 120, height: 120), scale: 1) { image, _ in shown = image }
-        withExtendedLifetime(avatars) { waitUntil("the letters of the person") { shown?.width == 120 } }
+        let request = avatars.loadImage("peer:\(id.toInt64()):letters:30", size: CGSize(width: 120, height: 120), scale: 1) { image, _ in shownWidth = image?.width }
+        withExtendedLifetime(avatars) { waitUntil("the letters of the person") { shownWidth == 120 } }
         request?.cancel()
     }
 

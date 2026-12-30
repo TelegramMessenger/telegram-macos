@@ -26,6 +26,7 @@ state pendingCenter = ""
 state width = 0
 state cell = -1
 state canSchedule = true
+state isSelfChat = false
 state region = nil
 state field = [0, 0, 0, 0]
 state placing = ["height": nil, "inset": nil, "above": true]
@@ -210,8 +211,9 @@ on change(name) {
     }
 }
 
-on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable) {
+on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable, toSelf) {
     canSchedule = schedulable != false
+    isSelfChat = toSelf == true
     var nextSelected = ""
     var nextHighlighted = ""
     var nextCenter = ""
@@ -574,9 +576,9 @@ component ShortcutSuggestion(row, on) {
     ShortcutSuggestionRow(row: shortcutRow(row), on: on, width: width)
 }
 
-func stickerMenuItems(item) = (item.hasSet ? [["title": l10n("Context.ViewStickerSet"), "id": "set", "icon": "menu_view_sticker_set"]] : []) + [
-    ["title": l10n("Chat.Send.WithoutSound"), "id": "silent", "icon": "menu_mute"]
-] + (canSchedule ? [["title": l10n("Chat.Send.ScheduledMessage"), "id": "schedule", "icon": "menu_schedule_message"]] : [])
+func stickerMenuItems(item) = (item.hasSet ? [["title": l10n("Context.ViewStickerSet"), "id": "set", "icon": "menu_view_sticker_set"]] : [])
+    + (isSelfChat ? [] : [["title": l10n("Chat.Send.WithoutSound"), "id": "silent", "icon": "menu_mute"]])
+    + (canSchedule ? [["title": l10n(isSelfChat ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "id": "schedule", "icon": "menu_schedule_message"]] : [])
 
 component StickerSuggestion(row, on) {
     let spacing = floor(((row.gridWidth - (row.cells[0].width - 4) * row.columns) / (row.columns + 1)) * row.gridScale) / row.gridScale
@@ -591,7 +593,7 @@ component StickerSuggestion(row, on) {
                 .onTap { ui.commitMedia("committed", item.id, "sticker", false, false) }
                 .onLongPress { ui.peekMedia() }
                 .onMenu {
-                    let picked = await ui.menu(stickerMenuItems(item))
+                    let picked = count(stickerMenuItems(item)) > 0 ? await ui.menu(stickerMenuItems(item)) : nil
                     if picked == "set" { app.openStickerSet(item.id) } else if picked == "silent" { ui.commitMedia("committed", item.id, "sticker", true, false) } else if picked == "schedule" { ui.commitMedia("committed", item.id, "sticker", false, true) }
                 }
         }
@@ -631,7 +633,7 @@ component MediaSuggestion(row) {
 }
 
 func inlineResultTextInset(row) = row.audio ? 60 : 70
-func inlineResultTitle(row) = row.title ?? "Untitled"
+func inlineResultTitle(row) = row.title ?? l10n("Audio.UntitledSong")
 
 func inlineAudioLoading(status) = status.kind == "fetching" || status.kind == "paused"
 func inlineAudioCanActivate(status) = status.kind == "local" || status.kind == "remote"

@@ -1,6 +1,5 @@
 import Foundation
 import InputDataUI
-import LoomCore
 import LoomUI
 import LoomUpdates
 
@@ -78,29 +77,18 @@ public final class AppUserPrelude {
     }
 
     private func make(_ served: [String: String], sources: (String, URL) -> String?, catalog: LoomBaselineSources.Catalog?) -> [LoomUserPrelude.Screen] {
-        var folders: [String: (path: String, modules: LoomModuleResolver)] = [:]
-        return listed.map { screen in
-            let id = screen.id, path = checkout(id)?.path ?? sources(id, screen.url)
-            let folder = path.map { ($0 as NSString).deletingLastPathComponent }
-            if let folder, folders[folder] == nil {
-                folders[folder] = (URL(fileURLWithPath: folder).resolvingSymlinksInPath().path, Self.modules(root: folder, catalog: catalog))
-            }
-            let resolved = folder.flatMap { folders[$0] }
+        let paths = listed.map { ($0.id, checkout($0.id)?.path ?? sources($0.id, $0.url)) }
+        let folders = Dictionary(uniqueKeysWithValues: Set(paths.compactMap { $0.1.map { ($0 as NSString).deletingLastPathComponent } }).map { folder in
+            (folder, (path: URL(fileURLWithPath: folder).resolvingSymlinksInPath().path, modules: LoomModules.fileResolver(root: URL(fileURLWithPath: folder)) { url, data in
+                if let catalog, catalog.digest(of: url) != LoomUpdateFormat.sha256(data) {
+                    throw LoomOverrideError("\(url.lastPathComponent) is not the signed source of this build")
+                }
+            }))
+        })
+        return paths.map { id, path in
+            let resolved = path.flatMap { folders[($0 as NSString).deletingLastPathComponent] }
             return LoomUserPrelude.Screen(id: id, servedKey: served[id] ?? "", sourceID: resolved.map { $0.path + "/" + id + ".loom" }, modules: resolved?.modules) {
-                path.flatMap { Self.read($0, catalog: catalog) }
-            }
-        }
-    }
-
-    private static func read(_ path: String, catalog: LoomBaselineSources.Catalog?) -> Data? {
-        guard let catalog else { return FileManager.default.contents(atPath: path) }
-        return catalog.verifiedData(URL(fileURLWithPath: path))
-    }
-
-    private static func modules(root: String, catalog: LoomBaselineSources.Catalog?) -> LoomModuleResolver {
-        LoomModules.fileResolver(root: URL(fileURLWithPath: root)) { url, data in
-            if let catalog, catalog.digest(of: url) != LoomUpdateFormat.sha256(data) {
-                throw LoomOverrideError("\(url.lastPathComponent) is not the signed source of this build")
+                path.flatMap { file in catalog != nil ? catalog?.verifiedData(URL(fileURLWithPath: file)) : FileManager.default.contents(atPath: file) }
             }
         }
     }

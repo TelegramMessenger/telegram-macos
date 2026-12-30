@@ -1,4 +1,4 @@
-import InstantPageCore; import LoomUI; import LoomCore; import Foundation; import Colors
+import InstantPageCore; import LoomUI; import Foundation; import Colors
 import TelegramCore
 import DocumentXPC
 #if canImport(MacPixels)

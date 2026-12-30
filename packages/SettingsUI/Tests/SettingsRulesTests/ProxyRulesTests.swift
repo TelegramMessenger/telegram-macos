@@ -32,6 +32,11 @@ final class ProxyRulesTests: XCTestCase {
         return ProxyForm(saved).check(fields(form, change), secret: secret ?? form.secret, password: form.password).record ?? [:]
     }
 
+    func testWebProxyActionsResolveTheSelectedPath() {
+        let servers = (1...100).map { ProxyServerSettings(host: relay.host, port: 443, connection: .web(secret: Self.key, path: "office/\($0)")) }
+        XCTAssertEqual(servers.map { target in servers.firstIndex { $0.loomId == target.loomId } }, servers.indices.map { Optional($0) })
+    }
+
     func testEveryServerComesBackFromTheFormAsItWas() {
         for saved in [socks, plain, named, mtproxy, fakeTLS, relay, office] {
             XCTAssertEqual(server(saved), saved)

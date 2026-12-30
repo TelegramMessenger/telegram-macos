@@ -3,7 +3,6 @@ import LottiePlayer
 import LoomCore
 import LoomUI
 import TelegramCore
-import Postbox
 import PlatformServices
 
 public final class StickerPremiumPreview {
@@ -54,7 +53,6 @@ public final class StickerPackPreviewMedia: LoomSlotArtwork {
     private let playPolicy: LottiePlayPolicy
     private let fetchMode: InlineStickerItemLayer.FetchMode
     private var sticker: InlineStickerItemLayer?
-    private var badgeSampleRevision = 0
     private var tint: LoomColor?
     private var size: CGSize = .zero
 
@@ -74,15 +72,12 @@ public final class StickerPackPreviewMedia: LoomSlotArtwork {
         if self.size != size || tint != color {
             updateSticker(size: size, color: color)
         }
-        sampleEditBadge(name: slot.image, revision: Int(exactly: slot.value) ?? 0)
     }
 
     private func updateSticker(size: CGSize, color: LoomColor?) {
         self.size = size
         tint = color
-        sticker?.contentDidUpdate = nil
         sticker?.removeFromSuperlayer()
-        badgeSampleRevision = 0
         let current = color.map { InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, tint: $0, fetchMode: fetchMode) }
             ?? InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, fetchMode: fetchMode)
         current.superview = host
@@ -91,34 +86,9 @@ public final class StickerPackPreviewMedia: LoomSlotArtwork {
         layer.addSublayer(current)
         sticker = current
     }
-
-    private func sampleEditBadge(name: String, revision: Int) {
-        guard let sticker, revision != badgeSampleRevision else { return }
-        badgeSampleRevision = revision
-        sticker.contentDidUpdate = nil
-        guard revision > 0 else { return }
-        let send: (LoomPixelImage) -> Bool = { [weak self, weak sticker] image in
-            guard let sample = stickerEditBadgeSample(PlatformImage(image)) else { return false }
-            DispatchQueue.main.async { [weak self, weak sticker] in
-                guard let self, let sticker, self.sticker === sticker, self.badgeSampleRevision == revision,
-                      let view = self.host as? LoomView else { return }
-                view.dispatch("editBadgeSample", [.string(name), .int(revision), sample])
-            }
-            return true
-        }
-        #if os(macOS)
-        if let contents = sticker.contents, CFGetTypeID(contents as CFTypeRef) == LoomPixelImage.typeID,
-           send(contents as! LoomPixelImage) { return }
-        #else
-        if let image = sticker.contents as? LoomPixelImage, send(image) { return }
-        #endif
-        sticker.contentDidUpdate = { [weak sticker] image in
-            if send(image) { sticker?.contentDidUpdate = nil }
-        }
-    }
 }
 
-func stickerEditBadgeSample(_ image: PlatformImage) -> Value? {
+public func stickerEditBadgeSample(_ image: PlatformImage) -> Value? {
     let side = 16, inset = 5
     guard let bytes = image.pixels(width: 29, height: 29, colorSpace: .sRGB).map({ [UInt8]($0.premultipliedRGBA) }) else { return nil }
     var sums = [0, 0, 0]

@@ -167,7 +167,7 @@ func channelInfoEntries<Context: AccountContextProtocol>(
         "welcome": .bool(channel?.hasPermission(.manageWelcomeMessages) == true),
         "scam": .bool(channel?.isScam == true), "fake": .bool(channel?.isFake == true),
         "about": cached?.about.map(Value.string) ?? .null, "usernames": .bool(channel.map { !peerInfoProfileUsernames($0).isEmpty } == true),
-        "showId": .bool(FastSettings.canViewPeerId), "verified": .bool(channel != nil && (channel?.isVerified == true || cached?.verification != nil)),
+        "showId": .bool(DeviceSettings.canViewPeerId), "verified": .bool(channel != nil && (channel?.isVerified == true || cached?.verification != nil)),
         "stats": .bool(cached?.flags.contains(.canViewStats) == true),
         "tonAllowed": .bool(canSeeTon), "starsAllowed": .bool(canSeeStars), "hasRevenue": .bool(stars != nil || ton != nil),
         "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)

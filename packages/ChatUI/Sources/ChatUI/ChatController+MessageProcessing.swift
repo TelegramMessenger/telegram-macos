@@ -1,8 +1,7 @@
 import ChatCore
 import ChatHistoryModel
 import Foundation
-import LoomCore; import LoomUI; import PlatformServices
-import Postbox
+import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaImages
@@ -10,7 +9,7 @@ import TelegramMediaImages
 enum ChatMessageNeed: CaseIterable {
     case views, reactions, supportedMedia, secretMedia, stories, factCheck, liveLocation, extendedMedia, seenMention, seenReaction
 
-    static func managers(_ process: @escaping (Self, Set<MessageId>) -> Void) -> [Self: ChatMessageThrottledProcessingManager] {
+    static func managers(_ process: @escaping (Self, Set<EngineMessage.Id>) -> Void) -> [Self: ChatMessageThrottledProcessingManager] {
         Dictionary(uniqueKeysWithValues: allCases.map { need in
             let manager: ChatMessageThrottledProcessingManager
             switch need {
@@ -26,7 +25,7 @@ enum ChatMessageNeed: CaseIterable {
     }
 }
 
-extension Message {
+extension EngineRawMessage {
     var needsNearby: Set<ChatMessageNeed> {
         var needs = Set<ChatMessageNeed>()
         if attributes.contains(where: { $0 is ViewCountMessageAttribute }) { needs.insert(.views) }
@@ -85,13 +84,13 @@ extension Message {
 }
 
 extension ChatController {
-    func process(_ need: ChatMessageNeed, _ ids: Set<MessageId>) {
+    func process(_ need: ChatMessageNeed, _ ids: Set<EngineMessage.Id>) {
         let tracker: AccountViewTracker = context.account.viewTracker
         let cloud = ids.filter { $0.namespace == Namespaces.Message.Cloud }
         switch need {
         case .views: tracker.updateViewCountForMessageIds(messageIds: cloud, clientId: viewCountClientId)
         case .reactions: tracker.updateReactionsForMessageIds(messageIds: cloud)
-        case .supportedMedia: tracker.updateUnsupportedMediaForMessageIds(messageIds: Set(cloud.map { MessageAndThreadId(messageId: $0, threadId: chatLocation.threadId) }))
+        case .supportedMedia: tracker.updateUnsupportedMediaForMessageIds(messageIds: Set(cloud.map { EngineMessageAndThreadId(messageId: $0, threadId: chatLocation.threadId) }))
         case .secretMedia: tracker.refreshSecretMediaMediaForMessageIds(messageIds: ids)
         case .stories: tracker.refreshStoriesForMessageIds(messageIds: ids)
         case .factCheck: _ = context.engine.messages.getMessagesFactCheck(messageIds: Array(ids)).startStandalone()
@@ -120,7 +119,7 @@ extension ChatController {
         let messages = rows.flatMap(\.row.messages), nearby = historyMessages(inset: viewport).flatMap(\.messages)
         if let newest = messages.first { newestVisibleMessage.set(newest.id) }
 
-        var needs: [ChatMessageNeed: [MessageId]] = [:]
+        var needs: [ChatMessageNeed: [EngineMessage.Id]] = [:]
         for message in nearby { for need in message.needsNearby { needs[need, default: []].append(message.id) } }
         for message in messages { for need in message.needsWhenVisible(at: context.timestamp) { needs[need, default: []].append(message.id) } }
         for (need, manager) in messageManagers { manager.add(needs[need] ?? []) }
@@ -130,7 +129,7 @@ extension ChatController {
         let partlyShown = rows.first { $0.rect.height > 0 && history.rectOf(item: $0.row).maxY - history.clipBounds.minY > inputHeight }
         if let newest = shown.first ?? partlyShown?.row.lastMessage {
             let local = newest.id.namespace == Namespaces.Message.Local ? shown.filter { $0.id.namespace == newest.id.namespace } : []
-            advanceReadMark(to: MessageIndex(local.max { $0.id < $1.id } ?? newest))
+            advanceReadMark(to: EngineMessage.Index(local.max { $0.id < $1.id } ?? newest))
         }
 
         translate(nearby.filter { $0.id.namespace == Namespaces.Message.Cloud })
@@ -147,7 +146,7 @@ extension ChatController {
         readMetricsManager?.recordUserActivity()
     }
 
-    private func translate(_ messages: [Message]) {
+    private func translate(_ messages: [EngineRawMessage]) {
         guard let liveTranslate else { return }
         var written = messages.filter { message in
             !message.text.isEmpty || message.media.first is TelegramMediaPoll || message.attributes.contains { $0 is RichTextMessageAttribute }

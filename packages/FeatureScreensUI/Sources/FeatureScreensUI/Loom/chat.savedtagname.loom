@@ -22,7 +22,7 @@ let labelLimit = 12
 
 func hasDraft() = openedLabel != nil && label != openedLabel
 
-on appear() { openedLabel = label }
+on appear() { if openedLabel == nil { openedLabel = label } }
 
 on submit(id) {
     if id == "label" { emit("primary") }

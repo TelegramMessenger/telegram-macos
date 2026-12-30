@@ -851,14 +851,14 @@ private final class PreviewSenderSession {
         prepareSenderOptions(_urls) { [weak self] options in
             guard let self else { return }
             guard let state = self.policy.initial(asMedia: self.asMedia, onlyMedia: options == [.media], canCollage: self.canCollage,
-                wantsCollage: FastSettings.isNeedCollage, slowMode: self.chat.presentation.slowMode != nil, count: self._urls.count) else { return }
+                wantsCollage: DeviceSettings.isNeedCollage, slowMode: self.chat.presentation.slowMode != nil, count: self._urls.count) else { return }
             self.sendingState = state
             self.submitMediaRequest()
         }
     }
 
     private func submitMediaRequest() {
-        sendingState.photoLimit = FastSettings.photoDimension
+        sendingState.photoLimit = DeviceSettings.photoDimension
         guard let request = attachments.request() else { return flushPendingRenderSend() }
         urlsAndStateValue.set(request)
     }
@@ -1775,7 +1775,7 @@ private final class PreviewSenderSession {
 
     func returnKey(event: String, call: LoomCall) {
         guard AttachmentComposer.isFrontmost(hostModal),
-              let currentEvent = Platform.current.input.currentEvent, FastSettings.checkSendingAbility(for: currentEvent),
+              let currentEvent = Platform.current.input.currentEvent, InterfaceRules.checkSendingAbility(for: currentEvent),
               isReady, !textView.hasMarkedText else { return }
         call.send(event, [.string(currentEvent.modifiers.contains(.command) ? "cmdEnter" : "enter")])
     }
@@ -1922,7 +1922,7 @@ private final class PreviewSenderSession {
     }
 
     private func processEnter(_ event: PlatformInputEvent) -> Bool {
-        guard FastSettings.checkSendingAbility(for: event) else { return false }
+        guard InterfaceRules.checkSendingAbility(for: event) else { return false }
         if !textView.hasMarkedText, isReady {
             let via = event.modifiers.contains(.command) ? "cmdEnter" : "enter"
             _ = loomView?.handle("enterPressed", [.string(via)])

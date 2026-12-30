@@ -7,7 +7,6 @@ import "./media.preview_toolbar.loom"
 state persistentControls = mediaSendDialog == 1
 state geometry = ["tiles": [], "width": 0, "height": 0]
 state frames = []
-state picked = nil
 state hovered = nil
 state dragIndex = nil
 state previousPoint = nil
@@ -74,10 +73,6 @@ on configure(layout) {
     frames = centeredFrames(layout.tiles, albumInset(layout))
 }
 
-on pick(point, count) {
-    picked = tileAt(frames, point, count, nil)
-}
-
 on hover(point) {
     hovered = dragIndex == nil ? tileAt(frames, point, len(frames), nil) : nil
 }
@@ -123,11 +118,6 @@ on tileAction(i, id) {
     }
 }
 
-on tileMenu(x, y) {
-    emit("pick", ["x": x, "y": y], len(frames))
-    if picked != nil { emit("attachmentMenu", geometry.tiles[picked].key, x, y) }
-}
-
 on tileDrag(x, y, dx, dy, began, ended) {
     if began { emit("beginDrag", ["x": x, "y": y], len(frames)) }
     let point = ["x": x + dx, "y": y + dy]
@@ -157,6 +147,7 @@ ZStack(alignment: .topLeading) {
         }.frame(width: rect.w, height: rect.h).margin(leading: rect.x, top: rect.y).zIndex(dragging ? 1 : 0)
             .id("tile." + tile.key).onHover { hovered = hovering && dragIndex == nil ? i : nil }
             .onTap { if tile.facts.image || tile.facts.video { emit("edit", tile.key) } }
+            .onMenu { emit("attachmentMenu", tile.key, x, y) }
             .accessibility(attachmentLabel(tile.facts), role: "image", value: l10n("VoiceOver.Common.ItemOf", i + 1, len(frames)))
             .accessibilityAction(map(actions, a => a.title)) { emit("tileAction", i, actions[action].id) }
     }
@@ -182,4 +173,3 @@ ZStack(alignment: .topLeading) {
         }.pixelCenter("round").fillWidth().fillHeight().aboveNatives().hitThrough()
     }
 }.fillWidth().fillHeight().onDrag { emit("tileDrag", x, y, dx, dy, began, ended) }
-    .onMenu { emit("tileMenu", x, y) }

@@ -12,6 +12,8 @@ import typedName from "telegram:typedName"
 import navigate
 import ui
 import counts from "telegram:counts"
+import "telegram:refusals"
+import time
 
 state communityId = ""
 state data = nil from community.edit(communityId)
@@ -83,8 +85,8 @@ on done() {
         } else {
             saving = true
             try {
-                await community.save(communityId, name == savedTitle ? nil : name, adminsOnly == savedAdminsOnly ? nil : adminsOnly)
-                emit("communityEditSaved", true)
+                let late = await race(community.save(communityId, name == savedTitle ? nil : name, adminsOnly == savedAdminsOnly ? nil : adminsOnly), time.sleep(saveReplyTimeout))
+                emit("communityEditSaved", late == nil)
             } catch e {
                 emit("communityEditSaved", false)
             }
@@ -168,8 +170,8 @@ on deleteConfirmed() {
     if creator(data.community) && !saving && !deleting {
         deleting = true
         try {
-            await community.delete(communityId)
-            emit("communityEditDeleted", true)
+            let late = await race(community.delete(communityId), time.sleep(saveReplyTimeout))
+            emit("communityEditDeleted", late == nil)
         } catch e {
             emit("communityEditDeleted", false)
         }

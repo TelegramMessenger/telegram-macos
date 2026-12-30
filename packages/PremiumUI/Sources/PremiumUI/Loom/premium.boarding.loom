@@ -22,6 +22,8 @@ import premium
 import entities from "telegram:entities"
 import markdown from "telegram:markdown"
 import perks from "telegram:perks"
+import "telegram:refusals"
+import time
 import ui
 
 state boarding = nil from premium.boarding()
@@ -252,11 +254,11 @@ on buy() {
                 accepting = true
                 closable = false
                 try {
-                    await boosts.applyGiftCode(giftSlug(data.gift))
-                    ui.confetti()
-                    ui.toast(l10n("GiftLink.UseSuccess"))
+                    let late = await race(boosts.applyGiftCode(giftSlug(data.gift)), time.sleep(saveReplyTimeout))
+                    if late == nil { ui.confetti() }
+                    ui.toast(late == nil ? l10n("GiftLink.UseSuccess") : refusal("timeout"))
                     closable = true
-                    emit("closed")
+                    if late == nil { emit("closed") } else { accepting = false }
                 } catch err {
                     accepting = false
                     closable = true

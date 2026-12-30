@@ -178,6 +178,18 @@ test "Resuming only disables pause while submitting disables both controls" {
     expect(!state("o").pause.isEnabled && !state("o").once.isEnabled)
 }
 
+test "A recording that is being sent can't be turned into text" {
+    handle("update", args: [[...state("v"), "ready": true, "state": "fixed", "canPause": true, "canTranscribe": true, "paused": true]])
+    expect(state("o").tr.isEnabled)
+    handle("update", args: [[...state("v"), "submitting": true]])
+    expect(!state("o").tr.isEnabled)
+}
+
+test "Resume and the one-time switch have names" {
+    handle("update", args: [[...state("v"), "ready": true, "state": "fixed", "canPause": true, "paused": true]])
+    expect(state("o").pause.label == "Resume" && state("o").once.label == "Self-Destruct Timer")
+}
+
 test "opening and closing the shape picker does not interrupt capture" {
     handle("update", args: [[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 340, "cy": 255, "anchor": nil, "state": "fixed", "premium": true, "videoShape": 0, "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ]])
     handle("selectVideoShape", args: [-1])

@@ -7,12 +7,11 @@ import SwiftSignalKit
 import TelegramCore
 import PlatformServices; import LoomSignalBridge; import FoundationUtils
 import LoomUI
-import Postbox
 import TelegramTheme
 import ColorPalette
 
 public final class GalleryRecognition {
-    public typealias Photo = (image: LoomImage?, cacheId: MediaId?)
+    public typealias Photo = (image: LoomImage?, cacheId: EngineMedia.Id?)
     public typealias Translation = (String, [MessageTextEntity])
 
     private let photo: Signal<Photo, NoError>

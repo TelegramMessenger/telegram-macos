@@ -5,7 +5,6 @@ import ImageDecodeXPC
 import Foundation
 import InputDataUI
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import LoomUI
 import PlatformServices
@@ -19,15 +18,15 @@ private func savedExtension(_ file: TelegramMediaFile) -> String {
 }
 
 public func saveAs(_ file: TelegramMediaFile, account: Account) {
-    MediaExport(.standalone(media: file), from: account.postbox, for: InputDataUIHooks.mainWindow()).save()
+    MediaExport(.standalone(media: file), from: TelegramEngine(account: account), for: InputDataUIHooks.mainWindow()).save()
 }
 
-public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtocol, message: Message) {
-    MediaExport(.message(message: MessageReference(message), media: file), from: context.account.postbox, for: context.hostWindow).save()
+public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtocol, message: EngineRawMessage) {
+    MediaExport(.message(message: MessageReference(message), media: file), from: context.engine, for: context.hostWindow).save()
 }
 
-public func saveImageAs(_ image: TelegramMediaImage, context: any AccountContextProtocol, message: Message) {
-    MediaExport(.message(message: MessageReference(message), media: image), from: context.account.postbox, for: context.hostWindow)?.save()
+public func saveImageAs(_ image: TelegramMediaImage, context: any AccountContextProtocol, message: EngineRawMessage) {
+    MediaExport(.message(message: MessageReference(message), media: image), from: context.engine, for: context.hostWindow)?.save()
 }
 
 public struct MediaExport {
@@ -39,30 +38,29 @@ public struct MediaExport {
     private let resource: MediaResourceReference
     private let file: TelegramMediaFile?
     private let location: MediaResourceUserLocation
-    private let postbox: Postbox
+    private let engine: TelegramEngine
     private let window: PlatformWindow
 
-    public init(_ file: FileMediaReference, from postbox: Postbox, for window: PlatformWindow) {
-        self.init(file.resourceReference(file.media.resource), file: file.media, location: file.userLocation, from: postbox, for: window)
+    public init(_ file: FileMediaReference, from engine: TelegramEngine, for window: PlatformWindow) {
+        self.init(file.resourceReference(file.media.resource), file: file.media, location: file.userLocation, from: engine, for: window)
     }
 
-    public init?(_ image: ImageMediaReference, from postbox: Postbox, for window: PlatformWindow) {
+    public init?(_ image: ImageMediaReference, from engine: TelegramEngine, for window: PlatformWindow) {
         guard let resource = image.media.representations.last?.resource else { return nil }
-        self.init(image.resourceReference(resource), location: image.userLocation, from: postbox, for: window)
+        self.init(image.resourceReference(resource), location: image.userLocation, from: engine, for: window)
     }
 
-    public init(_ resource: MediaResourceReference, file: TelegramMediaFile? = nil, location: MediaResourceUserLocation, from postbox: Postbox, for window: PlatformWindow) {
-        (self.resource, self.file, self.location, self.postbox, self.window) = (resource, file, location, postbox, window)
+    public init(_ resource: MediaResourceReference, file: TelegramMediaFile? = nil, location: MediaResourceUserLocation, from engine: TelegramEngine, for window: PlatformWindow) {
+        (self.resource, self.file, self.location, self.engine, self.window) = (resource, file, location, engine, window)
     }
 
-    public static func temporaryCopy(path: String, fileName: String) -> String? { MediaBoxContent.temporaryCopy(path: path, fileName: fileName) }
+    public static func temporaryCopy(path: String, fileName: String) -> String? { EngineMediaBoxContent.temporaryCopy(path: path, fileName: fileName) }
 
     private var noticeWindow: PlatformWindow {
         Platform.current.application.windowState(window).isOrderedIn ? window : InputDataUIHooks.mainWindow()
     }
 
     private var pathExtension: String { file.map { savedExtension($0) } ?? kMediaImageExt }
-    private var mediaBox: MediaBox { postbox.mediaBox }
     private var isBlocked: Bool { file.map { lockdownFileRule($0, scope: .extended) == .never } ?? false }
 
     public static func asksBeforeLosingSaves(in window: PlatformWindow, then leave: @escaping () -> Void) -> Bool {
@@ -137,8 +135,8 @@ public struct MediaExport {
     private func fail() { LoomAppUI.toast(L.unscoped.unknownError, for: noticeWindow) }
 
     private func authorize(_ disposable: MetaDisposable = MetaDisposable(), _ action: @escaping () -> Void) -> Disposable {
-        let confirmation = mediaBox.resourceData(resource.resource) |> take(1) |> mapToSignal { data -> Signal<Bool, NoError> in
-            guard !data.complete, let file else { return .single(true) }
+        let confirmation = engine.resources.data(resource: EngineMediaResource(resource.resource)) |> take(1) |> mapToSignal { data -> Signal<Bool, NoError> in
+            guard !data.isComplete, let file else { return .single(true) }
             return confirmLockdownFileDownload(file, for: window)
         }
         disposable.set((confirmation |> filter { $0 } |> mapToSignal(unlessForbidden)).start(next: { _ in
@@ -149,10 +147,9 @@ public struct MediaExport {
 
     public func unlessForbidden<Value, Failure>(_ value: Value) -> Signal<Value, Failure> {
         guard case let .media(.message(message, _), _) = resource, let id = message.id else { return .single(value) |> deliverOnMainQueue }
-        let forbidding = postbox.transaction { transaction -> Peer? in
-            let peer = transaction.getPeer(id.peerId)
-            let isForbidden = peer?.isCopyProtected(cachedData: transaction.getPeerCachedData(peerId: id.peerId)) == true || transaction.getMessage(id)?.isCopyProtected() == true
-            return isForbidden ? peer : nil
+        let forbidding = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id.peerId), TelegramEngine.EngineData.Item.Peer.CachedData(id: id.peerId), TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { peer, cachedData, message -> EngineRawPeer? in
+            let raw = peer?._asPeer()
+            return raw?.isCopyProtected(cachedData: cachedData) == true || message?._asMessage().isCopyProtected() == true ? raw : nil
         }
         return forbidding |> castError(Failure.self) |> deliverOnMainQueue |> mapToSignal { peer in
             guard let peer else { return .single(value) }
@@ -161,25 +158,26 @@ public struct MediaExport {
         }
     }
 
-    private func fetch<Value>(with disposable: MetaDisposable = MetaDisposable(), _ prepare: @escaping (MediaResourceData) -> Signal<Value, NoError>, ended: @escaping () -> Void = {}, _ ready: @escaping (Value) -> Void) {
-        let signal = mediaBox.resourceData(resource.resource) |> take(1) |> castError(FetchResourceError.self) |> deliverOnMainQueue |> mapToSignal { data -> Signal<MediaResourceData, FetchResourceError> in
-            if data.complete { return .single(data) }
+    private func fetch<Value>(with disposable: MetaDisposable = MetaDisposable(), _ prepare: @escaping (EngineMediaResource.ResourceData) -> Signal<Value, NoError>, ended: @escaping () -> Void = {}, _ ready: @escaping (Value) -> Void) {
+        let signal = engine.resources.data(resource: EngineMediaResource(resource.resource)) |> take(1) |> castError(EngineFetchResourceError.self) |> deliverOnMainQueue |> mapToSignal { data -> Signal<EngineMediaResource.ResourceData, EngineFetchResourceError> in
+            if data.isComplete { return .single(data) }
             LoomAppUI.toast(L.appUpdate.downloading, button: L.modal.cancel, for: noticeWindow) { _ in disposable.dispose() }
             return download()
-        } |> mapToSignal(unlessForbidden) |> mapToSignal { prepare($0) |> castError(FetchResourceError.self) } |> mapToSignal(unlessForbidden)
+        } |> mapToSignal(unlessForbidden) |> mapToSignal { prepare($0) |> castError(EngineFetchResourceError.self) } |> mapToSignal(unlessForbidden)
         disposable.set((signal |> afterDisposed(ended)).start(next: { value in
             isBlocked ? explainLockdownFileBlock(for: noticeWindow) : ready(value)
         }, error: { _ in fail() }))
     }
 
-    public func download() -> Signal<MediaResourceData, FetchResourceError> {
-        let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: location, userContentType: file.map { .init(file: $0) } ?? .image, reference: resource,
-                                         statsCategory: file.map { statsCategoryForFileWithAttributes($0.attributes) } ?? .image)
-        let data = mediaBox.resourceData(resource.resource) |> take(1) |> castError(FetchResourceError.self)
+    public func download() -> Signal<EngineMediaResource.ResourceData, EngineFetchResourceError> {
+        let wrapped = EngineMediaResource(resource.resource)
+        let fetch = engine.resources.fetch(reference: resource, userLocation: location, userContentType: file.map { .init(file: $0) } ?? .image,
+                                           statsCategory: file.map { statsCategoryForFileWithAttributes($0.attributes) } ?? .image)
+        let data = engine.resources.data(resource: wrapped) |> take(1) |> castError(EngineFetchResourceError.self)
         return Signal { subscriber in
             let disposables = DisposableSet()
             var isFetching = false
-            disposables.add((mediaBox.resourceStatus(resource.resource) |> deliverOnMainQueue).start(next: { status in
+            disposables.add((engine.resources.status(resource: wrapped) |> deliverOnMainQueue).start(next: { status in
                 switch status {
                 case .Fetching: isFetching = true
                 case .Remote, .Paused: if isFetching { subscriber.putCompletion() }
@@ -187,7 +185,7 @@ public struct MediaExport {
                 }
             }))
             disposables.add((fetch |> mapToSignal { _ in .complete() } |> then(data) |> deliverOnMainQueue).start(next: { data in
-                guard data.complete else { return subscriber.putError(.generic) }
+                guard data.isComplete else { return subscriber.putError(.generic) }
                 subscriber.putNext(data)
                 subscriber.putCompletion()
             }, error: { subscriber.putError($0) }))
@@ -196,7 +194,7 @@ public struct MediaExport {
     }
 }
 
-public func downloadToShow(_ file: TelegramMediaFile, from message: Message, context: any AccountContextProtocol, in window: @escaping () -> PlatformWindow?,
+public func downloadToShow(_ file: TelegramMediaFile, from message: EngineRawMessage, context: any AccountContextProtocol, in window: @escaping () -> PlatformWindow?,
                            _ notice: @escaping (_ window: PlatformWindow, _ isLocal: Bool, _ show: @escaping () -> Void) -> Void) {
     let status = chatMessageFileStatus(context: context, messageId: message.id, file: file) |> take(1) |> deliverOnMainQueue
     _ = status.startStandalone(next: { status in

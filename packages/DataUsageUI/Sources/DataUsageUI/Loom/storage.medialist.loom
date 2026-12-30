@@ -9,6 +9,7 @@ requires account
 import storageMedia
 import media
 import ui
+import dates from "telegram:dates"
 import sizes from "telegram:sizes"
 
 state tab = "files"
@@ -26,7 +27,7 @@ func rowTitle(item) = item.name ?? (item.kind == "photo" ? l10n("StorageUsage.Me
     : item.kind == "videoMessage" ? l10n("StorageUsage.Media.VideoMessage")
     : item.kind == "video" ? l10n("StorageUsage.Media.Video") : l10n("StorageUsage.Media.File"))
 
-func dateLabel(item) = formatDate(item.timestamp, tab == "media" ? "longDateTime" : "shortDateTime") ?? ""
+func dateLabel(item) = tab == "media" ? dates.fullDate(item.timestamp) : formatDate(item.timestamp, "shortDateTime") ?? ""
 
 func gridColumns(w) = max(1, min(4, floor(w / 92)))
 func gridTile(w, columns) = ceil(w / columns)
@@ -66,17 +67,19 @@ on preview(id) {
 on audioNotQueued(id) { storageMedia.startAudio(id) }
 
 on menuPicked(item) {
-    if item.action == "preview" {
-        emit("preview", item.message)
-    } else if item.action == "show" {
-        storageMedia.showInChat(item.message)
-    } else if item.action == "select" {
-        storageMedia.select(item.message, "select")
-    } else if item.action == "deselect" {
-        storageMedia.select(item.message, "toggle")
-    } else if item.action == "clear" {
-        pendingClear = item.message
-        ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    if item != nil && any(data.items, x => x.id == item.message) {
+        if item.action == "preview" {
+            emit("preview", item.message)
+        } else if item.action == "show" {
+            storageMedia.showInChat(item.message)
+        } else if item.action == "select" {
+            storageMedia.select(item.message, "select")
+        } else if item.action == "deselect" {
+            storageMedia.select(item.message, "toggle")
+        } else if item.action == "clear" {
+            pendingClear = item.message
+            ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.Part"))
+        }
     }
 }
 

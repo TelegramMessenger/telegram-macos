@@ -75,7 +75,7 @@ final class PrehashedLocalizationTests: XCTestCase {
         LocalizedArguments.record(recorder) {
             let formatted = translate(key: "App.Format", hash: nil, ["Alice"], language: language)
             XCTAssertEqual(recorder.range, NSRange(location: 5, length: 5))
-            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [], language: language, pluralHashes: testCountHashes), "[] items")
+            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, pluralHashes: testCountHashes, [], language: language), "[] items")
             XCTAssertNil(recorder.range)
             XCTAssertEqual(recorder.range(in: formatted), NSRange(location: 5, length: 5))
             XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [], language: language), "[] items")
@@ -109,7 +109,7 @@ final class PrehashedLocalizationTests: XCTestCase {
             (Int.min, "\(Int.min) items"),
         ]
         for (count, expected) in cases {
-            let hashed = translate(key: "Test.Count_other", hash: nil, [count], language: language, pluralHashes: testCountHashes)
+            let hashed = translate(key: "Test.Count_other", hash: nil, pluralHashes: testCountHashes, [count], language: language)
             let named = translate(key: "Test.Count_other", hash: nil, [count], language: language)
             XCTAssertEqual(hashed, expected, "Count \(count)")
             XCTAssertEqual(hashed, named, "Count \(count)")
@@ -134,7 +134,7 @@ final class PrehashedLocalizationTests: XCTestCase {
             let language = snapshots[index]
             XCTAssertEqual(language.pluralizationCode, cases[index].2)
             XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [2], language: language), cases[index].3)
-            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [2], language: language, pluralHashes: testCountHashes), cases[index].3)
+            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, pluralHashes: testCountHashes, [2], language: language), cases[index].3)
         }
     }
 
@@ -157,7 +157,7 @@ final class PrehashedLocalizationTests: XCTestCase {
             (7, "other 7"),
         ]
         for (count, expected) in cases {
-            let hashed = translate(key: "Test.Count_other", hash: nil, [count], language: language, pluralHashes: testCountHashes)
+            let hashed = translate(key: "Test.Count_other", hash: nil, pluralHashes: testCountHashes, [count], language: language)
             XCTAssertEqual(hashed, expected)
         }
     }
@@ -208,7 +208,7 @@ final class PrehashedLocalizationTests: XCTestCase {
         func check(_ language: TelegramLocalization, _ cases: [(Int, String)]) {
             for (count, expected) in cases {
                 XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [count], language: language), expected, language.languageCode)
-                XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [count], language: language, pluralHashes: testCountHashes), expected, language.languageCode)
+                XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, pluralHashes: testCountHashes, [count], language: language), expected, language.languageCode)
             }
         }
         let russian = Language(languageCode: "ru", customPluralizationCode: nil, strings: ["Test.Count_one": "%d день", "Test.Count_few": "%d дня", "Test.Count_other": "%d дней"])
@@ -272,7 +272,7 @@ final class PrehashedLocalizationTests: XCTestCase {
         ])
         let language = TelegramLocalization(primaryLanguage: primary, secondaryLanguage: nil, localizedName: "English")
         for (count, expected) in [(0, "No items"), (1, "1 item"), (2, "2 items")] {
-            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [count], language: language, pluralHashes: testCountHashes), expected)
+            XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, pluralHashes: testCountHashes, [count], language: language), expected)
             XCTAssertEqual(translate(key: "Test.Count_other", hash: nil, [count], language: language), expected)
         }
     }

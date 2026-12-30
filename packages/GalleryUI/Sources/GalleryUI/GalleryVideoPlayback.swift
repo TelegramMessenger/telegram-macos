@@ -69,9 +69,9 @@ final class GalleryVideoPlayback {
 
     init(context: any AccountContextProtocol) {
         self.context = context
-        let rate = FastSettings.playingVideoRate
+        let rate = DeviceSettings.playingVideoRate
         self.snapshot = [
-            "baseRate": .double(rate), "videoRate": .double(rate), "volume": .double(Double(FastSettings.volumeRate)),
+            "baseRate": .double(rate), "videoRate": .double(rate), "volume": .double(Double(DeviceSettings.volumeRate)),
             "volumeIconWidth": .int(Int(theme.icons[.videoPlayerVolume].backingSize.width)),
             "isPremium": .bool(context.isPremium), "premiumIsBlocked": .bool(context.premiumIsBlocked)
         ]
@@ -152,7 +152,7 @@ final class GalleryVideoPlayback {
             refreshOptions()
         case "setQuality":
             let quality = args.first?.asInt.map(UniversalVideoContentVideoQuality.quality) ?? .auto
-            FastSettings.videoQuality = quality
+            DeviceSettings.videoQuality = quality
             mediaPlayer?.setVideoQuality(quality)
             refreshOptions()
         case "controlsIdle": interactions?.controlsIdle()
@@ -325,7 +325,7 @@ final class GalleryVideoPlayback {
     private func optionsPatch() -> [String: Value] {
         var preferred: Value = .null
         if case let .quality(size)? = mediaPlayer?.videoQualityState()?.preferred { preferred = .int(size) }
-        return ["videoRate": .double(FastSettings.playingVideoRate), "preferredQuality": preferred]
+        return ["videoRate": .double(DeviceSettings.playingVideoRate), "preferredQuality": preferred]
     }
 
     func setCaptionSource(_ file: FileMediaReference?) {
@@ -394,7 +394,7 @@ final class GalleryVideoPlayback {
             if case let .quality(size) = state.preferred { preferred = .int(size) } else { preferred = .null }
             return .record(["available": .list(state.available.map(Value.int)), "preferred": preferred])
         } ?? .null
-        return .record(["rate": .double(FastSettings.playingVideoRate), "quality": quality, "captionsOffered": .bool(captionDuration != nil), "captionsEnabled": .bool(captions != nil)])
+        return .record(["rate": .double(DeviceSettings.playingVideoRate), "quality": quality, "captionsOffered": .bool(captionDuration != nil), "captionsEnabled": .bool(captions != nil)])
     }
 
     private func adMenuDidOpen() {

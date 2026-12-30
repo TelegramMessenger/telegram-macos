@@ -164,6 +164,20 @@ test "a price in Stars with a fraction is not listed or converted, and a grouped
     expectCall("gifts.listForSale", args: [1255, "stars"], count: 1)
 }
 
+test "the price can't be changed while the gift is being put on sale, and can after a refusal" {
+    scenario("listing")
+    handle("submit", args: ["amount"])
+    expect(element("amount").disabled)
+    tap("onlyTon")
+    expect(currency == "stars" && amountText == "500")
+    advance(600)
+    expectCall("gifts.listForSale", args: [500, "stars"], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(!element("amount").disabled)
+    tap("onlyTon")
+    expect(currency == "ton" && amountText == "2.17")
+}
+
 test "selling compares the edited price and currency with the opening listing" {
     set(sale: ["tonOnly": false, "prices": [["currency": "stars", "amount": 500]]])
     handle("appear")
@@ -183,4 +197,34 @@ test "selling compares the edited price and currency with the opening listing" {
     expect(hasDraft())
     handle("toggle", args: ["onlyTon"])
     expect(!hasDraft())
+}
+
+test "a pending sale keeps the submitted price and currency" {
+    scenario("saving")
+    expect(submitted && button.loading)
+    set(amountText: "900")
+    handle("input", args: ["amount", "900"])
+    expect(amountText == "500")
+    handle("toggle", args: ["onlyTon"])
+    expect(currency == "stars" && amountText == "500")
+    handle("submit", args: ["amount"])
+    expectCall("ui.confirmGiftSale", count: 0)
+    expectCall("gifts.listForSale", count: 0)
+}
+
+test "a refused sale allows editing the price and currency again" {
+    scenario("error")
+    handle("toggle", args: ["onlyTon"])
+    handle("input", args: ["amount", "2.5"])
+    expect(currency == "ton" && amountText == "2.5")
+}
+
+test "a price in grams keeps the decimal mark of another keyboard and the groups of a copied one" {
+    set(sale: ["tonOnly": false, "prices": nil], currency: "ton", amountText: "")
+    type("amount", "٢")
+    type("amount", "٫")
+    type("amount", "٥")
+    expect(state("amountText") == "2.5")
+    handle("input", args: ["amount", "1,250.75"])
+    expect(state("amountText") == "1250.75")
 }

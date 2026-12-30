@@ -166,9 +166,9 @@ final class LoomStoreIsolationTests: XCTestCase {
         for forbidden in ["clearItemCacheCollection", "setPreferencesEntry", "itemCache.clear", "account.", "engine."] {
             XCTAssertFalse(text.contains(forbidden), forbidden)
         }
-        let calls = try NSRegularExpression(pattern: #"transaction\.(\w+)"#).matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range(at: 1), in: text).map { String(text[$0]) } }
+        let calls = try NSRegularExpression(pattern: #"itemCache\.(\w+)"#).matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range(at: 1), in: text).map { String(text[$0]) } }
         XCTAssertFalse(calls.isEmpty)
-        XCTAssertEqual(Set(calls), ["retrieveItemCacheEntry", "putItemCacheEntry", "removeItemCacheEntry"], "the backend only touches item cache entries")
+        XCTAssertEqual(Set(calls), ["entries", "setEntries"], "the backend only touches item cache entries")
         var others: [String] = []
         let enumerator = FileManager.default.enumerator(at: repo.appendingPathComponent("packages"), includingPropertiesForKeys: nil)
         while let url = enumerator?.nextObject() as? URL {

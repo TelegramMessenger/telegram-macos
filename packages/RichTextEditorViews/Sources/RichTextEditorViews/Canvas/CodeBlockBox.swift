@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Colors; import Foundation; import LoomCore; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -44,8 +44,7 @@ final class CodeBlockBox {
 
     private var languageEmptyLineHeight: CGFloat {
         guard languageLayout.length == 0 else { return 0 }
-        let font = Self.languageFont
-        return ceil(font.ascender - font.descender + font.leading)
+        return ceil(Self.languageFont.editorLineHeight)
     }
 
     var languageLineExtent: CGFloat {
@@ -56,8 +55,7 @@ final class CodeBlockBox {
 
     private var emptyLineHeight: CGFloat {
         guard layout.length == 0 else { return 0 }
-        let font = Self.codeFont
-        return font.ascender - font.descender + font.leading
+        return Self.codeFont.editorLineHeight
     }
 
     private(set) var syntaxHighlight: [RichTextSyntaxToken] = []

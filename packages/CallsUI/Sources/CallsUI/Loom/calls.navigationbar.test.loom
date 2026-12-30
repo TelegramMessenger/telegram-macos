@@ -203,3 +203,8 @@ test "a group call without a title and its status are worded when the bar is dra
     handle("call", args: [["group": true, "chatTitle": "Design", "connected": true, "top": [], "count": 4, "isStream": false], false, 0])
     expect(element("title").text == "Design" && element("status").text == "4 participants")
 }
+
+test "a live stream without viewers keeps the capital of a German noun" {
+    set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
+    expect(callStatusAt(["kind": "participants", "count": 0, "isStream": true], 0) == "Live Stream")
+}

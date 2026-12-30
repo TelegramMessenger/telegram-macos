@@ -29,7 +29,7 @@ class MGalleryPeerPhotoItem: MGalleryItem {
     func smallestValue(for size: NSSize) -> NSSize { displayRepresentation?.dimensions.size.fitted(size) ?? pagerSize }
 
     override var status: Signal<EngineMediaResourceStatus, NoError> {
-        displayRepresentation.map { context.account.postbox.mediaBox.resourceStatus($0.resource) } ?? .never()
+        displayRepresentation.map { context.engine.resources.status(resource: EngineMediaResource($0.resource)) |> map { $0._asStatus() } } ?? .never()
     }
 
     override func load() {
@@ -62,12 +62,12 @@ class MGalleryPeerPhotoItem: MGalleryItem {
 
     override func export(for window: PlatformWindow) -> MediaExport? {
         media.representations.last.map {
-            MediaExport(entry.peerPhotoResource($0.resource), location: entry.resourceUserLocation, from: context.account.postbox, for: window)
+            MediaExport(entry.peerPhotoResource($0.resource), location: entry.resourceUserLocation, from: context.engine, for: window)
         }
     }
 
     override func fetch() {
         guard let displayRepresentation else { return }
-        fetching.set(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: entry.resourceUserLocation, userContentType: .image, reference: entry.peerPhotoResource(displayRepresentation.resource)).start())
+        fetching.set(context.engine.resources.fetch(reference: entry.peerPhotoResource(displayRepresentation.resource), userLocation: entry.resourceUserLocation, userContentType: .image).start())
     }
 }

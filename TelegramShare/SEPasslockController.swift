@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import LoomCore
 import LoomUI
 import LoomTelegram
@@ -9,18 +9,7 @@ import BuildConfig
 
 final class SEPasslockScreen {
     private static let bundle = Bundle(for: SEPasslockScreen.self)
-    private static let document: Document = {
-        do {
-            guard let url = bundle.url(forResource: "share.extension.passcode", withExtension: "loomb") else {
-                NSLog("ShareLoom: missing share.extension.passcode.loomb")
-                return Document(state: [], exprs: [], nodes: [])
-            }
-            return try Document(data: Data(contentsOf: url), limits: .bundled)
-        } catch {
-            NSLog("ShareLoom: failed to load share.extension.passcode.loomb: %@", String(describing: error))
-            return Document(state: [], exprs: [], nodes: [])
-        }
-    }()
+    private static let document = ShareExtensionDocumentLoader.bundled("share.extension.passcode", in: bundle) ?? ShareExtensionDocumentLoader.empty
 
     let view: LoomView
     let value = ValuePromise<String>(ignoreRepeated: false)
@@ -40,7 +29,7 @@ final class SEPasslockScreen {
         view = LoomView(
             document: Self.document,
             context: shareExtensionLoomContext(theme, libraries: libraries),
-            initialState: ["smoothText": .bool(System.backingScale == 1)],
+            initialState: ["smoothText": .bool(LoomView.shareSmoothText)],
             frame: NSMakeRect(0, 0, 340, 310),
             media: { element, _ in
                 element.style.image == "shareExtension:passcodeAnimation" ? animation : nil
@@ -67,16 +56,7 @@ final class SEPasslockScreen {
                 break
             }
         }
-        view.onWindowChange = { [weak view] change in
-            let window: NSWindow?
-            switch change {
-            case let .attachment(attached):
-                window = attached
-            case let .backingProperties(changed):
-                window = changed
-            }
-            view?.publish("smoothText", .bool((window?.backingScaleFactor ?? System.backingScale) == 1))
-        }
+        view.trackShareSmoothText()
         animation.play("duck_passcode", policy: .onceEnd, bundle: Self.bundle)
     }
 

@@ -2,7 +2,6 @@ import Foundation
 import ColorPalette
 import LoomUI
 import Strings
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -16,14 +15,14 @@ public extension WalletCard {
     }
 }
 
-public extension RenderedPeer {
+public extension EngineRawRenderedPeer {
     convenience init(_ foundPeer: FoundPeer) {
         let peer = foundPeer.peer._asPeer()
-        self.init(peerId: peer.id, peers: SimpleDictionary([peer.id: peer]), associatedMedia: [:])
+        self.init(peerId: peer.id, peers: EngineSimpleDictionary([peer.id: peer]), associatedMedia: [:])
     }
 
     convenience init(_ renderedPeer: EngineRenderedPeer) {
-        self.init(peerId: renderedPeer.peerId, peers: SimpleDictionary(renderedPeer.peers.mapValues { $0._asPeer() }), associatedMedia: renderedPeer.associatedMedia)
+        self.init(peerId: renderedPeer.peerId, peers: EngineSimpleDictionary(renderedPeer.peers.mapValues { $0._asPeer() }), associatedMedia: renderedPeer.associatedMedia)
     }
 }
 
@@ -62,7 +61,7 @@ public extension Signal {
 }
 
 public extension CachedChannelData.LinkedDiscussionPeerId {
-    var peerId: PeerId? {
+    var peerId: EnginePeer.Id? {
         if case let .known(peerId) = self { return peerId }
         return nil
     }
@@ -82,11 +81,11 @@ public extension EngineStoryItem {
     }
 }
 
-public extension MessageIndex {
-    func withUpdatedTimestamp(_ timestamp: Int32) -> MessageIndex {
-        MessageIndex(id: id, timestamp: timestamp)
+public extension EngineMessage.Index {
+    func withUpdatedTimestamp(_ timestamp: Int32) -> EngineMessage.Index {
+        EngineMessage.Index(id: id, timestamp: timestamp)
     }
-    init(_ message: Message) {
+    init(_ message: EngineRawMessage) {
         self.init(id: message.id, timestamp: message.timestamp)
     }
 }
@@ -95,7 +94,7 @@ public func removeFile(at path: String) {
     try? FileManager.default.removeItem(atPath: path)
 }
 
-public extension MessageForwardInfo {
+public extension EngineMessage.ForwardInfo {
     var authorTitle: String {
         author.flatMap { $0.displayTitle } ?? authorSignature ?? ""
     }
@@ -170,11 +169,11 @@ public extension TelegramMediaFile {
     }
 }
 
-public extension Media {
+public extension EngineRawMedia {
     var isWebm: Bool { (self as? TelegramMediaFile)?.mimeType == "video/webm" }
 }
 
-public func mediaDecodeIdentity(_ resource: MediaResource, representation: CachedMediaResourceRepresentation? = nil, data: Data?, complete: Bool = true) -> String? {
+public func mediaDecodeIdentity(_ resource: EngineRawMediaResource, representation: EngineRawCachedMediaResourceRepresentation? = nil, data: Data?, complete: Bool = true) -> String? {
     guard complete, let data, !data.isEmpty else { return nil }
     switch resource {
     case is CloudFileMediaResource, is CloudDocumentMediaResource, is CloudPhotoSizeMediaResource, is CloudDocumentSizeMediaResource, is CloudPeerPhotoSizeMediaResource, is CloudStickerPackThumbnailMediaResource:
@@ -186,13 +185,13 @@ public func mediaDecodeIdentity(_ resource: MediaResource, representation: Cache
     return "cloud:\(base):\(data.count)"
 }
 
-public extension MediaResourceData {
-    func content(of resource: MediaResource, as representation: CachedMediaResourceRepresentation? = nil) -> (Data?, String?) {
+public extension EngineRawMediaResourceData {
+    func content(of resource: EngineRawMediaResource, as representation: EngineRawCachedMediaResourceRepresentation? = nil) -> (Data?, String?) {
         let data = size == 0 ? nil : read()
         return (data, mediaDecodeIdentity(resource, representation: representation, data: data, complete: complete))
     }
 
-    func fullSizeImage(of resource: MediaResource, as representation: CachedMediaResourceRepresentation? = nil) -> ImageRenderData {
+    func fullSizeImage(of resource: EngineRawMediaResource, as representation: EngineRawCachedMediaResourceRepresentation? = nil) -> ImageRenderData {
         let (data, identity) = content(of: resource, as: representation)
         return ImageRenderData(nil, data, complete, fullSizeIdentity: identity)
     }
@@ -219,27 +218,23 @@ public func withThumbnail(_ thumbnail: Signal<(Data?, String?), NoError>) -> (Si
     }
 }
 
-public func pictureData<Source, Failure>(_ fullSize: Signal<MediaResourceData, NoError>, first: Signal<MediaResourceData, NoError>? = nil, of resource: MediaResource, as representation: CachedMediaResourceRepresentation?, fetching fetch: Signal<Source, Failure>?, thumbnail: Signal<(Data?, String?), NoError>) -> Signal<ImageRenderData, NoError> {
+public func pictureData<Source, Failure>(_ fullSize: Signal<EngineRawMediaResourceData, NoError>, first: Signal<EngineRawMediaResourceData, NoError>? = nil, of resource: EngineRawMediaResource, as representation: EngineRawCachedMediaResourceRepresentation?, fetching fetch: Signal<Source, Failure>?, thumbnail: Signal<(Data?, String?), NoError>) -> Signal<ImageRenderData, NoError> {
     (first ?? fullSize) |> take(1) |> mapToSignal { data -> Signal<ImageRenderData, NoError> in
         if data.complete { return .single(data.fullSizeImage(of: resource, as: representation)) }
         return fullSize |> whileFetching(fetch) |> map { $0.fullSizeImage(of: resource, as: representation) } |> withThumbnail(thumbnail)
     }
 }
 
-public func freeMediaFileResourceInteractiveFetched(postbox: Postbox, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, resource: MediaResource, range: (Range<Int64>, MediaBoxFetchPriority)? = nil) -> Signal<FetchResourceSourceType, FetchResourceError> {
-    fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: userLocation, userContentType: MediaResourceUserContentType(file: fileReference.media), reference: fileReference.resourceReference(resource), range: range)
-}
-
-public func uniquePeers(from peers: [Peer]) -> [Peer] {
-    var seen = Set<PeerId>()
+public func uniquePeers(from peers: [EngineRawPeer]) -> [EngineRawPeer] {
+    var seen = Set<EnginePeer.Id>()
     return peers.filter { seen.insert($0.id).inserted }
 }
 
-public func peerCompactDisplayTitles(_ peerIds: [PeerId], _ dict: SimpleDictionary<PeerId, Peer>) -> String {
+public func peerCompactDisplayTitles(_ peerIds: [EnginePeer.Id], _ dict: EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>) -> String {
     return peerIds.compactMap { dict[$0]?.compactDisplayTitle }.joined(separator: ", ")
 }
 
-public extension Peer {
+public extension EngineRawPeer {
     var maybePremiumRequired: Bool {
         (self as? TelegramUser).map { $0.flags.contains(.requirePremium) && !$0.flags.contains(.mutualContact) } ?? false
     }
@@ -285,19 +280,19 @@ public extension PeerColor {
 }
 
 public struct PeerEquatable: ValueEquatable {
-    public let peer: Peer
-    public var id: PeerId { peer.id }
-    public init(peer: Peer) { self.peer = peer }
-    public init(_ peer: Peer) { self.peer = peer }
-    public init?(_ peer: Peer?) {
+    public let peer: EngineRawPeer
+    public var id: EnginePeer.Id { peer.id }
+    public init(peer: EngineRawPeer) { self.peer = peer }
+    public init(_ peer: EngineRawPeer) { self.peer = peer }
+    public init?(_ peer: EngineRawPeer?) {
         guard let peer else { return nil }
         self.peer = peer
     }
     public func isValueEqual(to rhs: PeerEquatable) -> Bool { peer.isEqual(rhs.peer) }
 }
 
-extension Message: @retroactive ValueEquatable {
-    public func isValueEqual(to rhs: Message) -> Bool { isEqualMessages(self, rhs) }
+extension EngineRawMessage: @retroactive ValueEquatable {
+    public func isValueEqual(to rhs: EngineRawMessage) -> Bool { isEqualMessages(self, rhs) }
 }
 
 extension LocalFileReferenceMediaResource: @retroactive ValueEquatable {

@@ -36,7 +36,7 @@ on editAdmin(id, admin) {
 }
 
 on picked(id) {
-    if info.canAdd && !contains(info.ids, id) { emit("editAdmin", id, nil) }
+    if info.canAdd && id != nil && id != "" && !contains(info.ids, id) { emit("editAdmin", id, nil) }
 }
 
 on loadMore(id) {

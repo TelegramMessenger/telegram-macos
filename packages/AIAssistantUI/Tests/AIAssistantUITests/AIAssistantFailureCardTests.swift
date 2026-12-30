@@ -1,6 +1,5 @@
 import XCTest
 import LocalAgent
-import LoomCore
 @testable import AIAssistantUI
 
 final class AIAssistantFailureCardTests: XCTestCase {

@@ -116,8 +116,8 @@ class MGalleryVideoItem: MGalleryItem {
 
     private func requestDimensions() {
         guard media.dimensions == nil, examinatedSize == nil else { return }
-        dimensionsDisposable.set((context.account.postbox.mediaBox.resourceData(media.resource)
-            |> filter { $0.complete }
+        dimensionsDisposable.set((context.engine.resources.data(resource: EngineMediaResource(media.resource))
+            |> filter { $0.isComplete }
             |> take(1)
             |> mapToSignal { [weak self] resource -> Signal<(LoomPixelImage?, CGSize?), NoError> in
                 guard let self else { return .single((nil, nil)) }

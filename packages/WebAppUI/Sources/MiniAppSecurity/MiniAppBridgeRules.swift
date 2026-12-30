@@ -190,9 +190,6 @@ package enum MiniAppBridgeRules {
         guard var r = miniAppCall(3, payload: payload, { $0.i32(minimumAge); $0.bool(isVerifyAgeBot) }), r.u8() == 1 else { return nil }
         return r.bool()
     }
-    package static func verifyAge(payload: [String: Any]?, minimumAge: Int32, isVerifyAgeBot: Bool) -> Bool? {
-        verifyAge(parsed: MiniAppPayload(dictionary: payload), minimumAge: minimumAge, isVerifyAgeBot: isVerifyAgeBot)
-    }
 
     package static func telegramLink(pathFull: String, meUrlPrefix: String) -> String? {
         var r = miniAppCall(4) { $0.str(pathFull); $0.str(meUrlPrefix) }; return r?.optStr()
@@ -202,11 +199,6 @@ package enum MiniAppBridgeRules {
         guard var r = miniAppCall(5, payload: payload), r.u8() == 1, let url = r.str(), let scheme = r.str(), let iv = r.bool() else { return nil }
         return MiniAppOpenLink(url: url, scheme: scheme, tryInstantView: iv)
     }
-    package static func openLink(payload: [String: Any]?) -> MiniAppOpenLink? { openLink(parsed: MiniAppPayload(dictionary: payload)) }
-
-    package static func downloadKind(fileName: String) -> MiniAppDownloadKind {
-        var r = miniAppCall(7) { $0.str(fileName) }; return MiniAppDownloadKind(wire: r?.u8() ?? 2)
-    }
 
     package static func downloadRequest(parsed payload: MiniAppPayload?) -> MiniAppDownloadDecision {
         guard var r = miniAppCall(8, payload: payload), let tag = r.u8() else { return .ignore }
@@ -214,13 +206,11 @@ package enum MiniAppBridgeRules {
         guard tag == 2, let url = r.str(), let name = r.str(), let kind = r.u8() else { return .ignore }
         return .download(url: url, fileName: name, kind: MiniAppDownloadKind(wire: kind))
     }
-    package static func downloadRequest(payload: [String: Any]?) -> MiniAppDownloadDecision { downloadRequest(parsed: MiniAppPayload(dictionary: payload)) }
 
     package static func shareToStory(parsed payload: MiniAppPayload?) -> MiniAppShareToStory? {
         guard var r = miniAppCall(9, payload: payload), r.u8() == 1, let url = r.str() else { return nil }
         return MiniAppShareToStory(mediaUrl: url, text: r.optStr())
     }
-    package static func shareToStory(payload: [String: Any]?) -> MiniAppShareToStory? { shareToStory(parsed: MiniAppPayload(dictionary: payload)) }
 
     package static func switchInlineQuery(parsed payload: MiniAppPayload?, botUsername: String?) -> MiniAppSwitchInline? {
         guard var r = miniAppCall(10, payload: payload, { $0.optStr(botUsername) }), r.u8() == 1, let text = r.str(), let n = r.u64().flatMap(Int.init(exactly:)) else { return nil }
@@ -228,14 +218,7 @@ package enum MiniAppBridgeRules {
         for _ in 0 ..< n { guard let t = r.str() else { return nil }; types.append(t) }
         return MiniAppSwitchInline(inputText: text, chatTypes: types)
     }
-    package static func switchInlineQuery(payload: [String: Any]?, botUsername: String?) -> MiniAppSwitchInline? {
-        switchInlineQuery(parsed: MiniAppPayload(dictionary: payload), botUsername: botUsername)
-    }
 
-    package static func sendData(rawData: String?, isSimple: Bool) -> String? {
-        if let rawData, rawData.utf8.count > maxEventDataBytes { return nil }
-        var r = miniAppCall(11) { $0.optStr(rawData); $0.bool(isSimple) }; return r?.optStr()
-    }
     package static func sendData(parsed payload: MiniAppPayload?, isSimple: Bool) -> String? {
         var r = miniAppCall(12, payload: payload) { $0.bool(isSimple) }; return r?.optStr()
     }
@@ -244,7 +227,6 @@ package enum MiniAppBridgeRules {
         guard var r = miniAppCall(13, payload: payload), r.u8() == 1, let id = r.str(), let method = r.str(), let params = r.str() else { return nil }
         return MiniAppCustomMethod(requestId: id, method: method, params: params)
     }
-    package static func customMethod(payload: [String: Any]?) -> MiniAppCustomMethod? { customMethod(parsed: MiniAppPayload(dictionary: payload)) }
 
     package static func isWhitelistedBot(rawBotId: Int64?, configuredValues: [Any]?) -> Bool {
         guard let rawBotId, let configuredValues else { return false }
@@ -262,7 +244,6 @@ package enum MiniAppBridgeRules {
         }
         return MiniAppPopup(title: title, message: message, buttons: buttons)
     }
-    package static func popup(payload: [String: Any]?, defaultTitle: String) -> MiniAppPopup? { popup(parsed: MiniAppPayload(dictionary: payload), defaultTitle: defaultTitle) }
 
     package static func biometryTokenUpdate(parsed payload: MiniAppPayload?) -> MiniAppBiometryTokenDecision {
         guard var r = miniAppCall(16, payload: payload), let tag = r.u8() else { return .ignore }
@@ -270,7 +251,6 @@ package enum MiniAppBridgeRules {
         guard tag == 2, let token = r.str() else { return .ignore }
         return .update(token: token)
     }
-    package static func biometryTokenUpdate(payload: [String: Any]?) -> MiniAppBiometryTokenDecision { biometryTokenUpdate(parsed: MiniAppPayload(dictionary: payload)) }
 
     package static func storageRequest(kind: MiniAppStorageKind, operation: MiniAppStorageOperation, parsed payload: MiniAppPayload?, hasBot: Bool) -> MiniAppStorageDecision {
         guard var r = miniAppCall(17, payload: payload, { $0.u8(operation.wire); $0.bool(hasBot) }), let tag = r.u8() else { return .ignore }
@@ -283,9 +263,6 @@ package enum MiniAppBridgeRules {
         default: return .ignore
         }
     }
-    package static func storageRequest(kind: MiniAppStorageKind, operation: MiniAppStorageOperation, payload: [String: Any]?, hasBot: Bool) -> MiniAppStorageDecision {
-        storageRequest(kind: kind, operation: operation, parsed: MiniAppPayload(dictionary: payload), hasBot: hasBot)
-    }
 
     package static func parseEmojiStatus(parsed payload: MiniAppPayload?, timestamp: Int32) -> Result<MiniAppEmojiStatusParameters, MiniAppEmojiStatusParameters.Failure> {
         guard var r = miniAppCall(18, payload: payload, { $0.i32(timestamp) }), let ok = r.u8() else { return .failure(.invalidEmoji) }
@@ -293,8 +270,5 @@ package enum MiniAppBridgeRules {
             return .success(MiniAppEmojiStatusParameters(fileId: id, duration: hasDur == 1 ? r.i32() : nil))
         }
         return .failure(r.u8() == 1 ? .invalidDuration : .invalidEmoji)
-    }
-    package static func parseEmojiStatus(_ data: [String: Any]?, timestamp: Int32) -> Result<MiniAppEmojiStatusParameters, MiniAppEmojiStatusParameters.Failure> {
-        parseEmojiStatus(parsed: MiniAppPayload(dictionary: data), timestamp: timestamp)
     }
 }

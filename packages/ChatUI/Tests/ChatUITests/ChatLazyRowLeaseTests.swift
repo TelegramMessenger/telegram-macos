@@ -13,17 +13,16 @@ import LoomAppKit
 #endif
 import InputView
 @testable import ChatUI
-import LoomCompiler
 
 extension ChatLoomTextBubbleTests {
     func testIdleEvictionDocumentReplacementAndPublishedRowStaging() throws {
         let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))
         let candidate = bubble(text("A realized row"), mask: try image()), document = try ChatLiveRowsScene.document()
-        var loomTheme = LoomTheme.light; loomTheme.images = { [weak images = scope.images] in images?.image($0) }
+        var palette = LoomTheme.light; palette.images = { [weak images = scope.images] in images?.image($0) }
         let key = 35
         var lifetimes: [LoomLazyRowLifetime] = []
         let observe: (LoomLazyRowLifetime) -> Void = { if $0.key == .int(key) { lifetimes.append($0) } }
-        let view = try boundView(document, scope: scope, theme: loomTheme, frame: CGRect(x: 0, y: 0, width: 240, height: 180), began: observe) { _ in .bubble(candidate) }
+        let view = try boundView(document, scope: scope, theme: palette, frame: CGRect(x: 0, y: 0, width: 240, height: 180), began: observe) { _ in .bubble(candidate) }
         view.lazyMargin = 0; view.lazyKeep = 1
         #if canImport(AppKit)
         view.lazyRefill = 0
@@ -44,12 +43,12 @@ extension ChatLoomTextBubbleTests {
         let viewRow = try XCTUnwrap(view.element(id: "m\(key)"))
         let prevIDs = scope.registered.values.flatMap { $0.registrations.map(\.id) }, retired = scope.retiredIDs
         var replacement = document; replacement.title = "Replacement"
-        var ctx = LoomUIContext(theme: loomTheme, localize: { $0 }); ctx.libraries = ctx.libraries.merged(with: LoomLibraries.rowData(scope))
+        var ctx = LoomUIContext(theme: palette, localize: { $0 }); ctx.libraries = ctx.libraries.merged(with: LoomLibraries.rowData(scope))
         var rebound = false
         let bindAgain: (LoomView) -> Void = { newView in
             XCTAssertTrue(newView === view && scope.registry.count == 0 && scope.retiredIDs == retired + prevIDs.count && viewRow.renderObject == nil)
             XCTAssertTrue(prevIDs.allSatisfy { scope.registry.entry($0) == nil })
-            do { try self.bind(newView, scope: scope, palette: loomTheme.identity, began: observe) { _ in .bubble(candidate) }; rebound = true }
+            do { try self.bind(newView, scope: scope, palette: palette.identity, began: observe) { _ in .bubble(candidate) }; rebound = true }
             catch { XCTFail("Rebind failed: \(error)") }
         }
         #if canImport(AppKit)

@@ -35,7 +35,7 @@ on open(id) {
 }
 
 on connected(name) {
-    if !finished {
+    if !finished && name != nil && name != "" {
         finished = true
         ui.done(["title": l10n("Agent.ProviderController.Connected", name), "text": l10n("Agent.ProviderController.Ready", botName), "button": l10n("Agent.ProviderController.Start")])
     }

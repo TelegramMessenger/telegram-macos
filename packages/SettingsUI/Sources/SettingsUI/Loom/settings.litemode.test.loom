@@ -34,3 +34,17 @@ test "the icons are gray in a monochrome theme" {
     set(theme: ["monochrome": true])
     expect(toned("icon.liteMode.gif") == "gray:icon.liteMode.gif")
 }
+
+test "liquid glass toggle and battery slider ignore disabled, unavailable, or out-of-range inputs" {
+    set(saving: true, info: ["liquidGlass": true], liquidGlass: false)
+    handle("toggle", args: ["liquidGlass"])
+    set(saving: false, info: ["liquidGlass": false])
+    handle("toggle", args: ["liquidGlass"])
+    set(features: ["battery": false], lowBattery: 30)
+    handle("select", args: ["lowBattery", 4])
+    set(features: ["battery": true], lowBattery: 30)
+    handle("select", args: ["lowBattery", -1])
+    handle("select", args: ["lowBattery", 10])
+    handle("select", args: ["other", 4])
+    expectCall("settings.set", count: 0)
+}

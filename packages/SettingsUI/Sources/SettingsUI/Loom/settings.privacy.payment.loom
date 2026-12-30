@@ -8,30 +8,41 @@ meta buttonState = "button"
 meta cancelButton = "Modal.Cancel"
 
 import account
+import time
 import ui
 
+state replyTimer = nil
+state completed = false
+state closed = false
 state shipping = true
 state payment = true
 state confirming = false
 state button = ["enabled": true]
 
 on toggleOption(index) {
-    if !confirming {
+    if !confirming && !closed && !completed {
         if index == 0 { shipping = !shipping }
         if index == 1 { payment = !payment }
         button = ["enabled": shipping || payment]
     }
 }
 
-on cancel() { ui.done() }
+on cancel() {
+    if !closed && !completed && button.loading != true {
+        closed = true
+        ui.done()
+    }
+}
 exclusive on primary() {
-    if shipping || payment {
+    if !closed && !completed && button.loading != true && (shipping || payment) {
         if !confirming {
             confirming = true
         } else {
             button = ["enabled": false, "loading": true]
             try {
                 await account.clearPaymentInfo(shipping, payment)
+                completed = true
+                closed = true
                 ui.done()
             } catch err {
                 button = ["enabled": true]
@@ -48,5 +59,14 @@ InfoSheet(card: true, blocks: [], bottom: 0) {
     if !confirming {
         AlertOptions(options: [option(l10n("PrivacySettings.Desktop.Shipping")), option(l10n("PrivacySettings.Desktop.Payment"))],
                      selected: [shipping, payment], width: 320, titled: true, afterMessage: true)
+    }
+}.onChange(of: button.loading == true && !completed) {
+    replyTimer.cancel()
+    if button.loading == true && !completed {
+        replyTimer = after(30) {
+            time.cancelAwaits()
+            button = ["enabled": true]
+            ui.info(l10n("UnknownError"))
+        }
     }
 }

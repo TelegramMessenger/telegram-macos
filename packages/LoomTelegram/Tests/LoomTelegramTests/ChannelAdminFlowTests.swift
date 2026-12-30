@@ -46,11 +46,15 @@ final class ChannelAdminFlowTests: XCTestCase {
             }
             return {}
         }
-        for name in ["update", "addMember", "joinRequests", "addGroupAdmin", "removeGroupAdmin", "upgrade", "upgradeForTransfer", "twoStep"] {
-            libraries.implementAction("channelAdmin.\(name)") { args, _ in
-                let rest = name == "twoStep" ? args : name == "upgradeForTransfer" ? Array(args.dropFirst()) : Array(args.dropFirst(2))
-                calls.actions.append(([name] + rest.map { $0.text }).joined(separator: " "))
-                if name == "update" || name == "upgrade" { calls.updates.append(rest) }
+        libraries.implementAction("channelAdmin.twoStep") { _, _ in calls.actions.append("twoStep") }
+        libraries.implementAction("channelAdmin.upgradeForTransfer") { args, _ in
+            calls.actions.append("upgradeForTransfer " + args[1].text)
+        }
+        for name in ["update", "addMember", "joinRequests", "addGroupAdmin", "removeGroupAdmin", "upgrade"] {
+            libraries.implementAsync("channelAdmin.\(name)") { args, call in
+                calls.actions.append(([name] + args.dropFirst(2).map(\.text)).joined(separator: " "))
+                if name == "update" || name == "upgrade" { calls.updates.append(Array(args.dropFirst(2))) }
+                calls.progress = call
             }
         }
         libraries.implementAction("ui.open") { args, _ in if args.first?.text == "channel.inactive" { calls.actions.append("inactiveChannels") } }
@@ -72,26 +76,23 @@ final class ChannelAdminFlowTests: XCTestCase {
         let rankValue: Value = rank.map { .string($0) } ?? .null
         let runtime = LoomRustSession(document: document, initialState: ["peerId": "10", "adminId": "77", "participant": participant, "rank": rankValue, "initialRank": rankValue, "rankText": .string(rank ?? "")], libraries: libraries, trust: .app)
         runtime.activateSources()
+        _ = runtime.flush()
         return runtime
     }
 
     private func row(_ runtime: LoomRustSession, _ id: String) -> Element? {
         _ = runtime.flush()
-        func find(_ element: Element) -> Element? {
-            if element.style.id == id { return element }
-            return element.children.lazy.compactMap(find).first
-        }
-        return find(runtime.root)
-    }
-
-    private func tap(_ runtime: LoomRustSession, _ id: String) throws {
-        let element = try XCTUnwrap(row(runtime, id), id)
-        runtime.perform(action: try XCTUnwrap(element.style.onTap, id), on: element)
+        return find(runtime, id)
     }
 
     private func pump(_ runtime: LoomRustSession) {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         _ = runtime.flush()
+    }
+
+    private func answer(_ calls: Calls, _ runtime: LoomRustSession, _ error: Value? = nil) {
+        if let error { calls.progress?.fail(error) } else { calls.progress?.reply() }
+        pump(runtime)
     }
 
     private func set(_ value: Value?) -> Set<String> { Set((value?.asList ?? []).map(\.text)) }
@@ -122,25 +123,23 @@ final class ChannelAdminFlowTests: XCTestCase {
 
         runtime.handle("primary")
         XCTAssertEqual(calls.updates.count, 1)
-        XCTAssertEqual(calls.updates[0][0], .string("saved"))
-        XCTAssertEqual(set(calls.updates[0][1]), ["inviteUsers"])
-        XCTAssertEqual(calls.updates[0][2], .null)
-        XCTAssertEqual(calls.updates[0][3], .bool(false))
+        XCTAssertEqual(set(calls.updates[0][0]), ["inviteUsers"])
+        XCTAssertEqual(calls.updates[0][1], .null)
+        XCTAssertEqual(calls.updates[0][2], .bool(false))
         XCTAssertNotNil(row(runtime, "changeInfo"))
         runtime.handle("primary")
         XCTAssertEqual(calls.updates.count, 1)
-        runtime.handle("saved", [.string("userBlocked")])
+        answer(calls, runtime, "userBlocked")
         XCTAssertEqual(calls.infos, ["Channel.ErrorAddBlocked"])
         XCTAssertEqual(runtime.value(of: "updating"), .bool(false))
         runtime.handle("primary")
-        runtime.handle("saved", [.string("")])
+        answer(calls, runtime)
         XCTAssertEqual(calls.done, 1)
     }
 
     func testCreatorWithAllRightsCanTransferAndDismiss() throws {
         let calls = Calls()
-        let all = broadcastMask
-        let runtime = try screen(calls, info: info(kind: "broadcast", creator: true), participant: participant("member", rights: all))
+        let runtime = try screen(calls, info: info(kind: "broadcast", creator: true), participant: participant("member", rights: broadcastMask))
         XCTAssertNotNil(row(runtime, "transfer"))
         try tap(runtime, "transfer")
         XCTAssertEqual(calls.confirms.count, 1)
@@ -148,22 +147,17 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.confirms[0][1], .string("Channel.Admin.TransferOwnership.Confirm.Channel.Title"))
         runtime.handle("transferConfirmed")
         XCTAssertEqual(calls.actions.last, "checkTransfer")
-        calls.progress?.fail(.string("cancelled"))
-        pump(runtime)
+        answer(calls, runtime, "cancelled")
         XCTAssertTrue(calls.transfers.isEmpty)
         XCTAssertTrue(calls.chooses.isEmpty)
         pump(runtime)
         runtime.handle("transferConfirmed")
-        calls.progress?.fail(.string("requestPassword"))
-        pump(runtime)
+        answer(calls, runtime, "requestPassword")
         XCTAssertEqual(calls.transfers.count, 1)
         XCTAssertEqual(calls.transfers[0][0], .string("transferred"))
-        if case let .record(errors) = calls.transfers[0][1] {
-            XCTAssertEqual(errors["limitExceeded"], .string("Login.FloodWait"))
-            XCTAssertEqual(errors["adminsTooMuch"], .string("Channel.TransferOwner.ErrorAdminsTooMuch"))
-        } else {
-            XCTFail("errors")
-        }
+        let errors = calls.transfers[0][1]
+        XCTAssertEqual(errors.field("limitExceeded"), .string("Login.FloodWait"))
+        XCTAssertEqual(errors.field("adminsTooMuch"), .string("Channel.TransferOwner.ErrorAdminsTooMuch"))
         runtime.handle("transferred")
         XCTAssertEqual(calls.successes, [.int(2)], "a finished transfer shows the success check for 2 s")
         XCTAssertEqual(calls.done, 1)
@@ -181,9 +175,8 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertTrue(calls.updates.isEmpty, "dismissing waits for the answer")
         calls.progress?.reply(["ok": true])
         pump(runtime)
-        XCTAssertEqual(calls.updates.last?.first, .string("dismissed"))
-        XCTAssertEqual(calls.updates.last?[1], .null)
-        runtime.handle("dismissed", [.string("")])
+        XCTAssertEqual(calls.updates.last?.first, .null)
+        answer(calls, runtime)
         XCTAssertEqual(calls.done, 2)
     }
 
@@ -207,8 +200,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.actions, ["checkTransfer"])
         XCTAssertTrue(calls.updates.isEmpty)
 
-        calls.progress?.fail(.string("requestPassword"))
-        pump(runtime)
+        answer(calls, runtime, "requestPassword")
         XCTAssertEqual(calls.actions.last, "upgradeForTransfer transferUpgraded")
         XCTAssertEqual(runtime.value(of: "busy"), .string("transfer"))
         XCTAssertTrue(try XCTUnwrap(self.row(runtime, "transfer")).style.busy)
@@ -220,14 +212,12 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.transfers.count, 1)
 
         runtime.handle("transferConfirmed")
-        calls.progress?.fail(.string("adminsTooMuch"))
-        pump(runtime)
+        answer(calls, runtime, "adminsTooMuch")
         XCTAssertEqual(runtime.value(of: "busy"), .string(""))
         XCTAssertEqual(calls.chooses.last?[1], .string("Group.TransferOwner.ErrorAdminsTooMuch"))
 
         runtime.handle("transferConfirmed")
-        calls.progress?.fail(.string("requestPassword"))
-        pump(runtime)
+        answer(calls, runtime, "requestPassword")
         XCTAssertEqual(runtime.value(of: "busy"), .string("transfer"))
         runtime.handle("transferUpgraded", [.string("convert.generic")])
         _ = runtime.flush()
@@ -243,18 +233,13 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertTrue(calls.transfers.count == 1)
     }
 
-    private func loading(_ runtime: LoomRustSession) -> Value? {
-        if case let .record(fields)? = runtime.value(of: "button") { return fields["loading"] }
-        return nil
-    }
-
     func testSaveWaitsInTheDoneButtonUntilItsReplyAndGivesItBackOnFailure() throws {
         let calls = Calls()
         let runtime = try screen(calls, info: info(kind: "group", creator: true), participant: participant("member", rights: ["changeInfo"]))
         try tap(runtime, "banUsers")
         runtime.handle("primary")
         _ = runtime.flush()
-        XCTAssertTrue(calls.actions.last?.hasPrefix("upgrade saved") == true)
+        XCTAssertTrue(calls.actions.last?.hasPrefix("upgrade ") == true)
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.Save"), "enabled": .bool(true), "loading": .bool(true)]))
         runtime.handle("primary")
         runtime.handle("open", [.string("transfer")])
@@ -262,18 +247,17 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.actions.filter { $0.hasPrefix("upgrade") }.count, 1)
         XCTAssertEqual(calls.updates.count, 1)
         XCTAssertTrue(calls.confirms.isEmpty)
-        runtime.handle("saved", [.string("convert.generic")])
-        _ = runtime.flush()
+        answer(calls, runtime, "convert.generic")
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.Save"), "enabled": .bool(true), "loading": .bool(false)]))
-        runtime.handle("saved", [.string("notMember")])
+        runtime.handle("primary")
+        answer(calls, runtime, "notMember")
         XCTAssertEqual(calls.infos, ["UnknownError", "MemberTagActions.NotMember"])
         runtime.handle("primary")
         _ = runtime.flush()
-        XCTAssertEqual(loading(runtime), .bool(true))
-        runtime.handle("saved", [.string("")])
-        _ = runtime.flush()
+        XCTAssertEqual(runtime.value(of: "button")?.field("loading"), .bool(true))
+        answer(calls, runtime)
         XCTAssertEqual(calls.done, 1)
-        XCTAssertEqual(loading(runtime), .bool(true))
+        XCTAssertEqual(runtime.value(of: "button")?.field("loading"), .bool(true))
     }
 
     func testSupergroupRankViewOnlyAndCreator() throws {
@@ -294,24 +278,29 @@ final class ChannelAdminFlowTests: XCTestCase {
         let editing = try screen(editor, info: info(kind: "forum", creator: true), participant: participant("member", rights: ["changeInfo"]), rank: "Boss")
         XCTAssertNotNil(row(editing, "rank"))
         XCTAssertNotNil(row(editing, "manageTopics"))
-        XCTAssertNil(row(editing, "stories"))
+        XCTAssertNotNil(row(editing, "stories"))
         editing.handle("input", [.string("rank"), .string("Chief 🙂")])
         XCTAssertEqual(editing.value(of: "rank"), .string("Chief "))
         editing.handle("primary")
         XCTAssertEqual(editor.updates.count, 1)
-        XCTAssertEqual(set(editor.updates[0][1]), ["changeInfo"])
-        XCTAssertEqual(editor.updates[0][2], .string("Chief "))
+        XCTAssertEqual(set(editor.updates[0][0]), ["changeInfo"])
+        XCTAssertEqual(editor.updates[0][1], .string("Chief "))
     }
 
     func testNewAdminIsAddedFirstUnlessBot() throws {
         let calls = Calls()
         let runtime = try screen(calls, info: info(kind: "supergroup", creator: true), participant: participant("none", admin: false))
         runtime.handle("primary")
-        XCTAssertEqual(calls.actions, ["addMember memberAdded"])
-        runtime.handle("memberAdded", [.string("")])
-        XCTAssertEqual(set(calls.updates.last?[1]), Set(groupMask).subtracting(["addAdmins", "anonymous"]))
-        runtime.handle("memberAdded", [.string("failed")])
-        XCTAssertEqual(calls.done, 1)
+        XCTAssertEqual(calls.actions, ["addMember"])
+        answer(calls, runtime)
+        XCTAssertEqual(set(calls.updates.last?[0]), Set(groupMask).subtracting(["addAdmins", "anonymous"]))
+
+        let refused = Calls()
+        let rejected = try screen(refused, info: info(kind: "supergroup", creator: true), participant: participant("none", admin: false))
+        rejected.handle("primary")
+        answer(refused, rejected, "failed")
+        XCTAssertEqual(refused.actions, ["addMember"])
+        XCTAssertEqual(refused.done, 1)
 
         let botCalls = Calls()
         let bot = try screen(botCalls, info: info(kind: "broadcast", creator: false, mine: ["changeInfo", "postMessages", "addAdmins"], canAddAdmins: true, bot: true), participant: participant("none", admin: false))
@@ -320,7 +309,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertNil(row(bot, "stories"))
         bot.handle("primary")
         XCTAssertEqual(botCalls.updates.count, 1)
-        XCTAssertEqual(set(botCalls.updates[0][1]), ["changeInfo", "postMessages"])
+        XCTAssertEqual(set(botCalls.updates[0][0]), ["changeInfo", "postMessages"])
     }
 
     func testBasicGroupSavesWithoutOrWithUpgrade() throws {
@@ -331,25 +320,24 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertNil(row(runtime, "stories"))
         XCTAssertNil(row(runtime, "transfer"))
         runtime.handle("primary")
-        XCTAssertEqual(calls.actions, ["addGroupAdmin saved"])
-        runtime.handle("saved", [.string("failed")])
+        XCTAssertEqual(calls.actions, ["addGroupAdmin"])
+        answer(calls, runtime, "failed")
         try tap(runtime, "anonymous")
         runtime.handle("primary")
-        XCTAssertTrue(set(calls.updates.last?[1]).contains("anonymous"))
-        XCTAssertTrue(calls.actions.last?.hasPrefix("upgrade saved") == true)
-        runtime.handle("saved", [.string("failed")])
+        XCTAssertTrue(set(calls.updates.last?[0]).contains("anonymous"))
+        XCTAssertTrue(calls.actions.last?.hasPrefix("upgrade ") == true)
+        answer(calls, runtime, "failed")
         try tap(runtime, "anonymous")
         runtime.handle("primary")
-        XCTAssertEqual(calls.actions.last, "addGroupAdmin saved")
-        runtime.handle("saved", [.string("failed")])
+        XCTAssertEqual(calls.actions.last, "addGroupAdmin")
+        answer(calls, runtime, "failed")
         try tap(runtime, "banUsers")
         runtime.handle("primary")
-        XCTAssertEqual(calls.updates.last?.first, .string("saved"))
-        XCTAssertTrue(calls.actions.last?.hasPrefix("upgrade saved") == true)
-        runtime.handle("saved", [.string("convert.generic")])
-        XCTAssertEqual(calls.infos, ["UnknownError"])
+        XCTAssertTrue(calls.actions.last?.hasPrefix("upgrade ") == true)
+        answer(calls, runtime, "convert.generic")
+        XCTAssertEqual(calls.infos, Array(repeating: "UnknownError", count: 4))
         runtime.handle("primary")
-        runtime.handle("saved", [.string("convert.tooManyChannels")])
+        answer(calls, runtime, "convert.tooManyChannels")
         XCTAssertEqual(calls.actions.last, "inactiveChannels")
         XCTAssertNil(row(runtime, "dismiss"))
 
@@ -359,7 +347,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(removal.actions, [])
         removal.progress?.reply(.record(["ok": .bool(true)]))
         pump(member)
-        XCTAssertEqual(removal.actions, ["removeGroupAdmin dismissed"])
+        XCTAssertEqual(removal.actions, ["removeGroupAdmin"])
     }
 
     func testGuardBotJoinRequests() throws {
@@ -370,13 +358,16 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.confirms.first?[0], .string("approveMembers"))
         XCTAssertEqual(calls.confirms.first?[2], .string("Channel.Admin.ApproveMembersInfo"))
         runtime.handle("approveMembers")
-        XCTAssertEqual(calls.actions.last, "joinRequests approvalOn true")
-        runtime.handle("approvalOn", [.string("")]); try tap(runtime, "joinRequests")
-        XCTAssertEqual(calls.actions.last, "joinRequests approvalOff false")
-        runtime.handle("approvalOff", [.string("")]); try tap(runtime, "joinRequests")
-        runtime.handle("approveMembers"); runtime.handle("approvalOn", [.string("")])
+        XCTAssertEqual(calls.actions.last, "joinRequests true")
+        answer(calls, runtime)
+        try tap(runtime, "joinRequests")
+        XCTAssertEqual(calls.actions.last, "joinRequests false")
+        answer(calls, runtime)
+        try tap(runtime, "joinRequests")
+        runtime.handle("approveMembers")
+        answer(calls, runtime)
         runtime.handle("primary")
-        XCTAssertEqual(calls.actions.last, "joinRequests saved true")
+        XCTAssertEqual(calls.actions.last, "joinRequests true")
         XCTAssertNil(row(try screen(Calls(), info: info(kind: "broadcast", creator: true, bot: true, guardBot: true), participant: participant("member", rights: ["changeInfo"])), "joinRequests"))
     }
 

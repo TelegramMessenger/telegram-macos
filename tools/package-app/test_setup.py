@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -15,6 +16,8 @@ if WINDOWS:
 
     SOFTWARE = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
     LINKS = ("tg", "org.telegram.LinkHandler.tg")
+    START = "org.telegram.Autostart"
+    STARTS = (r"Software\Microsoft\Windows\CurrentVersion\Run", r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run")
     DATA = Path(os.environ["LOCALAPPDATA"]) / "Telegram Desktop Loom"
 
 STAND_IN = """
@@ -55,6 +58,13 @@ def compiler():
         return package.setup_compiler()
     except SystemExit:
         return None
+
+
+class ScriptTests(unittest.TestCase):
+    def test_the_uninstaller_knows_the_entry_that_starts_the_app(self):
+        source = (APP.parent / "PlatformServices/Sources/PlatformWindows/WindowsAutostart.swift").read_text("utf-8")
+        name = re.search(r'static let name = ("[^"]+")', source)[1]
+        self.assertIn(f"#define Autostart {name}\n", SCRIPT.read_text("utf-8"))
 
 
 @unittest.skipUnless(WINDOWS and compiler(), "needs Windows and Inno Setup 6")
@@ -146,6 +156,27 @@ class SetupTests(unittest.TestCase):
             subprocess.run([package.system_folder() / "WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-Command", command], check=True, timeout=120)
             self.uninstall()
             self.assertEqual(entry.exists(), stays)
+
+    def remove_start(self):
+        for key in STARTS:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as opened:
+                try:
+                    winreg.DeleteValue(opened, START)
+                except FileNotFoundError:
+                    pass
+
+    def test_only_its_own_entry_stops_starting_with_the_computer(self):
+        if any(value(key, START) for key in STARTS):
+            self.skipTest("the entry of an installed Telegram would be removed")
+        self.addCleanup(self.remove_start)
+        for folder, stays in ((self.app, False), (self.folder / "another", True)):
+            self.assertEqual(self.install()[0], 0)
+            entry = [f'"{folder}\\Telegram.exe" --hidden', b"\x03" + bytes(11)]
+            for key, kind, content in zip(STARTS, (winreg.REG_SZ, winreg.REG_BINARY), entry):
+                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as opened:
+                    winreg.SetValueEx(opened, START, 0, kind, content)
+            self.uninstall()
+            self.assertEqual([value(key, START) for key in STARTS], entry if stays else [None, None])
 
     def test_untracked_files_stay(self):
         self.assertEqual(self.install()[0], 0)

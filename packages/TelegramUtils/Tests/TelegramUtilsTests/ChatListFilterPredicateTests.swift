@@ -1,4 +1,3 @@
-import Postbox
 import TelegramCore
 import TelegramUtils
 import XCTest
@@ -8,7 +7,7 @@ final class ChatListFilterPredicateTests: XCTestCase {
         let person = user(bot: false)
         let group = TelegramGroup(id: id(Namespaces.Peer.CloudGroup, 2), title: "Group", photo: [], participantCount: 0, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
         let community = TelegramCommunity(id: id(Namespaces.Peer.CloudChannel, 3), accessHash: nil, title: "Community", photo: [], creationDate: 0, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
-        let samples: [(Peer, Bool)] = [(person, true), (person, false), (user(bot: true), true), (group, false), (community, false)]
+        let samples: [(EngineRawPeer, Bool)] = [(person, true), (person, false), (user(bot: true), true), (group, false), (community, false)]
         let cases: [(ChatListFilterPeerCategories, [Bool])] = [
             ([], [false, false, false, false, false]),
             (.contacts, [true, false, false, false, false]),
@@ -45,7 +44,7 @@ final class ChatListFilterPredicateTests: XCTestCase {
         }
     }
 
-    private func predicate(_ categories: ChatListFilterPeerCategories, excludeRead: Bool = false, excludeMuted: Bool = false, communities: [PeerId: ChatListFilterPeerCategories] = [:]) throws -> ChatListFilterPredicate {
+    private func predicate(_ categories: ChatListFilterPeerCategories, excludeRead: Bool = false, excludeMuted: Bool = false, communities: [EnginePeer.Id: ChatListFilterPeerCategories] = [:]) throws -> EngineChatListFilterPredicate {
         let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: categories, excludeMuted: excludeMuted, excludeRead: excludeRead, excludeArchived: false, includePeers: .init(), excludePeers: [], color: nil)
         let filter = ChatListFilter.filter(id: 5, title: .init(text: "Folder", entities: [], enableAnimations: false), emoticon: nil, data: data)
         return try XCTUnwrap(chatListFilterPredicate(for: filter, communityCategories: communities))
@@ -55,7 +54,7 @@ final class ChatListFilterPredicateTests: XCTestCase {
         TelegramUser(id: id(Namespaces.Peer.CloudUser, bot ? 4 : 1), accessHash: nil, firstName: "Peer", lastName: nil, username: nil, phone: nil, photo: [], botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    private func id(_ namespace: PeerId.Namespace, _ value: Int64) -> PeerId {
-        PeerId(namespace: namespace, id: PeerId.Id._internalFromInt64Value(value))
+    private func id(_ namespace: EnginePeer.Id.Namespace, _ value: Int64) -> EnginePeer.Id {
+        EnginePeer.Id(namespace: namespace, id: ._internalFromInt64Value(value))
     }
 }

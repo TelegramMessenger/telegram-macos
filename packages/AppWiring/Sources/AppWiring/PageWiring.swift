@@ -15,8 +15,6 @@ import InputDataUI
 import InstantPageUI
 import LocalAnimations
 import LockdownDialogs
-import LoomCore
-import LoomUI
 import LottiePlayer
 import PeerModerationUI
 import PlatformServices
@@ -45,7 +43,13 @@ public extension AppHooks {
         sweepExportStaging()
         LottiePlayerView.registerAnimationSlot()
         LockdownDialogsHooks.peerAndContact = { $0.data.peerAndContact($1) }
-        LockdownDialogsHooks.renderLockFrames = renderLockFrames
+        LockdownDialogsHooks.renderLockFrames = { scale in
+            guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
+            let colors = [LottieColor(keyPath: "**", color: .white)]
+            let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.menu_lock.rawValue), size: CGSize(width: 24, height: 24), backingScale: scale, colors: colors)
+            guard let renderer = LottieAnimation(compressed: data, key: key, cachePurpose: .none, colors: colors).initialize() else { return [] }
+            return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
+        }
         FeatureNavigationHooks.hasFeatureModal = hasFeatureModal
         connectBrowser()
         WebAppLoomScreens.register()
@@ -93,14 +97,6 @@ public extension AppHooks {
                 panel?.setSelectedItems(custom + builtin)
             })
         }
-    }
-
-    private static func renderLockFrames(scale: Int) -> [LoomPixelImage?] {
-        guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
-        let colors = [LottieColor(keyPath: "**", color: .white)]
-        let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.menu_lock.rawValue), size: CGSize(width: 24, height: 24), backingScale: scale, colors: colors)
-        guard let renderer = LottieAnimation(compressed: data, key: key, cachePurpose: .none, colors: colors).initialize() else { return [] }
-        return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
     }
 
     private static func hasFeatureModal(_ kind: FeatureModalKind, _ modal: ModalPresentable?) -> Bool {

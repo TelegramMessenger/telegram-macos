@@ -5,7 +5,6 @@ import TelegramCore
 import ChatCore
 import ColorPalette
 import LoomCore
-import LoomUI
 import HostedRows
 import TelegramTheme
 import ThemeSettings

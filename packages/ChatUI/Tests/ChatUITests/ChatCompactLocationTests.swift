@@ -4,23 +4,23 @@ import TelegramCore
 extension ChatHistoryMediaModeTests {
     func testForwardedAndRepliedLocationsKeepTheirHeadersInBubbleAndListMode() throws {
         try cardContext { _, peer, interaction in
-            let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Alice")
+            let author = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Alice")
             let target = bubbleMessage(id: 5, flags: [.Incoming], peer: peer, author: peer, media: [])
-            let forwards: [(String, MessageForwardInfo)] = [
-                ("user", MessageForwardInfo(author: author, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])),
-                ("hidden", MessageForwardInfo(author: nil, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: "Hidden Name", psaType: nil, flags: []))
+            let forwards: [(String, EngineMessage.ForwardInfo)] = [
+                ("user", EngineMessage.ForwardInfo(author: author, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])),
+                ("hidden", EngineMessage.ForwardInfo(author: nil, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: "Hidden Name", psaType: nil, flags: []))
             ]
             for venue in [false, true] {
                 let map = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil,
                                            venue: venue ? MapVenue(title: "Cafe", address: "12 Market Street", provider: nil, id: nil, type: nil) : nil)
                 for render: ChatItemRenderType in [.bubble, .list] {
-                    func row(forward: MessageForwardInfo? = nil, reply: Bool = false) throws -> ChatCompactLocationItem {
-                        let attrs: [MessageAttribute] = reply ? [ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)] : []
+                    func row(forward: EngineMessage.ForwardInfo? = nil, reply: Bool = false) throws -> ChatCompactLocationItem {
+                        let attrs: [EngineMessage.Attribute] = reply ? [ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)] : []
                         let msg = makeChatTestMessage(
-                            stableId: 6, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 6), timestamp: 1_800_000_000,
+                            stableId: 6, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 6), timestamp: 1_800_000_000,
                             flags: [.Incoming], forwardInfo: forward, author: peer, attributes: attrs, media: [map],
-                            peers: SimpleDictionary([peer.id: peer]),
-                            associatedMessages: reply ? SimpleDictionary([target.id: target]) : SimpleDictionary(),
+                            peers: EngineSimpleDictionary([peer.id: peer]),
+                            associatedMessages: reply ? EngineSimpleDictionary([target.id: target]) : EngineSimpleDictionary(),
                             associatedMessageIds: reply ? [target.id] : []
                         )
                         let entry = ChatHistoryEntry.MessageEntry(msg, msg.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())

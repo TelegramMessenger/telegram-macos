@@ -1212,6 +1212,57 @@ class BuildTests(unittest.TestCase):
         self.shared_windows_build()
         self.check_ready_programs()
 
+    def test_windows_loom_app_host_uses_the_window_library_reported_by_cargo(self):
+        self.shared_windows_build()
+        name = "loom-app-host"
+        self.write("packages/LoomApps/Package.swift", 'let library = Context.environment["LOOM_HOST_LIBRARY"]')
+        self.write("packages/LoomApps/Sources/LoomAppHostCLI/code.swift", "one")
+        self.git("add", "packages/LoomApps")
+        answer = package("LoomApps", [("LoomAppHostCLI", [], [])])
+        answer["products"] = [{"name": name, "targets": ["LoomAppHostCLI"]}]
+        seen, run = [], build.run
+
+        def describe(folder):
+            seen.append(("describe", os.environ.get("LOOM_HOST_LIBRARY")))
+            return self.describe(folder)
+
+        def capture(*command, **options):
+            if command[:2] == ("swift", "build") and options.get("cwd") == self.root / "packages/LoomApps":
+                step = "products" if "--show-bin-path" in command else "build"
+                seen.append((step, (os.environ | options).get("LOOM_HOST_LIBRARY")))
+                if step == "build":
+                    self.assertEqual(command.count("--disable-build-manifest-caching"), 1)
+            return run(*command, **options)
+
+        selected = self.ready.parent.as_posix()
+        last = self.ready.parent / "last-build.json"
+        with patch.dict(PACKAGES, LoomApps=answer), patch.object(build, "HELPERS", {"LoomApps": [name]}), \
+                patch.object(LinkedSources, "ask", staticmethod(describe)), patch.object(build, "run", capture), \
+                patch.dict(os.environ, LOOM_HOST_LIBRARY="old"):
+            self.assertEqual(self.build_program(), ["cargo", name])
+            self.assertEqual(seen, [(step, selected) for step in ("describe", "products", "build")])
+            self.assertTrue((self.ready.parent / "loom_gpui.lib").is_file())
+            seen.clear()
+            last.unlink()
+            os.environ["LOOM_HOST_LIBRARY"] = "other"
+            self.assertEqual(self.build_program("--only-app"), ["cargo"])
+            self.assertEqual(seen, [("describe", selected)])
+            last.unlink()
+            moved = self.root / "new target/release"
+            self.write(moved / "loom_gpui.dll.lib", "gpui")
+            with patch.object(build, "window_library", return_value=moved):
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library.*without"):
+                    self.build_program("--only-app")
+                self.assertFalse(last.exists())
+                self.assertEqual(self.build_program(), ["cargo", name])
+                self.assertEqual(seen[-1], ("build", moved.as_posix()))
+                last.unlink()
+                self.assertEqual(self.build_program(), ["cargo"])
+                (self.ready / name / "window-library.json").unlink()
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library.*without"):
+                    self.build_program("--only-app")
+                self.assertEqual(self.built, [])
+
     def test_windows_empty_cached_helper_does_not_replace_a_working_copy(self):
         self.shared_windows_build()
         self.build_program()
@@ -1394,6 +1445,82 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "Loom_Bytes.resources/owner.txt").read_text(), "app")
         self.assertEqual((self.output / "Loom_Interface.bundle").resolve(), self.root / "owned/Built.bundle")
 
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_linux_helper_resources_follow_a_copied_scratch_folder(self):
+        current, retired = "Films_FilmService.resources", "Photos_PhotoCore.bundle"
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        self.write("packages/Photos/Sources/PhotoCore/asset.txt", "photo")
+        self.write(f"packages/Films/bin/{current}/asset", "original")
+        self.write(f"packages/Photos/bin/{retired}/asset", "original")
+        self.helpers()
+        original = self.output.parent
+        for case in ("relative", "legacy", "upgraded", "moved"):
+            with self.subTest(case=case):
+                if case != "relative":
+                    for name in (current, retired):
+                        link = self.output / name
+                        link.unlink()
+                        link.symlink_to(self.ready / "bundles" / name, target_is_directory=True)
+                copied = self.root / f"copy {case}"
+                shutil.copytree(original, copied, symlinks=True)
+                if case == "upgraded":
+                    build.place_helpers(self.output, self.ready)
+                    self.assertFalse((self.output / current).readlink().is_absolute())
+                source = original.rename(self.root / "moved") if case == "moved" else original
+                ready, output = copied / "helpers", copied / "app"
+                (ready / "bundles" / current / "asset").write_text("replacement")
+                shutil.rmtree(ready / "bundles" / retired)
+                for _ in range(2):
+                    build.place_helpers(output, ready)
+                    self.assertEqual((output / current / "asset").read_text(), "replacement")
+                    self.assertFalse((output / current).readlink().is_absolute())
+                    self.assertFalse(os.path.lexists(output / retired))
+                for name in (current, retired):
+                    self.assertEqual((source / "helpers/bundles" / name / "asset").read_text(), "original")
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_linux_restores_a_copied_bundle_after_the_original_retires_it(self):
+        self.helpers()
+        current, retired = "Films_FilmService.resources", "Photos_PhotoCore.bundle"
+        for name in (retired, current):
+            bundle = self.ready / "bundles" / name
+            bundle.mkdir()
+            (bundle / "asset").write_text("copied")
+            (self.output / name).symlink_to(bundle, target_is_directory=True)
+        copied = self.root / "copy"
+        shutil.copytree(self.output.parent, copied, symlinks=True)
+        shutil.rmtree(copied / "helpers/bundles" / retired)
+        shutil.rmtree(self.ready / "bundles")
+        build.place_helpers(self.output, self.ready)
+        for name in (current, retired):
+            self.assertFalse(os.path.lexists(self.output / name))
+        output = copied / "app"
+        build.place_helpers(output, copied / "helpers")
+        self.assertEqual((output / current / "asset").read_text(), "copied")
+        self.assertFalse((output / current).readlink().is_absolute())
+        self.assertFalse(os.path.lexists(output / retired))
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_linux_converts_only_the_helper_cache_absolute_links(self):
+        self.helpers()
+        bundle = self.ready / "bundles/Films_FilmService.bundle"
+        bundle.mkdir()
+        link = self.output / bundle.name
+        link.symlink_to(bundle, target_is_directory=True)
+        other = self.output / "Other.resources"
+        external = self.root / "unrelated/helpers/bundles" / other.name
+        external.mkdir(parents=True)
+        other.symlink_to(external, target_is_directory=True)
+        (self.ready / "bundles" / other.name).mkdir()
+        dangling = self.output / "Missing.bundle"
+        missing = self.root / "gone/helpers/bundles" / dangling.name
+        dangling.symlink_to(missing, target_is_directory=True)
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(dangling.readlink(), missing)
+        self.assertFalse(link.readlink().is_absolute())
+        self.assertEqual(link.resolve(), bundle)
+        self.assertEqual(other.readlink(), external)
+
     def test_linux_rebuilds_an_old_or_incomplete_ready_cache(self):
         self.write("packages/Films/Sources/FilmService/asset.txt", "film")
         self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
@@ -1470,6 +1597,59 @@ class BuildTests(unittest.TestCase):
         self.write("packages/Films/Sources/FilmService/asset.txt", "film")
         self.write("shared/bin/Films_FilmService.bundle/asset.txt", "film")
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+
+    def test_interrupted_external_bridge_link_does_not_leave_a_reusable_product(self):
+        self.shared_windows_build()
+        self.write("packages/Films/Package.swift", 'let bridge = Context.environment["LOOM_RUST_LIBRARY"]')
+        program = self.root / "shared/bin/FilmService.exe"
+        run = build.run
+
+        def interrupted(*command, **options):
+            if "--product" in command:
+                program.write_bytes(b"unfinished")
+                raise OSError("interrupted")
+            return run(*command, **options)
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOOM_RUST_LIBRARY=folder):
+            (Path(folder) / "loom_bridge.lib").write_bytes(b"one")
+            with patch.object(build, "run", interrupted), self.assertRaisesRegex(OSError, "interrupted"):
+                self.helpers()
+
+        def retry(*command, **options):
+            if "FilmService" in command:
+                self.assertFalse(program.exists())
+            return run(*command, **options)
+
+        with patch.object(build, "run", retry):
+            self.assertIn("FilmService", self.helpers())
+
+    def test_external_bridge_replacement_relinks_only_the_consumer(self):
+        self.shared_windows_build()
+        self.write("packages/Films/Package.swift", 'let bridge = Context.environment["LOOM_RUST_LIBRARY"]')
+        program = self.root / "shared/bin/FilmService.exe"
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOOM_RUST_LIBRARY=folder):
+            archive = Path(folder) / "loom_bridge.lib"
+            archive.write_bytes(b"one")
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.check()
+            self.assertEqual(self.helpers(), [])
+            previous = archive.stat()
+            archive.write_bytes(b"two")
+            os.utime(archive, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+            with self.assertRaisesRegex(SystemExit, "older: FilmService"):
+                self.check()
+            run = build.run
+
+            def incremental(*command, **options):
+                if "--product" in command:
+                    self.assertFalse(program.exists())
+                return run(*command, **options)
+
+            with patch.object(build, "run", incremental):
+                self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), [])
+        with patch.object(build, "run", incremental):
+            self.assertEqual(self.helpers(), ["FilmService"])
 
     def test_windows_a_cached_helper_cannot_overwrite_a_rebuilt_helpers_resources(self):
         self.shared_windows_build()
@@ -1933,6 +2113,24 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual(target.readlink(), source)
             self.assertEqual(other.readlink(), target)
             self.assertEqual(source.read_text(), "source")
+
+    def test_windows_reuses_host_dlls_but_repairs_same_size_edits(self):
+        window, engine = self.root / "loom_gpui.dll", self.root / "engine.DLL"
+        window.write_bytes(b"window")
+        engine.write_bytes(b"data")
+        target = self.output / engine.name
+        with patch.multiple(build, SYSTEM="Windows", files=lambda *_: [window, engine], resources=lambda: []):
+            build.place_resources(None, None, self.output)
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.place_resources(None, None, self.output)
+                copy.assert_not_called()
+                self.assertEqual(build.package_files(self.output), [self.output / window.name, target])
+                before = engine.stat()
+                engine.write_bytes(b"edit")
+                os.utime(engine, ns=(before.st_atime_ns, before.st_mtime_ns))
+                build.place_resources(None, None, self.output)
+                copy.assert_called_once_with(engine, target)
+            self.assertEqual(target.read_bytes(), b"edit")
 
     def test_windows_resource_copies_keep_their_existing_behavior(self):
         current = self.checkout("checkout", "source")
@@ -2609,6 +2807,66 @@ class FfmpegPreflightTests(unittest.TestCase):
 
 
 class ChannelTests(unittest.TestCase):
+    def test_cargo_archive_relinks_app_and_tests_independently(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ):
+            os.environ.pop("CLIENT_NATIVE_LIBRARY", None)
+            scratch = Path(temporary).resolve()
+            folder = scratch / "target/triple/release"
+            folder.mkdir(parents=True)
+            archive = folder / "client_native.lib"
+            archive.write_bytes(b"one")
+            program = scratch / "Telegram.exe"
+            tests = scratch / "TelegramHostPackageTests.xctest.exe"
+            linked = []
+
+            def link(*command, **environment):
+                self.assertEqual(environment["CLIENT_NATIVE_LIBRARY"], folder.as_posix())
+                for file in [program, tests] if "--build-tests" in command else [program]:
+                    if not file.exists():
+                        linked.append(file)
+                        file.write_bytes(archive.read_bytes())
+
+            def run(*options):
+                linked.clear()
+                args = ["build.py", "--unchecked", "--engine", temporary, "--scratch", temporary, *options]
+                with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()):
+                    build.main()
+                return list(linked)
+
+            with patch.multiple(build, SYSTEM="Windows", PROGRAM="{}.exe".format, GRAMMARS=Path(__file__), **window_fixture(scratch),
+                                run=cargo_outputs(folder), call_engine=lambda *_: scratch, rust_library=lambda *_, **__: True,
+                                windows_resource=lambda *_: "resource", short_folder=lambda _: contextlib.nullcontext([]),
+                                app_information=lambda *_: {"SOURCE": "DEBUG"}, products=lambda *_, **__: scratch, build_app=link,
+                                inputs=lambda *_: "same", build_helpers=Mock(), copy_data=Mock(), copy_zoneinfo=Mock(),
+                                place_resources=Mock(), copy_plane=Mock()):
+                self.assertEqual(run("--test"), [program, tests])
+                self.assertEqual(run("--test"), [])
+                archive.write_bytes(b"two")
+                self.assertEqual(run(), [program])
+                self.assertEqual(program.read_bytes(), b"two")
+                self.assertEqual(tests.read_bytes(), b"one")
+                self.assertEqual(run("--test"), [tests])
+                self.assertEqual(tests.read_bytes(), b"two")
+                self.assertEqual(run("--test"), [])
+
+                def interrupted(*command, **environment):
+                    link(*command, **environment)
+                    raise InterruptedError
+
+                archive.write_bytes(b"new")
+                with patch.object(build, "build_app", interrupted), self.assertRaises(InterruptedError):
+                    run()
+                archive.write_bytes(b"two")
+                self.assertEqual(run(), [program])
+                self.assertEqual(program.read_bytes(), b"two")
+                self.assertEqual(run("--test"), [])
+
+                with patch.object(build, "build_app", side_effect=lambda *a, **k: archive.write_bytes(b"end")):
+                    run()
+                self.assertFalse((scratch / "last-build.json").exists())
+                self.assertEqual(run(), [program])
+                self.assertEqual(program.read_bytes(), b"end")
+
     def app_build(self, system, configuration):
         arguments = ["build.py", "--engine", "engine", "--unchecked", "--configuration", configuration]
         scripts = []
@@ -2619,7 +2877,8 @@ class ChannelTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ), patch.object(sys, "argv", arguments + ["--scratch", temporary]), patch.object(shutil, "copyfile"), \
                 patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=library, bash=library,
-                               windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([])), \
+                               windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([]),
+                               products=lambda *_, **__: Path(temporary)), \
                 patch.object(build, "inputs", return_value=None), patch.object(build, "run", cargo_outputs(Path(temporary))), \
                 patch.object(build, "build_app", side_effect=InterruptedError) as swift, self.assertRaises(InterruptedError):
             build.main()
@@ -3024,21 +3283,23 @@ class SwiftTempDirectoryTests(unittest.TestCase):
     def test_scoped_fallback_and_cleanup(self):
         real = tempfile.TemporaryDirectory
         used = []
-        def temporary(*args, **kwargs):
-            used.append(kwargs["dir"])
-            if kwargs["dir"] == "/tmp":
-                raise PermissionError("unavailable")
-            return real(*args, **kwargs)
-        captured = []
-        def run(command, **kwargs):
-            captured.append(kwargs["env"]["TMPDIR"])
-            self.assertTrue(Path(captured[-1]).is_dir())
-            return subprocess.CompletedProcess(command, 0, stdout="ok")
-        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
-            self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
-        self.assertEqual(used, ["/tmp", "/var/tmp"])
-        self.assertTrue(captured[0].startswith("/var/tmp/"))
-        self.assertFalse(Path(captured[0]).exists())
+        with real() as fallback:
+            def temporary(*args, **kwargs):
+                used.append(kwargs["dir"])
+                if kwargs["dir"] == "/tmp":
+                    raise PermissionError("unavailable")
+                return real(prefix=kwargs.get("prefix"), dir=fallback)
+            captured = []
+            def run(command, **kwargs):
+                captured.append(kwargs["env"]["TMPDIR"])
+                self.assertTrue(Path(captured[-1]).is_dir())
+                return subprocess.CompletedProcess(command, 0, stdout="ok")
+            with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
+                self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
+            self.assertEqual(used, ["/tmp", "/var/tmp"])
+            self.assertTrue(Path(captured[0]).name.startswith("telegram-swift-"))
+            self.assertEqual(Path(captured[0]).parent, Path(fallback))
+            self.assertFalse(Path(captured[0]).exists())
 
     def test_no_ascii_directory_reports_failure(self):
         with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=PermissionError), patch.object(build.subprocess, "run") as run:

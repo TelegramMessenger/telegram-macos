@@ -20,6 +20,7 @@ state configuredMax = nil from account.config("ton_stakedice_stake_amount_max")
 state presets = nil from account.config("ton_stakedice_stake_suggested_amounts")
 state usdRate = nil from account.config("ton_usd_rate")
 state faces = 0
+state faceKeys = []
 state clock = 0 from time.now(6000, faces > 1)
 state sticker = nil
 state stake = ""
@@ -144,8 +145,8 @@ FillScreen(bottom: 0) {
         ZStack(alignment: .top) {
             VStack(spacing: 0, alignment: .center) {
                 Spacer().frame(height: 10)
-                if sticker != nil {
-                    Picture(name: "diceStake:file:\(sticker)").frame(width: 100, height: 100).id("sticker")
+                if sticker != nil && faceKeys[sticker] != nil {
+                    Media("frames:" + faceKeys[sticker] + ":once:end=last").frame(width: 100, height: 100).id("sticker")
                 } else {
                     Media("lottie:dice_roll:once").frame(width: 100, height: 100).id("sticker")
                 }
@@ -175,7 +176,7 @@ FillScreen(bottom: 0) {
         Card(trailing: 0) {
             HStack(spacing: 10) {
                 TonGlyph().accessibility(role: "none")
-                AllowedInputField(placeholder: l10n("DiceRoll.EnterStakePlaceholder"), text: $stake, allow: "[0-9.,]", id: "stake").fillWidth()
+                AllowedInputField(placeholder: l10n("DiceRoll.EnterStakePlaceholder"), text: $stake, allow: amounts.amountCharacters(), id: "stake").fillWidth()
                     .onChange { emit("input", "stake", newValue) }.onTap { emit("primary") }
                 Label(text: usdLabel(stake), role: .callout, tone: .secondary).lineLimit(1).id("usd")
             }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth()

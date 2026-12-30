@@ -99,10 +99,11 @@ func hasDraft() = data.ready && (
 )
 func savedTodo(replacement) {
     let rewritten = data.mode == "create" ? replacement : nil
+    let heading = trimmedInput(rewritten?.title ?? checklistTitle, titleEntities)
     return [
-        "title": rewritten?.title ?? checklistTitle,
-        "titleEntities": titleEntities,
-        "tasks": map(sentTasks(), (task, i) => ["text": (rewritten == nil ? nil : rewritten.tasks[i]) ?? task.text, "entities": task.entities, "taskId": task.taskId]),
+        "title": heading.text,
+        "titleEntities": heading.entities,
+        "tasks": map(sentTasks(), (task, i) => [...trimmedInput((rewritten == nil ? nil : rewritten.tasks[i]) ?? task.text, task.entities), "taskId": task.taskId]),
         "othersCanComplete": othersCanComplete,
         "othersCanAdd": othersCanComplete && othersCanAdd
     ]

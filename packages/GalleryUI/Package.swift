@@ -38,7 +38,7 @@ let galleryRulesTests: Target = .testTarget(
 let playerLibraries = ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"]
 let galleryPlayer: Target = .target(
     name: "GalleryPlayer",
-    dependencies: [.product(name: "LoomUI", package: "Loom")] + playerLibraries.map { .product(name: $0, package: $0) })
+    dependencies: playerLibraries.map { .product(name: $0, package: $0) })
 let galleryPlayerTests: Target = .testTarget(
     name: "GalleryPlayerTests",
     dependencies: ["GalleryPlayer", .product(name: "AccountTestSupport", package: "TelegramContext")] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) }

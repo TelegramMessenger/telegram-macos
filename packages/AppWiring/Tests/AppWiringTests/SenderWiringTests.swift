@@ -1,7 +1,6 @@
 import ChatCore
 import ChatHistoryModel
 import InputDataUI
-import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -31,7 +30,7 @@ final class SenderWiringTests: WiringTestCase {
 
     func testAMessageToAChatThatIsBeingDeletedStays() throws {
         let context = try account(), friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(13)), present = LoomAsk.presentProvider
-        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(.record(LoomRecord(["button": .string("ok")]))) }
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(["button": "ok"]) }
         _ = context.account.postbox.transaction { $0.updatePeersInternal([wiringUser(context.peerId, "Me"), wiringUser(friend, "Ada")]) { $1 } }.start()
         var removed: Set<EnginePeer.Id> = [], ids: [EngineMessage.Id?] = [], kept: [Bool] = []
         let watching = PendingChatRemovals.get(context).hiddenPeerIds.start(next: { removed = $0 })

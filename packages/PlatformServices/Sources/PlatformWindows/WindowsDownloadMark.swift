@@ -43,12 +43,7 @@ public extension WindowsDownloadMark {
 #if os(Windows)
 extension WindowsDownloadMark {
     private static func isAllowedByPolicy() -> Bool {
-        let key = Array("Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Attachments".utf16) + [0]
-        let name = Array("SaveZoneInformation".utf16) + [0]
-        var value: DWORD = 0
-        var size = DWORD(MemoryLayout<DWORD>.size)
-        let status = RegGetValueW(HKEY_CURRENT_USER, key, name, DWORD(RRF_RT_REG_DWORD), nil, &value, &size)
-        return status != ERROR_SUCCESS || value != 1
+        WindowsRegistryReader().number("SaveZoneInformation", at: #"Software\Microsoft\Windows\CurrentVersion\Policies\Attachments"#) != 1
     }
 
     private static func open(_ path: String, access: DWORD, disposition: Int32) -> HANDLE? {

@@ -146,25 +146,25 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                 if let cached = cachedPeerPhotoImage(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) { return .single((cached, false)) }
                 let useForumRadius = isForum && !forceForum
                 let radius = forceForum ? communityCornerRadius(displayDimensions) : cornerRadius
-                let mediaBox = account.postbox.mediaBox
-                let imageData = mediaBox.resourceData(representation.resource, attemptSynchronously: synchronousLoad)
-                    |> take(1)
+                let resources = TelegramEngine(account: account).resources
+                let resourceData = resources.data(resource: EngineMediaResource(representation.resource), attemptSynchronously: synchronousLoad)
+                let imageData = resourceData |> take(1)
                     |> mapToSignal { maybeData -> Signal<(Data?, Bool, Bool), NoError> in
                         autoreleasepool {
-                            if maybeData.complete {
+                            if maybeData.isComplete {
                                 return .single((maybeData.read(), false, false))
                             }
                             return Signal { subscriber in
                                 if let data = representation.immediateThumbnailData {
                                     subscriber.putNext((decodeTinyThumbnail(data: data), false, true))
                                 }
-                                let resourceDisposable = mediaBox.resourceData(representation.resource, attemptSynchronously: synchronousLoad).start(next: { data in
-                                    if data.complete {
+                                let resourceDisposable = resourceData.start(next: { data in
+                                    if data.isComplete {
                                         subscriber.putNext((data.read(), true, false))
                                         subscriber.putCompletion()
                                     }
                                 }, completed: subscriber.putCompletion)
-                                let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(peer.id), userContentType: .avatar, reference: avatarResourceReference(peer: peer, message: message, resource: representation.resource), statsCategory: .image).start()
+                                let fetchDisposable = resources.fetch(reference: avatarResourceReference(peer: peer, message: message, resource: representation.resource), userLocation: .peer(peer.id), userContentType: .avatar, statsCategory: .image).start()
                                 return ActionDisposable {
                                     resourceDisposable.dispose()
                                     fetchDisposable.dispose()
@@ -222,13 +222,13 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
             let signal: Signal<ImageDataTransformation, NoError>
             switch file.mimeType {
             case "image/webp":
-                signal = chatMessageSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, fetched: true)
+                signal = chatMessageSticker(engine: TelegramEngine(account: account), file: reference, small: false, scale: System.backingScale, fetched: true)
             case "bundle/topic":
                 signal = (file.resource as? ForumTopicIconResource).map { makeTopicIcon($0.title, $0.iconColor) } ?? .complete()
             case "bundle/jpeg":
                 signal = (file.resource as? LocalBundleResource).map { makeGeneralTopicIcon($0) } ?? .complete()
             default:
-                signal = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
+                signal = chatMessageAnimatedSticker(engine: TelegramEngine(account: account), file: reference, small: false, scale: System.backingScale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
             }
             return signal |> deliverOn(graphicsThreadPool) |> map { data in
                 let context = data.execute(arguments, data.data)

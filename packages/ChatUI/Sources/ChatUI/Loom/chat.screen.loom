@@ -288,11 +288,11 @@ func scrollPlan(previous, distance, atEnd, empty, dragging) {
 state atEnd = nil
 state badges = ["messages": 0, "mentions": 0, "reactions": 0, "pollVotes": 0]
 
-on scroll(distance, end, empty, dragging) {
+on scroll(distance, end, empty, dragging, hasBottom) {
     let moved = end == nil
     atEnd = end ?? atEnd
-    if atEnd != nil {
-        let next = scrollPlan(scroller, distance, atEnd, empty, dragging)
+    if atEnd != nil && (!empty || scroller != nil) {
+        let next = scrollPlan(scroller, distance, atEnd && hasBottom != false, empty, dragging)
         if !moved || scroller.hidden != next.hidden {
             scroller = next
             repaintChrome(next.duration)
@@ -638,7 +638,7 @@ func screenPlacement(g) {
         "monoforum": g.vertical ? screenFrame(panelInset(g), columnTop, topicColumnWidth(g), inputY - (panelInset(g) == 0 ? 0 : 10) - columnTop) : nil,
         "selector": g.themeSelector ? screenFrame(0, g.h - selectorHeight(), g.w, selectorHeight()) : nil,
         "stick": panelsY + panelsH + (panelsH > 0 && panelInset(g) > 0 ? 10 : 0),
-        "content": panelsY + (g.hasHistory ? panelsH : 0),
+        "content": panelsY + panelsH,
         "scrollInset": occupied + composerScrollClearance(g.stripMetrics) + chipsReach(g.chipsHeight)
     ]
 }

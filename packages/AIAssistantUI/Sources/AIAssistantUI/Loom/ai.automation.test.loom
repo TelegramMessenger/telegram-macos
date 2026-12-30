@@ -11,6 +11,12 @@ test "pause and delete rows reach their calls" {
     expectCall("ai.deleteAutomation", args: ["deleteResult", 4], count: 1)
 }
 
+test "Resume hides a missed run" {
+    set(automation: [...automation, "nextRun": -1], paused: true)
+    handle("pauseResult", args: ["", false])
+    expect(!paused && !hasNext())
+}
+
 test "a watch without text hides its sections" {
     scenario("watch")
     handle("appear")
@@ -18,4 +24,11 @@ test "a watch without text hides its sections" {
     expect(!element("instructions").exists)
     expect(!element("last-run").exists)
     expect(element("repeats").exists)
+}
+
+test "the next run is written in the words of the app" {
+    set(now: 1765861200)
+    expect(nextRunText() == "today at " + shortTime(dateParts(1765861200).hour, dateParts(1765861200).minute))
+    set(now: 1765602000)
+    expect(nextRunText() == "Dec " + str(dateParts(1765861200).day) + ", 2025 at " + shortTime(dateParts(1765861200).hour, dateParts(1765861200).minute))
 }

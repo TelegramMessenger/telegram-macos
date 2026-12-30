@@ -1,4 +1,4 @@
-import Foundation; import LoomUI
+import Foundation
 import PlatformServices
 import UITestSupport
 import XCTest

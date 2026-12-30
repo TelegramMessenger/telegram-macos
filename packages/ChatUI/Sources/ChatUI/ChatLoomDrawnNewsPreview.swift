@@ -2,7 +2,7 @@ import Foundation
 import ChatHistoryModel
 import LoomCore
 import LoomUI
-import Postbox
+import TelegramCore
 import TelegramTheme; import TelegramMedia
 
 final class ChatLoomDrawnNewsPreviewHost: ChatLoomWebpageHost {
@@ -30,7 +30,7 @@ enum ChatLoomDrawnNewsPreview {
 
     private static let drawnKinds: Set<String> = ["r", "i", "rb"]
 
-    static func layout(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> WPArticleLayout? {
+    static func layout(_ message: EngineRawMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> WPArticleLayout? {
         guard message.adAttribute == nil, case let .content(loaded)? = ChatCompactTextEntry.webpage(message, entry: entry, interaction: interaction) else { return nil }
         let preview = ChatWebpagePreview(loaded, message: message)
         guard preview.kind == .article else { return nil }
@@ -51,7 +51,7 @@ enum ChatLoomDrawnNewsPreview {
         return layout
     }
 
-    static func prepare(_ layout: WPArticleLayout, message: Message, host: ChatLoomWebpageHost, scale: CGFloat) -> Prepared? {
+    static func prepare(_ layout: WPArticleLayout, message: EngineRawMessage, host: ChatLoomWebpageHost, scale: CGFloat) -> Prepared? {
         let size = layout.size
         guard ChatLoomDrawnWebpage.eligible(layout), ChatLoomDrawnRecord.validRect(CGRect(origin: .zero, size: size)),
               let backdrop = ChatLoomBubbleBackdrop.list(width: size.width, height: size.height) else { return nil }

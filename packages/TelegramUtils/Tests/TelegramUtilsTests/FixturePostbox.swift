@@ -1,11 +1,11 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import Foundation
-import Postbox
 import SwiftSignalKit
+@_spi(Testing) import TelegramCore
 import XCTest
 
 extension XCTestCase {
-    func openFixturePostbox() throws -> Postbox {
+    func openFixturePostbox() throws -> EngineTestDatabase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock {
             for _ in 0 ..< 200 where FileManager.default.fileExists(atPath: root.path) {

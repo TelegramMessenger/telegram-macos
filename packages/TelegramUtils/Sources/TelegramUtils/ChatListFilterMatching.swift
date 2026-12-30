@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -14,51 +13,50 @@ extension ChatListFilter {
     }
 }
 
-private func communityFilterCategories(view: PeerView?) -> ChatListFilterPeerCategories {
+private func communityFilterCategories(cachedData: CachedCommunityData?, peers: [EnginePeer.Id: EnginePeer?]) -> ChatListFilterPeerCategories {
     let fallback: ChatListFilterPeerCategories = [.groups, .channels]
-    guard let view, let cachedData = view.cachedData as? CachedCommunityData, cachedData.about != nil else { return fallback }
+    guard let cachedData, cachedData.about != nil else { return fallback }
     var result: ChatListFilterPeerCategories = []
     for linkedPeer in cachedData.linkedPeers {
-        guard let peer = view.peers[linkedPeer.peerId] else { return fallback }
-        if peer is TelegramGroup {
-            result.insert(.groups)
-        } else if let channel = peer as? TelegramChannel {
+        switch peers[linkedPeer.peerId] ?? nil {
+        case .legacyGroup: result.insert(.groups)
+        case let .channel(channel):
             if case .broadcast = channel.info { result.insert(.channels) } else { result.insert(.groups) }
-        } else {
-            return fallback
+        default: return fallback
         }
     }
     return result
 }
 
-public func communityFilterCategories(account: Account) -> Signal<[PeerId: ChatListFilterPeerCategories], NoError> {
-    TelegramEngine(account: account).peers.updatedCommunitiesState()
+public func communityFilterCategories(account: Account) -> Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> {
+    let engine = TelegramEngine(account: account)
+    return engine.peers.updatedCommunitiesState()
         |> mapToSignal { state in
             guard let communityIds = state.communityIds, !communityIds.isEmpty else { return .single([:]) }
-            let keys = communityIds.map { PostboxViewKey.peer(peerId: $0, components: [.cachedData]) }
-            return account.postbox.combinedView(keys: keys)
-                |> take(1)
-                |> mapToSignal { views in
-                    for (communityId, key) in zip(communityIds, keys) {
-                        if ((views.views[key] as? PeerView)?.cachedData as? CachedCommunityData)?.about == nil {
-                            account.viewTracker.forceUpdateCachedPeerData(peerId: communityId)
-                        }
+            let cachedData = EngineDataMap(communityIds.map(TelegramEngine.EngineData.Item.Peer.CachedData.init))
+            return engine.data.get(cachedData)
+                |> mapToSignal { cachedMap in
+                    for communityId in communityIds where ((cachedMap[communityId] ?? nil) as? CachedCommunityData)?.about == nil {
+                        account.viewTracker.forceUpdateCachedPeerData(peerId: communityId)
                     }
-                    return account.postbox.combinedView(keys: keys)
+                    return engine.data.subscribe(cachedData)
                 }
-                |> map { views in
-                    Dictionary(zip(communityIds, keys).map { communityId, key in
-                        (communityId, communityFilterCategories(view: views.views[key] as? PeerView))
-                    }, uniquingKeysWith: { _, last in last })
+                |> mapToSignal { cachedMap -> Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> in
+                    let communities = cachedMap.compactMapValues { $0 as? CachedCommunityData }
+                    let linkedIds = Array(Set(communities.values.flatMap { $0.linkedPeers.map(\.peerId) }))
+                    let peers = linkedIds.isEmpty ? Signal<[EnginePeer.Id: EnginePeer?], NoError>.single([:]) : engine.data.subscribe(EngineDataMap(linkedIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init)))
+                    return peers |> map { peers in
+                        Dictionary(communityIds.map { ($0, communityFilterCategories(cachedData: communities[$0], peers: peers)) }, uniquingKeysWith: { _, last in last })
+                    }
                 }
                 |> distinctUntilChanged
         }
 }
 
-public func chatListFilterPredicate(for filter: ChatListFilter?, communityCategories: [PeerId: ChatListFilterPeerCategories]) -> ChatListFilterPredicate? {
+public func chatListFilterPredicate(for filter: ChatListFilter?, communityCategories: [EnginePeer.Id: ChatListFilterPeerCategories]) -> EngineChatListFilterPredicate? {
     guard let filter = filter?.data else { return nil }
     let categories = filter.categories
-    return ChatListFilterPredicate(
+    return EngineChatListFilterPredicate(
         includePeerIds: Set(filter.includePeers.peers),
         excludePeerIds: Set(filter.excludePeers),
         pinnedPeerIds: filter.includePeers.pinnedPeers,

@@ -3,7 +3,7 @@ import Foundation
 import ColorPalette
 import ThemeSettings
 import TelegramTheme
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
+import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import TelegramCore
 
 final class ThemeAccentTests: ChatPurgedImagesTestCase {

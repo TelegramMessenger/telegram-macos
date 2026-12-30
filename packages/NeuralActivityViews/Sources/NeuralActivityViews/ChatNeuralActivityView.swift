@@ -93,6 +93,7 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
     private let started = PlatformClock.now - Double.random(in: 0 ... 10)
     private var tint: ChatNeuralTint?
     private var mask: ChatNeuralMask?
+    private var skips = false
     private var holds = 0
     private var engaged = false
     private let raster = NeuralRaster()
@@ -106,15 +107,19 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
     }
 
     func setSide(_ value: CGFloat?) {
-        lock.lock()
-        cloud.side = value.flatMap { $0 > 0 ? Float($0) : nil }
-        lock.unlock()
+        lock.withLock { cloud.side = value.flatMap { $0 > 0 ? Float($0) : nil } }
     }
 
     func setReach(_ value: CGFloat?) {
-        lock.lock()
-        cloud.reach = value.flatMap { $0 > 0 ? Float($0) : nil }
-        lock.unlock()
+        lock.withLock { cloud.reach = value.flatMap { $0 > 0 ? Float($0) : nil } }
+    }
+
+    func setAnchor(_ value: CGPoint?) {
+        lock.withLock {
+            cloud.anchor = value.map { SIMD2(Float($0.x), Float($0.y)) }
+            generation += 1
+            holds = 2
+        }
     }
 
     func flush() -> ChatNeuralRasterOutput? {
@@ -139,9 +144,7 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
     }
 
     func drag(to point: CGPoint) -> Float? {
-        lock.lock()
-        defer { lock.unlock() }
-        return cloud.drag(to: SIMD2(Float(point.x), Float(point.y)), size: size)
+        lock.withLock { cloud.drag(to: SIMD2(Float(point.x), Float(point.y)), size: size) }
     }
 
     func release() -> Bool {
@@ -162,10 +165,12 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
         lock.unlock()
     }
 
+    func setQuiet(_ value: Bool) {
+        lock.withLock { cloud.quiet = value }
+    }
+
     func excite() {
-        lock.lock()
-        cloud.excite(at: now)
-        lock.unlock()
+        lock.withLock { cloud.excite(at: now) }
     }
 
     func beginMorph(radius: Float, mask: ChatNeuralMask?) {
@@ -218,6 +223,13 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
                 holds -= 1
                 lock.unlock()
                 return nil
+            }
+            if cloud.quiet, cloud.resting {
+                skips.toggle()
+                if skips {
+                    lock.unlock()
+                    return nil
+                }
             }
         }
         let size = self.size
@@ -353,13 +365,10 @@ public final class ChatNeuralActivitySurface: ChatNeuralSurface {
         set { driver.landed = newValue }
     }
 
-    public func excite() {
-        driver.excite()
-    }
-
-    public func setReach(_ reach: CGFloat?) {
-        driver.setReach(reach)
-    }
+    public func setQuiet(_ quiet: Bool) { driver.setQuiet(quiet) }
+    public func excite() { driver.excite() }
+    public func setReach(_ reach: CGFloat?) { driver.setReach(reach) }
+    public func setAnchor(_ center: CGPoint?) { driver.setAnchor(center) }
 
     public func flush() {
         if let output = driver.flush() {
@@ -367,21 +376,10 @@ public final class ChatNeuralActivitySurface: ChatNeuralSurface {
         }
     }
 
-    public func grab(at point: CGPoint) -> Bool {
-        driver.grab(at: point)
-    }
-
-    public func drag(to point: CGPoint) -> Float? {
-        driver.drag(to: point)
-    }
-
-    public func release() -> Bool {
-        driver.release()
-    }
-
-    public func calm() {
-        driver.calm()
-    }
+    public func grab(at point: CGPoint) -> Bool { driver.grab(at: point) }
+    public func drag(to point: CGPoint) -> Float? { driver.drag(to: point) }
+    public func release() -> Bool { driver.release() }
+    public func calm() { driver.calm() }
 
     public func setPlaying(_ playing: Bool) {
         self.playing = playing

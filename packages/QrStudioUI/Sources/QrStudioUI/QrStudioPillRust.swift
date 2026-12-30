@@ -1,6 +1,4 @@
 import Foundation
-import LoomCore
-import LoomUI
 import QrStudioModel
 import TelegramRust
 

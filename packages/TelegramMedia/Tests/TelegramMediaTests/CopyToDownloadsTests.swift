@@ -2,7 +2,6 @@ import AccountTestSupport
 import InAppSettings
 import InputDataUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMedia
@@ -194,7 +193,7 @@ final class CopyToDownloadsTests: XCTestCase {
             var cancel: (() -> Void)?
             LoomToast.presentProvider = { request, _ in cancel = { request.callback?("") }; return nil }
             let resource = CloudDocumentMediaResource(datacenterId: 2, fileId: 5, accessHash: 5, size: 1, fileReference: nil, fileName: nil)
-            MediaExport(.standalone(resource: resource), location: .other, from: engine.account.postbox, for: window).save()
+            MediaExport(.standalone(resource: resource), location: .other, from: engine, for: window).save()
             XCTAssertTrue(waitUntil(timeout: 10) { cancel != nil })
             XCTAssertTrue(MediaExport.hasUnfinishedSaves)
             try XCTUnwrap(cancel)()
@@ -210,7 +209,7 @@ final class CopyToDownloadsTests: XCTestCase {
         ensureTestTempBox()
         let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try manager.createDirectory(at: root, withIntermediateDirectories: false)
-        defer { Postbox.sharedQueue.sync { try? manager.removeItem(at: root) } }
+        defer { OfflineAccount.removeAccountDirectory(root) }
         let engine = try opened ?? TelegramEngine(account: OfflineAccount.open(at: root.path).account)
         try withLockdownRule(nil) { try body(engine, root) }
     }

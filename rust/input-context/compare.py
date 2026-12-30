@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Swift sources of the app beside the crate on the same lines: compare.py OUT [--count N] [--seed N] [--record | --time]"""
+"""The Swift sources of the app beside the crate on the same lines: compare.py OUT [--count N] [--seed N] [--record | --time | --app-classes]"""
 import argparse
 import os
 import random
@@ -13,6 +13,7 @@ parser.add_argument("--seed", type=int, default=1)
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--record", action="store_true", help="write tests/classes.txt and tests/swift.txt after all answers agree")
 mode.add_argument("--time", action="store_true", help="only time it, Swift and Rust in turns")
+mode.add_argument("--app-classes", action="store_true", help="compare Swift with Rust using the app's embedded tests/classes.txt")
 args = parser.parse_args()
 crate = Path(__file__).resolve().parent
 packages = crate.parents[1] / "packages"
@@ -20,6 +21,8 @@ rules = packages / "ChatCore/Sources/ChatMessageRules"
 out = args.out.resolve()
 classes_fixture = crate / "tests/classes.txt"
 swift_fixture = crate / "tests/swift.txt"
+if args.app_classes and not classes_fixture.is_file():
+    parser.error(f"--app-classes requires {classes_fixture}")
 for report in (out / "classes.txt", out / "differences.txt"):
     if report.exists() and any(fixture.exists() and report.samefile(fixture) for fixture in (classes_fixture, swift_fixture)):
         parser.error(f"{report} would overwrite an input context fixture")
@@ -183,9 +186,14 @@ def run(program, lines, *words):
 
 swift = build_swift()
 rust = build_rust()
-classes = subprocess.run([swift, "classes"], capture_output=True, text=True, check=True).stdout
-(out / "classes.txt").write_text(classes)
-os.environ["CLASSES"] = str(out / "classes.txt")
+if args.app_classes:
+    os.environ.pop("CLASSES", None)
+    (out / "classes.txt").write_bytes(classes_fixture.read_bytes())
+    print(f"Rust uses the app classes embedded from {classes_fixture}")
+else:
+    classes = subprocess.run([swift, "classes"], capture_output=True, text=True, check=True).stdout
+    (out / "classes.txt").write_text(classes)
+    os.environ["CLASSES"] = str(out / "classes.txt")
 if args.time:
     for turn in range(3):
         for name, program in (("swift", swift), ("rust", rust)):

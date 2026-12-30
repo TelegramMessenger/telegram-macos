@@ -71,6 +71,46 @@ class LoomCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("failed", result.stdout)
 
+    def test_interrupted_check_cannot_clear_findings_or_pass_ci(self):
+        self.assertEqual(self.lint((4, "warning", LOOP), options=["--update-baseline"])[0], 0)
+        baseline = self.root / "tools/lint-loom-check.baseline.json"
+        before = baseline.read_bytes()
+        failures = ["exit 1", "exit 7"]
+        if os.name != "nt":
+            failures.append("kill -TERM " + "$" * 2)
+        for ending in failures:
+            self.write("tools/loom/report.json", json.dumps({"ok": True, "issues": []}))
+            self.write("tools/loom/loom", '#!/bin/sh\ncat "$(dirname "$0")/report.json"\necho "failed after report" >&2\n' + ending + "\n")
+            for option in ("--ci", "--update-baseline"):
+                with self.subTest(ending=ending, option=option):
+                    baseline.write_bytes(before)
+                    result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, option],
+                                            capture_output=True, encoding="utf-8", env=self.env)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    status = -15 if ending.startswith("kill") else int(ending.split()[-1])
+                    self.assertIn(f"check exited with status {status}", result.stdout)
+                    self.assertIn("failed after report", result.stdout)
+                    self.assertEqual(baseline.read_bytes(), before)
+        self.write("tools/loom/report.json", json.dumps({
+            "ok": False, "issues": [{"file": SCREEN, "line": 8, "column": 2,
+                                     "severity": "error", "message": "unknown name x"}],
+        }))
+        self.write("tools/loom/loom", '#!/bin/sh\ncat "$(dirname "$0")/report.json"\nexit 1\n')
+        result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, "--ci"],
+                                capture_output=True, encoding="utf-8", env=self.env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"{SCREEN}:8:2 unknown name x", result.stdout)
+        self.assertEqual(baseline.read_bytes(), before)
+        self.write("tools/loom/loom", '#!/bin/sh\ncat "$(dirname "$0")/report.json"\nexit 7\n')
+        result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, "--update-baseline"],
+                                capture_output=True, encoding="utf-8", env=self.env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("check exited with status 7", result.stdout)
+        self.assertEqual(baseline.read_bytes(), before)
+        self.write("tools/loom/loom", '#!/bin/sh\ncat "$(dirname "$0")/report.json"\n')
+        self.assertEqual(self.lint(options=["--update-baseline"])[0], 0)
+        self.assertEqual(json.loads(baseline.read_text())["total"], 0)
+
     def test_duplicate_warning_never_overwrites_error(self):
         self.lint(options=["--update-baseline"])
         code, text = self.lint((2, "error", "unknown name x"), (2, "warning", "unknown name x"))

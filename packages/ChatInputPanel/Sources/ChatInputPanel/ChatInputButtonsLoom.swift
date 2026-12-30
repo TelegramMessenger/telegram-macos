@@ -1,7 +1,6 @@
 import PlatformServices; import Foundation
 import InputDataUI
 import LoomCore
-import LoomUI
 
 enum ChatInputButtonsLoomForward {
     static func drag(_ arguments: [Value]) -> (dx: CGFloat, dy: CGFloat, ended: Bool) {

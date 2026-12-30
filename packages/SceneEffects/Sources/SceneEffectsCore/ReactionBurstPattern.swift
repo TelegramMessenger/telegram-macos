@@ -40,28 +40,4 @@ public struct ReactionBurstPattern {
     private static func sample(_ value: (Int) -> Double) -> Sample {
         return Sample(position: CGPoint(x: value(0), y: value(1)), scale: CGSize(width: value(2), height: value(3)), opacity: CGFloat(value(4)))
     }
-
-    static func timingValue(_ x: CGFloat, _ easing: (CGFloat, CGFloat, CGFloat, CGFloat)) -> CGFloat {
-        let (x1, y1, x2, y2) = easing
-        func coordinate(_ t: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat {
-            let u = 1 - t
-            return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t
-        }
-        var low: CGFloat = 0
-        var high: CGFloat = 1
-        var t = x
-        for _ in 0 ..< 48 {
-            let value = coordinate(t, x1, x2)
-            if abs(value - x) < 1e-7 {
-                break
-            }
-            if value < x {
-                low = t
-            } else {
-                high = t
-            }
-            t = (low + high) / 2
-        }
-        return coordinate(t, y1, y2)
-    }
 }

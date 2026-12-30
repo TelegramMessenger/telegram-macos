@@ -14,6 +14,7 @@ meta autoFocus = false
 meta noSwipe = "packTabs,searchBar"
 meta popoverBackgroundState = "popoverBackground"
 
+import app
 import stickers
 import account
 import emojiPanel
@@ -619,7 +620,8 @@ on key(name, modifiers, repeated) {
 component PackTabButton(tab, removable) {
     let selected = activeTab == "pack_" + tab.id
     let badge = packTabBadge(tab)
-    EmojiPackTab(tab: tab, removable: removable, selected: selected, badge: badge, selectionFill: selectionFill(), tabHighlightSize: tabHighlightSize(), isPopup: isPopup(), appearScale: appearScale(), appearAt: appearAt)
+    let source = app.rowContent(tab.media, 0, 26)
+    EmojiPackTab(tab: source == nil ? tab : [...tab, "media": source], removable: removable, selected: selected, badge: badge, selectionFill: selectionFill(), tabHighlightSize: tabHighlightSize(), isPopup: isPopup(), appearScale: appearScale(), appearAt: appearAt)
 }
 
 component TabsBar(footer, entries) {
@@ -725,7 +727,7 @@ component SearchBar() {
                             if cat.icon != "" {
                                 TintedIcon(name: cat.icon, ink: tints().icon, size: 22)
                             } else if cat.media != "" {
-                                TintedMedia(name: cat.media, ink: tints().media).frame(width: 23, height: 23)
+                                TintedMedia(name: app.rowContent(cat.media, 0, 23) ?? cat.media, ink: tints().media).frame(width: 23, height: 23)
                             }
                         }.frame(width: 30, height: 30).pixelCenter().id("cat." + cat.id)
                             .pressScale(1.03).pressOpacity(1)
@@ -767,7 +769,13 @@ component UnicodeCell(item, isRecent, cellW) {
 func giftTint(item) = item.giftColors != nil && count(item.giftColors) > 0 ? item.giftColors[0] : nil
 func animatedTint(item, isCollectibles) = giftTint(item) ?? (isCollectibles ? "text" : data.customTint ?? "text")
 
-func animatedCells(section, start, end) = map(packs.cells(section, start, end), item => [...item, "label": itemRules.itemLabel(item), "media": itemRules.itemMedia(item)])
+func animatedCell(section, item) {
+    let name = itemRules.itemMedia(item)
+    let hosted = item.placeholder || item.isBundle || item.giftColors != nil || (popupMaterial != "" && section.id == "reactions_popular")
+    let media = hosted ? nil : app.rowContent(name, 0, 34)
+    return [...item, "label": itemRules.itemLabel(item), "media": media ?? name, "previewKey": media == nil ? "" : name]
+}
+func animatedCells(section, start, end) = map(packs.cells(section, start, end), item => animatedCell(section, item))
 
 component AnimatedSectionHeader(section, title) {
     let action = packAction(section)

@@ -165,7 +165,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
                 userArguments.notice("sharing", [.record([
                     "peer": .string(String(user.id.toInt64())), "name": .string(user.displayTitle), "premium": .bool(context.isPremium),
                     "enabled": .bool(enabled), "restricted": .bool(cachedUser.flags.contains(.copyProtectionEnabled)),
-                    "promptCount": enabled ? .null : .int(FastSettings.disableSharingModalShownCountAndIncrement())
+                    "promptCount": enabled ? .null : .int(DeviceSettings.disableSharingModalShownCountAndIncrement())
                 ])])
             }
         case "shareBot": return address.flatMap { address in userArguments.map { a in { a.botShare(address) } } }

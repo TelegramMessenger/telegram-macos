@@ -43,7 +43,7 @@ func peerRow(p) {
         "id": p.moderate == true || p.forward?.community == true ? nil : p.locked == true ? premium(p) : "open",
         "drawable": ["avatar": p.look ?? avatar(p.id)],
         "nameMark": p.mark != nil ? ["layer": "peer.mark", "label": p.mark] : nil,
-        "accessory": p.artwork == true ? ["layer": "peer.artwork", "gap": opens ? 6 : 0] : nil, "extra": p.artwork == true ? 7 : nil,
+        "accessory": p.artwork != nil ? ["source": p.artwork, "width": 16, "height": 16, "gap": opens ? 6 : 0] : nil, "extra": p.artwork != nil ? 7 : nil,
         "reserve": time != nil ? ["texts": [time], "weight": "medium"] : nil,
         "hoverText": opens ? nil : time, "hoverLottie": opens || time == nil ? nil : p.reacted == true ? "menu_reactions" : "menu_seen"]
 }

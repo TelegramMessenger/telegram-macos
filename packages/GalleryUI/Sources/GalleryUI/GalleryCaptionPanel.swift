@@ -341,7 +341,7 @@ final class GalleryCaptionPanel {
                 LoomView.copyPlainText(resolved)
             } else if let selected, interactions.copy?() != true {
                 let text = section.content.original.attributedSubstring(from: selected)
-                if !FastSettings.enableRTF || !interactions.copyAttributedString(text) { LoomView.copyPlainText(text.string) }
+                if !DeviceSettings.enableRTF || !interactions.copyAttributedString(text) { LoomView.copyPlainText(text.string) }
             }
         }
     }

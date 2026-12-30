@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -14,7 +13,7 @@ final class SettingsUpdateTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    override func tearDown() { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) } }
+    override func tearDown() { TelegramEngine.waitForPendingWrites(until: .distantFuture); try? FileManager.default.removeItem(at: folder) }
 
     private func answers<T>(of signal: Signal<T, NoError>, line: UInt = #line) -> [T] {
         let finished = expectation(description: "finished")
@@ -30,20 +29,20 @@ final class SettingsUpdateTests: XCTestCase {
                        accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}))
     }
 
-    private func check<Setting: Codable, T>(_ stored: @escaping (ValueBoxKey) -> PreferencesEntry?, _ key: ValueBoxKey, _ initial: Setting, _ first: @escaping (Setting) -> Setting, _ second: @escaping (Setting) -> Setting,
+    private func check<Setting: Codable, T>(_ stored: @escaping (EngineRawValueBoxKey) -> EnginePreferencesEntry?, _ key: EngineRawValueBoxKey, _ initial: Setting, _ first: @escaping (Setting) -> Setting, _ second: @escaping (Setting) -> Setting,
                                             line: UInt = #line, _ update: (@escaping (Setting) -> Setting) -> Signal<T, NoError>) -> () -> Void {
         XCTAssertNil(stored(key), line: line)
         for (change, expected) in [({ $0 }, initial), (first, first(initial)), (second, second(first(initial)))] as [((Setting) -> Setting, Setting)] {
             _ = answers(of: update(change))
-            XCTAssertEqual(stored(key), PreferencesEntry(expected), line: line)
+            XCTAssertEqual(stored(key), EnginePreferencesEntry(expected), line: line)
         }
-        XCTAssertNotEqual(stored(key), PreferencesEntry(second(initial)), line: line)
-        return { XCTAssertEqual(stored(key), PreferencesEntry(second(first(initial))), line: line) }
+        XCTAssertNotEqual(stored(key), EnginePreferencesEntry(second(initial)), line: line)
+        return { XCTAssertEqual(stored(key), EnginePreferencesEntry(second(first(initial))), line: line) }
     }
 
     func testASettingOfTheAppStartsWithItsDefaultAndKeepsEveryOther() {
         let accounts = app()
-        let stored: (ValueBoxKey) -> PreferencesEntry? = { [self] key in answers(of: accounts.transaction { $0.getSharedData(key) }).first ?? nil }
+        let stored: (EngineRawValueBoxKey) -> EnginePreferencesEntry? = { [self] key in answers(of: accounts.transaction { $0.getSharedData(key) }).first ?? nil }
         var kept: [() -> Void] = []
         kept.append(check(stored, AppKeys.additionalSettings, .defaultSettings, { $0.with(\.useTouchId, true) }, { $0.with(\.previewChats, true) }) { updateAdditionalSettingsInteractively(accountManager: accounts, $0) })
         kept.append(check(stored, AppKeys.baseAppSettings, .defaultSettings, { $0.with(\.showCallsTab, false) }, { $0.with(\.bigEmoji, false) }) { updateBaseAppSettingsInteractively(accountManager: accounts, $0) })

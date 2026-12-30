@@ -54,7 +54,7 @@ final class StorageUsageScreenRecordTests: XCTestCase {
             "limit": .int(Int(Int32.max)),
             "keep": ["privateChats": .int(Int(Int32.max)), "groups": .int(Int(Int32.max)), "channels": .int(Int(Int32.max)), "stories": .int(Int(Int32.max))],
             "exceptions": .list(exceptions), "tabs": [], "editing": false,
-            "selecting": false, "selectedBytes": -1, "hasMessages": false, "hasPeers": false,
+            "selecting": false, "selectedBytes": -1,
         ]
     }
 

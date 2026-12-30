@@ -126,3 +126,25 @@ test "the share of the fee in dollars follows the rate of the server" {
     set(withdrawRate: 1000)
     expect(contains(priceFooter(), "(~" + formatNumber(8.5) + "$)"))
 }
+
+test "a choice of who can write is a draft until it is put back or saved" {
+    handle("appear")
+    expect(!hasDraft())
+    tap("contacts")
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [groupedCharges])
+    tap("everyone")
+    expect(!hasDraft())
+    tap("contacts")
+    handle("finishPrivacy", args: [true])
+    expect(!hasDraft())
+}
+
+test "people who don't pay are a draft, too" {
+    scenario("paid")
+    handle("appear")
+    handle("exceptionsUpdated", args: [[3, 4], true])
+    expect(hasDraft())
+    handle("exceptionsUpdated", args: [[2, 1], false])
+    expect(!hasDraft())
+}

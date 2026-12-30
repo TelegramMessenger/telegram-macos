@@ -4,7 +4,6 @@ import PlatformMac
 #endif
 import PlatformServices
 import TelegramTheme
-import LoomUI
 import XCTest
 
 final class MediaArtworkTests: ThemeInkTestCase {

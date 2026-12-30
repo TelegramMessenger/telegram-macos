@@ -82,3 +82,15 @@ test "errors preserve their alerts and allow retries before inserting the latest
     expectCall("ui.info", count: 8)
     expect(button == ["title": "RichTextAiCompose.AddToPage", "enabled": false, "loading": false])
 }
+
+test "an over-limit prompt shakes instead of sending and late input after finish is ignored" {
+    handle("input", args: ["prompt", padEnd("", 1025, "a")])
+    handle("primary")
+    expectCall("ui.shake", args: ["prompt"], count: 1)
+    expect(request == nil)
+    set(prompt: "Short", result: 7)
+    handle("primary")
+    expectCall("ui.done", args: [7], count: 1)
+    handle("input", args: ["prompt", "Late edit"])
+    expect(prompt == "Short" && result == 7 && button.enabled == false)
+}

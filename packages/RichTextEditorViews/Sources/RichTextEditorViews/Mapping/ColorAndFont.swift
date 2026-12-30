@@ -1,7 +1,6 @@
 import Colors
 import Foundation
 import LoomCore
-import LoomUI
 import PlatformServices
 import RichTextEditorCore
 
@@ -21,6 +20,7 @@ extension PlatformColor {
 
 extension LoomFont {
     static let editorDefault = LoomFont.systemFont(ofSize: 16)
+    var editorLineHeight: CGFloat { ascender - descender + leading }
 }
 
 @available(macOS 12, *)

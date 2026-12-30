@@ -1,5 +1,4 @@
 import CallsUI
-import LoomUI
 import Foundation
 import InputDataUI
 import QrStudioUI
@@ -57,11 +56,6 @@ private func selectivePrivacyKind(for subSection: InAppSettingsSection.PrivacySu
 extension LinkResolver {
     func settings(_ section: InAppSettingsSection, afterComplete: @escaping (Bool) -> Void) {
         let navigation = context.bindings.rootNavigation()
-        func push(_ controller: LoomScreenHost?) {
-            guard let controller else { return afterComplete(false) }
-            navigation.push(controller)
-            afterComplete(true)
-        }
         func page(_ id: String, focus: String? = nil, native: [String: Any] = [:]) {
             afterComplete(LoomScreens.open(id, context: context, state: focus.map { ["focus": .string($0)] } ?? [:], native: native, presentation: .push, navigation: navigation) != nil)
         }
@@ -86,7 +80,7 @@ extension LinkResolver {
             LoomAppUI.ask(L.recentSessions.confirmTerminateOthers, for: window) { answer in
                 if answer.ok { _ = pending(context.activeSessionsContext.removeOther()).start(error: { refused($0 == .freshReset ? L.recentSessions.errorFreshReset : L.unscoped.unknownError) }) }
             }
-        case .folders(nil), .folders(.edit): return push(LoomScreens.controller("settings.folders", context: context, native: ["environment": context]) as? LoomScreenHost)
+        case .folders(nil), .folders(.edit): return page("settings.folders", native: ["environment": context])
         case .folders(.new): return page("settings.folders.folder", native: ["environment": context, "filter": ChatListFilter.new(excludeIds: []), "isNew": true])
         case .privacy(nil): return page("settings.privacy")
         case .privacy(.blocked): return page("settings.blocked")
@@ -102,9 +96,9 @@ extension LinkResolver {
         case .privacy(.auto_delete):
             loaded(context.engine.privacy.requestAccountPrivacySettings()) { _ in LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation) }
         case let .privacy(section?):
-            guard let kind = selectivePrivacyKind(for: section) else { break }
+            guard let kind = selectivePrivacyKind(for: section).flatMap(SelectivePrivacySettingsKind.init(rawValue:)) else { break }
             loaded(context.engine.privacy.requestAccountPrivacySettings()) {
-                LoomScreens.open("settings.privacy.selective", context: context, native: ["kind": kind, "settings": $0], presentation: .push, navigation: navigation)
+                LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: $0)], presentation: .push, navigation: navigation)
             }
         case .enable_log:
             if !Logger.shared.logToFile {
@@ -148,9 +142,9 @@ extension LinkResolver {
         case let .data(.proxy(subSection)):
             LoomScreens.open("proxy.list", context: context, presentation: .push, navigation: navigation)
             if subSection == .add {
-                delay(0.3, closure: {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     LoomScreens.open("proxy.edit", context: context, presentation: .push, navigation: navigation)
-                })
+                }
             }
         case let .notifications(.private_chats(chat)): return category("privateChats", notificationCategoryFocus(chat?.rawValue))
         case let .notifications(.groups(chat)): return category("groupChats", notificationCategoryFocus(chat?.rawValue))

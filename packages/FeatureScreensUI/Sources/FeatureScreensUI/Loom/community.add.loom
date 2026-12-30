@@ -10,7 +10,9 @@ meta host = "FeatureScreensUI.CommunityHost"
 
 import counts from "telegram:counts"
 import "./feature.shared.loom"
+import "telegram:refusals"
 import peers
+import time
 import ui
 
 state communityId = ""
@@ -30,10 +32,10 @@ on primary() {
     if phase == "idle" && count(chats) > 0 {
         phase = "saving"
         try {
-            let result = await peers.linkCommunity(communityId, peerId, visible)
-            if result.status == "rejected" {
+            let result = await race(peers.linkCommunity(communityId, peerId, visible), time.sleep(saveReplyTimeout))
+            if result == true || result.status == "rejected" {
                 phase = "idle"
-                ui.info(result.text)
+                ui.info(result.text ?? l10n("CommunityAdd.ErrorGeneric"))
             } else {
                 phase = "finished"
                 ui.done()

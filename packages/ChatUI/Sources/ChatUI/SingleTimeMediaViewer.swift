@@ -1,4 +1,3 @@
-import InlineStickerLayer
 import LocalAnimations
 import Foundation; import PlatformServices
 import LoomCore
@@ -11,7 +10,6 @@ import TelegramUtils
 import FoundationUtils
 import TelegramCore
 import TelegramEngineBackend
-import Postbox
 import TelegramMedia; import OnDeviceSpeech
 import TelegramContext
 import InputDataUI
@@ -22,9 +20,9 @@ func videoData(for media: TelegramMediaFile, resource: EngineMediaResource.Resou
 }
 
 final class SingleTimeMedia: LoomPageBackend {
-    private let message: Message, file: TelegramMediaFile?, player: LoomResourcePlayback, dissolve: (AnyObject?, String, String) -> Void
+    private let message: EngineRawMessage, file: TelegramMediaFile?, player: LoomResourcePlayback, dissolve: (AnyObject?, String, String) -> Void
 
-    init(_ message: Message, _ file: TelegramMediaFile?, _ player: LoomResourcePlayback, dissolve: @escaping (AnyObject?, String, String) -> Void) {
+    init(_ message: EngineRawMessage, _ file: TelegramMediaFile?, _ player: LoomResourcePlayback, dissolve: @escaping (AnyObject?, String, String) -> Void) {
         (self.message, self.file, self.player, self.dissolve) = (message, file, player, dissolve)
     }
 
@@ -55,7 +53,7 @@ final class SingleTimeMedia: LoomPageBackend {
     }
 }
 
-func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) {
+func showSingleTimeMedia(context: any AccountContextProtocol, message: EngineRawMessage) {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
     let file = message.anyMedia as? TelegramMediaFile
     let present = {
@@ -64,7 +62,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
         let allowed = { file.map { lockdownFileRule($0, scope: .extended) != .never } ?? true }
         let player = LoomResourcePlayback(allowed: allowed, start: { publish in
             guard let file else { return {} }
-            let postbox = context.account.postbox, playing = postbox.mediaBox.keepResource(id: file.resource.id).start()
+            let resourcesEngine = context.engine.resources, playing = resourcesEngine.keepResource(id: EngineMediaResource.Id(file.resource.id)).start()
             resources.set(context.engine.resources.data(resource: EngineMediaResource(file.resource)) |> map { data in
                 (data.isComplete ? data.storagePath : (file.resource as? LocalFileReferenceMediaResource)?.localFilePath).map { URL(fileURLWithPath: $0) }
             })
@@ -88,7 +86,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                 video?.stop()
                 resources.set(.complete())
                 playing.dispose()
-                _ = postbox.removeExpiredMedia().startStandalone()
+                _ = resourcesEngine.removeExpiredMedia().startStandalone()
             }
         })
         let page = SingleTimeMedia(message, file, player) { origin, id, excluded in
@@ -107,20 +105,15 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
             if let image { _ = ApplyDustAnimation(in: window, frame: view.convert(rect, to: nil), image: image) }
         }
         let layers: LoomHostedLayerFactory = { element in
-            guard let file, allowed(), !player.released else { return nil }
-            if element.style.image == "viewOnce:video" {
-                if video == nil { video = ChatLoomDrawnAudioLive.protectedVideo(context: context, message: message, file: file, size: element.frame.size, resources: resources.get()) }
-                return video?.layer
-            }
-            guard element.style.image == "viewOnce:fire" else { return nil }
-            let flame = InlineStickerItemLayer(account: context.account, file: LocalAnimatedSticker.single_voice_fire.file, size: element.frame.size, getColors: { _ in
-                [.init(keyPath: "", color: theme.chat.bubble(false, true).activityForeground)]
-            })
-            return LoomAnimatedEmoji(flame, respectsLiteMode: false)
+            guard let file, allowed(), !player.released, element.style.image == "viewOnce:video" else { return nil }
+            if video == nil { video = ChatLoomDrawnAudioLive.protectedVideo(context: context, message: message, file: file, size: element.frame.size, resources: resources.get()) }
+            return video?.layer
         }
         let palette = theme.chat.bubble(false, true)
         var state: [String: Value] = ["activity": .string(palette.activityForeground.loomSRGBHex), "fill": .string(palette.activityBackground.loomSRGBHex), "bubble": .string(palette.bubbleBackground.loomSRGBHex), "heldDeadline": .double(.infinity)]
+        let flame = file?.isVoice == true && allowed() ? EmojiFrames.register(file: LocalAnimatedSticker.single_voice_fire.monochromeFile, context: context) : nil
         if let file, allowed(), file.isVoice {
+            state["flame"] = flame.map { .string($0.key) } ?? .null
             let bytes = file.attributes.compactMap { attribute -> Data? in
                 if case let .Audio(_, _, _, _, data) = attribute { return data }
                 return nil
@@ -130,6 +123,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
         }
         guard let modal = LoomScreens.make(.bundled(id: "chat.view_once", bundle: .module), environment: environment, account: context,
                                            state: state, layers: layers) as? LoomScreenModal else { return }
+        if let flame { _ = modal.screen.hostObject("media.flame") { flame.registration } }
         _ = modal.screen.hostObject("playback.media") { player }
         _ = modal.screen.hostObject("page") { page }
         LoomScreens.present(modal, for: context.window, style: .background)

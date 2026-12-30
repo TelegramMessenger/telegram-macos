@@ -112,7 +112,7 @@ public final class TextView_Interactions {
     }
     
     public var inputDidUpdate:((Updated_ChatTextInputState)->Void) = { _ in }
-    public var processEnter:(PlatformInputEvent)->Bool = { event in return FastSettings.checkSendingAbility(for: event) }
+    public var processEnter:(PlatformInputEvent)->Bool = { event in return InterfaceRules.checkSendingAbility(for: event) }
     public var processPaste: ((PlatformPasteboard) -> Bool)?
     public var processAttriburedCopy: (NSAttributedString) -> Bool = { _ in return false }
     public var responderDidUpdate:()->Void = { }

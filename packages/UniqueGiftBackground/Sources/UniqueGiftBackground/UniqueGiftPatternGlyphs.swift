@@ -86,7 +86,7 @@ public final class UniqueGiftPatternGlyphs {
         case let .fileId(id):
             file = context.engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { $0[id] } |> take(1)
         }
-        let postbox = context.account.postbox
+        let engine = context.engine
         return file |> mapToSignal { file -> Signal<UniqueGiftGlyph, NoError> in
             guard let file = file else {
                 return .complete()
@@ -95,7 +95,7 @@ public final class UniqueGiftPatternGlyphs {
             let size = NSMakeSize(pixelSize, pixelSize)
             let aspectSize = file.dimensions?.size.aspectFitted(size) ?? size
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: aspectSize, scale: 1.0)
-            return UniqueGiftPatternGlyphs.glyph(from: chatMessageAnimatedSticker(postbox: postbox, file: file.packFileReference, small: false, scale: 1.0, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker) |> map { data in
+            return UniqueGiftPatternGlyphs.glyph(from: chatMessageAnimatedSticker(engine: engine, file: file.packFileReference, small: false, scale: 1.0, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker) |> map { data in
                 { data.data.fullSizeComplete ? data.execute(arguments, data.data)?.makeImage() : nil }
             })
         }

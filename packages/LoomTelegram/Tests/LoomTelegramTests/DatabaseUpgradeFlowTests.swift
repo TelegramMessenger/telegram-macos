@@ -1,6 +1,5 @@
 import XCTest
 @testable import LoomCore
-import LoomCompiler
 import LoomTelegram
 
 final class DatabaseUpgradeFlowTests: XCTestCase {
@@ -105,10 +104,10 @@ final class DatabaseUpgradeFlowTests: XCTestCase {
         XCTAssertEqual(overlay.style.accessibilityLabel, "Optimizing Database")
         XCTAssertEqual(overlay.style.accessibilityRole, "progressIndicator")
         XCTAssertEqual(overlay.style.accessibilityValue, .string("Telegram needs to optimize its database., Keep Telegram open."))
-        runtime.set("percent", .int(42))
+        XCTAssertTrue(runtime.handle("advance", [.double(0.42)]))
         _ = runtime.flush()
         XCTAssertEqual(try XCTUnwrap(find(runtime, "upgrade")).style.accessibilityValue, .string("42%"))
-        runtime.set("percent", .int(0))
+        XCTAssertTrue(runtime.handle("advance", [.double(0)]))
         _ = runtime.flush()
         XCTAssertEqual(try XCTUnwrap(find(runtime, "upgrade")).style.accessibilityValue, .string("Telegram needs to optimize its database., Keep Telegram open."))
     }

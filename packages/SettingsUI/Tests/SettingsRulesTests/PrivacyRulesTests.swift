@@ -147,6 +147,16 @@ final class PrivacyRulesTests: XCTestCase {
         XCTAssertNil(try sent(everyone, nobody(bob)))
     }
 
+    func testAChoiceAfterOneThatWasSentKeepsThePeopleOnBothLists() throws {
+        var edit = edit(.presence, contacts(listed(1), listed(2), premium: true))
+        for (choice, sent) in [("nobody", nobody(listed(1), premium: true)), ("everybody", .enableEveryone(disableFor: listed(2))), ("contacts", contacts(listed(1), listed(2), premium: true))] {
+            let chosen = try changes(edit, ["setting": .string(choice)])
+            XCTAssertEqual(chosen, PrivacyRuleChanges(settings: sent))
+            edit.keep(chosen)
+            XCTAssertTrue(try changes(edit, ["setting": .string(choice)]).isEmpty)
+        }
+    }
+
     func testDirectCallsNeverCarryPremiumUsersOrMiniApps() {
         let calls = PrivacyRule(nobody(listed(1), friends: true, premium: true, bots: true), p2p: true)
         XCTAssertEqual(calls.settings(.nobody), nobody(listed(1), friends: true))

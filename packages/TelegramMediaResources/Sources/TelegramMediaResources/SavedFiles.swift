@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import Postbox
+import TelegramCore
 
 public func fileNameDateFormatter(_ format: String) -> DateFormatter {
     let formatter = DateFormatter()
@@ -29,7 +29,7 @@ public struct SaveMediaDestination {
     }
 
     public func copy(from path: String) throws {
-        try write { try MediaBoxContent.copyItem(atPath: path, toPath: $0.path) }
+        try write { try EngineMediaBoxContent.copyItem(atPath: path, toPath: $0.path) }
     }
 
     public func write(_ data: Data) throws {

@@ -44,7 +44,7 @@ final class ChatListFolderDropTests: XCTestCase {
         } }
         """)
         let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 200, height: 200)); view.updateNow()
-        func movable(_ id: String) throws -> Bool { view.showsRustRows ? try XCTUnwrap(view.displayedPart(id: id)).movable : ChatListFolderDrag.isReorderableRow(containing: try XCTUnwrap(view.element(id: id))) }
+        func movable(_ id: String) throws -> Bool { view.showsRustRows ? try XCTUnwrap(view.displayedPart(id: id)).movable : try XCTUnwrap(view.element(id: id)).canMoveRow }
         XCTAssertTrue(try movable("avatar-a"))
         XCTAssertFalse(try movable("avatar-b")); XCTAssertFalse(try movable("avatar-c"))
 

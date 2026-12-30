@@ -7,9 +7,7 @@ final class WindowsRegistryWatch: @unchecked Sendable {
     let key: HKEY?, changes, stop: HANDLE?
 
     init?(_ path: String) {
-        var opened: HKEY?
-        let status = RegOpenKeyExW(HKEY_CURRENT_USER, Array(path.utf16) + [0], 0, REGSAM(KEY_NOTIFY), &opened)
-        (key, changes, stop) = (status == ERROR_SUCCESS ? opened : nil, CreateEventW(nil, false, false, nil), CreateEventW(nil, true, false, nil))
+        (key, changes, stop) = (WindowsRegistryReader(access: REGSAM(KEY_NOTIFY)).openKey(path), CreateEventW(nil, false, false, nil), CreateEventW(nil, true, false, nil))
         guard key != nil, changes != nil, stop != nil else { return nil }
     }
 

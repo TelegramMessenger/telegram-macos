@@ -1,4 +1,4 @@
-@testable import AccountTestSupport
+@testable @_spi(Testing) import AccountTestSupport
 import InputDataUI; import LoomCore; import LoomUI
 import LoomTelegramAPI
 import SwiftSignalKit; @testable import TelegramCore

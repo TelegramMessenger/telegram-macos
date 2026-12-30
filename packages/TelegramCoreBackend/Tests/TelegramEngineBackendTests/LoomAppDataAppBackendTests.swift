@@ -1,7 +1,7 @@
 import AccountTestSupport
 import Foundation
 import InAppSettings
-import LoomUI; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomCore
 import LoomTelegramAPI
 import PlatformServices
@@ -81,7 +81,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     private let shortcuts = Shortcuts()
 
     static let documentedKeys = [
-        "app.autostart", "app.calls_tab", "app.close_action", "app.contacts_tab", "app.copy_formatting", "app.empty_tips", "app.folder_tabs", "app.force_touch", "app.in_app_sounds", "app.interface_scale", "app.menu_bar_icon", "app.preview_chats",
+        "app.autostart", "app.calls_tab", "app.close_action", "app.contacts_tab", "app.copy_formatting", "app.empty_tips", "app.folder_tabs", "app.force_touch", "app.in_app_sounds", "app.interface_scale", "app.manual_interface_scale", "app.menu_bar_icon", "app.preview_chats",
         "app.show_ids", "app.sidebar", "app.translate_bar", "contacts.by_name", "emoji.large", "emoji.replace", "emoji.suggest", "emoji.suggest_custom", "input.auto_correct", "input.channel_hashtag_used", "input.grammar_check",
         "input.send_with", "input.smart_quotes", "input.spell_check", "media.group_attachments", "media.high_quality_stories", "media.send_large_photos", "power.keys", "power.liquid_glass", "power.low_battery", "power.saving",
     ]
@@ -204,15 +204,15 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testSendKeyReportsOnlyAChange() throws {
-        let saved = FastSettings.sendingType
-        defer { FastSettings.changeSendingType(saved) }
-        FastSettings.changeSendingType(.enter)
+        let saved = DeviceSettings.sendingType
+        defer { DeviceSettings.changeSendingType(saved) }
+        DeviceSettings.changeSendingType(.enter)
         let sendWith = try XCTUnwrap(backend().setting("input.send_with"))
         sendWith.write(.string("enter"))
         sendWith.write(.string("cmd_enter"))
         sendWith.write(.string("cmd_enter"))
         XCTAssertEqual(sendKeys, ["cmd_enter"])
-        XCTAssertEqual(FastSettings.sendingType, .cmdEnter)
+        XCTAssertEqual(DeviceSettings.sendingType, .cmdEnter)
     }
 
     func testTheStartSwitchShowsWhatTheSystemHasAndTheCloseChoiceIsSaved() throws {
@@ -235,7 +235,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
 
     func testScaleStepsFromAutoAndClampsAtManualLimits() {
         for (selected, expected) in [(0, [110, 0, 150]), (100, [100, 100, 110]), (175, [150, 100, 200]), (200, [175, 100, 200])] {
-            XCTAssertEqual((-1...1).map { FastSettings.steppedScale(selected, displayed: 125, step: $0) }, expected)
+            XCTAssertEqual((-1...1).map { InterfaceRules.steppedScale(selected, displayed: 125, step: $0) }, expected)
         }
     }
     func testTheAllowListIsExactlyTheDocumentedKeys() {
@@ -281,13 +281,13 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testDefaultsBackedSettingsFollowTheirOwnWrites() throws {
-        let previous = FastSettings.canViewPeerId
-        defer { FastSettings.canViewPeerId = previous }
+        let previous = DeviceSettings.canViewPeerId
+        defer { DeviceSettings.canViewPeerId = previous }
         let ids = try XCTUnwrap(backend().setting("app.show_ids"))
         let observed = observe(ids) { _ in true }
         XCTAssertEqual(observed.values(), [.bool(previous)])
         ids.write(.bool(!previous))
-        XCTAssertEqual(FastSettings.canViewPeerId, !previous)
+        XCTAssertEqual(DeviceSettings.canViewPeerId, !previous)
         waitUntil { observed.values().count >= 2 }
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(observed.values(), [.bool(previous), .bool(!previous)])
@@ -298,19 +298,19 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testDefaultsBackedSettingsFollowOutsideChanges() throws {
-        let previous = FastSettings.canViewPeerId
-        defer { FastSettings.canViewPeerId = previous }
+        let previous = DeviceSettings.canViewPeerId
+        defer { DeviceSettings.canViewPeerId = previous }
         let ids = try XCTUnwrap(backend().setting("app.show_ids"))
         let observed = observe(ids) { _ in true }
         XCTAssertEqual(observed.values(), [.bool(previous)])
-        FastSettings.canViewPeerId = !previous
+        DeviceSettings.canViewPeerId = !previous
         waitUntil { observed.values().last == .bool(!previous) }
         ids.write(.bool(previous))
-        XCTAssertEqual(FastSettings.canViewPeerId, previous)
+        XCTAssertEqual(DeviceSettings.canViewPeerId, previous)
         waitUntil { observed.values().last == .bool(previous) }
         observed.stop()
         let count = observed.values().count
-        FastSettings.canViewPeerId = !previous
+        DeviceSettings.canViewPeerId = !previous
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(observed.values().count, count)
     }

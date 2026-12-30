@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -476,8 +477,12 @@ def run(entry, scratch, prefix):
                 env["WIDGET_SANDBOX_DEBUG_UNOPTIMIZED"] = "1"
         with tempfile.TemporaryFile() as output:
             code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, env=env).returncode
-            count = executed(report, test_output(output, code))
-            failed = bool(code) or report_failed(report)
+            try:
+                count = executed(report, test_output(output, code))
+                failed = bool(code) or report_failed(report)
+            except (ElementTree.ParseError, OSError, LookupError, ValueError) as error:
+                print(f"cannot read {entry['suite']} test report: {error}", file=sys.stderr)
+                count, failed = 0, True
     result = "failed" if failed else "passed" if count else "failed: no tests ran"
     return targets, count, result
 
@@ -526,7 +531,14 @@ def main():
         missing.add("packages/Loom")
     if missing:
         raise SystemExit(f"error: these suites need submodules that are not checked out\nRun: git submodule update --init -- {' '.join(sorted(missing))}")
-    versions = [subprocess.run([*options.prefix, tool, "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0] for tool in ("swift", toolchain_clang())]
+    versions = []
+    for tool in ("swift", toolchain_clang()):
+        command = [*options.prefix, tool, "--version"]
+        try:
+            version = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0]
+        except (OSError, subprocess.CalledProcessError, IndexError) as error:
+            parser.error(f"cannot run {shlex.join(command)}: {error}")
+        versions.append(version)
     lines = [f"## Isolated parsers on {PLATFORM.capitalize()}", "", *(f"- {version}" for version in versions), "", "| Suite | Targets | Tests | Seconds | Result |", "| --- | --- | --- | --- | --- |"]
     print("\n".join(versions), flush=True)
     scratch, failed = ROOT / ".build" / f"{PLATFORM}-parsers", False

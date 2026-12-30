@@ -3,7 +3,6 @@ import ChatModeTypes
 import InputDataUI
 import LocalAgent
 import LoomCore
-import LoomUI
 import TelegramContext
 
 final class AIAssistantFailureCard: AssistantEmbeddedCard, AssistantFailureRules {

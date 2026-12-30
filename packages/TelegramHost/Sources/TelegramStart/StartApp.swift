@@ -16,7 +16,6 @@ import LoomUI
 import LottiePlayer
 import MediaRecorder
 import PlatformServices
-import Postbox
 import SceneEffects
 import SettingsUI
 import SwiftSignalKit
@@ -64,7 +63,7 @@ final class StartApp {
 
     private lazy var screenUpdates = AppScreenUpdates(resolver: environment.resolver, stamp: stamp, source: .init(stamp, folder: folder.url), verify: { Ed25519.isValidSignature($1, for: $0, publicKey: $2) }) { StartContext.current }
 
-    init(_ folder: StartFolder, encryption: ValueBoxEncryptionParameters, window: PortableWindow, scale: Signal<CGFloat, NoError>, isDark: Bool?, usesTestServers: Bool, language: AppLanguage, updates: StartUpdates, warn: @escaping (String) -> Void) {
+    init(_ folder: StartFolder, encryption: EngineValueBoxEncryptionParameters, window: PortableWindow, scale: Signal<CGFloat, NoError>, isDark: Bool?, usesTestServers: Bool, language: AppLanguage, updates: StartUpdates, warn: @escaping (String) -> Void) {
         (self.folder, self.window, self.language, self.warn) = (folder, window, language, warn)
         screenSigner = DatabaseKey.screenSigner(encryption)
         shared = StartAccounts.open(folder, encryption: encryption, usesTestServers: usesTestServers)
@@ -184,7 +183,7 @@ final class StartApp {
         }))
     }
 
-    func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil, story: Int64? = nil) {
+    func start(first screen: String? = nil, peer: Int? = nil, sample: String? = nil, story: Int64? = nil) {
         storyToOpen = story.map { EnginePeer.Id($0) }
         let accounts = shared.openAccounts!
         presence = AccountPresence(accounts, isLocked: { [shared] in shared.lock.state.isLocked })
@@ -197,7 +196,7 @@ final class StartApp {
         }))
         subscriptions.add((accounts.states |> map { $0.primary } |> distinctUntilChanged(isEqual: { $0 === $1 }) |> mapToSignal { account in
             RestrictedAccountPage.isNeeded(for: account) |> map { (account, $0) }
-        } |> deliverOnMainQueue).start(next: { [weak self] in self?.show($0, restricted: $1, first: screen, state: state) }))
+        } |> deliverOnMainQueue).start(next: { [weak self] in self?.show($0, restricted: $1, first: screen, peer: peer) }))
         subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { [spotlights] in spotlights.show($0.accounts.map { $0.1 }, thumbnail: PlatformImage(theme.icons[.appUpdate])) }))
         Platform.current.searchIndex.onRequest = { [searchRequests, window] in
             Platform.current.application.activate(ignoringOtherApps: true)
@@ -224,7 +223,7 @@ final class StartApp {
 
     private func hideContent(_ hidden: Bool) { main?.hide(hidden); restricted?.hide(hidden) }
 
-    private func show(_ account: Account?, restricted isRestricted: Bool, first screen: String?, state: [String: Value]) {
+    private func show(_ account: Account?, restricted isRestricted: Bool, first screen: String?, peer: Int?) {
         main?.saveChat(until: .now() + Self.savingTime)
         main?.close()
         (main, restricted) = (nil, nil)
@@ -256,9 +255,9 @@ final class StartApp {
         openArrivals()
         searchRequests.openWaiting()
         guard context != nil, let screen else { return }
-        if open(screen, state: state) {
+        if open(screen, state: peer.map { ["peerId": .int($0)] } ?? [:]) {
             #if DEBUG || SAMPLE_ACCOUNT
-            if screen == "chat.screen", let peer = state["peerId"]?.asInt,
+            if screen == "chat.screen", let peer,
                ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS_PEER"] == String(peer) {
                 try? Data(String(peer).utf8).write(to: folder.url.appendingPathComponent("stress-peer"), options: .atomic)
             }
@@ -307,16 +306,13 @@ final class StartApp {
 
     private func saveBeforeExit() {
         isSaved = true
-        let deadline = DispatchTime.now() + Self.savingTime, written = DispatchGroup()
+        let deadline = DispatchTime.now() + Self.savingTime
         let finishUnsent = UnsentRecording.keepAll()
         main?.saveChat(until: deadline)
         chats.contexts.forEach { ChatController<StartContext>.binding($0.bindings.rootNavigation().controller)?.saveBeforeLeaving(until: deadline) }
         ChatUnfinishedEdits.store()
         PendingChatRemovals.commitAll()
-        for queue in [Postbox.sharedQueue, AccountManager<TelegramAccountManagerTypes>.sharedQueue] {
-            written.enter(); queue.async { queue.justDispatch { written.leave() } }
-        }
-        _ = written.wait(timeout: deadline)
+        TelegramEngine.waitForPendingWrites(until: deadline)
         finishUnsent(deadline)
     }
 
@@ -325,7 +321,7 @@ final class StartApp {
         notifications = nil
         TelegramLoomPlugins.shutdown()
         settings.synchronize()
-        MediaBoxPlaintextLeaseStore.shared.purgeAll()
+        TelegramEngine.purgePlaintextMediaCopies()
     }
 
     deinit { subscriptions.dispose() }

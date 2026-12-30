@@ -5,8 +5,8 @@ import Foundation
 import LoomSignalBridge
 import LoomTelegramAPI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 import TelegramEngineBackend
 @testable import TelegramStart
 import XCTest
@@ -57,7 +57,7 @@ final class StartUpdatesTests: XCTestCase {
     }
 
     func testInstallWithNotesWaitsForTheAccountsAndPlainInstallDoesNot() {
-        let accounts = Promise<[Postbox]>(), done = expectation(description: "installed")
+        let accounts = Promise<[TelegramEngine]>(), done = expectation(description: "installed")
         done.expectedFulfillmentCount = 2
         var installed: [LoomAppDataAction] = []
         for action in [LoomAppDataAction.installUpdate, .installUpdateWithNotes] {

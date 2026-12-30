@@ -212,7 +212,7 @@ component ChatTitleLine(chat, active, date, dense = false) {
                 .lineLimit(1).alignSelf(chat.monoforum ? .top : .center)
         }
         if status != "" || mark != "" {
-            if status != "" { Media(status).value(active ? 1 : 0).frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
+            if status != "" { TintedMedia(name: status, ink: active ? "listSelectionText" : "accent").frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
             else { Icon(name: active ? mark + "Active" : mark).margin(leading: 3).offset(x: mark == "icon.peerVerified" ? -1 : 0) }
         }
         if chat.muted {
@@ -393,9 +393,18 @@ func markIcon(name, active, archived) = name + (archived ? "Archived" : "") + (a
 
 func chatLabel(chat) = rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless)
 
+func deliverySpoken(chat) {
+    let state = rowFields.delivery(chat)
+    return state == "icon.chatListFailed" ? l10n("VoiceOver.Chat.Failed")
+        : state == "icon.chatListSending" ? l10n("VoiceOver.Chat.Sending")
+        : state == "icon.chatListRead" && chat.chatType != "broadcast" ? l10n(chat.chatType == "private" ? "VoiceOver.Chat.SeenByRecipient" : "VoiceOver.Chat.SeenByRecipients")
+        : ""
+}
+
 func chatSpoken(chat) {
-    let sender = !chat.topics && (chat.chatType ?? "group") == "group" ? chat.senderName : nil
-    return join(filter([sender, chat.topics ? nil : chat.spoken, chat.date], s => s != nil && s != ""), ", ")
+    let named = (chat.chatType ?? "group") == "group" ? chat.senderName ?? "" : ""
+    let sender = named == "" && rowFields.delivery(chat) != "" ? l10n("VoiceOver.Chat.YourMessage") : named
+    return join(filter(chat.topics ? [chat.date] : [sender, deliverySpoken(chat), chat.spoken, chat.date], s => s != nil && s != ""), ", ")
 }
 
 func hasUnreadIcons(chat) = chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
@@ -489,7 +498,7 @@ component ChatAvatarRing(chat, lottie = "", ring = rowFields.storyRing(chat), st
 }
 
 component TopicIcon(chat, active, size) {
-    TopicIconMedia(name: "chatlist-topic:" + (active ? "1" : "0") + chat.topicIcon, active: active, size: size)
+    TopicIconMedia(name: rowFields.topicSource(chat, active), active: active, size: size)
 }
 
 func menuHighlighted(chat) = contextMenuRow.id == chat.id && !chat.forum

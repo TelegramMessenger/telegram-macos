@@ -86,7 +86,7 @@ POSIX_VALUES = "O_RDONLY O_WRONLY O_RDWR O_APPEND O_CREAT O_TRUNC O_EXCL S_IFMT 
 POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit", "PasscodeCore"}
 
 RENAMES = [
-    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?!(?<!getpid)(?<!getuid)\(\))(?=\((?!\w+:))"), r"posix_\1"),
+    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?!(?<!getpid)(?<!getuid)\(\))(?!\(transaction\))(?=\((?!\w+:))"), r"posix_\1"),
     (("Darwin.",), re.compile(r"(?<![\w.])Darwin\.(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
     (("stat()", "statfs()", "tm()"), re.compile(r"(?<![\w.])(?<!func )(stat|statfs|tm)\(\)"), r"posix_\1()"),
     (("stat(", "statfs("), re.compile(r"(?<![\w.])(?<!func )(stat|statfs)(?=\([^)])"), r"posix_\1Path"),
@@ -117,6 +117,9 @@ def renamed(text, rules):
     for literals, pattern, replacement in rules:
         if any(literal in text for literal in literals):
             text = pattern.sub(replacement, text)
+    if "posix_" in text:
+        for name in re.findall(r"\b(read|write):\s*(?:@escaping\s+)?\([^)]*\)\s*->", text):
+            text = re.sub(rf"\bposix_{name}(?=\(\w+\))", name, text)
     return text
 
 
@@ -206,7 +209,8 @@ def generated_api(cache, *, jobs=None):
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
 
     def runnable():
-        return not program.is_symlink() and program.is_file() and (sys.platform == "win32" or os.access(program, os.X_OK))
+        return (not program.is_symlink() and program.is_file() and program.stat().st_size > 0
+                and (sys.platform == "win32" or os.access(program, os.X_OK)))
 
     ready = runnable()
     if changed or not ready:
@@ -469,6 +473,9 @@ def main():
     if options.jobs is not None and options.jobs < 1:
         parser.error("--jobs must be a positive integer")
     output = options.output.resolve()
+    for folder in (output, *output.parents):
+        if folder.exists() and not folder.is_dir():
+            sys.exit(f"{folder} is not a directory: choose another folder")
     cache = output / "cache"
     if options.save:
         if not cache.is_dir():

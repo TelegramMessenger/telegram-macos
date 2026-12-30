@@ -2,7 +2,6 @@ import Foundation
 import PlatformServices
 import ChatInputPanel
 import TelegramCore
-import Postbox
 import InputDataUI
 import Localization
 import LoomCore
@@ -61,13 +60,13 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         return { [weak chatInteraction] media, size, _, _ in
             guard let interaction = chatInteraction else { return nil }
             let context = interaction.interactionContext
-            let parent = Message(stableId: 0, stableVersion: 0,
-                                 id: MessageId(peerId: interaction.peerId, namespace: Namespaces.Message.Local, id: 0),
-                                 globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil,
-                                 timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                                 forwardInfo: nil, author: nil, text: "", attributes: [], media: [media._asMedia()],
-                                 peers: SimpleDictionary(), associatedMessages: SimpleDictionary(),
-                                 associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let parent = EngineRawMessage(stableId: 0, stableVersion: 0,
+                                          id: EngineMessage.Id(peerId: interaction.peerId, namespace: Namespaces.Message.Local, id: 0),
+                                          globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil,
+                                          timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
+                                          forwardInfo: nil, author: nil, text: "", attributes: [], media: [media._asMedia()],
+                                          peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(),
+                                          associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: presentationTheme)
             if case let .geo(map) = media {
                 let resource = ChatLoomDrawnRichText.mapSnapshot(map, size: size)

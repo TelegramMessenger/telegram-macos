@@ -34,7 +34,7 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         case .image, .file, .custom:
             let fallback: TableBackgroundMode = theme.colors.count > 1 ? .gradient(colors: theme.colors.map { $0.platformColor.cgColor }, rotation: nil) : .color(color: self.baseColor.cgColor)
             self.setMode(fallback, animated: false)
-            self.wallpaperDisposable.set((moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper)
+            self.wallpaperDisposable.set((moveWallpaperToCache(engine: context.engine, wallpaper: wallpaper)
             |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
             |> map { wallpaper in generateBackgroundMode(wallpaper, palette: dayClassicPalette, emoticonThemes: emoticonThemes) }
             |> deliverOnMainQueue).start(next: { [weak self] mode in

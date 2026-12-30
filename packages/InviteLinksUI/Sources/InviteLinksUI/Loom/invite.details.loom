@@ -84,7 +84,7 @@ on linkAction(id) {
 }
 
 on revoke() {
-    if !revoking {
+    if details != nil && !details.invite.revoked && !details.admin.bot && !revoking {
         revoking = true
         try {
             await peers.revokeInviteLink(peerId, link)

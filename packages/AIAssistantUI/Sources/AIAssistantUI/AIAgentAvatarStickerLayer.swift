@@ -17,6 +17,7 @@ final class AIAgentAvatarStickerLayer: LoomSlotLayer {
     private var sticker: InlineStickerItemLayer?
     private var played = false
     private var size: CGSize = .zero
+    private var scale: CGFloat = 2
     private let finished: () -> Void
 
     init(account: Account, file: TelegramMediaFile, avatar: LocalAgentAvatar, fadesOut: Bool, playback: AIAgentAvatarPlayback? = nil, finished: @escaping () -> Void) {
@@ -41,6 +42,7 @@ final class AIAgentAvatarStickerLayer: LoomSlotLayer {
     func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, self.size != size else { return }
         self.size = size
+        self.scale = scale
         layer.cornerRadius = min(size.width, size.height) / 2
         playIfNeeded()
     }
@@ -55,11 +57,11 @@ final class AIAgentAvatarStickerLayer: LoomSlotLayer {
         let side = min(size.width, size.height)
         let stickerSide = floorToScreenPixels(side * 0.7)
         let current = InlineStickerItemLayer(account: account, file: file, size: CGSize(width: stickerSide, height: stickerSide), playPolicy: .onceEnd, ignorePreview: true)
-        current.superview = view as? PlatformHost
+        current.superview = view
         current.frame = CGRect(x: floorToScreenPixels((size.width - stickerSide) / 2), y: floorToScreenPixels((size.height - stickerSide) / 2), width: stickerSide, height: stickerSide)
         current.opacity = 0
         layer.addSublayer(current)
-        let backdrop = AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: side * System.backingScale, drawsEmoji: false)
+        let backdrop = AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: side * scale, drawsEmoji: false)
         current.contentDidUpdate = { [weak self] _ in
             let show = {
                 guard let self, let current = self.sticker, current.opacity == 0 else { return }

@@ -1,4 +1,3 @@
-import LoomUI
 import XCTest
 @testable import TelegramTheme
 

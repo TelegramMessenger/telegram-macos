@@ -81,13 +81,15 @@ test "a style Telegram refuses to delete stays open with its text and says so" {
     expect(name == "Pirate" && instructions == "Arr!" && !saving && !button.loading)
 }
 
-test "saving an untouched style closes without sending the opening snapshot" {
+test "saving an untouched style twice closes once without sending the opening snapshot" {
     scenario("editing")
     handle("appear")
+    handle("primary")
     handle("primary")
     expectCall("aiStyles.edit", count: 0)
     expectCall("aiStyles.create", count: 0)
     expectCall("ui.done", args: [], count: 1)
+    expectCall("ui.done", count: 1)
 }
 
 test "restoring the author switch leaves a newer style alone" {
@@ -211,4 +213,27 @@ test "the icon and author wait for Save including a late picker result" {
     handle("picked", args: ["6"])
     tap("displayAuthor")
     expect(fileId == "6" && !displayAuthor)
+}
+
+test "over-limit fields shake, empty icon pick keeps selection, unknown open ignored, and a corrected edit saves once" {
+    scenario("editing")
+    handle("appear")
+    handle("picked", args: [nil])
+    handle("picked", args: [""])
+    expect(fileId == "5")
+    handle("open", args: ["other"])
+    expectCall("ui.confirmOption", count: 0)
+    set(name: padEnd("", 13, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("aiStyles.edit", count: 0)
+    set(name: "Pirate", instructions: padEnd("", 1025, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["instructions"], count: 1)
+    expectCall("aiStyles.edit", count: 0)
+    set(instructions: "Arr")
+    handle("primary")
+    handle("primary")
+    expectCall("aiStyles.edit", count: 1)
+    expectCall("ui.done", count: 1)
 }

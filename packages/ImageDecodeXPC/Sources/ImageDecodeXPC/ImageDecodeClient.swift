@@ -430,12 +430,8 @@ public final class ImageDecodeClient {
         })
     }
 
-    public func decodeBatch(_ values: [(Data, ImageDecodeOptions)], onResult: @escaping (Int, ImageDecodeResult?) -> Void, completion: @escaping () -> Void) {
-        decodeBatch(values, waitForCapacity: true, onResult: onResult, completion: completion)
-    }
-
     @discardableResult
-    private func decodeBatch(_ values: [(Data, ImageDecodeOptions)], waitForCapacity: Bool, onResult: @escaping (Int, ImageDecodeResult?) -> Void, completion: @escaping () -> Void) -> () -> Void {
+    public func decodeBatch(_ values: [(Data, ImageDecodeOptions)], waitForCapacity: Bool = true, onResult: @escaping (Int, ImageDecodeResult?) -> Void, completion: @escaping () -> Void) -> () -> Void {
         let group = DispatchGroup()
         let ids = values.map { _ in UUID() }
         var pending: [(cost: Int, index: Int, data: Data, options: ImageDecodeOptions, ticket: ImageDecodeAdmission.Ticket?, receive: (ImageDecodeOutcome) -> Void)] = []

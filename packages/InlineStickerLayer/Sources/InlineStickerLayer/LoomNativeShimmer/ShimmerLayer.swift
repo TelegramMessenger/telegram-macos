@@ -29,9 +29,7 @@ private final class StickerSilhouetteSource: LoomImageSource {
 }
 
 private func shimmerHost(_ id: String, images: LoomImageSource) -> LoomLayerHost? {
-    guard let url = Bundle.module.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"),
-          let data = try? Data(contentsOf: url), let document = try? Document(data: data, limits: .bundled) else { return nil }
-    return LoomLayerHost(document: document, theme: loomAppTheme(), images: images, trust: .app, startsSources: false, rendersInitially: false)
+    bundledStatusDocument(id).map { LoomLayerHost(document: $0, theme: loomAppTheme(), images: images, trust: .app, startsSources: false, rendersInitially: false) }
 }
 
 public protocol StickerPlaceholder: AnyObject {
@@ -87,9 +85,9 @@ public final class StickerShimmer: StickerPlaceholder {
         spec["gift"] = .bool(gift)
         spec["width"] = .double(Double(size.width))
         spec["height"] = .double(Double(size.height))
-        spec["foreground"] = .string(loomHexColor(foregroundColor))
-        spec["shine"] = .string(loomHexColor(shimmeringColor))
-        spec["background"] = .string(backgroundColor.map(loomHexColor) ?? "")
+        spec["foreground"] = .string(foregroundColor.loomSRGBHex(uppercase: true))
+        spec["shine"] = .string(shimmeringColor.loomSRGBHex(uppercase: true))
+        spec["background"] = .string(backgroundColor?.loomSRGBHex(uppercase: true) ?? "")
         spec["silhouette"] = .string(images.name(data: data, imageSize: imageSize))
         spec["radius"] = cornerRadius.map { .double(Double($0)) } ?? .null
         if spec["area"] == nil {
@@ -123,7 +121,7 @@ final class StickerSilhouetteShimmer: StickerPlaceholder {
         host.set("silhouette", .record(LoomRecord([
             "width": .double(Double(size.width)),
             "height": .double(Double(size.height)),
-            "foreground": .string(loomHexColor(foregroundColor.withAlphaComponent(1))),
+            "foreground": .string(foregroundColor.withAlphaComponent(1).loomSRGBHex(uppercase: true)),
             "baseAlpha": .double(Double(foregroundColor.alphaComponent)),
             "shineAlpha": .double(Double(shimmeringColor.alphaComponent)),
             "image": .string(images.name(data: data, imageSize: imageSize)),

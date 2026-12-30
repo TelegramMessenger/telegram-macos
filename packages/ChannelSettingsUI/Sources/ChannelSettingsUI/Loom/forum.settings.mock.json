@@ -7,6 +7,11 @@
   },
   "scenarios": {
     "migrated": {"libraries": {"peers.forum": {"value": {"ready": true, "legacy": true, "migrationId": "84", "channel": null}}}},
+    "saveFailsAfterUpgrade": {"libraries": {
+      "peers.forum": {"value": {"ready": true, "legacy": true, "channel": null}},
+      "peers.upgradeGroup": {"value": "84"},
+      "peers.setForum": {"error": "failed", "delayMs": 500}
+    }},
     "off": {"libraries": {"peers.forum": {"value": {"ready": true, "channel": {"isForum": false, "displayForumAsSidebar": false, "displayForumAsTabs": false}}}}},
     "sidebar": {"libraries": {"peers.forum": {"value": {"ready": true, "channel": {"isForum": true, "displayForumAsSidebar": true, "displayForumAsTabs": false}}}}},
     "list": {"libraries": {"peers.forum": {"value": {"ready": true, "channel": {"isForum": true, "displayForumAsSidebar": false, "displayForumAsTabs": false}}}}},

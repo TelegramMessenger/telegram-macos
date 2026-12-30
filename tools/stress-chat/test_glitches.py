@@ -264,6 +264,56 @@ class ReplayTests(unittest.TestCase):
                         glitches.analyze(folder, dict(groups=groups, plan=[], source="injected"))
             self.assertFalse((folder / "report.json").exists())
 
+    def test_sampler_sources_are_checked_before_decoding(self):
+        def samples(*flags):
+            items = []
+            for i, flag in enumerate(flags):
+                meta = dict(image="frame.jpg", rows=[[1]])
+                if flag is not None:
+                    meta["headless"] = flag
+                items.append([i / 120] + [0] * 7 + [meta])
+            return items
+
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            (folder / "frames").mkdir()
+            (folder / "frames" / "frame.jpg").touch()
+            for source, flag in [("window", False), ("headless", True), ("window", None), ("headless", None),
+                                 ("injected", True), ("archive", False)]:
+                frames = [sample(i) for i in range(3)]
+                with self.subTest(source=source, flag=flag), patch.object(glitches, "decode", return_value=frames) as decode:
+                    glitches.analyze(folder, dict(source=source, plan=[], groups=[("drag", samples(flag, flag, flag))]))
+                    decode.assert_called_once()
+            report = folder / "report.json"
+            previous = report.read_bytes()
+            for source, expected in [("window", False), ("headless", True)]:
+                other = not expected
+                for groups in [
+                    [("drag", samples(expected, other, expected))],
+                    [("turn-up", samples(expected, expected, expected)), ("turn-down", samples(other, other, other))],
+                    [("idle", samples(other, other, other))],
+                ]:
+                    gesture = groups[-1][0]
+                    with self.subTest(source=source, gesture=gesture), patch.object(glitches, "decode") as decode:
+                        with self.assertRaisesRegex(ValueError, f"Sampler source mismatch during {gesture}"):
+                            glitches.analyze(folder, dict(source=source, plan=[], groups=groups))
+                        decode.assert_not_called()
+                        self.assertEqual(report.read_bytes(), previous)
+
+    def test_window_turn_rejects_backwards_time_before_decoding(self):
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            (folder / "frames").mkdir()
+            (folder / "frames" / "frame.jpg").touch()
+            meta = dict(image="frame.jpg", rows=[[1]], headless=False)
+            times = (0.3917, 0.4000, 0.4083, 0.4082, 0.4250, 0.4333)
+            samples = [[t] + [0] * 7 + [meta] for t in times]
+            groups = [("turn-up", samples[:3]), ("turn-down", samples[3:])]
+            with patch.object(glitches, "decode") as decode:
+                with self.assertRaisesRegex(ValueError, "turn-up to turn-down"):
+                    glitches.analyze(folder, dict(source="window", plan=[], groups=groups))
+                decode.assert_not_called()
+
     def test_late_decode_failure_preserves_previous_evidence(self):
         with tempfile.TemporaryDirectory() as path:
             folder = Path(path)

@@ -45,15 +45,15 @@ private func patternGradient(_ colors: [PlatformColor], _ arguments: TransformIm
 
 private func chatWallpaperDatas(account: Account, representations: [TelegramMediaImageRepresentation], file: TelegramMediaFile? = nil, webpage: TelegramMediaWebpage? = nil, isBlurred: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
     guard let small = firstImageRepresentation(representations)?.resource, let large = largestImageRepresentation(representations)?.resource else { return .never() }
-    let mediaBox = account.postbox.mediaBox, blurred = isBlurred ? CachedBlurredWallpaperRepresentation() : nil
+    let resources = TelegramEngine(account: account).resources, blurred = isBlurred ? CachedBlurredWallpaperRepresentation() : nil
     let media = webpage.flatMap { page in file.map { AnyMediaReference.webPage(webPage: WebpageReference(page), media: $0) } }
     func fetch(_ resource: TelegramMediaResource) -> Signal<EngineFetchResourceSourceType, EngineFetchResourceError> {
         let reference = media.map { MediaResourceReference.media(media: $0, resource: resource) } ?? .wallpaper(wallpaper: nil, resource: resource)
-        return fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: reference, statsCategory: .image)
+        return resources.fetch(reference: reference, userLocation: .other, userContentType: .other, statsCategory: .image)
     }
-    let fullSize = blurred.map { mediaBox.cachedResourceRepresentation(large, representation: $0, complete: false, attemptSynchronously: synchronousLoad) }
-        ?? mediaBox.resourceData(large, attemptSynchronously: synchronousLoad)
-    let thumbnail = mediaBox.resourceData(small, attemptSynchronously: synchronousLoad) |> whileFetching(fetch(small)) |> map { $0.content(of: small) }
+    let fullSize = (blurred.map { resources.cachedRepresentation(resource: EngineMediaResource(large), representation: $0, complete: false, attemptSynchronously: synchronousLoad) }
+        ?? resources.data(resource: EngineMediaResource(large), attemptSynchronously: synchronousLoad)) |> map { $0.mediaResourceData }
+    let thumbnail = resources.data(resource: EngineMediaResource(small), attemptSynchronously: synchronousLoad) |> whileFetching(fetch(small)) |> map { $0.mediaResourceData.content(of: small) }
     return pictureData(fullSize, of: large, as: blurred, fetching: fetch(large), thumbnail: thumbnail) |> filter { $0.thumbnailData != nil || $0.fullSizeData != nil }
 }
 
@@ -63,7 +63,7 @@ public enum PatternWallpaperDrawMode {
 }
 
 public func crossplatformPreview(accountContext: any AccountContextProtocol, palette: ColorPalette, wallpaper: Wallpaper, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
-    let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(postbox: accountContext.account.postbox, wallpaper: wallpaper)
+    let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(engine: accountContext.engine, wallpaper: wallpaper)
     
     return signal |> map { wallpaper in
         return ImageDataTransformation(data: ImageRenderData(nil, nil, false), execute: { arguments, data in
@@ -75,7 +75,7 @@ public func crossplatformPreview(accountContext: any AccountContextProtocol, pal
 }
 
 public func wallpaperPreview(accountContext: any AccountContextProtocol, palette: ColorPalette, wallpaper: Wallpaper, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
-    let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(postbox: accountContext.account.postbox, wallpaper: wallpaper)
+    let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(engine: accountContext.engine, wallpaper: wallpaper)
     
     return signal |> map { wallpaper in
         return ImageDataTransformation(data: ImageRenderData(nil, nil, false), execute: { arguments, data in
@@ -91,16 +91,16 @@ public func wallpaperPreview(accountContext: any AccountContextProtocol, palette
 }
 
 private func patternWallpaperDatas(account: Account, representations: [ImageRepresentationWithReference], mode: PatternWallpaperDrawMode) -> Signal<ImageRenderData, NoError> {
-    let pictures = representations.map(\.representation), mediaBox = account.postbox.mediaBox
+    let pictures = representations.map(\.representation), resources = TelegramEngine(account: account).resources
     guard let small = firstImageRepresentation(pictures), let large = largestImageRepresentation(pictures),
           let smallReference = representations.first(where: { $0.representation == small })?.reference,
           let largeReference = representations.first(where: { $0.representation == large })?.reference else { return .never() }
     let mask = CachedPatternWallpaperMaskRepresentation(size: mode == .thumbnail ? large.dimensions.size.fitted(CGSize(width: 640, height: 640)) : nil)
     func masked(_ resource: TelegramMediaResource, fetch: Bool = true) -> Signal<EngineRawMediaResourceData, NoError> {
-        mediaBox.cachedResourceRepresentation(resource, representation: mask, complete: false, fetch: fetch)
+        resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: mask, complete: false, fetch: fetch) |> map { $0.mediaResourceData }
     }
     func fetched(_ reference: MediaResourceReference) -> Signal<EngineFetchResourceSourceType, EngineFetchResourceError> {
-        fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: reference)
+        resources.fetch(reference: reference, userLocation: .other, userContentType: .other)
     }
     let thumbnail = masked(small.resource) |> whileFetching(fetched(smallReference)) |> map { $0.content(of: small.resource, as: mask) }
     return pictureData(masked(large.resource), first: masked(large.resource, fetch: false), of: large.resource, as: mask, fetching: fetched(largeReference), thumbnail: thumbnail)

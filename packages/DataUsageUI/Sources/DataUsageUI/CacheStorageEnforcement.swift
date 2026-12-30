@@ -37,7 +37,7 @@ public enum CacheStorageEnforcement {
         }
     }
 
-    public static func enforce(accountManager: AccountManager<TelegramAccountManagerTypes>, interval: Double = rescanInterval, apply: @escaping (CacheStorageLimits) -> Void) -> Disposable {
+    public static func enforce(folder: String, accountManager: AccountManager<TelegramAccountManagerTypes>, interval: Double = rescanInterval, apply: @escaping (CacheStorageLimits) -> Void) -> Disposable {
         let settings = accountManager.sharedData(keys: [SharedDataKeys.cacheStorageSettings])
         |> map { sharedData -> CacheStorageSettings in
             sharedData.entries[SharedDataKeys.cacheStorageSettings]?.get(CacheStorageSettings.self) ?? CacheStorageSettings.defaultSettings

@@ -19,6 +19,7 @@ state listTimedOut = false from ui.after(listLoadDelay())
 state list = [] from peers.get(data.ids)
 state me = nil from account.me()
 state removing = []
+state blocking = false
 state editing = false
 state bar = [["id": "edit", "title": "Navigation.Edit", "hidden": true]]
 
@@ -41,14 +42,29 @@ on change(name) {
     }
 }
 on barButton(id) {
-    if id == "edit" {
+    if id == "edit" && (editing || count(data.ids) > 0) {
         editing = !editing
         bar = editBar()
     }
 }
-on open(id) { navigate.peer(id) }
-on block() { ui.pickPeer("picked", l10n("PrivacySettings.Desktop.BlockTitle"), ["contacts", "bots", "remote"], data.ids + filter(unblockable(), id => id != "")) }
-on picked(id) { if !contains(data.ids + unblockable(), id) { peers.block(id, true) } }
+on open(id) {
+    if !editing && !contains(removing, id) && contains(data.ids, id) { navigate.peer(id) }
+}
+on block() { if !blocking { ui.pickPeer("picked", l10n("PrivacySettings.Desktop.BlockTitle"), ["contacts", "bots", "remote"], data.ids + filter(unblockable(), id => id != "")) } }
+on picked(id, name) {
+    if blocking || id == nil || id == "" || contains(data.ids + unblockable(), id) { return }
+    let answer = await ui.ask(["title": l10n("PeerInfo.Block.Header"), "text": l10n("PeerInfo.Block.Text", peerTitle(name)), "ok": l10n("PeerInfo.Block.OK"), "plain": true])
+    if !answer.ok || blocking || contains(data.ids + unblockable(), id) { return }
+    blocking = true
+    try {
+        let reply = await race(blockedPeers.block(id), time.sleep(30000))
+        finishBlocking(reply == true)
+    } catch err { finishBlocking(err != "cancelled") }
+}
+func finishBlocking(showError) {
+    blocking = false
+    if showError { ui.info(l10n("UnknownError")) }
+}
 func finishUnblocking(id, showError) {
     removing = filter(removing, item => item != id)
     if showError { ui.info(l10n("UnknownError")) }
@@ -63,7 +79,7 @@ func unblock(id) {
 }
 on remove(id) { unblock(id) }
 on menu(id) {
-    if !editing {
+    if !editing && !contains(removing, id) && contains(data.ids, id) {
         ui.menu("menuPicked", [["title": l10n("Chat.Input.Unblock"), "id": id, "icon": "menu_unblock"]])
     }
 }
@@ -77,7 +93,7 @@ let peerHeight = 46
 component BlockUser() {
     Spacer().frame(height: sectionGap)
     Card {
-        Row(id: "block") { RowIcon(name: "icon.privacy.block"); RowTitle(text: l10n("PeerInfo.ContactActions.Block"), color: "accent"); Spacer() }.onTap { emit("block") }
+        Row(id: "block") { RowIcon(name: "icon.privacy.block"); RowTitle(text: l10n("PeerInfo.ContactActions.Block"), color: "accent"); Spacer(); if blocking { RowSpinner() } }.busy(blocking).onTap { emit("block") }
     }
     Footer(text: l10n("BlockedPeers.EmptyDescrpition"))
 }

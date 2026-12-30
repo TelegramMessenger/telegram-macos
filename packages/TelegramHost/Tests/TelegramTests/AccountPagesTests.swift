@@ -13,11 +13,10 @@ import LoomNavigation
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import Strings
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramEngineBackend
 import TelegramHelpers
 @testable import TelegramStart
@@ -57,8 +56,8 @@ class AccountPageTestCase: XCTestCase {
         view.runtime.perform(action: try XCTUnwrap(target?.style.onTap), on: target)
     }
 
-    func message(_ id: Int32, in chat: EnginePeer.Id, thread: EnginePeer.Id? = nil, _ text: String, at timestamp: Int32, flags: StoreMessageFlags = [], media: [Media] = []) -> StoreMessage {
-        StoreMessage(id: EngineMessage.Id(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread?.toInt64(), timestamp: timestamp, flags: flags, tags: [], globalTags: [],
+    func message(_ id: Int32, in chat: EnginePeer.Id, thread: EnginePeer.Id? = nil, _ text: String, at timestamp: Int32, flags: EngineTestStoreMessageFlags = [], media: [EngineRawMedia] = []) -> EngineTestStoreMessage {
+        EngineTestStoreMessage(id: EngineMessage.Id(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread?.toInt64(), timestamp: timestamp, flags: flags, tags: [], globalTags: [],
                      localTags: [], forwardInfo: nil, authorId: thread ?? chat, text: text, attributes: [], media: media)
     }
 }
@@ -122,11 +121,11 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(Self.wait { isFinished })
     }
 
-    private func edit(_ change: @escaping (Transaction) -> Void) throws { finish(try context.account.postbox.transaction { change($0) }) }
+    private func edit(_ change: @escaping (EngineTestTransaction) -> Void) throws { finish(try context.engine.messages.debugApplySampleUpdates(change)) }
 
     private func hide(_ chats: [EnginePeer.Id]) throws {
         let account = try context.account
-        finish(HiddenChatsStorage.update(postbox: account.postbox, userId: account.peerId) { _ in HiddenChatsSettings(peerIds: chats) })
+        finish(HiddenChatsStorage.update(engine: TelegramEngine(account: account), userId: account.peerId) { _ in HiddenChatsSettings(peerIds: chats) })
     }
 
     private func page(_ id: String, state: [String: Value] = [:], native: [String: Any] = [:]) throws -> LoomScreenController {
@@ -171,14 +170,14 @@ final class AccountPagesTests: AccountPageTestCase {
     private func link(_ name: String) -> ExportedChatFolderLink { ExportedChatFolderLink(title: name, link: "https://t.me/addlist/" + name, peerIds: [Self.group], isRevoked: false) }
 
     func testTheDownloadsPageListsTheFilesFindsOneRemovesItAndClearsTheList() throws {
-        let postbox = try context.account.postbox, names = ["Travel plan.txt", "Lab notes.txt"], query = ValuePromise("", ignoreRepeated: true)
+        let resources = try context.engine.resources, names = ["Travel plan.txt", "Lab notes.txt"], query = ValuePromise("", ignoreRepeated: true)
         let files = names.enumerated().map { file(9_301 + Int64($0), $1) }
-        for file in files { postbox.mediaBox.storeResourceData(file.resource.id, data: Data("text".utf8), synchronous: true) }
+        for file in files { resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data("text".utf8), synchronous: true) }
         let messages = files.enumerated().map { message(901 + Int32($0), in: Self.bob, "", at: 1_700_000_000 + Int32($0), media: [$1]) }
         try edit { _ = $0.addMessages(messages, location: .UpperHistoryBlock) }
         for (file, stored) in zip(files, messages) {
             guard case let .Id(id) = stored.id else { continue }
-            finish(addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: id, resourceId: file.resource.id.stringRepresentation, timestamp: stored.timestamp, isSeen: false)))
+            finish(resources.addRecentDownloadItem(RecentDownloadItem(messageId: id, resourceId: file.resource.id.stringRepresentation, timestamp: stored.timestamp, isSeen: false)))
         }
 
         let page = try page("chatlist.downloads", native: ["search": query.get()])
@@ -187,7 +186,7 @@ final class AccountPagesTests: AccountPageTestCase {
         let ids = Dictionary(uniqueKeysWithValues: zip(texts("recent", "fileName", in: page), texts("recent", "id", in: page)))
         let plan = try XCTUnwrap(ids[names[0]]), notes = try XCTUnwrap(ids[names[1]])
         XCTAssertTrue(Self.wait { page.loomView?.element(id: plan) != nil && page.loomView?.element(id: notes) != nil })
-        XCTAssertEqual(value(recentDownloadItems(postbox: postbox) |> filter { $0.allSatisfy(\.isSeen) })?.count, 2)
+        XCTAssertEqual(value(resources.recentDownloadItems() |> filter { $0.allSatisfy(\.isSeen) })?.count, 2)
 
         query.set("tra")
         XCTAssertTrue(Self.wait { page.loomView?.element(id: notes) == nil })
@@ -198,19 +197,19 @@ final class AccountPagesTests: AccountPageTestCase {
         page.set("menuFor", .string(notes))
         XCTAssertTrue(page.handle("rowMenu", ["delete"]))
         XCTAssertTrue(Self.wait { texts("recent", "id", in: page) == [plan] })
-        XCTAssertNil(postbox.mediaBox.completedResourcePath(files[1].resource))
-        XCTAssertNotNil(postbox.mediaBox.completedResourcePath(files[0].resource))
+        XCTAssertNil(resources.completedResourceStoragePath(id: EngineMediaResource.Id(files[1].resource.id)))
+        XCTAssertNotNil(resources.completedResourceStoragePath(id: EngineMediaResource.Id(files[0].resource.id)))
 
         try press("recentHeader", in: page)
         XCTAssertTrue(Self.wait { texts("recent", "id", in: page).isEmpty })
-        XCTAssertNotNil(postbox.mediaBox.completedResourcePath(files[0].resource))
+        XCTAssertNotNil(resources.completedResourceStoragePath(id: EngineMediaResource.Id(files[0].resource.id)))
     }
 
     func testClearingTheCacheKeepsAFileThatWasNotSentYet() throws {
         let box = try context.account.postbox.mediaBox, cached = file(9_311, "Old.txt").resource, unsent = file(9_312, "New.txt"), song = file(9_313, "Song.mp3"), photo = LocalFileMediaResource(fileId: 9_314, size: 4)
         let picture = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 1), representations: [.init(dimensions: .init(width: 1, height: 1), resource: photo, progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         try edit { [self] in _ = $0.addMessages([message(903, in: Self.group, "", at: 1_700_000_003, flags: [.Failed], media: [unsent])], location: .UpperHistoryBlock) }
-        try edit { $0.setLocalStoryState(state: CodableEntry(Stories.LocalState(items: [.init(target: .myStories, stableId: 1, timestamp: 0, media: picture, mediaAreas: [], text: "", entities: [], embeddedStickers: [], pin: false, privacy: .init(base: .everyone, additionallyIncludePeers: []), isForwardingDisabled: false, period: 86_400, randomId: 1, forwardInfo: nil, folders: [], music: song, uploadInfo: nil)]))) }
+        try edit { $0.setLocalStoryState(state: EngineCodableEntry(Stories.LocalState(items: [.init(target: .myStories, stableId: 1, timestamp: 0, media: picture, mediaAreas: [], text: "", entities: [], embeddedStickers: [], pin: false, privacy: .init(base: .everyone, additionallyIncludePeers: []), isForwardingDisabled: false, period: 86_400, randomId: 1, forwardInfo: nil, folders: [], music: song, uploadInfo: nil)]))) }
         for native in [[:], ["peerId": Self.group]] as [[String: Any]] {
             for id in [cached.id, unsent.resource.id, song.resource.id, photo.id] {
                 box.storeResourceData(id, data: Data("text".utf8), synchronous: true)
@@ -230,7 +229,7 @@ final class AccountPagesTests: AccountPageTestCase {
         let messages = chats.indices.map { message(911 + Int32($0), in: me, thread: chats[$0], words[$0], at: 1_700_000_100 + Int32($0)) }
         try edit {
             _ = $0.addMessages(messages, location: .UpperHistoryBlock)
-            $0.setPeerThreadCombinedState(peerId: me, state: StoredPeerThreadCombinedState(data: CodableEntry(data: Data()), validIndexBoundary: .init(timestamp: 1, threadId: 1, messageId: 1)))
+            $0.setPeerThreadCombinedState(peerId: me, state: EngineTestStoredPeerThreadCombinedState(data: EngineCodableEntry(data: Data()), validIndexBoundary: .init(timestamp: 1, threadId: 1, messageId: 1)))
         }
         let page = try page("chatlist.savedpeers")
         func shows(_ key: String, _ values: [String]) -> Bool { Self.wait { texts("items", key, in: page).reversed() == values } }
@@ -309,8 +308,8 @@ final class AccountPagesTests: AccountPageTestCase {
         let context = try context, members = CachedGroupParticipants(participants: [.creator(id: Self.me, rank: nil)] + [Self.alice, Self.bob].map { .member(id: $0, invitedBy: Self.me, invitedAt: 1, rank: nil) }, version: 1)
         finish(context.engine.peers.updateChatListFiltersInteractively { _ in [.allChats, Self.lab] })
         try edit { $0.updatePeerCachedData(peerIds: [Self.group]) { _, _ in CachedGroupData().withUpdatedParticipants(members) } }
-        let group = try XCTUnwrap(value(context.account.postbox.loadedPeerWithId(Self.group)))
-        let content = ChatFolderLinkContents(localFilterId: nil, title: ChatFolderTitle(text: "Lab", entities: [], enableAnimations: false), peers: [EnginePeer(group)], alreadyMemberPeerIds: [], memberCounts: [:])
+        let group = try XCTUnwrap(value(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: Self.group))) ?? nil)
+        let content = ChatFolderLinkContents(localFilterId: nil, title: ChatFolderTitle(text: "Lab", entities: [], enableAnimations: false), peers: [group], alreadyMemberPeerIds: [], memberCounts: [:])
         let page = try page("folder.sharing", native: ["content": JoinCloudFolderMode.join(slug: "lab", content: content)])
         XCTAssertTrue(Self.wait { field(text(Self.group), value("counts", in: page)) == 3 })
         let shared = try XCTUnwrap(LoomCall(origin: page.loomView) { _, _ in }.host() as SharedFolderBinding?)
@@ -586,10 +585,10 @@ final class AccountPagesTests: AccountPageTestCase {
 
     func testForwardingToAnotherChatKeepsTheHiddenNamesAndAClosedPickerKeepsTheMessages() throws {
         let context = try context, pages = context.bindings.rootNavigation(), me = context.account.peerId
-        var source: Message?
+        var source: EngineRawMessage?
         try edit { source = $0.getTopPeerMessageId(peerId: Self.alice, namespace: Namespaces.Message.Cloud).flatMap($0.getMessage) }
-        func messages(in peerId: EnginePeer.Id, _ namespace: EngineMessage.Id.Namespace = Namespaces.Message.Local) throws -> [Message] {
-            var list: [Message] = []
+        func messages(in peerId: EnginePeer.Id, _ namespace: EngineMessage.Id.Namespace = Namespaces.Message.Local) throws -> [EngineRawMessage] {
+            var list: [EngineRawMessage] = []
             try edit { $0.withAllMessages(peerId: peerId, namespace: namespace) { list.append($0); return true } }
             return list
         }
@@ -633,7 +632,7 @@ final class AccountPagesTests: AccountPageTestCase {
             XCTAssertEqual(steps, opens ? [true] : [true, false])
         }
         let writableChannel = Self.peerId(Namespaces.Peer.CloudChannel, 7_770_201), supergroup = Self.peerId(Namespaces.Peer.CloudChannel, 7_770_202)
-        var polls: [Message] = []
+        var polls: [EngineRawMessage] = []
         try edit { tx in
             let makeChannel: (EnginePeer.Id, TelegramChannelInfo) -> TelegramChannel = { TelegramChannel(id: $0, accessHash: .personal($0.toInt64()), title: "Lab", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: $1, flags: [.isCreator], restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: [.canPostMessages]), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil) }
             tx.updatePeersInternal([makeChannel(writableChannel, .broadcast(.init(flags: []))), makeChannel(supergroup, .group(.init(flags: [])))]) { $1 }
@@ -644,7 +643,7 @@ final class AccountPagesTests: AccountPageTestCase {
         }
         defer { try? edit { $0.updatePeerCachedData(peerIds: [Self.bob]) { _, _ in CachedUserData() } } }
         let publicPoll = try XCTUnwrap(polls.first), anonymousPoll = try XCTUnwrap(polls.dropFirst().first), backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
-        for (poll, targets, mode, schedule, expected) in [(publicPoll, [writableChannel, me], "send", 0, "error"), (publicPoll, [writableChannel, Self.bob], "send", 0, "error"), (publicPoll, [writableChannel], "silent", 0, "error"), (publicPoll, [writableChannel], "schedule", 1_900_000_000, "error"), (publicPoll, [supergroup, me], "send", 0, "done"), (anonymousPoll, [writableChannel], "schedule", 1_900_000_000, "done")] as [(Message, [EnginePeer.Id], String, Int, String)] {
+        for (poll, targets, mode, schedule, expected) in [(publicPoll, [writableChannel, me], "send", 0, "error"), (publicPoll, [writableChannel, Self.bob], "send", 0, "error"), (publicPoll, [writableChannel], "silent", 0, "error"), (publicPoll, [writableChannel], "schedule", 1_900_000_000, "error"), (publicPoll, [supergroup, me], "send", 0, "done"), (anonymousPoll, [writableChannel], "schedule", 1_900_000_000, "done")] as [(EngineRawMessage, [EnginePeer.Id], String, Int, String)] {
             let before = try targets.map { try [messages(in: $0).count, messages(in: $0, Namespaces.Message.ScheduledLocal).count] }
             var status: String?, steps: [Bool] = []
             let host = ShareHost(share: ForwardMessagesObject(context, messages: [poll], chosen: { steps.append($0) }), presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)

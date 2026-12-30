@@ -77,6 +77,13 @@ test "the picker flies a sticker to the measured icon and only lands the current
     expectCall("ui.request", args: [["landed", "89", 160, 120]], count: 1)
 }
 
+test "right to left the picked sticker flies to the measured icon as well" {
+    scenario("rtl")
+    set(iconBox: ["rootX": 320, "rootY": 65, "width": 30, "height": 30])
+    handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [60, 260], "effectId": "88"]])
+    expect(element("flyingIcon").frame.x == 322 && element("flyingIcon").frame.y == 67)
+}
+
 test "ordinary editing and refused choices never play a sticker effect" {
     handle("input", args: ["name", "Berlin"])
     expect(state("previousIcon").spec == "letter:0:A")
@@ -287,4 +294,23 @@ test "editing a forum topic recovers at the save deadline" {
     advance(15000)
     expectCall("ui.info", count: 1)
     expectCall("navigate.back", count: 1)
+}
+
+test "pressing Return in the topic name field submits a new topic" {
+    set(purpose: "create", peer: "1")
+    handle("appear")
+    handle("input", args: ["name", "Chess"])
+    handle("submit", args: ["name"])
+    expectCall("peers.createForumTopic", count: 1)
+}
+
+test "toggling hidden is ignored without manage topics permission or outside General" {
+    set(threadId: "1", name: "General", forumInfo: ["ready": true, "channel": ["canManageTopics": false]])
+    handle("appear")
+    handle("toggle", args: ["hidden"])
+    expect(!hidden && !hasDraft())
+    set(titleKey: "", threadId: "7", name: "News", forumInfo: ["ready": true, "channel": ["canManageTopics": true]])
+    handle("appear")
+    handle("toggle", args: ["hidden"])
+    expect(!hidden && !hasDraft())
 }

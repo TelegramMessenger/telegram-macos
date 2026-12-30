@@ -27,6 +27,7 @@ class Item:
     def __init__(self, kind, name, lines):
         self.kind = kind
         self.name = name
+        self.shader_family = ""
         while lines and not lines[-1].strip():
             lines.pop()
         self.text = "\n".join(lines)
@@ -69,7 +70,10 @@ def items_of(text, source):
     items = []
     current = None
     in_multiline = False
+    has_shaders = False
     for line in text.split("\n"):
+        if not in_multiline and line.startswith("shader "):
+            has_shaders = True
         match = None if in_multiline else DECLARATION.match(line)
         if match:
             current = [match.group(1), match.group(2), [line]]
@@ -79,7 +83,11 @@ def items_of(text, source):
         elif line.strip():
             raise SystemExit("%s: text before the first declaration: %r" % (source, line[:80]))
         in_multiline = _update_multiline(line, in_multiline)
-    return [Item(kind, name, lines) for kind, name, lines in items]
+    result = [Item(kind, name, lines) for kind, name, lines in items]
+    if has_shaders and source.startswith(FAMILIES + "/"):
+        for item in result:
+            item.shader_family = os.path.splitext(os.path.basename(source))[0]
+    return result
 
 
 def read(path):
@@ -128,7 +136,7 @@ def assign(items, contracts):
     module = {}
     for item in items:
         contract = contracts.get(item.name)
-        module[item.name] = module_of(contract["family"]) if contract and item.kind == "component" else ""
+        module[item.name] = module_of(contract["family"]) if contract and item.kind == "component" else item.shader_family
     pinned = set()
     changed = True
     while changed:

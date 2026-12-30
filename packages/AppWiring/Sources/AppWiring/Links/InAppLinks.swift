@@ -6,7 +6,6 @@ import TelegramEngineBackend
 import TelegramScreenBackend
 import CallsUI
 import StoriesUI
-import Postbox
 import SwiftSignalKit
 import ThemeSettings
 import WebAppUI
@@ -91,7 +90,7 @@ final class InAppLinkOrigin {
         (self.context, presentation) = (context, context?.beginPresentation())
     }
 
-    func restricting(context: any AppAccountContext, peerId: PeerId) -> InAppLinkOrigin {
+    func restricting(context: any AppAccountContext, peerId: EnginePeer.Id) -> InAppLinkOrigin {
         InAppLinkOrigin(self.context.map { Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: $0) })
     }
 
@@ -199,7 +198,7 @@ private enum ResolvedLinkPeerError {
     case missing(MissingThread)
 }
 
-private func resolveLinkPeerSignal(username: String, context: any AppAccountContext) -> Signal<Peer, ResolvedLinkPeerError> {
+private func resolveLinkPeerSignal(username: String, context: any AppAccountContext) -> Signal<EngineRawPeer, ResolvedLinkPeerError> {
     if username.hasPrefix(privateTelegramPeerPrefix) {
         guard let peerSignal = privateChannel(username, context: context) else { return .fail(.doesntExists) }
         return peerSignal |> mapToSignalPromotingError { peer in
@@ -280,7 +279,7 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, c
         executeExternalLink(link, needConfirm: needConfirm, window: window, analyticsContext: analyticsContext, afterComplete: afterComplete)
         return
     case let .peerInfo(_, peerId, action, openChat, postId, callback):
-        callback(peerId, openChat, postId.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, action)
+        callback(peerId, openChat, postId.map { EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, action)
     case let .followResolvedName(link, username, postId, forceProfile, context, action, callback):
         let resolver = resolver(context), context = resolver.context
         let referrer = affiliateReferrer(in: link, startPrefixes: context.appConfiguration.affiliateStartPrefixes)
@@ -365,11 +364,11 @@ extension LinkResolver {
         afterComplete(true)
     }
 
-    private func openKnownPeer(_ peerId: PeerId, messageId: Int32?, openChat: Bool, callback: @escaping LinkPeerOpener) {
-        let known = context.account.postbox.transaction { $0.getPeer(peerId) != nil }
+    private func openKnownPeer(_ peerId: EnginePeer.Id, messageId: Int32?, openChat: Bool, callback: @escaping LinkPeerOpener) {
+        let known = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> map { $0 != nil }
         _ = (known |> deliverOnMainQueue).start(next: { known in
             if known {
-                callback(peerId, openChat, messageId.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, nil)
+                callback(peerId, openChat, messageId.map { EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, nil)
             } else {
                 LoomAppUI.toast(peerId.namespace == Namespaces.Peer.CloudUser ? L.alert.userDoesntExists : L.group.unavailable, for: context.window)
             }
@@ -380,11 +379,11 @@ extension LinkResolver {
 private extension LinkResolver {
     func follow(username: String, referrer: String?, postId: Int32?, forceProfile: Bool, action: ChatInitialAction?, origin: InAppLinkOrigin, callback: @escaping LinkPeerOpener) {
         let isPrivate = username.hasPrefix(privateTelegramPeerPrefix)
-        let lookup: Signal<Peer?, NoError>
+        let lookup: Signal<EngineRawPeer?, NoError>
         if isPrivate {
             lookup = privateChannel(username, context: context) ?? .single(nil)
         } else {
-            lookup = resolveUsernameOrPhoneSignal(username: username, referrer: referrer, context: context) |> mapToSignal { peer -> Signal<Peer?, NoError> in
+            lookup = resolveUsernameOrPhoneSignal(username: username, referrer: referrer, context: context) |> mapToSignal { peer -> Signal<EngineRawPeer?, NoError> in
                 guard peer == nil, referrer != nil else { return .single(peer?._asPeer()) }
                 return resolveUsernameOrPhoneSignal(username: username, referrer: nil, context: context) |> map { $0?._asPeer() }
             }
@@ -394,8 +393,8 @@ private extension LinkResolver {
                 return showResolvedLinkPeerError(.privateAccess, window: window)
             }
             guard let peer else { LoomAppUI.info(L.alert.userDoesntExists, for: window); return }
-            let message = postId.map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: $0) }
-            let open: (Peer, MessageId?, ChatInitialAction?) -> Void = {
+            let message = postId.map { EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: $0) }
+            let open: (EngineRawPeer, EngineMessage.Id?, ChatInitialAction?) -> Void = {
                 openPeer($0, messageId: $1, action: $2, forceProfile: forceProfile, origin: origin, callback: callback)
             }
             guard !isPrivate, peer.isBot, let action else { return open(peer, message, action) }
@@ -409,7 +408,7 @@ private extension LinkResolver {
         })
     }
 
-    func openPeer(_ peer: Peer, messageId: MessageId?, action: ChatInitialAction?, forceProfile: Bool, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping LinkPeerOpener) {
+    func openPeer(_ peer: EngineRawPeer, messageId: EngineMessage.Id?, action: ChatInitialAction?, forceProfile: Bool, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping LinkPeerOpener) {
         let origin = inheritedOrigin.restricting(context: context, peerId: peer.id)
         origin.perform {
             let isAlbum = if case .album = action { true } else { false }
@@ -450,9 +449,9 @@ private extension LinkResolver {
 
     func comments(username: String, threadId: Int32, commentId: Int32?) {
         let origin = InAppLinkOrigin(analyticsContext).restricting(context: context, peerId: context.peerId)
-        let firstPeer: Signal<Peer, ResolvedLinkPeerError> = origin.preserving(resolveLinkPeerSignal(username: username, context: context) |> take(1))
-        let threadSignal: Signal<(ThreadInfo, Peer), ResolvedLinkPeerError> = firstPeer |> mapToSignal { peer in
-            let messageId = MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: threadId)
+        let firstPeer: Signal<EngineRawPeer, ResolvedLinkPeerError> = origin.preserving(resolveLinkPeerSignal(username: username, context: context) |> take(1))
+        let threadSignal: Signal<(ThreadInfo, EngineRawPeer), ResolvedLinkPeerError> = firstPeer |> mapToSignal { peer in
+            let messageId = EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: threadId)
             let infoSignal: Signal<ThreadInfo, FetchChannelReplyThreadMessageError> = fetchAndPreloadReplyThreadInfo(context: context, subject: peer.isChannel ? .channelPost(messageId) : .groupMessage(messageId))
             return (infoSignal |> map { ($0, peer) }) |> mapError { _ in .missing(peer.isChannel ? .post : peerIsChannelForum(peer) ? .topic : .message) }
         }
@@ -461,13 +460,13 @@ private extension LinkResolver {
         }, error: { showResolvedLinkPeerError($0, window: window) })
     }
 
-    func openComments(_ result: ThreadInfo, peer: Peer, threadId: Int32, commentId: Int32?, origin inheritedOrigin: InAppLinkOrigin) {
+    func openComments(_ result: ThreadInfo, peer: EngineRawPeer, threadId: Int32, commentId: Int32?, origin inheritedOrigin: InAppLinkOrigin) {
         let origin = inheritedOrigin.restricting(context: context, peerId: peer.id).restricting(context: context, peerId: result.message.peerId)
         origin.perform {
-            let threadMessageId = MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: threadId)
+            let threadMessageId = EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: threadId)
             let navigation = context.bindings.rootNavigation()
             let current = chatSession(navigation.controller)
-            let commentMessageId = commentId.map { MessageId(peerId: result.message.peerId, namespace: Namespaces.Message.Cloud, id: $0) }
+            let commentMessageId = commentId.map { EngineMessage.Id(peerId: result.message.peerId, namespace: Namespaces.Message.Cloud, id: $0) }
             if let current, current.chatLocation.peerId == result.message.peerId, current.chatLocation.threadId == result.message.threadId {
                 if let analyticsContext = origin.context { current.inheritAnalyticsContext(analyticsContext) }
                 if let commentMessageId {
@@ -485,22 +484,22 @@ private extension LinkResolver {
 
     func topic(username: String, threadId: Int32, commentId: Int32?) {
         let origin = InAppLinkOrigin(analyticsContext).restricting(context: context, peerId: context.peerId)
-        let deliveredPeer: Signal<Peer, ResolvedLinkPeerError> = (resolveLinkPeerSignal(username: username, context: context) |> take(1)) |> deliverOnMainQueue
+        let deliveredPeer: Signal<EngineRawPeer, ResolvedLinkPeerError> = (resolveLinkPeerSignal(username: username, context: context) |> take(1)) |> deliverOnMainQueue
         _ = origin.preserving(pending(deliveredPeer)).start(next: { peer in
             openTopic(peer, threadId: threadId, commentId: commentId, origin: origin)
         }, error: { showResolvedLinkPeerError($0, window: window) })
     }
 
-    func openTopic(_ peer: Peer, threadId: Int32, commentId: Int32?, origin inheritedOrigin: InAppLinkOrigin) {
+    func openTopic(_ peer: EngineRawPeer, threadId: Int32, commentId: Int32?, origin inheritedOrigin: InAppLinkOrigin) {
         let origin = inheritedOrigin.restricting(context: context, peerId: peer.id)
         origin.perform {
-            let messageId = commentId.map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: $0) }
+            let messageId = commentId.map { EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: $0) }
             let ready = ForumUI.openTopic(Int64(threadId), peerId: peer.id, context: context, messageId: messageId, animated: true, addition: true, analyticsContext: origin.context)
             _ = origin.preserving(ready |> take(1)).start()
         }
     }
 
-    func story(_ username: String, storyId: Int32, messageId: MessageId?) {
+    func story(_ username: String, storyId: Int32, messageId: EngineMessage.Id?) {
         let origin = InAppLinkOrigin(analyticsContext ?? Analytics.shared.unresolvedContext()).restricting(context: context, peerId: messageId?.peerId ?? context.peerId)
         let signal = pending(namedPeer(username, context: context) |> map { $0?._asPeer() })
         _ = origin.preserving(signal).start(next: { peer in
@@ -533,7 +532,7 @@ private extension LinkResolver {
     }
 
     func boost(_ username: String) {
-        let signal: Signal<(Peer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = resolveUsername(username: username, context: context) |> mapToSignal { value in
+        let signal: Signal<(EngineRawPeer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = resolveUsername(username: username, context: context) |> mapToSignal { value in
             guard let value else { return .single(nil) }
             return combineLatest(context.engine.peers.getChannelBoostStatus(peerId: value.id), context.engine.peers.getMyBoostStatus()) |> map { (value, $0, $1) }
         }
@@ -552,7 +551,7 @@ private extension LinkResolver {
 private extension LinkResolver {
     func invite(hash: String, origin inheritedOrigin: InAppLinkOrigin, interaction: @escaping LinkPeerOpener) {
         let origin = InAppLinkOrigin(inheritedOrigin.context ?? Analytics.shared.unresolvedContext()).restricting(context: context, peerId: context.peerId)
-        let openPeer: (Peer, ChatInitialAction?) -> Void = { peer, action in
+        let openPeer: (EngineRawPeer, ChatInitialAction?) -> Void = { peer, action in
             let destination = origin.restricting(context: context, peerId: peer.id)
             destination.perform {
                 if peerIsChannelForum(peer) {
@@ -605,7 +604,7 @@ private extension LinkResolver {
                         native["analyticsContext"] = origin.context
                         _ = LoomScreens.present(state.flags.requestNeeded ? "invite.requestJoin" : "invite.joinPreview", context: context, state: InviteJoinScreens.state(state).merging(["hash": .string(hash)]) { $1 }, native: native, window: window, onResult: { result in
                             guard case let .record(fields) = result else { return }
-                            let peerId: (String) -> PeerId? = { fields[$0]?.asString.flatMap(Int64.init).map(PeerId.init) }
+                            let peerId: (String) -> EnginePeer.Id? = { fields[$0]?.asString.flatMap(Int64.init).map(EnginePeer.Id.init) }
                             switch fields["status"]?.asString {
                             case "joined":
                                 guard let id = peerId("peer") else { return }
@@ -614,7 +613,7 @@ private extension LinkResolver {
                                 })
                             case "webView":
                                 guard case let .record(webView)? = fields["webView"], let bot = webView["bot"]?.asString.flatMap(Int64.init), let queryId = webView["queryId"]?.asString.flatMap(Int64.init) else { return }
-                                openJoinChatBotWebView(context: context, botId: PeerId(bot), url: webView["url"]?.asString, queryId: queryId, joinedPeerId: webView["peer"]?.asString.flatMap(Int64.init).map(PeerId.init), analyticsContext: origin.context)
+                                openJoinChatBotWebView(context: context, botId: EnginePeer.Id(bot), url: webView["url"]?.asString, queryId: queryId, joinedPeerId: webView["peer"]?.asString.flatMap(Int64.init).map(EnginePeer.Id.init), analyticsContext: origin.context)
                             case "tooMuchJoined":
                                 FeatureNavigationAppActions.showInactiveChannelsObserved(context, .join, analyticsContext: origin.context ?? Analytics.shared.unresolvedContext())
                             default:
@@ -888,10 +887,10 @@ private extension inAppLink {
 
 private struct LinkTarget {
     let context: (any AccountContextProtocol)?
-    let peer: PeerId?
+    let peer: EnginePeer.Id?
     let kind: AnalyticsEvents.LinkOpenLinkKind?
 
-    init(_ url: String, _ context: (any AccountContextProtocol)? = nil, peer: PeerId? = nil, kind: AnalyticsEvents.LinkOpenLinkKind? = .other) {
+    init(_ url: String, _ context: (any AccountContextProtocol)? = nil, peer: EnginePeer.Id? = nil, kind: AnalyticsEvents.LinkOpenLinkKind? = .other) {
         (self.context, self.peer, self.kind) = (context, peer, url.isEmpty ? nil : kind)
     }
 

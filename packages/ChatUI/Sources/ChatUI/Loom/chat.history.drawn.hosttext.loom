@@ -1,3 +1,16 @@
 component HostTextBlock(s, x, y, f, m = null, fade = false, ins = 0, above = false) {
-    MessageText(s: s, x: x, y: y, f: f, m: m, fade: fade, ins: ins, above: above)
+    MessageText(s: s, x: x, y: y, f: f, m: m, fade: fade, ins: ins, above: above) {
+        for e, i in f.em key i {
+            let left = f.h ? e.x : x + e.x
+            let top = f.h ? e.y : y + e.y
+            if e.p && !(f.ld && f.ld[e.k]) {
+                ShimmerBlock(radius: min(4, e.w / 4)).frame(width: e.w, height: e.h).offset(x: left, y: top)
+                    .animation(f.h ? nil : m).hitThrough().accessibility(role: "none").aboveNatives(!f.h && above).id(e.id ? "\(e.id)-p" : nil)
+            }
+            TintedMedia(name: messageEmojiSource(e, f.rm) + (e.c ? ":tint" : ""), ink: e.c ?? "text")
+                .frame(width: e.w, height: e.h).offset(x: left, y: top).animation(f.h ? nil : m)
+                .hitThrough().accessibility(role: "none").aboveNatives(!f.h && above).id(e.id)
+                .onChange { if e.p && newValue.event == "load" { emit("emojiReady", e.k) } }
+        }
+    }
 }

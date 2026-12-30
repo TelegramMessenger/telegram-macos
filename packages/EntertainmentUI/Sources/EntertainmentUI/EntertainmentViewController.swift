@@ -91,7 +91,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     private var pagerWheelRejected = false
 
     private let preparationDisposable = MetaDisposable()
-    private lazy var premiumPreview = StickerPremiumPreview(account: context.account)
+    private var premiumPreview: StickerPreviewFrames?
     private var premiumShown = false
     private weak var panelScreen: LoomScreenController?
     private var willAppearFloating: (() -> Void)?
@@ -137,7 +137,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     public func update(with chatInteraction: any ChatInteractionProtocol) -> Void {
         self.chatInteraction = chatInteraction
         
-        let interactions = EntertainmentInteractions(FastSettings.entertainmentState, peerId: chatInteraction.peerId)
+        let interactions = EntertainmentInteractions(DeviceSettings.entertainmentState, peerId: chatInteraction.peerId)
 
         interactions.close = { [weak self] in
             self?.panelScreen?.closePopover()
@@ -201,7 +201,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     private init(context: any AccountContextProtocol, mode: Mode, presentation: TelegramPresentationTheme?) {
         self.context = context
         self.presentation = presentation
-        let plan = EntertainmentPanel.tabPlan(stored: FastSettings.entertainmentState, hostMode: mode.rawValue)
+        let plan = EntertainmentPanel.tabPlan(stored: DeviceSettings.entertainmentState, hostMode: mode.rawValue)
         let emojiPanel = self.emojiPanel, mediaChat = self.mediaChat
         let built = plan.tabs.compactMap { state -> PanelSection? in
             let controller: LoomScreenController?
@@ -351,7 +351,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         }
         lifecycle.commit(index)
         let state = sections[index].state
-        FastSettings.changeEntertainmentState(state)
+        DeviceSettings.changeEntertainmentState(state)
         chatInteraction?.setIsEmojiSection(state == plan.emojiSection)
     }
 
@@ -416,7 +416,12 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
 
     private func previewPremium(_ file: TelegramMediaFile) {
         premiumShown = true
-        panelScreen?.set("premium", premiumPreview.rawRecord(file: file, width: panelScreen?.bounds.width ?? 0, dark: (presentation ?? theme).colors.isDark))
+        let frames = StickerPreviewFrames(file, context: context)
+        premiumPreview = frames
+        panelScreen?.set("premium", ["sticker": .string(frames.sticker ?? ""), "effect": .string(frames.effect ?? ""),
+                                     "width": .double(Double(panelScreen?.bounds.width ?? 0)), "dark": .bool((presentation ?? theme).colors.isDark),
+                                     "stickerDimensions": StickerPremiumPreview.dimensionsRecord(file.dimensions?.size),
+                                     "effectDimensions": StickerPremiumPreview.dimensionsRecord(file.premiumEffect?.dimensions.size)])
     }
 
     private func closePremium() {
@@ -425,7 +430,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         }
         premiumShown = false
         panelScreen?.set("premium", .null)
-        premiumPreview.reset()
+        premiumPreview = nil
     }
 
     private func updateShellState() {
@@ -452,7 +457,6 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
             guard name.hasPrefix(Self.pagePrefix) else { return nil }
             return self?.page(named: String(name.dropFirst(Self.pagePrefix.count)))
         }
-        screen.layers = { [weak self] in self?.premiumPreview.hostedLayer(for: $0) }
     }
 
     public func attach(_ screen: LoomScreenController) {

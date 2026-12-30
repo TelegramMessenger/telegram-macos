@@ -239,6 +239,7 @@ final class LoomAppDataTests: XCTestCase {
         ]
         for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
         XCTAssertEqual(LoomAppDataRead.allCases.filter { $0.hostKey != nil && $0.route != .scoped }, [])
+        XCTAssertEqual([LoomAppDataRead.storyViewer, .storyComposer, .storyMentions, .webAppPage, .webAppTabs, .webAppFind].map(\.route), Array(repeating: .native, count: 6))
         let hostedActions: [(LoomAppDataAction, String)] = [
             (.searchStickers, "stickerGrid"), (.cancelStickerSearch, "stickerGrid"), (.retainStickerSearch, "stickerGrid"),
             (.removeRecentSticker, "stickerGrid"), (.favoriteSticker, "stickerGrid"), (.unfavoriteSticker, "stickerGrid"),
@@ -675,7 +676,7 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(backend.performed, [
             "navigate.peer|42", "navigate.message|42|7", "navigate.url|tg://settings",
             "chats.mute|42|-1", "chats.mute|42|0", "chats.archive|42|true",
-            "peers.block|42|false", "ui.copy|text|", "ui.share|https://t.me/telegram",
+            "ui.copy|text|", "ui.share|https://t.me/telegram",
         ])
 
         let runtime = try runtime(backend, source: writeSource)
@@ -1050,15 +1051,15 @@ final class LoomAppDataTests: XCTestCase {
     func testMiniAppTicketsRequireTheOriginalSessionAndOperation() {
         let requests = LoomAppDataRequests()
         var starts = 0
-        let ticket = requests.reserve(.webReadStorage) { starts += 1 }
-        LoomAppDataRequests().start(.webReadStorage, ticket)
-        requests.start(.webWriteStorage, ticket)
+        let ticket = requests.reserve(.viewerMessage) { starts += 1 }
+        LoomAppDataRequests().start(.viewerMessage, ticket)
+        requests.start(.viewerPeer, ticket)
         XCTAssertEqual(starts, 0)
-        requests.start(.webReadStorage, ticket)
-        requests.start(.webReadStorage, ticket)
-        let other = requests.reserve(.webShareContact) { starts += 1 }
+        requests.start(.viewerMessage, ticket)
+        requests.start(.viewerMessage, ticket)
+        let other = requests.reserve(.viewerLink) { starts += 1 }
         requests.cancel(other)
-        requests.start(.webShareContact, other)
+        requests.start(.viewerLink, other)
         XCTAssertEqual(starts, 1)
     }
 
@@ -1513,8 +1514,6 @@ final class LoomAppDataTests: XCTestCase {
             (.pickCommunityPhoto, ["42", "failed"], ["42", "failed"]), (.cancelCommunityPhoto, ["42"], ["42"]),
             (.channelAdminsSetSignatures, ["10", true, false], ["10", true, false]), (.channelAdminsOpen, ["10", "77"], ["10", "77"]),
             (.channelAdminsRemove, ["10", "removed", "77"], ["10", "removed", "77"]),
-            (.channelAdminUpdate, ["10", "77", "saved", ["changeInfo"], "Mod", false], ["10", "77", "saved", ["changeInfo"], "Mod", false]),
-            (.channelAdminUpdate, ["10", "77", "dismissed", .null, .null, false], ["10", "77", "dismissed", .null, .null, false]),
             (.channelAdminUpgradeForTransfer, ["10", "up"], ["10", "up"]),
             (.channelAdminTransfer, ["10", "77", "done", "T", "D", ["generic": "err"]], ["10", "77", "done", "T", "D", ["generic": "err"]]),
             (.recentActionsMessages, [["10"], ["10"], "a", "Original"], [["10"], ["10"], "a", "Original"]), (.recentActionsMenu, [[]], [[]]), (.recentActionsOpenPeer, ["42"], ["42"]), (.recentActionsFocusMessage, [7], [7]),
@@ -1586,7 +1585,7 @@ final class LoomAppDataTests: XCTestCase {
             (.controlDownload, ["d1", "delete"]), (.filterInventory, [["unique": true]]), (.sortInventory, ["invalid"]),
             (.reorderSaved, [["5", "5"]]), (.deleteSaved, ["bad"]), (.changeCommunityLink, ["invalid", .null]), (.payStars, [123]),
             (.loadPollVoters, [42, 0, "AQ=="]), (.copyPollText, [42, 9, ""]), (.loadCommonGroups, ["invalid"]),
-            (.roomSetVolume, ["12", .int(Int.max), false]), (.setMainTab, ["", "music"]), (.launchWebApp, [""]),
+            (.roomSetVolume, ["12", .int(Int.max), false]), (.setMainTab, ["", "music"]),
             (.cancelSharedMedia, ["files", "m1", 1]), (.fetchSharedMedia, ["files", ""]), (.enableSensitiveMedia, [""]),
             (.savedVote, [1, ["bad option"], true]), (.pollsPage, ["invalid"]), (.submitAlbumStories, [["1"], ["1"]]),
             (.mediaDeleteStories, [[4, 5], ""]), (.mediaDeleteAlbum, [9, ""]),
@@ -1712,6 +1711,8 @@ final class LoomAppDataTests: XCTestCase {
             (.setCommunityLink, ["42", "7", true], ["42", "7", true]), (.saveCommunity, ["42", .string(String(repeating: "あ", count: 128)), false], ["42", .string(String(repeating: "あ", count: 128)), false]),
             (.saveCommunity, ["42", .null, .null], ["42", .null, .null]), (.setBusinessLocation, [.string(String(repeating: "あ", count: 96)), .null, .null], [.string(String(repeating: "あ", count: 96)), .null, .null]), (.deleteCommunity, ["42"], ["42"]),
             (.toggleAntispam, ["10", true], ["10", true]), (.checkOwnershipTransfer, ["77"], ["77"]),
+            (.channelAdminUpdate, ["10", "77", ["changeInfo"], "Mod", false], ["10", "77", ["changeInfo"], "Mod", false]),
+            (.channelAdminUpdate, ["10", "77", .null, .null, false], ["10", "77", .null, .null, false]),
             (.recentActionsOpenFilters, [.null], [.null]), (.recentActionsOpenFilters, [["full": false]], [["full": false]]),
             (.loginWidgetAccept, ["1", true, false, .null], ["1", true, false, .null]),
         ]

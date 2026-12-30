@@ -1,5 +1,5 @@
 import LoomCore
-import Foundation; import LoomUI
+import Foundation
 
 enum RecordingTrimGeometry {
     static let cropInset: CGFloat = 0.15
