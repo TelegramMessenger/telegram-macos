@@ -189,23 +189,22 @@ public enum LoomScreenSource {
             ?? bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom").flatMap { try? Data(contentsOf: $0) }
     }
     private static func decodeBundled(_ data: Data, id: String, bundle: Bundle) throws -> Document {
-        do {
-            return try Document(data: data, limits: .bundled)
-        } catch {
+        do { return try Document(data: data, limits: .bundled) }
+        catch {
             guard let own = ownBinary(id: id, bundle: bundle), own != data else { throw error }
             LoomDownloadedScreens.report?(id, "\(error)")
             return try Document(data: own, limits: .bundled)
         }
     }
     static func forgetDecodedScreens() {
-        decoded.removeAllObjects()
         #if DEBUG
+        decoded.removeAllObjects()
         baselines.removeAllObjects()
-        preparedCheckoutsLock.lock()
-        preparedCheckouts.removeAll()
-        preparedCheckoutsLock.unlock()
+        preparedCheckoutsLock.withLock { preparedCheckouts.removeAll() }
         #else
         preparationLock.lock()
+        decoded.removeAllObjects()
+        opening = documentCache(UInt64?.self, limit: 8 << 20)
         preparation = nil
         preparationLock.unlock()
         #endif
@@ -223,16 +222,13 @@ public enum LoomScreenSource {
         return document
     }
     private static func takePreparedCheckout(_ key: NSString, revision: UInt64?) -> CheckoutDocument? {
-        preparedCheckoutsLock.lock()
-        defer { preparedCheckoutsLock.unlock() }
-        guard let prepared = preparedCheckouts[key], prepared.revision == revision else { return nil }
-        preparedCheckouts[key] = nil
-        return prepared
+        preparedCheckoutsLock.withLock {
+            guard preparedCheckouts[key]?.revision == revision else { return nil }
+            return preparedCheckouts.removeValue(forKey: key)
+        }
     }
     private static func hasPreparedCheckout(_ key: NSString, revision: UInt64?) -> Bool {
-        preparedCheckoutsLock.lock()
-        defer { preparedCheckoutsLock.unlock() }
-        return preparedCheckouts[key]?.revision == revision
+        preparedCheckoutsLock.withLock { preparedCheckouts[key]?.revision == revision }
     }
     private static func checkoutDocument(_ data: Data, snapshot: LoomLiveRevisions.Snapshot?, id: String, bundle: Bundle, key: NSString) throws -> CheckoutDocument {
         if let prepared = takePreparedCheckout(key, revision: snapshot?.revision) { return prepared }
@@ -256,31 +252,43 @@ public enum LoomScreenSource {
         if Self.decoded.object(forKey: key)?.version == snapshot?.revision || Self.hasPreparedCheckout(key, revision: snapshot?.revision) { return }
         guard let data = Self.bundledBinary(id: id, bundle: bundle),
               let prepared = try? Self.checkoutDocument(data, snapshot: snapshot, id: id, bundle: bundle, key: key) else { return }
-        Self.preparedCheckoutsLock.lock()
-        Self.preparedCheckouts[key] = prepared
-        Self.preparedCheckoutsLock.unlock()
+        Self.preparedCheckoutsLock.withLock { Self.preparedCheckouts[key] = prepared }
     }
     #else
-    private final class BundledPreparation {
-        let bundle: Bundle
-        let id: String
-        var prefix: Document.BinaryPrefix?
-        init(bundle: Bundle, id: String) {
-            self.bundle = bundle
-            self.id = id
+    private static var preparation: NSString?
+    private static var opening = documentCache(UInt64?.self, limit: 8 << 20)
+    private static let bundledPreparing = DispatchQueue(label: "loom.screen.bundled-prepare", qos: .userInitiated)
+    private static var openingCache: PlatformCache<NSString, CachedDocument<UInt64?>> { preparationLock.withLock { opening } }
+    #endif
+    private static let preparationLock = NSLock()
+    private static var remaining: [(source: Self, pinned: Bool)] = []
+    public static func prioritizeOpening(_ ids: String...) {
+        preparationLock.withLock {
+            for id in ids.reversed() {
+                guard let index = remaining.firstIndex(where: { $0.source.id == id }), index > 0 else { continue }
+                remaining.insert(remaining.remove(at: index), at: 0)
+            }
         }
     }
-    private static let preparationLock = NSLock()
-    private static var preparation: BundledPreparation?
-    private static let bundledPreparing = DispatchQueue(label: "loom.screen.bundled-prepare", qos: .userInitiated)
-    private static func takePreparation(id: String, bundle: Bundle) -> Document.BinaryPrefix? {
-        preparationLock.lock()
-        defer { preparationLock.unlock() }
-        guard let pending = preparation, pending.bundle == bundle else { return nil }
-        preparation = nil
-        return pending.id == id ? pending.prefix : nil
+    static func readOpening(_ sources: [Self], additional: [Self], prepare: (Document) -> Void) {
+        preparationLock.withLock { remaining = sources.map { ($0, true) } + additional.map { ($0, false) } }
+        while let (source, pinned) = preparationLock.withLock({ remaining.isEmpty ? nil : remaining.removeFirst() }) {
+            if let document = pinned ? source.openingDocument() : (try? source.bundledDocument()) { prepare(document) }
+        }
     }
-    #endif
+    private func openingDocument() -> Document? {
+        guard case let .bundled(id, bundle) = self else { return nil }
+        #if DEBUG
+        return try? bundledDocument()
+        #else
+        let key = "\(bundle.bundlePath)/\(id)" as NSString, cache = Self.openingCache
+        if let cached = cache.object(forKey: key) { return cached.document }
+        guard let data = Self.bundledBinary(id: id, bundle: bundle),
+              let document = try? Self.decodeBundled(data, id: id, bundle: bundle) else { return nil }
+        Self.cache(document, version: nil, in: cache, key: key, bytes: data.count)
+        return document
+        #endif
+    }
     public var isDocumentPrepared: Bool {
         guard case let .bundled(id, bundle) = self else { return true }
         let key = "\(bundle.bundlePath)/\(id)" as NSString
@@ -288,55 +296,41 @@ public enum LoomScreenSource {
         let revision = liveSnapshot(id: id, bundle: bundle)?.revision
         return Self.decoded.object(forKey: key)?.version == revision || Self.hasPreparedCheckout(key, revision: revision)
         #else
-        if Self.decoded.object(forKey: key) != nil { return true }
-        Self.preparationLock.lock()
-        defer { Self.preparationLock.unlock() }
-        return Self.preparation?.id == id && Self.preparation?.bundle == bundle && Self.preparation?.prefix != nil
+        return Self.decoded.object(forKey: key) != nil || Self.openingCache.object(forKey: key) != nil
         #endif
     }
     public func prepareDocumentOffMain(_ done: (() -> Void)? = nil) {
         let finish = { if let done { DispatchQueue.main.async(execute: done) } }
         guard case let .bundled(id, bundle) = self else { return finish() }
         #if DEBUG
-        Self.checkoutDecoding.async {
-            prepareCheckout(requiresLiveRevision: false)
-            finish()
-        }
+        Self.checkoutDecoding.async { prepareCheckout(requiresLiveRevision: false); finish() }
         #else
         let key = "\(bundle.bundlePath)/\(id)" as NSString
-        guard Self.decoded.object(forKey: key) == nil else { return finish() }
-        let pending = BundledPreparation(bundle: bundle, id: id)
+        guard !isDocumentPrepared else { return finish() }
         Self.preparationLock.lock()
-        guard Self.preparation == nil else {
-            Self.preparationLock.unlock()
-            return finish()
-        }
-        Self.preparation = pending
+        guard Self.preparation == nil else { Self.preparationLock.unlock(); return finish() }
+        Self.preparation = key
         Self.preparationLock.unlock()
-        Self.bundledPreparing.async { [weak pending] in
+        Self.bundledPreparing.async {
             autoreleasepool {
-                guard let pending else { return }
-                let prefix = Self.bundledBinary(id: pending.id, bundle: pending.bundle).flatMap { try? Document.prepareBinaryPrefix($0, limits: .bundled) }
+                let data = Self.bundledBinary(id: id, bundle: bundle)
+                let document = data.flatMap { try? Self.decodeBundled($0, id: id, bundle: bundle) }
                 Self.preparationLock.lock()
-                if Self.preparation === pending {
-                    if let prefix { pending.prefix = prefix } else { Self.preparation = nil }
-                }
-                Self.preparationLock.unlock()
+                defer { Self.preparationLock.unlock() }
+                guard Self.preparation === key else { return }
+                Self.preparation = nil
+                if let document, let data { Self.cache(document, version: nil, in: Self.decoded, key: key, bytes: data.count) }
             }
             finish()
         }
         #endif
     }
     public static func bundledPlan(id: String, bundle: Bundle, input: String) -> LoomValuePlan {
-        do {
-            let document = try bundled(id: id, bundle: bundle).bundledDocument()
-            guard let plan = LoomValuePlan(document: document, input: input) else {
-                preconditionFailure("Invalid Loom plan \(id) for input \(input)")
-            }
-            return plan
-        } catch {
-            preconditionFailure("Could not load Loom plan \(id): \(error)")
-        }
+        let document: Document
+        do { document = try bundled(id: id, bundle: bundle).bundledDocument() }
+        catch { preconditionFailure("Could not load Loom plan \(id): \(error)") }
+        guard let plan = LoomValuePlan(document: document, input: input) else { preconditionFailure("Invalid Loom plan \(id) for input \(input)") }
+        return plan
     }
     public func bundledDocument() throws -> Document {
         guard case let .bundled(id, bundle) = self else { return try document() }
@@ -346,14 +340,9 @@ public enum LoomScreenSource {
         if let hit = Self.decoded.object(forKey: key), hit.version == snapshot?.revision { return hit.document }
         Self.decoded.removeObject(forKey: key)
         #else
-        let prepared = Self.takePreparation(id: id, bundle: bundle)
-        if let hit = Self.decoded.object(forKey: key) { return hit.document }
-        if let prepared {
-            let document = try Document(binaryPrefix: prepared)
-            Self.cache(document, version: nil, in: Self.decoded, key: key, bytes: prepared.encodedByteCount)
-            return document
-        }
+        if let hit = Self.decoded.object(forKey: key) ?? Self.openingCache.object(forKey: key) { return hit.document }
         #endif
+        if Thread.isMainThread { Self.prioritizeOpening(id) }
         if let data = Self.bundledBinary(id: id, bundle: bundle) {
             #if DEBUG
             let checkout = try Self.checkoutDocument(data, snapshot: snapshot, id: id, bundle: bundle, key: key)

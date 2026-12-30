@@ -200,6 +200,7 @@ final class ChatHistoryLoader {
     private func start(_ input: ChatHistoryLocationInput) -> Disposable {
         ((customAnswers?(input) ?? answers(to: input)) |> deliverOnMainQueue).start(next: { [weak self] answer in
             guard let self, let host = self.host else { return }
+            if answer.window != nil, self.machine.answer?.window == nil { ChatHistoryTrace.mark("Loom chat history delivered") }
             self.send(.answered(answer, host.historyPlace))
         })
     }
@@ -211,7 +212,7 @@ final class ChatHistoryLoader {
         let account = context.account, count = input.content.count, tag = input.tag
         let data = chatHistoryAdditionalData(input.chatLocation, mode: mode)
         let reads: ChatHistoryReads = (
-            interest: { account.viewTracker.aroundMessageOfInterestHistoryViewForLocation($0, count: count, tag: tag, additionalData: data) },
+            interest: { [openingView] in openingView ?? account.viewTracker.aroundMessageOfInterestHistoryViewForLocation($0, count: count, tag: tag, additionalData: data) },
             message: { location, id, ignore, cached in
                 account.viewTracker.aroundIdMessageHistoryViewForLocation(location, count: count, ignoreRelatedChats: ignore, messageId: id, tag: tag, additionalData: data, includeAnchorWhileLoading: cached)
             },

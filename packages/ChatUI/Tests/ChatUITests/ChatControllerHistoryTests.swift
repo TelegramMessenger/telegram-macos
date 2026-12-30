@@ -74,6 +74,14 @@ final class OpenChat {
         return result!
     }
 
+    func first<T>(_ source: Signal<T, NoError>) -> T {
+        var result: T?
+        let disposable = (source |> take(1) |> deliverOnMainQueue).start(next: { result = $0 })
+        reach(within: 60) { result != nil }
+        disposable.dispose()
+        return result!
+    }
+
     func add(_ messages: [EngineTestStoreMessage], _ location: EngineTestAddMessagesLocation = .InOrder) { write { _ = $0.addMessages(messages, location: location) } }
 
     func everyMessage(in peer: EngineRawPeer, _ namespace: Int32) -> [EngineRawMessage] {
@@ -119,19 +127,17 @@ final class OpenChat {
         assertReachesAndSettles { page?.didSetReady == true && !history.isEmpty }
     }
 
-    func push(_ peer: EngineRawPeer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryViewSignal? = nil, focus: ChatFocusTarget? = nil) {
+    func push(_ peer: EngineRawPeer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryViewSignal? = nil, focus: ChatFocusTarget? = nil, prepare: () -> Void = {}) {
         let location = topic.map { makeChatTestTopic(peer.id, $0) } ?? .peer(peer.id)
         let native: [String: Any?] = ["location": location, "mode": mode, "focus": focus]
         let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, native: native.compactMapValues { $0 }) as! LoomScreenController
         self.page = page
-        chat.commentsOpeningView = opening
+        chat.openingView = opening
+        prepare()
         navigation.push(page, animated)
     }
 
-    func close() {
-        navigation.back(animated: false, checkHandler: false)
-        page = nil
-    }
+    func close() { navigation.back(animated: false, checkHandler: false); page = nil }
 
     var chat: ChatController<LoomMediaTestContext> { ChatController<LoomMediaTestContext>.binding(page)! }
     var presented: ChatController<LoomMediaTestContext>? { ChatController<LoomMediaTestContext>.binding(navigation.controller) }
@@ -177,20 +183,13 @@ final class OpenChat {
     var ids: [Int32] { messages(0 ..< history.count) }
     var shown: [Int32] { Range(history.visibleRows()).map { messages($0.clamped(to: 0 ..< history.count)) } ?? [] }
 
-    func top(_ id: Int32) -> CGFloat {
-        (0 ..< history.count).first { messages($0 ..< $0 + 1).contains(id) }.map { history.viewportRect(ofRow: $0).minY } ?? -.infinity
-    }
-
+    func top(_ id: Int32) -> CGFloat { (0 ..< history.count).first { messages($0 ..< $0 + 1).contains(id) }.map { history.viewportRect(ofRow: $0).minY } ?? -.infinity }
     func scroll(by delta: CGFloat) {
         history.setClipOrigin(NSPoint(x: 0, y: history.constrain(history.documentOffset.y + delta)), cancel: true)
         history.surfaceDidScroll()
     }
 
-    func scrollAndSettle(by delta: CGFloat) {
-        scroll(by: delta)
-        settle()
-    }
-
+    func scrollAndSettle(by delta: CGFloat) { scroll(by: delta); settle() }
     func resize(width: CGFloat, height: CGFloat) {
         window.resize(to: CGSize(width: width, height: height))
         navigation.view.setFrameSize(NSSize(width: width, height: height))
@@ -301,15 +300,51 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
-    func testABoxStillSendsToItsChatAfterTheChatWasLeft() throws {
+    func testOpeningHistoryRemainderDrainsOnceWhenNavigationUnlocks() throws {
         let chat = try openAnna([message(1, in: anna)])
-        let show = ChatUIHooks.showPreviewSender
+        let lock = try XCTUnwrap(chat.chat.page?.hostedTransitionLock)
+        lock(true)
+        let cancel = chat.chat.afterHistoryFrame { XCTFail() }
+        cancel()
+        var count = 0
+        _ = chat.chat.afterHistoryFrame { count += 1 }
+        XCTAssertEqual(count, 0)
+        lock(false)
+        lock(false)
+        XCTAssertEqual(count, 1)
+    }
+
+    func testChatMotionStartsWithTheHeaderBeforeHistory() throws {
+        for delay in [0, 50, 150, 500] {
+            let chat = try makeChat(), gate = DispatchSemaphore(value: 0)
+            chat.seed([anna], (1 ... 6).map { message($0, in: anna) })
+            let view = chat.first(chat.context.engine.peers.peerView(id: anna.id))
+            chat.context.engine.messages.debugApplySampleUpdates { _ in XCTAssertEqual(gate.wait(timeout: .now() + 5), .success) }.startStandalone()
+            chat.push(anna, animated: true) { chat.chat.mutateState { $0.header.peer = view } }
+            XCTAssertTrue(chat.presented === chat.chat && chat.navigation.isLocked)
+            XCTAssertEqual(chat.state.mainPeer?.id, anna.id)
+            func frames() -> [CGRect] { [chat.chat.genericView.inputView.frame, chat.history.view.frame] }
+            let initial = frames()
+            XCTAssertFalse(initial.contains(where: \.isEmpty))
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) {
+                XCTAssertFalse(chat.chat.appliedInitialHistory)
+                XCTAssertEqual(frames(), initial)
+                gate.signal()
+            }
+            chat.assertReachesAndSettles { chat.chat.page?.didSetReady == true && chat.shown.contains(6) }
+            XCTAssertEqual(chat.navigation.stack.count, 2)
+            XCTAssertEqual(frames(), initial)
+            chat.assertRestsAtTheNewest()
+        }
+    }
+
+    func testABoxStillSendsToItsChatAfterTheChatWasLeft() throws {
+        let chat = try openAnna([message(1, in: anna)]), show = ChatUIHooks.showPreviewSender
         defer { ChatUIHooks.showPreviewSender = show }
         var current: (() -> Bool)?
         ChatUIHooks.showPreviewSender = { _, _, _, _, _, _, validate, _ in current = validate }
         weak var left = chat.chat
-        let interaction = chat.chat.chatInteraction
-        let file = try smallFile()
+        let interaction = chat.chat.chatInteraction, file = try smallFile()
         interaction.presentPreviewSenderWithJourney?([file], true, nil, interaction.captureAnalyticsContext(), nil)
         for _ in 1 ... 2 {
             let box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
@@ -335,10 +370,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.reach { left == nil })
     }
 
-    private func holdKeys(_ type: @escaping (String) -> Void) {
-        for (key, isReturn) in [("x", false), ("enter", true)] { XCTAssertTrue(LoomTypingHold.keeps(isReturn: isReturn) { type(key) }) }
-    }
-
+    private func holdKeys(_ type: @escaping (String) -> Void) { for (key, isReturn) in [("x", false), ("enter", true)] { XCTAssertTrue(LoomTypingHold.keeps(isReturn: isReturn) { type(key) }) } }
     private func keysHeld(until end: (LoomTypingHold) -> Void) -> [String] {
         let hold = LoomTypingHold()
         var typed: [String] = []
@@ -348,6 +380,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testKeysTypedForOneChatNeverReachTheChatClickedNext() throws {
+        ChatLoomScreens.register()
         for pushes in [false, true] {
             let chat = try makeChat()
             var typed: [String] = []
@@ -375,8 +408,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnOpenChatUnderABoxTakesNoFocusAndNoHeldReturn() throws {
-        let chat = try openAnna([message(1, in: anna)])
-        let box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
+        let chat = try openAnna([message(1, in: anna)]), box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(box), for: chat.window, style: .overlay.animated(false)))
         let focus = chat.window.focusTarget
         XCTAssertEqual(keysHeld { chat.chat.endOpening($0, acts: false) }, ["x"])

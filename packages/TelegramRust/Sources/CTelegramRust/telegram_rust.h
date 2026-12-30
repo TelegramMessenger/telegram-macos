@@ -1,6 +1,9 @@
 #ifndef TELEGRAM_RUST_H
 #define TELEGRAM_RUST_H
 
+#ifdef __ANDROID__
+#include <android/trace.h>
+#endif
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

@@ -33,21 +33,21 @@ extension ChatController: ChatHistoryHost {
     }
 
     func afterHistoryFrame(_ work: @escaping () -> Void) -> () -> Void {
-        var fired = false
         var stopFrames: (() -> Void)?
         var timer: DispatchWorkItem?
-        let cancel = {
-            fired = true
+        let cancel = { [weak self] in
+            self?.remainingHistory = nil
             stopFrames?()
             stopFrames = nil
             timer?.cancel()
             timer = nil
         }
-        let run = {
-            guard !fired else { return }
+        let run = { [weak self] in
+            guard let self, timer != nil else { return }
             cancel()
-            work()
+            if self.openingTransition { self.remainingHistory = work } else { work() }
         }
+        if openingTransition { remainingHistory = work; return cancel }
         timer = DispatchWorkItem(block: run)
         stopFrames = genericView.view.loomFrames(maxFps: 0) { _ in run() }
         timer.map { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: $0) }

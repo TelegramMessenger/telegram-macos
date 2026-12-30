@@ -280,12 +280,6 @@ final class ChatLoomHistoryList {
         })
     }
 
-    static func warmDocument() {
-        #if !DEBUG
-        _ = try? LoomScreenSource.bundled(id: "chat.history.list.drawn", bundle: .module).bundledDocument()
-        #endif
-    }
-
     private static func env(_ name: String) -> CGFloat? {
         ProcessInfo.processInfo.environment[name].flatMap(Double.init).map { CGFloat($0) }
     }
