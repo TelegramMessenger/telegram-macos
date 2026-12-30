@@ -1,15 +1,18 @@
+import AppAnalytics
 import AppWiring
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import EntertainmentUI
 import Foundation
-import ImageCanvasUI
+@testable import ImageCanvasUI
 import LoomCore
+import ImageDecodeXPC
 import InputDataUI
 import LoomNavigation
 import LoomUI
-import PreviewSenderUI
+import PlatformServices
+@testable import PreviewSenderUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -94,6 +97,40 @@ final class SendWindowWiringTests: WiringTestCase {
         (loading.screen.host() as AttachmentComposer?)?.close()
         try XCTUnwrap(AttachmentComposer(LoomScreenArguments(account: context, native: ["interaction": chat, "urls": [pasted[2]]]))).close()
         waitUntil("the two others are gone") { pasted.map { FileManager.default.fileExists(atPath: $0.path) } == [true, false, false] }
+    }
+
+    func testDrawingOnACroppedAndTurnedPhotoKeepsTheCropAndTheTurn() throws {
+        let context = try start(), helpers = HeadlessIsolatedHelpers(), service = IsolatedTransport(helper: .imageDecode, backend: helpers, limits: IsolatedHelper.imageDecodeLimits), decoder = ImageDecodeClient.shared, hooks = PreviewSenderImageEditorHooks.shared
+        let reply = ImageDecodeReply(width: 80, height: 40).withPixels(Data(repeating: 255, count: 12_800), width: 80, height: 40, preserveSourceColorSpace: true)
+        helpers.handle("ImageDecodeService") { _, answer in answer(.message(reply.message)) }
+        ImageDecodeClient.install(ImageDecodeClient { service })
+        defer { ImageDecodeClient.install(decoder) }
+        defer { PreviewSenderImageEditorHooks.install(hooks) }
+        let stroke = EditImageDrawTouch(action: .draw, point: CGPoint(x: 10, y: 5), canvasSize: CGSize(width: 80, height: 40), color: PlatformColor(red: 1, green: 0, blue: 0), width: 3)
+        var edited = EditedImageData(originalUrl: try file("photo.png"), orientation: .right, paintings: [stroke]), scripted = hooks, requests: [PreviewSenderPaintRequest] = [], isDone = false, sent: TelegramMediaFile?
+        edited.selectedPixelRect = CGRect(x: 4, y: 8, width: 30, height: 60)
+        scripted.paint = { requests.append($0); return nil }
+        PreviewSenderImageEditorHooks.install(scripted)
+        let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), modal = try open(chat, ["urls": [edited.originalUrl]])
+        chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent = media.first as? TelegramMediaFile }
+        func draw(_ count: Int) -> PreviewSenderPaintRequest {
+            modal.screen.loomView?.handle("paint", [fields(session("rows", modal)?.asList?.first)["key"] ?? .null])
+            waitUntil("Draw \(count) is asked for") { requests.count == count }
+            return requests[count - 1]
+        }
+        XCTAssertTrue(draw(1).beginExport() && requests[0].applyResult(edited.originalUrl, OpaqueEditedImageData(edited)))
+        let canvas = try XCTUnwrap(hooks.paint(draw(2))?.screen.host() as EditImageCanvasSession?)
+        XCTAssertEqual([canvas.image.size] + canvas.state.touches.map { CGSize(width: $0.canvasSize.width.rounded(), height: $0.canvasSize.height.rounded()) }, [CGSize(width: 40, height: 80), CGSize(width: 40, height: 80)])
+        canvas.commitDone { isDone = $0 }
+        waitUntil("the picture is ready") { isDone }
+        settle()
+        let kept: EditedImageData? = draw(3).existingData?.unwrap()
+        XCTAssertEqual(kept?.paintings.first?.lines.map { [$0.x.rounded(), $0.y.rounded()] }, [[10, 5]])
+        XCTAssertEqual(kept?.selectedPixelRect, edited.selectedPixelRect)
+        modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
+        waitUntil("the photo is sent") { sent != nil }
+        let bytes = try Data(contentsOf: URL(fileURLWithPath: XCTUnwrap((sent?.resource as? LocalFileReferenceMediaResource)?.localFilePath))), frame = try XCTUnwrap(bytes.range(of: Data([0xFF, 0xC2]))).upperBound
+        XCTAssertEqual(Array(bytes[(frame + 3) ..< (frame + 7)]), [0, 60, 0, 30])
     }
 
     func testAGifFromThePanelKeepsItsBytesBesideAnotherFile() throws {

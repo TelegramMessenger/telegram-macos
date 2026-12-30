@@ -31,7 +31,7 @@ public struct EditedImageData : Equatable {
     public var selectedRect: NSRect = .zero {
         didSet { selectedPixelRect = nil }
     }
-    var selectedPixelRect: CGRect?
+    public internal(set) var selectedPixelRect: CGRect?
     public var orientation: Orientation?
     public var dimensions: String = "none"
     public var isHorizontalFlipped: Bool = false
@@ -54,8 +54,18 @@ public struct EditedImageData : Equatable {
         self.images = images
     }
 
-    public var hasntData: Bool {
-        return orientation == nil && dimensions == "none" && !isHorizontalFlipped && paintings.isEmpty && entities.isEmpty && images.isEmpty
+    private var hasntData: Bool { orientation == nil && dimensions == "none" && !isHorizontalFlipped && paintings.isEmpty && entities.isEmpty && images.isEmpty }
+
+    public var drawing: (strokes: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) {
+        get { turned(paintings, entities, by: -angle * (isHorizontalFlipped && abs(angle) == 90 ? 3 : 1)) }
+        set { (paintings, entities) = turned(newValue.strokes, newValue.entities, by: angle) }
+    }
+
+    private func turned(_ strokes: [EditImageDrawTouch], _ entities: [EditImageCanvasEntity], by angle: CGFloat) -> (strokes: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) {
+        (strokes.map { stroke in
+            let mapping = EditImageCanvasTransform(size: stroke.canvasSize, angle: angle, flipped: isHorizontalFlipped)
+            return .init(action: stroke.action, lines: stroke.lines.map(mapping.apply), canvasSize: mapping.size, color: stroke.color, width: stroke.width)
+        }, entities.map { $0.transformed(angle: angle, flipped: isHorizontalFlipped) })
     }
 
     public var hasAnimatedStickers: Bool {
@@ -63,7 +73,7 @@ public struct EditedImageData : Equatable {
     }
 
     public func makeImage(_ image: LoomPixelImage, interface: Bool, applyPainting: Bool = true) -> LoomPixelImage {
-        composed(image, paint: applyPainting, overlays: !interface) ?? image
+        composed(image, crop: interface ? nil : selectedPixelRect, paint: applyPainting, overlays: !interface) ?? image
     }
 
     var angle: CGFloat { orientation == .right ? 90 : orientation == .left ? -90 : orientation == .down ? 180 : 0 }
@@ -187,11 +197,7 @@ public struct EditedImageData : Equatable {
             guard let scaled = PlatformImage(image).resized(width: Int(size.width), height: Int(size.height))?.cgImage else { return nil }
             source = scaled
             cropRect = NSMakeRect(selectedRect.minX * scale, selectedRect.minY * scale, selectedRect.width * scale, selectedRect.height * scale)
-            data.images = data.images.map { image in
-                var image = image
-                image.multiplier = NSMakeSize(image.multiplier.width * scale, image.multiplier.height * scale)
-                return image
-            }
+            data = data.scaled(x: scale, y: scale)
         }
         cropRect = NSMakeRect(round(cropRect.minX), round(cropRect.minY), max(2, floor(cropRect.width / 2) * 2), max(2, floor(cropRect.height / 2) * 2))
 
@@ -280,70 +286,46 @@ public struct EditedImageData : Equatable {
         }
     }
 
-    private func exportData(imageSize: CGSize, selectedImageSize: CGSize) -> EditedImageData {
-        let outputSize = PhotoCut.size(imageSize, turned: orientation)
+    private func scaled(x: CGFloat, y: CGFloat) -> EditedImageData {
         var data = self
-        data.images = images.map { image in
-            var image = image
-            image.multiplier = CGSize(width: image.multiplier.width * outputSize.width / selectedImageSize.width,
-                                     height: image.multiplier.height * outputSize.height / selectedImageSize.height)
-            return image
+        for index in images.indices {
+            data.images[index].multiplier = CGSize(width: images[index].multiplier.width * x, height: images[index].multiplier.height * y)
         }
         return data
     }
 
-    public static func generateNewUrl(data: EditedImageData, selectedRect: NSRect, selectedImageSize: CGSize, drawPaintings: Bool = true, allowsAnimation: Bool = false) -> Signal<EditedImageExportResult, NoError> {
-        let export = { () -> EditedImageExportResult in
-            guard PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil,
-                  let image = isolatedEditorImage(contentsOf: data.originalUrl) else {
-                return .failure
-            }
-            if selectedRect == CGRect(origin: .zero, size: selectedImageSize), data.hasntData {
-                return .success(data.originalUrl)
-            }
-            let exportData = data.exportData(imageSize: image.size, selectedImageSize: selectedImageSize)
-            guard let crop = PhotoCut.crop(selectedRect, from: selectedImageSize, to: PhotoCut.size(image.size, turned: exportData.orientation)),
-                  let cropped = exportData.composed(image, crop: crop, paint: drawPaintings) else {
-                return .failure
-            }
-            return editImageExportToTemp(cropped).map { .success($0) } ?? .failure
+    public static func generateNewUrl(data: EditedImageData, selectedRect: NSRect, selectedImageSize: CGSize, allowsAnimation: Bool = false) -> Signal<EditedImageExportResult, NoError> {
+        let source = { () -> (image: LoomPixelImage, data: EditedImageData, crop: CGRect)? in
+            guard PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil, let image = isolatedEditorImage(contentsOf: data.originalUrl) else { return nil }
+            let turned = PhotoCut.size(image.size, turned: data.orientation)
+            return PhotoCut.crop(selectedRect, from: selectedImageSize, to: turned).map { (image, data.scaled(x: turned.width / selectedImageSize.width, y: turned.height / selectedImageSize.height), $0) }
         }
-        let still: Signal<EditedImageExportResult, NoError> = Signal { subscriber in
-            subscriber.putNext(export())
+        if allowsAnimation, data.hasAnimatedStickers, Platform.current.videoMedia != nil {
+            return renderAnimatedPhoto(source) |> map { url in
+                guard let url else { return .failure }
+                EditedPhotoVideos.shared.add(path: url.path)
+                return .success(url)
+            }
+        }
+        return Signal { subscriber in
+            let isOriginal = selectedRect == CGRect(origin: .zero, size: selectedImageSize) && data.hasntData
+            let url = source().flatMap { isOriginal ? data.originalUrl : $0.data.composed($0.image, crop: $0.crop).flatMap { editImageExportToTemp($0) } }
+            subscriber.putNext(url.map { .success($0) } ?? .failure)
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(exportQueue)
-
-        guard allowsAnimation, drawPaintings, data.hasAnimatedStickers, Platform.current.videoMedia != nil,
-              PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else { return still }
-        let video = renderAnimatedPhoto(data: data) {
-            isolatedEditorImage(contentsOf: data.originalUrl)
-        } selectedRect: { image in
-            PhotoCut.crop(selectedRect, from: selectedImageSize, to: PhotoCut.size(image.size, turned: data.orientation)) ?? .zero
-        } exportData: { image in
-            data.exportData(imageSize: image.size, selectedImageSize: selectedImageSize)
-        }
-        return video |> mapToSignal { url in
-            if let url {
-                EditedPhotoVideos.shared.add(path: url.path)
-                return .single(.success(url))
-            }
-            return .single(.failure)
-        }
     }
 
     public func renderAnimatedPhoto(_ image: LoomPixelImage) -> Signal<URL?, NoError> {
-        return Self.renderAnimatedPhoto(data: self, image: { image }, selectedRect: { CGRect(origin: .zero, size: $0.size) })
+        return Self.renderAnimatedPhoto { (image, self, CGRect(origin: .zero, size: image.size)) }
     }
 
-    private static func renderAnimatedPhoto(data: EditedImageData, image: @escaping () -> LoomPixelImage?,
-                                            selectedRect: @escaping (LoomPixelImage) -> CGRect,
-                                            exportData: ((LoomPixelImage) -> EditedImageData)? = nil) -> Signal<URL?, NoError> {
+    private static func renderAnimatedPhoto(_ source: @escaping () -> (image: LoomPixelImage, data: EditedImageData, crop: CGRect)?) -> Signal<URL?, NoError> {
         return Signal { subscriber in
             let cancelled = Atomic(value: false)
             videoQueue.async {
                 let isCancelled = { cancelled.with { $0 } }
-                let url = image().flatMap { self.makeVideo($0, data: exportData?($0) ?? data, selectedRect: selectedRect($0), isCancelled: isCancelled) }
+                let url = source().flatMap { makeVideo($0.image, data: $0.data, selectedRect: $0.crop, isCancelled: isCancelled) }
                 if isCancelled() {
                     if let url { try? FileManager.default.removeItem(at: url) }
                     return
@@ -361,23 +343,4 @@ public struct EditedImageData : Equatable {
 
 func editCanvasImage(_ name: String) -> LoomImage? {
     TelegramVectorIcons.image(named: name)
-}
-
-extension EditedImageData {
-    func strokeAngle(restoring: Bool) -> CGFloat {
-        restoring ? -angle * (isHorizontalFlipped && abs(angle) == 90 ? 3 : 1) : angle
-    }
-}
-
-extension EditImageCanvasEntity {
-    func transform(_ data: EditedImageData, restore: Bool = false) -> Self {
-        transformed(angle: data.strokeAngle(restoring: restore), flipped: data.isHorizontalFlipped)
-    }
-}
-
-extension EditImageDrawTouch {
-    func transform(_ data: EditedImageData, restore: Bool = false) -> EditImageDrawTouch {
-        let mapping = EditImageCanvasTransform(size: canvasSize, angle: data.strokeAngle(restoring: restore), flipped: data.isHorizontalFlipped)
-        return .init(action: action, lines: lines.map(mapping.apply), canvasSize: mapping.size, color: color, width: width)
-    }
 }

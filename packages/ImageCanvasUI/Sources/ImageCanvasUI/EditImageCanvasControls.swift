@@ -151,10 +151,9 @@ final class ImageCanvasHost: LoomBoundLibrary {
                 guard let bitmap else { restore(); self.fail(); return }
                 let editor: ModalPresentable?
                 if operation == "openDraw" {
-                    editor = makeImageCanvas(bitmap, context: context, actions: data.paintings.map { $0.transform(data, restore: true) }, entities: data.entities.map { $0.transform(data, restore: true) },
+                    editor = makeImageCanvas(bitmap, context: context, actions: data.drawing.strokes, entities: data.drawing.entities,
                         options: EditImageCanvasOptions(analyticsContext: analytics), keeps: ["avatar", "story"].allSatisfy { self.surface.view.value(of: $0)?.isTruthy != true }, closed: restore) { [weak self] strokes, entities in
-                        self?.data.paintings = strokes.map { $0.transform(data) }
-                        self?.data.entities = entities.map { $0.transform(data) }
+                        self?.data.drawing = (strokes, entities)
                         self?.paintChanged()
                     } as? ModalPresentable
                 } else if #available(macOS 14, *) {

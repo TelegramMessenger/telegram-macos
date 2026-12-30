@@ -219,13 +219,13 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let entity = EditImageCanvasEntity(id: 8, content: .shape(shape), position: origin, rotation: 0.25, referenceSize: reference)
         for orientation in [nil, .right, .down, .left] as [EditedImageData.Orientation?] {
             for flipped in [false, true] {
-                let data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), orientation: orientation, isHorizontalFlipped: flipped)
-                let point = stroke.transform(data)
-                let position = entity.transform(data)
+                var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), orientation: orientation, isHorizontalFlipped: flipped)
+                data.drawing = ([stroke], [entity])
+                let point = data.paintings[0], position = data.entities[0]
                 XCTAssertEqual(point.lines.first?.x, position.position.x)
                 XCTAssertEqual(point.lines.first?.y, position.position.y)
                 XCTAssertEqual(point.width, 7)
-                let roundTrip = point.transform(data, restore: true)
+                let roundTrip = data.drawing.strokes[0]
                 XCTAssertEqual(roundTrip.lines[0].x, origin.x, accuracy: 0.000001)
                 XCTAssertEqual(roundTrip.lines[0].y, origin.y, accuracy: 0.000001)
             }
