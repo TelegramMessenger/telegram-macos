@@ -27,6 +27,16 @@ test "searching does not page the recent chats while results arrive" {
     expectCall("ui.request", count: 0)
 }
 
+test "after a search the end of the shortened list asks for more again" {
+    set(initialized: true, initData: ["ready": true, "limit": 1], list: ["ready": true, "query": "", "items": [["kind": "peer", "id": "a"], ["kind": "peer", "id": "b"]]])
+    handle("scrollEnd")
+    handle("searchChanged", args: ["x"])
+    handle("searchChanged", args: [""])
+    set(list: ["ready": true, "query": "", "items": [["kind": "peer", "id": "a"]]])
+    handle("scrollEnd")
+    expectCall("ui.request", args: [["loadMore", 300]], count: 1)
+}
+
 test "a picker opened without a query makes no search request" {
     set(initData: ["ready": true, "limit": 1, "selected": []])
     handle("appear")
@@ -461,4 +471,23 @@ test "ticked people count as unsaved until they are unticked" {
     expect(picksChanged())
     handle("togglePeer", args: ["10"])
     expect(!picksChanged())
+}
+
+test "the owner picker loads on past a page that adds no eligible row" {
+    scenario("membersWithMore")
+    handle("change", args: ["list"])
+    expectCall("ui.request", args: [["loadMore", 200]], count: 1)
+}
+
+test "a short first page loads on without a scroll" {
+    scenario("shortFirstPage")
+    handle("change", args: ["list"])
+    expectCall("ui.request", args: [["loadMore", 200]], count: 1)
+}
+
+test "new rows wait for the scroll" {
+    scenario("membersWithMore")
+    set(lastRecentCount: 30)
+    handle("change", args: ["list"])
+    expectCall("ui.request", count: 0)
 }
