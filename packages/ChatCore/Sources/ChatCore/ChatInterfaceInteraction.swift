@@ -682,6 +682,7 @@ public final class ChatInteraction {
         }
     }
     public var focusInputField:()->Void = {}
+    public var focusSearch:()->Void = {}
     public var openInfo:(EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void = {_,_,_,_  in}
     public var openInfoWithAnalytics: ((EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?, AnalyticsContext) -> Void)?
     public func openInfoObserved(_ peerId: EnginePeer.Id, _ toChat: Bool, _ postId: EngineMessage.Id?, _ action: ChatInitialAction?, analyticsContext: AnalyticsContext) {
