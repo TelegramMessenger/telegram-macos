@@ -1,0 +1,19 @@
+test "large numbers of joined people are shortened" {
+    expect(shortCount("1500 joined", 1500) == formatCompactNumber(1500) + " joined")
+    expect(shortCount("999 joined", 999) == "999 joined")
+}
+
+test "the time left of a link, from a second to weeks" {
+    expect(usage(["joined": 3, "expires": 1059], 1000.5) == "3 joined • expires in 00:00:59")
+    expect(usage(["joined": 3, "expires": 4661], 1000) == "3 joined • expires in 01:01:01")
+    expect(usage(["joined": 3, "expires": 91000], 1000) == "3 joined • expires in 2 days")
+    expect(usage(["joined": 3, "expires": 605800], 1000) == "3 joined • expires in 1 week")
+    expect(usage(["joined": 3, "expires": 1210600], 1000) == "3 joined • expires in 2 weeks")
+    expect(usage(["joined": 3, "expires": 1297000], 1000) == "3 joined • expires in 3 weeks")
+}
+
+test "a link ends with its time or its last place" {
+    expect(!ended(["joined": 3, "expires": 1001], 1000.9) && ended(["joined": 3, "expires": 1000], 1000))
+    expect(!ended(["joined": 9, "limit": 10], 1000) && ended(["joined": 10, "limit": 10], 1000))
+    expect(usage(["joined": 10, "limit": 10, "expires": 2000], 1000) == "10 joined • expired")
+}

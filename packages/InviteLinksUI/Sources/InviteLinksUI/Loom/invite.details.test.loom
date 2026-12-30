@@ -549,3 +549,42 @@ test "revoke re-checks that the link is still active and not owned by a bot" {
     handle("revoke")
     expectCall("peers.revokeInviteLink", count: 0)
 }
+
+test "the page says how long a link still works" {
+    expect(!element("linkStatus").exists)
+    set(details: [...details, "invite": [...details.invite, "expires": 1700000060]])
+    expect(element("linkStatus").text == "3 joined, 2 requests • expires in 00:01:00")
+    expect(element("linkStatus").frame.y >= element("linkMenu").frame.y + element("linkMenu").frame.height)
+}
+
+test "the line changes when the time of the link runs out on the open page" {
+    scenario("lastSecond")
+    set(details: [...details, "invite": [...details.invite, "expires": 1700000060]])
+    expect(element("linkStatus").text == "3 joined, 2 requests • expires in 00:00:01" && canShare())
+    set(now: 1700000060)
+    expect(element("linkStatus").text == "3 joined • expired" && !canShare())
+}
+
+test "a page that is still waiting for the clock says nothing about the time" {
+    set(details: [...details, "invite": [...details.invite, "expires": 1700000060]], now: 0)
+    expect(!element("linkStatus").exists)
+}
+
+test "the page says how many places are left and that none are" {
+    set(details: [...details, "invite": [...details.invite, "limit": 5]])
+    expect(element("linkStatus").text == "3 joined • 2 remaining")
+    set(details: [...details, "invite": [...details.invite, "limit": 3]])
+    expect(element("linkStatus").text == "3 joined • expired")
+    set(details: [...details, "joinedCount": 4, "invite": [...details.invite, "joined": 1, "limit": 4]])
+    expect(element("linkStatus").text == "4 joined • expired" && !canShare())
+}
+
+test "a revoked link has no line under it" {
+    set(now: 1700000000, details: [...details, "invite": [...details.invite, "revoked": true, "expires": 1600000000, "limit": 3]])
+    expect(!element("linkStatus").exists)
+}
+
+test "a link nobody used keeps its own sentence about the limit" {
+    scenario("limit")
+    expect(element("usageLimit").exists && !element("linkStatus").exists)
+}
