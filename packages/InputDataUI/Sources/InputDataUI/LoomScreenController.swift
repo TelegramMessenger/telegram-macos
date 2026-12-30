@@ -131,7 +131,18 @@ public enum LoomScreenSource {
         let directory: String
         let id: String
     }
+    private static let exportedDefaultsLock = NSLock()
     private static var exportedDefaults = Set<ExportKey>(), imageNames: [String: [String]] = [:]
+    private static func claimDefaultExport(_ key: ExportKey) -> Bool {
+        exportedDefaultsLock.lock()
+        defer { exportedDefaultsLock.unlock() }
+        return exportedDefaults.insert(key).inserted
+    }
+    private static func releaseDefaultExport(_ key: ExportKey) {
+        exportedDefaultsLock.lock()
+        defer { exportedDefaultsLock.unlock() }
+        exportedDefaults.remove(key)
+    }
     static func forgetImageNames(_ ids: Set<String>) { imageNames = imageNames.filter { !ids.contains($0.key) } }
     static func prefetchImages(_ id: String?, _ document: Document, asyncInDebug: Bool, prefetch: @escaping ([String]) -> Void) {
         #if DEBUG
@@ -152,7 +163,18 @@ public enum LoomScreenSource {
         guard bundled.meta["sensitive"]?.isTruthy != true else { return (bundled, .bundled, nil) }
         if let directory = resolver.directory {
             let key = ExportKey(directory: directory.standardizedFileURL.path, id: id)
-            if Self.exportedDefaults.insert(key).inserted { let source = self; (Self.exportQueueForTesting ?? Self.exportQueue).async { if let text = source.bundledSource { resolver.exportDefault(id: id, source: text) } } }
+            if Self.claimDefaultExport(key) {
+                let source = self
+                (Self.exportQueueForTesting ?? Self.exportQueue).async {
+                    guard let text = source.bundledSource else {
+                        Self.releaseDefaultExport(key)
+                        return
+                    }
+                    if !resolver.exportDefault(id: id, source: text) {
+                        Self.releaseDefaultExport(key)
+                    }
+                }
+            }
         }
         step("export")
         let (document, origin) = resolver.resolve(id: id, bundled: bundled, opening: true)

@@ -151,6 +151,28 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         queue.sync {}
         XCTAssertEqual(try String(contentsOf: secondExport, encoding: .utf8), sourceText)
     }
+
+    func testEmbeddedScreenRetriesDefaultExportAfterWriteFailure() throws {
+        let id = "test.embedded.export-retry-\(UUID().uuidString)"
+        let sourceText = "Text(\"Exported\")"
+        let blocked = root.appendingPathComponent("blocked")
+        try Data().write(to: blocked)
+        let queue = DispatchQueue(label: "loom.embedded.export-retry-test")
+        let previousQueue = LoomScreenSource.exportQueueForTesting
+        LoomScreenSource.exportQueueForTesting = queue
+        defer { LoomScreenSource.exportQueueForTesting = previousQueue }
+
+        let source = LoomScreenSource.screen(id: id, bundled: sourceText)
+        _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: blocked), account: nil, frame: frame))
+        queue.sync {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: blocked.appendingPathComponent("\(id).default.loom").path))
+
+        try FileManager.default.removeItem(at: blocked)
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+        _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: blocked), account: nil, frame: frame))
+        queue.sync {}
+        XCTAssertEqual(try String(contentsOf: blocked.appendingPathComponent("\(id).default.loom"), encoding: .utf8), sourceText)
+    }
     #endif
 
     func testAKeyItsDocumentPassesOnIsNotTaken() throws {
