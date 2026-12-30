@@ -177,6 +177,14 @@ test "Raw tools, selectedText fontId, and selectedKind drive chrome and delete/c
     expect(element("text-font").exists && !element("tools-row").exists)
 }
 
+test "The checked opaque shape color leaves Redo intact" {
+    set(data: ["selectedKind": "shape", "currentColor": "#FFFFFF", "currentColorAlpha": 1, "currentRGBA": [1, 1, 1, 1], "canRedo": true])
+    handle("selectPresetColor", args: ["#FFFFFF"])
+    expectCall("ui.publish", count: 0)
+    handle("selectPresetColor", args: ["#FF453A"])
+    expectCall("ui.publish", args: [["selectColor", "#FF453A", true]], count: 1)
+}
+
 test "canvasState fixtures 1" {
     expect(toolHasBand("pen") == true)
     expect(toolHasTip("pen") == true)
@@ -896,6 +904,14 @@ test "Size slider accessibility step from 0.333" {
     expect(percentText(0.43300000000000005) == "43%")
 }
 
+test "Scrolling beyond maximum shape size does not consume Redo" {
+    set(data: ["selectedKind": "shape", "size": 1, "canRedo": true])
+    handle("sizeScroll", args: [3, false])
+    expectCall("ui.publish", args: [["updateSize", 1, true]], count: 0)
+    handle("sizeScroll", args: [-3, false])
+    expectCall("ui.publish", args: [["updateSize", 0.9, true]], count: 1)
+}
+
 test "Scrolling over the size slider commits like the native slider" {
     set(data: ["selectedKind": "none", "size": 0.5])
     handle("sizeScroll", args: [3, false])
@@ -910,6 +926,14 @@ test "a library notice shows its toast" {
     expectCall("ui.toast", args: ["No subject found in this photo."])
     expect(noticeKey("linkLimit") == "EditImage.CanvasController.LinkStickerLimit")
     expect(noticeKey("reactionLimit") == "EditImage.CanvasController.ReactionStickerLimit")
+}
+
+test "Picking the current text face does not consume Redo" {
+    set(data: ["selectedKind": "text", "selectedText": ["fontId": 3, "fonts": [0, 3]], "canRedo": true, "isEditingText": false])
+    handle("fontPicked", args: [3])
+    expectCall("ui.publish", count: 0)
+    handle("fontPicked", args: [0])
+    expectCall("ui.publish", args: [["setTextFont", 0]], count: 1)
 }
 
 test "Window shortcuts pick tools and delete only when no text is being edited" {
