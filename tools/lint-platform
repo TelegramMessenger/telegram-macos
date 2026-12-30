@@ -11,7 +11,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lint_common import CountBaseline, SWIFT_PATHS, grown_totals, lowered_counts, plural, production_swift, source_owner as package_of
+from lint_common import CountBaseline, SWIFT_PATHS, check_complete_sources, grown_totals, lowered_counts, plural, production_swift, source_owner as package_of
 from swift_masking import mask_source as masked_source
 
 BASELINE = "tools/lint-platform.baseline.json"
@@ -108,18 +108,6 @@ SERVICE_NAMES = tuple(s.name for s in SERVICES)
 
 def counted(path):
     return production_swift(path) and not path.startswith(PLATFORM_LAYER)
-
-
-def check_complete_sources(root: str) -> None:
-    command = ["git", "-C", root, "ls-files", "-t", "-z", "--cached", "--", *SWIFT_PATHS]
-    result = subprocess.run(command, capture_output=True, check=True)
-    omitted = [
-        entry[2:] for entry in os.fsdecode(result.stdout).split("\0")
-        if entry.startswith("S ") and counted(entry[2:]) and not os.path.lexists(os.path.join(root, entry[2:]))
-    ]
-    if omitted:
-        raise RuntimeError(f"sparse checkout omits {plural(len(omitted), 'platform source')} (first: {omitted[0]}). "
-                           "Use a complete checkout before running CI or updating the baseline.")
 
 
 def windows_path(path):
@@ -258,7 +246,7 @@ def main(argv):
     started = time.time()
     try:
         if args.ci or args.update_baseline:
-            check_complete_sources(root)
+            check_complete_sources(root, SWIFT_PATHS, counted)
         uses = scan(root, args.paths)
         ceilings = load_baseline(root)
     except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError) as error:
