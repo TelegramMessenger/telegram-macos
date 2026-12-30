@@ -28,7 +28,7 @@ let package = Package(
             dependencies: [
                 .product(name: "PeerDisplayName", package: "TelegramUtils"),
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/StatisticsUI",
@@ -40,7 +40,6 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             ]),
