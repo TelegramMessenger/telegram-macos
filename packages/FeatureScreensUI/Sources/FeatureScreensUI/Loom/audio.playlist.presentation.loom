@@ -44,8 +44,8 @@ func playback(data) {
         "cover": track.cover == nil ? "" : ((track.profileCover ? "profile-artwork:" : "playlist-cover:") + track.cover),
         "title": track.title == "" ? track.artist : track.title,
         "artist": track.title == "" ? "" : track.artist,
-        "played": timeline.played == nil ? " " : timer.timerText(timeline.played),
-        "remaining": timeline.remaining == nil ? " " : timer.timerText(timeline.remaining)
+        "played": timeline.played == nil ? " " : timer.clock(timeline.played),
+        "remaining": timeline.remaining == nil ? " " : timer.clock(timeline.remaining)
     ]
 }
 
@@ -75,7 +75,7 @@ func menuCommand(id) = contains(["normal", "random", "reversed"], id) ? "setOrde
 
 func trackIndex(items, id) = findIndex(items, item => item.id == id)
 
-func trackLength(item) = item == nil ? nil : item.duration == nil ? "" : timer.timerText(item.duration)
+func trackLength(item) = item == nil ? nil : item.duration == nil ? "" : timer.clock(item.duration)
 
 func trackSubtitle(item) = item.artist == "" ? (item.size == nil ? "" : sizes.text(item.size))
     : trackLength(item) == "" ? item.artist : trackLength(item) + " • " + item.artist

@@ -30,6 +30,14 @@
     "search": {"state": {"query": "ger"}},
     "code": {"state": {"query": "AR"}},
     "multiple": {"state": {"multiple": true, "selected": ["en", "fr"], "excluded": ["it"]}},
-    "nomatch": {"state": {"query": "zzz"}}
+    "nomatch": {"state": {"query": "zzz"}},
+    "accented": {
+      "libraries": {
+        "newsSettings.languages": {"value": [
+          {"code": "en", "title": "Inglés"}, {"code": "es", "title": "Español"},
+          {"code": "fr", "title": "Français"}, {"code": "tr", "title": "Türkçe"}
+        ]}
+      }
+    }
   }
 }

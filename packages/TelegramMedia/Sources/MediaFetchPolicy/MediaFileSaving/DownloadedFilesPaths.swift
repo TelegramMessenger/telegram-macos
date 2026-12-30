@@ -30,20 +30,12 @@ struct DownloadedFilesPaths: Codable, Equatable {
     }
 
     func withAddedPath(_ path: DownloadedPath) -> DownloadedFilesPaths {
-        var paths = self.paths
-        if let index = paths.firstIndex(where: { $0.id == path.id }) {
-            paths[index] = path
-        } else {
-            paths.append(path)
-        }
-        return DownloadedFilesPaths(paths: paths)
+        DownloadedFilesPaths(paths: paths.filter { $0.id != path.id } + [path])
     }
 }
 
 func downloadedFilePaths(_ engine: TelegramEngine) -> Signal<DownloadedFilesPaths, NoError> {
-    return engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.downloadedPaths)) |> map { entry in
-        return entry?.get(DownloadedFilesPaths.self) ?? DownloadedFilesPaths.defaultValue
-    }
+    return engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.downloadedPaths)) |> map { $0?.get(DownloadedFilesPaths.self) ?? .defaultValue }
 }
 
 func updateDownloadedFilePaths(_ engine: TelegramEngine, _ f: @escaping(DownloadedFilesPaths) -> DownloadedFilesPaths) -> Signal<Never, NoError> {

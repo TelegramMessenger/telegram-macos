@@ -8,6 +8,7 @@ type Particle = [f64; 6];
 const BAND: f64 = 10.;
 const EDGE: f64 = 4.;
 const REFILL: f64 = 0.36;
+const SWIFT_REFERENCE_TURN: f64 = 6283. / 1000.;
 fn hash(x: i32, y: i32) -> f64 {
     let mut h = (x as u32).wrapping_mul(0x8DA6_B343) ^ (y as u32).wrapping_mul(0xD816_3841);
     h ^= h >> 13;
@@ -151,8 +152,8 @@ fn dust_seed(k: i64, s: State, w: f64, h: f64, start: f64) -> Option<DustSeed> {
         edge_x,
         vx: (8. + 24. * r(4)) * speed,
         vy: (4. + 14. * r(5)) * speed,
-        phase_x: 6.283 * r(6),
-        phase_y: 6.283 * r(7),
+        phase_x: SWIFT_REFERENCE_TURN * r(6),
+        phase_y: SWIFT_REFERENCE_TURN * r(7),
         radius: if spark {
             0.6
         } else {
@@ -299,7 +300,7 @@ fn shatter_seeds(w: f64, front: f64) -> Vec<ShatterSeed> {
             speed,
             life,
             fine,
-            phase: 6.283 * r(6),
+            phase: SWIFT_REFERENCE_TURN * r(6),
             fall: 10. + 16. * r(7),
             size,
         });

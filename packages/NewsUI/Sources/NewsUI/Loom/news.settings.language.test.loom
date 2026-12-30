@@ -112,3 +112,14 @@ test "the live translation target follows settings and closes when disabled" {
     handle("open", args: ["lang_es"])
     expectCall("newsSettings.setTranslation", count: 1)
 }
+
+test "a language is found when its name is typed without accents" {
+    scenario("accented")
+    set(selected: [], multiple: false, excluded: [], query: "espanol")
+    expect(element("lang_es").exists && !element("lang_tr").exists && !element("searchEmpty").exists)
+    set(query: "TURKCE")
+    expect(element("lang_tr").exists && !element("lang_es").exists)
+    set(query: "francais")
+    key("return")
+    expectCall("ui.done", args: [["fr"]], count: 1)
+}

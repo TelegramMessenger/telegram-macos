@@ -2,7 +2,7 @@ import ChatCore
 import Foundation
 import LoomCore
 import LoomTelegram
-import LoomUI
+import PlatformServices
 import PreviewSenderRules
 
 final class MediaGroupPreviewRowItem: PreviewSenderItem {
@@ -31,7 +31,7 @@ final class MediaGroupPreviewRowItem: PreviewSenderItem {
     var photoSide: Int32 { tiles.map(\.facts).filter(\.image).map { max($0.pixelWidth ?? 0, $0.pixelHeight ?? 0) }.max() ?? 0 }
 
     static func layout(width: CGFloat, indices: [Int], sizeFor: (Int) -> CGSize, place: (Int, CGRect) -> Void) -> CGSize {
-        let grid = ChatAlbumGrid(sizes: indices.map(sizeFor), maxSize: CGSize(width: width, height: width), spacing: 4, preview: true, scale: System.backingScale)
+        let grid = ChatAlbumGrid(sizes: indices.map(sizeFor), maxSize: CGSize(width: width, height: width), spacing: 4, preview: true, scale: Platform.current.screens.main?.backingScaleFactor ?? 2)
         for (offset, index) in indices.enumerated() {
             place(index, grid.cells.indices.contains(offset) ? grid.cells[offset].layoutFrame : .zero)
         }

@@ -5,6 +5,7 @@ import ChatUI
 import ChatModeTypes
 import HiddenChats
 import Foundation
+import FoundationUtils
 import InputDataUI
 import LockdownDialogs
 import LockdownMode
@@ -301,7 +302,7 @@ private func openLinkedPeer(_ context: any AccountContextProtocol, _ peerId: Eng
 
 private func entityLinkValue(_ entities: [MessageTextEntity], _ text: String, at location: Int, context: any AccountContextProtocol,
                              openInfo: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void) -> Any? {
-    let source = text.normalizedMarkOrder as NSString
+    let source = text.sortedMarks as NSString
     let covering = concatMessageAttributes(entities)
         .filter { $0.range.lowerBound <= location && location < min($0.range.upperBound, source.length) }
         .sorted { $0.range.lowerBound < $1.range.lowerBound }

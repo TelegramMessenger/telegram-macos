@@ -8,7 +8,8 @@ public extension EngineRawMessage {
     }
 }
 
-public func resolveFormattedDateEntities(_ text: String, entities: [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) {
+public func resolveFormattedDateEntities(_ input: String, entities: [MessageTextEntity], normalize: (String) -> String = { $0 }) -> (text: String, entities: [MessageTextEntity]) {
+    let text = normalize(input)
     var dateEntities: [(entityIndex: Int, range: Range<Int>, format: MessageTextEntityType.DateTimeFormat, date: Int32)] = []
     for (index, entity) in entities.enumerated() {
         if case let .FormattedDate(format?, date) = entity.type {
@@ -18,104 +19,59 @@ public func resolveFormattedDateEntities(_ text: String, entities: [MessageTextE
     if dateEntities.isEmpty {
         return (text, entities)
     }
-    if dateEntities.count > 1 {
-        dateEntities.sort { $0.range.lowerBound < $1.range.lowerBound }
-    }
+    dateEntities.sort { $0.range.lowerBound < $1.range.lowerBound }
 
     let source = text as NSString
     let sourceLength = source.length
-    var replacements: [(lower: Int, upper: Int, newStart: Int, newLength: Int, cumulativeShift: Int, text: String, entityIndex: Int)] = []
+    var result = ""
+    result.reserveCapacity(sourceLength)
+    var replacements: [(original: Range<Int>, shown: Range<Int>, shift: Int)] = []
     replacements.reserveCapacity(dateEntities.count)
+    var replacementByEntity = [Int](repeating: -1, count: entities.count)
     var lastRawUpper = Int.min
     var cursor = 0
-    var runningShift = 0
-    for item in dateEntities {
-        if !replacements.isEmpty, item.range.lowerBound < lastRawUpper {
-            continue
-        }
+    for item in dateEntities where item.range.lowerBound >= lastRawUpper {
         lastRawUpper = item.range.upperBound
         let formatted = formatDateTimeEntity(format: item.format, date: item.date)
         let lower = max(cursor, min(item.range.lowerBound, sourceLength))
         let upper = max(lower, min(item.range.upperBound, sourceLength))
-        let newLength = formatted.utf16.count
-        let newStart = lower + runningShift
-        runningShift += newLength - (upper - lower)
-        replacements.append((lower, upper, newStart, newLength, runningShift, formatted, item.entityIndex))
+        result += source.substring(with: NSRange(cursor ..< lower))
+        result += formatted
+        let start = lower + (replacements.last?.shift ?? 0)
+        let end = start + formatted.utf16.count
+        replacementByEntity[item.entityIndex] = replacements.count
+        replacements.append((lower ..< upper, start ..< end, end - upper))
         cursor = upper
     }
-
-    var result = ""
-    result.reserveCapacity(max(0, sourceLength + runningShift))
-    cursor = 0
-    for replacement in replacements {
-        result += source.substring(with: NSRange(location: cursor, length: replacement.lower - cursor))
-        result += replacement.text
-        cursor = replacement.upper
-    }
-    result += source.substring(with: NSRange(location: cursor, length: sourceLength - cursor))
-
-    let replacementCount = replacements.count
-    var replacementByEntity = [Int](repeating: -1, count: entities.count)
-    for (replacementIndex, replacement) in replacements.enumerated() {
-        replacementByEntity[replacement.entityIndex] = replacementIndex
-    }
+    result += source.substring(with: NSRange(cursor ..< sourceLength))
 
     func mapOffset(_ offset: Int, isUpperBound: Bool) -> Int {
-        if replacementCount == 1 {
-            let replacement = replacements[0]
-            if replacement.lower == replacement.upper {
-                if offset > replacement.upper || (offset == replacement.upper && !isUpperBound) {
-                    return offset + replacement.newLength
-                }
-                return offset
-            }
-            if offset >= replacement.upper {
-                return offset + replacement.cumulativeShift
-            }
-            if offset > replacement.lower {
-                return replacement.newStart + (isUpperBound ? replacement.newLength : 0)
-            }
-            return offset
-        }
         var lo = 0
-        var hi = replacementCount
+        var hi = replacements.count
         while lo < hi {
             let mid = lo + (hi - lo) / 2
-            let replacement = replacements[mid]
-            if replacement.lower == replacement.upper {
-                if offset > replacement.upper || (offset == replacement.upper && !isUpperBound) {
-                    lo = mid + 1
-                } else {
-                    hi = mid
-                }
-            } else if offset >= replacement.upper {
+            let range = replacements[mid].original
+            if offset > range.upperBound || (offset == range.upperBound && (!range.isEmpty || !isUpperBound)) {
                 lo = mid + 1
             } else {
                 hi = mid
             }
         }
-        if lo < replacementCount {
-            let replacement = replacements[lo]
-            if replacement.lower != replacement.upper, offset > replacement.lower {
-                return replacement.newStart + (isUpperBound ? replacement.newLength : 0)
-            }
+        if lo < replacements.count, offset > replacements[lo].original.lowerBound {
+            let shown = replacements[lo].shown
+            return isUpperBound ? shown.upperBound : shown.lowerBound
         }
-        let shift = lo > 0 ? replacements[lo - 1].cumulativeShift : 0
-        return offset + shift
+        return lo == 0 ? offset : offset + replacements[lo - 1].shift
     }
 
-    var mapped: [MessageTextEntity] = []
-    mapped.reserveCapacity(entities.count)
-    for (index, entity) in entities.enumerated() {
+    let mapped = entities.enumerated().map { index, entity in
         let replacementIndex = replacementByEntity[index]
         if replacementIndex >= 0 {
-            let replacement = replacements[replacementIndex]
-            mapped.append(MessageTextEntity(range: replacement.newStart ..< (replacement.newStart + replacement.newLength), type: entity.type))
-            continue
+            return MessageTextEntity(range: replacements[replacementIndex].shown, type: entity.type)
         }
         let lower = mapOffset(entity.range.lowerBound, isUpperBound: false)
         let upper = mapOffset(entity.range.upperBound, isUpperBound: true)
-        mapped.append(MessageTextEntity(range: lower ..< max(lower, upper), type: entity.type))
+        return MessageTextEntity(range: lower ..< max(lower, upper), type: entity.type)
     }
-    return (result, mapped)
+    return (normalize(result), mapped)
 }
