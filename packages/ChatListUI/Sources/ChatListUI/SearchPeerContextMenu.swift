@@ -77,8 +77,10 @@ struct SearchPeerContextMenuSnapshot {
     let folders: SearchPeerFolderState
 }
 
-func toggleTopicPinned(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64) {
-    _ = (context.engine.peers.toggleForumChannelTopicPinned(id: peerId, threadId: threadId) |> deliverOnMainQueue).start(error: { error in
+func toggleTopicPinned(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64, shownPinned: Bool) {
+    let pinned = context.engine.searchSavedThreadIsPinned(peerId, threadId: threadId) |> castError(SetForumChannelTopicPinnedError.self)
+    let toggle = pinned |> mapToSignal { $0 == shownPinned ? context.engine.peers.toggleForumChannelTopicPinned(id: peerId, threadId: threadId) : .complete() }
+    _ = (toggle |> deliverOnMainQueue).start(error: { error in
         switch error {
         case let .limitReached(count):
             LoomAppUI.info(L.chatList.contextPinErrorTopics(count), for: context.window)
@@ -172,7 +174,7 @@ func searchPeerMenu(peer: EnginePeer, context: any AccountContextProtocol, targe
                 case "profile":
                     context.openProfile(peer.id)
                 case "pin":
-                    toggleTopicPinned(context: context, peerId: savedPeerId, threadId: threadId)
+                    toggleTopicPinned(context: context, peerId: savedPeerId, threadId: threadId, shownPinned: isPinned)
                 default:
                     break
                 }

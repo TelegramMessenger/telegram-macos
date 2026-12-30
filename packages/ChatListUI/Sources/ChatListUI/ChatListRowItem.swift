@@ -756,11 +756,8 @@ public class ChatListRowItem: ChatListRow {
 
     public static func togglePinned(context: any AccountContextProtocol, peerId: EnginePeer.Id, shownPinned: Bool, mode: ChatListRowItem.Mode, filter: ChatListFilter, associatedGroupId: EngineChatList.Group) {
         switch mode {
-        case let .topic(threadId, _):
-            let unchanged = context.engine.peers.getForumChannelPinnedTopics(id: peerId) |> SwiftSignalKit.filter { $0.contains(threadId) == shownPinned } |> deliverOnMainQueue
-            _ = unchanged.start(next: { _ in toggleTopicPinned(context: context, peerId: peerId, threadId: threadId) })
-        case let .savedMessages(threadId):
-            toggleTopicPinned(context: context, peerId: peerId, threadId: threadId)
+        case let .topic(threadId, _), let .savedMessages(threadId):
+            toggleTopicPinned(context: context, peerId: peerId, threadId: threadId, shownPinned: shownPinned)
         case .chat:
             let location: TogglePeerChatPinnedLocation = if case .filter = filter {
                 .filter(filter.folderId)
