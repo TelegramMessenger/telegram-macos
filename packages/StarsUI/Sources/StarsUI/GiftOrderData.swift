@@ -1,6 +1,4 @@
 import ChatInputText
-import ChatModeTypes
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit

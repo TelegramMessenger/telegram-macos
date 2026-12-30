@@ -4,12 +4,7 @@ import PlatformServices
 import TelegramTheme
 @testable import StarsUI
 
-final class ProfileGiftBackgroundTests: XCTestCase {
-    override class func setUp() {
-        super.setUp()
-        EnglishCatalog.install()
-    }
-
+final class ProfileGiftBackgroundTests: EnglishTestCase {
     func testCollectibleRibbonUsesTheIOSOuterColorTransform() throws {
         let outer = PlatformColor(red: 58.0 / 255, green: 76.0 / 255, blue: 122.0 / 255, alpha: 1)
         let palette = GiftRibbonPalette.collectible(outer: outer)

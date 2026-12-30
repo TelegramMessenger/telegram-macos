@@ -1,22 +1,13 @@
 import XCTest
 import AppAnalytics
 import ChatModeTypes
-import FeatureNavigation
-import InputDataUI
 import SwiftSignalKit
 import PlatformServices; import Colors
 import TelegramContext
 import TelegramCore
-import TelegramMedia
-import TelegramUtils
 @testable import StarsUI
 
-final class StarsAppActionsTests: XCTestCase {
-    override class func setUp() {
-        super.setUp()
-        EnglishCatalog.install()
-    }
-
+final class StarsAppActionsTests: EnglishTestCase {
     override func tearDown() {
         AppActions.unregister(.starsGiftTransferBlockchainOption)
         AppActions.unregister(.starsCanManageOnchainGift)
@@ -30,7 +21,7 @@ final class StarsAppActionsTests: XCTestCase {
     }
 
     func testStarsAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext), (title: String, icon: String, action: () -> Void)?>.starsGiftTransferBlockchainOption.name, "stars.giftTransferBlockchainOption")
+        XCTAssertEqual(AppAction<(PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext, MetaDisposable), (title: String, icon: String, action: () -> Void)?>.starsGiftTransferBlockchainOption.name, "stars.giftTransferBlockchainOption")
         XCTAssertEqual(AppAction<StarGift.UniqueGift, Bool>.starsCanManageOnchainGift.name, "stars.canManageOnchainGift")
         XCTAssertEqual(AppAction<StarGift.UniqueGift, Bool>.starsCanMakeOnchainGiftOffer.name, "stars.canMakeOnchainGiftOffer")
         XCTAssertEqual(AppAction<PlatformWindow, Void>.starsOpenMarketplaceWallet.name, "stars.openMarketplaceWallet")

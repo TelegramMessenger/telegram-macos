@@ -1,5 +1,4 @@
 import ChatModeTypes
-import FeatureNavigation
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -413,20 +412,17 @@ extension GiftPresentation {
 
     func wearSignal(_ peer: EnginePeer, _ gift: StarGift.UniqueGift) -> Signal<GiftWearAction.Outcome, NoError> {
         let engine = context.engine
-        func acknowledged<E>(_ request: Signal<Never, E>) -> Signal<GiftWearAction.Outcome, NoError> {
-            request |> map { _ in .failed } |> then(.single(.applied)) |> `catch` { _ in .single(.failed) }
-        }
         guard (gift.owner?.peerId ?? gift.hostPeerId) == peer.id else { return .single(.failed) }
         if case let .channel(channel) = peer {
             if channel.approximateBoostLevel ?? 0 < context.appConfiguration.getExactInt32Value("channel_emoji_status_level_min", orElse: 8) {
                 return combineLatest(engine.peers.getChannelBoostStatus(peerId: channel.id), engine.peers.getMyBoostStatus())
                 |> take(1) |> map { stats, mine in stats.map { .boostRequired(channel, $0, mine) } ?? .failed } |> then(.single(.failed)) |> take(1)
             }
-            return acknowledged(engine.peers.updatePeerStarGiftStatus(peerId: channel.id, starGift: gift, expirationDate: nil))
+            return starGiftOutcome(engine.peers.updatePeerStarGiftStatus(peerId: channel.id, starGift: gift, expirationDate: nil), .applied) { _ in .failed }
         }
         guard case .user = peer, peer.id == context.peerId else { return .single(.failed) }
         guard context.isPremium else { return .single(.premiumRequired) }
-        return acknowledged(engine.accountData.setStarGiftStatusWithResult(starGift: gift, expirationDate: nil))
+        return starGiftOutcome(engine.accountData.setStarGiftStatusWithResult(starGift: gift, expirationDate: nil), .applied) { _ in .failed }
     }
 
     private func unlist(_ call: LoomCall) {

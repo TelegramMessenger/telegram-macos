@@ -8,12 +8,7 @@ import LoomTelegram
 import TelegramContext
 @testable import StarsUI
 
-final class StarsLoomScreensTests: XCTestCase {
-    override class func setUp() {
-        super.setUp()
-        EnglishCatalog.install()
-    }
-
+final class StarsLoomScreensTests: EnglishTestCase {
     override func tearDown() {
         AppActions.unregister(.featureShowMultigift)
         super.tearDown()

@@ -3,14 +3,12 @@ import Foundation; import FeatureNavigation
 import UniqueGiftBackground
 import TelegramCore
 import SwiftSignalKit
-import TelegramTheme
 import TelegramContext
 import TelegramEngineBackend
 import InlineStickerLayer
 import TelegramUtils
 import InputDataUI
 import TelegramMedia
-import SceneEffects
 import AppAnalytics
 import LoomCore
 import LoomUI
@@ -138,9 +136,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
         let context = self.context
         let profileContext = self.profileContext
         return { attributes in
-            if let controller = LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": gift, "source": source(attributes), "transaction": tx, "purpose": purpose, "giftsContext": profileContext as Any]) {
-                LoomScreens.present(controller, for: win)
-            }
+            LoomScreens.present("stars.gift.nft", context: context, native: ["gift": gift, "source": source(attributes), "transaction": tx, "purpose": purpose, "giftsContext": profileContext as Any], window: win)
         }
     }
 

@@ -1,15 +1,12 @@
 import PlatformServices
-import Foundation
 import AppAnalytics
-import InputDataUI
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import TelegramUtils
 import ChatModeTypes
 
 public extension AppAction {
-    static var starsGiftTransferBlockchainOption: AppAction<(PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext), (title: String, icon: String, action: () -> Void)?> { .init("stars.giftTransferBlockchainOption") }
+    static var starsGiftTransferBlockchainOption: AppAction<(PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext, MetaDisposable), (title: String, icon: String, action: () -> Void)?> { .init("stars.giftTransferBlockchainOption") }
     static var starsCanManageOnchainGift: AppAction<StarGift.UniqueGift, Bool> { .init("stars.canManageOnchainGift") }
     static var starsCanMakeOnchainGiftOffer: AppAction<StarGift.UniqueGift, Bool> { .init("stars.canMakeOnchainGiftOffer") }
     static var starsOpenMarketplaceWallet: AppAction<PlatformWindow, Void> { .init("stars.openMarketplaceWallet") }

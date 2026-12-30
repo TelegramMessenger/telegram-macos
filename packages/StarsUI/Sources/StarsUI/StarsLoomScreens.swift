@@ -1,12 +1,9 @@
 import TelegramMediaImages
 import FeatureNavigation
-import Foundation
 import InputDataUI
 import LoomCore
-import LoomUI
 import TelegramContext
 import TelegramCore
-import TelegramTheme
 import SwiftSignalKit
 import TelegramMedia
 import UniqueGiftBackground

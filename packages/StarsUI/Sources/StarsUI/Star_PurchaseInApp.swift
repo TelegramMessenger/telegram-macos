@@ -1,4 +1,3 @@
-import AppAnalytics
 import InlineStickerLayer
 import InputDataUI
 import LoomUI

@@ -2,7 +2,6 @@ import ChatModeTypes
 import PlatformServices
 import AppAnalytics
 import FeatureNavigation
-import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -13,7 +12,6 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramHelpers
-import TelegramTheme
 import TelegramUtils
 
 public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {

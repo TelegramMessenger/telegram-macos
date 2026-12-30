@@ -116,10 +116,7 @@ func giftMessageComposer(_ gift: StarGift.UniqueGift, context: any AccountContex
     }
     let images = UniqueGiftLoomImages(context: context, fallback: avatars)
     let backdrop = UniqueGiftBackgroundContent(gift: gift).map { images.backdrop($0, style: .message(patternCenterY: 98, cornerRadius: 20)) }
-    let model = gift.file ?? gift.attributes.compactMap { attribute -> TelegramMediaFile? in
-        if case let .model(_, file, _, _) = attribute { return file }
-        return nil
-    }.first
+    let model = gift.file
     var draft: LoomRecord = ["giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),
                              "messageText": .string(initialText.string), "messageEntities": ChatTextRecords.records(initialText.attributes),
                              "sticker": .string(model.map(LoomStickerFiles.name) ?? ""), "backdrop": .string(backdrop ?? ""),

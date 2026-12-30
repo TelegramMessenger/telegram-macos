@@ -4,7 +4,6 @@ import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramCore
-import FoundationUtils
 import TelegramTheme
 import TelegramUtils; import PlatformServices
 
@@ -52,7 +51,7 @@ public enum TransferUniqueGiftHeader {
         }
         let header: Value = [
             "kind": .string(kind), "title": title.map(Value.string) ?? .null, "gift": gift.loomRecord,
-            "peerId": toPeer.map { .string(String($0.id.toInt64())) } ?? .null, "isSelf": .bool(toPeer?.id == context.peerId),
+            "peerId": toPeer.map { .string(String($0.id.toInt64())) } ?? .null, "isSelf": .bool(toPeer == nil || toPeer?.id == context.peerId),
             "peerTitle": toPeer.map { .string($0._asPeer().displayTitle) } ?? .null, "close": .bool(close != nil),
             "restricted": .bool(StarGift.UniqueGift.resaleOnlyForStars), "tonOnly": .bool(tonOnly),
             "currency": buyForSelected == .stars ? "stars" : "ton", "glass": .bool(Platform.current.glass.enabled), "dark": .bool(theme.colors.isDark)
@@ -65,23 +64,11 @@ public enum TransferUniqueGiftHeader {
                 return GiftStickerHost(account: account, file: file, playPolicy: loops ? .loop : .onceEnd)
             },
             onEvent: { event, arguments in
-                switch event {
-                case "close":
-                    close?()
-                case "buy":
-                    let selected: CurrencyAmount.Currency
-                    switch arguments.first?.asString {
-                    case "stars":
-                        selected = .stars
-                    case "ton":
-                        selected = .ton
-                    default:
-                        return
-                    }
-                    guard selected != buyForSelected else { return }
-                    onBuyChanged(selected)
-                default:
-                    break
+                switch (event, arguments.first?.asString) {
+                case ("close", _): close?()
+                case ("buy", "stars") where buyForSelected != .stars: onBuyChanged(.stars)
+                case ("buy", "ton") where buyForSelected != .ton: onBuyChanged(.ton)
+                default: break
                 }
             }
         )

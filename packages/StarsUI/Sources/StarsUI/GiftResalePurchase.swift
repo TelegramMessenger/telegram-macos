@@ -1,6 +1,5 @@
 import FeatureNavigation
 import Foundation; import PlatformServices
-import TelegramTheme
 import LoomUI
 import TelegramCore
 import SwiftSignalKit
@@ -16,20 +15,12 @@ enum GiftResalePurchase {
     static func start(context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: EnginePeer.Id, window: PlatformWindow, morphSource: (() -> PlatformHost?)?, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
         let payments = context.engine.payments
         let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: toPeerId)) |> deliverOnMainQueue
-        let starsFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
-        if gift.resellForTonOnly {
-            starsFormSignal = .single(nil)
-        } else {
-            starsFormSignal = payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: false, hideName: true, text: nil, entities: nil), themeParams: nil) |> map(Optional.init)
-        }
-        let tonFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
-        if StarGift.UniqueGift.resaleOnlyForStars {
-            tonFormSignal = .single(nil)
-        } else {
-            tonFormSignal = payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: true, hideName: true, text: nil, entities: nil), themeParams: nil) |> map(Optional.init)
+        func form(ton: Bool, isExcluded: Bool) -> Signal<BotPaymentForm?, BotPaymentFormRequestError> {
+            guard !isExcluded else { return .single(nil) }
+            return payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: ton, hideName: true, text: nil, entities: nil), themeParams: nil) |> map(Optional.init)
         }
         call.send("resaleState", ["lookup", .null])
-        let forms = combineLatest(peerSignal |> castError(BotPaymentFormRequestError.self), starsFormSignal, tonFormSignal) |> take(1) |> deliverOnMainQueue
+        let forms = combineLatest(peerSignal |> castError(BotPaymentFormRequestError.self), form(ton: false, isExcluded: gift.resellForTonOnly), form(ton: true, isExcluded: StarGift.UniqueGift.resaleOnlyForStars)) |> take(1) |> deliverOnMainQueue
         disposables.add(forms.start(next: { [weak window] peer, starsForm, tonForm in
             call.send("resaleState", ["idle", .null])
             guard let peer, let window, let form = starsForm ?? tonForm else { return }
@@ -87,7 +78,11 @@ enum GiftResalePurchase {
             let form = buyForSelected == .stars ? starsForm : tonForm
             let fullAmount = form.invoice.prices.first?.amount ?? 0
 
-            let presentStarsTopUp: (Int64) -> Void = { required in
+            let presentTopUp: (Int64, Int64) -> Void = { required, balance in
+                guard buyForSelected == .stars else {
+                    LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(required - balance))], presentation: .modal)
+                    return
+                }
                 context.showStars(.buy(amount: required), in: window)
                 topUpDisposable.set((context.starsContext.state
                 |> filter { ($0?.balance.value ?? 0) >= required }
@@ -104,11 +99,7 @@ enum GiftResalePurchase {
             _ = (balance |> deliverOnMainQueue).startStandalone(next: { myBalance in
                 if fullAmount > myBalance.value {
                     releasePayment()
-                    if buyForSelected == .ton {
-                        LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(fullAmount - myBalance.value))], presentation: .modal)
-                    } else {
-                        presentStarsTopUp(fullAmount)
-                    }
+                    presentTopUp(fullAmount, myBalance.value)
                     return
                 }
                 let source: BotPaymentInvoiceSource = .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: buyForSelected == .ton, hideName: hideName, text: text, entities: entities)
@@ -158,11 +149,7 @@ enum GiftResalePurchase {
                         LoomAppUI.ask(L.star.nftGiftPriceChangedInfo(previousAmount, updatedAmount), title: L.star.nftGiftPriceChangedTitle, ok: L.star.nftGiftPriceChangedOK(updatedAmount), for: window) { answer in
                             guard answer.ok else { return }
                             if freshAmount > myBalance.value {
-                                if buyForSelected == .ton {
-                                    LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(freshAmount - myBalance.value))], presentation: .modal)
-                                } else {
-                                    presentStarsTopUp(freshAmount)
-                                }
+                                presentTopUp(freshAmount, myBalance.value)
                             } else {
                                 guard !paying, !purchased else { return }
                                 paying = true

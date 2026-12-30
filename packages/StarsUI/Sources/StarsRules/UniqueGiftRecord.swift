@@ -17,7 +17,7 @@ extension StarGift.UniqueGift {
                 attributes.append(giftAttribute("pattern", name, rarity))
             case let .backdrop(name, _, innerColor, outerColor, patternColor, _, rarity):
                 backdrop = .record([
-                    "center": rgb(innerColor), "edge": rgb(outerColor), "pattern": rgb(patternColor),
+                    "center": Self.rgb(innerColor), "edge": Self.rgb(outerColor), "pattern": Self.rgb(patternColor),
                 ])
                 attributes.append(giftAttribute("backdrop", name, rarity))
             case .originalInfo: break
@@ -39,19 +39,23 @@ extension StarGift.UniqueGift {
         ])
     }
 
-    private func rgb(_ color: Int32) -> Value {
+    package static func rgb(_ color: Int32) -> Value {
         .int(Int(UInt32(bitPattern: color) & 0xffffff))
     }
 
     private func giftAttribute(_ id: String, _ name: String, _ rarity: StarGift.UniqueGift.Attribute.Rarity) -> Value {
-        let value: Value
-        switch rarity {
-        case let .permille(permille): value = .int(Int(permille))
-        case .uncommon: value = "uncommon"
-        case .rare: value = "rare"
-        case .epic: value = "epic"
-        case .legendary: value = "legendary"
+        .record(["id": .string(id), "value": .string(name), "rarity": rarity.craftValue])
+    }
+}
+
+extension StarGift.UniqueGift.Attribute.Rarity {
+    package var craftValue: Value {
+        switch self {
+        case let .permille(value): return .int(Int(value))
+        case .uncommon: return "uncommon"
+        case .rare: return "rare"
+        case .epic: return "epic"
+        case .legendary: return "legendary"
         }
-        return .record(["id": .string(id), "value": .string(name), "rarity": value])
     }
 }

@@ -100,6 +100,20 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(made.count, 2)
     }
 
+    func testAGiftIsForgottenWithTheWindowOfItsChat() throws {
+        let server = PendingPageServer("getStarGiftWithdrawalUrl")
+        _ = try account(server: server)
+        try open(accounts: 1)
+        request(friend)
+        sendToTheBlockchain(try giftPage(in: made[0], server), server)
+        made[0].close()
+        waitUntil("The request is ended") { server.cancellations.with { $0 } == 1 }
+        server.refuse("PASSWORD_HASH_INVALID")
+        settle()
+        XCTAssertFalse(OpenedScreen.opened.contains { $0.id == "input.password" })
+        XCTAssertFalse(made[0].isVisible)
+    }
+
     @available(macOS 12, *)
     func testAChatWindowAsksBeforeItDropsTheChangesToASentMessage() throws {
         try open(accounts: 1)

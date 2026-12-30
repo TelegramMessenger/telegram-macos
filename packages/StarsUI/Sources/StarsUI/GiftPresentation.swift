@@ -13,7 +13,6 @@ import InlineStickerLayer
 import TelegramUtils
 import InputDataUI
 import TelegramMedia
-import FoundationUtils
 import InputView
 import AppAnalytics
 import LoomCore
@@ -605,7 +604,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                 StarGiftOnchainOfferFundingForm.present(context, window, uniqueGift)
             } else if let peer = state.owner {
                 let restrictsTrading = StarGift.UniqueGift.resaleOnlyForStars
-                if let controller = LoomScreens.controller(
+                LoomScreens.present(
                     "stars.gift_offer",
                     context: context,
                     state: [
@@ -617,10 +616,9 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                             "peerId": .string(String(peer.id.toInt64())), "slug": .string(uniqueGift.slug),
                             "minOfferStars": uniqueGift.minOfferStars.map { .int(Int($0)) } ?? .null, "debug": .bool(context.debug),
                         ],
-                    ]
-                ) {
-                    LoomScreens.present(controller, for: window)
-                }
+                    ],
+                    window: window
+                )
             }
         }
     }
@@ -638,6 +636,11 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                 onDeinit()
             }
         }
+    }
+
+    private func finish(_ event: String, _ call: LoomCall) {
+        guard event.isEmpty else { return call.send(event, []) }
+        closeModal()
     }
 
     func performTransfer(event: String, call: LoomCall) {
@@ -666,11 +669,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             canExportDate: details?.canExportDate, transferStars: details?.transferStars,
             transfer: { [giftsContext] in giftsContext.transferStarGift(prepaid: $0, reference: reference, peerId: $1) },
             transferred: { [weak self] in
-                if !event.isEmpty {
-                    call.send(event, [])
-                } else {
-                    self?.closeModal()
-                }
+                self?.finish(event, call)
             }
         )
     }
@@ -738,13 +737,11 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                         ok: L.gift.sellConfirmTitle,
                         options: [],
                         mode: .confirm(text: L.modal.cancel, isThird: false),
-                        header: TransferUniqueGiftHeader.header(gift: gift, toPeer: .init(context.myPeer!), context: context, transferType: .sell),
+                        header: TransferUniqueGiftHeader.header(gift: gift, toPeer: context.myPeer.map(EnginePeer.init), context: context, transferType: .sell),
                         footer: makeStarGiftAttributesFooter(gift: gift)
                     )
                 }
-                if let controller = LoomScreens.modal("stars.gift.sell", context: context, state: ["notice": .string(updatePrice ? "priceUpdated" : "listed")], native: ["request": GiftSaleRequest(gift: gift, reference: reference, profile: giftsContext, refresh: {}, confirmation: confirmation)]) {
-                    LoomScreens.present(controller, for: window)
-                }
+                LoomScreens.present("stars.gift.sell", context: context, state: ["notice": .string(updatePrice ? "priceUpdated" : "listed")], native: ["request": GiftSaleRequest(gift: gift, reference: reference, profile: giftsContext, refresh: {}, confirmation: confirmation)], window: window)
             }
         }
     }
@@ -757,19 +754,10 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             context.sayIfRefused(context.reactions.setStatus(file, peer: owner._asPeer(), timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: gift))
         } else if let owner {
             updateState { current in
-                switch current.source {
-                case .previewWear:
-                    current.source = .quickLook(owner, gift)
-                    current.converted = true
-                default:
-                    if current.weared {
-                        current.source = .quickLook(owner, gift)
-                        current.converted = true
-                    } else {
-                        current.source = .previewWear(owner, gift)
-                        current.converted = false
-                    }
-                }
+                var wearing = current.weared
+                if case .previewWear = current.source { wearing = true }
+                current.source = wearing ? .quickLook(owner, gift) : .previewWear(owner, gift)
+                current.converted = wearing
             }
         }
     }
@@ -801,11 +789,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             let signal = context.engine.themes.setChatTheme(peerId: peerId, chatTheme: .gift(.unique(gift), [])) |> deliverOnMainQueue
             self.actionsDisposable.add(signal.start(completed: { [weak self] in
                 guard let self else { return }
-                if !event.isEmpty {
-                    call.send(event, [])
-                } else {
-                    self.closeModal()
-                }
+                self.finish(event, call)
                 self.context.pushChat(peerId)
             }))
         })
@@ -910,8 +894,8 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     var headerAssets: LoomRecord {
         let backdrop = state.gift.unique?.backdrop
         let tint = state.isStandaloneOnchainPreview ? backdrop?.last : backdrop?.first
-        var assets: LoomRecord = ["assets": previewAssets(), "glassTint": .string(tint.map(StarGiftLoomFormat.hex) ?? ""),
-            "craftGlassTint": .string(backdrop?.first.map(StarGiftLoomFormat.hex) ?? ""),
+        var assets: LoomRecord = ["assets": previewAssets(), "glassTint": .string(tint.map { LoomColorHex.clampedSRGB($0) } ?? ""),
+            "craftGlassTint": .string(backdrop?.first.map { LoomColorHex.clampedSRGB($0) } ?? ""),
             "tintLightness": .double(Double(tint?.sRGB.lightness ?? 1)),
             "backdropLightness": backdrop?.first.map { .double(Double($0.lightness)) } ?? .null]
         if let generic = state.gift.generic, generic.upgradeVariantsCount != nil, upgradePreview != nil {

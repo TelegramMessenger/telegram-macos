@@ -121,9 +121,8 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     }
 
     public func models(_ call: LoomCall) {
-        guard let modal = LoomScreens.modal("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)]) else { return }
         let source = (call.origin as? LoomView).map { LoomModalSource.element("craft.viewModels", in: $0) }
-        LoomScreens.present(modal, for: call.window(in: context), source: source ?? .automatic)
+        LoomScreens.present("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)], source: source ?? .automatic, window: call.window(in: context))
     }
 
     public func pick(_ slot: Int, _ ids: [String], _ demo: Bool, _ call: LoomCall) {
@@ -145,11 +144,10 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             guard let value = self?.record(picked, demoOnly: demo && picked.reference == nil) else { return }
             call.send("picked", [.int(slot), value])
         }
-        guard let marketplace = LoomScreens.modal("stars.marketplace", context: context, state: ["craftPickerMode": demo ? "demo" : ""], native: [
+        LoomScreens.present("stars.marketplace", context: context, state: ["craftPickerMode": demo ? "demo" : ""], native: [
             "gift": collection, "craftContext": craft, "excluded": excluded,
             "validate": validate, "select": select,
-        ]) else { return }
-        LoomScreens.present(marketplace, for: window, source: view.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
+        ], source: view.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic, window: window)
     }
 
     private func state(_ owned: CraftGiftsContext.State?, _ attributes: [StarGift.UniqueGift.Attribute]?, _ collection: StarGift.Gift?) -> Value {
@@ -248,13 +246,13 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "id": .int(Int(id)),
             "name": .string(name),
             "rarity": rarity.craftValue,
-            "center": colorValue(innerColor),
-            "edge": colorValue(outerColor),
+            "center": StarGift.UniqueGift.rgb(innerColor),
+            "edge": StarGift.UniqueGift.rgb(outerColor),
             "shownCenter": shownColorValue(innerColor),
             "shownEdge": shownColorValue(outerColor),
             "ribbonColors": ribbonColors(outerColor),
-            "pattern": colorValue(patternColor),
-            "text": colorValue(textColor),
+            "pattern": StarGift.UniqueGift.rgb(patternColor),
+            "text": StarGift.UniqueGift.rgb(textColor),
         ])
     }
 
@@ -269,10 +267,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "emoji": .string(LoomMessageImages.name(emoji: file.fileId.id)),
             "image": .string("giftCraft:symbol:\(file.fileId.id)"),
         ])
-    }
-
-    private func colorValue(_ color: Int32) -> Value {
-        .int(Int(UInt32(bitPattern: color) & 0xffffff))
     }
 
     private func shownColorValue(_ color: Int32) -> Value {
@@ -322,17 +316,5 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
 extension StarGift.UniqueGift {
     func canStartCraft(_ context: any AccountContextProtocol) -> Bool {
         giftAddress == nil || context.appConfiguration.getBoolValue("stargifts_craft_minted_first_source", orElse: false)
-    }
-}
-
-extension StarGift.UniqueGift.Attribute.Rarity {
-    var craftValue: Value {
-        switch self {
-        case let .permille(value): return .int(Int(value))
-        case .uncommon: return "uncommon"
-        case .rare: return "rare"
-        case .epic: return "epic"
-        case .legendary: return "legendary"
-        }
     }
 }

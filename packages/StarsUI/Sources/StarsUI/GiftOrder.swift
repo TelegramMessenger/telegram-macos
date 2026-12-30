@@ -3,6 +3,7 @@ import InlineStickerLayer
 import Foundation; import FeatureNavigation
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import PlatformServices
 import LoomUI
 import SwiftSignalKit
@@ -70,9 +71,9 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
             "liteAnimations": .bool(context.isLite(.animations)),
             "reduceMotion": .bool(Platform.current.accessibility.reduceMotion),
             "isDark": .bool(presentation.colors.isDark),
-            "serviceTextColor": .string(StarGiftLoomFormat.hex(presentation.chatServiceItemTextColor)),
-            "serviceBlurTint": .string(StarGiftLoomFormat.hex(presentation.blurServiceColor)),
-            "barTrackColor": .string(StarGiftLoomFormat.hex(theme.colors.grayForeground)),
+            "serviceTextColor": .string(LoomColorHex.clampedSRGB(presentation.chatServiceItemTextColor)),
+            "serviceBlurTint": .string(LoomColorHex.clampedSRGB(presentation.blurServiceColor)),
+            "barTrackColor": .string(LoomColorHex.clampedSRGB(theme.colors.grayForeground)),
             "appearanceRev": .int(rev),
             "timeDifference": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970)),
         ]

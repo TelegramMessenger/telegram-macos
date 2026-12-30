@@ -5,7 +5,6 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramEngineBackend
-import TelegramTheme
 import TelegramUtils
 import InputDataUI
 import CurrencyFormat
@@ -124,10 +123,9 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
         var state = request.dictionary
         state["artwork"] = .record(LoomRecord(artwork))
         state["backdrops"] = .record(LoomRecord(backdrops))
-        guard let picker = LoomScreens.modal("stars.marketplace.picker", context: context, state: state, native: ["images": images.source(fallback: provider.loomImages)], onResult: { result in
+        LoomScreens.present("stars.marketplace.picker", context: context, state: state, native: ["images": images.source(fallback: provider.loomImages)], window: call.window(in: context), onResult: { result in
             call.send(event, [.string(kind), result])
-        }) else { return }
-        LoomScreens.present(picker, for: call.window(in: context))
+        })
     }
     private func purchaseHandler(_ event: String, _ call: LoomCall) -> (OwnedGift) -> Void {
         { [weak self] gift in
@@ -140,8 +138,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id] ?? unlisted[id], let resale = self.resale else { return }
         let tileID = "gift." + id
         let view = call.origin as? LoomView
-        guard let preview = LoomScreens.modal("stars.gift.nft", context: context, state: ["toPeerId": .string(String(peerId.toInt64()))], native: ["gift": StarGift.unique(listedGift), "source": StarGiftNftSource.quickLook(nil, listedGift), "purpose": Star_TransactionPurpose.starGift(.init(gift: .unique(listedGift), upgraded: true)), "resaleContext": resale, "onPurchase": purchaseHandler(event, call)]) else { return }
-        LoomScreens.present(preview, for: call.window(in: context), source: view.map { .element(tileID, in: $0) } ?? .automatic)
+        LoomScreens.present("stars.gift.nft", context: context, state: ["toPeerId": .string(String(peerId.toInt64()))], native: ["gift": StarGift.unique(listedGift), "source": StarGiftNftSource.quickLook(nil, listedGift), "purpose": Star_TransactionPurpose.starGift(.init(gift: .unique(listedGift), upgraded: true)), "resaleContext": resale, "onPurchase": purchaseHandler(event, call)], source: view.map { .element(tileID, in: $0) } ?? .automatic, window: call.window(in: context))
     }
     func buy(_ event: String, _ id: String, _ call: LoomCall) {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id], let resale = self.resale else { return }

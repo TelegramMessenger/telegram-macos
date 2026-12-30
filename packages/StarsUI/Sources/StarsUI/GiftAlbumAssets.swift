@@ -1,6 +1,5 @@
 import ChatModeTypes
 import Colors
-import Foundation
 import InlineStickerLayer
 import HiddenChats
 import InputDataUI
@@ -19,8 +18,8 @@ private final class PeerMediaGiftsChipImages {
     private weak var context: (any AccountContextProtocol)?
     private var files: [Int32: TelegramMediaFile] = [:]
 
-    static let collectionPrefix = "giftColl."
-    static let addPrefix = "giftCollAdd."
+    static let collectionPrefix = "emoji:giftColl."
+    static let addPrefix = "emoji:giftCollAdd."
 
     init(context: any AccountContextProtocol) {
         self.context = context
@@ -38,7 +37,7 @@ private final class PeerMediaGiftsChipImages {
 
     func source(fallback: LoomImageSource?) -> LoomImageSource {
         let names: LoomChainedImageSource.Names = .matching {
-            $0.hasPrefix("emoji:" + Self.collectionPrefix) || $0.hasPrefix("emoji:" + Self.addPrefix)
+            $0.hasPrefix(Self.collectionPrefix) || $0.hasPrefix(Self.addPrefix)
         }
         return LoomChainedImageSource(names, fallback: fallback, forwardsInlineMedia: false) { [self] name, size, _, _, update in
             loadChip(name, size: size, update: update)
@@ -46,30 +45,18 @@ private final class PeerMediaGiftsChipImages {
     }
 
     private func loadChip(_ name: String, size: CGSize, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if name.hasPrefix("emoji:" + Self.collectionPrefix) {
-            guard let context, let id = Int32(name.dropFirst(("emoji:" + Self.collectionPrefix).count)), let file = files[id] else {
-                update(nil, false)
-                return nil
-            }
-            let holder: InlineStickerItemLayer
-            holder = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: .framesCount(1), contentDidUpdate: { image in
-                update(image, false)
-            })
-            return playingStickerRequest(holder)
+        let chip: InlineStickerItemLayer
+        func show(_ image: LoomPixelImage) { update(image, false) }
+        if let context, name.hasPrefix(Self.collectionPrefix), let id = Int32(name.dropFirst(Self.collectionPrefix.count)), let file = files[id] {
+            chip = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: .framesCount(1), contentDidUpdate: show)
+        } else if let context, name.hasPrefix(Self.addPrefix), let tint = GiftCardsLoom.hexColor(name.dropFirst(Self.addPrefix.count)) {
+            chip = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, tintedEmoji: starsBundleStickerFile("menu_add"),
+                                          size: size, playPolicy: .framesCount(1), tint: tint, contentDidUpdate: show)
+        } else {
+            update(nil, false)
+            return nil
         }
-        if name.hasPrefix("emoji:" + Self.addPrefix) {
-            guard let context, let tint = GiftCardsLoom.hexColor(name.dropFirst(("emoji:" + Self.addPrefix).count)) else {
-                update(nil, false)
-                return nil
-            }
-            let file = starsBundleStickerFile("menu_add")
-            let holder: InlineStickerItemLayer
-            holder = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, tintedEmoji: file, size: size, playPolicy: .framesCount(1), tint: tint, contentDidUpdate: { image in
-                update(image, false)
-            })
-            return playingStickerRequest(holder)
-        }
-        return nil
+        return playingStickerRequest(chip)
     }
 }
 

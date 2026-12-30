@@ -78,8 +78,6 @@ package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
-                .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "LoomCore", package: "Loom"),
