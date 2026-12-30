@@ -138,7 +138,16 @@ def fingerprint(sources, version, package, name):
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
         paths = [*manifests, *folders, *sorted(resources.difference(manifests, folders))]
         return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
-    except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
+    except KeyError as reason:
+        print(f"{name} is unavailable and will be skipped: {reason}", flush=True)
+        return None
+    except LookupError as reason:
+        if "has no target" in str(reason):
+            print(f"{name} is unavailable and will be skipped: {reason}", flush=True)
+            return None
+        print(f"{name} is built in any case: {reason}", flush=True)
+        return ""
+    except (OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""
 
@@ -148,7 +157,12 @@ def fingerprints(sources=None):
     os.environ["CLIENT_CALLS_LIBRARY"] = (CALL_ENGINE / architecture() / "lib").as_posix()
     sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     sources.ask_together(ROOT / "packages" / package for package in HELPERS)
-    return {(package, name): fingerprint(sources, version, package, name) for package, names in HELPERS.items() for name in names}
+    return {
+        (package, name): one
+        for package, names in HELPERS.items()
+        for name in names
+        if (one := fingerprint(sources, version, package, name)) is not None
+    }
 
 
 def is_ready(folder, name, known):
@@ -233,7 +247,7 @@ def place_helpers(output, ready):
         for bundle in resource_bundles(bundles):
             if not (output / bundle.name).exists():
                 place(bundle, output)
-    for file in (file for names in HELPERS.values() for name in names for file in (ready / name).iterdir() if file.name not in (stamp.NAME, stamp.UNFINISHED)):
+    for file in (file for names in HELPERS.values() for name in names if (ready / name).is_dir() for file in (ready / name).iterdir() if file.name not in (stamp.NAME, stamp.UNFINISHED)):
         (shutil.copytree if file.is_dir() else shutil.copy2)(file, output / file.name, **({"dirs_exist_ok": True} if file.is_dir() else {}))
     shutil.copy2(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":

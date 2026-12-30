@@ -111,6 +111,10 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "PhotoService").read_text(), before)
         self.assertFalse((self.output / stamp.NAME).exists())
 
+    def test_a_missing_helper_product_is_skipped(self):
+        with patch.object(build, "HELPERS", {"Photos": ["PhotoService", "MissingService"], "Films": ["FilmService"]}):
+            self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+
     def test_a_screen_builds_no_helper(self):
         self.helpers()
         self.write("packages/Screens/Sources/Screens/page.loom", "two")
