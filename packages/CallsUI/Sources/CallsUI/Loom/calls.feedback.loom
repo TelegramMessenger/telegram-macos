@@ -31,7 +31,8 @@ func reasonTags() = (video ? ["distorted_video", "pixelated_video"] : []) + ["ec
 func hashtags() = join(map(filter(reasonTags(), tag => contains(picked, tag)), tag => "#" + tag), " ")
 func message() {
     let tags = hashtags()
-    return comment + (comment != "" && tags != "" ? "\n" : "") + tags
+    let note = trim(comment)
+    return note + (note != "" && tags != "" ? "\n" : "") + tags
 }
 func hasDraft() = !submitted && message() != ""
 
@@ -44,7 +45,7 @@ on toggle(id) {
     }
 }
 on primary() {
-    if utf16(comment) > 255 {
+    if utf16(trim(comment)) > 255 {
         ui.shake("comment")
     } else if !submitted {
         submitted = true
