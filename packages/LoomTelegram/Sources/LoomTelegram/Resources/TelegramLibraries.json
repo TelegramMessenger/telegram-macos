@@ -1703,8 +1703,8 @@
     "name": "sectionsBar",
     "summary": "The segmented control in the navigation bar of a screen with `meta sections`, including the default bar and custom Loom tab documents.",
     "functions": [
-      {"name": "setMain","parameters": ["index"],"kind": "action","access": "app","summary": "Requests that the host make this section the default when the bar supports changing it."},
-      {"name": "tabs","kind": "source","access": "app","summary": "Streams the sections as [\"titles\" (localized titles), \"selected\" (the selected index), \"label\" (the VoiceOver label of the group)]."},
+      {"name": "setMain","parameters": ["id"],"kind": "action","access": "app","summary": "Makes the section with this stable ID the default. Use the ID from mainIds, not the section index."},
+      {"name": "tabs","kind": "source","access": "app","summary": "Streams the sections as [\"titles\" (localized titles), \"selected\" (the selected index), \"label\" (the VoiceOver label of the group)]. The media bar also supplies mainIds, one stable ID per title or nil for an unsupported tab."},
       {"name": "position","kind": "source","access": "app","summary": "Streams the fractional paging position: 0 is the first tab and 0.5 is halfway to the second. Pass it to Segments(position:) to move the selection as the user swipes."},
       {"name": "select","parameters": ["index"],"kind": "action","access": "app","summary": "Switches the screen to the section at index, sliding the sections."}
     ]

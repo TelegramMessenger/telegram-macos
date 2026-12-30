@@ -421,7 +421,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             bar.setAccountCounts(snapshot["counts"] ?? .list([]))
             if let height = bar.contentHeight { profileScroll.tabsHeight = height }
         }
-        bar.setMainTab = { [weak self] index in self?.setMainTab(index) }
+        bar.setMainTab = { [weak self] id in self?.setMainTab(id) }
         updateTabStripFacts()
         if !myStoriesOnly && directoryId == nil && isProfileIntended {
             bar.positionChanged = { [weak self] in
@@ -457,7 +457,8 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private func updateGiftIcons() { tabsBar?.set(gifts: giftIcons, at: tabIds.firstIndex(of: .gifts)) }
 
     private func updateTabStripFacts() {
-        stripBar?.set(mainTabs: tabIds.map { $0.profileTab != nil }, own: context.peerId == peerId, canEdit: peerId.namespace == Namespaces.Peer.CloudChannel && peer?.groupAccess.canEditGroupInfo == true)
+        stripBar?.set(mainIds: tabIds.map { $0.profileTab == nil ? nil : $0.rawValue }, own: context.peerId == peerId,
+                      canEdit: peerId.namespace == Namespaces.Peer.CloudChannel && peer?.groupAccess.canEditGroupInfo == true)
     }
 
     func attachProfileScreen(_ screen: LoomScreenController) {
@@ -783,9 +784,10 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         interactions.update { $0.withSelectionState() }
     }
 
-    private func setMainTab(_ index: Int) {
-        guard tabIds.indices.contains(index) else { return }
-        screenProvider()?.handle("setMainTab", [.int(Int(tabIds[index].rawValue))])
+    private func setMainTab(_ id: Int32) {
+        guard context.peerId == peerId || (peerId.namespace == Namespaces.Peer.CloudChannel && peer?.groupAccess.canEditGroupInfo == true),
+              tabIds.dropFirst().contains(where: { $0.rawValue == id && $0.profileTab != nil }) else { return }
+        screenProvider()?.handle("setMainTab", [.int(Int(id))])
     }
 
     private func showMore() {
