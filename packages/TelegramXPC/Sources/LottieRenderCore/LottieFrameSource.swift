@@ -15,6 +15,7 @@ public final class LottieFrameSource: FrameSourceProviding {
     private struct Input {
         let generation: UInt64
         var loader: FrameSourceResolved?
+        var outline: FrameSourceOutline?
         var loaded: FrameSourceLoaded?
         var policyKey: Int?
     }
@@ -112,16 +113,26 @@ public final class LottieFrameSource: FrameSourceProviding {
     }
 
     public func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? {
-        register(descriptor, maximumOutputSize: 8 * 1024 * 1024, load: load)
+        register(FrameSourceResolved(descriptor: descriptor, load: load))
+    }
+
+    public func outline(_ key: String) -> FrameSourceOutline? { lock.withLock { inputs[key]?.outline ?? loaders[key]?.last?.1.outline } }
+
+    public func register(_ source: FrameSourceResolved) -> FrameSourceRegistration? {
+        register(source, maximumOutputSize: 8 * 1024 * 1024)
     }
 
     package func register(_ descriptor: FrameSourceDescriptor, maximumOutputSize: Int, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? {
+        register(FrameSourceResolved(descriptor: descriptor, load: load), maximumOutputSize: maximumOutputSize)
+    }
+
+    private func register(_ source: FrameSourceResolved, maximumOutputSize: Int) -> FrameSourceRegistration? {
         guard maximumOutputSize > 0, maximumOutputSize <= LottieRenderLimits.maximumJSONSize else { return nil }
-        let input = Self.encode(1) { Self.write(descriptor, to: &$0) }
+        let input = Self.encode(1) { Self.write(source.descriptor, to: &$0) }
         guard let (key, token) = lock.withLock({ () -> (String, UInt64)? in
             guard let reply = call(input), let key = IsolatedReader.read(Data(reply), { try $0.string(maximum: Self.maximumStringBytes) }) else { return nil }
             nextToken += 1
-            loaders[key, default: []].append((nextToken, FrameSourceResolved(descriptor: descriptor, load: load)))
+            loaders[key, default: []].append((nextToken, source))
             maximumOutputSizes[key] = maximumOutputSize
             return (key, nextToken)
         }) else { return nil }
@@ -404,8 +415,10 @@ public final class LottieFrameSource: FrameSourceProviding {
     private func startLoad(_ key: String, _ gen: UInt64) {
         let id = SlotKey.load(key, gen)
         guard let (slot, loader) = beginSlot(id, {
-            defer { inputs[key]?.loader = nil }
-            return inputs[key]?.loader ?? loaders[key]?.last?.1
+            let source = inputs[key]?.loader ?? loaders[key]?.last?.1
+            inputs[key]?.outline = source?.outline
+            inputs[key]?.loader = nil
+            return source
         }) else {
             return sendKeyGen(4, key, gen)
         }

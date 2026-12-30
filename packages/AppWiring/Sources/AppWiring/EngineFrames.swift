@@ -1,4 +1,7 @@
 import Foundation
+import FoundationUtils
+import ImageDecodeXPC
+import LoomCore
 import LoomUI
 import PlatformServices
 import TelegramMediaResources
@@ -19,6 +22,20 @@ final class EngineFrames: LoomFrameSource, FrameSourceSink {
     static func install() {
         LocalBundleResources.installFrames()
         LoomFrames.source = FrameSource.shared.map(EngineFrames.init)
+    }
+
+    var providesOutlines: Bool { true }
+
+    func outline(_ key: String, size: CGSize, color: LoomColor, reply: @escaping (LoomPixelImage?) -> Void) -> LoomImageRequest? {
+        guard let outline = source.outline(key), let rgba = LoomTheme.srgbComponents(color) else { return nil }
+        var task: ImageDecodeTask?
+        let cancel = outline { data, dimensions in
+            guard let data, !data.isEmpty, data.count <= 16 * 1024 else { return reply(nil) }
+            let sized = min(dimensions.width, dimensions.height) > 0
+            let side = sized ? max(dimensions.width, dimensions.height) : 512
+            task = ImageDecodeClient.shared.stickerThumbnail(data, size: sized ? dimensions.aspectFitted(size) : size, scale: 1, side: side, colorRGBA: rgba, completion: reply)
+        }
+        return LoomImageRequest { cancel?(); task?.cancel() }
     }
 
     func open(_ key: String, reply: @escaping @Sendable (LoomFrameInfo?) -> Void) {
