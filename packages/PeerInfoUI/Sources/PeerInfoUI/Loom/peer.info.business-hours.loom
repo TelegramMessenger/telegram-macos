@@ -115,8 +115,8 @@ func businessHoursCopy(plan, clock, openingDate) {
     let open = plan.open
     let status = open ? l10n("PeerInfo.Business.Hours.Current.Open") : l10n("PeerInfo.Business.Hours.Current.Closed")
     let today = plan.next == nil ? entries[plan.today]
-        : plan.next < 60 ? l10n("PeerInfo.Business.Hours.Current.OpenInMinutes_other", plan.next)
-        : plan.next < 360 ? l10n("PeerInfo.Business.Hours.Current.OpenInHours_other", round(plan.next / 60))
+        : plan.next < 60 ? l10nPlural("PeerInfo.Business.Hours.Current.OpenInMinutes", plan.next)
+        : plan.next < 360 ? l10nPlural("PeerInfo.Business.Hours.Current.OpenInHours", round(plan.next / 60))
         : l10n("PeerInfo.Business.Hours.Current.OpenIn", openingDate)
     let days = map(range(plan.revealed && plan.next != nil ? 0 : 1, 7), step => (plan.today + step) % 7)
     let rows = map(days, day => ["day": businessWeekday(day), "hours": split(entries[day], "\n")])
