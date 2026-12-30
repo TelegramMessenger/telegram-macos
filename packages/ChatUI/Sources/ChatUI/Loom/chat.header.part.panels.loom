@@ -28,6 +28,7 @@ func panelContentY(kind, height) = panelContentHeight(kind) == nil ? 0 : floor((
 
 func actionPending(p, id) = p.pending != nil && p.pending != "" && p.pending == (id == "blockBot" ? "block" : id)
 func actionsButtonWidth(width, p) = floor(max(0, width - p.areaInset) / max(1, count(p.buttons)))
+func actionsTitleWidth(width, p) = max(0, width - 2 * (p.dismissWidth + 18))
 func pinnedDismissLabel(count) = count <= 1 ? l10n("VoiceOver.Common.Close") : counts.grouped(l10nPlural("Chat.Title.PinnedMessages", count), count)
 func pinnedBannerLabel(p) {
     let current = last(filter(p.items, it => it.leaving == nil))
@@ -49,8 +50,17 @@ func promoLabel(p) = p.title == nil && p.text == nil
 component HeaderActions(p, width, ns) {
     ZStack(alignment: .topLeading) {
         let data = headerActionsData(p, width)
+        if data.named {
+            ZStack {
+                TintedLabel(text: data.buttons[0].title, font: 13, ink: "text").lineLimit(1).truncation(.middle).frame(maxWidth: actionsTitleWidth(width, data)).id(ns + "addTitle")
+            }.frame(width: width, height: data.height)
+                .pressOpacity(1)
+                .id(ns + "add").onPress {}
+                .accessibility(data.buttons[0].title, role: "button")
+                .onTap { emit("addContact", ns) }
+        }
         HStack(spacing: 0) {
-            for b in data.buttons key b.id {
+            for b in data.named ? [] : data.buttons key b.id {
                 HStack(spacing: 0) {
                     TextButton(title: b.title, color: b.color, highlightColor: b.highlight ?? "", image: b.icon, width: data.fit ? 0 : actionsButtonWidth(width, data), height: data.height, padH: data.fit ? 48 : 0, loading: actionPending(p, b.id))
                         .id(ns + b.id).onPress {}
