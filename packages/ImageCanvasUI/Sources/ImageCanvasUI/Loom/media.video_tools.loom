@@ -93,7 +93,7 @@ on slide(id, title, value) {
         tools[id] = value
         renderPreview()
     }
-    hud = dragging == id ? title + "  " + "\(value)" : ""
+    hud = dragging == id ? title + "  " + (value == 0 ? "0" : toolValueText(value)) : ""
 }
 
 on scrub(id, phase) {
