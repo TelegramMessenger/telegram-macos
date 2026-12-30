@@ -49,7 +49,6 @@ let deps: [(String, String)] = [
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HiddenChats", "../HiddenChats"),
-    ("HostedRows", "../HostedRows"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
 

@@ -143,7 +143,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             chatKind = nil
         } else if isPreview {
             guard ChatCompactTextEntry.previewEligible(entry, message: message, context: context, linkCard: preview == .sender) else { return nil }
-            // A sender preview shows the message as a group does, with the name of who sent it.
             if interaction.isMemberTagPreview || preview == .sender {
                 chatKind = .group
             } else if isList || message.peers[message.id.peerId] is TelegramUser {

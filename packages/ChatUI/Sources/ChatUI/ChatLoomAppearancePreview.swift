@@ -17,7 +17,6 @@ import HostedRows
 
 public final class ChatLoomAppearancePreview: ChatPagePreview {
     private var scrollsPreview: Bool { layout == .accent || layout == .theme }
-    /// A card of one message in a page of settings.
     private var isCard: Bool { layout == .settings || layout == .sender }
     private var offersSampleMenus: Bool { layout == .accent || layout == .theme || layout == .editor || layout == .wallpaper }
 
