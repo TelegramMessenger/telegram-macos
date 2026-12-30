@@ -76,6 +76,12 @@ test "The start handle waits for the pointer to come back from a long overshoot"
     expect(abs(state("rangeStart") - 0.1) < 0.001)
 }
 
+test "The end handle previews the cut end" {
+    handle("timelinePointer", args: [["phase": "down", "x": 258]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 222.6]])
+    expectCall("ui.request", args: [["playback", rangeStart, rangeEnd, rangeEnd, false]])
+}
+
 test "The whole range waits for the pointer to come back from past the end" {
     handle("timelinePointer", args: [["phase": "down", "x": 150]])
     handle("timelinePointer", args: [["phase": "drag", "x": 1200]])

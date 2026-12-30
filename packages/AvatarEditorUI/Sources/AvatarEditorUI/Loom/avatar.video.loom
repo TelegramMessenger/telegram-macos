@@ -211,7 +211,7 @@ on timelinePointer(pointer) {
                         if still != keptFrame(left, right) { emit("clearStill") }
                         seeking = false
                         resumeAfterPreview = false
-                        emit("seek", rangeStart)
+                        emit("seek", kind == "right" ? right : rangeStart)
                     }
                 }
             } else if pointer.phase == "up" {
