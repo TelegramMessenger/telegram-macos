@@ -356,9 +356,12 @@ component ToolClientRow(icon, tint, title, detail, button, client, primary = fal
     }.padding(h: rowInset).frame(height: 56).fillWidth()
 }
 
+func toolsScrimName() = l10n("Navigation.Close")
+
 component AIToolsSheet(tools) {
     ZStack {
         InkRect(ink: "#000000").opacity(0.45).fillWidth().fillHeight().onTap { withAnimation(0.2) { toolsOpen = false } }.id("aiToolsScrim")
+            .accessibility(toolsScrimName(), role: "button")
         WorkspaceFloatingSurface(kind: "sheet") { VStack(spacing: 0, alignment: .leading) {
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0, alignment: .center) {

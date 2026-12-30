@@ -130,3 +130,11 @@ test "thinking text and its emoji use one inset canvas across media rebinds" {
     set(thinkingAttached: false, paragraphs: [])
     expect(!element("thought/shimmer").exists && !element("articleEmoji:sample").exists)
 }
+
+test "a spoiler cover over article media says Spoiler and reveals the media on tap" {
+    set(mediaReady: true, attachments: [["key": "photo.0", "index": 0, "x": 10, "y": 20, "w": 120, "h": 80, "radius": 8, "spoiler": true]])
+    expect(element("photo.0/spoiler").exists)
+    expect(mediaSpoilerName() == "Spoiler")
+    tap("photo.0/spoiler")
+    expect(!element("photo.0/spoiler").exists && revealedMedia["photo.0"] == true)
+}

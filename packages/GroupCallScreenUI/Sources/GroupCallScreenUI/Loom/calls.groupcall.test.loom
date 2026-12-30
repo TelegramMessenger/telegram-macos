@@ -3625,3 +3625,11 @@ test "a late success ends a second try to remove the same participant" {
     advance(30000)
     expectCall("ui.info", count: 1)
 }
+
+test "the backdrop behind the call message composer says Close and closes it" {
+    fixture("message-composer")
+    expect(element("message-overlay-backdrop").exists)
+    expect(messageOverlayBackdropName() == "Close")
+    tap("message-overlay-backdrop")
+    expect(!element("message-composer").exists)
+}

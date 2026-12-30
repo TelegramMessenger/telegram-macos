@@ -164,3 +164,11 @@ test "A late playback end cannot reopen a discarded clip" {
     expectCall("ui.request", args: [["stop"]], count: 1)
     expectCall("ui.request", count: 1)
 }
+
+test "the chosen cover thumbnail says Profile Photo and jumps playback to the still frame" {
+    set(videoDuration: 10, rangeStart: 0.1, rangeEnd: 0.9, playhead: 0.2, still: 0.5, preview: "settled")
+    expect(element("cover").exists)
+    expect(coverButtonName() == "Profile Photo")
+    tap("cover")
+    expectCall("ui.request", args: [["playback", 0.1, 0.9, 0.5, true]], count: 1)
+}
