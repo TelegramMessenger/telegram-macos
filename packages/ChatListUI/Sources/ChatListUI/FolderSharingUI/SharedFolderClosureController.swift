@@ -155,8 +155,7 @@ public final class SharedFolderBinding: LoomBoundLibrary, LoomAppDataHost {
                 case .sharedFolderLimitExceeded: return "sharedFolders"
                 case .tooManyChannels: return "inactiveChannels"
                 case .tooManyChannelsInAccount: return "channels"
-                case .someUserTooManyChannels: return "someUserTooManyChannels"
-                case .generic: return "generic"
+                case .someUserTooManyChannels, .generic: return "\($0)"
                 }
             }
         }

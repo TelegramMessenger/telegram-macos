@@ -601,10 +601,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public static func rarity(_ value: StarGift.UniqueGift.Attribute.Rarity) -> Value {
         switch value {
         case let .permille(number): return .int(Int(number))
-        case .uncommon: return "uncommon"
-        case .rare: return "rare"
-        case .epic: return "epic"
-        case .legendary: return "legendary"
+        case .uncommon, .rare, .epic, .legendary: return .string("\(value)")
         }
     }
     public static func variant(_ trait: StarGift.UniqueGift.Attribute) -> Value {

@@ -332,10 +332,8 @@ private func chatMenuKey(_ id: Value) -> String {
 
 func chatContentsName(_ kind: ChatCustomContentsKind) -> String {
     switch kind {
-    case .greetingMessageInput: return "greetingMessageInput"
-    case .awayMessageInput: return "awayMessageInput"
+    case .greetingMessageInput, .awayMessageInput, .welcomeMessages: return "\(kind)"
     case .quickReplyMessageInput: return "quickReplyMessageInput"
-    case .welcomeMessages: return "welcomeMessages"
     case .searchHashtag: return "searchHashtag"
     case .htmlDemo: return "htmlDemo"
     case .aiAssistant: return "aiAssistant"

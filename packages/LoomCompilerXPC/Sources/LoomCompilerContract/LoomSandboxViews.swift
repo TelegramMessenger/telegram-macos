@@ -159,17 +159,15 @@ public enum LoomSandboxViews {
     }
 
     static func message(kind: NodeKind, profile: Profile) -> String {
-        if let entry = blocked.first(where: { $0.kinds.contains(kind) && $0.profiles.contains(profile) }) {
-            return "\(entry.name) is one of the unsupported views in \(audience(profile)): \(entry.reason)"
-        }
-        return "\(name(kind)) is one of the unsupported views in \(audience(profile)); use \(allowedViews(profile).joined(separator: ", "))"
+        blockedMessage(profile) { $0.kinds.contains(kind) } ?? "\(name(kind)) is one of the unsupported views in \(audience(profile)); use \(allowedViews(profile).joined(separator: ", "))"
     }
 
     static func message(prop: PropKey, profile: Profile) -> String {
-        if let entry = blocked.first(where: { $0.props.contains(prop) && $0.profiles.contains(profile) }) {
-            return "\(entry.name) is one of the unsupported views in \(audience(profile)): \(entry.reason)"
-        }
-        return ".\(prop) is one of the unsupported views in \(audience(profile))"
+        blockedMessage(profile) { $0.props.contains(prop) } ?? ".\(prop) is one of the unsupported views in \(audience(profile))"
+    }
+
+    private static func blockedMessage(_ profile: Profile, _ matches: (Blocked) -> Bool) -> String? {
+        blocked.first { matches($0) && $0.profiles.contains(profile) }.map { "\($0.name) is one of the unsupported views in \(audience(profile)): \($0.reason)" }
     }
 
     static func audience(_ profile: Profile) -> String {

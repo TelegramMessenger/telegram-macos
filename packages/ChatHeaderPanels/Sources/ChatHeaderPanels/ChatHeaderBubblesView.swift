@@ -453,10 +453,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private var modeName: String {
         switch chatInteraction.mode {
-        case .history: return "history"
-        case .scheduled: return "scheduled"
-        case .pinned: return "pinned"
-        case .preview: return "preview"
+        case .history, .scheduled, .pinned, .preview: return "\(chatInteraction.mode)"
         case .customLink: return "link"
         case .customChatContents: return "custom"
         case let .thread(mode):

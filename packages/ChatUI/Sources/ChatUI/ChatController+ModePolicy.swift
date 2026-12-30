@@ -19,7 +19,7 @@ enum ChatModePolicy {
         case .thread: return "thread"
         case .customChatContents: return "custom"
         case .customLink: return "customLink"
-        default: return "\(mode)"
+        case .history, .pinned, .scheduled, .preview: return "\(mode)"
         }
     }
 }

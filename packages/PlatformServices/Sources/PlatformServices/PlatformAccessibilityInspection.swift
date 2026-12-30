@@ -92,15 +92,11 @@ private struct InspectedNode: PlatformInspectedElement {
         if node.isSecure { return "secure_field" }
         switch node.role {
         case .busyIndicator: return "progress"
-        case .button: return "button"
         case .checkBox: return "checkbox"
-        case .group: return "group"
-        case .image: return "image"
         case .incrementor: return "stepper"
-        case .link: return "link"
         case .radioButton: return "radio"
-        case .slider: return "slider"
         case .staticText: return "text"
+        case .button, .group, .image, .link, .slider: return node.role.rawValue
         }
     }
 

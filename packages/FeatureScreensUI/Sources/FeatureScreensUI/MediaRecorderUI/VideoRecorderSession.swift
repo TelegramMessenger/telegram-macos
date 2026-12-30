@@ -109,15 +109,11 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
     }
     static func statusCase(of status: VideoCameraRecordingStatus) -> String {
         switch status {
-        case .idle: "idle"
-        case .startingRecording: "startingRecording"
-        case .recording: "recording"
+        case .idle, .startingRecording, .recording, .stoppingRecording, .failed: "\(status)"
         case .paused: "paused"
         case .madeThumbnail: "madeThumbnail"
-        case .stoppingRecording: "stoppingRecording"
         case .finishRecording: "finishRecording"
         case .stopped: "stopped"
-        case .failed: "failed"
         }
     }
 }
