@@ -26,6 +26,7 @@ state data = ["isPremium": false, "premiumIsBlocked": true, "freeLimit": 0, "pre
 state selected = []
 state submitted = false
 state leaving = false
+state unsaved = false from ui.unsaved(!submitted && count(selected) > 0)
 state button = ["title": "InactiveChannels.OK", "enabled": false]
 
 let peerPrefix = "_id_peer_"
