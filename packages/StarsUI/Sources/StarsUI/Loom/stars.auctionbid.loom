@@ -186,6 +186,7 @@ on input(id, raw) {
 on submit(id) { if id == "customAmount" { emit("primary") } }
 
 on primary() {
+    if submitting && canClose { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if data.round != nil && !submitting {
         let bid = custom ? amounts.wholeStars(customText) : amount
         if bid == nil || bid <= 0 {
@@ -216,11 +217,12 @@ on primary() {
                     ui.toast(l10n("Star.Auction.Bid.BelowTop", submittedDropSize), l10n("Star.Auction.Bid.Placed.Title"))
                 }
             } catch err {
-                submitting = false
+                submitting = err == "pending"
                 limit.cancel()
                 canClose = true
                 button = bidButton()
-                if err != "cancelled" && err != "busy" {
+                if submitting { ui.info(l10n("Monetization.Transaction.Pending")) }
+                else if err != "cancelled" && err != "busy" {
                     let detail = isText(err) ? l10n("UnknownError") : err.message ?? l10n(err.key ?? "UnknownError")
                     if custom { error = detail; ui.shake("customAmount") } else { ui.toast(detail) }
                 }

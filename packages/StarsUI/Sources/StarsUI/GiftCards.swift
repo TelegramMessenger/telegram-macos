@@ -39,18 +39,6 @@ extension StarsContext.State.Transaction {
     }
 }
 
-extension InAppPurchaseError {
-    var loomCode: String {
-        switch self {
-        case .network: return "network"
-        case .notAllowed: return "notAllowed"
-        case .cantMakePayments: return "cantMakePayments"
-        case .cancelled: return "storeCancelled"
-        case .generic, .assignFailed: return "unknown"
-        }
-    }
-}
-
 func starsBundleStickerFile(_ name: String) -> TelegramMediaFile {
     let resource = LocalBundleResource(name: name, ext: "tgs")
     return TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: Int64(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])

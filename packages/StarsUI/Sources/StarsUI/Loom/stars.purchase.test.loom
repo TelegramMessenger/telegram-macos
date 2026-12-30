@@ -71,6 +71,7 @@ test "a payment without an answer lets the window close after 30 seconds and tel
     advance(1)
     expect(canClose && paying)
     tap("pay")
+    expectCall("ui.info", args: ["Pending"], count: 1)
     expectCall("payments.payStars", count: 1)
     tap("close")
     expect(detached)
@@ -78,4 +79,35 @@ test "a payment without an answer lets the window close after 30 seconds and tel
     handle("payment", args: [["status": "paid"]])
     expectCall("ui.toast", count: 1)
     expectCall("ui.done", args: [["status": "paid"]], count: 1)
+}
+
+test "a reopened checkout waits for the first submission and receives paid" {
+    set(checkout: ["status": "pending"])
+    handle("change", args: ["checkout"])
+    expect(canClose && paying)
+    handle("primary")
+    expectCall("payments.payStars", count: 0)
+    set(checkout: ["status": "paid"])
+    handle("change", args: ["checkout"])
+    expectCall("ui.done", args: [["status": "paid"]], count: 1)
+}
+
+test "a reopened checkout waits for the first submission and receives failed" {
+    set(checkout: ["status": "pending"])
+    handle("change", args: ["checkout"])
+    expect(canClose && paying)
+    handle("primary")
+    expectCall("payments.payStars", count: 0)
+    set(checkout: ["status": "failed"])
+    handle("change", args: ["checkout"])
+    expectCall("ui.done", args: [["status": "failed"]], count: 1)
+}
+
+test "an incompatible payment attempt leaves an unresolved checkout closable and prevents resubmission" {
+    set(checkout: ["status": "unresolved"])
+    handle("change", args: ["checkout"])
+    handle("primary")
+    handle("close")
+    expectCall("payments.payStars", count: 0)
+    expectCall("ui.done", count: 1)
 }

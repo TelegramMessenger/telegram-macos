@@ -284,6 +284,7 @@ test "a bid without an answer lets the window close after 30 seconds and is not 
     advance(1)
     expect(canClose && button.loading)
     handle("primary")
+    expectCall("ui.info", args: ["Pending"], count: 1)
     expectCall("gifts.submitBid", count: 1)
     handle("close")
     expectCall("ui.done", count: 1)

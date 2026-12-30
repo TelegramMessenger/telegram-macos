@@ -82,7 +82,14 @@ on appear() { emit("refreshButton") }
 
 on change(name) {
     if name == "form" {
-        if form.status == "failed" && !finished {
+        if (form.status == "paid" || form.status == "cancelled") && !finished {
+            finished = true
+            ui.done(form.status)
+        } else if form.status == "pending" || form.status == "unresolved" {
+            phase = "submitting"
+            canClose = true
+            if form.status == "unresolved" { ui.info(l10n("Monetization.Transaction.Pending")) }
+        } else if form.status == "failed" && !finished {
             finished = true
             ui.info(l10n("UnknownError"))
             ui.done("failed")
@@ -148,6 +155,7 @@ on toggleTerms() {
 }
 
 on primary() {
+    if phase == "submitting" && canClose && !finished { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if form.status == "ready" && phase == "" && !finished {
         let field = missing()
         if field != nil { app.paymentInfo(field) }
@@ -195,7 +203,10 @@ on submit(liability) {
 on payment(status, detail, message) {
     if phase == "submitting" && !finished {
         limit.cancel()
-        if status == "verify" {
+        if status == "unresolved" {
+            canClose = true
+            ui.info(l10n("Monetization.Transaction.Pending"))
+        } else if status == "verify" {
             canClose = false
             app.paymentVerification()
         } else {
@@ -248,7 +259,7 @@ Screen {
         Spacer()
     }
     SectionGap()
-    if form.status == "loading" {
+    if form.status == "loading" || form.status == "pending" || form.status == "unresolved" {
         Card(trailing: 0) {
             HStack(spacing: 0) { BusyIndicator(variant: .standard, tone: "primary").frame(width: 20, height: 20) }
                 .frame(height: 42).fillWidth().pixelCenter()

@@ -493,6 +493,7 @@ on countPicked(n) {
 }
 
 on primary() {
+    if (sending || buyingPremium) && canClose { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !live.loading && starFunds.available && !sending && !buyingPremium {
         if canComment(live) && utf16(messageText) > messageLimit(live) {
             ui.shake("message")
@@ -518,7 +519,8 @@ on primary() {
                         canClose = true
                         ui.closeModals(true)
                     } catch err {
-                        sending = false
+                        sending = err == "pending"
+                        if sending { ui.info(l10n("Monetization.Transaction.Pending")) }
                         limit.cancel()
                         canClose = true
                         button = shownButton()
@@ -566,6 +568,7 @@ on auctionBidOpened(opened) {
 }
 
 on confirmPremStars() {
+    if sending && canClose { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !sending && !buyingPremium {
         pendingWish = messageText
         sending = true
@@ -581,11 +584,12 @@ on confirmPremStars() {
             ui.confetti(true)
             emit("premStarsBought", "done", "")
         } catch err {
-            sending = false
+            sending = err == "pending"
             limit.cancel()
             canClose = true
             button = shownButton()
-            if err != "cancelled" { emit("premStarsBought", err[0], err[1]) }
+            if sending { ui.info(l10n("Monetization.Transaction.Pending")) }
+            else if err != "cancelled" { emit("premStarsBought", err[0], err[1]) }
         }
     }
 }
@@ -620,6 +624,7 @@ on close() {
     }
 }
 
+on checkoutPending() { emit("premiumBought", "pending", "") }
 on checkoutShown() { emit("premiumBought", "checkout", "") }
 
 on premiumBought(code, message) {

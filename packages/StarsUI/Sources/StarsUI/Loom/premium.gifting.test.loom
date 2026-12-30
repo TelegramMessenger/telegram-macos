@@ -53,3 +53,13 @@ test "a gift whose payment is still on its way stays busy and is not bought twic
     expectCall("gifts.buyPremium", count: 1)
     expectCall("ui.toast", count: 0)
 }
+
+test "closing the pending checkout keeps Premium busy until a late success" {
+    scenario("unanswered")
+    handle("checkoutShown")
+    handle("checkoutPending")
+    handle("primary")
+    expectCall("gifts.buyPremium", count: 1)
+    handle("purchaseResult", args: ["paid"])
+    expect(gifted && !buying && !button.loading)
+}

@@ -99,7 +99,7 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
         let payment = auction.state |> take(1) |> castError(SendBotPaymentFormError.self) |> mapToSignal { [invoice, engine] current -> Signal<SendBotPaymentResult, SendBotPaymentFormError> in
             guard let current, case .ongoing = current.auctionState else { return .fail(.generic) }
             let source = invoice(current.myState.bidAmount != nil, Int64(amount))
-            return engine.payments.fetchBotPaymentForm(source: source, themeParams: nil) |> `catch` { error -> Signal<BotPaymentForm, SendBotPaymentFormError> in
+            return engine.payments.fetchBotPaymentForm(source: source, themeParams: nil) |> take(1) |> `catch` { error -> Signal<BotPaymentForm, SendBotPaymentFormError> in
                 switch error {
                 case .disallowedStarGift: return .fail(.disallowedStarGift)
                 case .starGiftUserLimit: return .fail(.starGiftUserLimit)
@@ -107,16 +107,20 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
                 }
             } |> mapToSignal { engine.payments.sendStarsPaymentForm(formId: $0.id, source: source) }
         } |> deliverOnMainQueue |> afterNext { [context] _ in context.starsContext.load(force: true) }
-        guard let purchase = starGiftPurchaseSignal(count: 1, session: session, closesSessionOnCompletion: false, make: { payment }) else { call.fail("busy"); return true }
+        let key = PendingPurchases.Key(context.account, invoice(false, Int64(amount)))
+        let purchase: Signal<SendBotPaymentResult, Value> = PendingPurchases.shared.payment(key, blocked: .fail("pending")) { [session] in
+            guard let bid = starGiftPurchaseSignal(count: 1, session: session, closesSessionOnCompletion: false, make: { payment }) else { return .fail("busy") }
+            return bid |> mapError { error in
+                let failure = StarsPaymentFormFailure(error).auctionArguments
+                return ["key": failure[0], "message": failure[1]]
+            }
+        }
         call.waiveTimeout()
         var replied = false
-        call.onCancel((purchase |> deliverOnMainQueue).start(next: { _ in
+        call.onCancel(purchase.start(next: { result in
             replied = true
-            call.reply(.null)
-        }, error: { error in
-            let failure = StarsPaymentFormFailure(error).auctionArguments
-            call.fail(["key": failure[0], "message": failure[1]])
-        }, completed: { if !replied { call.fail(["key": "UnknownError"]) } }).dispose)
+            if case .done = result { call.reply() } else { call.fail(["key": "UnknownError"]) }
+        }, error: { call.fail($0) }, completed: { if !replied { call.fail(["key": "UnknownError"]) } }).dispose)
         return true
     }
 }

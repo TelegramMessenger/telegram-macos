@@ -55,6 +55,7 @@ test "a payment without an answer lets the window close after 30 seconds and is 
     handle("change", args: ["form"])
     expect(canClose)
     handle("primary")
+    expectCall("ui.info", args: ["Pending"], count: 1)
     expectCall("payments.submitPayment", count: 1)
     handle("close")
     expectCall("ui.done", args: ["pending"], count: 1)
@@ -94,4 +95,35 @@ test "a bank that asks after 30 seconds keeps the window open again" {
     expectCall("ui.done", count: 0)
     handle("payment", args: ["paid"])
     expectCall("ui.done", args: ["paid"], count: 1)
+}
+
+test "a reopened form waits for the first submission and receives paid" {
+    set(form: ["status": "pending"])
+    handle("change", args: ["form"])
+    expect(canClose && payButton.loading)
+    handle("primary")
+    expectCall("payments.submitPayment", count: 0)
+    set(form: ["status": "paid"])
+    handle("change", args: ["form"])
+    expectCall("ui.done", args: ["paid"], count: 1)
+}
+
+test "a reopened form waits for the first submission and receives failed" {
+    set(form: ["status": "pending"])
+    handle("change", args: ["form"])
+    expect(canClose && payButton.loading)
+    handle("primary")
+    expectCall("payments.submitPayment", count: 0)
+    set(form: ["status": "failed"])
+    handle("change", args: ["form"])
+    expectCall("ui.done", args: ["failed"], count: 1)
+}
+
+test "an incompatible payment attempt leaves an unresolved form closable and prevents resubmission" {
+    set(form: ["status": "unresolved"])
+    handle("change", args: ["form"])
+    handle("primary")
+    handle("close")
+    expectCall("payments.submitPayment", count: 0)
+    expectCall("ui.done", count: 1)
 }

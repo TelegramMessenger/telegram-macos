@@ -3,6 +3,7 @@ import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 import TelegramEngineBackend
 
 extension GiftOrder {
@@ -78,12 +79,15 @@ extension GiftOrder {
         let payment = payments.fetchBotPaymentForm(source: source, themeParams: [:]) |> take(1)
         |> mapError { _ in Value.list(["invoiceNotExists", ""]) }
         |> mapToSignal { form in payments.sendStarsPaymentForm(formId: form.id, source: source) |> mapError { .list(StarsPaymentFormFailure($0).previewArguments) } }
-        _ = (payment |> deliverOnMainQueue).startStandalone(next: { [context] result in
+        let purchase = PendingPurchases.shared.payment(.init(context.account, source), blocked: .fail("pending")) {
+            payment |> then(.fail("cancelled"))
+        }
+        call.onCancel(purchase.start(next: { [context] result in
             guard case .done = result else { return call.fail("cancelled") }
             context.starsContext.load(force: true)
             context.starsSubscriptionsContext.load(force: true)
             call.reply()
-        }, error: { call.fail($0) })
+        }, error: { call.fail($0) }).dispose)
     }
 
     private func send(_ hide: Bool, _ upgrade: Bool, _ count: Int, _ text: String, _ spans: [Value]?, _ call: LoomCall) {
@@ -91,15 +95,22 @@ extension GiftOrder {
         guard let gift else { return call.fail("error") }
         let payments = context.engine.payments
         let source = BotPaymentInvoiceSource.starGift(hideName: hide, includeUpgrade: upgrade, peerId: peer.id, giftId: gift.id, text: text, entities: ChatTextRecords.messageEntities(text, spans.map(Value.list)))
-        let purchase = starGiftPurchaseSignal(count: count, session: session, finished: profile.reload) {
-            payments.fetchBotPaymentForm(source: source, themeParams: nil) |> mapToSignal { form in
-                payments.sendStarsPaymentForm(formId: form.id, source: source) |> mapError { _ in .generic }
+        guard count > 0 else { return call.fail("error") }
+        let purchase: Signal<Never, Value> = PendingPurchases.shared.payment(.init(context.account, source, quantity: count), blocked: .fail("pending")) { [session, profile] in
+            let order = starGiftPurchaseSignal(count: count, session: session, finished: profile.reload) {
+                payments.fetchBotPaymentForm(source: source, themeParams: nil) |> take(1) |> mapToSignal { form in
+                    payments.sendStarsPaymentForm(formId: form.id, source: source) |> take(1) |> mapError { _ in BotPaymentFormRequestError.generic }
+                } |> then(.fail(.generic)) |> take(1) |> mapToSignal { result -> Signal<Void, BotPaymentFormRequestError> in
+                    if case .done = result { return .single(()) }
+                    return .fail(.generic)
+                }
             }
+            guard let order else { return .fail("busy") }
+            return order |> ignoreValues |> mapError { _ in "error" }
         }
-        guard let purchase else { return call.fail("busy") }
-        call.onCancel((purchase |> deliverOnMainQueue).start(error: { _ in call.fail("error") }, completed: { [self] in
+        call.onCancel(purchase.start(error: { call.fail($0) }, completed: { [weak self] in
             call.reply()
-            showRecipient()
+            self?.showRecipient()
         }).dispose)
     }
 }

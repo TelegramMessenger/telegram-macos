@@ -112,6 +112,7 @@ test "a prepaid launch without an answer can be closed after 30 seconds and is n
     advance(1)
     expect(closable && button.loading)
     handle("launch")
+    expectCall("ui.info", args: ["Pending"], count: 1)
     expectCall("giveaway.purchase", count: 1)
 }
 
@@ -275,4 +276,12 @@ test "a giveaway whose payment is still on its way stays busy and is not paid tw
     handle("launch")
     expectCall("giveaway.purchase", count: 1)
     expectCall("ui.alert", count: 0)
+}
+
+test "a failed pending giveaway can be retried after its answer" {
+    set(buying: true, canSubmit: false, button: ["loading": true])
+    handle("purchaseResult", args: ["pending"])
+    expect(!canSubmit && buying && button.loading)
+    handle("purchaseResult", args: ["cancelled"])
+    expect(canSubmit && !buying && !button.loading)
 }

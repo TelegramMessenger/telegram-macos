@@ -86,7 +86,14 @@ func payTitle(p, icon) =
 
 on change(name) {
     if name == "checkout" {
-        if checkout.unavailable {
+        if checkout.status == "pending" || checkout.status == "unresolved" {
+            attempt = "pay"
+            paying = true
+            if checkout.status == "unresolved" { ui.alert(l10n("Monetization.Transaction.Pending")) }
+        } else if !finished && (checkout.status == "paid" || checkout.status == "failed") {
+            if checkout.status == "failed" { ui.toast(paymentError(checkout)) }
+            emit("finish", checkout)
+        } else if checkout.unavailable {
             failed = true
             ui.alert(l10n("Checkout.ErrorPaymentFailed"))
         } else if checkout != nil {
@@ -96,7 +103,8 @@ on change(name) {
 }
 
 on primary() {
-    if checkout != nil && !checkout.unavailable && attempt == "" && !finished && !detached {
+    if attempt == "pay" && canClose && !finished && !detached { ui.info(l10n("Monetization.Transaction.Pending")); return }
+    if checkout != nil && checkout.status == nil && !checkout.unavailable && attempt == "" && !finished && !detached {
         failed = false
         if checkout.count > checkout.balance {
             attempt = "topUp"
@@ -124,7 +132,11 @@ on payment(result) {
         canClose = true
         paying = result.status == "paid"
         paymentDetails = nil
-        if result.status == "paid" {
+        if result.status == "unresolved" {
+            attempt = "pay"
+            paying = true
+            ui.alert(l10n("Monetization.Transaction.Pending"))
+        } else if result.status == "paid" {
             ui.toast(successFor(details))
             if details.kind == "paidMedia" || details.kind == "subscription" { ui.confetti(true) }
             emit("finish", result)
@@ -191,8 +203,12 @@ ScrollPage(role: .card) {
         if checkout == nil {
             ZStack { BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading")) }
                 .frame(height: 219).fillWidth().pixelCenter("round").id("loading")
-        } else if checkout.unavailable {
+        } else if checkout.unavailable || checkout.status != nil {
             ZStack(alignment: .topLeading) {
+                if paying {
+                    ZStack { BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("Monetization.Transaction.Pending")) }
+                        .frame(height: 219).fillWidth().pixelCenter("round").id("waiting")
+                }
                 PurchaseClose().offset(x: 10, y: -3)
             }.frame(height: 219).fillWidth()
         } else {
