@@ -51,15 +51,6 @@ final class LoomAlertsBackendTests: XCTestCase {
         XCTAssertEqual(recordFields(modal.screen.slotValue("data"))["dark"], .bool(true))
     }
 
-#if os(macOS)
-    func testATableFooterMeasuresItsRowsFromTheDocument() {
-        let row = ModalAlertData.TableRow(title: "Fee", value: "10")
-        let heights = [[row], [row, row]].map { LoomAlertsBackend.makeTableFooterRegion(rows: $0, titleColor: nil, onEvent: nil).height?(300) ?? 0 }
-        XCTAssertGreaterThan(heights[0], 0)
-        XCTAssertGreaterThan(heights[1], heights[0])
-    }
-#endif
-
     func testAToastWithNothingToPressLetsTheMouseThrough() throws {
         let window = UITestBootstrap.window(420, 420), content = try XCTUnwrap(window.contentView), page = LoomHostView(frame: content.bounds), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
         defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }

@@ -105,16 +105,23 @@ test "row spoken text fixtures 2" {
 }
 
 test "Table sizing uses the value width left by the badge and icon" {
-    handle("prepare", args: [[["title": "Fee", "titleLines": 1, "value": "A long value that must wrap on narrow screens", "valueLines": 0, "badge": "-10%", "badgeColor": "#f35b2380", "icon": "fee", "link": "fee"]], nil])
-    expect(state("table").titleColor == "text")
-    expect(state("table").rows[0].spans[0].link == "fee")
-    expect(state("table").rows[0].reserve > 41)
-    expect(state("table").rows[0].badgeBg == "#f35b2380@=0.2")
-    handle("measure", args: [480])
-    expect(state("measuredHeight") > 0 && state("measuredHeight") < 65)
-    handle("measure", args: [200])
-    expect(state("measuredHeight") > 65)
-    handle("prepare", args: [[], "secondary"])
-    handle("measure", args: [200])
-    expect(state("measuredHeight") == 0)
+    set(width: 480, table: ["titleColor": nil, "rows": [["title": "Fee", "titleLines": 1, "value": "A long value that must wrap on narrow screens", "valueLines": 0, "badge": "-10%", "badgeColor": "#f35b2380", "icon": "fee", "link": "fee"]]])
+    expect(shown().titleColor == "text")
+    expect(shown().rows[0].spans[0].link == "fee")
+    expect(shown().rows[0].reserve > 41)
+    expect(shown().rows[0].badgeBg == "#f35b2380@=0.2")
+    expect(element("row.0").frame.height > 0 && element("row.0").frame.height < 65)
+    set(width: 200)
+    expect(element("row.0").frame.height > 65)
+    set(table: ["titleColor": "secondary", "rows": []])
+    expect(shown().titleColor == "secondary" && !element("row.0").exists)
+}
+
+test "a table takes the rows as the app sends them and gives each its own height" {
+    set(width: 300, table: ["titleColor": nil, "rows": [["title": "Fee", "titleLines": 0, "value": "10", "valueLines": 0, "icon": ""]]])
+    expect(element("row.0").frame.height > 0 && !element("row.1").exists)
+    set(table: ["titleColor": nil, "rows": [["title": "Fee", "titleLines": 0, "value": "10", "valueLines": 0, "icon": ""], ["title": "A much longer title of a row", "titleLines": 1, "value": "10", "valueLines": 0, "icon": ""]]])
+    expect(element("row.1").frame.height == element("row.0").frame.height)
+    expect(element("row.1").frame.y == element("row.0").frame.y + element("row.0").frame.height)
+    expect(columnWidth(shown(), 300) == 180 && columnWidth(shown(), 900) == shown().column)
 }
