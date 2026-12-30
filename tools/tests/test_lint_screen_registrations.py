@@ -91,6 +91,21 @@ class ScreenRegistryLintTests(unittest.TestCase):
         self.write(document, 'meta host = "ToyUI.Missing"\n')
         self.assertIn("meta host names ToyUI.Missing", self.run_lint("--ci")[1])
 
+    def test_a_broken_catalog_is_reported_without_a_traceback(self):
+        for text, reason in (("[{", "is not valid JSON"), ('{"libraries": {}}', "expected a list of libraries"),
+                             ('[{"binding": "ToyUI.ToySession"}]', "entry 1: needs a name"), ('["toy"]', "entry 1: needs a name")):
+            with self.subTest(text=text):
+                self.write(lint.CATALOG, text)
+                status, output = self.run_lint("--ci")
+                self.assertEqual(status, 1)
+                self.assertTrue(output.startswith("error: " + lint.CATALOG), output)
+                self.assertIn(reason, output)
+
+    def test_a_root_that_is_not_a_checkout_is_reported_without_a_traceback(self):
+        status, output = self.run_lint("--root", str(self.root / "missing"), "--ci")
+        self.assertEqual(status, 1)
+        self.assertTrue(output.startswith("error: git ls-files failed"), output)
+
     def test_comments_and_strings_are_masked_for_calls_and_bindings(self):
         self.write(SESSION, "/*\nfinal class ToySession: LoomBoundLibrary {\n}\n*/\n")
         self.assertEqual(self.run_lint("--ci")[0], 1)
