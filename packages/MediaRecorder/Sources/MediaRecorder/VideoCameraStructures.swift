@@ -21,7 +21,8 @@ public enum VideoRecordingStatus<Thumbnail: AnyObject>: ValueEquatable {
 
     public func isValueEqual(to rhs: VideoRecordingStatus) -> Bool {
         switch (self, rhs) {
-        case (.idle, .idle), (.startingRecording, .startingRecording), (.recording, .recording), (.stoppingRecording, .stoppingRecording), (.failed, .failed): true
+        case (.idle, .idle), (.startingRecording, .startingRecording), (.recording, .recording), (.stoppingRecording, .stoppingRecording): true
+        case let (.failed(lhs), .failed(rhs)): lhs == rhs
         case let (.madeThumbnail(lhs), .madeThumbnail(rhs)): lhs === rhs
         case let (.paused(lhs), .paused(rhs)): lhs == rhs
         case let (.stopped(lhs), .stopped(rhs)): lhs === rhs

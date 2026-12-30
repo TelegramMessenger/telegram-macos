@@ -142,17 +142,17 @@ final class MacVideoMessageCamera: MacVideoMessageSource {
     var preview: AnyObject { layer }
 
     func start(_ receive: @escaping (MacVideoMessageSample) -> Void) {
-        let samples = MacCaptureSamples { [audio] buffer, connection in
+        samples = MacCaptureSamples { [audio] buffer, connection in
             if connection.output === audio {
                 receive(.audio(buffer, connection.audioChannels.map { ($0.averagePowerLevel + 60) / 60 }.max() ?? 0))
             } else {
                 receive(.video(buffer))
             }
         }
-        self.samples = samples
         guard MacCapturePermissions.authorization(.video) != .denied, MacCapturePermissions.authorization(.audio) != .denied else { return receive(.failed(.permissionDenied)) }
+        guard let camera = Self.camera() else { return receive(.failed(.noCamera)) }
         let microphone = Self.microphone()
-        guard let camera = Self.camera(), microphone != nil || camera.hasMediaType(.muxed) else { return receive(.failed(Self.camera() == nil ? .noCamera : .noMicrophone)) }
+        guard microphone != nil || camera.hasMediaType(.muxed) else { return receive(.failed(.noMicrophone)) }
         session.beginConfiguration()
         session.sessionPreset = session.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .medium
         let devices = [camera, microphone].compactMap { $0 }
@@ -176,7 +176,7 @@ final class MacVideoMessageCamera: MacVideoMessageSource {
         }
         losses = devices.map { device in MacMicrophone.observeLoss(of: device, in: session) { [queue] in queue.async { receive(.failed(.deviceRemoved)) } } }
         session.startRunning()
-        if !session.isRunning { receive(.failed(.unavailable)) }
+        if !session.isRunning || video.connection(with: .video) == nil || audio.connection(with: .audio) == nil { receive(.failed(.unavailable)) }
     }
 
     func stop() {

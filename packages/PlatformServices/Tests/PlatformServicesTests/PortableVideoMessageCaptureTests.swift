@@ -187,7 +187,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
             XCTAssertEqual(bench.take(), ["failed \(reason)"])
             bench.frame()
             XCTAssertNil(bench.surface.frame)
-            XCTAssertNotEqual(bench.microphone?.isStopped, false)
+            XCTAssertEqual(bench.microphone?.isStopped, reason == "unavailable" && bench !== blocked ? true : nil)
             bench.call { $0.stop() }
             XCTAssertEqual(bench.take(), [])
         }
