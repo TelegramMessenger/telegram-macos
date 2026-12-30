@@ -494,6 +494,8 @@ def main():
             files.check_mirror_target(target)
     except ValueError as error:
         sys.exit(f"{error}: choose another folder")
+    if cache.exists() and not cache.is_dir():
+        sys.exit(f"{cache} is not a directory: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
     with stage_lock(cache):
         if options.save:
