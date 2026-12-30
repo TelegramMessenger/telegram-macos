@@ -291,18 +291,20 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(try textX(level.content, 1), try textX(level.content, 0))
         XCTAssertEqual(try textX(level.content, 5), try textX(level.content, 0))
         XCTAssertEqual(try textX(level.content, 0) - textX(level.content, 3), 24)
-        menu.hover(level, 6)
+        hover(level, 6)
         level.content.updateNow()
         XCTAssertEqual(delete.sources.last, "lottie:menu_delete:menu")
-        menu.hover(level, 0)
+        hover(level, 0)
         level.content.updateNow()
         XCTAssertEqual(level.content.runtime.value(of: "hovered"), .int(0))
         XCTAssertEqual(copy.sources.last, "lottie:menu_copy:menu:hot")
-        menu.hover(level, nil)
+        hover(level, nil)
         level.content.updateNow()
         XCTAssertEqual(copy.sources.last, "lottie:menu_copy:menu")
         menu.close()
     }
+
+    func hover(_ level: LoomMenuPresenter.Level, _ row: Int?) { level.content.runtime.set("hovered", .int(row ?? -1)) }
 
     func hoverEntry(_ title: String, hovers: Bool = true, enabled: Bool = true) -> LoomMenuEntry {
         var e = entry(title, enabled: enabled)
@@ -319,7 +321,7 @@ final class MenuPresenterTests: XCTestCase {
         defer { menu.close() }
         let level = try XCTUnwrap(menu.levels.first)
         for hovered in [false, true, false] {
-            menu.hover(level, hovered ? 0 : nil)
+            hover(level, hovered ? 0 : nil)
             level.content.updateNow()
             let row = try XCTUnwrap(level.content.element(id: "menu.0"))
             XCTAssertEqual(level.content.rect(of: row).height, 28)
