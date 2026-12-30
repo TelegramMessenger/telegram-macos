@@ -55,7 +55,13 @@ def summarize(groups):
         samples = group["samples"]
         if not samples or len(samples[0]) < 9 or not samples[0][8].get("loom"):
             raise ValueError("No history telemetry from tgdev. Check that the stress chat is visible and the app is built from this checkout")
-        ticks.extend((b[0] - a[0]) * 1000 for a, b in zip(samples, samples[1:]))
+        timestamps = [sample[0] for sample in samples]
+        if any(type(value) not in (int, float) or not math.isfinite(value) for value in timestamps):
+            raise ValueError("Invalid sampler timestamp. Measure the gesture again")
+        tick_intervals = [(b - a) * 1000 for a, b in zip(timestamps, timestamps[1:])]
+        if any(not math.isfinite(delta) or delta <= 0 for delta in tick_intervals):
+            raise ValueError("Sampler timestamps must increase within each gesture. Measure the gesture again")
+        ticks.extend(tick_intervals)
         shown = [sample[0] for sample in samples if not sample[6]]
         if len(shown) < 2:
             raise ValueError("Each gesture needs two fresh presentation samples. Keep the chat visible during the run")
