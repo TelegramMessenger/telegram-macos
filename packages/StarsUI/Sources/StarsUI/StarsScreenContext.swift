@@ -127,7 +127,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         }()
     }
     func subscription(_ id: String, _ row: String, _ call: LoomCall) {
-        action { [self] in present(Star_SubscriptionScreen(context: context, id: id), call, row: row) }()
+        action { [self] in present(LoomScreens.modal("stars.subscription", context: context, state: ["subscriptionId": .string(id)]), call, row: row) }()
     }
     func openRecommendedApps(call: LoomCall) {
         action { [self] in present(LoomScreens.modal("stars.app_examples", context: context), call) }()

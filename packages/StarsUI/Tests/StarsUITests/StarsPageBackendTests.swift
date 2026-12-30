@@ -1,6 +1,7 @@
 @_spi(Testing) import AccountTestSupport
 import AppAnalytics
 import Foundation
+import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import TelegramCore
@@ -50,7 +51,7 @@ final class StarsPageBackendTests: XCTestCase {
     func testSubscriptionAndAuctionPages() throws {
         let backend = try makeBackend()
         let call = makeCall()
-        let subscription = StarSubscriptionPage()
+        let subscription = try XCTUnwrap(StarSubscriptionPage(LoomScreenArguments()))
         XCTAssertNil(subscription.observe(try XCTUnwrap(LoomReadRequest(.billing, [])), call, backend) { _ in })
         XCTAssertEqual(try observeOnce(subscription, .starsSubscription, ["sub-1"], backend), .null)
         XCTAssertTrue(subscription.perform(try XCTUnwrap(LoomActionRequest(.cancelStarsSubscription, ["sub-1", true])), call, backend))
