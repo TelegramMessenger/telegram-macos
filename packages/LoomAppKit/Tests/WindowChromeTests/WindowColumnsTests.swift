@@ -67,6 +67,7 @@ final class WindowColumnsTests: XCTestCase {
             XCTAssertEqual(width, expected)
         }
         split.needMinimisize()
+        columns.resizeList()
         split.layout()
         XCTAssertTrue(isNarrow)
         XCTAssertEqual(list.view.frame.width, 90)
