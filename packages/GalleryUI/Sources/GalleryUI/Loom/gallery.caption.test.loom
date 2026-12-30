@@ -1,42 +1,157 @@
 test "wheel resizes the caption within its document and panel bounds" {
-    handle("wheel", args: [-50, 130, 800, 0, false])
-    expectEvent("captionWheel", args: [180, nil])
-    handle("wheel", args: [-1000, 130, 800, 0, false])
-    expectEvent("captionWheel", args: [400, 400])
-    handle("wheel", args: [120, 300, 800, 0, false])
-    expectEvent("captionWheel", args: [180, nil], count: 2)
-    handle("wheel", args: [1000, 130, 800, 0, false])
-    expectEvent("captionWheel", args: [100, nil])
-    handle("wheel", args: [-200, 60, 60, 0, false])
-    expectEvent("captionWheel", args: [60, nil])
-    handle("wheel", args: [200, 60, 60, 0, false])
-    expectEvent("captionWheel", args: [60, nil], count: 2)
-    handle("wheel", args: [-30, 80, 150, 0, false])
-    expectEvent("captionWheel", args: [110, nil])
+    set(viewWidth: 410, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 790, "textWidth": 200, "textHeight": 790, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    expect(element("captionBox").frame.height == 130)
+    expectEvent("captionBox", count: 4)
+    handle("wheel", args: [-50])
+    expect(element("captionBox").frame.height == 180)
+    expectEvent("captionBox", args: [100, 320, 210, 180])
+    expectEvent("captionBox", count: 5)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 790, "textWidth": 200, "textHeight": 790, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    handle("wheel", args: [-1000])
+    expect(element("captionBox").frame.height == 400)
+    expect(offset == 400)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 790, "textWidth": 200, "textHeight": 790, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    expect(offset == 0)
+    handle("wheel", args: [-170])
+    handle("wheel", args: [120])
+    expect(element("captionBox").frame.height == 180)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 790, "textWidth": 200, "textHeight": 790, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    handle("wheel", args: [1000])
+    expect(element("captionBox").frame.height == 100)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 50, "textWidth": 200, "textHeight": 50, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    handle("wheel", args: [-200])
+    expect(element("captionBox").frame.height == 60)
+    handle("wheel", args: [200])
+    expect(element("captionBox").frame.height == 60)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 140, "textWidth": 200, "textHeight": 140, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    set(grown: 80)
+    handle("wheel", args: [-30])
+    expect(element("captionBox").frame.height == 110)
+    expect(offset == 0)
 }
 
 test "wheel scrolls after the caption grows to its maximum height" {
-    handle("wheel", args: [-100, 350, 800, 0, false])
-    expectEvent("captionWheel", args: [400, 100])
-    handle("wheel", args: [-100, 350, 400, 0, false])
-    expectEvent("captionWheel", args: [400, nil])
+    set(viewWidth: 410, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 790, "textWidth": 200, "textHeight": 790, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    set(grown: 350)
+    handle("wheel", args: [-100])
+    expect(element("captionBox").frame.height == 400)
+    expect(offset == 100)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 390, "textWidth": 200, "textHeight": 390, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    set(grown: 350)
+    handle("wheel", args: [-100])
+    expect(element("captionBox").frame.height == 400)
+    expect(offset == 0)
 }
 
 test "wheel offsets stay within the scrollable caption" {
-    handle("wheel", args: [40, 400, 800, 20, false])
-    expectEvent("captionWheel", args: [nil, 0])
-    handle("wheel", args: [-80, 400, 800, 390, false])
-    expectEvent("captionWheel", args: [nil, 400])
+    set(viewWidth: 410, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 790, "textWidth": 200, "textHeight": 790, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    handle("wheel", args: [-290])
+    expect(offset == 290)
+    scroll(to: 20, id: "captionScroll")
+    handle("wheel", args: [40])
+    expect(offset == 0)
+    handle("wheel", args: [-390])
+    expect(offset == 390)
+    handle("wheel", args: [-80])
+    expect(offset == 400)
+    expect(element("captionBox").frame.height == 400)
 }
 
 test "wheel leaves an animating disclosure alone" {
-    handle("wheel", args: [-50, 400, 800, 20, true])
-    expectEvent("captionWheel", count: 0)
+    set(viewWidth: 410, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 790, "textWidth": 200, "textHeight": 790, "quote": false, "collapsed": true, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    handle("fold", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 800, "textWidth": 200, "textHeight": 800, "quote": false, "collapsed": false, "headers": [], "spoken": ""]]])
+    handle("wheel", args: [-50])
+    expect(element("captionBox").frame.height == 140)
+    advance(220)
+    handle("wheel", args: [-50])
+    expect(element("captionBox").frame.height == 190)
+}
+
+test "the panel adds the inset, caps its first height and follows the scroll offset" {
+    set(viewWidth: 410, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 300, "textWidth": 200, "textHeight": 300, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    expect(element("captionBox").frame.width == 210 && element("captionBox").frame.height == 130 && documentHeight() == 310)
+    expect(element("captionContent").frame.x == element("captionBox").frame.x + 5 && element("captionContent").frame.y == element("captionBox").frame.y + 5)
+    expect(element("captionContent").frame.width == 200 && element("captionContent").frame.height == 300)
+    scroll(to: 20, id: "captionScroll")
+    expect(element("captionContent").frame.y == element("captionBox").frame.y - 15)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 50, "textWidth": 200, "textHeight": 50, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    expect(element("captionBox").frame.width == 210 && element("captionBox").frame.height == 60)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 49, "height": 16, "textWidth": 49, "textHeight": 16, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    handle("controlsChanged", args: [["opacity": 1, "duration": 0.2]])
+    expect(element("captionBox").frame.width == 71 && element("captionBox").frame.height == 28)
+}
+
+test "a second disclosure during a fold starts from the target of the first" {
+    set(viewWidth: 410, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 300, "textWidth": 200, "textHeight": 300, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    expect(boxFrame() == [100, 370, 210, 130])
+    handle("fold", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 320, "textWidth": 200, "textHeight": 320, "quote": false, "collapsed": false, "headers": [], "spoken": ""]]])
+    expect(boxFrame() == [100, 330, 210, 150])
+    handle("fold", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 300, "textWidth": 200, "textHeight": 300, "quote": false, "collapsed": false, "headers": [], "spoken": ""]]])
+    expect(boxFrame() == [100, 370, 210, 130])
+    handle("fold", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 270, "textWidth": 200, "textHeight": 270, "quote": false, "collapsed": false, "headers": [], "spoken": ""]]])
+    expect(boxFrame() == [100, 430, 210, 100])
+    expectEvent("captionBox", count: 7)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 300, "textWidth": 200, "textHeight": 300, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    expect(boxFrame() == [100, 370, 210, 130])
+}
+
+test "fades wait for the disclosure animation and drop stale ones" {
+    set(viewWidth: 410, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": true, "headers": [], "spoken": ""], ["key": "s1", "id": "captionSection.1", "index": 1, "textId": "caption.1", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""], ["key": "s2", "id": "captionSection.2", "index": 2, "textId": "caption.2", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": true, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    expect(fades == [0, 2])
+    handle("fold", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": true, "headers": [], "spoken": ""], ["key": "s1", "id": "captionSection.1", "index": 1, "textId": "caption.1", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""], ["key": "s2", "id": "captionSection.2", "index": 2, "textId": "caption.2", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""]]])
+    expect(fades == [0])
+    handle("fold", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": true, "headers": [], "spoken": ""], ["key": "s1", "id": "captionSection.1", "index": 1, "textId": "caption.1", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": true, "headers": [], "spoken": ""], ["key": "s2", "id": "captionSection.2", "index": 2, "textId": "caption.2", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""]]])
+    expect(fades == [0])
+    advance(150)
+    handle("fold", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""], ["key": "s1", "id": "captionSection.1", "index": 1, "textId": "caption.1", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": true, "headers": [], "spoken": ""], ["key": "s2", "id": "captionSection.2", "index": 2, "textId": "caption.2", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""]]])
+    expect(fades == [])
+    advance(150)
+    expect(fades == [])
+    advance(60)
+    expect(fades == [1])
+    handle("fold", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": true, "headers": [], "spoken": ""], ["key": "s1", "id": "captionSection.1", "index": 1, "textId": "caption.1", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": true, "headers": [], "spoken": ""], ["key": "s2", "id": "captionSection.2", "index": 2, "textId": "caption.2", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""]]])
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""], ["key": "s1", "id": "captionSection.1", "index": 1, "textId": "caption.1", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""], ["key": "s2", "id": "captionSection.2", "index": 2, "textId": "caption.2", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    advance(300)
+    expect(fades == [])
+}
+
+test "the panel stands above the controls and the badge of its photo" {
+    set(viewWidth: 901, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 590, "height": 40, "textWidth": 590, "textHeight": 40, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": 160.5, "badge": true, "photo": true, "strip": 0]])
+    expect(boxFrame() == [151, 339.5, 600, 50])
+    set(viewWidth: 320)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 291, "height": 70, "textWidth": 291, "textHeight": 70, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 1]])
+    expect(boxFrame() == [10, 420, 301, 80])
+    set(viewWidth: 901)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 590, "height": 40, "textWidth": 590, "textHeight": 40, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": 150, "badge": false, "photo": false, "strip": 4]])
+    expect(boxFrame() == [151, 390, 600, 50])
+}
+
+test "caption proximity uses its center and corners and respects page transitions" {
+    expect(captionHover(400, 199, 0, 0, 800, 100, false) == 1)
+    expect(captionHover(400, 200, 0, 0, 800, 100, false) == 0)
+    expect(captionHover(-75, -75, 0, 0, 800, 100, true) == nil)
+    expect(captionHover(-200, 0, 0, 0, 800, 220, false) == 1)
+    set(viewWidth: 410, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 120, "textWidth": 200, "textHeight": 120, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    handle("hover", args: [205, 435, false])
+    expect(shown == 1)
+    handle("hover", args: [205, 100, true])
+    expect(shown == 1)
+    handle("hover", args: [205, 100, false])
+    expect(shown == 0)
 }
 
 test "a tap on a caption section asks the host to unfold it" {
     set(shown: 1)
-    set(caption: ["sections": [["key": "s7", "id": "captionSection.7", "index": 0, "textId": "caption.7", "text": [], "width": 300, "height": 60, "textWidth": 300, "textHeight": 80, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 300, "height": 77, "main": "accent", "opaque": "accent", "secondary": "red", "tertiary": "green", "secondaryAlpha": 1]], "collapsed": true, "fadeLineBottom": 27, "headers": [], "spoken": "Notes"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
+    set(caption: [["key": "s7", "id": "captionSection.7", "index": 0, "textId": "caption.7", "text": [], "width": 300, "height": 60, "textWidth": 300, "textHeight": 80, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 300, "height": 77, "main": "accent", "opaque": "accent", "secondary": "red", "tertiary": "green", "secondaryAlpha": 1]], "collapsed": true, "fadeLineBottom": 27, "headers": [], "spoken": "Notes"]])
     expect(element("captionSection.7.block.0").frame.width == 300)
     expect(element("captionSection.7.block.0.icon").frame.width == 10)
     expect(element("captionSection.7.block.0.icon").frame.height == 10)
@@ -47,7 +162,7 @@ test "a tap on a caption section asks the host to unfold it" {
 
 test "a code header copies its block and confirms without unfolding" {
     set(shown: 1)
-    set(caption: ["sections": [["key": "s3", "id": "captionSection.3", "index": 1, "textId": "caption.3", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 240, "height": 67, "main": "#81b8ea", "opaque": "#81b8ea", "codeFill": "#203040", "header": ["title": "Swift", "width": 34, "height": 16]]], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 240, "height": 22]], "spoken": "swift"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
+    set(caption: [["key": "s3", "id": "captionSection.3", "index": 1, "textId": "caption.3", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 240, "height": 67, "main": "#81b8ea", "opaque": "#81b8ea", "codeFill": "#203040", "header": ["title": "Swift", "width": 34, "height": 16]]], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 240, "height": 22]], "spoken": "swift"]])
     expect(element("captionSection.3.block.0").exists && !element("captionSection.3.block.0.icon").exists)
     tap("captionSection.3.code.0", x: 229, y: 11)
     expectEvent("captionCopyCode", args: [1, 0])
@@ -57,7 +172,7 @@ test "a code header copies its block and confirms without unfolding" {
 
 test "a code header of a protected chat copies nothing and asks the host to say why" {
     set(shown: 1, protected: true)
-    set(caption: ["sections": [["key": "s3", "id": "captionSection.3", "index": 1, "textId": "caption.3", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 240, "height": 67, "main": "#81b8ea", "opaque": "#81b8ea", "codeFill": "#203040", "header": ["title": "Swift", "width": 34, "height": 16]]], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 240, "height": 22]], "spoken": "swift"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
+    set(caption: [["key": "s3", "id": "captionSection.3", "index": 1, "textId": "caption.3", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 240, "height": 67, "main": "#81b8ea", "opaque": "#81b8ea", "codeFill": "#203040", "header": ["title": "Swift", "width": 34, "height": 16]]], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 240, "height": 22]], "spoken": "swift"]])
     tap("captionSection.3.code.0", x: 229, y: 11)
     expectEvent("captionCopyRefused", count: 1)
     expectEvent("captionCopyCode", count: 0)
@@ -70,8 +185,9 @@ test "a code header of a protected chat copies nothing and asks the host to say 
 
 test "a right-to-left interface keeps a section's code headers over their text" {
     scenario("rtl")
-    set(caption: ["sections": [["key": "s4", "id": "captionSection.4", "index": 0, "textId": "caption.4", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 100, "height": 22]], "spoken": "swift"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
-    expect(element("captionSection.4").frame.x > 100)
+    set(caption: [["key": "s4", "id": "captionSection.4", "index": 0, "textId": "caption.4", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 100, "height": 22]], "spoken": "swift"], ["key": "s5", "id": "captionSection.5", "index": 1, "textId": "caption.5", "text": [], "width": 300, "height": 70, "textWidth": 300, "textHeight": 70, "quote": true, "disclosureBlocks": [], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 100, "height": 22]], "spoken": "swift"]])
+    expect(element("captionSection.5").frame.x == element("captionBox").frame.x + 5)
+    expect(element("captionSection.4").frame.x == element("captionSection.5").frame.x + 60)
     expect(element("captionSection.4.code.0").frame.x == element("captionSection.4").frame.x)
 }
 
@@ -100,10 +216,10 @@ test "the caption waits longer over the media, restarts on every move and fades 
 }
 
 test "a caption follows fading controls even when the pointer is far from the text" {
-    set(caption: ["sections": [], "photo": [["text": "A photo"]], "photoWidth": 49, "photoHeight": 16])
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 49, "height": 16, "textWidth": 49, "textHeight": 16, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": true, "strip": 0]])
     handle("controlsChanged", args: [["opacity": 1, "duration": 0.2]])
-    expect(element("captionPhoto").frame.x == 11 && element("captionPhoto").frame.y == 6)
-    handle("hover", args: [0])
+    expect(element("captionContent").frame.x == element("captionBox").frame.x + 11 && element("captionContent").frame.y == element("captionBox").frame.y + 6)
+    handle("hover", args: [-500, -500, false])
     handle("waitForIdle", args: [false])
     advance(2000)
     expect(shown == 1 && !blank)
@@ -111,10 +227,10 @@ test "a caption follows fading controls even when the pointer is far from the te
     handle("controlsChanged", args: [["opacity": 0, "duration": 0.6]])
     expect(shown == 0)
     handle("controlsChanged", args: [nil])
-    expect(element("captionPhoto").frame.x == 5 && element("captionPhoto").frame.y == 5)
-    handle("hover", args: [1])
+    expect(element("captionContent").frame.x == element("captionBox").frame.x + 5 && element("captionContent").frame.y == element("captionBox").frame.y + 5)
+    handle("hover", args: [element("captionBox").frame.x, element("captionBox").frame.y, false])
     expect(shown == 1)
-    handle("hover", args: [0])
+    handle("hover", args: [-500, -500, false])
     expect(shown == 0)
 }
 
@@ -132,4 +248,32 @@ test "a settled caption stays out of the page until it is shown again" {
     handle("settle", args: [true])
     advance(30)
     expect(shown == 0 && blank)
+}
+
+test "an open text menu keeps the caption, and its end starts the wait again" {
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": false, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    handle("show", args: [1])
+    handle("waitForIdle", args: [false])
+    handle("textMenu", args: ["Copy"])
+    advance(1510)
+    handle("captionIdle", args: [false])
+    handle("hover", args: [-500, -500, false])
+    expect(shown == 1)
+    handle("textMenuPick", args: [nil])
+    advance(1510)
+    expectEvent("captionRested", count: 2)
+    handle("captionIdle", args: [false])
+    expect(shown == 0)
+}
+
+test "another caption during a fold leaves no timer behind" {
+    set(viewWidth: 410, viewHeight: 600)
+    handle("present", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 60, "textWidth": 200, "textHeight": 60, "quote": false, "collapsed": true, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    handle("fold", args: [[["key": "s0", "id": "captionSection.0", "index": 0, "textId": "caption.0", "text": [], "width": 200, "height": 80, "textWidth": 200, "textHeight": 80, "quote": false, "collapsed": false, "headers": [], "spoken": ""]]])
+    advance(100)
+    handle("present", args: [[["key": "s1", "id": "captionSection.1", "index": 0, "textId": "caption.1", "text": [], "width": 200, "height": 40, "textWidth": 200, "textHeight": 40, "quote": false, "collapsed": true, "headers": [], "spoken": ""]], ["controls": nil, "badge": false, "photo": false, "strip": 0]])
+    expect(!folding && fades == [0] && element("captionBox").frame.height == 50)
+    set(fades: [])
+    advance(400)
+    expect(count(fades) == 0 && !folding && element("captionBox").frame.height == 50)
 }

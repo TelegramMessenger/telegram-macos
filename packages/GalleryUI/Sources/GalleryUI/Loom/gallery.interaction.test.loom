@@ -28,13 +28,6 @@ test "release after a ten point drag forwards to recognized text or consumes the
     expect(releasedDrag(0, 10, false) == "consume")
 }
 
-test "caption proximity uses its center and corners and respects page transitions" {
-    expect(captionHover(400, 199, 0, 0, 800, 100, false) == 1)
-    expect(captionHover(400, 200, 0, 0, 800, 100, false) == 0)
-    expect(captionHover(-75, -75, 0, 0, 800, 100, true) == nil)
-    expect(captionHover(-200, 0, 0, 0, 800, 220, false) == 1)
-}
-
 test "fit and focus keep the original rounding with asymmetric pager insets" {
     handle("pagerLayout", args: [
         ["x": 11, "y": 17, "w": 900, "h": 600],
@@ -61,12 +54,6 @@ test "pager chrome places photo badges and captions above controls" {
     expect(galleryOverlayPositions(160.5, nil) == ["badge": 170.5, "photoCaption": 170.5, "messageCaption": 100, "sponsored": 30])
     expect(galleryOverlayPositions(nil, 30) == ["badge": 100, "photoCaption": 140, "messageCaption": 100, "sponsored": 30])
     expect(galleryOverlayPositions(nil, nil) == ["badge": 100, "photoCaption": 100, "messageCaption": 100, "sponsored": 30])
-    handle("pagerOverlays", args: [901, 160.5, true, ["w": 600, "h": 50], true, 0])
-    expect(decision.caption == [151, 210.5, 600, 50])
-    handle("pagerOverlays", args: [320, nil, false, ["w": 301, "h": 80], false, 1])
-    expect(decision.caption == [10, 100, 301, 80])
-    handle("pagerOverlays", args: [901, 150, false, ["w": 600, "h": 50], false, 4])
-    expect(decision.caption == [151, 160, 600, 50])
     handle("pagerProgress", args: [901, 601])
     expect(decision.progress == [431, 281, 40, 40])
     handle("pagerCaptionWidth", args: [320, 640])

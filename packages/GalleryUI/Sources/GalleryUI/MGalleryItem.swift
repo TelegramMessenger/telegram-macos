@@ -210,18 +210,16 @@ public class MGalleryItem {
     private var captionSeized = false
     public var pagerSize: NSSize {
         var pagerSize = _pagerSize
-        if !captionSeized, caption != nil || photoCaption != nil {
-            caption?.measure(width: pagerSize.width - 300)
-            photoCaption?.measure(width: pagerSize.width - 300)
+        if !captionSeized, let caption {
+            caption.measure(width: pagerSize.width - 300)
             captionSeized = true
         }
-        if let height = caption?.size.height ?? photoCaption?.size.height {
+        if let height = caption?.size.height {
             pagerSize.height -= min(200, height + 120)
         }
         return pagerSize
     }
     let caption: GalleryMessageCaption?
-    let photoCaption: GalleryPhotoCaption?
 
     var isPublicPhotoDeleted = false
     public var disableAnimations = false
@@ -259,6 +257,11 @@ public class MGalleryItem {
         self.entry = entry
         self.context = context
         self._pagerSize = pagerSize
+        let colors = LoomCaptionSpans.Colors(text: PlatformColor(0xffffff), link: darkAppearance.colors.link, code: darkAppearance.colors.monospacedCode,
+                                             quote: { TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: darkAppearance.colors.accent.cgColor), space: 4, collapsable: $0) })
+        let interactions = TextViewInteractions(processURL: { link in
+            AppActions.perform(.linkOpen, context, (link, viewer?.window, false, nil, { if $0 { viewer?.close() } }, nil))
+        })
         if let message = entry.message, !message.text.isEmpty, !(message.anyMedia is TelegramMediaWebpage) {
             var text = message.text
             var entities = message.entities
@@ -270,23 +273,15 @@ public class MGalleryItem {
             if let adAttribute = message.adAttribute {
                 context.engine.messages.markAdAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: false)
             }
-            let colors = LoomCaptionSpans.Colors(text: PlatformColor(0xffffff), link: darkAppearance.colors.link, code: darkAppearance.colors.monospacedCode,
-                                                 quote: { TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: darkAppearance.colors.accent.cgColor), space: 4, collapsable: $0) })
             let source = LoomCaptionSpans(text: text, entities: entities, fontSize: .text, colors: colors, associatedMedia: message.associatedMedia) {
                 AppActions.perform(.galleryCaptionLink, context, (message, $0, $1)) ?? nil
             }
-            let interactions = TextViewInteractions(processURL: { link in
-                AppActions.perform(.linkOpen, context, (link, viewer?.window, false, nil, { if $0 { viewer?.close() } }, nil))
-            })
             self.caption = GalleryMessageCaption(source.sections, context: context, interactions: interactions)
-            self.photoCaption = nil
+        } else if case let .photo(_, _, _, _, _, _, _, text?, _) = entry, !text.isEmpty {
+            let source = LoomCaptionSpans(text: text, entities: [], fontSize: .text, colors: colors) { _, _ in nil }
+            self.caption = GalleryMessageCaption(source.sections, context: context, interactions: interactions)
         } else {
             self.caption = nil
-            if case let .photo(_, _, _, _, _, _, _, caption?, _) = entry, !caption.isEmpty {
-                self.photoCaption = GalleryPhotoCaption(.init(GalleryPhotoCaption.trimmed(caption), font: .normal(.text), color: .white))
-            } else {
-                self.photoCaption = nil
-            }
         }
 
         var first = true

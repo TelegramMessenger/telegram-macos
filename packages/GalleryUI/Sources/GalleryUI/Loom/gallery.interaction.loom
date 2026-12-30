@@ -15,27 +15,9 @@ func pageClick(x, width, selectedText, control, recognition, pip) =
 func releasedDrag(dx, dy, recognized) =
     abs(dx) >= 10 || abs(dy) >= 10 ? (recognized ? "forward" : "consume") : "click"
 
-func captionDistance(x, y, anchorX, anchorY) {
-    let dx = x - anchorX
-    let dy = y - anchorY
-    return sqrt(dx * dx + dy * dy)
-}
-
-func captionHover(x, y, left, top, width, height, locked) {
-    let right = left + width
-    let bottom = top + height
-    let distance = min(
-        min(captionDistance(x, y, left, top), captionDistance(x, y, right, top)),
-        min(min(captionDistance(x, y, right, bottom), captionDistance(x, y, left, bottom)),
-            captionDistance(x, y, left + width / 2, top + height / 2))
-    )
-    return locked ? nil : distance < max(150, height) ? 1 : 0
-}
-
 on pagerContentClick(x, width, prev, next, selectedText) { decision = contentClick(x, width, prev, next, selectedText) }
 on pagerClick(x, width, selectedText, control, recognition, pip) { decision = pageClick(x, width, selectedText, control, recognition, pip) }
 on pagerDragRelease(dx, dy, recognized) { decision = releasedDrag(dx, dy, recognized) }
-on pagerCaptionHover(x, y, left, top, width, height, locked) { decision = captionHover(x, y, left, top, width, height, locked) }
 
 on gifPlayerFrame(size, quarterTurn) {
     let w = quarterTurn ? size.h : size.w
@@ -44,13 +26,6 @@ on gifPlayerFrame(size, quarterTurn) {
 }
 
 on pagerLayout(frame, viewport, insets, item) { decision = galleryPagerLayout(frame, viewport, insets, item) }
-on pagerOverlays(width, controlsBottom, hasBadge, caption, photo, stripCount) {
-    let y = galleryOverlayPositions(controlsBottom, hasBadge ? 30 : nil)
-    decision = [
-        "caption": overlayFrame(width, caption, photo || stripCount > 1 ? y.photoCaption : y.messageCaption)
-    ]
-}
-
 on pagerProgress(width, height) {
     let side = 40
     decision = ["progress": overlayFrame(width, ["w": side, "h": side], round((height - side) / 2))]
