@@ -2,7 +2,7 @@ import Foundation
 
 public struct DesktopLinkHandler {
     private let executable: String, menuIcon: String?
-    private var installedDesktopFile: String?
+    private let installedDesktopFile: String?
     private let files = FileManager.default
     var environment = ProcessInfo.processInfo.environment
     var home = NSHomeDirectory()
@@ -13,52 +13,53 @@ public struct DesktopLinkHandler {
     }
 
     public func registerUnlessTaken(scheme: String, installedEntry: String) {
-        var links = self
-        if entry(installedEntry).map(runsProgram) == true { links.installedDesktopFile = installedEntry }
-        let type = "x-scheme-handler/" + scheme, own = [links.installedDesktopFile, Self.entryName(scheme)].compactMap { $0 }
-        let list = DesktopAssociations(files.contents(atPath: listPath) ?? Data())
-        let chosen = list.applications(for: type, in: .defaults).first { own.contains($0) || entry($0) != nil }
-        let wasRegistered = list.applications(for: type, in: .added).contains(where: own.contains)
-        guard chosen.map(own.contains) ?? (wasRegistered || !isOpened(type, besides: own)) else { return }
-        links.register(scheme: scheme)
+        register(scheme: scheme, installedEntry: installedEntry)
     }
 
-    func register(scheme: String) {
+    func register(scheme: String, installedEntry: String? = nil) {
         guard environment["SNAP"]?.isEmpty != false, !files.fileExists(atPath: flatpakInfo) else { return }
         let type = "x-scheme-handler/" + scheme
         let path = listPath, exists = (try? files.attributesOfItem(atPath: path)) != nil
         guard !exists || files.isWritableFile(atPath: path), let contents = exists ? files.contents(atPath: path) : Data() else { return }
         var list = DesktopAssociations(contents)
-        let id = installedDesktopFile ?? Self.entryName(scheme)
+        let registeredEntry = installedEntry.flatMap { entry($0).map(runsProgram) == true ? $0 : nil } ?? installedDesktopFile
+        let fallback = Self.entryName(scheme), id = registeredEntry ?? fallback
         let defaults = list.applications(for: type, in: .defaults), added = list.applications(for: type, in: .added)
-        let wasRegistered = added.contains(id)
-        guard defaults.isEmpty || !wasRegistered, !list.applications(for: type, in: .removed).contains(id) else { return }
-        let entryPath = installedDesktopFile == nil ? directory("XDG_DATA_HOME", fallback: "/.local/share") + "/applications/" + id : nil
-        let previousEntry = entryPath.flatMap { files.contents(atPath: $0) }
-        if installedDesktopFile == nil {
-            guard writeDesktopFile(id, type: type) != nil else { return }
+        if installedEntry != nil {
+            let own = [registeredEntry, fallback].compactMap { $0 }
+            let chosen = defaults.first { own.contains($0) || entry($0) != nil }
+            guard chosen.map(own.contains) ?? (added.contains(where: own.contains) || !isOpened(type, besides: own)) else { return }
         }
+        guard !list.applications(for: type, in: .removed).contains(id) else { return }
+        let entryPath = dataHome + "/applications/" + id
+        let previousEntry = registeredEntry == nil ? files.contents(atPath: entryPath) : nil
+        var entryChanged = false
+        if registeredEntry == nil {
+            guard let entry = desktopFile(type: type) else { return }
+            entryChanged = entry != previousEntry
+            guard !entryChanged || DesktopEntryText.write(entry, to: entryPath) else { return }
+        }
+        let wasRegistered = added.contains(id)
+        guard defaults.isEmpty || !wasRegistered else { return }
         list.set([id] + defaults.filter { $0 != id }, for: type, in: .defaults)
         if !wasRegistered { list.set(added + [id], for: type, in: .added) }
-        guard DesktopEntryText.write(list.data, to: path) else {
-            if let entryPath {
-                if let previousEntry {
-                    _ = DesktopEntryText.write(previousEntry, to: entryPath)
-                } else {
-                    try? files.removeItem(atPath: entryPath)
-                }
+        if !DesktopEntryText.write(list.data, to: path), entryChanged {
+            if let previousEntry {
+                DesktopEntryText.write(previousEntry, to: entryPath)
+            } else {
+                try? files.removeItem(atPath: entryPath)
             }
-            return
         }
     }
 
     private static func entryName(_ scheme: String) -> String { "org.telegram.LinkHandler.\(scheme).desktop" }
 
-    private var listPath: String { directory("XDG_CONFIG_HOME", fallback: "/.config") + "/mimeapps.list" }
+    private var listPath: String { DesktopEntryText.directory("XDG_CONFIG_HOME", fallback: "/.config", environment: environment, home: home) + "/mimeapps.list" }
+    private var dataHome: String { DesktopEntryText.directory("XDG_DATA_HOME", fallback: "/.local/share", environment: environment, home: home) }
 
     private var dataDirectories: [String] {
         let system = environment["XDG_DATA_DIRS"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/local/share:/usr/share"
-        return [directory("XDG_DATA_HOME", fallback: "/.local/share")] + system.split(separator: ":").map(String.init)
+        return [dataHome] + system.split(separator: ":").map(String.init)
     }
 
     private func entry(_ id: String) -> [String]? {
@@ -80,17 +81,11 @@ public struct DesktopLinkHandler {
         }
     }
 
-    private func writeDesktopFile(_ id: String, type: String) -> String? {
+    private func desktopFile(type: String) -> Data? {
         guard let executable = DesktopEntryText.executable(executable) else { return nil }
         let menu = menuIcon.flatMap(DesktopEntryText.path).map { "Icon=\($0)\nCategories=Network;InstantMessaging;\nStartupWMClass=telegram" }
         let command = "Exec=\(executable.command) %u\nTryExec=\(executable.path)"
-        let entry = Data("\(DesktopEntryText.header)Telegram\n\(command)\n\(menu ?? "NoDisplay=true")\nMimeType=\(type);\n".utf8)
-        let path = directory("XDG_DATA_HOME", fallback: "/.local/share") + "/applications/" + id
-        return files.contents(atPath: path) == entry || DesktopEntryText.write(entry, to: path) ? id : nil
-    }
-
-    private func directory(_ variable: String, fallback: String) -> String {
-        DesktopEntryText.directory(variable, fallback: fallback, environment: environment, home: home)
+        return Data("\(DesktopEntryText.header)Telegram\n\(command)\n\(menu ?? "NoDisplay=true")\nMimeType=\(type);\n".utf8)
     }
 }
 
