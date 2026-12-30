@@ -164,8 +164,9 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
     private func changeInApp(_ f: @escaping (InAppNotificationSettings) -> InAppNotificationSettings) {
         _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, f).start()
     }
+    private static let inherited = TelegramPeerNotificationSettings(muteState: .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
     private func peerSettings(_ id: EnginePeer.Id) -> Signal<TelegramPeerNotificationSettings, NoError> {
-        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.StoredNotificationSettings(id: id)) |> map { $0?._asNotificationSettings() ?? TelegramPeerNotificationSettings(muteState: .default, messageSound: .default, displayPreviews: .default, storySettings: .default) }
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.StoredNotificationSettings(id: id)) |> map { $0?._asNotificationSettings() ?? Self.inherited }
     }
 
     func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -238,8 +239,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         case .resetNotifications:
             exceptions.removeAll()
             change { $0 = .defaultSettings }
-            let unset = TelegramPeerNotificationSettings(muteState: .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
-            _ = context.engine.peers.resetAllPeerNotificationSettings(to: EnginePeer.NotificationSettings(unset)).start()
+            _ = context.engine.peers.resetAllPeerNotificationSettings(to: EnginePeer.NotificationSettings(Self.inherited)).start()
         case .toggleNotificationCategory("stories"): change { $0.privateChats.storySettings.mute = $0.privateChats.storySettings.mute == .unmuted ? .default : .unmuted }
         case let .toggleNotificationCategory(category): change { $0[keyPath: Self.settings(category)].enabled.toggle() }
         case .toggleImportantStories: change { $0.privateChats.storySettings.mute = $0.privateChats.storySettings.mute == .muted ? .default : .muted }

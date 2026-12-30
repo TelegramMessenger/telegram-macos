@@ -132,9 +132,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public static let filters: [String: ProfileGiftsContext.Filters] = ["unlimited": .unlimited, "limitedNonUpgradable": .limitedNonUpgradable,
         "limitedUpgradable": .limitedUpgradable, "unique": .unique, "displayed": .displayed, "hidden": .hidden]
     public func startScoped(_ requestRead: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        let read = requestRead.operation
         if let stop = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, emit) { return stop }
-        if read == .dialogRows {
+        if requestRead.operation == .dialogRows {
             return hooks.dialogs(call)?.observe { emit(LoomAppDataUpdate($0)) } ?? {}
         }
         return start(requestRead, emit)
@@ -168,14 +167,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
     public func workspace(_ call: LoomCall) -> (any LoomWorkspaceEditing)? { hooks.hostObject("developer.workspace", call) as? any LoomWorkspaceEditing }
     public func startScoped(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
-        let read = requestRead.operation
         if case let .transferStatus(session, keys) = requestRead.fields {
             guard let source = transfers[session] else { emit(.record([:])); return {} }
             return source.observe(engine, keys, emit)
         }
-        if read == .workspace { return workspace(call)?.observeWorkspace(emit) ?? {} }
+        if requestRead.operation == .workspace { return workspace(call)?.observeWorkspace(emit) ?? {} }
         if let cancel = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, { emit($0.value) }) { return cancel }
-        if let key = read.hostKey { return hooks.host(key, call)?.observe(requestRead, call: call, update: emit) ?? {} }
+        if let key = requestRead.operation.hostKey { return hooks.host(key, call)?.observe(requestRead, call: call, update: emit) ?? {} }
         return {}
     }
     public func start(_ requestRead: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
@@ -778,20 +776,17 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         let cached = engine.data.subscribe( EngineItem.Peer.IsBlocked(id: id), EngineItem.Peer.ParticipantCount(id: id), EngineItem.Peer.AboutText(id: id),
             EngineItem.Peer.PeerSettings(id: id))
         let rules = engine.data.subscribe( EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id), EngineItem.Configuration.Limits(), EngineItem.NotificationSettings.Global())
-        let clock = { [weak context = hooks.context] in context?.timeDifference ?? 0 }
-        return combineLatest(facts, cached, rules) |> map { [accountPeerId = engine.account.peerId] facts, cached, rules in
+        return combineLatest(facts, cached, rules) |> map { [weak context = hooks.context, accountPeerId = engine.account.peerId] facts, cached, rules in
             let (notifications, group, index, counters, contact) = facts, (blocked, members, about, settings) = cached
-            let mutedUntil = PeerMuteRules.mutedUntil(notifications?.muteState, byDefault: PeerMuteRules.Defaults(rules.3).isMuted(rules.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: clock()))
+            let mutedUntil = PeerMuteRules.mutedUntil(notifications?.muteState, byDefault: PeerMuteRules.Defaults(rules.3).isMuted(rules.0?._asPeer()), serverNow: PeerMuteRules.serverNow(timeDifference: context?.timeDifference ?? 0))
             var pinned = false
             if case let .chatList(chatIndex)? = index { pinned = chatIndex.pinningIndex != nil }
             var isBlocked = false
             if case let .known(value) = blocked { isBlocked = value }
             var aboutText = ""
             if case let .known(value) = about { aboutText = value ?? "" }
-            var archived = false
-            if case .archive? = group { archived = true }
             var record = LoomAppDataRecords.chatRules(rules.0, cachedData: rules.1, limits: rules.2, accountPeerId: accountPeerId)
-            record.merge([ "id": .peerKey(id), "mutedUntil": .int(mutedUntil), "archived": .bool(archived),
+            record.merge([ "id": .peerKey(id), "mutedUntil": .int(mutedUntil), "archived": .bool(group == .archive),
                 "pinned": .bool(pinned), "unread": .integer(counters.count), "markedUnread": .bool(counters.markedUnread),
                 "contact": .bool(contact), "blocked": .bool(isBlocked), "members": members.map(Value.int) ?? .null,
                 "about": .string(aboutText), "needPhoneException": .bool(settings?.contains(.addExceptionWhenAddingContact) == true),
