@@ -172,18 +172,16 @@ final class SidebarFolderAddChatsTests: OfflinePageTestCase {
         try open()
         let chats = (1 ... 4).map { testPeerId(Namespaces.Peer.CloudUser, Int64($0)) }, (kept, removed, added, picked) = (chats[0], chats[1], chats[2], chats[3])
         let environment = SidebarTestEnvironment(), shown = folder(2, "Work", include: [kept, removed])
-        _ = try OfflineAccount.first(context.engine.peers.updateChatListFiltersInteractively { _ in [shown] })
+        _ = try OfflineAccount.first(context.engine.peers.updateChatListFiltersInteractively { _ in [shown] }, timeout: 15)
 
         performFilterMenuAction(.addChats, filter: shown, context: context, environment: environment)
         let picker = try XCTUnwrap(environment.picker)
         XCTAssertEqual(picker.shown, [kept, removed])
 
-        var done = false
-        _ = try OfflineAccount.first(context.engine.peers.updateChatListFiltersInteractively { _ in [folder(2, "Work", include: [added, kept])] })
-        _ = picker.done([kept, removed, picked]).start(completed: { done = true })
-        try wait { done }
+        _ = try OfflineAccount.first(context.engine.peers.updateChatListFiltersInteractively { _ in [folder(2, "Work", include: [added, kept])] }, timeout: 15)
+        try OfflineAccount.first(picker.done([kept, removed, picked]) |> map { _ -> Void in } |> then(.single(())), timeout: 15)
 
-        let result = try OfflineAccount.first(context.engine.peers.updateChatListFiltersInteractively { $0 })
+        let result = try OfflineAccount.first(context.engine.peers.updateChatListFiltersInteractively { $0 }, timeout: 15)
         XCTAssertEqual(result.first?.data?.includePeers.peers, [picked, added, kept])
     }
 }

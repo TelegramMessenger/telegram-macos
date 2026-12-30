@@ -121,7 +121,7 @@ final class SharePriceTests: OfflinePageTestCase {
         try open(peers: [testUser(1), hidden, visible])
         let account = context.account, visibility = HiddenChatsContext.context(for: account)
         defer { HiddenChatsContext.remove(accountId: account.id) }
-        _ = try OfflineAccount.first(combineLatest([hidden, visible].map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.id) }))
+        _ = try OfflineAccount.first(combineLatest([hidden, visible].map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.id) }), timeout: 15)
         let filters: [ChatSelection.Filter] = [.folder, .topic(["users"]), .button(.users), .chats(["users"], canWrite: false), .chats(["users", "bots"], canWrite: false)]
         for hide in [false, true] {
             if hide {
@@ -139,7 +139,7 @@ final class SharePriceTests: OfflinePageTestCase {
 
     private func localMessages(in peerId: EnginePeer.Id) throws -> [EngineRawMessage] {
         let local = Namespaces.Message.Local
-        return try OfflineAccount.first(context.engine.withStoredData { $0.messages(peerId: peerId, namespace: local, from: .lowerBound(peerId: peerId, namespace: local), includeFrom: true, to: .upperBound(peerId: peerId, namespace: local), limit: 20) })
+        return try OfflineAccount.first(context.engine.withStoredData { $0.messages(peerId: peerId, namespace: local, from: .lowerBound(peerId: peerId, namespace: local), includeFrom: true, to: .upperBound(peerId: peerId, namespace: local), limit: 20) }, timeout: 15)
     }
 
     func testForwardReportsIncompleteWhenAChatDropsTheComment() throws {
@@ -192,7 +192,7 @@ final class SharePriceTests: OfflinePageTestCase {
                 }
             }
         }.account
-        _ = try OfflineAccount.first(combineLatest(cases.map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.peer.id) }))
+        _ = try OfflineAccount.first(combineLatest(cases.map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.peer.id) }), timeout: 15)
 
         let share = Share(context)
         let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
@@ -285,7 +285,8 @@ final class SharePriceTests: OfflinePageTestCase {
             let picker = ChatSelection(context, filter) { ids, _ in XCTAssertEqual(ids, [groups[2].id]); return .complete() }
             XCTAssertEqual(try submit(picker, to: [groups[2].id]), ["status": "done", "toast": .string(picker.successText)])
         }
-        let m1 = message(1, from: user), story = TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 1), isMention: false), gid = Value.string(String(groups[0].id.toInt64()))
+        let m1 = message(1, from: user)
+        let story = TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 1), isMention: false), gid = Value.string(String(groups[0].id.toInt64()))
         let blocked: Value = ["status": "blocked", "failedIds": .list([gid]), "target": "comment", "targetId": gid, "waitSeconds": .null]
         for (share, text) in [
             (ForwardMessagesObject(context, messages: [m1]), "hi"),
@@ -295,7 +296,8 @@ final class SharePriceTests: OfflinePageTestCase {
             (ShareImageObject(context, image: Data([1]), link: "https://t.me/+x"), "hi"),
             (ShareImageObject(context, png: nil, caption: "", preview: nil, selected: nil), String(repeating: "a", count: 4097)),
         ] as [(ShareObject, String)] { XCTAssertEqual(try submit(share, to: [groups[0].id], comment: text), blocked) }
-        let pair = [m1, message(2, from: user)], album = [3, 4].map { message($0, from: user, album: 5) }
+        let pair = [m1, message(2, from: user)]
+        let album = [3, 4].map { message($0, from: user, album: 5) }
         let cases: [(name: String, messages: [EngineRawMessage], mode: String, chats: ArraySlice<TelegramChannel>, stops: Bool)] = [
             ("one message twice", [m1, m1], "send", groups[...0], false),
             ("two without sound", pair, "silent", groups[...0], true),
