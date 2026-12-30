@@ -712,14 +712,18 @@ extension LoomCompilerXPCTests {
         XCTAssertEqual(package.style?.menu?.night, ["background": "#17212B"])
     }
 
+    func expectStyle(_ key: String, _ value: KeyPath<LoomSkinStyle, String?>, takes names: [String], refuses others: [Any]) throws {
+        for name in names {
+            XCTAssertEqual(try client.compileSkin(skinData(["style": [key: name]]), build: 12).style?[keyPath: value], name)
+        }
+        for other in others {
+            XCTAssertThrowsError(try client.compileSkin(skinData(["style": [key: other]]), build: 12), "\(other)")
+        }
+    }
+
     func testSkinTabBarIsFloatingOrHidden() throws {
-        for tabBar in ["floating", "hidden"] {
-            XCTAssertEqual(try client.compileSkin(skinData(["style": ["tabBar": tabBar]]), build: 12).style?.tabBar, tabBar)
-        }
+        try expectStyle("tabBar", \.tabBar, takes: ["floating", "hidden"], refuses: ["Hidden", "bottom", "", true, ["layout": "hidden"]])
         XCTAssertNil(try client.compileSkin(skinData(), build: 12).style?.tabBar)
-        for tabBar: Any in ["Hidden", "bottom", "", true, ["layout": "hidden"]] {
-            XCTAssertThrowsError(try client.compileSkin(skinData(["style": ["tabBar": tabBar]]), build: 12), "\(tabBar)")
-        }
         var bytes = try client.editSkin(Data(), fields: ["skin": "tabbar-design", "brief": "compact desktop"])
         bytes = try client.editSkin(bytes, fields: ["style": ##"{"tabBar":"hidden"}"##])
         XCTAssertEqual(try client.compileSkin(bytes, build: 1).style?.tabBar, "hidden")
@@ -728,16 +732,11 @@ extension LoomCompilerXPCTests {
     }
 
     func testSkinChatListButtonPlacements() throws {
-        for buttons in ["search", "title", "sidebar"] {
-            XCTAssertEqual(try client.compileSkin(skinData(["style": ["chatListButtons": buttons]]), build: 12).style?.chatListButtons, buttons)
-        }
+        try expectStyle("chatListButtons", \.chatListButtons, takes: ["search", "title", "sidebar"], refuses: ["Title", "top", "", 1, ["layout": "title"]])
         XCTAssertNil(try client.compileSkin(skinData(), build: 12).style?.chatListButtons)
         XCTAssertEqual(try client.compileSkin(skinData(["style": ["chatListButtons": "sidebar"]]), build: 12).style?.tokens?["chatListBarHeight"], 59)
         XCTAssertEqual(try client.compileSkin(skinData(["style": ["chatListButtons": "sidebar", "tokens": ["chatListBarHeight": 54]]]), build: 12).style?.tokens?["chatListBarHeight"], 54)
         XCTAssertNil(try client.compileSkin(skinData(["style": ["chatListButtons": "title"]]), build: 12).style?.tokens?["chatListBarHeight"])
-        for buttons: Any in ["Title", "top", "", 1, ["layout": "title"]] {
-            XCTAssertThrowsError(try client.compileSkin(skinData(["style": ["chatListButtons": buttons]]), build: 12), "\(buttons)")
-        }
     }
 
     func manifest(_ id: String, _ extra: [String: Any] = [:]) -> [String: Any] {
@@ -957,13 +956,8 @@ extension LoomCompilerXPCTests {
     }
 
     func testSkinModalIsDefaultOrBox() throws {
-        for modal in ["default", "box"] {
-            XCTAssertEqual(try client.compileSkin(skinData(["style": ["modal": modal]]), build: 12).style?.modal, modal)
-        }
+        try expectStyle("modal", \.modal, takes: ["default", "box"], refuses: ["Box", "square", "", false, ["style": "box"]])
         XCTAssertNil(try client.compileSkin(skinData(), build: 12).style?.modal)
-        for modal: Any in ["Box", "square", "", false, ["style": "box"]] {
-            XCTAssertThrowsError(try client.compileSkin(skinData(["style": ["modal": modal]]), build: 12), "\(modal)")
-        }
         var bytes = try client.editSkin(Data(), fields: ["skin": "box-design", "brief": "compact desktop"])
         bytes = try client.editSkin(bytes, fields: ["style": ##"{"modal":"box"}"##])
         XCTAssertEqual(try client.compileSkin(bytes, build: 1).style?.modal, "box")
@@ -972,12 +966,7 @@ extension LoomCompilerXPCTests {
     }
 
     func testSkinGlassAcceptsClassicChromeOnly() throws {
-        for glass in ["classic", "flat", "default"] {
-            XCTAssertEqual(try client.compileSkin(skinData(["style": ["glass": glass]]), build: 12).style?.glass, glass)
-        }
-        for glass: Any in ["Classic", "solid", "", 1] {
-            XCTAssertThrowsError(try client.compileSkin(skinData(["style": ["glass": glass]]), build: 12), "\(glass)")
-        }
+        try expectStyle("glass", \.glass, takes: ["classic", "flat", "default"], refuses: ["Classic", "solid", "", 1])
     }
 }
 

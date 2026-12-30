@@ -88,7 +88,7 @@ enum PictureSample {
         return tiff(body, [(256, 1, 200), (257, 1, 100), (258, 1, 1), (259, 1, 1), (262, 1, 1), (273, 1, 1 << 30), (274, 1, orientation), (279, 1, 0), (282, 1, 8), (283, 1, 16)])
     }
 
-    private static func storedZlib(_ raw: [UInt8]) -> [UInt8] {
+    static func storedZlib(_ raw: [UInt8]) -> [UInt8] {
         var out: [UInt8] = [0x78, 0x01], offset = 0
         while offset < raw.count || out.count == 2 {
             let chunk = min(65535, raw.count - offset)

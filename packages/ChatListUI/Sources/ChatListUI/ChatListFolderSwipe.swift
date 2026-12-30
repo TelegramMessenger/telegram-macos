@@ -19,5 +19,14 @@ final class ChatListFolderSwipe {
                                             .double(Double(dx)), .double(Double(dy)), .bool(startsInCenter)]).isTruthy
     }
 
-    private static func name(_ phase: PlatformScrollPhase) -> String { phase == .none ? "" : "\(phase)" }
+    private static func name(_ phase: PlatformScrollPhase) -> String {
+        switch phase {
+        case .none: return ""
+        case .mayBegin: return "mayBegin"
+        case .began: return "began"
+        case .active: return "active"
+        case .ended: return "ended"
+        case .cancelled: return "cancelled"
+        }
+    }
 }

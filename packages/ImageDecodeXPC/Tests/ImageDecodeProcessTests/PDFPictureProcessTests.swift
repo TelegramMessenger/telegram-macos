@@ -16,25 +16,6 @@ final class PDFPictureProcessTests: ImageDecodeProcessTestCase {
         }
     }
 
-    private func storedFlate(_ data: Data) -> Data {
-        let bytes = Array(data)
-        var result: [UInt8] = [0x78, 0x01]
-        var first: UInt32 = 1
-        var second: UInt32 = 0
-        var offset = 0
-        repeat {
-            let count = min(65535, bytes.count - offset)
-            result += [offset + count == bytes.count ? 1 : 0, UInt8(count & 255), UInt8(count >> 8), UInt8(~count & 255), UInt8((~count >> 8) & 255)]
-            result += bytes[offset ..< offset + count]
-            offset += count
-        } while offset < bytes.count
-        for byte in bytes {
-            first = (first + UInt32(byte)) % 65521
-            second = (second + first) % 65521
-        }
-        return Data(result + [second >> 8, second, first >> 8, first].map { UInt8(truncatingIfNeeded: $0) })
-    }
-
     private func zeroBombFlate(repeats: Int) -> Data {
         var bytes: [UInt8] = [0x78, 0x9c]
         var buffer: UInt32 = 0
@@ -82,7 +63,7 @@ final class PDFPictureProcessTests: ImageDecodeProcessTestCase {
         let start = data.count
         entries.append([1, start, 0])
         let table = Data(entries.flatMap { [$0[0], $0[1] >> 24, $0[1] >> 16, $0[1] >> 8, $0[1], $0[2]].map { UInt8(truncatingIfNeeded: $0) } })
-        let packedTable = storedFlate(table)
+        let packedTable = Data(PictureSample.storedZlib(Array(table)))
         data.append(Data("\(entries.count - 1) 0 obj\n<< /Type /XRef /W [1 4 1] /Size \(entries.count) /Root 1 0 R /Filter /FlateDecode /Length \(packedTable.count) >>\nstream\n".utf8))
         data.append(packedTable)
         data.append(Data("\nendstream\nendobj\nstartxref\n\(start)\n%%EOF\n".utf8))
@@ -182,7 +163,7 @@ final class PDFPictureProcessTests: ImageDecodeProcessTestCase {
         XCTAssertEqual([importedImage.width, importedImage.height], [40, 20])
         assertColor(try pixel(importedImage, 20, 10), equals: red)
 
-        let validObjStm = objectStreamPDF(objectStream: storedFlate(Data("3 0 << /Type /Page /Parent 2 0 R /MediaBox [0 0 40 20] /Contents 5 0 R >>".utf8)))
+        let validObjStm = objectStreamPDF(objectStream: Data(PictureSample.storedZlib(Array("3 0 << /Type /Page /Parent 2 0 R /MediaBox [0 0 40 20] /Contents 5 0 R >>".utf8))))
         let objStmRaster = try XCTUnwrap(decode(client, validObjStm).result?.raster)
         XCTAssertEqual([objStmRaster.width, objStmRaster.height], [40, 20])
         assertColor(try pixel(objStmRaster, 20, 10), equals: red)
