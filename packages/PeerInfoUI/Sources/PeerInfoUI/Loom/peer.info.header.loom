@@ -450,10 +450,14 @@ func headerSubtitleFadeSince(fade, previous) {
         ? fade.now - headerSubtitleFadeDuration + elapsed : fade.now
 }
 
-component HeaderIdentity(record, width, height, visible = true, scroll = 0, home = 0, anchor = nil) {
+func headerTitleAlignment(alignment, titleX) = alignment.inset == nil || titleX == nil ? alignment
+    : [...alignment, "inset": max(alignment.inset, titleX)]
+
+component HeaderIdentity(record, width, height, visible = true, scroll = 0, home = 0, anchor = nil, titleX = nil) {
     let d = record
     ProfileIdentityAlignment {
-        slot align(leading) {
+        slot align(skin) {
+            let leading = headerTitleAlignment(skin, titleX)
             let g = headerIdentityGeometryAligned(d, leading)
             let path = anchor == nil ? nil : headerIdentityPath(anchor, leading, headerIdentityGeometryAligned(anchor, leading), home)
             ZStack(alignment: .topLeading) {

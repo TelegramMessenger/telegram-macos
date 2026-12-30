@@ -49,7 +49,7 @@ func identityNameSize(t) = t.nameSize ?? identityHugeFont
 
 func identityTitleSize(t, progress) = identityNameSize(t) + ((t.pinnedSize ?? identityTitleFont) - identityNameSize(t)) * progress
 
-func identityTitleWidth(d, size) = max(1, min(ceil(d.inlineNameW),
+func identityTitleWidth(d, size) = max(1, min(ceil(max(d.inlineNameW, text.measure(d.text.title, identityFont(identityNameSize(d.text), "medium"), d.text.textWidth, d.text.nameLines)[0])),
     floor((d.availableWidth ?? 1000000000) - identityBadgeWidth(d.facts, size / identityNameSize(d.text)))))
 
 func identityTitleStyle(d, progress, pinned) = !d.hasName || progress <= 0 ? nil
