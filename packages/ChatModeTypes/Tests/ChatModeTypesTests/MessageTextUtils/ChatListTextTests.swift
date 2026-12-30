@@ -4,6 +4,14 @@ import XCTest
 @testable import ChatModeTypes
 
 final class ChatListTextTests: XCTestCase {
+    func testTopicIconDoesNotReplaceAnIdenticalAuthorName() {
+        MessageTextTestFixtures.applyStrings([.string(key: "Chat.Service.Group.TopicEdited.Icon", value: "%1$@ 👋 %2$@ / %2$@")])
+        defer { MessageTextTestFixtures.applyStrings([]) }
+        let preview = forumTopicServiceText(.topicEdited(components: [.iconFileId(7)]), authorName: "~~7~~", authoredByAccount: false)
+        XCTAssertEqual(preview.text, "~~7~~ 👋 ~~7~~ / ~~7~~")
+        XCTAssertEqual(preview.entities, [.init(range: 9..<14, type: .CustomEmoji(stickerPack: nil, fileId: 7))])
+    }
+
     func testMediaLabelIsTheTextBeforeTheCaption() {
         XCTAssertEqual(chatListMediaLabelLength("Photo", caption: ""), 5)
         XCTAssertEqual(chatListMediaLabelLength("GIF, a\u{1F3B2}b", caption: "a\u{1F3B2}b"), 5)
