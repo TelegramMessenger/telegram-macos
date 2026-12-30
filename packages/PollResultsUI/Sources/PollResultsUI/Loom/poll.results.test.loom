@@ -195,6 +195,11 @@ test "a zero-vote ballot shows the question without result rows" {
     expectCall("messages.loadPollVoters", count: 0)
 }
 
+test "Two exponent operators survive in the actual question" {
+    set(data: ["question": ["text": "Is 2 ** 3 greater than 2 ** 2?", "entities": []], "pages": [:]])
+    expect(element("question-text").text == "Is 2 ** 3 greater than 2 ** 2?")
+}
+
 test "voters reserve at most ten places while the first page loads" {
     scenario("twelveVoters")
     set(data: [...data, "pages": [:]])
