@@ -835,6 +835,21 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    def test_bad_program_lists_are_reported_before_missing_tools(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            manifest = root / "package.json"
+            for fields in ({"script": "build.py", "engine": "stage.py"},
+                           {"assembled": "app", "crates": {}, "prebuilt": {}, "resources": [], "rust": "rust", "window": {}}):
+                for programs in ("Telegram", None, ["Telegram", 1], [""]):
+                    with self.subTest(fields=fields, programs=programs):
+                        manifest.write_text(json.dumps(dict(fields, programs=programs, licenses={}, smoke=[])))
+                        with patch.object(sys, "argv", ["package.py", "--tree", str(root), str(root / "output")]), \
+                                patch("shutil.which", return_value=None), self.assertRaises(SystemExit) as error:
+                            package.main()
+                        self.assertEqual(str(error.exception), f"cannot read package manifest {manifest}: programs must be a list of non-empty strings")
+            self.assertFalse((root / "output").exists())
+
     def test_another_projects_manifest_is_rejected_before_packaging(self):
         tree = REPOSITORY / "tools/voxel-clash"
         with tempfile.TemporaryDirectory() as folder:
@@ -2905,9 +2920,12 @@ class ResourceTests(unittest.TestCase):
 class ToolTests(unittest.TestCase):
     def test_missing_tool_is_named(self):
         for missing in package.TOOLS:
-            with patch.object(sys, "argv", ["package.py", "never made"]), patch("shutil.which", side_effect=lambda name: None if name == missing else name), self.assertRaises(SystemExit) as stopped:
+            with patch.object(sys, "argv", ["package.py", "--tree", str(HOST), "never made"]), \
+                    patch("shutil.which", side_effect=lambda name: None if name == missing else name), \
+                    patch.object(package, "load") as load, self.assertRaises(SystemExit) as stopped:
                 package.main()
             self.assertIn(f"{missing} is not on PATH", str(stopped.exception))
+            load.assert_not_called()
 
     def test_only_x86_64_needs_nasm(self):
         for host, found, stops in (("x86_64-unknown-linux-gnu", None, True), ("x86_64-pc-windows-msvc", None, True), ("x86_64-apple-darwin", None, True), ("x86_64-unknown-linux-gnu", "nasm", False), ("aarch64-pc-windows-msvc", None, False)):
