@@ -4,12 +4,12 @@ import PlatformServices
 @testable import TelegramStart
 import XCTest
 
-final class DataRemovalTests: XCTestCase {
-    private var folder: URL!, keyring = DatabaseKeyTests.Keyring()
+final class DataRemovalTests: FolderTestCase {
+    private var keyring = DatabaseKeyTests.Keyring()
     private var warnings: [String] = []
 
     override func setUpWithError() throws {
-        folder = try newFolder()
+        try super.setUpWithError()
         try keyring.add(Data([1]), service: DatabaseKey.service, account: "another folder")
         _ = try DatabaseKey.open(in: folder, secrets: keyring) { XCTFail($0) }
         try write("telegram.folder", "account-1/postbox/db", "wallet.secrets")

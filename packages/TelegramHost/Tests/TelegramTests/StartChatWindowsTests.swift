@@ -18,24 +18,6 @@ import TelegramCore
 import TelegramUtils
 import XCTest
 
-class ShownWindows: LoomWindowPresenter {
-    private(set) var shown: [LoomPresentedWindow] = [], carried: [LoomPresentedWindow] = [], frame = CGRect.zero
-    private(set) weak var raised: LoomPresentedWindow?
-    var opened: [LoomPresentedWindow] = []
-    func present(_ window: LoomPresentedWindow) {
-        if !opened.contains(where: { $0 === window }) { opened.append(window) }
-        if !shown.contains(where: { $0 === window }) { shown.append(window) }
-        frame = window.frame
-    }
-
-    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
-    func activate(_ window: LoomPresentedWindow) { raised = window }
-    func place(_: LoomPresentedWindow, _: CGRect) {}
-    func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
-    func hidesInTray(_ window: LoomPresentedWindow) -> Bool { !shown.contains { $0 === window } }
-    func drag(_ window: LoomPresentedWindow) { carried.append(window) }
-}
-
 final class StartChatWindowsTests: XCTestCase {
     private static let friend = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
     private static var started: (TelegramStart, Logger)?

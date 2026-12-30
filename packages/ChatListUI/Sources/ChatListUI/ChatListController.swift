@@ -690,10 +690,10 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     private func setHighlightEvents() {
         removeHighlightEvents()
-        guard loomRows != nil, let makeLoomItem else { return }
+        guard loomRows != nil, makeLoomItem != nil else { return }
         for (key, name) in chatListHighlightKeys {
             context.window.set(key, nil, with: self, priority: .low) { [weak self] event in
-                guard let self, let rows = self.loomRows, let view = rows.screen.loomView else { return .rejected }
+                guard let self, let rows = self.loomRows, let makeLoomItem = self.makeLoomItem, let view = rows.screen.loomView else { return .rejected }
                 guard event.modifiers.isDisjoint(with: [.option, .command, .control, .shift]),
                       !self.context.window.hasTextResponder, !LoomModals.has(in: self.context.window),
                       !self.hasSearchSection, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return .rejected }

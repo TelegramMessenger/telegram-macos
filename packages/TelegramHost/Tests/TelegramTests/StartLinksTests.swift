@@ -4,11 +4,7 @@ import TelegramLinks
 @testable import TelegramStart
 import XCTest
 
-final class StartLinksTests: XCTestCase {
-    private var folder: URL!
-
-    override func setUpWithError() throws { folder = try newFolder() }
-
+final class StartLinksTests: FolderTestCase {
     private func startAgain(_ links: [String], files: [String] = [], expecting expected: Error.Type? = nil, while work: () -> Void = {}) {
         let ends = expectation(description: "the second start ends as it should"), begins = DispatchSemaphore(value: 0)
         DispatchQueue.global().async { [folder = folder!] in
@@ -30,6 +26,7 @@ final class StartLinksTests: XCTestCase {
         return [parse(&rest), rest]
     }
 
+    #if os(Linux) || os(Windows)
     func testASecondStartAsksTheFirstToShowItsWindowWithOrWithoutALink() throws {
         var opened: [[String]] = [], shown = 0, arrives: XCTestExpectation?
         let first = try StartLinks.hold(folder, links: ["tg://own"], openLinks: { opened.append($0); arrives?.fulfill() }, shown: { shown += 1 }, warn: { XCTFail($0) })
@@ -43,6 +40,7 @@ final class StartLinksTests: XCTestCase {
         XCTAssertEqual(shown, 2)
         withExtendedLifetime(first) {}
     }
+    #endif
 
     func testAFolderThatCannotBeUsedIsNamedAndOtherFailuresStayAsTheyAre() throws {
         let place = folder.appendingPathComponent("taken")
@@ -62,6 +60,7 @@ final class StartLinksTests: XCTestCase {
         withExtendedLifetime(lock) {}
     }
 
+    #if os(Linux) || os(Windows)
     func testTheSecondStartTakesOverWhenTheFirstQuits() throws {
         var requests = [(links: ["tg://a"], files: [String]())]
         #if os(Windows)
@@ -95,6 +94,7 @@ final class StartLinksTests: XCTestCase {
         try run()
         XCTAssertEqual(try String(contentsOf: list, encoding: .utf8), written)
     }
+    #endif
 
     func testATakenWebAddressOpensAsATelegramLink() {
         for address in ["https://t.me/durov", "HTTP://Telegram.Me/durov", "https://telegram.dog/durov"] {

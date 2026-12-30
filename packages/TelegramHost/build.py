@@ -1345,11 +1345,14 @@ def build_client(options, engine, scratch):
         copy_zoneinfo(output)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
-    if options.test:
+    program = mac.bundle(ROOT, output, library, resources(), "tests" if options.test else options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
+    if options.test and SYSTEM == "Darwin":
+        for command in mac.tests(program, output):
+            run(*command, **folders)
+    elif options.test:
         with short_folder(scratch) as short:
             run("swift", "test", "--skip-build", *short, *flags, **folders)
-    program = mac.bundle(ROOT, output, library, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
-    if not options.test:
+    else:
         outputs = [output, *native_builds(engine), OFFICIAL_SKINS]
         if SYSTEM != "Darwin":
             outputs.append(helpers)

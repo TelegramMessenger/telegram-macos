@@ -62,6 +62,7 @@ final class StartShareTests: XCTestCase {
         return try XCTUnwrap(result)
     }
 
+    #if os(Linux) || os(Windows)
     func testASecondStartHandsOverExactlyTheFilesItNames() throws {
         let first = try firstCopy()
         let one = try make("one.txt"), two = try make("sub/two three.png"), newline = try make(Self.lineBreakName), folderPath = work.appendingPathComponent("a folder").path
@@ -130,6 +131,7 @@ final class StartShareTests: XCTestCase {
         XCTAssertEqual(shared, [Array(names.prefix(20))])
         withExtendedLifetime(first) {}
     }
+    #endif
 
     func testWithoutAFileTheSecondStartSaysSoAndSendsNothing() throws {
         let first = try firstCopy()

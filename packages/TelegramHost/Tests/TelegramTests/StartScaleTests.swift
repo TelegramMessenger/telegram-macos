@@ -39,7 +39,8 @@ final class StartScaleTests: XCTestCase {
         }
     }
 
-    func testTheWindowFollowsTheInterfaceScale() {
+    func testTheWindowFollowsTheInterfaceScale() throws {
+        guard ProcessInfo.processInfo.environment["TELEGRAM_TEST_ALONE"] != nil else { return try runAlone("testTheWindowFollowsTheInterfaceScale") }
         let scale = DeviceSettings.interfaceScale
         defer {
             DeviceSettings.interfaceScale = scale
@@ -75,11 +76,39 @@ final class StartScaleTests: XCTestCase {
     }
 }
 
+class FolderTestCase: XCTestCase {
+    private(set) var folder: URL!
+    var root: URL { folder.appendingPathComponent("root") }
+
+    override func setUpWithError() throws { folder = try newFolder() }
+
+    func program(_ arguments: [String], root: Bool = true, environment: [String: String] = [:]) -> Process {
+        telegram((root ? ["--root", self.root.path] : []) + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", folder.appendingPathComponent("tree.json").path], home: folder, environment)
+    }
+
+    func run(_ arguments: [String], root: Bool = true, environment: [String: String] = [:]) throws -> (status: Int32, elements: [[String: Any]], log: String) {
+        let process = program(arguments, root: root, environment: environment), tree = folder.appendingPathComponent("tree.json")
+        try? FileManager.default.removeItem(at: tree)
+        let log = try finish(process)
+        let saved = try? JSONSerialization.jsonObject(with: Data(contentsOf: tree)) as? [[String: Any]]
+        return (process.terminationStatus, saved ?? [], log)
+    }
+
+    func texts(_ elements: [[String: Any]]) -> Set<String> { Set(elements.compactMap { $0["text"] as? String }) }
+}
+
 extension XCTestCase {
+    #if os(macOS)
+    static let isMac = true, mainKey = "cmd"
+    #else
+    static let isMac = false, mainKey = "ctrl"
+    #endif
+
     func runAlone(_ test: String) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-        process.arguments = ["TelegramTests.\(type(of: self))/" + test]
+        let name = "TelegramTests.\(type(of: self))/" + test
+        process.arguments = Self.isMac ? ["-XCTest", name, Bundle(for: type(of: self)).bundlePath] : [name]
         process.environment = ProcessInfo.processInfo.environment.merging(["TELEGRAM_TEST_ALONE": "1"]) { $1 }
         try process.run()
         process.waitUntilExit()
@@ -90,6 +119,8 @@ extension XCTestCase {
         let process = Process()
         #if os(Windows)
         process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram.exe")
+        #elseif os(macOS)
+        process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "Telegram")
         #else
         process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram")
         #endif
@@ -127,6 +158,9 @@ extension XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        #if os(macOS)
+        UserDefaults.standard.removePersistentDomain(forName: "org.telegram.gpui.tests")
+        #endif
         return folder
     }
 }

@@ -52,17 +52,11 @@ final class GalleryWiringTests: OfflineWindowTests {
     private static let video = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: film.path, randomId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
                                                  attributes: [.Video(duration: 1, size: PixelDimensions(width: 96, height: 64), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
     private static let windows = HeadlessWindows()
-    private static var usual: PlatformServicing!
 
-    override class func setUp() {
-        usual = Platform.current
-        Platform.install(Platform.headless(windows: windows, isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
-        super.setUp()
-    }
+    override class var platform: PlatformServicing { Platform.headless(windows: windows, isolatedHelpers: ProcessIsolatedBackend(directory: programs)) }
 
     override class func tearDown() {
         super.tearDown()
-        if let usual { Platform.install(usual) }
         temporaryMediaFolder = NSTemporaryDirectory()
     }
 

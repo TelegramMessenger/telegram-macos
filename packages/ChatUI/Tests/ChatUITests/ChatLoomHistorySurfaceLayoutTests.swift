@@ -129,7 +129,7 @@ extension ChatHistoryMediaModeTests {
     #endif
 
     func testDirectHistoryViewportResizeInsetsAndZeroDurationGlide() throws {
-        let (window, host, _, _) = try history(height: 300, count: 30)
+        let (window, host, row, _) = try history(height: 300, count: 30)
         defer { window.close() }
         let model = host.model, view = try XCTUnwrap(host.list.loomView), scroll = try XCTUnwrap(host.list.scrollElement)
         let initialStructural = view.structuralAnimation
@@ -153,6 +153,9 @@ extension ChatHistoryMediaModeTests {
         let passes = view.renderPasses
         host.surfaceLayout(frame: view.frame, insets: model.contentInsets)
         XCTAssertEqual(view.renderPasses, passes)
+        view.setFrameSize(NSSize(width: 260, height: 340))
+        model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, try row(31, 260))], updated: [], state: .none(liveUpdate: true)))
+        XCTAssertEqual(model.positionBridge.engine.rowCount, 31)
         let emptyWin = UITestBootstrap.window(size: CGSize(width: 460, height: 300), deferred: false)
         defer { emptyWin.close() }
         let emptyHost = try UITestBootstrap.historyHost(resizeConversation(id: 773, title: "Empty").interaction.context, in: emptyWin, size: emptyWin.frame.size).host
