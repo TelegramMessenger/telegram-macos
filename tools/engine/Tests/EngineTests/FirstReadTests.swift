@@ -180,7 +180,7 @@ final class FirstReadTests: FolderTests {
     func testWritesKeepTheOrderInWhichTheyWereAskedFor() {
         for hasTurns in [true, false] {
             let queue = Queue(), done = expectation(description: "the writes")
-            let order = (hasTurns ? ["before the read"] : []) + ["by the read", "by the read next"] + (hasTurns ? ["after the read"] : []) + ["by a callback"]
+            let order = (hasTurns ? ["before the read"] : []) + ["by the read", "by the read next"] + (hasTurns ? ["after the read"] : []) + ["by a callback", "by a waiting object"]
             done.expectedFulfillmentCount = order.count
             _ = seen.swap([])
             func write(_ name: String) {
@@ -199,6 +199,7 @@ final class FirstReadTests: FolderTests {
                 write("by the read next")
             }
             queue.justDispatch { write("by a callback") }
+            QueueLocalObject(queue: queue, generate: { NSObject() }).with { _ in write("by a waiting object") }
             held.signal()
 
             wait(for: [done], timeout: 30)
@@ -230,6 +231,24 @@ final class FirstReadTests: FolderTests {
         }, of: [other]).start()
         wait(for: [done], timeout: 30)
         return try XCTUnwrap(awaited(postbox.transaction { read($0) }))
+    }
+
+    func testAWriteOfACompletionThatWaitedForTransactionsStaysBehindTheRead() throws {
+        let postbox = try XCTUnwrap(testPostbox(root)), queue = Postbox.sharedQueue, done = expectation(description: "both writes")
+        done.expectedFulfillmentCount = 2
+        func write(_ name: String) {
+            _ = postbox.transaction { _ in self.note(name) }.start(completed: { done.fulfill() })
+        }
+        postbox.setCanBeginTransactions(false)
+        _ = postbox.transaction { _ in }.start(completed: { write("by the completion") })
+        (1 ... 3).forEach { _ in queue.sync {} }
+        queue.justDispatch { self.held.wait() }
+        _ = queue.startFirst(when: { true }) { write("by the read") }
+        postbox.setCanBeginTransactions(true)
+        held.signal()
+
+        wait(for: [done], timeout: 30)
+        XCTAssertEqual(seen.with { $0 }, ["by the read", "by the completion"])
     }
 
     private func firstHistory(after named: Set<PeerId>?, shown: @escaping ([Message]) -> [Int] = { $0.map { Int($0.id.id) } },

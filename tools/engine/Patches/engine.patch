@@ -1818,7 +1818,7 @@
          for peerId in array {
 --- a/Sources/Postbox/Postbox.swift
 +++ b/Sources/Postbox/Postbox.swift
-@@ -4978,11 +4978,7 @@
+@@ -4978,18 +4978,14 @@
                      }
                  }
              }
@@ -1831,6 +1831,14 @@
              
              return disposable
          }
+     }
+     
+ 
+-    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
++    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, askedIn round: Int? = nil, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
+         return Signal { subscriber in
+             let f: () -> Void = {
+                 self.beginInternalTransaction(ignoreDisabled: ignoreDisabled, {
 @@ -5011,10 +5007,8 @@
              }
              if self.queue.isCurrent() && Queue.mainQueue().isCurrent() {
@@ -1839,7 +1847,7 @@
 -                self.queue.justDispatchWithQoS(qos: DispatchQoS.userInteractive, f)
              } else {
 -                self.queue.justDispatch(f)
-+                self.queue.dispatchTurn(userInteractive: userInteractive, f)
++                self.queue.dispatchTurn(userInteractive: userInteractive, askedIn: round, f)
              }
              return EmptyDisposable
          }
@@ -1900,11 +1908,11 @@
 +    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, changing entries: Set<AnyHashable>? = nil, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
          return Signal<T, NoError> { subscriber in
              let disposable = MetaDisposable()
-+            let write = self.waiting(changing: entries, f)
++            let write = self.waiting(changing: entries, f), round = self.queue.round
  
              self.impl.with { impl in
 -                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, f, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
-+                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, write, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
++                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, askedIn: round, write, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
              }
  
              return disposable
@@ -2182,7 +2190,7 @@
          memcpy(self.memory, buffer.memory, buffer.length)
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
-@@ -6,10 +6,20 @@
+@@ -6,10 +6,22 @@
  private let globalDefaultQueue = Queue(queue: DispatchQueue.global(qos: .default), specialIsMainQueue: false)
  private let globalBackgroundQueue = Queue(queue: DispatchQueue.global(qos: .background), specialIsMainQueue: false)
  
@@ -2199,11 +2207,13 @@
 +    private var askedByFirst: [() -> Void]?
 +    private var servesFirst = false
 +    private let turns = Atomic(value: Turns())
-+    private var roundOfCall: Int?
++    public var round: Int {
++        return self.turns.with { $0.round }
++    }
      
      public var queue: DispatchQueue {
          get {
-@@ -49,7 +59,7 @@
+@@ -49,7 +61,7 @@
      
      public func isCurrent() -> Bool {
          if self.specialIsMainQueue {
@@ -2212,7 +2222,7 @@
                  return true
              }
              return DispatchQueue.getSpecific(key: QueueSpecificKey) === self.specific
-@@ -81,6 +91,91 @@
+@@ -81,6 +93,69 @@
          self.nativeQueue.async(group: nil, qos: qos, flags: [.enforceQoS], execute: f)
      }
      
@@ -2234,18 +2244,14 @@
 +        }
 +    }
 +    
-+    public func dispatchTurn(userInteractive: Bool, readsForFirst: Bool = false, _ f: @escaping () -> Void) {
++    public func dispatchTurn(userInteractive: Bool, readsForFirst: Bool = false, askedIn round: Int? = nil, _ f: @escaping () -> Void) {
 +        if readsForFirst && self.isCurrent() && self.servesFirst && self.askedByFirst != nil {
 +            self.askedByFirst?.append(f)
 +            return
 +        }
 +        let endsRound = self.isCurrent() && self.servesFirst
-+        let calledIn = self.isCurrent() ? self.roundOfCall : nil
-+        if calledIn != nil {
-+            self.roundOfCall = nil
-+        }
 +        self.turns.with { turns in
-+            let round = calledIn ?? turns.round
++            let round = round ?? turns.round
 +            let earlier = turns.asked.lastIndex { $0.round < round || ($0.round == round && !$0.endsRound) }
 +            turns.asked.insert((round, endsRound, f), at: (earlier ?? -1) + 1)
 +            if endsRound {
@@ -2260,24 +2266,6 @@
 +            self.justDispatchWithQoS(qos: .userInteractive, turn)
 +        } else {
 +            self.justDispatch(turn)
-+        }
-+    }
-+    
-+    public func call(_ f: @escaping () -> Void) {
-+        if self.isCurrent() {
-+            f()
-+            return
-+        }
-+        let round = self.turns.with { $0.round }
-+        self.justDispatch {
-+            let isEarlier = self.turns.with { $0.round != round }
-+            if isEarlier {
-+                self.roundOfCall = round
-+            }
-+            f()
-+            if isEarlier {
-+                self.roundOfCall = nil
-+            }
 +        }
 +    }
 +    
@@ -2304,17 +2292,6 @@
      public func after(_ delay: Double, _ f: @escaping() -> Void) {
          let time: DispatchTime = DispatchTime.now() + delay
          self.nativeQueue.asyncAfter(deadline: time, execute: f)
---- a/Sources/SwiftSignalKit/QueueLocalObject.swift
-+++ b/Sources/SwiftSignalKit/QueueLocalObject.swift
-@@ -26,7 +26,7 @@
-     }
-     
-     public func with(_ f: @escaping (T) -> Void) {
--        self.queue.async {
-+        self.queue.call {
-             if let valueRef = self.valueRef {
-                 let value = valueRef.takeUnretainedValue()
-                 f(value)
 --- a/Sources/SwiftSignalKit/ThreadPool.swift
 +++ b/Sources/SwiftSignalKit/ThreadPool.swift
 @@ -58,29 +58,20 @@
