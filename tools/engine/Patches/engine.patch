@@ -2960,6 +2960,58 @@
              } else {
                  return nil
              }
+--- a/Sources/TelegramCore/State/Sync/StateReplay+ReadStates.swift
++++ b/Sources/TelegramCore/State/Sync/StateReplay+ReadStates.swift
+@@ -109,6 +109,10 @@
+             transaction.setNeedsIncomingReadStateSynchronization(peerId)
+             invalidateGroupStats.insert(groupId)
+         }
++        if count == 0 {
++            let messageId = MessageId(peerId: peerId, namespace: namespace, id: maxIncomingReadId)
++            readForumTopics(transaction: transaction, index: transaction.getMessage(messageId)?.index ?? MessageIndex(id: messageId, timestamp: 0), isReadElsewhere: true)
++        }
+     }
+     
+     func applyUpdatePeerChatUnreadMark(_ peerId: PeerId, _ threadId: Int64?, _ namespace: MessageId.Namespace, _ value: Bool) {
+--- a/Sources/TelegramCore/State/Sync/StateReplay+Threads.swift
++++ b/Sources/TelegramCore/State/Sync/StateReplay+Threads.swift
+@@ -18,7 +18,8 @@
+             } else {
+                 updatedIncomingThreadReadStates[peerAndThreadId] = readMaxId
+             }
+-            if let channel = transaction.getPeer(peerAndThreadId.peerId) as? TelegramChannel, case .group = channel.info, (channel.flags.contains(.isForum) || channel.flags.contains(.isMonoforum)) {
++            if let peer = transaction.getPeer(peerAndThreadId.peerId), peer.isForumOrMonoForum {
++                validateReadState(of: peer, afterTopic: threadId, readUpTo: readMaxId)
+                 let threadId = peerAndThreadId.threadId
+                 if var data = transaction.getMessageHistoryThreadInfo(peerId: peerAndThreadId.peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
+                     if readMaxId > data.maxIncomingReadId {
+@@ -31,7 +32,7 @@
+                         if let topMessageIndex = transaction.getMessageHistoryThreadTopMessage(peerId: peerAndThreadId.peerId, threadId: threadId, namespaces: Set([Namespaces.Message.Cloud])) {
+                             if readMaxId >= topMessageIndex.id.id {
+                                 let containingHole = transaction.getThreadIndexHole(peerId: peerAndThreadId.peerId, threadId: threadId, namespace: topMessageIndex.id.namespace, containing: topMessageIndex.id.id)
+-                                if let _ = containingHole[.everywhere] {
++                                if readMaxId < data.maxKnownMessageId, let _ = containingHole[.everywhere] {
+                                 } else {
+                                     data.incomingUnreadCount = 0
+                                 }
+@@ -94,6 +95,17 @@
+         }
+     }
+     
++    private func validateReadState(of peer: Peer, afterTopic threadId: Int64, readUpTo readMaxId: Int32) {
++        if let data = transaction.getMessageHistoryThreadInfo(peerId: peer.id, threadId: threadId)?.data.get(MessageHistoryThreadData.self), readMaxId <= data.maxIncomingReadId {
++            return
++        }
++        let isThreadBased = telegramPostboxSeedConfiguration.peerSummaryIsThreadBased(peer, peer.associatedPeerId.flatMap(transaction.getPeer)).value
++        let isShownAsOneChat = transaction.getPeerCachedData(peerId: peer.id).map(telegramPostboxSeedConfiguration.decodeDisplayPeerAsRegularChat) ?? false
++        if !isThreadBased || isShownAsOneChat, transaction.getIncomingReadStateSynchronizationOperation(peer.id) == nil {
++            transaction.setNeedsIncomingReadStateSynchronization(peer.id)
++        }
++    }
++
+     func applyUpdatePinnedTopic(_ peerId: PeerId, _ threadId: Int64, _ isPinned: Bool) {
+         var currentThreadIds = transaction.getPeerPinnedThreads(peerId: peerId)
+         if isPinned {
 --- a/Sources/TelegramCore/SyncCore/SyncCore_CloudFileMediaResource.swift
 +++ b/Sources/TelegramCore/SyncCore/SyncCore_CloudFileMediaResource.swift
 @@ -718,6 +718,81 @@
@@ -3147,6 +3199,44 @@
  }
  
  private func updatedRemoteContactPeers(network: Network, hash: Int64) -> Signal<(AccumulatedPeers, Int32)?, NoError> {
+--- a/Sources/TelegramCore/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
+@@ -44,16 +44,9 @@
+     }
+ }
+ 
+-func _internal_applyMaxReadIndexInteractively(transaction: Transaction, stateManager: AccountStateManager, index: MessageIndex) {
+-    // A channel the account is not a member of has no read state on the server
+-    // (NonMemberChannelReadState.swift): nothing moves locally and no push is queued.
+-    guard peerKeepsReadState(transaction.getPeer(index.id.peerId)) else {
+-        return
+-    }
+-    let messageIds = transaction.applyInteractiveReadMaxIndex(index)
+-    
++func readForumTopics(transaction: Transaction, index: MessageIndex, isReadElsewhere: Bool = false) {
+     if let peer = transaction.getPeer(index.id.peerId), peer.isForumOrMonoForum {
+-        if let combinedPeerReadState = transaction.getCombinedPeerReadState(peer.id), combinedPeerReadState.count == 0 {
++        if let combinedPeerReadState = transaction.getCombinedPeerReadState(peer.id), isReadElsewhere || combinedPeerReadState.count == 0 {
+             // Each topic is read only as far as the chat's read goes, which is what the chat's push sends: a topic whose
+             // top is above it keeps what is unread there (M6's forum-topic read fixes: a read up to 17 marked a topic
+             // read up to its top 18, which the server never had).
+@@ -109,6 +102,16 @@
+             }
+         }
+     }
++}
++
++func _internal_applyMaxReadIndexInteractively(transaction: Transaction, stateManager: AccountStateManager, index: MessageIndex) {
++    // A channel the account is not a member of has no read state on the server
++    // (NonMemberChannelReadState.swift): nothing moves locally and no push is queued.
++    guard peerKeepsReadState(transaction.getPeer(index.id.peerId)) else {
++        return
++    }
++    let messageIds = transaction.applyInteractiveReadMaxIndex(index)
++    readForumTopics(transaction: transaction, index: index)
+     
+     if index.id.peerId.namespace == Namespaces.Peer.SecretChat {
+         let timestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
 --- a/Sources/TelegramCore/TelegramEngine/Messages/AudioFileTranscription.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/AudioFileTranscription.swift
 @@ -1,11 +1,8 @@
