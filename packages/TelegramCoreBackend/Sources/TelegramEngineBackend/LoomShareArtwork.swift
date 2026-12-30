@@ -66,7 +66,7 @@ public enum LoomShareArtwork {
             guard let peer else { return .single(nil) }
             let access = editable(peer, owner)
             guard id == owner, (peer.addressName ?? "").isEmpty else { return .single((peer, false, access)) }
-            return privacy |> filter { $0 != nil } |> take(1) |> map { (peer, $0?.phoneDiscoveryEnabled == false, access) }
+            return privacy |> filter { $0 != nil } |> take(1) |> timeout(3, queue: .mainQueue(), alternate: .single(nil)) |> map { (peer, $0?.phoneDiscoveryEnabled != true, access) }
         }
     }
 
