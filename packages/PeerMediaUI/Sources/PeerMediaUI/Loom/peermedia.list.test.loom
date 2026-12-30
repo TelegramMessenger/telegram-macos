@@ -344,6 +344,8 @@ test "profile link directory groups by local day and preserves the displayed lin
     expect(linkDirectory(data.rows)[1].day == "")
     expect(linkDirectory(data.rows)[2].day != "")
     expect(element("link_first_0").text == (listRows(data.rows)[0].directory == true ? "See itinerary" : "https://www.example.org/trip"))
+    expect(element("thumb_first").frame.width == (listRows(data.rows)[0].directory == true ? 46 : 40))
+    expect(listRows(data.rows)[0].directory != true || element("link_first_0").frame.x - element("thumb_first").frame.x == 58)
     tap("link_first_0")
     expectCall("ui.publish", args: [["action": "openLink", "id": "first", "url": "https://www.example.org/trip"]], count: 1)
 }
@@ -364,6 +366,8 @@ test "file action icons switch on download state without changing row hit target
         ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "remote", "complete": false, "size": 2048]
     ]])
     expect(element("fileAction_doc").exists && element("fileAction_doc").frame.width == 11)
+    expect(element("thumb_doc").frame.width == (element("tile_doc").exists ? 70 : 40))
+    expect(element("doc").frame.height == (element("tile_doc").exists ? 77 : 64))
     tap("thumb_doc")
     expectCall("media.fetch", count: 1)
     set(data: ["selecting": false, "tinted": true, "accent": "#3390ecff", "text": "#111111ff", "secondary": "#666666ff", "rows": [

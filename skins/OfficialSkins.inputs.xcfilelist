@@ -338,6 +338,7 @@ $(SRCROOT)/skins/tdesktop/components/ProfileGlassAction.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileIdentityAlignment.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileInfoColumn.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileLabeledValue.loom
+$(SRCROOT)/skins/tdesktop/components/ProfileFileTile.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileLinkTile.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileMediaListRow.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileNameDialog.loom

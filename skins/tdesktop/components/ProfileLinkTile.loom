@@ -1,12 +1,12 @@
 component ProfileLinkTile(initial, thumbnail) {
     ZStack {
         if thumbnail != "" {
-            RoundedPicture(name: thumbnail, radius: 4).frame(width: 51, height: 51)
+            RoundedPicture(name: thumbnail, radius: 4).frame(width: 46, height: 46)
         } else {
-            let ink = ["peerAvatarBlueBottom", "peerAvatarGreenBottom", "peerAvatarRedBottom", "peerAvatarOrangeBottom"][(first(codepoints(initial)) ?? 0) % 4]
+            let ink = ["#72B1DF|#3E7EBA", "#5FBE67|#3EA34A", "#E47272|#D6454C", "#EFC274|#D99546"][(first(codepoints(initial)) ?? 0) % 4]
             RoundedFill(color: ink, radius: 4) {
-                TintedLabel(text: initial, font: 26, ink: "white", weight: "medium").lineLimit(1)
-            }.frame(width: 51, height: 51)
+                TintedLabel(text: initial, font: 24, ink: "white").lineLimit(1)
+            }.frame(width: 46, height: 46)
         }
     }
 }

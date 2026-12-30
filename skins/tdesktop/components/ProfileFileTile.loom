@@ -1,0 +1,10 @@
+component ProfileFileTile(id, name, thumb) {
+    let parts = split(name, ".")
+    let kind = count(parts) > 1 && last(parts) != "" ? last(parts) : name
+    let known = findIndex(["doc docx txt psd", "xls xlsx csv", "pdf ppt pptx key", "zip rar ai mp3 mov avi"], kinds => contains(split(kinds, " "), lower(kind)))
+    let ink = ["#72B1DF|#3E7EBA", "#5FBE67|#3EA34A", "#E47272|#D6454C", "#EFC274|#D99546"][known >= 0 ? known : (first(codepoints(lower(kind))) ?? 0) % 4]
+    RoundedFill(color: ink, radius: 4) {
+        TintedLabel(text: kind, font: 18, ink: "white", weight: "semibold").lineLimit(1).truncation(.middle)
+            .frame(maxWidth: 60).accessibility(role: "none").id("tile_" + id)
+    }.frame(width: fileRowPhoto, height: fileRowPhoto)
+}

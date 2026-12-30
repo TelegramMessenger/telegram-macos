@@ -6126,6 +6126,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "initial: \"R\", thumbnail: \"\""
     },
+    "ProfileFileTile": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "The picture of a shared file that has no preview: the icon of its kind",
+      "parameters": ["id", "name", "thumb"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "id: \"1\", name: \"Report.pdf\", thumb: \"\""
+    },
     "ProfileMediaListRow": {
       "family": "profile", "version": 1, "protected": false,
       "summary": "A profile media category or contact command with a leading icon. The caller supplies the localized label and handles activation, identity and accessibility.",
