@@ -3113,7 +3113,8 @@ test "The attach button gives way to chips, a link field, a recording and dictat
     handle("compose", args: [[...field, "chips": true], ["duration": 0]])
     expect(placements.attach.hidden)
     handle("compose", args: [[...field, "link": true], ["duration": 0]])
-    expect(placements.attach.hidden && placements.attach.frame[2] == 20)
+    expect(placements.attach.hidden && placements.field.frame[0] == 12)
+    expect(!glassRoot[0].on && glassRoot[1].on && glassRoot[1].frame[0] == 12)
     handle("compose", args: [[...field, "preview": true], ["duration": 0]])
     expect(placements.fieldbuttons.hidden && !placements.attach.hidden)
 }
