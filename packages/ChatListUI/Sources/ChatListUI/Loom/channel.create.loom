@@ -33,7 +33,7 @@ state bar = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
 func labeledFields() = accountInfoLayout == 1
-func hasDraft() = !created && name + username + about + photo != ""
+func hasDraft() = !created && name + username + trim(about) + photo != ""
 func needsSlot() = options.requiresUsername && !revoked && count(options.channels) > 0
 func revocableChannels() = sortRevocableChannels(options.channels, linkPrefix)
 func hasValidation() = hasPublicNameValidation(username, validation)
@@ -55,7 +55,7 @@ on done() {
         if title == "" {
             ui.shake("name")
             scroll.to("name")
-        } else if utf16(about) > 255 {
+        } else if utf16(trim(about)) > 255 {
             ui.shake("about")
             scroll.to("about")
         } else if needsSlot() {
@@ -68,7 +68,7 @@ on done() {
             creating = true
             bar = ["loading": true]
             try {
-                let peerId = await peers.createChannel(title, submitted.about, options.requiresUsername ? submitted.username : "")
+                let peerId = await peers.createChannel(title, trim(submitted.about), options.requiresUsername ? submitted.username : "")
                 created = true
                 if !visible { return }
                 if photo != "" { ui.publish([peerId, photo]) }
