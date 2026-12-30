@@ -189,7 +189,7 @@ public final class ChatControllerView: ChatInputDelegate {
 
         var laidWidth: CGFloat = 0
         view.onHostLayout = { [weak self] in
-            guard let self else { return }
+            guard let self, placed != nil || view.window != nil else { return }
             if !refreshHeaderIfPlaced() { updateLayout() }
             else {
                 if isCopyProtectionEnabled { protectHistory() }
