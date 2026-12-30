@@ -181,3 +181,37 @@ test "turning messages on starts from the server's default price" {
     handle("done")
     expectCall("chats.setDirectMessages", args: ["42", true, 10], count: 1)
 }
+
+test "direct messages without an answer give Done back after 30 seconds" {
+    scenario("silent")
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(29999)
+    expect(bar.loading)
+    advance(1)
+    expect(!bar.loading)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
+test "a refusal that comes after the timeout says nothing more" {
+    scenario("lateRefusal")
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(45000)
+    expectCall("ui.info", count: 1)
+}
+
+test "a late success of an older request does not close the page over a newer one" {
+    scenario("silent")
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(30000)
+    handle("update", args: ["price", 0.5])
+    handle("done")
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(bar.loading)
+}

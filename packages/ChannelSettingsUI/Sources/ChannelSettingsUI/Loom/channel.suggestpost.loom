@@ -5,6 +5,7 @@ meta analytics = "peer_info.direct_messages"
 meta ready = "ready"
 meta priority = "medium"
 
+import "telegram:refusals"
 import account
 import peers
 import chats
@@ -12,6 +13,8 @@ import ui
 import format
 import amounts from "telegram:amounts"
 
+state attempt = 0
+state started = 0
 state peerId = nil
 state data = nil from peers.peer(peerId)
 state monoforum = nil from peers.peer(data?.monoforumId ?? "")
@@ -104,12 +107,24 @@ on done() {
         ui.done()
     } else if loaded() && !bar.loading {
         bar = ["loading": true]
+        attempt += 1
+        let mine = attempt
+        started = mine
+        let limit = after(saveReplyTimeout / 1000) {
+            attempt += 1
+            bar = ["loading": false]
+            ui.info(refusal("timeout"))
+        }
         try {
             await chats.setDirectMessages(peerId, enabled(), stars())
-            ui.done()
+            limit.cancel()
+            if started == mine { ui.done() }
         } catch _ {
-            bar = ["loading": false]
-            ui.info(l10n("UnknownError"))
+            limit.cancel()
+            if mine == attempt {
+                bar = ["loading": false]
+                ui.info(l10n("UnknownError"))
+            }
         }
     }
 }
