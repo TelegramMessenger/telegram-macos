@@ -65,8 +65,8 @@ extension ChatCompactChrome {
     }
 
     static func markupSource(_ message: EngineMessage, entry: ChatHistoryEntry, presentation: TelegramPresentationTheme,
-                             isIncoming: Bool) -> (supported: Bool, source: MarkupSource?) {
-        let plain = message._asMessage(), suggested = SuggestedPostAnswer.markup(plain)
+                             isIncoming: Bool, isLogInteraction: Bool) -> (supported: Bool, source: MarkupSource?) {
+        let plain = message._asMessage(), suggested = isLogInteraction ? nil : SuggestedPostAnswer.markup(plain)
         guard let attribute = suggested ?? plain.replyMarkup, attribute.flags.contains(.inline), !attribute.rows.isEmpty, !plain.hasExtendedMedia,
               suggested != nil || entry.additionalData.canHighlightLinks || !isIncoming else { return (true, nil) }
         guard markupSupported(message) else { return (false, nil) }
