@@ -59,6 +59,10 @@ test "a number after # in a description is not a hashtag" {
     expect(infoSpans("Since #2026: #2026news") == [["text": "Since #2026: "], ["text": "#2026news", "link": "#2026news"]])
 }
 
+test "a hashtag needs a letter even when it contains combining marks" {
+    expect(infoSpans("#1́ #1é") == [["text": "#1́ "], ["text": "#1é", "link": "#1é"]])
+}
+
 test "a public approval needs no invitation URL" {
     expect(plainText(summarySpans([["kind": "approved", "actor": ["id": "5", "title": "Ana"], "member": ["id": "9", "title": "Max"]]], true, false, "99", "1")) == "Ana was accepted to the group")
 }
