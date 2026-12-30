@@ -2,21 +2,21 @@ import Foundation
 import XCTest
 @testable import ChatInputText
 
-final class ComposerManyValuesTests: XCTestCase {
-    private struct Dice {
-        var state: UInt64
+struct Dice {
+    var state: UInt64
 
-        mutating func roll(_ sides: Int) -> Int {
-            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Int(state >> 33) % sides
-        }
-
-        mutating func range(_ length: Int) -> Range<Int> {
-            let lower = roll(length)
-            return lower ..< lower + 1 + roll(length - lower)
-        }
+    mutating func roll(_ sides: Int) -> Int {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return Int(state >> 33) % sides
     }
 
+    mutating func range(_ length: Int) -> Range<Int> {
+        let lower = roll(length)
+        return lower ..< lower + 1 + roll(length - lower)
+    }
+}
+
+final class ComposerManyValuesTests: XCTestCase {
     private let kinds: [ChatTextInputStyle] = [.url, .mention, .date, .pre]
 
     private func attribute(_ kind: Int, _ range: Range<Int>, _ value: Int) -> ChatTextInputAttribute {

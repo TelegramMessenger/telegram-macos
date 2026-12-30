@@ -54,7 +54,7 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
         for (key, value) in attributes {
             if key == chatInputAnalyticsExcludedAttribute {
                 result.addAttribute(key, value: true as NSNumber, range: range)
-            } else if key == TextInputAttributes.textMention || key == TextInputAttributes.textUrl {
+            } else if key == TextInputAttributes.textMention || key == TextInputAttributes.textUrl || key == TextInputAttributes.formattedDate {
                 result.addAttribute(key, value: value, range: range)
                 result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.ink, range: range)
                 if accentTextColor == textColor {
@@ -90,12 +90,6 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
                 hidesText = true
             } else if key == TextInputAttributes.quote {
                 result.addAttribute(key, value: value, range: range)
-            } else if key == TextInputAttributes.formattedDate {
-                result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.ink, range: range)
-                if accentTextColor == textColor {
-                    result.addAttribute(NSAttributedString.Key.underlineStyle, value: PlatformText.singleLine, range: range)
-                }
             }
         }
 
@@ -110,15 +104,22 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
     return result
 }
 
+func removeUnknownQuotes(from text: NSMutableAttributedString) {
+    text.enumerateAttribute(TextInputAttributes.quote, in: NSRange(location: 0, length: text.length), options: []) { value, range, _ in
+        if value != nil, !(originalValue(value) is TextInputTextQuoteAttribute) {
+            text.removeAttribute(TextInputAttributes.quote, range: range)
+        }
+    }
+}
+
 private func refreshQuotesAndMentions(text: NSString, attributedText: NSMutableAttributedString, fullRange: NSRange) {
+    removeUnknownQuotes(from: attributedText)
     var quoteObjects: [TextInputTextQuoteAttribute] = [], quoteIds: [ObjectIdentifier: Int] = [:], initialQuotes: [(NSRange, Int)] = []
     attributedText.enumerateAttribute(TextInputAttributes.quote, in: fullRange, options: []) { value, range, _ in
         if let value = originalValue(value) as? TextInputTextQuoteAttribute {
             let key = ObjectIdentifier(value)
             let id = quoteIds[key] ?? { let i = quoteObjects.count; quoteObjects.append(value); quoteIds[key] = i; return i }()
             initialQuotes.append((range, id))
-        } else if value != nil {
-            attributedText.removeAttribute(TextInputAttributes.quote, range: range)
         }
     }
     var mentionObjects: [ChatTextInputTextMentionAttribute] = [], mentionIds: [ObjectIdentifier: Int] = [:], peers: [Int64] = [], initialMentions: [(NSRange, Int)] = []
@@ -344,26 +345,14 @@ func continueBulletListIfNeeded(text: NSAttributedString, insertionPoint: Int, b
         return (result, lineRange.location)
     }
 
-    if bulletEnabled, lineContent.hasPrefix("• "), !insideCode() {
+    for bullet in ["•", "-"] where bulletEnabled && lineContent.hasPrefix("\(bullet) ") && !insideCode() {
         let trimmed = lineContent.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed == "•" {
+        if trimmed == bullet {
             return endList()
         } else {
             let result = NSMutableAttributedString(attributedString: text)
             let attrs = listContinuationAttributes(result, at: max(0, insertionPoint - 1))
-            result.insert(NSAttributedString(string: "\n• ", attributes: attrs), at: insertionPoint)
-            return (result, insertionPoint + 3)
-        }
-    }
-
-    if bulletEnabled, lineContent.hasPrefix("- "), !insideCode() {
-        let trimmed = lineContent.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed == "-" {
-            return endList()
-        } else {
-            let result = NSMutableAttributedString(attributedString: text)
-            let attrs = listContinuationAttributes(result, at: max(0, insertionPoint - 1))
-            result.insert(NSAttributedString(string: "\n- ", attributes: attrs), at: insertionPoint)
+            result.insert(NSAttributedString(string: "\n\(bullet) ", attributes: attrs), at: insertionPoint)
             return (result, insertionPoint + 3)
         }
     }

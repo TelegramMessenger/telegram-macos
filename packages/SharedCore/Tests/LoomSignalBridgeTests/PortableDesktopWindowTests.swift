@@ -229,10 +229,8 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertFalse(window.hasTypedText)
     }
 
-    private final class PlainLines: PlatformTextEditorHost {}
-
     private func focusedEditor(in window: PortableWindow) -> PortableTextEditor {
-        let editor = PortableTextEditor(size: CGSize(width: 200, height: 60), attributes: [:], rules: PlainLines())
+        let editor = PortableTextEditor(size: CGSize(width: 200, height: 60), attributes: [:], rules: .none)
         window.root.addSubview(editor.view)
         XCTAssertFalse(window.isEditingText || window.hasTextResponder || window.hasEditableTextResponder)
         XCTAssertTrue(window.makeFirstResponder(editor.view))

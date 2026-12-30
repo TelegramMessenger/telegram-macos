@@ -86,9 +86,31 @@ public extension PlatformServicing {
     var textStyles: PlatformTextStyles { Platform.hostTextStyles ?? HeadlessTextStyles() }
 }
 
-public protocol PlatformTextLineRules: AnyObject {
-    func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString)
-    func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat
+public struct PlatformTextLineRules {
+    public typealias Room = (x: CGFloat, width: CGFloat, before: CGFloat, after: CGFloat)
+
+    public static let none = PlatformTextLineRules(block: NSAttributedString.Key("none"), plain: (0, 0, 0, 0), first: (0, 0, 0, 0), following: (0, 0, 0, 0))
+
+    public let block: NSAttributedString.Key
+    public let plain: Room
+    public let first: Room
+    public let following: Room
+
+    public init(block: NSAttributedString.Key, plain: Room, first: Room, following: Room) {
+        self.block = block
+        self.plain = plain
+        self.first = first
+        self.following = following
+    }
+
+    public func room(at index: Int, opening: Bool, in text: NSAttributedString) -> Room {
+        guard index >= 0, index < text.length, text.attribute(block, at: index, effectiveRange: nil) != nil else { return plain }
+        let pair = NSRange(location: opening ? index - 1 : index, length: 2)
+        guard pair.location >= 0, NSMaxRange(pair) <= text.length else { return first }
+        var same = NSRange()
+        _ = text.attribute(block, at: index, longestEffectiveRange: &same, in: pair)
+        return same.length == 2 ? following : first
+    }
 }
 
 public struct PlatformTextFragment: Equatable {
@@ -169,7 +191,7 @@ public struct PlatformTextCommand {
     public init(_ kind: Kind, perform: @escaping () -> Void) { (self.kind, self.perform) = (kind, perform) }
 }
 
-public protocol PlatformTextEditorHost: PlatformTextEditingHost, PlatformTextLineRules {
+public protocol PlatformTextEditorHost: PlatformTextEditingHost {
     var acceptsPastedImages: Bool { get }
     var allowsInputContextChanges: Bool { get }
     func insertFromInputContext(_ text: String, native: () -> Void)
@@ -198,8 +220,6 @@ public extension PlatformTextEditorHost {
         acceptsPastedImages && (board.canReadImage || board.availableType(from: [.fileURL]) != nil)
     }
     var allowsInputContextChanges: Bool { true }
-    func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
-    func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
     func allowsEditorChange(in range: NSRange, replacement: String) -> Bool { true }
     func filterEditorSelection(_ proposed: NSRange, from current: NSRange) -> NSRange { proposed }
     func editorTextChanged() {}
