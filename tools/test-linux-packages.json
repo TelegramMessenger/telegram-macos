@@ -24,7 +24,8 @@
     "SwiftMath",
     "TelegramIconsTheme",
     "UniqueGiftRenderer",
-    "WidgetRenderXPC"
+    "WidgetRenderXPC",
+    "WindowsServices"
   ],
   "engine": [
     "AppAnalytics",
@@ -201,7 +202,8 @@
     }
   },
   "only": {
-    "LinuxServices": "linux"
+    "LinuxServices": "linux",
+    "WindowsServices": "windows"
   },
   "blocked": {
     "CallsMediaIsolation": "its helpers and tests need FFmpeg and the call library, which the CI image does not have; the rest is C++ for the call library and Objective-C++ for the Mac",
