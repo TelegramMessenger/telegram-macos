@@ -173,3 +173,27 @@ test "a changed name or note counts as unsaved, also while it is being saved" {
     handle("failed")
     expect(!saving && hasDraft())
 }
+
+test "unavailable photo and birthday actions are ignored when paid, already set, or not resettable" {
+    scenario("contact")
+    set(paid: true, birthday: false, personalPhoto: true, profilePhoto: true)
+    handle("perform", args: ["birthday"])
+    handle("perform", args: ["suggest"])
+    handle("perform", args: ["set"])
+    handle("perform", args: ["reset"])
+    expectCall("app.contactBirthday", count: 0)
+    expectCall("app.contactPhoto", count: 0)
+    expectCall("app.contactPhotoReset", count: 0)
+    set(paid: false, birthday: true, personalPhoto: false, profilePhoto: true)
+    handle("perform", args: ["birthday"])
+    handle("perform", args: ["reset"])
+    expectCall("app.contactBirthday", count: 0)
+    expectCall("app.contactPhotoReset", count: 0)
+}
+
+test "moving a single name between first and last field is not treated as an unsaved draft" {
+    set(first: "", last: "Ali", note: "", entities: [], draft: nil)
+    handle("appear")
+    set(first: "Ali", last: "")
+    expect(!hasDraft())
+}

@@ -399,3 +399,19 @@ test "an on-time history value cancels the initial wait" {
     expectCall("ui.done", count: 1)
     expectCall("ui.info", count: 0)
 }
+
+test "a cancelled unlink releases the spinner and lets the user change the choice again" {
+    scenario("unlinkFails")
+    set(peerId: "42", history: ["visible": true, "linked": true, "canUnlink": true])
+    tap("hidden")
+    handle("done")
+    advance(25)
+    advance(25)
+    handle("done")
+    advance(25)
+    advance(25)
+    expect(state("saving") == false && state("bar").loading == false)
+    expectCall("ui.info", count: 1)
+    tap("visible")
+    expect(state("selection") == true)
+}
