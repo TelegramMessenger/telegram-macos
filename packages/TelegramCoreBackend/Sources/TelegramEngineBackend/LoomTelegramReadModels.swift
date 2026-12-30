@@ -730,15 +730,8 @@ func project(_ value: AddressNameValidationStatus) -> Value {
     }
 }
 func project(_ value: BotUsernameAvailability) -> Value {
-    switch value {
-    case .available: return "available"
-    case .invalid: return "invalid"
-    case .taken: return "taken"
-    case .purchaseAvailable: return "purchaseAvailable"
-    case .suffixNotAllowed: return "suffixNotAllowed"
-    case .premiumRequired: return "premiumRequired"
-    case .suffixLimitExceeded: return "suffixLimitExceeded"
-    }
+    if case .suffixLimitExceeded = value { return "suffixLimitExceeded" }
+    return .string(String(describing: value))
 }
 func project(_ value: ChannelAddressNameAssignmentAvailability) -> Value {
     switch value {
