@@ -2,7 +2,6 @@ import XCTest
 @testable import ChatHistoryPosition
 
 final class PositionRegressionTests: XCTestCase {
-    private func key(_ row: Int) -> RowKey { EngineHarness.key(row) }
     private let rest: [InvariantId] = [.presence, .rest]
     private let fullPin: [InvariantId] = [.instant, .anchor, .side, .pin, .presence, .rest]
     private let fullRead: [InvariantId] = [.instant, .anchor, .side, .presence, .rest]
@@ -135,7 +134,7 @@ final class PositionRegressionTests: XCTestCase {
             .at(44, .jumpUnloaded(historyIndex: 89, JumpSpec())).at(136, .insert(count: 3, heightPt: 69, at: .before(.r(147)))).at(179, .jump(.r(117), JumpSpec())))
         let world = World.w300(), engine = PositionEngine(lines: world.lines), specs = world.loadedSpecs()
         _ = engine.openFixture(specs, initialLines: world.lines)
-        _ = engine.apply(PositionTransaction(ops: [.insert([specs[10], specs[20]], at: .end)]), snapshot: .testSnapshot())
+        _ = engine.apply(FixtureTransaction(ops: [.insert([specs[10], specs[20]], at: .end)]), snapshot: .testSnapshot())
         XCTAssertEqual(engine.rowCount, 300)
         XCTAssertEqual(engine.rows.last?.bottomPx, specs.reduce(0) { $0 + $1.heightPx })
     }
@@ -214,8 +213,8 @@ final class PositionRegressionTests: XCTestCase {
         let open = engine.openFixture(makeRows(keysFrom: 1, count: 120, height: 100), window: WindowEdges(containsOldest: false, containsNewest: true), initialLines: lines, snapshot: .testSnapshot(time: 10))
         let jumpId = engine.mintIntentId()
         let jump = Jump(target: .unloaded(HistoryRef(raw: 5000)), placement: .minimalVisible, animated: true, highlight: nil)
-        _ = engine.apply(PositionTransaction(intents: [Intent(id: jumpId, kind: .jump(jump))]), snapshot: .testSnapshot(time: 11, frame: 1, offset: open.offsetPx))
-        let resolved = engine.apply(PositionTransaction(ops: [.replaceWindow(makeRows(keysFrom: 5000, count: 20, height: 100))], window: WindowEdges(containsOldest: false, containsNewest: false), resolutions: [.found(jumpId, RowKey(5015), nil)], cause: .history), snapshot: .testSnapshot(time: 12, frame: 2, offset: open.offsetPx))
+        _ = engine.apply(FixtureTransaction(window: WindowEdges(containsOldest: false, containsNewest: true), intents: [Intent(id: jumpId, kind: .jump(jump))]), snapshot: .testSnapshot(time: 11, offset: open.offsetPx))
+        let resolved = engine.apply(FixtureTransaction(ops: [.replaceWindow(makeRows(keysFrom: 5000, count: 20, height: 100))], window: WindowEdges(containsOldest: false, containsNewest: false), resolutions: [.found(jumpId, RowKey(5015), nil)], cause: .history), snapshot: .testSnapshot(time: 12, offset: open.offsetPx))
         XCTAssertEqual(resolved.offsetPx, 1400)
         XCTAssertEqual(resolved.navigation, .none)
         XCTAssertEqual(resolved.ended.first?.reason, .noMotion)
@@ -224,24 +223,27 @@ final class PositionRegressionTests: XCTestCase {
     func testRevealDuringTrackingClearsTracking() {
         let lines = Lines(viewportPx: 600, topPx: 0, bottomPx: 600, scale: PixelScale(factor: 1)), engine = PositionEngine(lines: lines)
         let baseOffset = engine.openFixture(makeRows(keysFrom: 1, count: 50, height: 100), window: WindowEdges(containsOldest: false, containsNewest: false), initialLines: lines, snapshot: .testSnapshot(time: 10)).offsetPx
-        let s3 = Snapshot.testSnapshot(time: 13, frame: 3, offset: baseOffset, input: .tracking(.wheel))
+        let s3 = Snapshot.testSnapshot(time: 13, offset: baseOffset)
         _ = engine.handle(.inputBegan(.wheel), snapshot: s3)
-        let reveal = engine.apply(PositionTransaction(intents: [Intent(id: engine.mintIntentId(), kind: .reveal(RowKey(5), animated: true))]), snapshot: s3)
+        let reveal = engine.apply(FixtureTransaction(intents: [Intent(id: engine.mintIntentId(), kind: .reveal(RowKey(5), animated: true))]), snapshot: s3)
         XCTAssertNotEqual(reveal.navigation, .none)
-        XCTAssertEqual(engine.handle(.frame, snapshot: Snapshot.testSnapshot(time: 13.016, frame: 4, offset: baseOffset, input: .tracking(.wheel))).offsetPx, reveal.offsetPx)
+        XCTAssertEqual(engine.handle(.frame, snapshot: Snapshot.testSnapshot(time: 13.016, offset: baseOffset)).offsetPx, reveal.offsetPx)
     }
 
     func testNonAnimatedEdgeIntentsStayNonAnimatedAcrossWindowLoad() {
         let lines = Lines(viewportPx: 600, topPx: 0, bottomPx: 600, scale: PixelScale(factor: 1)), engine = PositionEngine(lines: lines)
         var decision = engine.openFixture(makeRows(keysFrom: 100, count: 20, height: 100), window: WindowEdges(containsOldest: false, containsNewest: false), initialLines: lines, snapshot: .testSnapshot(time: 10))
+        var current = WindowEdges(containsOldest: false, containsNewest: false)
         let edges: [(IntentKind, Int64, Int64, WindowEdges)] = [
             (.toOldest(animated: false), 1, 1, WindowEdges(containsOldest: true, containsNewest: false)),
             (.toNewest(ToNewest(animated: false, reason: .goDown)), 200, 219, WindowEdges(containsOldest: false, containsNewest: true)),
         ]
         for (step, (kind, first, target, window)) in edges.enumerated() {
-            let id = engine.mintIntentId(), snapshot = Snapshot.testSnapshot(time: Double(11 + step), frame: Int64(step + 1), offset: decision.offsetPx)
-            _ = engine.apply(PositionTransaction(intents: [Intent(id: id, kind: kind)]), snapshot: snapshot)
-            decision = engine.apply(PositionTransaction(ops: [.replaceWindow(makeRows(keysFrom: first, count: 20, height: 100))], window: window, resolutions: [.found(id, RowKey(target), nil)]), snapshot: snapshot)
+            let id = engine.mintIntentId()
+            let snapshot = Snapshot.testSnapshot(time: Double(11 + step), offset: decision.offsetPx)
+            _ = engine.apply(FixtureTransaction(window: current, intents: [Intent(id: id, kind: kind)]), snapshot: snapshot)
+            current = window
+            decision = engine.apply(FixtureTransaction(ops: [.replaceWindow(makeRows(keysFrom: first, count: 20, height: 100))], window: window, resolutions: [.found(id, RowKey(target), nil)]), snapshot: snapshot)
             XCTAssertEqual(decision.navigation, .none)
             XCTAssertEqual(decision.ended.first?.landed, true)
         }

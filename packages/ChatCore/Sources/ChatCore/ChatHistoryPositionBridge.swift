@@ -63,9 +63,6 @@ public final class ChatHistoryPositionBridge {
     private var keyOf: [AnyHashable: RowKey] = [:]
     private var stableIdOf: [RowKey: AnyHashable] = [:]
     private var nextKey: Int64 = 0
-    private var known: [RowKey] = []
-    private var knownHeights: [RowKey: Px] = [:]
-    private var knownOrders: [RowKey: HistoryOrder] = [:]
     private struct PendingTimer {
         var request: TimerRequest
         var work: DispatchWorkItem
@@ -159,23 +156,6 @@ public final class ChatHistoryPositionBridge {
         return key(item)
     }
 
-    #if DEBUG
-    public static func describe(_ op: RowOp) -> String {
-        switch op {
-        case let .insert(rows, at):
-            return "ins\(rows.count)@\(at)"
-        case let .delete(keys):
-            return "del\(keys.map { $0.raw })"
-        case let .update(key, height, location, _):
-            return "upd\(key.raw)=\(height)\(location)"
-        case .replaceWindow(let rows):
-            return "replace\(rows.count)"
-        default:
-            return "\(op)"
-        }
-    }
-    #endif
-
     public static func location(_ anchor: HostedRowResizeAnchor, oldHeight: CGFloat, scale: PixelScale) -> ChangeLocation {
         if anchor.from <= 0, anchor.to <= 0 { return .end }
         if anchor.from >= oldHeight - 0.5 { return .start }
@@ -202,41 +182,8 @@ public final class ChatHistoryPositionBridge {
     private static func flags(of item: HostedRowItem, entry: ChatHistoryEntry?) -> RowFlags {
         var flags: RowFlags = !item.canBeAnchor || item is ChatLoomHistorySpacerItem ? .notAnchorable : []
         if case .DateEntry? = entry { flags.insert(.dateHeader) }
-        if item.stableId == AnyHashable(ChatHistoryEntryId.unread) { flags.insert(.unreadDivider) }
+        if (item.stableId.base as? ChatHistoryEntryId) == .unread { flags.insert(.unreadDivider) }
         return flags
-    }
-
-    private static func order(of entry: ChatHistoryEntry?, previous: HistoryOrder) -> HistoryOrder {
-        guard let entry else {
-            return HistoryOrder(major: previous.major, minor: previous.minor &+ 1)
-        }
-        let index = entry.index
-        let major = (Int64(index.timestamp) << 32) | Int64(UInt32(bitPattern: index.id.id))
-        let minor: Int32
-        switch entry {
-        case .DateEntry:
-            minor = -2
-        case .UnreadEntry:
-            minor = -1
-        default:
-            minor = Int32(index.id.namespace)
-        }
-        return HistoryOrder(major: major, minor: minor)
-    }
-
-    private func specs(oldestFirst items: [HostedRowItem], scale: PixelScale) -> [RowSpec] {
-        var result: [RowSpec] = []
-        result.reserveCapacity(items.count)
-        var order = HistoryOrder(major: Int64.min / 2)
-        for item in items {
-            if isSpacer(item) {
-                continue
-            }
-            let entry = ChatHistoryPositionBridge.entry(of: item)
-            order = ChatHistoryPositionBridge.order(of: entry, previous: order)
-            result.append(RowSpec(key: key(item), heightPx: heightPx(item, scale: scale), flags: ChatHistoryPositionBridge.flags(of: item, entry: entry), order: order))
-        }
-        return result
     }
 
     struct RowChanges {
@@ -245,214 +192,66 @@ public final class ChatHistoryPositionBridge {
         var updated: [HostedRowItem]
     }
 
-    private static let verifiesIncrementalOps: Bool = {
-        #if DEBUG
-        return NSClassFromString("XCTestCase") != nil
-        #else
-        return false
-        #endif
-    }()
-
     private func isSpacer(_ item: HostedRowItem) -> Bool {
-        item.stableId == ChatHistoryPositionBridge.spacerId && item is ChatLoomHistorySpacerItem
+        item is ChatLoomHistorySpacerItem && item.stableId == ChatHistoryPositionBridge.spacerId
     }
 
-    private func incrementalOps(_ changes: RowChanges, scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation, allowArrivals: Bool) -> [RowOp]? {
-        guard !known.isEmpty, engine.lines.scale == scale else { return nil }
-        let list = model.list
-        let count = list.count
-        var removedKeys: [RowKey] = []
-        var removedSet = Set<RowKey>()
-        var removedIds = Set<AnyHashable>()
-        for id in changes.removed {
-            removedIds.insert(id)
-            guard let key = keyOf[id] else { continue }
-            removedKeys.append(key)
-            removedSet.insert(key)
+    private func edgeKey(newest: Bool) -> RowKey? {
+        let item = newest ? model.list.first { !isSpacer($0) } : model.list.last { !isSpacer($0) }
+        return item.flatMap { keyOf[$0.stableId] }
+    }
+
+    private func row(_ item: HostedRowItem, scale: PixelScale, location: ChangeLocation) -> RowSpec {
+        let entry = ChatHistoryPositionBridge.entry(of: item)
+        let order = entry.map { entry -> HistoryOrder in
+            let index = entry.index
+            let major = (Int64(index.timestamp) << 32) | Int64(UInt32(bitPattern: index.id.id))
+            switch entry {
+            case .DateEntry: return HistoryOrder(major: major, minor: -2)
+            case .UnreadEntry: return HistoryOrder(major: major, minor: -1)
+            default: return HistoryOrder(major: major, minor: Int32(index.id.namespace))
+            }
         }
-        var insertedIds = Set<AnyHashable>()
-        var positions: [(position: Int, item: HostedRowItem)] = []
+        return RowSpec(key: key(item), heightPx: heightPx(item, scale: scale),
+                       flags: ChatHistoryPositionBridge.flags(of: item, entry: entry), order: order, location: location)
+    }
+
+    private func windowRows(scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation) -> [RowSpec] {
+        var rows: [RowSpec] = []
+        rows.reserveCapacity(model.list.count)
+        for item in model.list.reversed() where !isSpacer(item) {
+            let location = locations.isEmpty ? defaultLocation : locations[item.stableId] ?? defaultLocation
+            rows.append(row(item, scale: scale, location: location))
+        }
+        return rows
+    }
+
+    private func changedRows(_ changes: RowChanges, scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation) -> PositionRows? {
+        guard engine.rowCount > 0, engine.lines.scale == scale else { return nil }
+        let list = model.list
+        let count = list.count - (list.first.map(isSpacer) == true ? 1 : 0)
+        let removed = changes.removed.compactMap { keyOf[$0] }
+        var updated: [(RowKey, Px, ChangeLocation)] = []
+        updated.reserveCapacity(changes.updated.count)
+        for item in changes.updated where !isSpacer(item) {
+            guard let key = keyOf[item.stableId] else { return nil }
+            updated.append((key, heightPx(item, scale: scale), locations[item.stableId] ?? defaultLocation))
+        }
+        var positions: [(Int, HostedRowItem)] = []
         positions.reserveCapacity(changes.inserted.count)
         for item in changes.inserted where !isSpacer(item) {
-            let id = item.stableId
-            guard !removedIds.contains(id), keyOf[id] == nil, insertedIds.insert(id).inserted, let index = model.index(of: item), list[index] === item else { return nil }
-            positions.append((count - 1 - index, item))
+            guard keyOf[item.stableId] == nil, let index = model.index(of: item), list.indices.contains(index), list[index] === item else { return nil }
+            positions.append((list.count - 1 - index, item))
         }
-        if removedSet.count >= known.count, !positions.isEmpty {
-            return nil
-        }
-        for item in changes.updated where !isSpacer(item) {
-            guard keyOf[item.stableId].map({ !removedSet.contains($0) }) == true else { return nil }
-        }
-        positions.sort { $0.position < $1.position }
-        let newestKnownIndex = list.firstIndex { !isSpacer($0) && !insertedIds.contains($0.stableId) }
-        let newestKnownPosition = newestKnownIndex.map { count - 1 - $0 } ?? -1
-        struct Run {
-            var anchor: RowKey?
-            var specs: [RowSpec]
-        }
-        var runs: [Run] = []
-        var cursor = 0
-        while cursor < positions.count {
-            let start = positions[cursor].position
-            var anchor: RowKey?
-            var order = HistoryOrder(major: Int64.min / 2)
-            if start > 0 {
-                let older = list[count - start]
-                guard let key = keyOf[older.stableId], !removedSet.contains(key), let previous = knownOrders[key] else { return nil }
-                anchor = key
-                order = previous
-            }
-            var run = Run(anchor: anchor, specs: [])
-            var expected = start
-            while cursor < positions.count, positions[cursor].position == expected {
-                let item = positions[cursor].item
-                let entry = ChatHistoryPositionBridge.entry(of: item)
-                order = ChatHistoryPositionBridge.order(of: entry, previous: order)
-                var spec = RowSpec(key: key(item), heightPx: heightPx(item, scale: scale), flags: ChatHistoryPositionBridge.flags(of: item, entry: entry), order: order)
-                spec.isArrival = allowArrivals && start > newestKnownPosition && windowEdges.containsNewest
-                run.specs.append(spec)
-                cursor += 1
-                expected += 1
-            }
-            runs.append(run)
-        }
-        var insertions: [(index: Int, run: Run)] = []
-        var shift = 0
-        for run in runs {
-            if let anchor = run.anchor {
-                guard let position = known.firstIndex(of: anchor) else { return nil }
-                insertions.append((position + 1, run))
-            } else {
-                insertions.append((0, run))
-            }
-        }
-        var ops: [RowOp] = []
-        if !removedKeys.isEmpty {
-            ops.append(.delete(removedKeys))
-        }
-        for (index, run) in insertions {
-            ops.append(.insert(run.specs, at: run.anchor.map { .after($0) } ?? .start))
-            known.insert(contentsOf: run.specs.map { $0.key }, at: index + shift)
-            shift += run.specs.count
-            for spec in run.specs {
-                knownHeights[spec.key] = spec.heightPx
-                knownOrders[spec.key] = spec.order
-            }
-        }
-        if !removedKeys.isEmpty {
-            known.removeAll { removedSet.contains($0) }
-            for key in removedKeys {
-                knownHeights.removeValue(forKey: key)
-                knownOrders.removeValue(forKey: key)
-                forget(key)
-            }
-        }
-        for item in changes.updated where !isSpacer(item) && !insertedIds.contains(item.stableId) {
-            guard let key = keyOf[item.stableId], let previous = knownHeights[key] else { continue }
-            let height = RowSpec(key: key, heightPx: heightPx(item, scale: scale), order: knownOrders[key] ?? HistoryOrder(major: 0)).heightPx
-            guard height != previous else { continue }
-            knownHeights[key] = height
-            ops.append(.update(key, heightPx: height, location: locations[item.stableId] ?? defaultLocation, byUser: false))
-        }
-        if ChatHistoryPositionBridge.verifiesIncrementalOps {
-            let specs = self.specs(oldestFirst: Array(list.reversed()), scale: scale)
-            let matches = specs.map { $0.key } == known && specs.allSatisfy { knownHeights[$0.key] == $0.heightPx }
-            assert(matches, "incremental row ops diverged from the model list")
-        }
-        return ops
+        positions.sort { $0.0 < $1.0 }
+        let inserted = positions.map { ($0.0, row($0.1, scale: scale, location: .end)) }
+        return .changes(count: count, removed: removed, inserted: inserted, updated: updated)
     }
 
     private func forget(_ key: RowKey) {
         if let stableId = stableIdOf.removeValue(forKey: key), keyOf[stableId] == key {
             keyOf.removeValue(forKey: stableId)
         }
-    }
-
-    private func diffOps(scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation, allowArrivals: Bool) -> [RowOp] {
-        let previousScale = engine.lines.scale
-        let items = Array(model.list.reversed())
-        let specs = self.specs(oldestFirst: items, scale: scale)
-        var previousIndex: [RowKey: Int] = [:]
-        previousIndex.reserveCapacity(known.count)
-        for (index, key) in known.enumerated() {
-            previousIndex[key] = index
-        }
-        var currentKeys = Set<RowKey>()
-        currentKeys.reserveCapacity(specs.count)
-        for spec in specs {
-            currentKeys.insert(spec.key)
-        }
-        var lastIndex = -1
-        var ordered = true
-        var common = 0
-        for spec in specs {
-            guard let index = previousIndex[spec.key] else { continue }
-            common += 1
-            if index < lastIndex {
-                ordered = false
-                break
-            }
-            lastIndex = index
-        }
-        defer {
-            known = specs.map { $0.key }
-            knownHeights.removeAll(keepingCapacity: true)
-            knownOrders.removeAll(keepingCapacity: true)
-            for spec in specs {
-                knownHeights[spec.key] = spec.heightPx
-                knownOrders[spec.key] = spec.order
-            }
-        }
-        let removed = known.filter { !currentKeys.contains($0) }
-        for key in removed {
-            forget(key)
-        }
-        if !known.isEmpty, !specs.isEmpty, common == 0 || !ordered {
-            return [.replaceWindow(specs)]
-        }
-        if known.isEmpty {
-            return specs.isEmpty ? [] : [.replaceWindow(specs)]
-        }
-        var ops: [RowOp] = []
-        if !removed.isEmpty {
-            ops.append(.delete(removed))
-        }
-        let newestKnown = known.last.flatMap { previousIndex[$0] }
-        var lastCommonPosition = -1
-        for (position, spec) in specs.enumerated() where previousIndex[spec.key] != nil {
-            lastCommonPosition = position
-        }
-        var run: [RowSpec] = []
-        var runPoint: InsertPoint = .start
-        var previous: RowKey?
-        var updates: [RowOp] = []
-        for (position, spec) in specs.enumerated() {
-            if previousIndex[spec.key] == nil {
-                if run.isEmpty {
-                    runPoint = previous.map { .after($0) } ?? .start
-                }
-                var inserted = spec
-                inserted.isArrival = allowArrivals && newestKnown != nil && position > lastCommonPosition && windowEdges.containsNewest
-                run.append(inserted)
-            } else {
-                if !run.isEmpty {
-                    ops.append(.insert(run, at: runPoint))
-                    run.removeAll()
-                }
-                if let height = knownHeights[spec.key], (previousScale == scale ? height : previousScale.rescale(height, to: scale)) != spec.heightPx {
-                    let stableId = stableIdOf[spec.key]
-                    let location = stableId.flatMap { locations[$0] } ?? defaultLocation
-                    updates.append(.update(spec.key, heightPx: spec.heightPx, location: location, byUser: false))
-                }
-            }
-            previous = spec.key
-        }
-        if !run.isEmpty {
-            ops.append(.insert(run, at: runPoint))
-        }
-        ops.append(contentsOf: updates)
-        return ops
     }
 
     private func loomOffsets() -> (model: Px, presented: Px)? {
@@ -573,31 +372,56 @@ public final class ChatHistoryPositionBridge {
         defer { depth -= 1 }
         let snapshot = preparedSnapshot ?? self.snapshot()
         let lines = currentLines()
-        let ops = changes.flatMap { incrementalOps($0, scale: lines.scale, locations: locations, defaultLocation: defaultLocation, allowArrivals: allowArrivals) } ?? diffOps(scale: lines.scale, locations: locations, defaultLocation: defaultLocation, allowArrivals: allowArrivals)
+        func window() -> [RowSpec] {
+            self.windowRows(scale: lines.scale, locations: locations, defaultLocation: defaultLocation)
+        }
+        let rows = changes.flatMap { changedRows($0, scale: lines.scale, locations: locations, defaultLocation: defaultLocation) } ?? .window(window())
         var resolutions = extra
+        var resolvedWindow = false
         if let awaiting = awaitingWindow {
             switch awaiting.target {
             case .newest where windowEdges.containsNewest:
-                if let last = known.last {
+                if let last = edgeKey(newest: true) {
                     resolutions.append(.found(awaiting.id, last, nil))
                 }
-                awaitingWindow = nil
+                resolvedWindow = true
             case .oldest where windowEdges.containsOldest:
-                if let first = known.first {
+                if let first = edgeKey(newest: false) {
                     resolutions.append(.found(awaiting.id, first, nil))
                 }
-                awaitingWindow = nil
+                resolvedWindow = true
             default:
                 break
             }
         }
-        let transaction = PositionTransaction(ops: ops, window: windowEdges, lines: lines != engine.lines ? lines : nil,
-                                              intents: intents, resolutions: resolutions, animation: animated ? .structural : .instant, cause: cause)
-        let decision = engine.apply(transaction, snapshot: snapshot)
+        let transaction = PositionTransaction(rows: rows, window: windowEdges, lines: lines != engine.lines ? lines : nil,
+                                              intents: intents, resolutions: resolutions, animated: animated, allowArrivals: allowArrivals, cause: cause)
+        let decision = engine.apply(transaction, snapshot: snapshot, retryWithWindow: window)
+        guard decision.sequence != 0 else {
+            slackChanged = false
+            return decision
+        }
+        if resolvedWindow { awaitingWindow = nil }
+        for key in decision.removedKeys { forget(key) }
+        #if DEBUG
+        if case .changes = rows, NSClassFromString("XCTestCase") != nil {
+            let expected = window()
+            assert(expected.count == engine.rowCount)
+            var top: Px = 0
+            for row in expected {
+                assert(engine.topPx(of: row.key) == top, "incremental row positions diverged from the model list")
+                top += row.heightPx
+            }
+            assert(engine.key(atScreenY: top - engine.offsetPx) == nil)
+            if let last = expected.last, last.heightPx > 0 {
+                assert(engine.key(atScreenY: top - 1 - engine.offsetPx) == last.key)
+            }
+        }
+        #endif
         displayed = displayedHold(snapshot, decision).map { (decision.sequence, $0) }
         #if DEBUG
         if ChatHistoryPositionBridge.traces {
-            ChatHistoryTrace.log("engine.apply ops=\(ops.map { ChatHistoryPositionBridge.describe($0) }.joined(separator: ";")) intents=\(intents.map { $0.kind }) snap=\(snapshot.modelOffsetPx) after=\(decision.offsetPx) anchor=\(decision.anchor) mode=\(decision.mode.kind) nav=\(decision.navigation) rows=\(engine.rowCount)")
+            ChatHistoryTrace.log("engine.apply intents=\(intents.map { $0.kind }) snap=\(snapshot.modelOffsetPx) after=\(decision.offsetPx) anchor=\(decision.anchor) mode=\(decision.mode.kind) nav=\(decision.navigation) rows=\(engine.rowCount)")
         }
         #endif
         slackChanged = applySlack(decision)
@@ -690,7 +514,7 @@ public final class ChatHistoryPositionBridge {
             return (item, CGFloat(scale.points(anchor.screenYPx - anchor.pointPx)) + lag)
         }
         let offset = decision.offsetPx
-        let candidates = [engine.key(atScreenY: lines.topPx), engine.key(atScreenY: lines.bottomPx - 1), known.last, known.first]
+        let candidates = [engine.key(atScreenY: lines.topPx), engine.key(atScreenY: lines.bottomPx - 1), edgeKey(newest: true), edgeKey(newest: false)]
         for case let key? in candidates {
             if let top = engine.topPx(of: key), let item = item(key) {
                 return (item, CGFloat(scale.points(top - offset)) + lag)

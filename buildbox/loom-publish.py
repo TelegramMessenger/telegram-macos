@@ -64,6 +64,10 @@ class PublishError(Exception):
     pass
 
 
+class InputError(PublishError):
+    pass
+
+
 class NeedsAppBuild(Exception):
     pass
 
@@ -583,7 +587,10 @@ def refuse_ungated_skins(repository, directory, packages):
 
 def sign_skins(arguments):
     directory = os.path.abspath(arguments.directory)
-    packages = sorted(name for name in os.listdir(directory) if name.endswith(".tgskin"))
+    try:
+        packages = sorted(name for name in os.listdir(directory) if name.endswith(".tgskin"))
+    except OSError as error:
+        raise InputError("cannot read the skins folder %s: %s" % (directory, error.strerror or error))
     if not packages:
         raise PublishError("missing official skins")
     refuse_ungated_skins(arguments.repository, directory, packages)
@@ -733,9 +740,15 @@ def collect(arguments):
 
 def baseline(arguments):
     if arguments.snapshot:
-        snapshot = load_json(arguments.snapshot)
+        try:
+            snapshot = load_json(arguments.snapshot)
+        except (OSError, ValueError) as error:
+            raise InputError("cannot read the app snapshot %s: %s" % (arguments.snapshot, error))
         if not snapshot:
             raise PublishError("no app snapshot at %s" % arguments.snapshot)
+        missing = [key for key in ("flavour", "appBuild", "abi", "screens") if not isinstance(snapshot, dict) or key not in snapshot]
+        if missing:
+            raise InputError("the app snapshot %s is not a snapshot: it has no %s" % (arguments.snapshot, ", ".join(missing) if isinstance(snapshot, dict) else "object at its top"))
     elif arguments.app and arguments.tag:
         snapshot = snapshot_of(arguments.tag, arguments.app)
     else:
@@ -1020,11 +1033,25 @@ def abi_command(arguments):
 
 
 def pack_command(arguments):
-    manifest = json.loads(read(arguments.manifest))
+    try:
+        manifest = json.loads(read(arguments.manifest))
+    except (OSError, ValueError) as error:
+        raise InputError("cannot read the manifest %s: %s" % (arguments.manifest, error))
+    listed = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(listed, list) or not all(isinstance(entry, dict) and isinstance(entry.get("id"), str) and "sha256" in entry and "size" in entry for entry in listed):
+        raise InputError("the manifest %s must be an object whose files entry is a list of entries with id, sha256 and size" % arguments.manifest)
+    if manifest.get("skins"):
+        raise InputError("the manifest %s lists skins, which pack cannot add" % arguments.manifest)
     files = {}
     for path in arguments.files:
         identifier = os.path.basename(path)[:-len(".loomb")]
-        files[identifier] = read(path)
+        try:
+            files[identifier] = read(path)
+        except OSError as error:
+            raise InputError("cannot read %s: %s" % (path, error.strerror or error))
+    absent = [entry["id"] for entry in listed if entry["id"] not in files]
+    if absent:
+        raise InputError("the manifest lists %s, but no such .loomb file was given" % ", ".join(absent))
     write(arguments.out, pack_update(manifest, files))
     return 0
 
@@ -1073,6 +1100,9 @@ def main(argv):
     except NeedsAppBuild as error:
         sys.stderr.write("loom-publish: %s\n" % error)
         return NEEDS_APP_BUILD
+    except InputError as error:
+        sys.stderr.write("loom-publish: %s\n" % error)
+        return 2
     except PublishError as error:
         sys.stderr.write("loom-publish: %s\n" % error)
         return 1

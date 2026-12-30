@@ -9,6 +9,13 @@ func box(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
 
 func stampBeside(f, side) = f.m.mediaOverlayInset != nil && f.overlay && !f.map && side.leading
 
+func venueStampRow(f, width, below) {
+    let stamp = f.stamp
+    let top = f.size[1] + below - stamp[1] - (f.m.timestampBottomInset ?? 0)
+    let covered = 70 + f.venue[0] + 4 > width - stamp[0] && (f.size[1] + f.venue[1]) / 2 > top + 2
+    return stamp[0] > f.size[0] - 70 || covered ? stamp[1] : 0
+}
+
 func stickerStamp(f, bubble, content, side) {
     let m = f.m
     let w = f.stamp[0]
@@ -28,10 +35,11 @@ func stickerLayout(f) {
     let side = bubbleSide(f.bubbled ? m : [...m, "historyWideWidth": 0], f.width, f.incoming, f.left - m.historyInset, f.wide)
     let leading = side.leading
     let full = f.full
-    let extra = f.map ? (f.live ? (f.bubbled ? 46 : 40) : f.bubbled && f.venue && f.stamp[0] > f.size[0] - 70 ? f.stamp[1] : 0)
-        : f.bubbled && !f.sticker && !stampBeside(f, side) ? f.stamp[1] : !f.bubbled && f.emoji && f.avatar ? 2 : 0
     let gap = full || (f.bubbled && !f.map) ? 4 : 7
     let reactions = f.reactions == nil ? 0 : gap + f.reactions[1]
+    let mapWidth = f.map ? max(f.size[0], max(f.name, f.bubbled ? max(f.forward, max(f.reactions[0] ?? 0, f.replyWidth)) : 0)) : 0
+    let extra = f.map ? (f.live ? (f.bubbled ? 46 : 40) : f.bubbled && f.venue != nil ? venueStampRow(f, mapWidth, f.top - 2 + reactions) : 0)
+        : f.bubbled && !f.sticker && !stampBeside(f, side) ? f.stamp[1] : !f.bubbled && f.emoji && f.avatar ? 2 : 0
     let outside = f.map ? full : f.bubbled || f.emoji
     let outsideHeight = outside ? reactions : 0
     let reply = f.reply == nil ? 0 : !f.bubbled ? f.reply + (!f.emoji && f.author > 0 ? 5 : 0) : f.map ? f.reply + 7 : 0
@@ -39,7 +47,6 @@ func stickerLayout(f) {
     let bottom = full ? 5 - 2 * f.corner : f.top
     let h = max(f.stamp[1] + 8, f.size[1] + top + bottom + extra + reactions) + f.comments
     let height = f.replyBottom == nil ? h : max(max(h - outsideHeight, 48), f.replyBottom + f.top + (stampBeside(f, side) ? f.stamp[1] + 4 : 0)) + outsideHeight
-    let mapWidth = f.map ? max(f.size[0], max(f.name, f.bubbled ? max(f.forward, max(f.reactions[0] ?? 0, f.replyWidth)) : 0)) : 0
     let width = 6 + (f.map ? (full ? f.size[0] + 2 * f.corner : mapWidth + 2 * f.inset)
         : f.size[0] + (!f.bubbled && f.sticker ? 2 * f.inset : 0))
     let x = bubbleX(m, f.width, [...side, "left": side.left - f.shift], width, f.centered)

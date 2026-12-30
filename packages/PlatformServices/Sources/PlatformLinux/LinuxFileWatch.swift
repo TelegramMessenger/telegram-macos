@@ -29,7 +29,8 @@ final class LinuxFileWatch: PlatformObservation, @unchecked Sendable {
 
     private func follow() {
         for file in files {
-            for path in sequence(first: file.pathWithSingleSlashes.deletingLastPathComponent, next: { $0 == "/" || $0.isEmpty ? nil : $0.deletingLastPathComponent }) {
+            let parent = file.pathWithSingleSlashes.deletingLastPathComponent
+            for path in sequence(first: parent, next: { $0 == "/" || $0.isEmpty ? nil : ($0 as NSString).deletingLastPathComponent }) {
                 let identity = (try? FileManager.default.attributesOfItem(atPath: path))?[.systemFileNumber] as? Int
                 if identities[path] != identity {
                     identities[path] = identity

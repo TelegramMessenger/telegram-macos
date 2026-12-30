@@ -91,3 +91,39 @@ test "a page that reports the result itself gets it without a second message" {
     expectCall("ui.done", args: [["status": "failed"]], count: 1)
     expectCall("ui.alert", count: 0)
 }
+
+test "the account menu shortens long names, draws the letters small and marks the chosen account" {
+    set(
+        accountId: "a",
+        urlAuth: true,
+        accounts: ["preferred": "a", "items": [["id": "a", "name": "Alice", "avatar": "peer:1"], ["id": "b", "name": "A Very Long Account Name Here", "avatar": "peer:2"]]],
+        prompt: ["domain": "example.com", "bot": "Example Bot", "avatar": "peer:101", "client": nil, "write": false, "phone": false, "codeFirst": false, "codes": nil]
+    )
+    tap("account")
+    expectCall("ui.menu", args: ["accountPicked", [
+        ["title": "Alice", "image": "peer:1:letters:6.5", "checked": true, "id": "a"],
+        ["title": "A Very Long Accou...", "image": "peer:2:letters:6.5", "checked": false, "id": "b"]
+    ]], count: 1)
+    set(scale: 1)
+    expect(accountMenu("b")[0].image == "peer:1:letters:13")
+    expect(accountTitle("Twenty Letters Names") == "Twenty Letters Names")
+    expect(accountTitle("Twenty Letters Names!") == "Twenty Letters Na...")
+    expect(avatar("", 14) == "")
+    expect(avatar("peer:1", 14) == "peer:1:letters:14")
+}
+
+test "picking an account in the menu asks for its login request and marks it" {
+    set(
+        accountId: "a",
+        urlAuth: true,
+        accounts: ["preferred": "a", "items": [["id": "a", "name": "Alice", "avatar": "peer:1"], ["id": "b", "name": "Bob", "avatar": "peer:2"]]],
+        prompt: ["domain": "example.com", "bot": "Example Bot", "avatar": "peer:101", "client": nil, "write": false, "phone": false, "codeFirst": false, "codes": nil]
+    )
+    handle("accountPicked", args: ["b"])
+    expectCall("loginWidget.refresh", args: ["b"], count: 1)
+    tap("account")
+    expectCall("ui.menu", args: ["accountPicked", [
+        ["title": "Alice", "image": "peer:1:letters:6.5", "checked": false, "id": "a"],
+        ["title": "Bob", "image": "peer:2:letters:6.5", "checked": true, "id": "b"]
+    ]], count: 1)
+}

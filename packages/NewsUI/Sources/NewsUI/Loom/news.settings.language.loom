@@ -2,6 +2,7 @@ title "News.Settings.TranslateTo"
 meta host = "NewsUI.NewsSettingsPage"
 requires account
 
+import names from "telegram:names"
 import searchField from "telegram:searchfield"
 import newsSettings
 import ui
@@ -62,10 +63,13 @@ on save(codes) {
 
 func rows() = map(languages(), l => ["id": "lang_\(l.code)", "title": l.title, "code": l.code, "check": contains(chosen(), l.code)])
 
-let searched = ["title", "code"]
+func found() {
+    let typed = names.typed(query)
+    return filter(rows(), row => names.fits(row.title, typed) || names.fits(row.code, typed))
+}
 
 on key(name, modifiers, repeated) {
-    let hit = searchField.pressResult(name, modifiers, repeated, map(slice(listMatches(rows(), query, searched), 0, 150), "id"), mark, query)
+    let hit = searchField.pressResult(name, modifiers, repeated, map(slice(found(), 0, 150), "id"), mark, query)
     if hit == nil {
         ui.pass()
     } else if hit.open != nil {
@@ -76,7 +80,7 @@ on key(name, modifiers, repeated) {
     }
 }
 
-ListPage(items: rows(), query: $query, match: searched, placeholder: l10n("SearchField.Search"), limit: 150) {
+ListPage(items: found(), query: $query, placeholder: l10n("SearchField.Search"), limit: 150) {
     slot row(x) {
         Surface(role: searchField.marksResult(mark, query, x.id) ? "selection" : "plain") { ListRow(item: x) }
     }

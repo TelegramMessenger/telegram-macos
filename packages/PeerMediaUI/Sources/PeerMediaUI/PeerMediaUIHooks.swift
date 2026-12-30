@@ -14,7 +14,7 @@ import InputDataUI
 
 public protocol PeerMediaChatRowsHost: AnyObject {
     var referencePresentation: TelegramPresentationTheme? { get set }
-    var configuration: LoomScreenConfiguration? { get }
+    var configuration: LoomScreenConfiguration { get }
     func attach(window: PlatformWindow, vote: @escaping (EngineMessage.Id, [Data], Bool) -> Void, closePoll: @escaping (EngineMessage.Id) -> Void, revealMedia: @escaping (EngineMessage.Id) -> Void)
     func detach(window: PlatformWindow?)
     func updateMainPeer(_ peer: EnginePeer?)
@@ -23,20 +23,8 @@ public protocol PeerMediaChatRowsHost: AnyObject {
     func clean()
 }
 
-private final class PlaceholderPeerMediaChatRowsHost: PeerMediaChatRowsHost {
-    var referencePresentation: TelegramPresentationTheme?
-    var configuration: LoomScreenConfiguration? { nil }
-
-    func attach(window: PlatformWindow, vote: @escaping (EngineMessage.Id, [Data], Bool) -> Void, closePoll: @escaping (EngineMessage.Id) -> Void, revealMedia: @escaping (EngineMessage.Id) -> Void) {}
-    func detach(window: PlatformWindow?) {}
-    func updateMainPeer(_ peer: EnginePeer?) {}
-    func update(_ entries: [ChatHistoryEntry]) -> [Value] { [] }
-    func givePollVoteFeedback(_ poll: TelegramMediaPoll, for id: EngineMessage.Id) {}
-    func clean() {}
-}
-
 public enum PeerMediaUIHooks {
-    public static var makeChatRowsHost: (any AccountContextProtocol, ChatLocation, ChatMode, Bool, AnalyticsContext) -> any PeerMediaChatRowsHost = { _, _, _, _, _ in PlaceholderPeerMediaChatRowsHost() }
+    public static var makeChatRowsHost: (any AccountContextProtocol, ChatLocation, ChatMode, Bool, AnalyticsContext, ChatInteraction) -> (any PeerMediaChatRowsHost)? = { _, _, _, _, _, _ in nil }
 }
 
 final class PeerMediaTab: LoomBoundLibrary {
@@ -47,12 +35,12 @@ final class PeerMediaTab: LoomBoundLibrary {
     }
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let peerId = arguments.peer(), let origin: AnalyticsContext = arguments.native("analytics") else { return nil }
+        guard let context = arguments.context, let peerId = arguments.peer(), let origin: AnalyticsContext = arguments.native("analytics"), let interaction: ChatInteraction = arguments.native("interaction") else { return nil }
         let theme = Self.profileColors(arguments), embedded = arguments.native("embedded") ?? false
         if arguments.id == "peermedia.polls" || arguments.id == "peermedia.savedmessages" {
             configuration = PeerMediaChatRowsDriver(context: context, peerId: peerId, isEmbeddedInProfile: embedded, profileTheme: theme,
-                analyticsContext: origin, isSavedMessages: arguments.id == "peermedia.savedmessages").configuration()
-        } else if let interaction: ChatInteraction = arguments.native("interaction"), let tags: EngineMessage.Tags = arguments.native("tags") {
+                analyticsContext: origin, interaction: interaction, isSavedMessages: arguments.id == "peermedia.savedmessages")?.configuration()
+        } else if let tags: EngineMessage.Tags = arguments.native("tags") {
             if arguments.id == "peermedia.photos" {
                 configuration = PeerMediaPhotosHistory(context, peerId, arguments.native("thread"), tags, interaction, embedded, theme, origin).configuration()
             } else {

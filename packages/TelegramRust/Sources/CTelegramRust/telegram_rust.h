@@ -169,7 +169,6 @@ uint32_t telegram_chat_position_apply(uint64_t id, const void *_Nonnull input, s
 uint32_t telegram_chat_position_handle(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_chat_position_take(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_chat_position_engine_query(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-uint32_t telegram_chat_position_map_location(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
 TelegramRustAnswer telegram_chat_changes_open(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_chat_changes_classify(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
@@ -262,7 +261,6 @@ TELEGRAM_RUST_ANSWER(telegram_pdf_open);
 TELEGRAM_RUST_ANSWER(telegram_pdf_step);
 
 TELEGRAM_RUST_ANSWER(telegram_html_preview_plain_text);
-TELEGRAM_RUST_FILL(telegram_html_preview_is_widget);
 TELEGRAM_RUST_FILL(telegram_html_preview_has_markup);
 TelegramRustAnswer telegram_pixel_open(uint64_t id, const void *_Nonnull input, size_t count);
 TELEGRAM_RUST_FILL(telegram_pixel_rows);

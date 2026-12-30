@@ -6,6 +6,7 @@ import FeatureNavigation
 import TelegramUtils
 import AppAnalytics
 import ChatCore
+import ChatUI
 import TelegramCore
 import PlatformServices
 import SwiftSignalKit
@@ -32,5 +33,24 @@ final class PeerInfoWiringTests: WiringTestCase {
         let page = try XCTUnwrap(LoomScreens.controller("peermedia.photos", context: context, native: ["peerId": context.peerId, "tags": EngineMessage.Tags.photoOrVideo, "interaction": chat, "analytics": Analytics.shared.unresolvedContext()]) as? LoomScreenController)
         let search: AnyObject? = page.hostObject("peermedia.search")
         XCTAssertTrue(search is any PeerMediaSearchable)
+    }
+
+    func testThePollsTabOffersOnlyWhatWorksThere() throws {
+        let context = try account(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), me = wiringUser(context.peerId, "Me")
+        AppHooks.install { nil }
+        _ = context.account.postbox.transaction { $0.updatePeersInternal([me]) { $1 } }.start()
+        var handled: [EngineMessage.Id] = [], offered: [String] = []
+        chat.deleteMessages = { ids, _ in handled += ids }
+        chat.forwardMessages = { handled += $0.map(\.id) }
+        let page = LoomScreens.controller("peermedia.polls", context: context, native: ["peerId": context.peerId, "interaction": chat, "analytics": Analytics.shared.unresolvedContext()]) as? LoomScreenController
+        let tab: PeerMediaChatRowsDriver = try XCTUnwrap(page?.hostObject("page"))
+        let message = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: me.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "Poll", attributes: [], media: [], peers: EngineSimpleDictionary([me.id: me]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        _ = chatMenuItems(for: message, entry: nil, textLayout: nil, chatInteraction: try XCTUnwrap(tab.rows as? PeerMediaChatRowsHostAdapter).interaction).start(next: { menu in
+            offered = menu.map(\.title)
+            menu.filter { ["Forward", "Delete"].contains($0.title) }.forEach { $0.handler?() }
+        })
+        waitUntil("the menu") { !offered.isEmpty }
+        XCTAssertEqual(handled, [message.id, message.id])
+        XCTAssertFalse(offered.contains("Reply") || offered.contains("Select"), "\(offered)")
     }
 }

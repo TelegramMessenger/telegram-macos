@@ -1,4 +1,3 @@
-import Foundation
 import ChatHistoryPosition
 
 enum RowRef: Hashable {
@@ -55,7 +54,6 @@ enum ScenarioEvent: Hashable {
     case grow(RowRef, byPt: Double, at: LocationSpec, byUser: Bool)
     case setHeight(RowRef, pt: Double, at: LocationSpec)
     case rename(RowRef, toKey: Int64)
-    case regroup([RowRef], intoKey: Int64, heightPt: Double)
     case move(RowRef, to: InsertSpec)
     case replaceWindow(rows: Range<Int>)
     case reflow(rows: RowSelection, factor: Double)
@@ -82,12 +80,6 @@ struct Scenario: Hashable {
         var copy = self
         copy.events[frame, default: []].append(contentsOf: events)
         copy.frames = max(copy.frames, frame + 1)
-        return copy
-    }
-
-    func run(frames: Int) -> Scenario {
-        var copy = self
-        copy.frames = frames
         return copy
     }
 }

@@ -7,7 +7,7 @@ final class FirstRowTests: XCTestCase {
         var specs = world.loadedSpecs()
         for index in zeroHeights { specs[index].heightPx = 0 }
         let engine = PositionEngine(lines: world.lines)
-        _ = engine.openFixture(specs, at: .saved(specs[150].key, distancePx: 0, order: specs[150].order), initialLines: world.lines)
+        _ = engine.openFixture(specs, at: .saved(specs[150].key, distancePx: 0, order: world.history[150].order), initialLines: world.lines)
         return (engine, specs)
     }
 

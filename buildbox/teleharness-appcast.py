@@ -54,15 +54,20 @@ def main():
     parser.add_argument("--notes", default="")
     arguments = parser.parse_args()
     notes = ""
-    if arguments.notes and os.path.isfile(arguments.notes):
-        with open(arguments.notes, encoding="utf-8") as handle:
-            notes = handle.read()
+    try:
+        if arguments.notes and os.path.isfile(arguments.notes):
+            with open(arguments.notes, encoding="utf-8") as handle:
+                notes = handle.read()
+        length = os.path.getsize(arguments.archive)
+    except (OSError, ValueError) as error:
+        sys.stderr.write("teleharness-appcast.py: cannot read %s: %s\n" % (getattr(error, "filename", None) or "the notes", getattr(error, "strerror", None) or error))
+        return 2
     sys.stdout.write(appcast(
         title=arguments.title,
         build=arguments.build,
         version=arguments.version,
         signature=arguments.signature,
-        length=os.path.getsize(arguments.archive),
+        length=length,
         url=arguments.internal_url,
         internal_url=arguments.internal_url,
         minimum=arguments.minimum_system,
@@ -70,7 +75,8 @@ def main():
         file_name=os.path.basename(arguments.archive),
         ed_signature=arguments.ed_signature,
     ))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

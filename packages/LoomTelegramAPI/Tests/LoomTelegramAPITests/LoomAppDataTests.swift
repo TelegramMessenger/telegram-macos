@@ -1149,9 +1149,9 @@ final class LoomAppDataTests: XCTestCase {
         drainMainQueue(flushing: widgetRuntime)
         XCTAssertEqual(widgetRuntime.value(of: "accounts"), widgetBackend.values[.loginWidgetAccounts])
         XCTAssertEqual(widgetRuntime.value(of: "emoji"), widgetBackend.values[.loginWidgetEmoji])
-        for action in ["choose", "decline", "refresh", "verify", "accept"] { XCTAssertTrue(widgetRuntime.handle(action)) }
+        for action in ["decline", "refresh", "verify", "accept"] { XCTAssertTrue(widgetRuntime.handle(action)) }
         drainMainQueue(flushing: widgetRuntime)
-        XCTAssertEqual(widgetBackend.performed, ["loginWidget.chooseAccount|picked|1", "loginWidget.decline|1"])
+        XCTAssertEqual(widgetBackend.performed, ["loginWidget.decline|1"])
         XCTAssertEqual(widgetRuntime.value(of: "refreshed"), ["domain": "example.com", "bot": "Bot"])
         XCTAssertEqual(widgetRuntime.value(of: "verified"), .bool(true))
         XCTAssertEqual(widgetRuntime.value(of: "accepted"), ["status": "accepted", "url": "https://example.com/ok"])
@@ -1642,7 +1642,7 @@ final class LoomAppDataTests: XCTestCase {
             (.createDiscussionGroup, ["", "Chat"]), (.setMembersHidden, ["100"]), (.clipboardURL, [""]), (.clipboardURL, []),
             (.folderEditorEdit, [9]), (.wallpaperPreviewSetColors, [[], 0]), (.wallpaperPreviewSetIntensity, [120]),
             (.previewWallpaper, [""]), (.cancelWallpaperImport, ["x"]), (.installUpdateWithNotes, [true]),
-            (.loginWidgetChooseAccount, ["", "1"]), (.loginWidgetDecline, [""]),
+            (.loginWidgetDecline, [""]),
             (.authSendCode, [""]), (.authClearError, ["qr"]), (.authSubmitSecret, ["phone"]), (.authClearSecret, ["password"]),
             (.authSubmitSignup, ["", "Lee", ""]),
             (.videoRecorderSeekPreview, [[0.5, 2.0], .double(.nan), true]), (.videoRecorderSubmitAtLimit, [""]),

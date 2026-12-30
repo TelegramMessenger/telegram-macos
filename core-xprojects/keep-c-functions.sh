@@ -15,6 +15,7 @@ visible "$INPUT" | grep -E "$PATTERN" > "$FOLDER/names" || { echo "no C function
 sed 's/^/--undefined=/' "$FOLDER/names" > "$FOLDER/roots"
 ld.lld-18 -r "@$FOLDER/roots" "$INPUT" -o "$FOLDER/library.o"
 llvm-objcopy-18 --strip-unneeded --remove-section=.group --remove-section=.llvmbc --remove-section=.llvmcmd --keep-global-symbols="$FOLDER/names" "$FOLDER/library.o"
+elfedit --output-osabi=Linux "$FOLDER/library.o"
 llvm-ar-18 rcsD "$FOLDER/library.a" "$FOLDER/library.o"
 visible "$FOLDER/library.a" | diff "$FOLDER/names" -
 undefined=$(llvm-nm-18 -u "$FOLDER/library.a")

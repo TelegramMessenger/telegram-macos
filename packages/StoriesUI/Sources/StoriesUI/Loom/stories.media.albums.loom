@@ -11,6 +11,8 @@ state mutation = nil from stories.mediaPending()
 
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 
+func choosingStories() = data.selecting ?? false
+
 func chipTitle(chip) = chip.kind == "all" ? l10n("StoryMedia.Album.All") : chip.title
 
 func chipPending(id) = mutation != nil && mutation.story == nil && mutation.album == id && (mutation.action == "deleteAlbum" || mutation.action == "reorderAlbums" || mutation.action == "addToAlbum")
@@ -25,6 +27,7 @@ func chips() = count(collections()) > 0 && canAddAlbum()
     : collections()
 
 on open(id, kind) {
+    if choosingStories() { return }
     if kind == "add" {
         if canAddAlbum() { ui.publish(["action": "newAlbum"]) }
     } else if kind == "all" || any(data.folders, folder => folder.id == id) {
@@ -33,7 +36,7 @@ on open(id, kind) {
 }
 
 on menu(id, kind) {
-    if kind == "album" && data.access && mutation == nil {
+    if kind == "album" && data.access && mutation == nil && !choosingStories() {
         ui.menu("albumMenu", [storyMenuEntry(l10n("StoryMedia.Album.ContextMenu.AddStories"), ["add", id], "menu_add")]
             + (data.hasAddress ? [storyMenuEntry(l10n("Modal.Share"), ["share", id], "menu_share")] : [])
             + [storyMenuEntry(l10n("StoryMedia.Album.ContextMenu.Rename"), ["rename", id], "menu_edit"), storyMenuSep(), storyMenuDanger(l10n("StoryMedia.Album.ContextMenu.Delete"), ["delete", id], "menu_delete")])
@@ -43,7 +46,7 @@ on menu(id, kind) {
 on albumMenu(pick) {
     let action = pick[0]
     let id = pick[1]
-    if !data.access || mutation != nil || !any(data.folders, folder => folder.id == id) { return }
+    if !data.access || mutation != nil || choosingStories() || !any(data.folders, folder => folder.id == id) { return }
     if action == "add" { ui.publish(["action": "addToAlbum", "id": id]) }
     if action == "share" && data.hasAddress { ui.publish(["action": "shareAlbum", "id": id]) }
     if action == "rename" { ui.publish(["action": "renameAlbum", "id": id]) }
@@ -91,7 +94,7 @@ component AlbumChip(chip, ink, fill, font, fixed, waiting) {
         }
     }.justify(.center).padding(h: 2).frame(height: 40).pixelCenter("round")
         .moveDisabled(fixed).busy(waiting)
-        .pressOpacity(1)
+        .pressOpacity(1).disabled(choosingStories())
         .onTap { emit("open", chip.id, chip.kind) }
         .onMenu { emit("menu", chip.id, chip.kind) }
         .accessibility(chipTitle(chip), role: chip.kind == "add" ? "button" : "radioButton", value: chip.kind == "add" ? "" : (chip.selected ? "1" : "0"))
@@ -105,7 +108,7 @@ StoryAlbumBar(ink: data.ink ?? "text", fill: data.ink != nil ? color(data.ink, o
                 HStack(spacing: 0) {
                     let canReorder = data.access && collections()[2].kind == "album"
                     for chip, i in chips() key chip.id {
-                        AlbumChip(chip: chip, ink: chip.selected ? selected : normal, fill: fill, font: font, fixed: chip.kind != "album" || !canReorder || mutation != nil, waiting: chipPending(chip.id))
+                        AlbumChip(chip: chip, ink: chip.selected ? selected : normal, fill: fill, font: font, fixed: chip.kind != "album" || !canReorder || mutation != nil || choosingStories(), waiting: chipPending(chip.id))
                     }.onMove {
                         let list = chips()
                         let source = list[from]
@@ -115,6 +118,6 @@ StoryAlbumBar(ink: data.ink ?? "text", fill: data.ink != nil ? color(data.ink, o
                     }
                 }
             }.id("albums")
-        }.justify(.center).padding(h: infoInset).frame(height: 40).fillWidth().pixelCenter("round")
+        }.justify(.center).padding(h: infoInset).frame(height: 40).fillWidth().pixelCenter("round").opacity(choosingStories() ? 0.5 : 1).animation(duration: 0.2)
     }
 }

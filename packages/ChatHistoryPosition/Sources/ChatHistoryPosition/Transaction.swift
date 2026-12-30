@@ -1,23 +1,29 @@
+public enum PositionRows {
+    case window([RowSpec])
+    case changes(count: Int, removed: [RowKey], inserted: [(index: Int, row: RowSpec)],
+                 updated: [(key: RowKey, heightPx: Px, location: ChangeLocation)])
+}
+
 public struct PositionTransaction {
-    public var ops: [RowOp]
-    public var window: WindowEdges?
+    public var rows: PositionRows
+    public var window: WindowEdges
     public var lines: Lines?
-    public var linesCurve: MotionCurve?
     public var intents: [Intent]
     public var resolutions: [TargetResolution]
-    public var animation: TransactionAnimation
+    public var animated: Bool
+    public var allowArrivals: Bool
     public var cause: TransactionCause
 
-    public init(ops: [RowOp] = [], window: WindowEdges? = nil, lines: Lines? = nil, linesCurve: MotionCurve? = nil,
-                intents: [Intent] = [], resolutions: [TargetResolution] = [], animation: TransactionAnimation = .structural,
-                cause: TransactionCause = .history) {
-        self.ops = ops
+    public init(rows: PositionRows, window: WindowEdges = .whole, lines: Lines? = nil,
+                intents: [Intent] = [], resolutions: [TargetResolution] = [], animated: Bool = true,
+                allowArrivals: Bool = true, cause: TransactionCause = .history) {
+        self.rows = rows
         self.window = window
         self.lines = lines
-        self.linesCurve = linesCurve
         self.intents = intents
         self.resolutions = resolutions
-        self.animation = animation
+        self.animated = animated
+        self.allowArrivals = allowArrivals
         self.cause = cause
     }
 }
@@ -34,35 +40,10 @@ public struct WindowEdges: Hashable, Codable {
     public static let whole = WindowEdges(containsOldest: true, containsNewest: true)
 }
 
-public enum RowOp: Hashable {
-    case insert([RowSpec], at: InsertPoint)
-    case delete([RowKey])
-    case update(RowKey, heightPx: Px, location: ChangeLocation, byUser: Bool)
-    case rename(RowKey, to: RowKey)
-    case regroup([RowKey], into: RowSpec, location: ChangeLocation)
-    case replaceWindow([RowSpec])
-    case setFlags(RowKey, RowFlags)
-    case move(RowKey, to: InsertPoint, order: HistoryOrder? = nil)
-}
-
-public enum InsertPoint: Hashable {
-    case start
-    case end
-    case index(Int)
-    case after(RowKey)
-    case before(RowKey)
-}
-
 public enum TargetResolution: Hashable {
     case found(IntentId, RowKey, FocusRect?)
     case quoteMissing(IntentId, RowKey)
     case missing(IntentId)
-}
-
-public enum TransactionAnimation: Hashable {
-    case structural
-    case instant
-    case curve(MotionCurve)
 }
 
 public enum TransactionCause: UInt8, Hashable {

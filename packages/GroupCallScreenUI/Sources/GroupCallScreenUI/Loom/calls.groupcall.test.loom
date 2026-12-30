@@ -3450,6 +3450,22 @@ test "scrolling the people asks for the next page, opening the call does not" {
     expectCall("calls.loadMore", count: 1)
 }
 
+test "the people of a narrow conference stay in reach below five cameras" {
+    fixture("conference")
+    set(data: mergeRecord(state("data"), ["mode": "video", "hasActiveVideos": true, "hasMainVideo": true, "videoAreaHeight": tileLayout(5, 380, 600, ["conference": true], nil).height, "mainVideoMembers": state("data").members]))
+    scroll(1000, id: "participants-scroll")
+    expect(element("participants-scroll").frame.height == 380)
+    expect(element("peer-dina").frame.y + 48 <= element("participants-scroll").frame.y + 380)
+}
+
+test "a paused camera says so in the side column too" {
+    fixture("wide-video")
+    expect(!element("row-paused-ada").exists)
+    set(data: mergeRecord(state("data"), ["members": [mergeRecord(state("data").members[0], ["cameraPaused": true]), state("data").members[1]]]))
+    expect(element("row-paused-ada").visible)
+    expect(!element("row-paused-ben").exists)
+}
+
 test "only the tile whose own camera view reports it is mirrored" {
     set(call: mergeRecord(state("call"), ["activeVideos": [["endpoint": "c1", "mode": "main", "order": 0, "mirrored": true], ["endpoint": "c1", "mode": "list", "order": 1, "mirrored": false]]]))
     expect(videoMirror("c1", "main") == -1)

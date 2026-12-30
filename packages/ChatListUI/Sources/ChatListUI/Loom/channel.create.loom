@@ -23,7 +23,9 @@ state name = ""
 state username = ""
 state about = ""
 state photo = ""
-state validation = nil from peers.checkPublicName(utf16(username) >= 5 ? username : "")
+state expiredName = ""
+state checkTimer = nil
+state validation = nil from peers.checkPublicName(utf16(username) >= 5 && expiredName != username ? username : "")
 state revokeTarget = ""
 state revoking = ""
 state revoked = false
@@ -39,7 +41,17 @@ func descriptionRemaining() = 255 - utf16(trim(about))
 func hasDraft() = !created && name + username + trim(about) + photo != ""
 func needsSlot() = options.requiresUsername && !revoked && count(options.channels) > 0
 func revocableChannels() = sortRevocableChannels(options.channels, linkPrefix)
-func hasValidation() = hasPublicNameValidation(username, validation)
+func hasValidation() = expiredName != username && hasPublicNameValidation(username, validation)
+func checkingName() = hasValidation() && validation.kind == "checking" ? username : ""
+func watchCheck() {
+    checkTimer.cancel()
+    let checked = checkingName()
+    if checked != "" {
+        checkTimer = after(30) {
+            if checkingName() == checked { expiredName = checked }
+        }
+    }
+}
 func canEditUsername() = options.requiresUsername && !needsSlot()
 
 on willAppear() { visible = true }
@@ -163,7 +175,9 @@ SettingsPage(ready: options.ready, sections: [
         if s.id == "revoke" {
             RevokeChannelsSection(channels: revocableChannels(), revoking: revoking)
         } else {
-            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), submitted: creating ? submitted.username : nil)
+            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), expiredName: $expiredName, submitted: creating ? submitted.username : nil)
         }
     }
 }.busy(creating)
+    .onChange(of: username) { expiredName = "" }
+    .onChange(of: checkingName()) { watchCheck() }

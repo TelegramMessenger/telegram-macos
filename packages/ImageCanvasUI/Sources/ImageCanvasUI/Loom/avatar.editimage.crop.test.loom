@@ -236,6 +236,14 @@ test "pasted items sit on the photo with eight handles around the selected one" 
     expectEvent("backdrop", count: 1)
 }
 
+test "A pasted photo can be grabbed again after dragging out" {
+    set(w: 300, h: 200, cw: 308, ch: 208, items: [["id": "a", "image": "", "x": 100, "y": 50, "w": 80, "h": 50]], selectedItem: "a")
+    handle("itemMovePress", args: ["a", true])
+    handle("itemMoveDrag", args: ["a", 400, -200])
+    handle("itemMovePress", args: ["a", false])
+    expect(items[0].x < w && items[0].y + items[0].h > 0)
+}
+
 test "pasted items move and resize from where the press started" {
     set(w: 300, h: 200, cw: 340, ch: 240, items: [["id": "2", "image": "", "x": 100, "y": 50, "w": 80, "h": 50]], selectedItem: "2")
     handle("itemMovePress", args: ["2", true])
@@ -336,6 +344,14 @@ test "Fixed crops use exact media ratios and keep other covers at their original
     expect(preset == "3x4")
 }
 
+test "Expanding a restored crop reports the changed framing" {
+    set(sourceWidth: 600, sourceHeight: 400, savedCrop: ["x": 100, "y": 50, "w": 300, "h": 200])
+    handle("canvasSize", args: [608, 408])
+    handle("cropDoubleTap", args: [200, 150])
+    expect(rw == 600 && rh == 400)
+    expectEvent("statusChanged", args: [["reframed": true]], count: 1)
+}
+
 test "restoring a crop keeps the saved bounds until the preset changes" {
     set(w: 320, h: 240, aspect: "2x3")
     handle("restoreRect", args: [40, 50, 100, 80, "2x3", false])
@@ -383,6 +399,14 @@ test "reopening a crop on other canvas sizes keeps the same source pixels" {
     expect(state("rx") == 600 && state("ry") == 400 && state("rw") == 600 && state("rh") == 400)
     handle("canvasCommand", args: ["save"])
     expect(currentEdit().crop == rect(600, 400, 600, 400))
+}
+
+test "Unlocking a restored preset keeps its exact source pixels" {
+    set(sourceWidth: 1200, sourceHeight: 800, aspect: "16x9", savedCrop: ["x": 200, "y": 200, "w": 80, "h": 45])
+    handle("canvasSize", args: [608, 408])
+    handle("canvasCommand", args: [["setDimensions": "none"]])
+    handle("canvasCommand", args: ["save"])
+    expect(aspect == "none" && currentEdit().crop == rect(200, 200, 80, 45))
 }
 
 test "reopening at a fractional scale exports the original pixel bounds" {
@@ -453,6 +477,13 @@ test "a pasted picture, its move and its removal are edits, a click on it is not
     expectEvent("statusChanged", args: [["reframed": true]], count: 2)
     handle("canvasCommand", args: ["deleteSelectedImage"])
     expectEvent("statusChanged", args: [["reframed": true]], count: 3)
+}
+
+test "Undo of a previously saved paste reports the changed photo" {
+    set(items: [["id": "a"]], selectedItem: "a", undoStack: [["items": [], "selected": ""]])
+    handle("canvasCommand", args: ["undo"])
+    expect(count(items) == 0)
+    expectEvent("statusChanged", args: [["reframed": true]], count: 1)
 }
 
 test "clicking a pasted image keeps Redo and adds no undo step" {

@@ -20,8 +20,7 @@ struct LinuxInterfaceSettings {
         let folders = (environment["PATH"] ?? "").components(separatedBy: ":")
         guard let program = LinuxPrograms.path(of: ["gsettings"], in: folders) else { return nil }
         (self.environment, self.program) = (environment, program)
-        let config = environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + "/.config"
-        database = config + "/dconf/user"
+        database = DesktopEntryText.directory("XDG_CONFIG_HOME", fallback: "/.config", environment: environment, home: home) + "/dconf/user"
     }
 
     func follow(_ key: String, changed: @escaping (String) -> Void) -> PlatformObservation? {

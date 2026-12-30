@@ -58,10 +58,10 @@ impl<'a> Colors<'a> {
             return self.filter.apply_color(Self::source(px));
         }
         let (key, place) = self.key(px);
-        if let Some(known) = self.places.get(place) {
-            if known.0 == key {
-                return known.1;
-            }
+        if let Some(known) = self.places.get(place)
+            && known.0 == key
+        {
+            return known.1;
         }
         let color = self.filter.apply_color(Self::source(px));
         if let Some(known) = self.places.get_mut(place) {
@@ -312,8 +312,9 @@ impl AdjustmentFilter {
 
     #[inline(always)]
     fn warmed(&self, color: [f32; 3]) -> [f32; 3] {
+        const REFERENCE_WARMTH_ANGLE: f32 = 314_159.0 / 100_000.0;
         let light = (0.299 * color[0] + 0.587 * color[1]) + 0.114 * color[2];
-        let amount = self.warmth_abs * (light * 3.14159_f32).sin();
+        let amount = self.warmth_abs * (light * REFERENCE_WARMTH_ANGLE).sin();
         let sx = self.warmth_shift[0] * amount;
         let sy = self.warmth_shift[1] * amount;
         let sz = self.warmth_shift[2] * amount;

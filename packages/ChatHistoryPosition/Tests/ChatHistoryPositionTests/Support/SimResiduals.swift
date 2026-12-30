@@ -1,4 +1,3 @@
-import Foundation
 import ChatHistoryPosition
 
 enum RowResidualKind: Hashable { case top, height }
@@ -56,7 +55,6 @@ struct SimContentMotion: Hashable {
     private(set) var residuals: [SimResidual<ContentResidualKind>] = []
 
     var isEmpty: Bool { residuals.isEmpty }
-    var hasNavigation: Bool { residuals.contains { $0.kind == .navigation } }
 
     func amount(at t: Double) -> Double { residuals.reduce(0) { $0 + $1.remaining(at: t) } }
 
