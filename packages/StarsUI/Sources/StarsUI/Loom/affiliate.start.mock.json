@@ -21,6 +21,12 @@
     "refused": {
       "libraries": {"peers.setStarRefProgram": {"value": {"program": {"commission": 250, "months": 12, "endDate": null}}, "delayMs": 20}}
     },
+    "silent": {
+      "libraries": {"peers.setStarRefProgram": {"value": {"program": {"commission": 90, "months": 3, "endDate": null}}, "delayMs": 45000}}
+    },
+    "silentThenRefused": {
+      "libraries": {"peers.setStarRefProgram": {"sequence": [{"value": null, "delayMs": 45000}, {"value": {"program": null}, "delayMs": 20}]}}
+    },
     "cancelled": {
       "libraries": {"peers.setStarRefProgram": {"error": "cancelled", "delayMs": 20}}
     },

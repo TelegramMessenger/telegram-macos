@@ -27,6 +27,7 @@
     }
   },
   "scenarios": {
+    "silent": {"libraries": {"peers.connectAffiliate": {"value": null, "delayMs": 45000}}},
     "pending": {
       "actions": [
         {
