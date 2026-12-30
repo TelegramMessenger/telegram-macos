@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PeerDisplayName
 import TelegramContext

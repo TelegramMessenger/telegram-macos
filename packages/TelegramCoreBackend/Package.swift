@@ -33,6 +33,7 @@ let package = Package(
         .target(
             name: "TelegramEngineBackend",
             dependencies: [
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "TextDetection", package: "LoomTelegramAPI"),
                 .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
@@ -73,6 +74,7 @@ let portableDependencies: [Target.Dependency] = engineModules.map { .product(nam
         .product(name: "ChatPermissions", package: "ChatModeTypes"),
         .product(name: "Colors", package: "Strings"),
         .product(name: "EmojiCatalog", package: "EmojiCatalog"),
+        .product(name: "LoomApp", package: "Loom"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         .product(name: "TelegramContext", package: "TelegramContext"),
