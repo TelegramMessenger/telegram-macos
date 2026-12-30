@@ -124,3 +124,21 @@ test "a small group that becomes a big one for its bot is waited for" {
     expectCall("peers.addBotAdmin", count: 1)
     expectCall("ui.done", args: ["9"], count: 1)
 }
+
+test "unavailable rights and rank edits while adding or non-admin are ignored" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "broadcast", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    handle("toggle", args: ["banUsers"])
+    handle("toggle", args: ["manageTopics"])
+    handle("input", args: ["rank", "Mod"])
+    expect(rights == nil && rank == "" && !rankTyped)
+    set(info: ["ready": true, "admin": ["id": "17"], "kind": "group", "creator": true])
+    handle("change", args: ["info"])
+    set(isAdmin: false)
+    handle("toggle", args: ["deleteMessages"])
+    handle("input", args: ["rank", "Member"])
+    expect(rights == nil && rank == "" && !rankTyped)
+    set(isAdmin: true, phase: "adding")
+    handle("input", args: ["rank", "Late"])
+    expect(rank == "" && !rankTyped)
+}
