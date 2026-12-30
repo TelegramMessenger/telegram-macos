@@ -3,7 +3,7 @@
 
   tools/lint-postbox                    files that still import Postbox, by unit
   tools/lint-postbox <unit>             the files of one unit, such as packages/ChatListUI
-  tools/lint-postbox --ci               fails when a unit has more of them than tools/lint-postbox.baseline.json records
+  tools/lint-postbox --ci [<unit>]      fails when an audited unit exceeds tools/lint-postbox.baseline.json
   tools/lint-postbox --update-baseline  lowers the recorded numbers, never raises one
 """
 import argparse
@@ -116,10 +116,13 @@ def main(arguments=None, root=ROOT):
         affected = ", ".join(sorted(sparse_units)) if len(sparse_units) <= 2 else f"{len(sparse_units)} units"
         print(f"Partial Postbox import audit; sparse checkout omits files in {affected}. Their baselines will not be lowered.", file=sys.stderr)
     keep = sparse_units | {unit(path) for path in missing_submodules}
-    if options.unit or (options.update_baseline and unresolved):
+    if (options.unit and not options.ci) or (options.update_baseline and unresolved):
         return 1 if unresolved or keep else 0
     recorded = json.loads(baseline.read_text())
-    if options.update_baseline:
+    if options.unit:
+        found = {name: files for name, files in found.items() if name in wanted}
+        recorded = {name: count for name, count in recorded.items() if name in wanted}
+    elif options.update_baseline:
         updated = lowered(found, recorded) | {name: recorded[name] for name in keep if name in recorded}
         if updated != recorded or not keep:
             baseline.write_text(json.dumps(dict(sorted(updated.items())), indent=1) + "\n")
@@ -131,7 +134,7 @@ def main(arguments=None, root=ROOT):
         for name, files in sorted(found.items(), key=lambda item: (-len(item[1]), item[0])):
             print(f"{len(files):5} {name}")
     print(f"{sum(map(len, found.values()))} {'known ' if unresolved or keep else ''}files import Postbox, {sum(recorded.values())} are recorded")
-    return 1 if more or unresolved else 0
+    return 1 if more or unresolved or (options.unit and keep) else 0
 
 
 if __name__ == "__main__":
