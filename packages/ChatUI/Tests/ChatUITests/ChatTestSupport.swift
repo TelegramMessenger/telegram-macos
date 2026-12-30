@@ -4,7 +4,6 @@ import InputDataUI
 import LoomCompiler
 import LoomCore
 import LoomNavigation
-import LoomSignalBridge
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
 import SwiftSignalKit

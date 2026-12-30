@@ -378,7 +378,7 @@ public func matchesPreviewURL(_ url: String?, input: ChatTextInputState, context
     }
     let text = input.inputText.prefix(4096)
     return TextDetector.links(in: text).contains { link in
-        guard !labels.contains(where: { $0.overlaps(link.range) }) else { return false }
+        guard !labels.contains(where: { $0.contains(link.range.lowerBound) }) else { return false }
         return matches((text as NSString).substring(with: NSRange(link.range)), detected: link.url)
     }
 }
@@ -408,7 +408,7 @@ extension ChatPresentationInterfaceState {
 public func previewForEdit(_ state: ChatPresentationInterfaceState, context: any AccountContextProtocol) -> (page: (String, TelegramMediaWebpage)?, hidden: Bool) {
     guard let edit = state.interfaceState.editState else { return (nil, false) }
     func matches(_ url: String?) -> Bool { matchesPreviewURL(url, input: edit.inputState, context: context) }
-    guard allowsLinkPreview(state) else { return (nil, matches(edit.disableUrlPreview)) }
+    guard edit.addedMedia || allowsLinkPreview(state) else { return (nil, matches(edit.disableUrlPreview)) }
     if !edit.usesArticleEditor, let current = state.urlPreview, matches(current.0) {
         return current.0 == edit.disableUrlPreview ? (nil, true) : (current, false)
     }
@@ -419,10 +419,9 @@ public func previewForEdit(_ state: ChatPresentationInterfaceState, context: any
     return ((url, page), false)
 }
 
-public func urlPreviewStateForChatInterfacePresentationState(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, context: any AccountContextProtocol, currentQuery: String?, disableEditingPreview: ((String) -> Void)? = nil) -> Signal<(String?, Signal<(TelegramMediaWebpage?) -> TelegramMediaWebpage?, NoError>)?, NoError> {
+public func urlPreviewStateForChatInterfacePresentationState(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, context: any AccountContextProtocol, currentQuery: String?) -> Signal<(String?, Signal<(TelegramMediaWebpage?) -> TelegramMediaWebpage?, NoError>)?, NoError> {
     Signal { subscriber in
         func finishWithoutPreview() { subscriber.putNext((nil, .single({ _ in nil }))); subscriber.putCompletion() }
-        let editState = chatPresentationInterfaceState.interfaceState.editState
         guard allowsLinkPreview(chatPresentationInterfaceState) else { finishWithoutPreview(); return EmptyDisposable }
         let preview = previewForEdit(chatPresentationInterfaceState, context: context)
         if preview.hidden { finishWithoutPreview(); return EmptyDisposable }
@@ -433,12 +432,6 @@ public func urlPreviewStateForChatInterfacePresentationState(_ chatPresentationI
             return EmptyDisposable
         }
         let detectedUrl = detectedPreviewUrl(chatPresentationInterfaceState.effectiveInput)
-        if let detectedUrl, let editState, editState.message.media.isEmpty,
-           disableEditingPreview != nil || samePreviewURL(detectedUrl, editState.disableUrlPreview) {
-            disableEditingPreview?(detectedUrl)
-            finishWithoutPreview()
-            return EmptyDisposable
-        }
         guard detectedUrl != currentQuery else { subscriber.putNext(nil); subscriber.putCompletion(); return EmptyDisposable }
         guard let detectedUrl else { finishWithoutPreview(); return EmptyDisposable }
         let link = previewLink(detectedUrl, context: context)

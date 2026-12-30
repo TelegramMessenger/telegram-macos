@@ -1,16 +1,12 @@
-import ChatCore
 import ChatHistoryModel
-import ChatInputPanel
 import ChatModeTypes
 import InputDataUI
-import InputView
 import LoomUI
 import NetworkPrimitives
 import RichTextEditorViews
 import SwiftSignalKit
 @_spi(Testing) @testable import TelegramCore
 import TelegramEngineBackend
-import TelegramTheme
 import XCTest
 @testable import ChatUI
 
@@ -84,6 +80,12 @@ private extension OpenChat {
         XCTAssertTrue(reach { requests.notices == before + 1 })
     }
 
+    func refuseWithToast(_ requests: EditRequests) {
+        refuse(requests)
+        XCTAssertEqual(requests.toasts, 1)
+        XCTAssertNil(edited)
+    }
+
     @available(macOS 12, *)
     var editor: EditorSession? { LoomModals.controllers(in: window).lazy.compactMap { ($0 as? LoomScreenModal)?.screen.hostObject("page") }.last }
 
@@ -134,8 +136,12 @@ private extension OpenChat {
 
     func restoredEdits() -> RefusedEdits {
         let edits = RefusedEdits(), account = context.peerId
+        var updates = 0
+        let watch = edits.changes.start(next: { _ in updates += 1 })
         edits.restore(account, from: context.engine.loomWriteRestoredEdits)
         settle()
+        XCTAssertTrue(reach { updates > 1 })
+        watch.dispose()
         return edits
     }
 
@@ -246,6 +252,16 @@ extension ChatHistoryMediaModeTests {
         checkStored("First")
         chat.chat.chatInteraction.cancelEditing(true)
         checkStored()
+        let loadCard = { second.chat.chatInteraction.update { $0.updatedUrlPreview(("example.com", loadedPage("example.com"))) } }, cancel = { chat.chat.chatInteraction.cancelEditing(true) }
+        let moveCaret = { chat.chat.chatInteraction.update { state in state.updatedInterfaceState { $0.withUpdatedInputState(state.effectiveInput.withUpdatedRange(0 ..< 2)) } } }
+        let start = { chat.begin(60, writing: "example.com") }, retype = { chat.write("No link"); chat.write("example.com") }, change = { chat.write("example.com/new") }
+        for steps in [[cancel, loadCard], [loadCard, cancel], [loadCard, moveCaret, cancel], [loadCard, retype, cancel], [cancel, start, loadCard, change, cancel]] {
+            start()
+            second.reopen()
+            steps.forEach { $0() }
+            XCTAssertEqual(second.edited, "example.com")
+            checkStored()
+        }
         second.close()
     }
 
@@ -345,11 +361,8 @@ extension ChatHistoryMediaModeTests {
         let recovered = try XCTUnwrap(chat.kept(61))
         let restored = queue.submit(recovered, in: chat.chat.chatInteraction.editPlace, over: .init())
         XCTAssertNotNil(queue.refuse(restored))
-        if #available(macOS 12, *) {
-            guard chat.reach({ chat.edited == "**abc**" || chat.editor != nil }), chat.editor == nil else { return XCTFail("expected a field edit") }
-        } else {
-            XCTAssertTrue(chat.reach { chat.edited == "**abc**" })
-        }
+        guard chat.reach({ chat.edited == "**abc**" }) else { return XCTFail("expected a field edit") }
+        if #available(macOS 12, *) { XCTAssertNil(chat.editor) }
         chat.sendField(to: requests)
         XCTAssertTrue(chat.reach { (try? chat.shownMessage(61))?.text == "abc" })
         XCTAssertEqual(try chat.shownMessage(61).textEntities?.entities, [.init(range: 0 ..< 3, type: .Bold)])
@@ -629,9 +642,7 @@ extension ChatHistoryMediaModeTests {
     func testRefusedEditDoesNotOpenUnderTheTypingHand() throws {
         let (chat, requests) = try submitAnEdit()
         chat.write("a new message")
-        chat.refuse(requests)
-        XCTAssertEqual(requests.toasts, 1)
-        XCTAssertNil(chat.edited)
+        chat.refuseWithToast(requests)
         XCTAssertEqual(chat.text, "a new message")
         chat.write("")
         chat.settle()
@@ -654,9 +665,7 @@ extension ChatHistoryMediaModeTests {
         _ = chat.context.engine.messages.debugApplySampleUpdates { _ in gate.wait() }.start()
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { chat.chat.nextTransaction.with { $0 != nil } })
-        chat.refuse(requests)
-        XCTAssertEqual(requests.toasts, 1)
-        XCTAssertNil(chat.edited)
+        chat.refuseWithToast(requests)
         return (chat, requests, { gate.signal() })
     }
 
@@ -734,9 +743,7 @@ extension ChatHistoryMediaModeTests {
         let cover = presentModalAlert(for: chat.window, data: ModalAlertData(info: "cover"), completion: { _ in }, cancel: {}, onDeinit: nil, presentation: theme, takeNewData: nil)
         AlertsLoomScreens.environment = environment
         XCTAssertTrue(chatHasCoveringModal(chat.context))
-        chat.refuse(requests)
-        XCTAssertEqual(requests.toasts, 1)
-        XCTAssertNil(chat.edited)
+        chat.refuseWithToast(requests)
         cover?.close()
         XCTAssertTrue(chat.reach { chat.edited == "typed for ten minutes" })
     }
@@ -804,9 +811,7 @@ extension ChatHistoryMediaModeTests {
     func testRefusedEditStaysOutOfAHiddenChat() throws {
         let (chat, requests) = try submitAnEdit()
         chat.chat.chatInteraction.hiddenChatsFloor = 1
-        chat.refuse(requests)
-        XCTAssertEqual(requests.toasts, 1)
-        XCTAssertNil(chat.edited)
+        chat.refuseWithToast(requests)
     }
 
     private func openLink(_ page: TelegramMediaWebpage = link, text: String = "https://example.org/rig", entities: [MessageTextEntity] = [], above: Bool = true, isSafe: Bool = true, waitForPreview: Bool = true) throws -> (OpenChat, EditRequests) {
@@ -837,7 +842,6 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(chat.reach { (try? chat.shownMessage(61))?.webpagePreviewAttribute?.forceLargeMedia == true })
             let shown = try chat.shownMessage(61)
             XCTAssertEqual(shown.webpagePreviewAttribute?.leadingPreview, isAbove)
-            XCTAssertEqual(shown.webpagePreviewAttribute?.forceLargeMedia, true)
             XCTAssertEqual(shown.webpagePreviewAttribute?.isSafe, false)
             XCTAssertEqual((shown.anyMedia as? TelegramMediaWebpage)?.content.url, url)
             if isPasted || url != original {
@@ -978,6 +982,7 @@ extension ChatHistoryMediaModeTests {
             let hidden = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [.url(0 ..< text.utf16.count, url + "/x")])
             XCTAssertFalse(matchesPreviewURL(url + "/", input: hidden, context: chat.context))
             XCTAssertTrue(matchesPreviewURL(url + "/x", input: hidden, context: chat.context))
+            XCTAssertTrue(matchesPreviewURL(url, input: .init(inputText: url, selectionRange: 0 ..< 0, attributes: [.url(15 ..< 19, url + "/x")]), context: chat.context))
             for (card, input) in [(plain, url), (url, plain), ("https://me@example.com", "me@example.com"),
                                   (post, "http://alice.t.me/42"), (post, "https://alice.t.me/43")] {
                 XCTAssertFalse(matchesPreviewURL(card, input: .init(inputText: input), context: chat.context), input)
@@ -1007,16 +1012,30 @@ extension ChatHistoryMediaModeTests {
         try chat.accept(requests, closing: true)
         let a = "https://example.org/a", b = "https://example.org/b", text = "\(a) \(b)"
         let first = loadedPage(a), second = loadedPage(b, id: 7)
-        for (keep, hideFirst) in [(false, false), (true, false), (true, true)] {
+        for (keep, hideFirst, photos) in [(false, false, []), (true, false, []), (true, true, []), (false, false, [photo]), (true, false, [photo, picture(8)]), (true, true, [photo, picture(8)])] {
             let (chat, edits) = try openLink(first, text: text)
-            if hideFirst { chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedEffectiveComposeDisableUrlPreview(a) } } }
+            let interaction = chat.chat.chatInteraction
+            if hideFirst { interaction.update { $0.updatedInterfaceState { $0.withUpdatedEffectiveComposeDisableUrlPreview(a) } } }
             chat.write(b)
-            chat.chat.chatInteraction.update { $0.updatedUrlPreview((b, second)) }
+            interaction.update { $0.updatedUrlPreview((b, second)) }
             XCTAssertFalse(chat.reach(within: 0.3) { chat.state.urlPreview?.1 != second })
-            if keep {
-                if !hideFirst { chat.write(text) }
-                chat.reopen(boris)
-                chat.reopen()
+            for photo in photos {
+                interaction.applyMediaReplacement(photo, request: interaction.beginMediaReplacement(entry: .attachment, mode: .media))
+                XCTAssertTrue(chat.reach { chat.state.urlPreview == nil })
+                chat.write("no link")
+                XCTAssertNil(interaction.fieldDraft?.preview)
+            }
+            if keep || !photos.isEmpty {
+                if !hideFirst || !photos.isEmpty { chat.write(text) }
+                for peer in [boris, anna] where keep { chat.reopen(peer) }
+                if let last = photos.last {
+                    if keep {
+                        chat.sendField(to: edits)
+                        chat.refuse(edits)
+                    }
+                    XCTAssertEqual(chat.state.interfaceState.editState?.editMedia, .update(.standalone(media: last)))
+                    chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withoutAddedMedia() } } }
+                }
                 XCTAssertTrue(chat.reach { chat.state.urlPreview?.1 == second })
                 ChatUnfinishedEdits.store()
                 XCTAssertEqual(chat.kept(61)?.preview?.1, second)

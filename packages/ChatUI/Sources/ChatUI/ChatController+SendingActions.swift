@@ -1,6 +1,5 @@
 import TelegramEngineBackend
 import Foundation
-import ChatPermissions
 import LoomUI; import PlatformServices
 import TelegramCore
 import SwiftSignalKit
@@ -164,6 +163,10 @@ extension ChatController {
                 return
             }
 
+            func failure(_ error: RequestEditMessageError) -> AnalyticsMediaEditJourney.Result {
+                if case .restricted = error { return .failed(.permission) }
+                return .failed(.requestFailed)
+            }
             let (editSubmissionId, mediaEditSubmission) = self.chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: link.media)
             if atDate == nil {
                 self.chatInteraction.submitEdit(state.withPreview(link.preview), text: inputState.inputText, entities: inputState.messageTextEntities(extractDates: state.message.id.peerId.namespace == Namespaces.Peer.CloudUser), media: link.media, webpagePreview: link.look, disableUrlPreview: link.isHidden, analyticsContext) { result in
@@ -171,8 +174,7 @@ extension ChatController {
                         switch result {
                         case .applied: return .applied
                         case let .failed(error):
-                            if case .restricted = error { return .failed(.permission) }
-                            return .failed(.requestFailed)
+                            return failure(error)
                         default: return nil
                         }
                     }
@@ -195,10 +197,7 @@ extension ChatController {
                     }
                     }, error: { [weak self] error in
                         guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
-                        mediaEditSubmission?.complete {
-                            if case .restricted = error { return .failed(.permission) }
-                            return .failed(.requestFailed)
-                        }
+                        mediaEditSubmission?.complete { failure(error) }
                         self.setEditLoadingState(.none)
                         ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
                     }, completed: { [weak self] in
@@ -1098,7 +1097,7 @@ extension ChatInteraction {
         guard state.article == nil else { return (state.editMedia, nil, false, nil) }
         let edited = presentation.updatedInterfaceState { $0.updatedEditState { _ in state } }
         let preview = previewForEdit(edited, context: interactionContext)
-        guard let (_, page) = preview.page else { return (state.editMedia, nil, preview.hidden, nil) }
+        guard !state.addedMedia, let (_, page) = preview.page else { return (state.editMedia, nil, preview.hidden, preview.page) }
         let original = (state.message.anyMedia as? TelegramMediaWebpage) == page ? state.message.webpagePreviewAttribute : nil
         return (.update(.webPage(webPage: WebpageReference(page), media: page)),
                 WebpagePreviewMessageAttribute(leadingPreview: !state.linkBelowMessage, forceLargeMedia: state.largeMedia, isManuallyAdded: original?.isManuallyAdded == true, isSafe: original?.isSafe == true), false, preview.page)
@@ -1106,13 +1105,13 @@ extension ChatInteraction {
 
     func submitEdit(_ state: ChatEditState, text: String, entities: [MessageTextEntity], media: RequestEditMessageMedia, webpagePreview: WebpagePreviewMessageAttribute? = nil, disableUrlPreview: Bool = false,
                     _ origin: AnalyticsContext, finished: @escaping (PendingUpdateMessageResult) -> Void = { _ in }) {
-        let context = interactionContext
+        weak var account = interactionContext.account, window = interactionContext.window
         let presented = origin.beginPresentation()
         let submitted = RefusedEdits.shared.submit(state, in: editPlace, over: presentation.interfaceState)
-        RefusedEdits.shared.keep(submitted, in: context.engine)
-        let manager: PendingUpdateMessageManager = context.account.pendingUpdateMessageManager
+        RefusedEdits.shared.keep(submitted, in: interactionContext.engine)
+        let manager: PendingUpdateMessageManager = interactionContext.account.pendingUpdateMessageManager
         var stored: EngineRawMessage?, isGone = false
-        let message = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: state.message.id)) |> deliverOnMainQueue).start(next: { (stored, isGone) = ($0?._asMessage(), $0 == nil) })
+        let message = (interactionContext.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: state.message.id)) |> deliverOnMainQueue).start(next: { (stored, isGone) = ($0?._asMessage(), $0 == nil) })
         RefusedEdits.shared.setPendingMedia(media, preview: webpagePreview, automaticPreviewText: media == .keep && !disableUrlPreview ? text : nil, for: submitted)
         let richText = state.article.map { RichTextMessageAttribute(instantPage: $0, fullInstantPage: nil) }
         let inversion = state.invertMedia && webpagePreview == nil && !(state.message.anyMedia is TelegramMediaWebpage) ? InvertMediaMessageAttribute() : nil
@@ -1122,23 +1121,23 @@ extension ChatInteraction {
             Queue.mainQueue().async {
                 message.dispose()
                 RefusedEdits.shared.setPendingMedia(.keep, for: submitted)
+                if case .interrupted = result { return }
+                guard let engine = account.map(TelegramEngine.init) else { return }
                 let isLeftOut = stored.map { text.isEmpty && $0.media.contains { !($0 is TelegramMediaImage || $0 is TelegramMediaFile || $0 is TelegramMediaTodo) } } ?? !isGone
                 let isLost = isGone && (state.usesArticleEditor || state.message.richText != nil)
                 switch result {
-                case .interrupted:
-                    return
                 case .failed,
                      .unconfirmed where isLeftOut || isLost:
                     break
                 default:
-                    return RefusedEdits.shared.forget(submitted, in: context.engine)
+                    return RefusedEdits.shared.forget(submitted, in: engine)
                 }
-                if isLost { RefusedEdits.shared.forget(submitted, in: context.engine) }
-                guard let isOpen = isLost ? false : RefusedEdits.shared.refuse(submitted, stored: stored) else { return }
-                if isOpen {
-                    ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
+                if isLost { RefusedEdits.shared.forget(submitted, in: engine) }
+                guard let isOpen = isLost ? false : RefusedEdits.shared.refuse(submitted, stored: stored), let window else { return }
+                if isOpen, let spec = ChatSendPresentation.output("editFailed") {
+                    showModalAlert(for: window, data: LoomAsk.data(spec, appName: appName, images: nil), completion: { _ in })
                 } else {
-                    LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
+                    LoomAppUI.toast(L.unscoped.unknownError, for: window)
                 }
             }
         }

@@ -94,7 +94,8 @@ extension ChatController {
             urlPreviewQueryState = nil
         }
         if changesTarget || value.effectiveInput != oldValue.effectiveInput || value.botMenu != oldValue.botMenu ||
-            value.interfaceState.effectiveComposeDisableUrlPreview != oldValue.interfaceState.effectiveComposeDisableUrlPreview {
+            value.interfaceState.effectiveComposeDisableUrlPreview != oldValue.interfaceState.effectiveComposeDisableUrlPreview ||
+            value.interfaceState.editState?.addedMedia != oldValue.interfaceState.editState?.addedMedia {
             applyInputQueries(value, animated: animated)
         }
 

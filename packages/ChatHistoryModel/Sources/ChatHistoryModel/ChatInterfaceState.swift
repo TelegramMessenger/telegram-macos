@@ -4,8 +4,6 @@ import SwiftSignalKit
 import TelegramCore
 import ChatInputText
 import ChatModeTypes
-import TelegramUtils
-import TelegramMediaImages
 
 public struct ChatInterfaceSelectionState: Equatable {
     public let selectedIds: Set<EngineMessage.Id>
@@ -227,9 +225,7 @@ public final class ChatEditState: ValueEquatable {
     }
 
     public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState { copy(loadingState: loadingState) }
-    public func withPreview(_ preview: (String, TelegramMediaWebpage)?, keepingHiddenLink: Bool = false) -> ChatEditState {
-        copy(disableUrlPreview: keepingHiddenLink || preview == nil ? nil : .some(nil), preview: .some(preview))
-    }
+    public func withPreview(_ preview: (String, TelegramMediaWebpage)?) -> ChatEditState { copy(preview: .some(preview)) }
     func replacingMedia(_ reference: AnyMediaReference) -> ChatEditState {
         copy(message: message.withUpdatedMedia([reference.media]), originalMedia: reference.media, editMedia: .update(reference))
     }
@@ -245,6 +241,7 @@ public final class ChatEditState: ValueEquatable {
 
     public func isValueEqual(to rhs: ChatEditState) -> Bool {
         inputState.selectionRange == rhs.inputState.selectionRange && hasSameDraft(as: rhs)
+            && preview?.0 == rhs.preview?.0 && preview?.1 == rhs.preview?.1
     }
 
     fileprivate func hasSameDraft(as rhs: ChatEditState) -> Bool {
@@ -252,7 +249,6 @@ public final class ChatEditState: ValueEquatable {
             && loadingState == rhs.loadingState && article == rhs.article && editMedia == rhs.editMedia && editedData == rhs.editedData
             && invertMedia == rhs.invertMedia && addedMedia == rhs.addedMedia && disableUrlPreview == rhs.disableUrlPreview
             && linkBelowMessage == rhs.linkBelowMessage && largeMedia == rhs.largeMedia
-            && preview?.0 == rhs.preview?.0 && preview?.1 == rhs.preview?.1
     }
 }
 
@@ -265,25 +261,26 @@ public enum ChatUnfinishedEdits {
     }
     private static let all = Atomic<[Kept]>(value: [])
 
-    public static func keep(_ state: ChatEditState?, in place: SubmittedEdit.Place, of engine: TelegramEngine, owner: AnyObject? = nil) {
+    public static func keep(_ state: ChatEditState?, in place: SubmittedEdit.Place, of engine: TelegramEngine, owner: AnyObject, onlyPreview: Bool = false) {
         var removed: SubmittedEdit?
         _ = all.modify { entries in
             var shared: Kept?
             var kept = entries.compactMap { entry -> Kept? in
                 guard let account = entry.account else { return nil }
                 guard entry.edit.place == place, account === engine.account else { return entry }
+                let isOwned = entry.owners.contains { $0.value === owner }
                 var current = entry
                 current.owners.removeAll { $0.value == nil || $0.value === owner }
-                if let state, entry.edit.edit.hasSameDraft(as: state) {
+                if let state, isOwned || !onlyPreview, entry.edit.edit.hasSameDraft(as: state) {
                     current.edit = entry.edit.with(state)
                     shared = current
                     return nil
                 }
-                guard current.owners.isEmpty, entry.owners.contains(where: { $0.value === owner }) else { return current }
+                guard state == nil || current.owners.isEmpty, isOwned else { return current }
                 removed = entry.edit
                 return nil
             }
-            if let state {
+            if let state, shared != nil || !onlyPreview {
                 var current = shared ?? Kept(edit: SubmittedEdit(edit: state, number: 0, place: place, composer: .init()), account: engine.account, owners: [])
                 current.owners.append(Owner(value: owner))
                 kept.append(current)

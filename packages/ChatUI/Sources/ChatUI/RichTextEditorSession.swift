@@ -17,7 +17,6 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import TelegramMedia
-import FoundationUtils
 import InputDataUI
 import InputTextView
 import InstantPageRendering

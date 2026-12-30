@@ -4,7 +4,6 @@ import SwiftSignalKit
 import LockdownDialogs
 import InputDataUI
 import ChatModeTypes
-import ChatPermissions
 import TelegramContext
 import TelegramUtils
 import AppAnalytics

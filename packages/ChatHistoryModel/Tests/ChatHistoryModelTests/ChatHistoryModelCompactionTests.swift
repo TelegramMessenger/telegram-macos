@@ -132,7 +132,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         let input = ChatTextInputState(inputText: "Wednesday", selectionRange: 3 ..< 6, attributes: [.bold(0 ..< 9)])
         let page = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 3), content: .Pending(0, nil))
         for draft in [editState, ChatEditState(message: message.withUpdatedMedia([page]))] {
-            let typed = draft.withUpdated(state: input).withUpdatedDisableUrlPreview("https://example.com").withPreview(("https://example.org/b", page), keepingHiddenLink: true).withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true)
+            let typed = draft.withUpdated(state: input).withUpdatedDisableUrlPreview("https://example.com").withPreview(("https://example.org/b", page)).withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true)
             XCTAssertTrue(typed.hasUnsavedChanges)
             let attached = typed.withUpdatedMedia(image)
             let restored = attached.withoutAddedMedia()

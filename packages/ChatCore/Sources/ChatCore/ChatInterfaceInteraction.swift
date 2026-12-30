@@ -313,7 +313,7 @@ public final class ChatInteraction {
     public func applyMediaReplacement(_ media: EngineRawMedia, request: ChatMediaReplacementRequest?, editedData: OpaqueEditedImageData? = nil) {
         guard let request, isCurrentMediaReplacement(request) else { return }
         mediaReplacementId = nil
-        update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedMedia(media, editedData: editedData) } } }
+        update { $0.updatedInterfaceState { $0.updatedEditState { ($0?.addedMedia == true ? $0 : fieldDraft)?.withUpdatedMedia(media, editedData: editedData) } } }
         if let token = request.token { request.journey?.appliedReplacement(token) }
     }
 
@@ -516,7 +516,7 @@ public final class ChatInteraction {
         let state = presentation
         guard let edit = state.interfaceState.editState else { return nil }
         if state.urlPreview == nil && edit.preview == nil { return edit }
-        return edit.withPreview(previewForEdit(state, context: context).page, keepingHiddenLink: true)
+        return edit.withPreview(previewForEdit(state, context: context).page)
     }
     
     public func update(animated:Bool = true, _ f:(ChatPresentationInterfaceState)->ChatPresentationInterfaceState)->Void {
@@ -553,9 +553,9 @@ public final class ChatInteraction {
         let value = presentation
         let editing = value.interfaceState.editState
         if changesChat, editOwner != nil { editOwner = EditOwner() }
-        let changesDraft = changesChat ? editing != nil : oldValue.interfaceState.editState != editing || (editing != nil && !oldValue.hasSamePreview(as: value))
-        if savesComposer, storesDraft, let editOwner, changesDraft {
-            ChatUnfinishedEdits.keep(fieldDraft, in: editPlace, of: context.engine, owner: editOwner)
+        let changesDraft = changesChat ? editing != nil : oldValue.interfaceState.editState != editing
+        if savesComposer, storesDraft, let editOwner, changesDraft || (editing != nil && !oldValue.hasSamePreview(as: value)) {
+            ChatUnfinishedEdits.keep(fieldDraft, in: editPlace, of: context.engine, owner: editOwner, onlyPreview: !changesDraft)
         }
         if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds {
             forwardSelection.reset()

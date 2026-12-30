@@ -1551,9 +1551,10 @@ parser if the stored message has since become an article. A paste that needs to 
 original field edit before opening the editor. A preview is reused only while its link still matches and the chat allows previews.
 
 Recovery offers a submitted change before any unfinished drafts for the same message. If two windows share the same text,
-moving the caret does not create a second draft. A change in either window splits the drafts. The last owner discarding a
-draft removes its saved copy. Continuing a refused article and closing it without submitting also creates a separate draft,
-so a later submission in another window cannot overwrite it.
+moving the caret does not create a second draft. A change in either window splits the drafts. Cancelling or sending a shared
+draft in one window removes its saved copy. A loaded link preview neither splits a draft nor saves it again. Continuing a
+refused article and closing it without submitting also creates a separate draft, so a later submission in another window
+cannot overwrite it.
 
 Scheduled field edit → `requestEditMessage` with progress; Cancel in loading → disposes and goes back to Editing(none); Cancel in none →
 Normal (ask before discarding a media replacement or a nonempty draft with changes, including a different link preview).
