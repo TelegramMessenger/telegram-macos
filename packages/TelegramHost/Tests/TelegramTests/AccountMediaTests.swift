@@ -333,6 +333,7 @@ final class AccountMediaTests: XCTestCase {
     func testAZipCancelledWhileItIsPackedIsNotStoredAndItsFolderIsNoLongerKept() throws {
         let context = showAccount(), folder = try filledFolder("tg_temp_archive_24", copies: 400, of: Self.noise())
         let archive = LocalFileArchiveMediaResource(randomId: 24, path: folder.path, isStagingDirectory: true), zip = Self.file("Large.zip", archive, "application/zip")
+        XCTAssertTrue(archive.matchesStagingDirectory(bind: true), "the send window does this before a ZIP can be sent")
         let sent = [Self.friend, Self.account.peerId].compactMap { Self.outcome(Sender.enqueue(media: [zip], caption: ChatTextInputState(inputText: "Large.zip"), context: context, peerId: $0, replyId: nil, threadId: nil)).value?.first ?? nil }
         XCTAssertEqual([sent.count, marks(folder).count], [2, 2])
         for (message, left) in [(sent[0], 1), (sent[1], 0)] {
@@ -347,6 +348,7 @@ final class AccountMediaTests: XCTestCase {
     func testAZipSentAgainWhileItIsPackedKeepsItsFolderUntilItIsStored() throws {
         let context = showAccount(), folder = try filledFolder("tg_temp_archive_26", copies: 400, of: Self.noise())
         let archive = LocalFileArchiveMediaResource(randomId: 26, path: folder.path, isStagingDirectory: true)
+        XCTAssertTrue(archive.matchesStagingDirectory(bind: true), "the send window does this before a ZIP can be sent")
         let zip = EnqueueMessage.message(text: "Again.zip", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: Self.file("Again.zip", archive, "application/zip")), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         let sending = Sender.enqueue(messages: [zip], context: context, peerId: Self.friend)
         XCTAssertEqual(marks(folder), ["tg_temp_archive_26.\(Self.account.id.int64).queued"], "marked before the message is written")

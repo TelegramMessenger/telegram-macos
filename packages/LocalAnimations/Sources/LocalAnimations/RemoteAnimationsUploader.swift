@@ -258,12 +258,6 @@ private final class RemoteAnimationsUploadJob {
             }
             return nil
         }
-        func scanRecent() -> Int32? {
-            guard let messages = self.messages(peerId: peerId, from: max(0, newestId - 10)) else {
-                return nil
-            }
-            return check(messages)
-        }
         var existing: Int32?
         guard self.scan(peerId: peerId, until: { existing = check($0); return existing != nil }) else {
             self.write("\(fileName): cannot read the channel history, not posting")
@@ -282,7 +276,7 @@ private final class RemoteAnimationsUploadJob {
             if attempt > 0 {
                 Thread.sleep(forTimeInterval: 10.0)
             }
-            if let messageId = scanRecent() {
+            if let messageId = self.messages(peerId: peerId, from: max(0, newestId - 10)).flatMap(check) {
                 self.write("\(fileName): posted and verified as \(messageId)")
                 return .done
             }
