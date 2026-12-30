@@ -104,7 +104,7 @@ func showGiftAuthorMenu(_ id: EnginePeer.Id?, _ context: any AccountContextProto
     guard let id else { return }
     let details = context.engine.data.subscribe(Item.Peer(id: id), Item.AboutText(id: id))
     _ = (details |> take(1) |> deliverOnMainQueue).startStandalone(next: { peer, about in
-        guard let peer, let view = (call.origin as? LoomView) ?? call.ownerScreen?.loomView else { return }
+        guard let peer, let view = call.ownerScreen?.loomView else { return }
         let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
         let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { open(peer) }
         if let anchor {
