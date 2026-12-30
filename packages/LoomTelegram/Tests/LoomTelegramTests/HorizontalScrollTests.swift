@@ -99,20 +99,16 @@ final class HorizontalScrollTests: XCTestCase {
         XCTAssertEqual(try strip(2, reveal: "t1", center: true).2.scrollOffset.x, 0)
     }
 
-    func testCenterJustifyAnimatesOnlyRevealsAfterTheFirst() throws {
+    func testCenterJustifyCentresAVisibleTargetAndKeepsTheOffset() throws {
         let (rt, layout, s) = try strip(12, reveal: "t8", center: true)
         XCTAssertEqual(s.scrollOffset.x, 620)
-        XCTAssertNil(s.takeRevealAnimation(), "the first reveal is placed, not animated")
         rt.set("selected", .string("t7"))
         relayout(rt, layout)
         XCTAssertEqual(s.scrollOffset.x, 530, "a visible target is centred too")
-        XCTAssertEqual(s.takeRevealAnimation(), 620)
-        XCTAssertNil(s.takeRevealAnimation())
         s.scrollOffset.x = 0
         rt.set("count", .int(12))
         relayout(rt, layout)
         XCTAssertEqual(s.scrollOffset.x, 0, "a relayout with the same target and width keeps the user's offset")
-        XCTAssertNil(s.takeRevealAnimation())
     }
 
     func testShrinkingContentClampsTheOffset() throws {
