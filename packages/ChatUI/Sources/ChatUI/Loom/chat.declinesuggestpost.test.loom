@@ -35,3 +35,10 @@ test "a comment one character too long is still refused" {
     expectCall("ui.shake", args: ["comment"], count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a comment of only spaces and empty lines is not an unsaved change" {
+    set(comment: "  \n \n")
+    expect(!hasDraft())
+    set(comment: " Too late ")
+    expect(hasDraft())
+}

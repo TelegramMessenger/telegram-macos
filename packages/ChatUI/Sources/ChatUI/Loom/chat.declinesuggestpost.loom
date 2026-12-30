@@ -12,7 +12,7 @@ state comment = ""
 state finished = false
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = !finished && comment != ""
+func hasDraft() = !finished && trim(comment) != ""
 
 on primary() {
     let text = trim(comment)
