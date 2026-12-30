@@ -150,3 +150,22 @@ test "a failed hide of the first active username restores its original position"
     expect(activeCount(items) == 2 && items[0].username == "gold_bot" && items[1].username == "weather_bot" && items[0].active)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "a username change with no answer is put back after 30 seconds" {
+    scenario("silent")
+    tap("external_rain_bot")
+    handle("toggleConfirmed")
+    advance(29999)
+    expect(state("pending") != nil)
+    advance(1)
+    expect(state("items")[2].active == false && state("pending") == nil)
+    expectCall("ui.info", count: 1)
+}
+
+test "a new order with no answer is put back after 30 seconds" {
+    scenario("silent")
+    handle("reordered", args: [1, 0])
+    advance(30000)
+    expect(state("items")[0].username == "weather_bot" && state("pending") == nil)
+    expectCall("ui.info", count: 1)
+}

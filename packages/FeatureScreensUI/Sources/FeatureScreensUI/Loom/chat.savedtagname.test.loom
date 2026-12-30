@@ -100,3 +100,17 @@ test "a previously saved blank tag can be cleared explicitly" {
     expectCall("savedMessages.setTagTitle", args: [["stars": true], nil], count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "a tag rename with no answer gives the button back after 30 seconds" {
+    scenario("silent")
+    set(reaction: ["builtin": "👍"])
+    handle("appear")
+    type("label", "Ideas")
+    handle("primary")
+    advance(29999)
+    expect(submitted)
+    advance(1)
+    expect(!submitted && button.loading == false && label == "Ideas")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}
