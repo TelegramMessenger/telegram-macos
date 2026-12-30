@@ -223,7 +223,7 @@ on timelinePointer(pointer) {
                 if trimDrag.kind == "left" || trimDrag.kind == "right" || trimDrag.moved {
                     emit("play", rangeStart)
                 } else if trimDrag.kind == "range" {
-                    if (!paused || trimDrag.holding) && position != still {
+                    if position != still {
                         still = position
                         seeking = true
                         resumeAfterPreview = true

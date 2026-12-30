@@ -92,6 +92,18 @@ test "Cancel closes a video that was not changed without a question" {
     expectCall("ui.done", args: [nil], count: 1)
 }
 
+test "A second cover tap replaces the paused choice" {
+    handle("timelinePointer", args: [["phase": "down", "x": 100]])
+    handle("timelinePointer", args: [["phase": "up", "x": 100]])
+    handle("previewReady", args: [previewRequest, true])
+    handle("jumpToStill")
+    advance(1200)
+    expect(paused)
+    handle("timelinePointer", args: [["phase": "down", "x": 180]])
+    handle("timelinePointer", args: [["phase": "up", "x": 180]])
+    expect(still == frameAt(180))
+}
+
 test "Cancel asks before a drawn crop is dropped" {
     set(rangeStart: 0, rangeEnd: nil)
     handle("appear")
