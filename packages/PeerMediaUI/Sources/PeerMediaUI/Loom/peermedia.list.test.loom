@@ -379,6 +379,13 @@ test "focus alone keeps the list in place and a new search resets it once" {
     expectCall("scroll.toOffset", args: ["shared", 0, false], count: 1)
 }
 
+test "Link headings follow the same clock as file captions" {
+    set(data: [...data, "timeDifference": 60])
+    set(data: [...data, "midnight": 1704067200 - dateParts(1704067200).tzOffset])
+    expect(sharedLink(["postedAt": data.midnight + 20, "links": [], "title": "News"], data.midnight - 20).day == "")
+    expect(sharedLink(["postedAt": data.midnight + 20, "links": [], "title": "News"], nil).day == formatDate(data.midnight - 40, "MMMMd", appLocale.language))
+}
+
 test "shared links use the skin loading row height" {
     set(data: ["ready": true, "loading": true, "kind": "link", "rows": []])
     expect(element("historySkeleton").frame.height == (listRows([["kind": "link", "postedAt": 1729598400, "links": []]])[0].directory == true ? 280 : 320))
