@@ -44,7 +44,8 @@ func pollTimeText(remaining) {
     let hours = floor(remaining / 3600)
     let minutes = pollTimeDigits(floor((remaining % 3600) / 60))
     let seconds = pollTimeDigits(remaining % 60)
-    return remaining >= 86400 ? l10n("MessageTimer.ShortDays", "\(floor(remaining / 86400))")
+    let days = l10n("MessageTimer.ShortDays", "\(floor(remaining / 86400))")
+    return remaining >= 86400 ? (hours % 24 == 0 ? days : days + " " + l10n("MessageTimer.ShortHours", "\(hours % 24)"))
         : hours > 0 ? "\(hours):\(minutes):\(seconds)" : "\(minutes):\(seconds)"
 }
 
