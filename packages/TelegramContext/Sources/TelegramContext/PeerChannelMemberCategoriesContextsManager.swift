@@ -178,12 +178,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
 
     
     public func fetchParticipant(peerId: EnginePeer.Id, participantId: EnginePeer.Id) -> Signal<RenderedChannelParticipant?, NoError> {
-        let cached: RenderedChannelParticipant? = self.impl.syncWith { impl in
-            return impl[peerId, participantId]
-        }
-        if let cached = cached {
-            return .single(cached)
-        }
+        if let cached = impl.syncWith({ $0[peerId, participantId] }) { return .single(cached) }
         let engine = self.engine
         return engine.peers.fetchChannelParticipant(peerId: peerId, participantId: participantId)
             |> mapToSignal { participant -> Signal<RenderedChannelParticipant?, NoError> in
@@ -216,13 +211,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
     }
     
     public func recent(peerId: EnginePeer.Id, searchQuery: String? = nil, requestUpdate: Bool = true, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
-        let key: PeerChannelMemberContextKey
-        if let searchQuery = searchQuery {
-            key = .recentSearch(searchQuery)
-        } else {
-            key = .recent
-        }
-        return self.getContext(peerId: peerId, key: key, requestUpdate: requestUpdate, updated: updated)
+        getContext(peerId: peerId, key: searchQuery.map(PeerChannelMemberContextKey.recentSearch) ?? .recent, requestUpdate: requestUpdate, updated: updated)
     }
     
     public func recentOnline(peerId: EnginePeer.Id) -> Signal<Int32, NoError> {
@@ -232,12 +221,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
-            let disposable = strongSelf.impl.syncWith({ impl -> Disposable in
-                return impl.recentOnline(engine: strongSelf.engine, peerId: peerId, updated: { value in
-                    subscriber.putNext(value)
-                })
-            })
-            return disposable
+            return strongSelf.impl.syncWith { $0.recentOnline(engine: strongSelf.engine, peerId: peerId, updated: subscriber.putNext) }
             }
             |> runOn(Queue.mainQueue())
     }
@@ -330,11 +314,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
     }
 
     public func addMember(peerId: EnginePeer.Id, memberId: EnginePeer.Id) -> Signal<Void, NoError> {
-        let added = engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
-            |> map(Optional.init)
-            |> `catch` { _ -> Signal<(ChannelParticipant?, RenderedChannelParticipant)?, NoError> in .single(nil) }
-        return replay(added, peerId: peerId) { $0.map { [($0.0, $0.1, nil)] } ?? [] }
-            |> mapToSignal { _ in .complete() }
+        addMembersAllowPartial(peerId: peerId, memberIds: [memberId]) |> mapToSignal { _ in .complete() }
     }
 
     public func addMembersAllowPartial(peerId: EnginePeer.Id, memberIds: [EnginePeer.Id]) -> Signal<[(EnginePeer.Id, AddChannelMemberError)], NoError> {
@@ -351,15 +331,9 @@ public final class PeerChannelMemberCategoriesContextsManager {
     }
 
     public func addMembers(peerId: EnginePeer.Id, memberIds: [EnginePeer.Id]) -> Signal<[EnginePeer.Id], AddChannelMemberError> {
-        let signals: [Signal<(ChannelParticipant?, RenderedChannelParticipant)?, AddChannelMemberError>] = memberIds.map { memberId in
-            engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
-                |> map(Optional.init)
-                |> `catch` { memberIds.count == 1 ? .fail($0) : .single(nil) }
-        }
-        return combineLatest(signals) |> deliverOnMainQueue |> beforeNext { [weak self] results in
-            self?.impl.with { $0.replayAdded(peerId: peerId, results) }
-        } |> map { values in
-            values.compactMap { $0?.1.peer.id }
+        addMembersAllowPartial(peerId: peerId, memberIds: memberIds) |> castError(AddChannelMemberError.self) |> mapToSignal { failures in
+            if memberIds.count == 1, let error = failures.first?.1 { return .fail(error) }
+            return .single(memberIds.filter { id in !failures.contains { $0.0 == id } })
         }
     }
 }

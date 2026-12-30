@@ -418,12 +418,24 @@ final class PageWiringTests: WiringTestCase {
         let context = try account(), group = EnginePeer.Id(5), limited = TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)
         watch("invite.privacyLimited", asModal: true)
         let bot: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(1), .bot(EnginePeer.Id(11))), ignored: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(2), .botDoesntSupportGroups)
+        let provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        var said: [String] = []
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
         for silent in [[], [ignored, (EnginePeer.Id(4), .tooMuchBots)]] { XCTAssertNil(context.openPrivacyLimited(group, silent)) }
         XCTAssertEqual(context.openPrivacyLimited(group, [ignored, bot, (EnginePeer.Id(3), .bot(EnginePeer.Id(12)))]), EnginePeer.Id(11))
         XCTAssertEqual(OpenedScreen.opened.count, 0)
         XCTAssertNil(context.openPrivacyLimited(group, [bot, (EnginePeer.Id(4), .restricted(nil)), ignored, (EnginePeer.Id(5), .limitExceeded), (EnginePeer.Id(6), .restricted(limited)), (EnginePeer.Id(7), .notMutualContact), (EnginePeer.Id(8), .tooMuchJoined), (EnginePeer.Id(9), .generic), (EnginePeer.Id(10), .kicked)]))
-        XCTAssertEqual(OpenedScreen.opened.map { $0.state["ids"] }, [.list((4 ... 10).map(Value.int))])
+        XCTAssertEqual(OpenedScreen.opened.map { $0.state["ids"] }, [[4, 6]])
         XCTAssertEqual(OpenedScreen.opened.first?.native("forbidden"), [limited])
+        waitUntil("The first other reason is said") { said.count == 1 }
+        let reasons: [(AddChannelMemberError, String)] = [(.limitExceeded, "Group.UsersTooMuchError"), (.notMutualContact, "GroupInfo.AddUserLeftError"), (.tooMuchJoined, "Invite.ChannelsTooMuch"), (.kicked, "Channel.AddUserKickedError"), (.generic, "UnknownError")]
+        for (error, key) in reasons {
+            said = []
+            XCTAssertNil(context.openPrivacyLimited(group, [(EnginePeer.Id(5), error)]))
+            waitUntil("\(key) is said") { said.count == 1 && said[0].contains(translate(key: key, []).debugDescription) }
+        }
+        XCTAssertEqual(OpenedScreen.opened.count, 1)
     }
 
     func testChannelReactionsShowsTheRequiredBoostLevel() throws {
