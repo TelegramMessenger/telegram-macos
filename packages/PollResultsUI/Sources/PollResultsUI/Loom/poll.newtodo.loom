@@ -95,9 +95,9 @@ func canSave() = data.ready && count(keptTasks()) <= taskLimit() && count(sentTa
 func draft() = ["title": checklistTitle, "titleEntities": titleEntities, "tasks": sentTasks(), "othersCanComplete": othersCanComplete, "othersCanAdd": othersCanAdd]
 func initialOthersCanComplete() = data.othersCanComplete ?? true
 func initialOthersCanAdd() = data.othersCanAdd ?? true
-func taskContent(rows) = map(filter(rows, task => task.taskId != nil || task.text != ""), task => [task.taskId, task.text, task.entities ?? []])
+func taskContent(rows) = map(filter(rows, task => task.taskId != nil || trim(task.text) != ""), task => [task.taskId, trim(task.text), task.entities ?? []])
 func hasDraft() = data.ready && (
-    checklistTitle != (data.title ?? "") || titleEntities != data.titleEntities ||
+    trim(checklistTitle) != trim(data.title ?? "") || titleEntities != data.titleEntities ||
     othersCanComplete != initialOthersCanComplete() ||
     (othersCanComplete && othersCanAdd != initialOthersCanAdd()) ||
     taskContent(tasks) != taskContent(data.tasks)
