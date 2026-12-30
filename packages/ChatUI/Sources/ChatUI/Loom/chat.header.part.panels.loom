@@ -311,7 +311,7 @@ component HeaderBotAd(p, status, width, ns) {
             .accessibility(p.what, role: "button")
             .onTap { emit("botAdMenu", ns) }
         TintedLabel(text: p.header, font: "body", ink: "text", weight: "medium").frame(maxWidth: p.headerWidth).margin(leading: 20, top: botAdHeaderY(p)).accessibility(role: "none")
-        BotAdText(p: p, ns: ns).accessibility(role: "none")
+        BotAdText(p: p, ns: ns)
         if (p.mediaCount ?? 0) > 0 {
             BotAdMedia(p: p, status: status, width: width, ns: ns)
         } else {
