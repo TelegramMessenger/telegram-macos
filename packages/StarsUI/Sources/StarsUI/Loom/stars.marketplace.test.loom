@@ -394,3 +394,17 @@ test "the gifts for resale and the gifts that are not for sale are written with 
     set(offMarket: true)
     expect(element("marketSubtitle").text == formatNumber(1171) + " gifts")
 }
+
+test "buying a gift without an answer can be closed after its own 30 seconds" {
+    handle("resaleState", args: ["paying", nil])
+    advance(20000)
+    handle("resaleState", args: ["failed", "Failed"])
+    handle("resaleState", args: ["paying", nil])
+    advance(29999)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(resalePending)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}

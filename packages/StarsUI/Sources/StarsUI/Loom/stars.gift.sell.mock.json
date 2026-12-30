@@ -1,5 +1,10 @@
 {
   "scenarios": {
+    "silent": {
+      "libraries": {"gifts.listForSale": {"sequence": [{"error": "failed", "delayMs": 20000}, {"value": null, "delayMs": 45000}]}},
+      "state": {"amountText": "500", "currency": "stars"},
+      "actions": [{"handle": "appear"}, {"handle": "primary"}]
+    },
     "listing": {
       "libraries": {"gifts.listForSale": {"error": "failed", "delayMs": 500}},
       "state": {"amountText": "500", "currency": "stars"},

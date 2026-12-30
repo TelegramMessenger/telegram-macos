@@ -21,6 +21,7 @@ import audio
 import haptic
 import v from "loom:vec3"
 import "./stars.gift.craft.time.loom"
+import "telegram:refusals"
 
 shader giftCraftAnvilPull """
 float ap_hash(float2 p) {
@@ -699,6 +700,8 @@ state canClose = true
 state initialized = false
 state initialInSlot = false
 state requesting = false
+state overdue = false
+state limit = nil
 state introPending = false
 state result = nil
 state craftTint = nil
@@ -856,6 +859,7 @@ func shownH() = min(mh(), shown == nil || shown.height <= 0 ? mh() : shown.heigh
 func mh() = modalH + ((phase == "idle" || clock - craftAt < 0.8) && dialRows() == 2 ? 66 : 0)
 func giftCount() = count(filter(giftList, g => g != nil))
 func busy() = requesting || crafting()
+func locked() = busy() && !overdue
 func cardShown() = cardAt > -50
 func cardT() = clock - cardAt
 func cardK() = !cardShown() ? 0 : (cardT() >= 1 ? 1 : 1 - v.exp(0 - cardT() * 7.5) * cos(cardT() * 10.5))
@@ -1142,6 +1146,8 @@ on picked(slot, gift) {
 }
 
 on crafted(r) {
+    limit.cancel()
+    overdue = false
     requesting = false
     if r.outcome == "success" && r.gift != nil {
         result = decorate(r.gift)
@@ -1163,7 +1169,7 @@ on crafted(r) {
 }
 
 on close() {
-    if !busy() {
+    if !locked() {
         finishWindow()
     }
 }
@@ -1229,6 +1235,7 @@ func resetAll() {
 }
 
 func craftNow() {
+    if overdue { ui.info(l10n("Monetization.Transaction.Pending")) }
     if !data.ready || giftCount() == 0 || !has(0) || phase != "idle" || requesting || pendRm >= 0 { return }
     if demo {
         requesting = true
@@ -1245,6 +1252,7 @@ func craftNow() {
     }
     requesting = true
     canClose = false
+    limit = after(saveReplyTimeout / 1000) { overdue = true }
     haptic.tap("generic")
     gifts.craft(giftIds())
 }
@@ -1589,7 +1597,7 @@ on tick(dt) {
     }
     let lockTarget = busy() ? 1 : 0
     if abs(lockTarget - lockA) > 0.002 { lockA = lockA + (lockTarget - lockA) * min(1, dt * 9) } else if lockA != lockTarget { lockA = lockTarget }
-    if canClose == busy() { canClose = !busy() }
+    if canClose == locked() { canClose = !locked() }
     let aliveDust = filter(dusts, d => clock - d.t < 1.7)
     if count(aliveDust) != count(dusts) { dusts = aliveDust }
     if collapseAt > -50 && !fxFired && clock - collapseAt >= collapseTime { failImpact() }
@@ -2052,7 +2060,7 @@ component FailFace() {
 component ModalChrome() {
     ZStack(alignment: .top) {
         HStack(spacing: 0) {
-            RoundIcon(kind: "close", id: "craft.close").opacity(1 - 0.6 * lockA).onTap { if !busy() { finishWindow() } }.accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+            RoundIcon(kind: "close", id: "craft.close").opacity(1 - 0.6 * lockA).onTap { if !locked() { finishWindow() } }.accessibility(l10n("VoiceOver.Common.Close"), role: "button")
             Spacer()
             HStack(spacing: 8, alignment: .center) {
                 TintedLabel(text: l10n("StarGift.Craft.Title"), font: 17, ink: "#FFFFFF", weight: "semibold").lineLimit(1).id("craft.title")
