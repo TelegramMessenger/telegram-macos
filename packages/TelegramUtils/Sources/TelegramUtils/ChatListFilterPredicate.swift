@@ -55,7 +55,7 @@ private func applyCommunityChatListSummaries(_ list: EngineChatList, account: Ac
         return nil
     }
     guard !communityIds.isEmpty else { return .single(list) }
-    return communityChatListItemSummaries(postbox: account.postbox, communityIds: communityIds) |> map { summaries in
+    return TelegramEngine(account: account).messages.communityChatListItemSummaries(communityIds: communityIds) |> map { summaries in
         let newItems = list.items.map { item -> EngineChatList.Item in
             if case .community = item.renderedPeer.peer, let summary = summaries[item.renderedPeer.peerId], summary.hasLinkedPeers {
                 return item.withUpdatedCommunitySummary(messages: summary.topMessage.map { [$0] } ?? item.messages, readCounters: summary.readCounters ?? item.readCounters)
