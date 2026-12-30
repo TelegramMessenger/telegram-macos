@@ -34,11 +34,11 @@ func accessoryLinkItems(m) {
         : accessoryChoice(item.title, accessoryLinkId(item), item.icon != nil))
 }
 
-func accessoryEditItems(m) = (m.media ? [["title": m.inverted ? l10n("PreviewSender.MoveTextDown") : l10n("PreviewSender.MoveTextUp"), "id": "edit.invert", "icon": m.inverted ? "menu_sort_down" : "menu_sort_up"]] : [])
+func accessoryEditItems(m) = (m.movesCaption ? [["title": m.inverted ? l10n("PreviewSender.MoveTextDown") : l10n("PreviewSender.MoveTextUp"), "id": "edit.invert", "icon": m.inverted ? "menu_sort_down" : "menu_sort_up"]] : [])
     + (m.media && m.added ? [["title": l10n("PreviewSender.RemoveMedia"), "id": "edit.removeMedia", "icon": "menu_clear_history"]] : [])
 
 func accessoryEditChange(m, id) = !m.media ? [:]
-    : id == "edit.invert" ? ["inverted": !m.inverted]
+    : id == "edit.invert" && m.movesCaption ? ["inverted": !m.inverted]
     : id == "edit.removeMedia" && m.added ? ["media": false] : [:]
 
 func accessoryNamesHidden(m) = m.hidden || m.captionsHidden

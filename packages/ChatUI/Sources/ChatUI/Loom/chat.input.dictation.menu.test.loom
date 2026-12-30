@@ -1,5 +1,5 @@
 test "Live dictation offers dictate with ⌘R and the shortcut submenu" {
-    handle("menu", args: [["recorded": false, "live": true, "active": false, "recording": false, "shortcut": "automatic"]])
+    handle("menu", args: [["recorded": false, "live": true, "active": false, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expectCall("ui.menu", args: ["picked", [
         ["title": "Dictate", "id": "dictate", "key": "⌘R"],
         ["title": keyLabel("⌘R: Automatic"), "items": [
@@ -13,9 +13,9 @@ test "Live dictation offers dictate with ⌘R and the shortcut submenu" {
 }
 
 test "While dictating only the shortcut submenu is left, and without live dictation nothing" {
-    expect(count(dictationMenu(["live": true, "active": true, "shortcut": "dictate"])) == 1)
-    expect(dictationMenu(["live": true, "active": true, "shortcut": "dictate"])[0].title == keyLabel("⌘R: Dictate"))
-    handle("menu", args: [["recorded": false, "live": false, "active": false, "recording": false, "shortcut": "dictate"]])
+    expect(count(dictationMenu(["live": true, "active": true, "shortcut": "dictate", "shortcutKey": "cmd+R"])) == 1)
+    expect(dictationMenu(["live": true, "active": true, "shortcut": "dictate", "shortcutKey": "cmd+R"])[0].title == keyLabel("⌘R: Dictate"))
+    handle("menu", args: [["recorded": false, "live": false, "active": false, "recording": false, "shortcut": "dictate", "shortcutKey": "cmd+R"]])
     expectCall("ui.menu", count: 0)
 }
 
@@ -69,7 +69,7 @@ test "A recognizer without automatic punctuation offers only the language" {
 }
 
 test "The voice button shows the menu and reports the pick" {
-    handle("menu", args: [["recorded": false, "live": true, "active": true, "recording": false, "shortcut": "record"]])
+    handle("menu", args: [["recorded": false, "live": true, "active": true, "recording": false, "shortcut": "record", "shortcutKey": "cmd+R"]])
     expectCall("ui.menu", args: ["picked", [["title": keyLabel("⌘R: Record Message"), "items": [
         ["title": keyLabel("What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty."), "wrap": 240, "tail": false, "enabled": false],
         ["separator": true],
@@ -82,7 +82,26 @@ test "The voice button shows the menu and reports the pick" {
 }
 
 test "Recording hides start and a missing recognizer has no recorded menu" {
-    expect(count(dictationMenu(["live": true, "recording": true, "shortcut": "automatic"])) == 1)
+    expect(count(dictationMenu(["live": true, "recording": true, "shortcut": "automatic", "shortcutKey": "cmd+R"])) == 1)
     expect(dictationMenu(["recorded": true]) == [])
     expect(languageOption([["id": "en-GB"], ["id": "en-US"]], "en-US").id == "en-US")
+}
+
+test "The menu names the key the action has now" {
+    handle("menu", args: [["recorded": false, "live": true, "active": false, "recording": false, "shortcut": "automatic", "shortcutKey": "opt+cmd+J"]])
+    expectCall("ui.menu", args: ["picked", [
+        ["title": "Dictate", "id": "dictate"],
+        ["title": keyLabel("⌥⌘J: Automatic"), "items": [
+            ["title": keyLabel("What ⌥⌘J does in the message field. Automatic dictates when the field has text and records a message when it is empty."), "wrap": 240, "tail": false, "enabled": false],
+            ["separator": true],
+            ["title": "Automatic", "id": "shortcut.automatic", "checked": true],
+            ["title": "Record Message", "id": "shortcut.record", "checked": false],
+            ["title": "Dictate", "id": "shortcut.dictate", "checked": false],
+        ]],
+    ]], count: 1)
+}
+
+test "Without a key the menu promises none and has no choice for it" {
+    expect(dictationMenu(["live": true, "active": false, "recording": false, "shortcut": "record", "shortcutKey": ""]) == [["title": "Dictate", "id": "dictate"]])
+    expect(dictationMenu(["live": true, "active": true, "shortcut": "record", "shortcutKey": ""]) == [])
 }
