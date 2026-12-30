@@ -152,3 +152,8 @@ test "the switch of a routine says which routine it pauses" {
     expect(routineSwitchName(state("data").routines[0]) == "Daily digest")
     expect(routineSwitchName(["key": "r9", "kind": "schedule", "title": ""]) == "Routine")
 }
+
+test "the speed menu marks the speed of the agent" {
+    scenario("agent")
+    expect(count(where(speedMenu(), "checked", true)) == 1 && where(speedMenu(), "checked", true)[0].id == "fast")
+}

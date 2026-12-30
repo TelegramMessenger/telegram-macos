@@ -52,11 +52,11 @@ func speedTitle(speed) = speed == "fast"
         ? l10n("AIAgent.ProfileController.SpeedDeep")
         : l10n("AIAgent.ProfileController.SpeedAuto")
 
-func speedMenu() = [
+func speedMenu() = map([
     ["title": l10n("AIAgent.ProfileController.SpeedAuto"), "id": "auto"],
     ["title": l10n("AIAgent.ProfileController.SpeedFast"), "id": "fast"],
     ["title": l10n("AIAgent.ProfileController.SpeedDeep"), "id": "deep"],
-]
+], item => [...item, "checked": speedTitle(item.id) == speedTitle(profileAgent().speed)])
 
 func removalText() {
     let hooks = count(filterEq(data.routines, "kind", "hook"))
