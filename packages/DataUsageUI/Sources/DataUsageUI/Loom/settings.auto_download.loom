@@ -35,9 +35,10 @@ on toggle(id) {
         autoDownload.toggle(category, id)
     }
 }
+func sizeChoices() = data.fileSize == nil || contains(sizeLimits, data.fileSize) ? sizeLimits : sortBy(sizeLimits + [data.fileSize], size => size)
 on select(id, index) {
-    if id == "size" && data.fileSize != nil && !(groupedDownloads && sourceField != "") && index >= 0 && index < count(sizeLimits) {
-        autoDownload.setSize(category, sizeLimits[index])
+    if id == "size" && data.fileSize != nil && !(groupedDownloads && sourceField != "") && index >= 0 && index < count(sizeChoices()) {
+        autoDownload.setSize(category, sizeChoices()[index])
     }
 }
 
@@ -73,7 +74,7 @@ SettingsPage(ready: data.ready, sections: [
     ["id": "size", "hidden": data.fileSize == nil || (groupedDownloads && sourceField != "")]
 ]) {
     slot section(s) {
-        let sizeIndex = max(0, count(filter(sizeLimits, size => size <= data.fileSize)) - 1)
+        let sizeIndex = max(0, count(filter(sizeChoices(), size => size <= data.fileSize)) - 1)
         if groupedDownloads {
             HStack(spacing: 0) {
                 ListSectionCaption(text: l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
@@ -90,7 +91,7 @@ SettingsPage(ready: data.ready, sections: [
                     .frame(height: 15).fillWidth().margin(h: 22, v: 8).id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"), value: sizeLabel(data.fileSize))
             } else {
                 ZStack(alignment: .top) {
-                    StepSliderRow(value: sizeIndex, steps: map(sizeLimits, size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
+                    StepSliderRow(value: sizeIndex, steps: map(sizeChoices(), size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
                     Label(text: sizeLabel(data.fileSize), role: .callout, tone: .secondary).lineLimit(1).padding(top: 12)
                 }
             }
