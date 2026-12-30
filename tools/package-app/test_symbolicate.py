@@ -109,6 +109,10 @@ class LinuxCrashTests(Folder):
     def test_a_crash_of_a_stripped_program_is_read_with_the_kept_symbols(self):
         self.check_linux_stack()
 
+    def test_interactive_symbolizer_format_does_not_hide_frames(self):
+        with patch.dict(os.environ, {"LLVM_SYMBOLIZER_OPTS": "--pretty-print"}):
+            self.check_linux_stack()
+
     def test_a_fixed_address_executable_uses_the_same_report_offsets(self):
         self.check_linux_stack("-no-pie")
 
