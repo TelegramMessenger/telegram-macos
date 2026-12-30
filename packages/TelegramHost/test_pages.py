@@ -1406,6 +1406,47 @@ class PageSelectionTests(unittest.TestCase):
                     pages.main()
             self.assertEqual(stopped.exception.code, f"The output path is a folder: {folder}.")
 
+    def test_output_requires_a_writable_file_or_parent_before_discovery(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary).resolve()
+            existing = folder / "report.md"
+            existing.write_bytes(b"old")
+            for output, checked in ((existing, existing), (folder / "new.md", folder)):
+                with self.subTest(output=output), patch.object(sys, "argv", ["pages.py", "--output", str(output)]), \
+                        patch.object(pages.os, "access", return_value=False) as access, patch.object(pages, "registry") as registry:
+                    with self.assertRaises(SystemExit) as stopped:
+                        pages.main()
+                    self.assertIn(str(output), str(stopped.exception))
+                    access.assert_called_once_with(checked, pages.os.W_OK if output == existing else pages.os.W_OK | pages.os.X_OK)
+                    registry.assert_not_called()
+            self.assertEqual(existing.read_bytes(), b"old")
+            self.assertFalse((folder / "new.md").exists())
+
+    def test_inaccessible_output_path_stops_before_discovery(self):
+        with patch.object(sys, "argv", ["pages.py", "--output", "report.md"]), \
+                patch.object(Path, "is_dir", side_effect=PermissionError(13, "Permission denied")), \
+                patch.object(pages, "registry") as registry, self.assertRaises(SystemExit) as stopped:
+            pages.main()
+        self.assertIn("report.md", str(stopped.exception))
+        self.assertIn("Permission denied", str(stopped.exception))
+        registry.assert_not_called()
+
+    def test_output_symlink_loop_stops_before_discovery(self):
+        with patch.object(sys, "argv", ["pages.py", "--output", "report.md"]), \
+                patch.object(Path, "resolve", side_effect=RuntimeError("Symlink loop")), \
+                patch.object(pages, "registry") as registry, self.assertRaises(SystemExit) as stopped:
+            pages.main()
+        self.assertIn("report.md", str(stopped.exception))
+        self.assertIn("Symlink loop", str(stopped.exception))
+        registry.assert_not_called()
+
+    def test_failed_report_write_names_the_file(self):
+        target = Path("report.md")
+        with patch.object(Path, "write_text", side_effect=OSError(28, "No space left")), self.assertRaises(SystemExit) as stopped:
+            pages.save(target, "report")
+        self.assertIn(str(target), str(stopped.exception))
+        self.assertIn("No space left", str(stopped.exception))
+
     def test_an_unreadable_page_registry_is_refused_with_its_path(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary).resolve()
