@@ -83,10 +83,8 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         ) |> deliverOnMainQueue
         _ = peerData.start(next: { peer, invitation in
             guard let peer = peer?._asPeer() else { return }
-            var exportedLink: String?
-            if case let .link(link, _, _, _, _, _, _, _, _, _, _, _, _)? = invitation { exportedLink = link }
             let link = PeerInfoRowPolicy.shareLink(prefix: context.meUrlPrefix, address: peer.addressName,
-                                                   peer: "\(peer.id.id)", invitation: exportedLink)
+                                                   peer: "\(peer.id.id)", invitation: invitation?.link)
             LoomScreens.present("share.modal", context: context, state: ["link": .string(link)])
         })
     }
