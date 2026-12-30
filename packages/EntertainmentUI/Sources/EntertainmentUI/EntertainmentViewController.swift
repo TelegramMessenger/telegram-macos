@@ -121,7 +121,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
             warmShellMaterial()
             return
         }
-        DispatchQueue.main.async { [weak self, weak panelScreen] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak panelScreen] in
             guard let self, let panelScreen, !panelScreen.isLoaded() else { return }
             let size = EntertainmentPanel.geometry(windowHeight: self.context.window.frame.height)?.size ?? .zero
             panelScreen.loadViewIfNeeded(size.bounds)
