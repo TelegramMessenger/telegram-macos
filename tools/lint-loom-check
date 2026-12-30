@@ -74,6 +74,9 @@ def main(argv):
     parser.add_argument("--update-baseline", action="store_true", help="lower the recorded counts to today's, never raise one (creates the file on the first run)")
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
+    if not os.path.isdir(root):
+        print(f"error: {root} is not a folder")
+        return 1
     if not os.path.isfile(os.path.join(root, NEEDED)):
         print("loom check: skipped, the pinned Loom doesn't know which lists grow yet")
         return 0
