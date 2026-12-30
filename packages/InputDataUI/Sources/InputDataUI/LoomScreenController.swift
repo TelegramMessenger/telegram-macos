@@ -166,13 +166,9 @@ public enum LoomScreenSource {
             if Self.claimDefaultExport(key) {
                 let source = self
                 (Self.exportQueueForTesting ?? Self.exportQueue).async {
-                    guard let text = source.bundledSource else {
-                        Self.releaseDefaultExport(key)
-                        return
-                    }
-                    if !resolver.exportDefault(id: id, source: text) {
-                        Self.releaseDefaultExport(key)
-                    }
+                    defer { Self.releaseDefaultExport(key) }
+                    guard let text = source.bundledSource else { return }
+                    _ = resolver.exportDefault(id: id, source: text)
                 }
             }
         }

@@ -152,6 +152,28 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: secondExport, encoding: .utf8), sourceText)
     }
 
+    func testEmbeddedScreenRefreshesDefaultSourceWhenReopened() throws {
+        let id = "test.embedded.export-refresh-\(UUID().uuidString)"
+        let firstSource = "Text(\"First\")"
+        let secondSource = "Text(\"Second\")"
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let queue = DispatchQueue(label: "loom.embedded.export-refresh-test")
+        let previousQueue = LoomScreenSource.exportQueueForTesting
+        LoomScreenSource.exportQueueForTesting = queue
+        defer { LoomScreenSource.exportQueueForTesting = previousQueue }
+
+        let first = LoomScreenSource.screen(id: id, bundled: firstSource)
+        _ = try XCTUnwrap(LoomEmbeddedScreen(first, environment: makeEnvironment(overrides: root), account: nil, frame: frame))
+        queue.sync {}
+        let exported = root.appendingPathComponent("\(id).default.loom")
+        XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), firstSource)
+
+        let second = LoomScreenSource.screen(id: id, bundled: secondSource)
+        _ = try XCTUnwrap(LoomEmbeddedScreen(second, environment: makeEnvironment(overrides: root), account: nil, frame: frame))
+        queue.sync {}
+        XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), secondSource)
+    }
+
     func testEmbeddedScreenRetriesDefaultExportAfterWriteFailure() throws {
         let id = "test.embedded.export-retry-\(UUID().uuidString)"
         let sourceText = "Text(\"Exported\")"
