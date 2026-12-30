@@ -150,6 +150,18 @@ class LintPlatformGatesTests(unittest.TestCase):
                     self.assertEqual(output, f"error: {lint.BASELINE}: expected a JSON object\n")
                 self.assertEqual(Path(self.root, lint.BASELINE).read_text(), text)
 
+    def test_an_allowlist_that_is_not_an_object_is_refused(self):
+        self.write(MAC, "#if os(macOS)\nstruct A {}\n#endif\n")
+        for text in ("[]", "null", '"allow"', "7", json.dumps([{"path": MAC, "reason": "a system class"}])):
+            with self.subTest(text=text):
+                self.write(lint.ALLOWLIST, text)
+                for args in (("--ci",), ("--allowed",), ("--update-baseline",)):
+                    code, output = self.run_lint(*args)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(output, f"error: {lint.ALLOWLIST}: expected {{\"allow\": [entries]}}\n")
+        self.write(lint.ALLOWLIST, "{}")
+        self.assertIn(MAC + " stands whole", self.run_lint("--ci")[1])
+
     def test_indented_gated_types_are_detected(self):
         self.write(MAC, "struct Shared {}\n#if os(Linux)\n    struct A {}\n#else\n    struct A {}\n#endif\n")
         code, output = self.run_lint("--ci")
