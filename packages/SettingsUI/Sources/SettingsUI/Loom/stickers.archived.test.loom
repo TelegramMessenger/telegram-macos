@@ -70,3 +70,8 @@ test "a pack whose removal is refused stays in the list and the page says so" {
     tap("remove-19")
     expectCall("ui.confirm", count: 2)
 }
+
+test "the remove button of an archived pack says Remove and which pack" {
+    expect(element("remove-19").exists && element("remove-27").exists)
+    expect(removePackName("Cats") == "Remove, Cats")
+}
