@@ -68,6 +68,11 @@ test "picker localizes sale counts and floor prices while owned counts stay ungr
     expect(element("item.model:1").text == "Gold 12005")
 }
 
+test "No matching traits cannot count as all selected" {
+    set(query: "moon", items: [["id": "1", "name": "Sun", "count": 1]], checked: [])
+    expect(!allChecked())
+}
+
 test "backdrop swatches keep the picker icon slot" {
     set(kind: "backdrop", checked: ["backdrop:1"], useUnchecked: false, items: [["id": "backdrop:1", "name": "Dusk", "count": 1, "backdrop": ["#663399", "#220033"]]])
     expect(element("swatch.backdrop:1").frame.width == 36)
