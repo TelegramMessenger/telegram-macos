@@ -487,6 +487,48 @@ class ScriptTests(unittest.TestCase):
             for name in packages:
                 self.assertEqual(f"SKIPPED in {name}:" in output, not whole)
 
+    def test_reduced_engine_products_are_checked_in_the_prefix(self):
+        shutil.copyfile(TOOLS.parent / tool.LIST, self.root / tool.LIST)
+        names = ["ChatListUI", "HTMLBubbles", "ImageCanvasUI", "LottiePlayer", "GroupCallScreenUI", "CallVideoLayer"]
+        summary = self.root / "summary.md"
+        tool.os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+        for full in (False, True):
+            summary.write_text("")
+            for name in names:
+                package = self.root / "packages" / name
+                package.mkdir(exist_ok=True)
+                (package / "Package.swift").touch()
+                products = [{"name": name if full else "Rules", "type": {"library": ["automatic"]}}]
+                (package / "describe.json").write_text(json.dumps({"products": products, "targets": [{"name": name}]}))
+            code, output = self.run_tool(*names)
+            self.assertEqual(code, 0)
+            for report in (output, summary.read_text(encoding="utf-8")):
+                self.assertIn(f"{len(names) if full else 0} of {len(names)} packages build whole.", report)
+                for name in names:
+                    result = "built" if full else "built in part, the rest SKIPPED"
+                    self.assertRegex(report, rf"\| {name} \| \d+ \| {result} \|")
+            self.assertEqual(["--disable-build-manifest-caching" in line for line in self.calls()],
+                             [False, False, False, False, True, True])
+            (self.root / "calls").unlink()
+
+    def test_required_products_after_the_bridge_is_ready(self):
+        self.record("First", engine=["Second", "Crashing", "Broken"])
+        path = self.root / tool.LIST
+        listed = json.loads(path.read_text())
+        listed["requiredProducts"] = {"Second": "Product", "Crashing": "Missing", "Broken": "Missing"}
+        path.write_text(json.dumps(listed))
+        self.swift_product("First", {"executable": None}, "Loom")
+        self.swift_product("Second", {"library": ["automatic"]}, "Loom")
+        (self.root / "packages/Crashing/describe.json").write_text("not JSON")
+        self.bridge()
+        tool.os.environ["TELEGRAM_ENGINE"] = "/engine"
+        code, output = self.run_tool()
+        self.assertEqual(code, 1)
+        self.assertIn("2 of 4 packages build whole.", output)
+        self.assertIn("SKIPPED in Crashing:", output)
+        self.assertIn("Failed: Broken.", output)
+        self.assertNotIn("SKIPPED in Second:", output)
+
     def test_named_helpers_require_each_service_and_its_tests(self):
         shutil.copyfile(TOOLS.parent / tool.LIST, self.root / tool.LIST)
         captions = ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsCoreTests"]
@@ -572,6 +614,11 @@ class ListTests(unittest.TestCase):
         self.assertGreaterEqual(len(names), 15)
         self.assertEqual(names, sorted(set(names), key=str.lower))
         self.assertEqual(listed["engine"], sorted(listed["engine"], key=str.lower))
+        for name, product in listed["requiredProducts"].items():
+            self.assertIn(name, listed["engine"])
+            self.assertIsInstance(product, str)
+            self.assertTrue(product.strip(), name)
+        self.assertLessEqual(set(listed["refreshManifest"]), set(listed["requiredProducts"]))
         self.assertLessEqual(set(listed["only"]), set(tool.whole(listed)))
         self.assertLessEqual(set(listed["only"].values()), {"linux", "windows"})
         every = [*tool.whole(listed), *listed["blocked"]]

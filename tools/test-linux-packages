@@ -87,9 +87,13 @@ def skipped(name, listed, prefix=()):
     return part["skips"]
 
 
-def requires_bridge(name, prefix):
+def has_product(description, product):
+    products = (description or {}).get("products")
+    return isinstance(products, list) and any(isinstance(item, dict) and item.get("name") == product for item in products)
+
+
+def requires_bridge(name, prefix, description):
     try:
-        description = package_json(name, prefix, "describe", "--type", "json")
         if not any("executable" in p["type"] or p["type"].get("library") == ["dynamic"]
                    for p in description["products"]):
             return False
@@ -186,13 +190,20 @@ def main(argv=None):
     bridge_ready = None
     for name in names:
         print(f"Building {name}", flush=True)
+        started = time.time()
+        product = listed.get("requiredProducts", {}).get(name)
+        description = None
+        if product or bridge_ready is not True:
+            description = package_json(name, options.prefix, "describe", "--type", "json")
+        if product and not has_product(description, product):
+            skips.setdefault(name, f"SwiftPM did not report the {product} product. Check TELEGRAM_ENGINE and the package dependencies")
         if name in skips:
             print(f"SKIPPED in {name}: {skips[name]}", flush=True)
-        started = time.time()
-        needs_bridge = bridge_ready is not True and requires_bridge(name, options.prefix)
+        needs_bridge = bridge_ready is not True and requires_bridge(name, options.prefix, description)
         if needs_bridge and bridge_ready is None:
             bridge_ready = prepare_bridge(bridge_prefix)
-        if (needs_bridge and not bridge_ready) or build(name, options.prefix, refresh_manifest=name in listed.get("partial", {})):
+        refresh = name in listed.get("partial", {}) or name in listed.get("refreshManifest", [])
+        if (needs_bridge and not bridge_ready) or build(name, options.prefix, refresh_manifest=refresh):
             failed.append(name)
         lines.append(f"| {name} | {time.time() - started:.0f} | {'failed' if name in failed else 'built in part, the rest SKIPPED' if name in skips else 'built'} |")
     if skips:
