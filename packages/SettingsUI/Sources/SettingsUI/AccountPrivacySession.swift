@@ -19,7 +19,9 @@ import TelegramEngineBackend
 public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
     public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard read.operation == .privacyState else { return nil }
-        emit(LoomAppDataUpdate(initialRecord()))
+        emit(LoomAppDataUpdate(Self.record(loaded: false, context: context, content: nil, privacy: initialSettings, webSessions: 0,
+                    recentPeers: .disabled, twoStep: twoStepCurrent, hasPasscode: context.sharedContext.appEncryptionValue.hasPasscode(),
+                    blocked: nil, loginEmail: nil, passkeys: nil)))
         return state.start(next: { emit(LoomAppDataUpdate($0)) }).dispose
     }
 
@@ -49,19 +51,24 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
                 LoomScreens.present("settings.privacy.passkeys", context: context, native: ["passkeys": passkeysCurrent], source: source, onClose: { [weak self] in self?.reloadPasskeys() })
             }
         case "hiddenChats": _ = LoomScreens.open("hiddenchats.phrase", context: context, state: ["spaceActions": .bool(HiddenChatsContext.context(for: context.account).isPrivate)])
-        case "globalTimer":
-            whenLoaded(screen) { _, navigation in
-                LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation)
-            }
-        case "messages":
-            whenLoaded(screen) { info, navigation in
-                LoomScreens.open("settings.privacy.messages", context: context, native: ["noPaidMessages": info.noPaidMessages, "globalSettings": info.globalSettings], navigation: navigation)
-            }
         default:
-            guard let kind = SelectivePrivacySettingsKind(rawValue: name) else { return }
-            whenLoaded(screen) { info, navigation in
-                LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)], navigation: navigation)
-            }
+            let kind = SelectivePrivacySettingsKind(rawValue: name)
+            guard name == "globalTimer" || name == "messages" || kind != nil else { return }
+            let signal = context.privacy |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue
+            currentInfoDisposable.set(signal.start(next: { [weak screen] info in
+                guard let info, let screen else { return }
+                let target = screen.navigationController ?? (name == "globalTimer" ? context.bindings.rootNavigation() : nil)
+                guard let navigation = target, navigation.controller === screen else { return }
+                let isInFront = navigation.modal.map { !$0.isClosing && LoomModals.controllers(in: context.window).last === navigation } ?? !LoomModals.has(in: context.window)
+                guard isInFront else { return }
+                if name == "globalTimer" {
+                    LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation)
+                } else if name == "messages" {
+                    LoomScreens.open("settings.privacy.messages", context: context, native: ["noPaidMessages": info.noPaidMessages, "globalSettings": info.globalSettings], navigation: navigation)
+                } else if let kind {
+                    LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)], navigation: navigation)
+                }
+            }))
         }
     }
 
@@ -90,12 +97,6 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
 
     deinit {
         [currentInfoDisposable, twoStepDisposable, passkeysDisposable, loginEmailDisposable].forEach { $0.dispose() }
-    }
-
-    private func initialRecord() -> Value {
-        Self.record(loaded: false, context: context, content: nil, privacy: initialSettings, webSessions: 0,
-                    recentPeers: .disabled, twoStep: twoStepCurrent, hasPasscode: context.sharedContext.appEncryptionValue.hasPasscode(),
-                    blocked: nil, loginEmail: nil, passkeys: nil)
     }
 
     private var state: Signal<Value, NoError> {
@@ -171,15 +172,6 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
             self?.passkeys.set(.single(value))
         }))
     }
-
-    private func whenLoaded(_ screen: LoomScreenController?, _ open: @escaping (AccountPrivacySettings, LoomNavigationHost) -> Void) {
-        let signal = context.privacy |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue
-        currentInfoDisposable.set(signal.start(next: { [weak screen, context] value in
-            guard let value, let screen, let navigation = screen.navigationController, navigation.controller === screen else { return }
-            let isInFront = navigation.modal.map { !$0.isClosing && LoomModals.controllers(in: context.window).last === navigation } ?? !LoomModals.has(in: context.window)
-            if isInFront { open(value, navigation) }
-        }))
-    }
 }
 
 public func removeUntilPrivacyAndSecurity(_ navigation: LoomNavigationHost) {
@@ -197,7 +189,7 @@ final class PrivacyFollowUpPage: LoomBoundLibrary, LoomPageBackend {
         guard context.account === backend.engine.account else { return false }
         if case .deleteHiddenSpace = action.fields { if call.ownerScreen?.screenId == "hiddenchats.phrase", HiddenChatsContext.context(for: context.account).isPrivate { HiddenChatsEntry.shared.deleteCurrentSpace?(context.account) }; return true }
         guard case let .setDefaultTimer(seconds) = action.fields else { return false }
-        if let timeout = Int32(exactly: seconds) { backend.privacyChanges.send(backend.engine.privacy.updateGlobalMessageRemovalTimeout(timeout: timeout == 0 ? nil : timeout), as: "globalTimer", for: ["globalTimer"]) }
+        if let timeout = Int32(exactly: seconds) { backend.privacyChanges.setDefaultTimer(timeout) }
         return true
     }
 

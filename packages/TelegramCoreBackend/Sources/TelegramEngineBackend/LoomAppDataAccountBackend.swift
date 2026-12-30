@@ -394,7 +394,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return languageSignal |> map(\.baseLanguageCode) |> distinctUntilChanged |> mapToSignal { [engine] language in
                 engine.localization.getCountriesList(accountManager: accountManager, langCode: language)
             } |> map { countries in LoomAppDataUpdate(.list(countries.map { LoomAppDataRecords.country($0, flag: emojiFlagForISOCountryCode($0.id)) })) }
-        case .defaultTimer: return engine.data.subscribe(EngineItem.Configuration.GlobalAutoremoveTimeout()) |> map { LoomAppDataUpdate(["seconds": .int(Int($0 ?? 0))]) }
+        case .defaultTimer:
+            return combineLatest(queue: .mainQueue(), engine.data.subscribe(EngineItem.Configuration.GlobalAutoremoveTimeout()), privacyChanges.rows)
+                |> map { seconds, rows in LoomAppDataUpdate(["seconds": .int(Int(seconds ?? 0)), "saving": .bool(rows.contains("globalTimer"))]) }
         case .archiveSettings: return privacyChanges.archiveUpdates()
         case .privacySending: return privacyChanges.rows |> map { LoomAppDataUpdate(.list($0.sorted().map(Value.string))) }
         case .checkPublicName, .checkUsername:
@@ -786,10 +788,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         })
     }
 
-    private func setPinnedTopics(_ peer: EnginePeer.Id, _ threads: [Int64]) -> Signal<Never, SetForumChannelTopicPinnedError> {
-        engine.peers.setForumChannelPinnedTopics(id: peer, threadIds: threads)
-    }
-
     public func perform(_ requestAction: LoomActionRequest, _ call: LoomCall) {
         let action = requestAction.operation
         if hooks.page(call)?.perform(requestAction, call, self) == true { return }
@@ -860,7 +858,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let window = hooks.dialogs(call), let move = window.move(from, to) else { return }
             switch move {
             case let .topics(peer, threads):
-                window.cancel = setPinnedTopics(EnginePeer.Id(peer), threads).start().dispose
+                window.cancel = engine.peers.setForumChannelPinnedTopics(id: EnginePeer.Id(peer), threadIds: threads).start().dispose
             case let .chat(folder, archived, peer, anchor, after):
                 let location: TogglePeerChatPinnedLocation = folder.map { .filter($0) } ?? .group(archived ? Namespaces.PeerGroup.archive : .root)
                 let item = EngineChatList.PinnedItem.Id.peer(EnginePeer.Id(peer))
@@ -1029,7 +1027,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setPinnedTopics(_, let values):
             let ids = values.compactMap { $0.asInt.map(Int64.init) }
             guard ids.count == values.count else { return call.fail("invalid") }
-            complete(call, setPinnedTopics(id, ids))
+            complete(call, engine.peers.setForumChannelPinnedTopics(id: id, threadIds: ids))
         case .setDirectMessages(_, let enabled, let stars):
             let save = engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: enabled)
             let request = save |> mapToSignal { _ -> Signal<EnginePeer?, NoError> in .complete() } |> then(engine.refreshedChannel(id)) |> mapToSignal { [engine] peer -> Signal<Bool, NoError> in
@@ -1171,6 +1169,9 @@ public final class LoomPrivacyChanges {
     public typealias Rule = (path: WritableKeyPath<AccountPrivacySettings, SelectivePrivacySettings>, type: UpdateSelectiveAccountPrivacySettingsType)
     private let engine: TelegramEngine, item = EngineItem.Configuration.GlobalPrivacy()
     private let requests = DisposableDict<String>(), sending = ValuePromise<[String: Set<String>]>([:])
+    private let timers = ValuePipe<Signal<Void, NoError>>()
+    private lazy var timerWriter: Void = requests.set((timers.signal() |> throttled).start(), forKey: "globalTimer")
+    private var timerRevision = 0
     private weak var answer: Promise<AccountPrivacySettings?>?
     private var waiting: [String: Set<String>] = [:] {
         willSet { answer = nil }
@@ -1202,6 +1203,18 @@ public final class LoomPrivacyChanges {
     public func send<T>(_ change: Signal<T, NoError>, as name: String, for rows: Set<String>) {
         waiting[name, default: []].formUnion(rows)
         requests.set((change |> deliverOnMainQueue).start(completed: { [weak self] in self?.waiting[name] = nil }), forKey: name)
+    }
+    public func setDefaultTimer(_ seconds: Int32) {
+        _ = timerWriter
+        timerRevision += 1
+        let revision = timerRevision
+        requests.set(nil, forKey: "timerRead")
+        waiting["timerRead"] = ["globalTimer"]
+        let write = deferred { [engine] in engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds) }
+        timers.putNext(write |> deliverOnMainQueue |> beforeCompleted { [weak self] in
+            guard let self, self.timerRevision == revision else { return }
+            self.send(self.asked, as: "timerRead", for: ["globalTimer"])
+        })
     }
     public func change(_ row: String, _ rules: [Rule], _ change: @escaping Change) {
         let earlier = Set(waiting.filter { $0.value.contains(row) }.keys), changes = (earlier.isEmpty ? [] : self.changes[row] ?? []) + [change]

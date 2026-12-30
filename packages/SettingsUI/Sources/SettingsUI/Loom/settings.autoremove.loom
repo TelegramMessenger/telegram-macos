@@ -17,11 +17,13 @@ state pendingSelect = nil
 
 state selectedSeconds = nil
 
-func timeout() = selectedSeconds ?? current.seconds
+func timeout() = selectedSeconds ?? current.seconds ?? 0
 
 func choose(seconds) {
-    if seconds != (timeout() ?? 0) { globalAutoremove.commit(seconds) }
-    selectedSeconds = seconds
+    if seconds != timeout() {
+        selectedSeconds = seconds
+        globalAutoremove.commit(seconds)
+    }
 }
 
 func timerValues(seconds) = current == nil ? [] : timer.offered(timer.autoDeleteChoices(), seconds)
@@ -31,7 +33,7 @@ func customTimers() = map(timer.autoDeletePeriods(), seconds => ["title": timer.
 func pick(id) {
     let seconds = parseInt(id)
     if seconds != nil {
-        if seconds > 0 && (timeout() ?? 0) == 0 {
+        if seconds > 0 && timeout() == 0 {
             pendingSelect = seconds
             ui.confirm("confirmSelect", l10n("GlobalTimer.Confirm.Title"), l10n("GlobalTimer.Confirm.Text", timer.periodTitle(seconds)), l10n("GlobalTimer.Confirm.Ok"))
         } else {
@@ -53,7 +55,7 @@ on confirmSelect() {
 }
 on link(url) {
     let seconds = timeout()
-    if seconds != nil && seconds > 0 {
+    if seconds > 0 {
         try {
             let applied = await globalAutoremove.applyToExisting(seconds)
             if applied { ui.success(1.5) }
@@ -83,11 +85,11 @@ SettingsPage(sections: [
         } else {
             Card {
                 for value in timerValues(timeout()) key value {
-                    TimerRow(value: value, title: value > 0 ? timer.periodTitle(value) : "", selected: value == (timeout() ?? 0))
+                    TimerRow(value: value, title: value > 0 ? timer.periodTitle(value) : "", selected: value == timeout())
                     RowSeparator()
                 }
                 CustomTimeRow(title: l10n("GlobalTimer.SetCustomTime"), id: "custom")
             }
         }
     }
-}.onChange(of: current.seconds) { selectedSeconds = nil }
+}.onChange(of: current) { if current.saving != true { selectedSeconds = nil } }

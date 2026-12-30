@@ -242,17 +242,31 @@ final class PageWiringTests: WiringTestCase {
         messages.handle("open", ["contacts"])
         answerPrivacy(server, [.privacyValueAllowAll], after: "The server is asked for the messages")
         waitUntil("My Contacts is sent") { server.pending.with { $0.map(\.payload) } == [globalSettings(0b1010000)] }
+        answerPrivacy(server, [], messages: 0b1010000)
         let timer = try load(LoomScreens.controller("settings.autoremove", context: context))
-        timer.handle("customPicked", ["86400"])
-        XCTAssertEqual(server.requestCount, 1, "The question whether to turn it on comes first")
-        timer.handle("confirmSelect")
-        waitUntil("The timer is sent") { server.pending.with { $0.map(\.payload) } == [globalSettings(0b1010000), Api.functions.messages.setDefaultHistoryTTL(period: 86400).1.makeData()] }
+        let enable = Api.functions.messages.setDefaultHistoryTTL(period: 86400).1.makeData(), off = Api.functions.messages.setDefaultHistoryTTL(period: 0).1.makeData()
+        for refused in [false, true] {
+            waitUntil("The timer starts off") { timer.slotValue("current") == ["seconds": 0, "saving": false] }
+            timer.handle("customPicked", ["86400"])
+            XCTAssertEqual(server.requestCount, 0, "The question whether to turn it on comes first")
+            timer.handle("confirmSelect")
+            waitUntil("Enable was sent") { server.pending.with { $0.map(\.payload) } == [enable] }
+            timer.handle("open", ["0"])
+            settle()
+            XCTAssertEqual(server.pending.with { $0.map(\.payload) }, [enable], "Off waits for the in-flight write")
+            if refused { server.refuse("TTL_PERIOD_INVALID") } else { try server.reply { Api.Bool.boolTrue.serialize($0, true) } }
+            waitUntil("Off was sent after the earlier reply") { server.pending.with { $0.map(\.payload) } == [off] }
+            XCTAssertEqual(timer.slotValue("selectedSeconds"), 0)
+            try server.reply { Api.Bool.boolTrue.serialize($0, true) }
+            answerPrivacy(server, [], after: "The saved timer is read back")
+            waitUntil("Off remains selected") { timer.slotValue("current") == ["seconds": 0, "saving": false] && timer.slotValue("selectedSeconds") == .null }
+        }
     }
 
     func testALaterPrivacyChangeInAnotherWindowTakesThePlaceOfOneThatIsNotSaved() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server)
         let other = WiredAccount(context.account, shared: context.sharedContext, window: window, environment: environment, isExternal: true)
-        defer { [context, other].forEach { $0.cleanup() } }
+        defer { other.cleanup() }
         let contacts: [Api.PrivacyRule] = [.privacyValueAllowContacts]
         for (account, change, rule) in [(other, SelectivePrivacySettings.enableEveryone(disableFor: [:]), Api.InputPrivacyRule.inputPrivacyValueAllowAll), (context, .disableEveryone(enableFor: [:], enableForCloseFriends: false, enableForPremium: false, enableForBots: false), .inputPrivacyValueDisallowAll)] {
             account.loomAppData.privacyChanges.change("presence", [(\.presence, .presence)]) { $0.presence = change }

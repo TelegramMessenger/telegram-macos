@@ -45,6 +45,28 @@ test "a choice is sent once, and a time set on another device is shown" {
     expectCall("globalAutoremove.commit", args: [604800], count: 2)
 }
 
+test "an older timer appears in the source while Off is saving" {
+    set(current: ["seconds": 0, "saving": false])
+    handle("open", args: ["86400"])
+    handle("confirmSelect")
+    set(current: ["seconds": 0, "saving": true])
+    handle("open", args: ["0"])
+    set(current: ["seconds": 86400, "saving": true])
+    expect(timeout() == 0)
+    set(current: ["seconds": 0, "saving": false])
+    expect(timeout() == 0)
+    expect(selectedSeconds == nil)
+}
+
+test "the server value returns when the last write was refused" {
+    set(current: ["seconds": 86400, "saving": false])
+    handle("open", args: ["0"])
+    set(current: ["seconds": 0, "saving": true])
+    expect(timeout() == 0)
+    set(current: ["seconds": 86400, "saving": false])
+    expect(timeout() == 86400)
+}
+
 test "a month set on another device is the month of the list, once" {
     set(current: ["seconds": 2678400])
     expect(timerValues(2678400) == [0, 86400, 604800, 2678400])
