@@ -18,6 +18,7 @@ public struct ChatMessageFullDate {
     public let forwardDate: Int32?
     public let edited: Bool
     public let cloud: Bool
+    public let imported: Bool
     public var autoDeleteIn: String?
 
     public init(_ message: EngineMessage, timeDifference: TimeInterval, untilOnline: UntilOnline = .none, signature: String?, editDate: Int32?, includesForward: Bool = true) {
@@ -31,6 +32,7 @@ public struct ChatMessageFullDate {
         forwardDate = includesForward ? message.forwardInfo?.date : nil
         edited = message.attributes.contains { ($0 as? EditedMessageAttribute)?.isHidden == false }
         cloud = message.id.namespace == Namespaces.Message.Cloud
+        imported = message.forwardInfo?.flags.contains(.isImported) == true
     }
 
     public var facts: Value {
@@ -40,7 +42,7 @@ public struct ChatMessageFullDate {
             "untilOnline": .bool(untilOnline),
             "untilOnlineTime": .bool(untilOnlineTime),
             "edited": .bool(edited),
-            "cloud": .bool(cloud)
+            "cloud": .bool(cloud), "imported": .bool(imported)
         ]
         record["signature"] = signature.map(Value.string)
         record["editDate"] = editDate.map { .int(Int($0)) }

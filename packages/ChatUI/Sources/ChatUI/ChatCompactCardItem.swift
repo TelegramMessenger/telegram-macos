@@ -205,7 +205,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         } else if let source = ChatCompactGiveawayCard.source(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isBubbled: bubbled),
                   let giveaway = ChatCompactGiveawayCard.make(source, blockWidth: blockWidth) {
             card = .giveaway(giveaway)
-        } else if bubbled || message.forwardInfo == nil, chrome.markup == nil, chrome.forward == nil,
+        } else if bubbled || message.shownForward == nil, chrome.markup == nil, chrome.forward == nil,
                   let source = ChatCompactGiftCodeCard.source(EngineMessage(message), interaction: interaction, presentation: presentation, isIncoming: isIncoming, isBubbled: bubbled),
                   let gift = ChatCompactGiftCodeCard.make(source, blockWidth: blockWidth) {
             card = .gift(gift)
@@ -556,7 +556,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     func openInfo() {
-        guard let peer = chrome.peer, let message = firstMessage else { return }
+        guard let peer = chrome.peer, peer.id.id._internalGetInt64Value() != 0, let message = firstMessage else { return }
         context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
         chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
     }

@@ -55,7 +55,7 @@ class ChatHistoryMessageItem: HostedRowItem {
         let kind = ChatMessageAccessibility.kind(for: message, revealed: revealed)
         let status: ChatMessageAccessibility.Status = incoming ? .none : delivery.failed ? .failed : delivery.sending ? .sending
             : .sent(read: delivery.read, played: consumable(kind) ? (message.consumableContent?.consumed ?? false) : nil)
-        return .init(kind: kind, isIncoming: incoming, authorName: (author ?? message.author)?.displayTitle, announceAuthor: announceAuthor,
+        return .init(kind: kind, isIncoming: incoming, authorName: (author ?? (message.isImported ? message.forwardSender : nil) ?? message.author)?.displayTitle, announceAuthor: announceAuthor,
                      caption: captioned.flatMap { ChatMessageAccessibility.caption(for: $0, kind: kind, revealed: revealed) }, timestamp: message.timestamp,
                      untilOnline: untilOnline, status: status,
                      forward: forwarded ? ChatCompactForward.accessibility(message, accountPeerId: chatInteraction.interactionContext.peerId) : nil,

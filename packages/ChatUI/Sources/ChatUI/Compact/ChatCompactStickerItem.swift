@@ -79,20 +79,11 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
         } else {
             emojiText = nil
         }
-        if data.message.forwardInfo != nil, bubbled {
-            guard let source = ChatCompactForward.source(data.message, entry: entry, interaction: interaction, presentation: presentation, incoming: true, hasBubble: false) else { return nil }
-            bubbleForwardSource = source
-            listForwardSource = nil
-        } else if data.message.forwardInfo != nil, !bubbled {
-            guard let source = ChatCompactForward.source(data.message, entry: entry, interaction: interaction, presentation: presentation,
-                                                         incoming: data.message.isIncoming(interaction.interactionContext.account, false)) else { return nil }
-            bubbleForwardSource = nil
-            listForwardSource = source
-        } else {
-            guard data.message.forwardInfo == nil else { return nil }
-            bubbleForwardSource = nil
-            listForwardSource = nil
-        }
+        let forward = ChatCompactForward.source(data.message, entry: entry, interaction: interaction, presentation: presentation,
+                                                incoming: bubbled || data.message.isIncoming(interaction.interactionContext.account, false), hasBubble: !bubbled)
+        guard data.message.shownForward == nil || forward != nil else { return nil }
+        bubbleForwardSource = bubbled ? forward : nil
+        listForwardSource = bubbled ? nil : forward
         reply = ChatCompactReply(EngineMessage(data.message), entry: entry, interaction: interaction, presentation: presentation,
                                         incoming: data.message.isIncoming(interaction.interactionContext.account, bubbled),
                                         bubbled: bubbled, hasBubble: false)

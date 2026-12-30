@@ -10,13 +10,16 @@ import ChatModeTypes
 extension ChatCompactChrome {
     struct Edit {
         let label: ChatHostSelectableText?
-        let date: Int32
+        let date: Int32?
     }
 
     static func edit(_ messages: [EngineRawMessage], interaction: ChatInteraction, look: ChatHistoryStatus.Look) -> Edit? {
-        guard let message = messages.first, let attribute = messages.compactMap(\.editedAttribute).min(by: { $0.date < $1.date }) else { return nil }
-        let title = ChatMessageFullDate.document.value("edit", [editFacts(attribute, message: message, interaction: interaction)], slot: "text")?.asString
-        return Edit(label: title.flatMap { line(ChatTextSpans($0, color: look.ink, font: look.font), interactions: TextViewInteractions()) }, date: attribute.date)
+        guard let message = messages.first else { return nil }
+        let attribute = messages.compactMap(\.editedAttribute).min(by: { $0.date < $1.date })
+        let sent: Value = message.forwardInfo.flatMap { $0.date == message.timestamp ? nil : .int(Int($0.date)) } ?? .null
+        guard let facts = attribute.map({ editFacts($0, message: message, interaction: interaction) }) ?? (message.isImported ? ["imported": .bool(true), "sent": sent] : nil) else { return nil }
+        let title = ChatMessageFullDate.document.value("edit", [facts], slot: "text")?.asString
+        return Edit(label: title.flatMap { line(ChatTextSpans($0, color: look.ink, font: look.font), interactions: TextViewInteractions()) }, date: attribute?.date)
     }
 
     private static func editFacts(_ attribute: EditedMessageAttribute, message: EngineRawMessage, interaction: ChatInteraction) -> Value {

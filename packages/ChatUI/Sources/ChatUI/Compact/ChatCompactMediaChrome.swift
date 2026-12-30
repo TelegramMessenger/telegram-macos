@@ -155,7 +155,7 @@ extension ChatCompactMediaChromeRow {
     var isSharable: Bool { listChrome?.share ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true || mediaChrome?.botShare == true) }
 
     func openInfo() {
-        guard let peer, let message = firstMessage else { return }
+        guard let peer, peer.id.id._internalGetInt64Value() != 0, let message = firstMessage else { return }
         context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
         chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
     }
