@@ -2261,19 +2261,24 @@ test "Attachment special modes respect slow mode, the assistant and platform cap
 
 test "Attachment edit rows distinguish replacement, album file types and pending work" {
     expect(attachmentEditRows(["processing": true, "empty": true]) == [])
-    expect(attachmentEditRows(["originalImage": true])[0].id == "editMedia")
-    expect(attachmentEditRows(["originalImage": true])[1].id == "editFile")
-    expect(attachmentEditRows(["originalImage": true])[2].id == "editCurrentPhoto")
-    expect(count(attachmentEditRows(["originalFile": true])) == 2)
+    expect(attachmentEditRows(["image": true])[0].id == "editMedia")
+    expect(attachmentEditRows(["image": true])[1].id == "editFile")
+    expect(attachmentEditRows(["image": true])[2].id == "editCurrentPhoto")
+    expect(count(attachmentEditRows(["file": true])) == 2)
     expect(count(attachmentEditRows(["empty": true])) == 2)
-    expect(attachmentEditRows(["originalImage": true, "grouped": true, "image": true])[0].id == "editGalleryMedia")
-    expect(attachmentEditRows(["originalImage": true, "grouped": true, "image": true])[0].icon == "menu_edit")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true, "video": true])[0].icon == "menu_shared_media")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true, "video": true])[1].id == "editFile")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true, "music": true])[0].id == "editAudio")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true, "file": true])[0].id == "editFile")
-    expect(attachmentEditRows(["originalFile": true, "grouped": true]) == [])
+    expect(attachmentEditRows(["image": true, "grouped": true])[0].id == "editGalleryMedia")
+    expect(attachmentEditRows(["image": true, "grouped": true])[0].icon == "menu_edit")
+    expect(attachmentEditRows(["file": true, "grouped": true, "video": true])[0].icon == "menu_shared_media")
+    expect(attachmentEditRows(["file": true, "grouped": true, "video": true])[1].id == "editFile")
+    expect(attachmentEditRows(["file": true, "grouped": true, "music": true])[0].id == "editAudio")
+    expect(attachmentEditRows(["file": true, "grouped": true])[0].id == "editFile")
     expect(attachmentEditRows([:]) == [])
+}
+
+test "A voice message can't become a photo or a file while it is edited" {
+    expect(attachmentEditRows(["file": true, "voice": true]) == [])
+    expect(attachmentMenu(["edit": ["file": true, "voice": true]], []) == ["rows": [], "slowMode": false])
+    expect(attachmentEditRows(["file": true])[0].id == "editMedia" && attachmentEditRows(["file": true, "music": true])[1].id == "editFile")
 }
 
 test "Bot attach rows enforce per-peer type flags and preserve installed order" {

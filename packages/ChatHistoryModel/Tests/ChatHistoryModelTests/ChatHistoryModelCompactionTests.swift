@@ -116,7 +116,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertNil(updated.messageActionsState.closedButtonKeyboardMessageId)
 
         let editState = ChatEditState(message: message)
-        XCTAssertFalse(editState.canEditMedia)
+        XCTAssertEqual([[], [TelegramMediaPaidContent(amount: 1, extendedMedia: [])], [TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 4), partialReference: nil, resource: EmptyMediaResource(), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: nil, attributes: [.Audio(isVoice: true, duration: 1, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])]].map { ChatEditState(message: message.withUpdatedMedia($0)) }.map { [$0.takesNewMedia, $0.canEditMedia] }, [[true, false], [false, false], [false, false]])
         let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let sent = ChatEditState(message: message.withUpdatedMedia([image]))
         XCTAssertEqual([sent, sent.withUpdatedInvertMedia(true), sent.withUpdatedLinkBelowMessage(false), sent.withUpdatedLargeMedia(true)].map(\.hasUnsavedChanges), [false, true, true, true])
@@ -138,9 +138,10 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertTrue(withMedia.invertMedia)
         XCTAssertNotEqual(editState, withMedia)
         let input = ChatTextInputState(inputText: "Wednesday", selectionRange: 3 ..< 6, attributes: [.bold(0 ..< 9)])
-        let typed = editState.withUpdated(state: input).withUpdatedDisableUrlPreview("https://example.com").withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true)
+        let typed = ChatEditState(message: message.withUpdatedMedia([TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 3), content: .Pending(0, nil))])).withUpdated(state: input).withUpdatedDisableUrlPreview("https://example.com").withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true)
         XCTAssertTrue(typed.hasUnsavedChanges)
         XCTAssertEqual(typed.withUpdatedMedia(image).withoutAddedMedia(), typed)
+        XCTAssertEqual([typed, typed.withUpdatedMedia(image), typed.withUpdatedMedia(image).withoutAddedMedia()].map { [$0.takesNewMedia, $0.canEditMedia, $0.addedMedia, $0.message.media.last is TelegramMediaWebpage] }, [[true, false, false, true], [false, true, true, true], [true, false, false, true]])
         XCTAssertEqual(ChatInterfaceHistoryScrollState(messageIndex: EngineMessage.Index(id: m1, timestamp: 1), relativeOffset: 1.5),
                        ChatInterfaceHistoryScrollState(messageIndex: EngineMessage.Index(id: m1, timestamp: 1), relativeOffset: 1.5))
         XCTAssertNotEqual(ChatInterfaceHistoryScrollState(messageIndex: EngineMessage.Index(id: m1, timestamp: 1), relativeOffset: 1.5),
