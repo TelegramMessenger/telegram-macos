@@ -43,6 +43,10 @@ test "Saved Messages only appears in tabs that accept the account peer" {
         "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[1].id == "saved")
 }
 
+test "Personal apps alone do not get a grossing footer" {
+    expect(last(buildDirectoryBotRows(["recentBots": [["id": "1", "title": "Notes"]], "recommendedBots": []], false)).kind == "peer")
+}
+
 test "a link result only appears in tabs that match its peer type" {
     expect(buildActiveRows(["target": "common", "query": "t.me/alice", "listType": "channels", "accountPeerId": "1",
         "inLinkPeer": ["id": "11", "title": "Alice", "username": "alice"]], false, [], false)[0].id == "empty")
