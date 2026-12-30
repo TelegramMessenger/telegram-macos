@@ -4582,6 +4582,20 @@ test "the first nonempty history shows the scroll button immediately" {
     expect(!scroller.hidden && scroller.duration == 0.2 && scroller.fadesIn)
 }
 
+test "a chat that is still loading has no button to the newest message" {
+    handle("scroll", args: [0, true, true, false, false])
+    handle("historyUpdate", args: [["waiting": true, "loading": true, "messages": false, "inaccessible": false, "animated": false]])
+    handle("scroll", args: [0, nil, false, false, false])
+    expect(scroller.hidden)
+    handle("scroll", args: [300, nil, false, false, false])
+    expect(!scroller.hidden)
+    handle("historyUpdate", args: [["waiting": false, "loading": false, "messages": true, "inaccessible": false, "animated": false]])
+    handle("scroll", args: [50, nil, false, false, false])
+    expect(!scroller.hidden)
+    handle("scroll", args: [50, nil, false, false, true])
+    expect(scroller.hidden)
+}
+
 test "a partial opening batch has not reached the newest message" {
     handle("scroll", args: [0, true, true, false, false])
     handle("scroll", args: [50, nil, false, false, false])
