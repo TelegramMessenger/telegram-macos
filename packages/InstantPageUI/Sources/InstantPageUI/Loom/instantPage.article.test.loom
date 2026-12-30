@@ -273,6 +273,13 @@ test "post embed date is a long date, or empty without one" {
     expect(postEmbedDate(1795000000) != "")
 }
 
+test "Collapsed sections keep their first slide" {
+    set(expanded: [:], doc: ["blocks": [["id": "s", "kind": "slideshow", "path": [["kind": "details", "details": 2, "expanded": false]], "slides": [1, 2]]]])
+    expect(count(activeSlideshows()) == 0)
+    handle("toggleDetails", args: [2, false])
+    expect(count(activeSlideshows()) == 1)
+}
+
 test "code syntax kinds pick the page inks" {
     set(doc: ["colors": ["marker": "#fef3bc", "link": "#007ee5"], "fonts": ["paragraph": ["size": 17, "weight": "regular", "color": "#000000"]]])
     expect(syntaxInk("comment", "#1a2b3c") == "#1a2b3c99")
