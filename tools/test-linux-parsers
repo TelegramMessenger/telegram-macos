@@ -70,7 +70,6 @@ SUITES = [
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomApps", "suite": "LoomAppsTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
     {"package": "LoomWidgets", "suite": "LoomWidgetsTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
-    {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
     {"package": "ChatInputPanel", "suite": "ChatDictationTests", "rust_bridge": True, "submodules": []},
     {"package": "ApiCredentials", "suite": "ApiCredentialsTests", "submodules": []},
     {"package": "PlatformServices", "suite": "PlatformServicesTests", "rust_bridge": True, "submodules": []},

@@ -1,7 +1,6 @@
 import TelegramEngineBackend
 import OnDeviceSpeech
 import FoundationUtils
-import HotKey
 import InAppSettings
 import InputDataUI
 import Foundation
@@ -193,12 +192,20 @@ private let systemKeyName = "Super"
 #endif
 
 private func pushToTalkKeyNames(_ value: PushToTalkValue) -> Value {
-    let character = Platform.current.input.latinCharacter(forKeyCode:)
-    let modifier = value.modifierFlags.max { $0.flag < $1.flag }.map { KeyNames.text(keyCode: $0.keyCode, modifiers: $0.flag, character: character) } ?? ""
+    func key(_ code: UInt16, flags: UInt = 0) -> Value {
+        .record([
+            "code": .int(Int(code)),
+            "character": Platform.current.input.latinCharacter(forKeyCode: code).map(Value.string) ?? .null,
+            "control": .bool(flags & 1 << 18 != 0),
+            "option": .bool(flags & 1 << 19 != 0),
+            "shift": .bool(flags & 1 << 17 != 0),
+            "command": .bool(flags & 1 << 20 != 0),
+        ])
+    }
     return .record([
         "system": .string(systemKeyName),
-        "modifier": .string(modifier),
-        "keys": .list(value.keyCodes.map { .string(KeyNames.text(keyCode: $0, character: character)) }),
+        "modifier": value.modifierFlags.max { $0.flag < $1.flag }.map { key($0.keyCode, flags: $0.flag) } ?? .null,
+        "keys": .list(value.keyCodes.map { key($0) }),
         "mouse": .list(value.otherMouse.map { .int($0) }),
     ])
 }
