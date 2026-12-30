@@ -23,7 +23,10 @@ SUB = IOS / "submodules"
 SERVICES = REPO / "packages/PlatformServices"
 WALLET_ENGINE = REPO / "packages/WalletEngine" / ("wallet_engineFFI.xcframework" if sys.platform == "darwin" else "Sources/wallet_engineFFI")
 PATCH = HERE / "Patches/engine.patch"
-GENERATOR_REVISION = "52a7bbfe55^"
+GENERATOR_CHANGE = "52a7bbfe556a16a4d1f94b7f1f655c329ba38bf1"
+# Keep the existing cache key for the last pure-Swift generator.
+GENERATOR_REVISION = GENERATOR_CHANGE[:10] + "^"
+GENERATOR_FETCH = f"git -C submodules/telegram-ios fetch --depth=2 --filter=blob:none origin {GENERATOR_CHANGE}"
 GENERATOR_COMPANION = "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
 TOOLS = {"git": "install Git", "swift": "install Swift 6.2 or newer from swift.org"}
 
@@ -171,7 +174,7 @@ def generator_current(revision, companion):
     try:
         pinned = files.git(IOS, "cat-file", "blob", f"{GENERATOR_REVISION}:{GENERATOR_COMPANION}")
     except subprocess.CalledProcessError:
-        sys.exit(f"cannot restore {GENERATOR_COMPANION} from {GENERATOR_REVISION}: the telegram-ios history is missing")
+        sys.exit(f"cannot restore {GENERATOR_COMPANION} from {GENERATOR_REVISION}: the telegram-ios history is missing. From the repository root run:\n{GENERATOR_FETCH}")
     with tempfile.TemporaryDirectory(dir=revision.parent) as scratch:
         for path, old, data in ((companion, current, pinned), (revision, saved, generator_stamp(pinned))):
             if old == data:
@@ -204,7 +207,7 @@ def generated_api(cache, *, jobs=None):
         try:
             files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", GENERATOR_COMPANION)
         except subprocess.CalledProcessError:
-            sys.exit("the pure-Swift generator is missing from the telegram-ios history")
+            sys.exit(f"the pure-Swift generator is missing from the telegram-ios history. From the repository root run:\n{GENERATOR_FETCH}")
     build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
 
