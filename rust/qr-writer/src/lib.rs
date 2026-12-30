@@ -8,7 +8,7 @@ mod squares;
 mod text;
 mod version;
 
-pub use background::mesh_background;
+pub use background::{mesh_background, mesh_points};
 pub use colors::{Palette, Rgb, blend, ink, oklab, pastel, swatch};
 use squares::Canvas;
 use version::Version;

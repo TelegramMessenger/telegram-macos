@@ -134,10 +134,7 @@ public enum QrCard {
             return "https://t.me/contact/" + String((0 ..< 32).map { _ in alphabet.randomElement()! })
         }()
 
-        private let pan = QrStudioPan()
-        private let drift = QrStudioDrift()
-        private var tilt = QrStudioTilt()
-        private var drag = QrStudioDrag()
+        private let page = QrStudioPage()
         private var displayLink: LoomFrameLink?
         private var displayLinkIsFullRate = false
         private var isVisible = false
@@ -668,21 +665,21 @@ public enum QrCard {
 
         private func installTiltMonitor() {
             guard self.tiltMonitor == nil else { return }
-            self.tiltMonitor = Platform.current.input.monitorLocal(mask: QrStudioTilt.eventMask) { [weak self] event in
+            self.tiltMonitor = Platform.current.input.monitorLocal(mask: QrStudioPage.pointerEvents) { [weak self] event in
                 guard let self, let host: PlatformHost = self.screen?.loomView, let window = host.hostWindow, event.hostWindow === window else { return event }
                 let point = host.point(event.locationInWindow, fromHost: nil), bounds = host.bounds
-                self.tilt.point(at: event.kind == .mouseExited ? nil : CGPoint(x: point.x - bounds.minX, y: point.y - bounds.minY), in: bounds.size)
+                self.page.point(at: event.kind == .mouseExited ? nil : CGPoint(x: point.x - bounds.minX, y: point.y - bounds.minY), in: bounds.size)
                 return event
             }
         }
 
         private func removeTiltMonitor() {
             if let monitor = self.tiltMonitor { monitor.cancel(); self.tiltMonitor = nil }
-            self.tilt.point(at: nil, in: .zero)
+            self.page.point(at: nil, in: .zero)
         }
 
         private func handlePan(dx: Double, dy: Double, ended: Bool) {
-            self.drag.move(dx: dx, dy: dy, ended: ended, at: QrStudioClock.now, pan: self.pan)
+            self.page.drag(dx: dx, dy: dy, ended: ended, at: QrStudioClock.now)
             self.updateDisplayLink()
         }
 
@@ -692,14 +689,13 @@ public enum QrCard {
                 self.displayLink = nil
                 return
             }
-            let isFullRate = self.pan.isActive(at: QrStudioClock.now) || self.stage.isRevealing || self.stage.wantsFullFrameRate
+            let isFullRate = self.page.isActive || self.stage.isRevealing || self.stage.wantsFullFrameRate
             guard self.displayLink == nil || self.displayLinkIsFullRate != isFullRate else { return }
             self.displayLink?.invalidate()
             self.displayLinkIsFullRate = isFullRate
             self.displayLink = LoomScreenFrames.shared.link(maxFps: isFullRate ? 60 : 30, { [weak self] _ in
                 guard let self else { return }
-                self.tilt.step()
-                self.stage.tick(time: QrStudioClock.now, pan: self.pan, drift: self.drift, tilt: self.tilt.value)
+                self.stage.tick(time: QrStudioClock.now, page: self.page)
                 self.updateDisplayLink()
             })
         }
@@ -731,7 +727,7 @@ public enum QrCard {
                     return EmptyDisposable
                 }
                 let screenSize = self.modalSize
-                let screenCard = QrStudioCardMetrics.cardRect(screen: screenSize, cardSize: state.size, showsUsername: state.username != nil)
+                let screenCard = QrStudioPage.card(on: screenSize, showsUsername: state.username != nil)
                 let ink = self.look.ink.platformColor
                 func finish(_ bg: QrStudioExportScene.Background) {
                     completion(QrStudioExportScene(background: bg, card: cardImage, screenSize: screenSize, screenCard: screenCard))
@@ -742,17 +738,15 @@ public enum QrCard {
                     return EmptyDisposable
                 case let .emoji(items, palette):
                     let side = Int(56.0 * canvas.scale)
-                    let patternItems = QrStudioEmojiPatternView.canonicalExportItems(size: screenSize, fileCount: items.count)
                     let signals = items.map { qrStudioDecodeExportSticker(context: self.context, file: $0.file, pixelSide: side, tint: $0.isTemplate ? ink : nil, firstFrameOnly: true) }
                     return (combineLatest(signals) |> take(1) |> deliverOnMainQueue).start(next: { stickers in
-                        finish(.emoji(colors: palette.colors, stickers: stickers.map { $0 ?? QrStudioExportSticker(frames: [], period: 0.0) }, items: patternItems))
+                        finish(.emoji(colors: palette.colors, stickers: stickers.map { $0 ?? QrStudioExportSticker(frames: [], period: 0.0) }))
                     })
                 case let .gift(gift):
                     let symbol = qrStudioDecodeExportSticker(context: self.context, file: gift.pattern, pixelSide: Int(28.0 * canvas.scale), tint: gift.patternColor.platformColor.withAlphaComponent(0.42), firstFrameOnly: true)
                     let model = qrStudioDecodeExportSticker(context: self.context, file: gift.model, pixelSide: Int(94.0 * canvas.scale), tint: nil, firstFrameOnly: true)
-                    let patternItems = QrStudioGiftPatternView.canonicalExportItems(size: screenSize)
                     return (combineLatest(symbol, model) |> take(1) |> deliverOnMainQueue).start(next: { symbol, model in
-                        finish(.gift(inner: gift.inner, outer: gift.outer, symbol: symbol?.frames.first, model: model, items: patternItems))
+                        finish(.gift(inner: gift.inner, outer: gift.outer, symbol: symbol?.frames.first, model: model))
                     })
                 }
             }
@@ -867,14 +861,14 @@ public enum QrCard {
             if resolvedLink.isEmpty && self.temporary { resolvedLink = self.placeholderContactLink }
             let username = self.peer.addressName.flatMap { $0.isEmpty ? nil : $0 }
 
-            let cardCenter = QrStudioCardMetrics.cardCenter(screen: size, showsUsername: username != nil)
+            let card = QrStudioPage.card(on: size, showsUsername: username != nil)
             if self.isLookLoaded {
-                self.stage.update(backdrop: backdrop, size: size, revealCenter: cardCenter, animated: animated && self.isRevealed)
+                self.stage.update(backdrop: backdrop, size: size, revealCenter: CGPoint(x: card.midX, y: card.midY), animated: animated && self.isRevealed)
                 let inkColor = ink.platformColor
                 self.stage.forEachContent { ($0 as? QrStudioEmojiPatternView)?.templateTintColor = inkColor }
             }
 
-            let cardSize = QrStudioCardMetrics.cardSize(showsUsername: username != nil)
+            let cardSize = card.size
             let bounceToken = backdrop.signature + resolvedLink
             if let lastBounceToken = self.lastBounceToken, lastBounceToken != bounceToken, animates {
                 self.cardBounce += 1

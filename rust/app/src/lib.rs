@@ -9,7 +9,6 @@ mod call_sound_validation;
 mod call_pixels;
 mod frame_pixels;
 mod frame_source;
-mod gift_pattern;
 mod html_preview;
 mod image_wire;
 mod images;
@@ -61,6 +60,7 @@ mod pixel;
 mod particles;
 mod sticker_frames;
 mod theme_filter;
+mod qr_page;
 mod qr_writer;
 
 mod rich_text_copy;
@@ -169,13 +169,6 @@ loom_bridge::border! {
     answer telegram_movie_header = movie::header;
     answer telegram_qr_open = qr::open;
     answer telegram_qr_codes = qr::codes;
-    answer telegram_qr_levels = qr::levels;
-    answer telegram_qr_message = qr::content;
-    answer telegram_qr_modules = qr::modules;
-    answer telegram_qr_corrected = qr::corrected;
-    answer telegram_qr_version = qr::versions;
-    answer telegram_qr_tables = qr::tables;
-    answer telegram_qr_divisor = qr::divisor;
     answer telegram_encoding_page = encodings::page;
     answer telegram_encoding_decode_page = encodings::decode_page;
     answer telegram_encoding_decode_charset = encodings::decode_charset;
@@ -298,7 +291,6 @@ loom_bridge::border! {
     fill telegram_movie_is_format = movie::is_format;
     fill telegram_movie_add = movie::add;
     fill telegram_qr_add = qr::add;
-    fill telegram_qr_remainder = qr::remainder;
     fill telegram_encoding_charset_page = encodings::charset_page;
     fill telegram_plain_picture_header = plain_pictures::header;
     fill telegram_plain_picture_probe = plain_pictures::probe;

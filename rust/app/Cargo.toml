@@ -76,6 +76,7 @@ open-type = { path = "../open-type" }
 telegram-rich-text-copy = { path = "../rich-text-copy" }
 telegram-tiff-pictures = { path = "../tiff-pictures" }
 telegram-theme-filter = { path = "../theme-filter" }
+telegram-qr-placement = { path = "../qr-placement" }
 telegram-qr-writer = { path = "../qr-writer" }
 telegram-zip-archive = { path = "../zip-archive" }
 telegram-export-archive = { path = "../export-archive" }

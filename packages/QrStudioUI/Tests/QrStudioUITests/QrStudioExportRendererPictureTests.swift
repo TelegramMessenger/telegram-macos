@@ -14,8 +14,8 @@ final class QrStudioExportRendererPictureTests: QrStudioPictureTestCase {
         let screenCard = CGRect(x: 50, y: 100, width: 100, height: 100)
         for bg in [
             QrStudioExportScene.Background.mesh(QrStudioPalette.fallback.colors),
-            .emoji(colors: QrStudioPalette.fallback.colors, stickers: [], items: []),
-            .gift(inner: QrStudioColor(0.3, 0.4, 0.5), outer: QrStudioColor(0.1, 0.2, 0.3), symbol: nil, model: nil, items: []),
+            .emoji(colors: QrStudioPalette.fallback.colors, stickers: []),
+            .gift(inner: QrStudioColor(0.3, 0.4, 0.5), outer: QrStudioColor(0.1, 0.2, 0.3), symbol: nil, model: nil),
         ] {
             let scene = QrStudioExportScene(background: bg, card: card, screenSize: size, screenCard: screenCard)
             let out = try XCTUnwrap(qrStudioExportImage(scene, canvas: canvas))

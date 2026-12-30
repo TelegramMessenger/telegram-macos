@@ -1,26 +1,24 @@
 import Foundation
-@_spi(QRCode) @testable import PlatformServices
+@testable import PlatformServices
 
 struct QRCodeDrawing {
-    enum Part {
-        case digits(String)
-        case letters(String)
-        case bytes([UInt8])
-        case characters([Int])
-        case bits(Int, count: Int)
-    }
-
-    private static let letters = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:")
     private static let masks: [(Int, Int) -> Bool] = [
         { ($0 + $1) % 2 == 0 }, { $1 % 2 == 0 }, { x, _ in x % 3 == 0 }, { ($0 + $1) % 3 == 0 }, { ($0 / 3 + $1 / 2) % 2 == 0 },
         { $0 * $1 % 2 + $0 * $1 % 3 == 0 }, { ($0 * $1 % 2 + $0 * $1 % 3) % 2 == 0 }, { (($0 + $1) % 2 + $0 * $1 % 3) % 2 == 0 },
     ]
 
+    private static let versions: [Int: (centers: [Int], blocks: [(count: Int, checkLength: Int)])] = [
+        1: ([], [(1, 10)]), 2: ([6, 18], [(1, 16)]), 3: ([6, 22], [(1, 26), (1, 15), (2, 22)]), 7: ([6, 22, 38], [(4, 18)]),
+        8: ([6, 24, 42], [(4, 22), (2, 24), (6, 26), (6, 22)]), 12: ([6, 32, 58], [(8, 22)]),
+        25: ([6, 32, 58, 84, 110], [(21, 28)]), 40: ([6, 30, 58, 86, 114, 142, 170], [(49, 28)]),
+    ]
+
     let size: Int
     var modules: [Bool]
 
-    init(_ parts: [Part], version: QRCodeVersion, level: Int = 0, mask: Int = 0) {
-        let size = version.size, last = version.centers.last ?? 0
+    init?(_ bytes: [UInt8], version: Int, level: Int, mask: Int) {
+        guard let (centers, blocks) = Self.versions[version], blocks.indices.contains(level) else { return nil }
+        let size = 17 + 4 * version, last = centers.last ?? 0
         var modules = [Bool](repeating: false, count: size * size), isFixed = modules
         func put(_ x: Int, _ y: Int, _ isDark: Bool) {
             guard min(x, y) >= 0, max(x, y) < size else { return }
@@ -36,10 +34,10 @@ struct QRCodeDrawing {
             put(place, 6, place % 2 == 0)
         }
         for (x, y) in [(3, 3), (size - 4, 3), (3, size - 4)] { square(x, y, [true, true, false, true, false]) }
-        for y in version.centers {
-            for x in version.centers where ![[6, 6], [6, last], [last, 6]].contains([x, y]) { square(x, y, [true, false, true]) }
+        for y in centers {
+            for x in centers where ![[6, 6], [6, last], [last, 6]].contains([x, y]) { square(x, y, [true, false, true]) }
         }
-        let format = Self.checked(level << 3 | mask, by: 0x537, length: 10) ^ 0x5412, number = Self.checked(version.number, by: 0x1F25, length: 12)
+        let format = Self.checked(level << 3 | mask, by: 0x537, length: 10) ^ 0x5412, number = Self.checked(version, by: 0x1F25, length: 12)
         for place in 0 ..< 15 {
             let bit = format >> place & 1 == 1
             if place < 8 {
@@ -51,11 +49,11 @@ struct QRCodeDrawing {
             }
         }
         put(8, size - 8, true)
-        for place in 0 ..< (version.number < 7 ? 0 : 18) {
+        for place in 0 ..< (version < 7 ? 0 : 18) {
             put(place / 3, size - 11 + place % 3, number >> place & 1 == 1)
             put(size - 11 + place % 3, place / 3, number >> place & 1 == 1)
         }
-        let codewords = Self.codewords(Self.content(parts, version: version.number), count: isFixed.filter { !$0 }.count / 8, blocks: version.blocks(level))
+        let codewords = Self.codewords(bytes, version: version, count: isFixed.filter { !$0 }.count / 8, blocks: blocks[level])
         var place = 0
         for right in stride(from: size - 1, to: 0, by: -2).map({ $0 > 6 ? $0 : $0 - 1 }) {
             for step in 0 ..< size {
@@ -70,39 +68,14 @@ struct QRCodeDrawing {
         (self.size, self.modules) = (size, modules)
     }
 
-    static func content(_ parts: [Part], version: Int) -> [Bool] {
-        let lengths = version < 10 ? [10, 9, 8, 8] : version < 27 ? [12, 11, 16, 10] : [14, 13, 16, 12]
-        var bits: [Bool] = []
-        func put(_ value: Int, _ count: Int) { bits += (0 ..< count).reversed().map { value >> $0 & 1 == 1 } }
-        func put(_ values: [Int], kind: Int, base: Int, widths: [Int]) {
-            put(1 << kind, 4)
-            put(values.count, lengths[kind])
-            for start in stride(from: 0, to: values.count, by: widths.count) {
-                let group = values[start ..< min(start + widths.count, values.count)]
-                put(group.reduce(0) { $0 * base + $1 }, widths[group.count - 1])
-            }
+    private static func codewords(_ bytes: [UInt8], version: Int, count: Int, blocks: (count: Int, checkLength: Int)) -> [UInt8] {
+        let fields = [(4, 4), (bytes.count, version < 10 ? 8 : 16)] + bytes.map { (Int($0), 8) } + [(0, 4)]
+        let bits = fields.flatMap { value, length in (0 ..< length).reversed().map { value >> $0 & 1 } }
+        let content = stride(from: 0, to: bits.count, by: 8).map { start in
+            bits[start ..< start + 8].reduce(UInt8(0)) { $0 << 1 | UInt8($1) }
         }
-        for part in parts {
-            switch part {
-            case let .digits(text): put(text.compactMap(\.wholeNumberValue), kind: 0, base: 10, widths: [4, 7, 10])
-            case let .letters(text): put(text.compactMap { letters.firstIndex(of: $0) }, kind: 1, base: 45, widths: [6, 11])
-            case let .bytes(bytes): put(bytes.map { Int($0) }, kind: 2, base: 0, widths: [8])
-            case let .characters(values): put(values, kind: 3, base: 0, widths: [13])
-            case let .bits(value, count): put(value, count)
-            }
-        }
-        return bits
-    }
-
-    static func codewords(_ content: [Bool], count: Int) -> [UInt8] {
-        var bits = content + [Bool](repeating: false, count: min(4, count * 8 - content.count))
-        bits += [Bool](repeating: false, count: (8 - bits.count % 8) % 8)
-        let data = stride(from: 0, to: bits.count, by: 8).map { start in bits[start ..< start + 8].reduce(UInt8(0)) { $0 << 1 | ($1 ? 1 : 0) } }
-        return data + (0 ..< count - data.count).map { $0 % 2 == 0 ? 0xEC : 0x11 }
-    }
-
-    private static func codewords(_ content: [Bool], count: Int, blocks: (count: Int, checkLength: Int)) -> [UInt8] {
-        var rest = codewords(content, count: count - blocks.count * blocks.checkLength)[...]
+        let padding = count - blocks.count * blocks.checkLength - content.count
+        var rest = (content + (0 ..< padding).map { $0 % 2 == 0 ? 0xEC : 0x11 })[...]
         let data = (0 ..< blocks.count).map { index -> [UInt8] in
             let part = rest.prefix((count + index) / blocks.count - blocks.checkLength)
             rest = rest.dropFirst(part.count)
@@ -115,7 +88,7 @@ struct QRCodeDrawing {
         return result
     }
 
-    static func check(_ data: [UInt8], length: Int) -> [UInt8] {
+    private static func check(_ data: [UInt8], length: Int) -> [UInt8] {
         var divisor = [Int](repeating: 0, count: length - 1) + [1], root = 1, rest = [Int](repeating: 0, count: length)
         for _ in 0 ..< length {
             divisor = divisor.indices.map { product(divisor[$0], root) ^ ($0 + 1 < length ? divisor[$0 + 1] : 0) }

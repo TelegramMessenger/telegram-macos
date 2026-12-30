@@ -1028,6 +1028,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-qr-placement"
 version = "0.1.0"
+dependencies = [
+ "telegram-particles",
+]
 
 [[package]]
 name = "telegram-qr-reader"
@@ -1171,6 +1174,7 @@ dependencies = [
  "telegram-png-writer",
  "telegram-poll-rules",
  "telegram-proxy-rules",
+ "telegram-qr-placement",
  "telegram-qr-reader",
  "telegram-qr-writer",
  "telegram-quote-slices",
