@@ -2641,7 +2641,7 @@ func composerPlacements(height, side, root, field, visible, extras) {
     let contentStyle = ["hidden": visible.contentHidden, "opacity": visible.contentOpacity, "fade": visible.contentFade]
     let attachStyle = ["hidden": visible.contentHidden || extras.attachHidden, "opacity": visible.contentOpacity, "fade": visible.contentFade]
     return [
-        "keyboard": composerPlacement(viewport, visible, ["clip": viewport, "radius": replyKeyboardMetrics(stripMetrics).radius,
+        "keyboard": composerPlacement(viewport, visible, ["clip": viewport, "radius": 16,
             "contentHeight": extras.keyboardHeight, "start": placementContainer(start.keyboard, height)]),
         "botmenu": composerPlacement(botMenu, visible, contentStyle),
         "attach": composerPlacement(attachButton, visible, attachStyle),

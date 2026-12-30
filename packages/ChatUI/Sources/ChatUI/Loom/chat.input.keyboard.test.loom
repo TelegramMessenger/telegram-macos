@@ -130,7 +130,7 @@ test "custom keyboard matches Swift" {
 }
 
 test "a skin sets the keys of the reply keyboard" {
-    set(stripMetrics: ["replyKeyHeight": 38, "replyKeyGap": 10, "replyKeyFont": 15, "replyKeyPadding": 10, "replyKeyRadius": 4])
+    set(stripMetrics: ["replyKeyHeight": 38, "replyKeyGap": 10, "replyKeyFont": 15, "replyKeyPadding": 10])
     handle("update", args: [["width": 400, "scale": 2, "content": [
         "rows": [[["title": "A"], ["title": "B"]], [["title": "C"]]],
         "track": ["token": "track"], "text": ["token": "text"], "styles": [:]

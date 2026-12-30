@@ -1,6 +1,6 @@
 
 func replyKeyboardMetrics(t) = [
-    "height": t.replyKeyHeight ?? 34, "gap": t.replyKeyGap ?? 2, "radius": t.replyKeyRadius ?? 16,
+    "height": t.replyKeyHeight ?? 34, "gap": t.replyKeyGap ?? 2,
     "font": t.replyKeyFont ?? 12, "padding": t.replyKeyPadding ?? 4
 ]
 func replyKeyboardContentHeight(rows, m) = rows > 0 ? rows * m.height + (rows - 1) * m.gap : 0
@@ -30,8 +30,8 @@ component ChatInputKeyboardPart(key, st, m) {
             let row = entry.buttons
             let columns = count(row)
             let singleWidth = columns > 0 ? floor((kb.width - m.gap * (columns - 1)) / columns * kb.scale) / kb.scale : 0
-            let topRadius = r == 0 ? m.radius : 0
-            let bottomRadius = r == count(content.rows) - 1 ? m.radius : 0
+            let topRadius = r == 0 ? 16 : 0
+            let bottomRadius = r == count(content.rows) - 1 ? 16 : 0
             HStack(spacing: m.gap) {
                 for b, j in row key j {
                     let buttonId = idp + "b\(r)_\(j)"

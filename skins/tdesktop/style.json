@@ -166,7 +166,6 @@
     "composerIconOpacity": 100,
     "replyKeyHeight": 38,
     "replyKeyGap": 10,
-    "replyKeyRadius": 4,
     "replyKeyFont": 15,
     "replyKeyPadding": 10,
     "paidStarSize": 16,
