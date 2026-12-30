@@ -152,7 +152,7 @@ on bidSliderMove(position) {
 on sliderChanged(value) {
     if data.round != nil {
         if value.custom {
-            ui.publish(["custom": true, "customText": str(data.myMinimum), "customDropSize": data.dropSize])
+            ui.publish(["custom": true, "customText": str(max(amount, data.myMinimum)), "customDropSize": data.dropSize])
         } else {
             let fraction = max(0, min(1, value.progress ?? value))
             let snap = value.snap && fraction > progress()
