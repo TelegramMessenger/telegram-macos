@@ -54,6 +54,6 @@ test "a join request with no answer can be sent again after 30 seconds" {
     expect(state("phase") == "submitted")
     advance(1)
     expect(state("phase") == "preview" && button.loading == false)
-    expectCall("ui.info", count: 1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     expectCall("ui.done", count: 0)
 }

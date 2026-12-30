@@ -34,12 +34,12 @@ on primary() {
         button = ["loading": true]
         try {
             let result = await race(peers.joinInvite(hash), time.sleep(saveReplyTimeout))
-            let status = result.status
             if phase == "submitted" && result == true {
                 phase = "preview"
                 button = ["loading": false]
                 ui.info(refusal("timeout"))
             } else if phase == "submitted" {
+                let status = result.status
                 phase = "finished"
                 if status == "requestSent" { ui.toast(l10n("RequestJoin.Sent")) }
                 if status == "tooMuchUsers" { ui.info(l10n("Group.UsersTooMuchError")) }
