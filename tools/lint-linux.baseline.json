@@ -1,5 +1,5 @@
 {
-  "total": 364,
+  "total": 363,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -103,7 +103,6 @@
     "TelegramXPC",
     "ThemeSettings",
     "UniqueGiftBackground",
-    "UniqueGiftRenderer",
     "WalletEngine",
     "WalletUI",
     "WebAppUI",
@@ -218,7 +217,6 @@
     "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightServer", "CodeHighlightServiceRunner", "CodeHighlightTokenizerCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderPortable", "LottieRenderXPC", "TLottieNative", "WidgetEngineContract", "WidgetEngineCore", "WidgetEngineXPC"],
     "ThemeSettings": ["ThemeSettings"],
     "UniqueGiftBackground": ["UniqueGiftBackground"],
-    "UniqueGiftRenderer": ["UniqueGiftRenderer"],
     "WalletEngine": ["WalletEngineFFI"],
     "WalletUI": ["WalletRules", "WalletUI"],
     "WebAppUI": ["BrowserFind", "MiniAppSecurity", "WebAppState", "WebAppUI"],

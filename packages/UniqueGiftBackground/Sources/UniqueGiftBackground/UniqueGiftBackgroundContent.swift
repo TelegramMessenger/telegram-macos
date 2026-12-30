@@ -1,6 +1,5 @@
 import Strings
 import TelegramCore
-import UniqueGiftRenderer
 import ColorPalette
 
 public struct UniqueGiftBackgroundContent: Equatable {

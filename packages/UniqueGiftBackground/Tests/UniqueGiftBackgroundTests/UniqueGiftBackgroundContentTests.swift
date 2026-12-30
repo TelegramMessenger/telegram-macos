@@ -27,4 +27,9 @@ final class UniqueGiftBackgroundContentTests: XCTestCase {
         XCTAssertEqual(UniqueGiftBackgroundContent(emojiStatus: PeerEmojiStatus(content: gift, expirationDate: nil)), UniqueGiftBackgroundContent(colors: colors, pattern: .fileId(77)))
         XCTAssertNil(UniqueGiftBackgroundContent(emojiStatus: PeerEmojiStatus(content: .emoji(fileId: 2), expirationDate: nil)))
     }
+
+    func testColorsIgnoreTheTopByte() {
+        let colors = UniqueGiftColors(center: Int32(bitPattern: 0xff336699), edge: -1, pattern: 0x000102)
+        XCTAssertEqual([colors.center, colors.edge, colors.pattern], [0x336699, 0xffffff, 0x000102])
+    }
 }

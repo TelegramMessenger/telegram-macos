@@ -59,8 +59,7 @@
     "TelegramLinks": ["small package"],
     "TelegramMediaResources": ["small package"],
     "ThemeSettings": ["small package"],
-    "UniqueGiftBackground": ["small package"],
-    "UniqueGiftRenderer": ["small package"]
+    "UniqueGiftBackground": ["small package"]
   },
   "edges": {
     "AIAssistantUI": ["ChatModeTypes", "DocumentXPC", "InlineStickerLayer", "InputDataUI", "InputView", "LocalAgent", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomCore", "LoomTelegram", "LoomUI", "LoomWidgets", "LoomWireBytes", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
@@ -172,8 +171,8 @@
     "TelegramUtilsShare": ["LoomUI", "SharedCore", "TelegramThemeShare"],
     "ThemeInk": ["LoomCore"],
     "ThemeSettings": ["ColorPalette", "Colors", "InAppSettings", "Strings", "TelegramCore"],
-    "UniqueGiftBackground": ["LoomUI", "SharedCore", "TelegramContext", "TelegramUtils", "UniqueGiftRenderer"],
-    "WalletUI": ["AppAnalytics", "InlineStickerLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "MetalEngine", "SceneEffects", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils", "UniqueGiftRenderer", "WalletContext", "WalletEngineFFI"],
+    "UniqueGiftBackground": ["LoomUI", "SharedCore", "TelegramContext", "TelegramUtils"],
+    "WalletUI": ["AppAnalytics", "InlineStickerLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "MetalEngine", "SceneEffects", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils", "WalletContext", "WalletEngineFFI"],
     "WebAppUI": ["AppAnalytics", "InputDataUI", "LockdownMode", "LoomAppKit", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "WidgetEngineServer": ["LiteHTML", "LoomAssetServer", "LoomAssetWire", "WidgetSandbox", "WidgetSandboxNova", "WidgetSandboxProtocol"],
     "WidgetEngineXPC": ["LoomAssetWire", "LoomCore", "LoomWireBytes", "WidgetSandbox", "WidgetSandboxProtocol"],
