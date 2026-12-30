@@ -55,6 +55,19 @@ test "a code header copies its block and confirms without unfolding" {
     expectEvent("captionTap", count: 0)
 }
 
+test "a code header of a protected chat copies nothing and asks the host to say why" {
+    set(shown: 1, protected: true)
+    set(caption: ["sections": [["key": "s3", "id": "captionSection.3", "index": 1, "textId": "caption.3", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [["x": 0, "y": 3, "width": 240, "height": 67, "main": "#81b8ea", "opaque": "#81b8ea", "codeFill": "#203040", "header": ["title": "Swift", "width": 34, "height": 16]]], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 240, "height": 22]], "spoken": "swift"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])
+    tap("captionSection.3.code.0", x: 229, y: 11)
+    expectEvent("captionCopyRefused", count: 1)
+    expectEvent("captionCopyCode", count: 0)
+    expectCall("ui.toast", count: 0)
+    set(protected: false)
+    tap("captionSection.3.code.0", x: 229, y: 11)
+    expectEvent("captionCopyCode", args: [1, 0])
+    expectEvent("captionCopyRefused", count: 1)
+}
+
 test "a right-to-left interface keeps a section's code headers over their text" {
     scenario("rtl")
     set(caption: ["sections": [["key": "s4", "id": "captionSection.4", "index": 0, "textId": "caption.4", "text": [], "width": 240, "height": 70, "textWidth": 240, "textHeight": 70, "quote": true, "disclosureBlocks": [], "collapsed": false, "fadeLineBottom": nil, "headers": [["index": 0, "x": 0, "y": 3, "width": 100, "height": 22]], "spoken": "swift"]], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""])

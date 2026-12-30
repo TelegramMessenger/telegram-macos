@@ -262,7 +262,9 @@ final class GalleryCaptionPanel {
                   message.sections.indices.contains(index), layouts.indices.contains(index),
                   layouts[index].headers.indices.contains(header) else { return }
             let section = message.sections[index]
-            section.interactions.copyToClipboard?(section.content.codeText(from: layouts[index].headers[header].firstLine))
+            Platform.current.pasteboard.copy(section.content.codeText(from: layouts[index].headers[header].firstLine))
+        case "captionCopyRefused":
+            viewer?.copy()
         case "captionCopy":
             pendingCopy?()
         case "captionRested":

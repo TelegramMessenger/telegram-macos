@@ -1140,6 +1140,14 @@ test "a revealed caption is capped at 228 pt, scrolls without toggling, and a sh
     expectEvent("captionToggle", count: 0)
 }
 
+test "a code header of a story that can't be shared copies nothing and says so" {
+    set(height: 500, protected: true)
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "overflows": false, "serial": 1, "appear": false, "textW": 336, "textH": 40, "text": [["text": "let a = 1"]], "spoken": "let a = 1", "headers": [["index": 0, "x": 0, "y": 0, "w": 336, "h": 20]], "more": nil], 360])
+    tap("captionCode.0")
+    expectEvent("captionCopyCode", count: 0)
+    expectCall("ui.toast", args: ["You can't share this story"])
+}
+
 test "Story areas retain their source index and share one pixel-aligned frame with reaction playback" {
     handle("areaMenu", args: [true])
     handle("setAreas", args: [false, [["kind": "link", "index": 0], ["kind": "venue", "index": 1], ["kind": "reaction", "index": 2, "x": 50, "y": 50, "w": 20, "h": 10, "rotation": 15, "sticker": "", "dark": true, "flipped": true, "count": 3]], "7.5", 360, 640, 2])
