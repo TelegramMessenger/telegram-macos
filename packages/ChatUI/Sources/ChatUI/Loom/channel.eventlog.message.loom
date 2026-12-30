@@ -193,6 +193,13 @@ func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets
 func summarySpans(events, group, expanded, account, id) {
     let e = last(events)
     let kind = serviceKind(e, group)
+    let main = summaryForKind(events, group, expanded, account, id, kind)
+    return e.actor != nil && kind == "linkActivated" && count(missingLinks(e.prevLinks, e.links)) > 0
+        ? main + [plainSpan("\n")] + summaryForKind(events, group, expanded, account, id, "linkDeactivated") : main
+}
+
+func summaryForKind(events, group, expanded, account, id, kind) {
+    let e = last(events)
     let empty = kind == "subscription" ? e.until == nil : kind == "nameColor" ? e.prevIcon == e.icon : (kind == "historyTTL" || kind == "slowMode") && (e.seconds ?? 0) <= 0
     let sentence = serviceMessage(["kind": kind, "actor": "§actor§", "group": group, "detail": empty ? "" : "§detail§", "extra": "§extra§",
         "count": count(events), "iconChanged": e.prevIcon != e.icon, "enabled": serviceEnabled(e, kind, expanded, account), "same": e.equalMedia])
