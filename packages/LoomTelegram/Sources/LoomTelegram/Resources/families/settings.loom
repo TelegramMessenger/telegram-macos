@@ -944,11 +944,11 @@ component DesktopSwitch(on, enabled = true) {
 }
 component CreatePhotoNameFrame() {
     ZStack(alignment: .topLeading) {
+        ZStack { slot photoPicker(52) {} }.offset(y: 12)
         HStack(spacing: 0) {
             Spacer().frame(width: 62)
             slot nameField() {}
         }.pixelCenter().padding(top: 11, bottom: 13, trailing: 20).frame(minHeight: 74).fillWidth()
         slot counter() {}
-        ZStack { slot photoPicker(52) {} }.offset(y: 12)
     }.padding(h: rowInset).fillWidth()
 }
