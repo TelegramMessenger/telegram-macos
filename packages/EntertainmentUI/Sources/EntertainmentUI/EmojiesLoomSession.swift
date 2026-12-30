@@ -755,6 +755,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         case .forgetAnimatedEmoji(let inputItemId):
             guard let fileId = lookupItem(inputItemId)?.fileId else { return }
             _ = removeAnimatedUsedEmoji(fileId, engine: engine).startStandalone()
+        case .clearRecentEmoji:
+            _ = clearUsedEmoji(engine: engine).startStandalone()
         case .setFocusEmoji(let inputItemId):
             guard let fileId = lookupItem(inputItemId)?.fileId else { return }
             PickerEmojiData.setFocusIntentStatus(fileId.id, engine: engine)
