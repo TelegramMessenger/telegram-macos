@@ -19,6 +19,22 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         installChatListActions()
     }
 
+    func testPageTurnPublishesOnlyNewRows() throws {
+        let rows = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(350), base: 1_700_000_000))
+        let cache = ChatListLoomRows.Cache(), context = SearchCaptionTestContext(peerId: EnginePeer.Id(1))
+        _ = ChatListLoomRows.prepareOps([], cache: cache, width: 380, groupId: .root, context: context) { _ in fatalError() }
+        for (turn, start) in [4, 102, 4].enumerated() {
+            let page = Array(rows[start ..< start + 199])
+            let result = ChatListLoomRows.prepareOps(page, cache: cache, width: 380, groupId: .root, context: context) { _ in fatalError() }
+            if let delta = result.delta {
+                XCTAssertEqual(delta.upsertedEntries.count, 98)
+                XCTAssertEqual(delta.removedKeys.count, 98)
+                XCTAssertLessThanOrEqual(delta.restOps.count, 197)
+            } else { XCTAssertEqual(turn, 0) }
+            XCTAssertEqual(cache.lastKeys, page.map { ChatListLoomRows.key($0.entry.stableId) })
+        }
+    }
+
     func testPreviewFitsTheScaledChatWindow() {
         XCTAssert(ChatListRowItem.namedImages(icons: theme.icons)["icon.chatListMutedActive"]?() === theme.icons[.dialogMuteImageSelected])
         XCTAssertEqual(ChatListRowItem.previewFrame(in: CGSize(width: 625, height: 418)).size, CGSize(width: 400, height: 418))
