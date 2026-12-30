@@ -103,7 +103,8 @@ fn read(level: Levels) -> Color {
 }
 
 pub(super) fn level(color: Color) -> Levels {
-    let highest = color[3].clamp(0.0, 1.0);
+    let alpha = color[3];
+    let highest = if alpha.is_nan() { 0.0 } else { alpha.clamp(0.0, 1.0) };
     color.map(|value| rounded_level(value.max(0.0).min(highest) * 65535.0))
 }
 
@@ -327,6 +328,7 @@ fn curve_for(linear: bool) -> &'static [f32; PARTS + 2] {
 
 fn apply_curve(levels: &[f32; PARTS + 2], color: Color) -> Color {
     let [a, b, c, _] = color.map(|value| {
+        let value = if value.is_nan() { 1.0 } else { value };
         let place = value.clamp(0.0, 1.0) * PARTS as f32;
         let index = place as usize;
         levels[index] + (levels[index + 1] - levels[index]) * (place - index as f32)
