@@ -364,6 +364,9 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testTheNextStartStoresTheZipOfAWaitingMessageAndForgetsTheOneOfADeletedMessage() throws {
+        let ahead = LocalFileReferenceMediaResource(localFilePath: try filledFolder("ahead").appendingPathComponent("file").path, randomId: 30, size: 4)
+        let first = try XCTUnwrap(Self.outcome(Self.send("ahead.txt", ahead, "text/plain")).value?.first ?? nil)
+        defer { _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([first], forEachMedia: nil) }) }
         for (random, isWritten, isMarkedForIt) in [(25, true, true), (27, true, false), (28, false, true), (29, false, false)] as [(Int64, Bool, Bool)] {
             let folder = try filledFolder("tg_temp_archive_\(random)"), archive = LocalFileArchiveMediaResource(randomId: random, path: folder.path, isStagingDirectory: true)
             XCTAssertTrue(archive.matchesStagingDirectory(bind: true))
