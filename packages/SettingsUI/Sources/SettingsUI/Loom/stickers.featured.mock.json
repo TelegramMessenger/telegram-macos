@@ -5,6 +5,8 @@
     {"id": "33", "title": "Flags", "count": 1, "stored": 1, "thumbnail": "", "shortName": "flags", "installed": false, "unread": false}
   ]},
   "scenarios": {
+    "slow": {"libraries": {"stickers.installSet": {"value": null, "delayMs": 45000}}},
+    "refused": {"libraries": {"stickers.installSet": {"error": "failed"}}},
     "empty": {"state": {"packs": []}},
     "loading": {"state": {"packs": null}},
     "new": {"width": 400, "height": 270, "state": {"packs": [

@@ -5,12 +5,27 @@ meta swipeBackUsesDistanceThreshold = true
 meta ready = "packs"
 
 import stickers
+import ui
+import time
+import "telegram:refusals"
 import "./stickers.shared.loom"
 
 state packs = nil from stickers.featured()
 state viewport = nil
 state seen = []
 state pending = []
+state adding = []
+
+on addPack(id) {
+    if !contains(adding, id) {
+        adding = adding + [id]
+        var reply = nil
+        try { reply = await race(stickers.installSet(id), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if reply == true { ui.info(refusal("timeout")) }
+        else if saveReplyOutcome(reply).showError { ui.info(l10n("UnknownError")) }
+        adding = filter(adding, item => item != id)
+    }
+}
 
 func markShown() {
     if packs == nil || viewport == nil { return }
@@ -37,7 +52,14 @@ SettingsScreen {
                 slot row(pack) {
                     let installed = pack.installed ?? false
                     StickerPackRow(pack: pack, actionLabel: installed ? "" : l10n("VoiceOver.Common.Add"), removeAction: false) {
-                        Icon(installed ? "icon.stickersAddedFeatured" : "icon.stickersAddFeatured").id("add-" + pack.id)
+                        if installed {
+                            Icon("icon.stickersAddedFeatured").id("add-" + pack.id)
+                        } else if contains(adding, pack.id) {
+                            RowSpinner().id("adding-" + pack.id)
+                        } else {
+                            ImageButton("icon.stickersAddFeatured").id("add-" + pack.id).onTap { emit("addPack", pack.id) }
+                                .accessibility(l10n("VoiceOver.Common.Add") + ", " + pack.title, role: "button")
+                        }
                     }
                 }
             }

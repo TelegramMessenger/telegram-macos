@@ -26,3 +26,31 @@ test "packs that are already seen are not marked again" {
     advance(300)
     expectCall("stickers.markFeaturedSeen", count: 0)
 }
+
+test "the plus of a trending pack adds it and does not open it" {
+    set(packs: [["id": "19", "title": "Ava", "shortName": "ava", "count": 5, "thumbnail": "", "installed": false]])
+    tap("add-19")
+    expectCall("stickers.installSet", args: ["19"], count: 1)
+    expectCall("navigate.url", count: 0)
+}
+
+test "a pack being added shows a spinner, takes one press and gives the plus back without an answer" {
+    scenario("slow")
+    set(packs: [["id": "19", "title": "Ava", "shortName": "ava", "count": 5, "thumbnail": "", "installed": false]])
+    tap("add-19")
+    expect(element("adding-19").exists && !element("add-19").exists)
+    handle("addPack", args: ["19"])
+    expectCall("stickers.installSet", count: 1)
+    advance(30000)
+    expect(element("add-19").exists && !element("adding-19").exists)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
+
+test "a refused pack gives the plus back with the error" {
+    scenario("refused")
+    set(packs: [["id": "19", "title": "Ava", "shortName": "ava", "count": 5, "thumbnail": "", "installed": false]])
+    tap("add-19")
+    advance(1)
+    expect(element("add-19").exists && !element("adding-19").exists)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
