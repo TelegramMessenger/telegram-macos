@@ -232,7 +232,10 @@ on itemMovePress(id, pressed) {
 
 on itemMoveDrag(id, dx, dy) {
     if itemDrag != nil && itemDrag.id == id && itemDrag.dir == "" {
-        emit("itemDragged", rect(itemDrag.x + dx, itemDrag.y + dy, itemDrag.w, itemDrag.h))
+        let visible = min(smallestItemSide, min(min(itemDrag.w, itemDrag.h), min(w, h)))
+        let x = clamp(itemDrag.x + dx, visible - itemDrag.w, w - visible)
+        let y = clamp(itemDrag.y + dy, visible - itemDrag.h, h - visible)
+        emit("itemDragged", rect(x, y, itemDrag.w, itemDrag.h))
     }
 }
 
