@@ -54,6 +54,10 @@ test "description mentions and hashtags after emoji keep separate targets" {
     expect(plainText(infoSpans("contact@telegram.org")) == "contact@telegram.org")
 }
 
+test "a keycap after a mention keeps its digit out of the target" {
+    expect(infoSpans("@maya1️⃣ @next") == [["text": "@maya", "link": "@maya"], ["text": "1️⃣ "], ["text": "@next", "link": "@next"]])
+}
+
 test "a number after # in a description is not a hashtag" {
     expect(infoSpans("We are the #1 channel") == [["text": "We are the #1 channel"]])
     expect(infoSpans("Since #2026: #2026news") == [["text": "Since #2026: "], ["text": "#2026news", "link": "#2026news"]])
