@@ -13,7 +13,9 @@ import navigate
 import proxy
 import store
 import transcription
+import time
 import ui
+import "telegram:refusals"
 import sizes from "telegram:sizes"
 import dates from "telegram:dates"
 
@@ -24,6 +26,7 @@ state theme = nil from app.theme()
 state focus = ""
 state speech = ["ready": false] from transcription.settings()
 state loaded = false
+state sendingSensitive = false
 state savedSources = nil from store.watch("savedSources", [:])
 state pendingSources = [:]
 
@@ -170,25 +173,30 @@ on toggle(id) {
         dataStorage.setAutoplayGifs(!data.autoplayGifs)
     } else if id == "autoplayVideos" {
         dataStorage.setAutoplayVideos(!data.autoplayVideos)
-    } else if id == "sensitive" {
+    } else if id == "sensitive" && !sendingSensitive {
         setSensitive(!data.sensitive)
     }
 }
 
 func verifyAgainText(outcome) = l10n("DataAndStorage.VerifyAgain.Error", dates.mediumDate(outcome.until, outcome.now, outcome.dates ?? locale.dates))
 
+func sendSensitive(on, confirmed) {
+    let outcome = await race(dataStorage.setSensitive(on, confirmed), time.sleep(saveReplyTimeout))
+    return outcome == true ? ["kind": "timeout"] : outcome
+}
+
 func setSensitive(on) {
-    let outcome = await dataStorage.setSensitive(on, false)
-    if outcome.kind == "refused" { ui.info(l10n("UnknownError")) }
-    else if outcome.kind == "verifyAgain" { ui.toast(verifyAgainText(outcome)) }
+    sendingSensitive = true
+    var outcome = await sendSensitive(on, false)
+    if outcome.kind == "verifyAgain" { ui.toast(verifyAgainText(outcome)) }
     else if outcome.kind == "verify" { ui.open("account.verifyage", ["country": outcome.country ?? ""], "modal") }
     else if outcome.kind == "confirm" {
         let confirmed = await ui.confirm(l10n("DataAndStorage.SensitiveContent.Confirm.Header"), l10n("DataAndStorage.SensitiveContent.Confirm.Text"), l10n("DataAndStorage.SensitiveContent.Confirm.Ok"))
-        if confirmed {
-            let sent = await dataStorage.setSensitive(true, true)
-            if sent.kind == "refused" { ui.info(l10n("UnknownError")) }
-        }
+        if confirmed { outcome = await sendSensitive(true, true) }
     }
+    if outcome.kind == "refused" { ui.info(l10n("UnknownError")) }
+    else if outcome.kind == "timeout" { ui.info(l10n("Login.ConnectionError.Info")) }
+    sendingSensitive = false
 }
 
 
@@ -213,7 +221,7 @@ SettingsPage(ready: loaded, sections: [
     ["header": l10n("PrivacySettings.ProxyHeader"), "rows": [
         ["kind": "value", "id": "proxy", "title": l10n("PrivacySettings.UseProxy"), "value": proxyTitle(data.proxy)]]],
     ["hidden": !data.canSensitive, "footer": l10n("DataAndStorage.SensitiveContent.Info"), "rows": [
-        ["kind": "switch", "id": "sensitive", "title": l10n("DataAndStorage.SensitiveContent"), "on": data.sensitive, "controlled": true]]],
+        ["kind": "switch", "id": "sensitive", "title": l10n("DataAndStorage.SensitiveContent"), "on": data.sensitive, "enabled": !sendingSensitive, "controlled": true]]],
     ["footer": l10n("ExportData.MenuRowInfo"), "rows": [
         ["kind": "link", "id": "export", "title": l10n("ExportData.MenuRow")]]],
     ["hidden": !speech.available, "rows": [
