@@ -1,5 +1,3 @@
-import LoomCore
-
 public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
     case sendText = "telegram.write.sendText"
     case reply = "telegram.write.reply"

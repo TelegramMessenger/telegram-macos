@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public struct TelegramUnavailableArea: Equatable {
     public let name: String

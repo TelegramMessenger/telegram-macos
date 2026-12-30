@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public struct TelegramReadVisibility: Equatable {
     public static let suspended: Value = ["status": "suspended", "reason": "Hidden Chats is unlocked"]

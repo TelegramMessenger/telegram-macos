@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public enum TelegramReadOffsetCursor {
     public static let maxOffset = 100_000

@@ -177,7 +177,7 @@ def optional(value, render):
 
 
 def write_declarations(bound):
-    lines = ["import LoomCore", "", "public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {"]
+    lines = ["public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {"]
     lines += [f"    case {item.write.case} = {json.dumps(item.write.name)}" for item in bound]
 
     def accepted(item):
