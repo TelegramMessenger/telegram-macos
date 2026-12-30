@@ -3,23 +3,19 @@ import TelegramCore
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private func resizeEntry(_ message: EngineRawMessage, _ render: ChatItemRenderType) -> ChatHistoryEntry {
-        .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
-    }
-
     func testCompactRowsAreReleasedWithTheirHistoryList() throws {
         let fixture = try resizeConversation(id: 62, title: "Row lifetime", forwardName: "Author")
         let music = localTestFile(60, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 215, title: "Track", performer: "Artist", waveform: nil), .FileName(fileName: "track.mp3")])
         let file = localTestFile(61, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
         let contact = TelegramMediaContact(firstName: "Amy", lastName: "Lee", phoneNumber: "+12025550142", peerId: fixture.friend.id, vCardData: nil)
         let group = EngineMessage.GroupInfo(stableId: 100)
-        let tracks = [Int32(6), 7].map { resizeEntry(fixture.message($0, incoming: true, text: "Track", media: [music], groupInfo: group), .bubble) }
+        let tracks = [Int32(6), 7].map { bubbleTestEntry(fixture.message($0, incoming: true, text: "Track", media: [music], groupInfo: group), .bubble) }
         var probes: [() -> HostedRowItem?] = []
         try autoreleasepool {
             let (list, view, width, _) = try ChatLoomHistoryListSparseTests.makeAttachedList()
             let media: [[EngineRawMedia]] = [[], [localTestPhoto(1)], [contact], [music], [file]]
             let entries = media.enumerated().map { index, media in
-                resizeEntry(fixture.message(Int32(index + 1), incoming: true, text: media.first is TelegramMediaContact ? "" : "Caption", media: media), .bubble)
+                bubbleTestEntry(fixture.message(Int32(index + 1), incoming: true, text: media.first is TelegramMediaContact ? "" : "Caption", media: media), .bubble)
             }
             let rows = prepareRows(entries + [.groupedPhotos(tracks, groupInfo: group)], interaction: fixture.interaction, width: 400)
             XCTAssertEqual(Set(rows.map { ObjectIdentifier(type(of: $0)) }), Set([ChatCompactTextItem.self, ChatCompactMediaItem.self, ChatCompactCardItem.self,
@@ -52,7 +48,7 @@ extension ChatHistoryMediaModeTests {
         }
         for render: ChatItemRenderType in [.bubble, .list] {
             for msg in messages {
-                let entry = resizeEntry(msg, render)
+                let entry = bubbleTestEntry(msg, render)
                 let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 620, height: 0), entry: entry, interaction: interaction, presentation: theme, channelCommentButton: nil))
                 _ = item.makeSize(620, oldWidth: 0)
                 let initialDate = item.date
@@ -63,7 +59,7 @@ extension ChatHistoryMediaModeTests {
                 if let initialDate { XCTAssertTrue(item.date === initialDate) }
             }
         }
-        let listEntry = resizeEntry(messages[2], .list)
+        let listEntry = bubbleTestEntry(messages[2], .list)
         let listItem = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 700, height: 0), entry: listEntry, interaction: interaction, presentation: theme, channelCommentButton: nil))
         _ = listItem.makeSize(700, oldWidth: 0)
         let (bodyBefore, dateBefore) = (listItem.body, listItem.date)
@@ -103,7 +99,7 @@ extension ChatHistoryMediaModeTests {
                                                  mimeType: "audio/mpeg", size: 4_200_000, attributes: [.Audio(isVoice: false, duration: 215, title: "Track \(j + 1)", performer: "Artist", waveform: nil), .FileName(fileName: "t\(j).mp3")])
                 return fixture.message(id, incoming: incoming, text: j == 0 ? "Grouped audio caption." : (multiCaption && j == 2 ? "Second track caption." : ""), media: [file], attributes: j == 0 ? [reactions] : [], groupInfo: info)
             }
-            return .groupedPhotos(msgs.map { resizeEntry($0, render) }, groupInfo: info)
+            return .groupedPhotos(msgs.map { bubbleTestEntry($0, render) }, groupInfo: info)
         }
 
         let replyTarget = fixture.message(1, incoming: true, text: "Original message", timestamp: 1_799_999_000)
@@ -127,7 +123,7 @@ extension ChatHistoryMediaModeTests {
         ]
 
         for render: ChatItemRenderType in [.bubble, .list] {
-            for (idx, entry) in [resizeEntry(landscape, render), resizeEntry(portrait, render), resizeEntry(withMarkup, render), .groupedPhotos(albumMsgs.map { resizeEntry($0, render) }, groupInfo: albumInfo)].enumerated() {
+            for (idx, entry) in [bubbleTestEntry(landscape, render), bubbleTestEntry(portrait, render), bubbleTestEntry(withMarkup, render), .groupedPhotos(albumMsgs.map { bubbleTestEntry($0, render) }, groupInfo: albumInfo)].enumerated() {
                 let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 620, height: 0), entry: entry, interaction: interaction, presentation: theme))
                 _ = item.makeSize(620, oldWidth: 0)
                 _ = item.makeSize(920, oldWidth: 620)
@@ -162,7 +158,7 @@ extension ChatHistoryMediaModeTests {
             }
 
             for msg in cardMessages {
-                let entry = resizeEntry(msg, render)
+                let entry = bubbleTestEntry(msg, render)
                 guard let item = ChatCompactCardItem.make(CGSize(width: 620, height: 0), entry: entry, interaction: interaction, presentation: theme) else { continue }
                 _ = item.makeSize(620, oldWidth: 0)
                 for width in [260, 480, 920] as [CGFloat] {
