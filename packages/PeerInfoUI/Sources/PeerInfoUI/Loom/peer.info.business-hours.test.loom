@@ -76,7 +76,7 @@ test "The schedule keeps the near-hour boundary and long symbolic date source" {
         "intervals": [["start": 359, "end": 410]]]])
     expect(result.openingSeconds == nil)
     handle("presentation", args: [result, [:], nil])
-    expect(result.today == "Opens in 5 hours")
+    expect(result.today == "Opens in 6 hours")
 
     handle("schedule", args: [["today": 0, "weekMinute": 0, "localOffset": 0, "local": false,
         "intervals": [["start": 360, "end": 410]]]])
@@ -227,4 +227,19 @@ test "At closing time a normal overnight shift leaves the header on the current 
 test "the title of the opening hours keeps the capital of a German noun" {
     expect(businessLayout(["title": "Zeiten", "status": "", "today": "", "open": true, "days": []], ["width": 260, "language": "de"]).title.text == "Zeiten")
     expect(businessLayout(["title": "Hours", "status": "", "today": "", "open": true, "days": []], ["width": 260, "language": "en"]).title.text == "hours")
+}
+
+test "A business that opens in 119 minutes does not open in one hour" {
+    handle("schedule", args: [["today": 0, "weekMinute": 0, "localOffset": 0, "local": false,
+        "intervals": [["start": 119, "end": 410]]]])
+    handle("presentation", args: [result, [:], nil])
+    expect(result.today == "Opens in 2 hours")
+    handle("schedule", args: [["today": 0, "weekMinute": 0, "localOffset": 0, "local": false,
+        "intervals": [["start": 60, "end": 410]]]])
+    handle("presentation", args: [result, [:], nil])
+    expect(result.today == "Opens in 1 hour")
+    handle("schedule", args: [["today": 0, "weekMinute": 0, "localOffset": 0, "local": false,
+        "intervals": [["start": 1, "end": 410]]]])
+    handle("presentation", args: [result, [:], nil])
+    expect(result.today == "Opens in 1 minute")
 }
