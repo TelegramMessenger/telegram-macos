@@ -51,3 +51,16 @@ test "the size section is as far below the switches as on the other pages" {
     scenario("files")
     expect(element("size").frame.y - element("channels").frame.y - element("channels").frame.height > 44)
 }
+
+test "non-video categories reject preload toggles, unknown fields, and photo size writes" {
+    scenario("files")
+    handle("toggle", args: ["preload"])
+    handle("toggle", args: ["unknown"])
+    expectCall("autoDownload.setPreload", count: 0)
+    expectCall("autoDownload.toggle", count: 0)
+
+    set(category: "photo", data: [...data, "fileSize": nil], sizeLimits: [1048576, 5242880])
+    handle("select", args: ["size", 0])
+    handle("select", args: ["other", 0])
+    expectCall("autoDownload.setSize", count: 0)
+}

@@ -35,3 +35,9 @@ test "empty network counters show zero bytes until statistics have been reset" {
     expect(!element("emptyUsage").exists)
     expect(element("usageTitle").text == "Reset Network Usage")
 }
+
+test "stale reset confirmations do not reset empty network statistics" {
+    scenario("empty")
+    handle("resetConfirmed")
+    expectCall("network.resetUsage", count: 0)
+}

@@ -10,7 +10,7 @@
   },
   "scenarios": {
     "editing": {"state": {"editing": true}},
-    "groups": {"state": {"category": "groups"}},
+    "groups": {"state": {"category": "groups"}, "libraries": {"ui.pickChats": {"value": ["42"], "delayMs": 10}}},
     "lastPrivateChat": {
       "libraries": {
         "storage.exceptions": {

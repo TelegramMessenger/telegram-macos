@@ -137,8 +137,12 @@ on toggleCategory(k) {
 }
 on toggleOther() { otherRevealed = !otherRevealed }
 on clearAll() {
-    pending = ["kind": "all", "size": selectedBytes(), "ids": map(filter(data.categories, c => !contains(unselected, c.id)), "id"), "all": count(filter(unselected, k => k != "other")) == 0]
-    ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    let size = selectedBytes()
+    let ids = map(filter(data.categories, c => !contains(unselected, c.id)), "id")
+    if size > 0 && count(ids) > 0 {
+        pending = ["kind": "all", "size": size, "ids": ids, "all": count(filter(unselected, k => k != "other")) == 0]
+        ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    }
 }
 on clearAllConfirmed() {
     let request = pending
@@ -170,8 +174,9 @@ on refreshed(cleared) {
 }
 on select(index, step) {
     let tabs = data.tabs ?? []
+    let limits = [5, 16, 32, 2147483647]
     if index == "limit" {
-        storageUsageScreen.limit([5, 16, 32, 2147483647][step])
+        if step >= 0 && step < count(limits) { storageUsageScreen.limit(limits[step]) }
     } else if index >= 0 && index < count(tabs) {
         let current = shownTab(tabs)
         if tabs[index] != current {
@@ -186,10 +191,14 @@ on keepSelect(id) {
     ui.menu("keepPicked", keepMenu(id, exceptionCount(id)))
 }
 on keepPicked(seconds) {
-    if seconds == -1 {
-        if menuCategory != "stories" { ui.open("storage.exceptions", ["category": menuCategory, "heading": exceptionsTitle(menuCategory)], "push") }
-    } else {
-        storageUsageScreen.keepMedia(menuCategory, seconds)
+    let category = menuCategory
+    menuCategory = ""
+    if category != "" {
+        if seconds == -1 {
+            if category != "stories" { ui.open("storage.exceptions", ["category": category, "heading": exceptionsTitle(category)], "push") }
+        } else {
+            storageUsageScreen.keepMedia(category, seconds)
+        }
     }
 }
 
