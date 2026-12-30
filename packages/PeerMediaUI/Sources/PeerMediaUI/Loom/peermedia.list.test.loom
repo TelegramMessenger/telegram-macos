@@ -323,6 +323,10 @@ test "link previews preserve UTF-16 ranges and keep the heading separate" {
     expect(count(previewSpans(["title": "Site"], "link")) == 1)
     expect(count(previewSpans([:], "link")) == 0)}
 
+test "A repeated link label cannot trim a word in the snippet" {
+    expect(sharedLinkBody(["message": "art about a cart", "links": [["label": "art", "url": "https://example.org"]]]) == "art about a cart")
+}
+
 test "file subtitles use binary units and the locale decimal separator" {
     expect(fileSizeText(0, ".") == "0 B")
     expect(fileSizeText(1536, ",") == "1,5 KB")
