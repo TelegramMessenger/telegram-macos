@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public enum LoomPlaybackClock {
     private static let shape = LoomShape.builder(["begin", "duration", "offset", "seek", "speed"])

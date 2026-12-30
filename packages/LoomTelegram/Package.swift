@@ -73,7 +73,7 @@ let package = Package(
             name: "LoomTelegram",
             dependencies: [
                 .product(name: "Colors", package: "Strings"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 "PlatformServices",
                 "TelegramRust",
             ],
