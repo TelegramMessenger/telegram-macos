@@ -7,7 +7,7 @@ import tempfile
 from itertools import islice
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description="Give the Swift code of the app and the Rust crate the same names and extensions and compare the answers.")
+parser = argparse.ArgumentParser(description="Compare names and extensions in the original Swift file rules and the Rust crate.")
 parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--count", type=int, default=100_000, help="generated inputs besides the fixed ones")
 parser.add_argument("--seed", type=int, default=1)
@@ -18,9 +18,20 @@ if args.count < 0:
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
-sources = crate.parents[1] / "packages/PlatformServices/Sources/PlatformServices"
-rules = (sources / "DesktopFileRules.swift").read_text(encoding="utf-8")
-download = (sources / "PlatformDownloadName.swift").read_text(encoding="utf-8")
+revision = "34873a411a2d95a35e00ca648d99abdb007d7808"
+
+
+def original(name):
+    path = f"packages/PlatformServices/Sources/PlatformServices/{name}.swift"
+    try:
+        return subprocess.check_output(["git", "show", f"{revision}:{path}"], cwd=crate,
+                                       env=dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL=""), encoding="utf-8")
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"The Swift reference needs {path} at {revision} in local Git history") from error
+
+
+rules = original("DesktopFileRules")
+download = original("PlatformDownloadName")
 
 
 def between(source, start, end):
