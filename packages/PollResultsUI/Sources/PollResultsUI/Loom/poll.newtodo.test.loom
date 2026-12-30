@@ -409,6 +409,15 @@ test "a retried checklist keeps remote removals, edits and additions alongside t
     expect(state("result").tasks == [["taskId": 1, "text": "Renamed"], ["taskId": 3, "text": "My edit"], ["text": "New"], ["taskId": 4, "text": "Friend"]])
 }
 
+test "a retried checklist cannot let others add tasks once another device stopped them marking tasks" {
+    handle("reconcile", args: [
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": false, "othersCanAdd": false, "tasks": []],
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": true, "tasks": []],
+        ["title": "Trip", "titleEntities": [], "othersCanComplete": true, "othersCanAdd": false, "tasks": []],
+        false])
+    expect(!state("result").othersCanComplete && !state("result").othersCanAdd)
+}
+
 test "retrying an append keeps the current checklist and only appends unsent rows" {
     handle("reconcile", args: [
         ["title": "Now", "tasks": [["taskId": 2, "text": "Friend"]]],
