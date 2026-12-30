@@ -155,7 +155,7 @@ public final class ChatInputView {
         guard !isTranscribing else { return }
         let plan = sendButton.update(ChatInputView.sendFacts(
             from: presentation ?? chatInteraction.presentation,
-            hasRichDraft: hasRichDraft ?? (chatInteraction.richTextDraft != nil), hasStagedFiles: container.hasStagedFiles,
+            hasRichDraft: hasRichDraft ?? (chatInteraction.richTextDraft != nil),
             canStopIncomingStreamingMessage: canStopIncomingStreamingMessage
         ), animated: animated)
         guard plan["layout"] == .bool(true) else { return }
@@ -416,7 +416,7 @@ public final class ChatInputView {
             "silentAvailable": .bool(silent && !event.isARepeat && ChatSilentSendShortcut.isAvailable(for: interaction)),
             "sendShortcut": .bool(silent || InterfaceRules.checkSendingAbility(for: event)),
             "transcribing": .bool(transcription?.isActive == true), "length": .int(length), "limit": .int(Int(interaction.maxInputCharacters)),
-            "premium": .bool(context.isPremium), "premiumBlocked": .bool(context.premiumIsBlocked), "files": .bool(container.hasStagedFiles),
+            "premium": .bool(context.isPremium), "premiumBlocked": .bool(context.premiumIsBlocked), "files": .bool(interaction.mode.customChatContents?.hasStagedFiles == true),
             "forwards": .bool(!interaction.presentation.interfaceState.forwardIdsForSending.isEmpty), "editing": .bool(interaction.presentation.state == .editing)
         ]], document: document, cache: false)
         switch plan["action"]?.asString {
@@ -1050,20 +1050,26 @@ public final class ChatInputView {
 
     public func inputDidUpdateLayout(animated: Bool) { delegate?.inputChanged(height: height(for: frame.width), animated: animated) }
 
-    static func sendFacts(from value: ChatPresentationInterfaceState, hasRichDraft: Bool = false, hasStagedFiles: Bool = false,
-                          canStopIncomingStreamingMessage: Bool = false) -> Value {
-        let input = value.inputForSending, state = value.interfaceState
+    static func sendFacts(
+        from value: ChatPresentationInterfaceState,
+        hasRichDraft: Bool = false,
+        canStopIncomingStreamingMessage: Bool = false
+    ) -> Value {
+        let input = value.inputForSending
+        let hasStagedFiles = value.chatMode.customChatContents?.hasStagedFiles == true
         var request: Value = .null
         if case let .contextRequestResult(peer, data)? = value.inputQueryResult {
             request = ["name": peer.addressName.map(Value.string) ?? .null, "text": .string(input.inputText), "data": .bool(data != nil)]
         }
         return [
             "request": request, "restricted": .bool(value.textRestriction != nil), "draft": .bool(hasRichDraft || hasStagedFiles),
+            "article": .bool(hasRichDraft && !hasStagedFiles && value.canSendRichDraft),
+            "suggestsEdit": .bool(value.interfaceState.suggestsEdit),
             "timeout": value.slowMode?.timeout.map { .int(Int($0)) } ?? .null, "boostRestricted": .bool(value.restrictedByBoosts),
-            "boosts": .int(Int(value.boostNeed)), "edit": .bool(state.editState != nil), "editing": .bool(value.state == .editing),
-            "text": .bool(!input.inputText.isEmpty), "textCount": .int(value.paidTextMessageCount), "suggestsEdit": .bool(state.suggestPost.map { $0.mode != .new } == true),
-            "forwards": .bool(!state.forwardIdsForSending.isEmpty), "forwardCount": .int(state.forwardIdsForSending.count),
-            "link": .bool(value.chatMode.customChatLink != nil), "canStop": .bool(canStopIncomingStreamingMessage), "article": .bool(hasRichDraft && !hasStagedFiles && value.canSendRichDraft),
+            "boosts": .int(Int(value.boostNeed)), "edit": .bool(value.interfaceState.editState != nil), "editing": .bool(value.state == .editing),
+            "text": .bool(!input.inputText.isEmpty), "textCount": .int(value.paidTextMessageCount),
+            "forwards": .bool(!value.interfaceState.forwardIdsForSending.isEmpty), "forwardCount": .int(value.interfaceState.forwardIdsForSending.count),
+            "link": .bool(value.chatMode.customChatLink != nil), "canStop": .bool(canStopIncomingStreamingMessage),
             "custom": .bool(value.chatMode.customChatContents is ChatCustomComposer), "stars": value.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
         ]
     }

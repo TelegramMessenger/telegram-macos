@@ -79,9 +79,8 @@ extension ChatController {
 
         let afterSentTransition: (Bool, Bool, ChatInterfaceState) -> Void = { [weak self] flushInput, sentOffer, sent in
             self?.chatInteraction.update({ presentation in
-                let suggestsEdit = presentation.interfaceState.suggestPost.map { $0.mode != .new } == true
-                let keepsEdit = !flushInput && !suggestsEdit && presentation.interfaceState.editState?.inputState.inputText.isEmpty == false
-                let keepsOffer = !flushInput && !sentOffer && !suggestsEdit && !presentation.interfaceState.inputState.inputText.isEmpty
+                let keepsEdit = !flushInput && !presentation.interfaceState.suggestsEdit && presentation.interfaceState.editState?.inputState.inputText.isEmpty == false
+                let keepsOffer = !flushInput && !sentOffer && !presentation.interfaceState.suggestsEdit && !presentation.interfaceState.inputState.inputText.isEmpty
                 let keepsInput = keepsEdit || ((!flushInput || presentation.textRestriction != nil) && presentation.interfaceState.editState == nil && !presentation.interfaceState.inputState.inputText.isEmpty)
                 return presentation.updatedInputQueryResult { keepsInput ? $0 : nil }.updatedInterfaceState { current in
                     var value = current.withUpdatedMessageEffect(nil)
@@ -371,9 +370,8 @@ extension ChatController {
                                 let destinationReply = chatInteraction.replySubject
                                 let destinationThreadId = chatInteraction.sendingThread(forwarding: true)
                                 var makeTextSignal: (AnalyticsContext) -> Signal<Never, NoError> = { _ in .complete() }
-                                let isSuggestEditing = presentation.interfaceState.suggestPost.map { $0.mode != .new } == true
 
-                                if let state = presentation.interfaceState.editState, !isSuggestEditing {
+                                if let state = presentation.interfaceState.editState, !presentation.interfaceState.suggestsEdit {
                                     submission?.discard()
                                     editMessage(state, atDate)
                                     return

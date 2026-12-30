@@ -26,8 +26,8 @@ final class ChatSendRestrictionTests: XCTestCase {
         CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied)
     }
 
-    private func state(_ peer: EngineRawPeer, required: Int32? = nil, applied: Int32? = nil) -> ChatPresentationInterfaceState {
-        ChatPresentationInterfaceState(chatLocation: .peer(peer.id), chatMode: .history)
+    private func state(_ peer: EngineRawPeer, mode: ChatMode = .history, required: Int32? = nil, applied: Int32? = nil) -> ChatPresentationInterfaceState {
+        ChatPresentationInterfaceState(chatLocation: .peer(peer.id), chatMode: mode)
             .updatingHeader { ($0.peer, $0.cachedData) = (peer, cached(required: required, applied: applied)) }
     }
 
@@ -128,8 +128,12 @@ final class ChatSendRestrictionTests: XCTestCase {
             XCTAssertEqual(facts["textCount"], .int(parts))
             XCTAssertEqual(facts["forwardCount"], .int(1))
         }
+        let contents = AssistantContents(.aiAssistant(title: "Assistant", status: ""))
+        let assistant = state(channel(), mode: .customChatContents(contents: contents))
         for (article, files, edit) in [(true, false, false), (true, true, false), (false, true, false), (true, false, true)] {
-            guard case let .record(facts) = ChatInputView.sendFacts(from: edit ? paid.withEditMessage(message()) : paid, hasRichDraft: article, hasStagedFiles: files) else { return XCTFail() }
+            contents.hasStagedFiles = files
+            guard case let .record(facts) = ChatInputView.sendFacts(from: edit ? assistant.withEditMessage(message()) : assistant, hasRichDraft: article) else { return XCTFail() }
+            XCTAssertEqual(facts["draft"], .bool(true))
             XCTAssertEqual(facts["article"], .bool(article && !files && !edit))
         }
     }
