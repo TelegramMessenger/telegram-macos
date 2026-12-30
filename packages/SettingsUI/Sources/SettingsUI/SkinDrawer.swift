@@ -102,7 +102,7 @@ final class SkinDrawer {
     private func perform(_ action: String, value: String) {
         guard let context else { return }
         switch action {
-        case "night": drawer?.dismiss(); toggleDarkMode(context: context)
+        case "night": toggleDarkMode(context: context) { [weak drawer] in drawer?.dismiss() }
         case "show":
             if !TelegramSkins.locked(value), let document = package.document(value), let drawer, let page = page(document, width: Double(drawer.panelFrame.width), height: Double(drawer.panelFrame.height)) { drawer.replaceContent(page) }
         case "switchAccount":

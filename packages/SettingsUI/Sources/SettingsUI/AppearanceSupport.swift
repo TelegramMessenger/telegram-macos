@@ -71,11 +71,10 @@ enum MonochromeThemeIntroStore {
     }
 }
 
-public func toggleDarkMode(context: any AccountContextProtocol) {
+public func toggleDarkMode(context: any AccountContextProtocol, asking: @escaping () -> Void = {}) {
     requestDarkModeToggle(context: context) {
-        SettingsNotices.show("disableAutoNight", context: context) { answer in
-            if answer == "disable" { applyDarkModeToggle(context: context, disableAutoNight: true) }
-        }
+        asking()
+        SettingsNotices.show("disableAutoNight", context: context) { if $0 == "disable" { applyDarkModeToggle(context: context, disableAutoNight: true) } }
     }
 }
 
