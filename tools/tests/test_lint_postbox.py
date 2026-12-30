@@ -18,6 +18,24 @@ loader.exec_module(lint)
 
 class PostboxTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux", "требуется ограничение размера файла Linux")
+    def test_invalid_baseline_cannot_hide_a_new_import_or_be_rewritten(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            source = root / "packages/A/Sources/A/a.swift"
+            source.parent.mkdir(parents=True)
+            source.write_text("import Postbox\n")
+            baseline = root / "tools/lint-postbox.baseline.json"
+            baseline.parent.mkdir()
+            for payload in ('{"packages/A": NaN}', '{"packages/A": true}', '{"packages/A": 1.5}', '[]', '{"packages/A": -1}', '{"packages/A":'):
+                for mode in ("--ci", "--update-baseline"):
+                    with self.subTest(payload=payload, mode=mode):
+                        baseline.write_text(payload)
+                        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+                            self.assertEqual(lint.main([mode], root), 1)
+                        self.assertIn(baseline.name, errors.getvalue())
+                        self.assertEqual(baseline.read_text(), payload)
+
     def test_partial_baseline_write_preserves_previous_limits(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

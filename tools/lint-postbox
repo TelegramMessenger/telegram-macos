@@ -142,7 +142,13 @@ def main(arguments=None, root=ROOT):
     keep = sparse_units | {unit(path) for path in missing_submodules}
     if (options.unit and not options.ci) or (options.update_baseline and unresolved):
         return 1 if unresolved or keep else 0
-    recorded = json.loads(baseline.read_text())
+    try:
+        recorded = json.loads(baseline.read_text(encoding="utf-8"))
+        if not isinstance(recorded, dict) or any(type(count) is not int or count < 0 for count in recorded.values()):
+            raise ValueError("expected an object of non-negative integer counts")
+    except (OSError, ValueError) as error:
+        print(f"error: {baseline}: {error}", file=sys.stderr)
+        return 1
     if options.unit:
         found = {name: files for name, files in found.items() if name in wanted}
         recorded = {name: count for name, count in recorded.items() if name in wanted}
