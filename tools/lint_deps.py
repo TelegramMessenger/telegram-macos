@@ -2,6 +2,7 @@ import difflib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -1472,15 +1473,27 @@ def _plugin_uses(package, names):
     return False
 
 
-def omitted_dependency_inputs(root):
+def check_dependency_inputs(root: str) -> list[str]:
     if not os.path.exists(os.path.join(root, ".git")):
         return []
     result = subprocess.run(["git", "-C", root, "ls-files", "-t", "-z", "--cached", "--",
                              "packages", "Telegram-Mac", "TelegramShare", "Telegram.xcodeproj", DICTATOR_PACKAGES],
                             capture_output=True, check=True)
-    return [entry[2:] for entry in os.fsdecode(result.stdout).split("\0") if entry.startswith("S ")
-            and entry[2:].endswith((".swift", ".loom", ".pbxproj"))
-            and not os.path.lexists(os.path.join(root, entry[2:]))]
+    omitted = []
+    for entry in os.fsdecode(result.stdout).split("\0"):
+        status, _, path = entry.partition(" ")
+        if not path.endswith((".swift", ".loom", ".pbxproj")):
+            continue
+        filename = os.path.join(root, path)
+        try:
+            mode = os.stat(filename).st_mode
+        except FileNotFoundError:
+            if status == "S" and not os.path.lexists(filename):
+                omitted.append(path)
+            continue
+        if not stat.S_ISREG(mode):
+            raise ValueError(f"{path} is not a regular dependency input")
+    return omitted
 
 
 def main(argv):
@@ -1499,9 +1512,9 @@ def main(argv):
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
     try:
-        omitted = omitted_dependency_inputs(root)
-    except (OSError, subprocess.CalledProcessError) as error:
-        print(f"error: cannot inspect dependency inputs with git ({error})")
+        omitted = check_dependency_inputs(root)
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        print(f"error: cannot inspect dependency inputs ({error})")
         return 1
     if omitted:
         print(f"error: sparse checkout omits {len(omitted)} dependency inputs (first: {omitted[0]}). "
