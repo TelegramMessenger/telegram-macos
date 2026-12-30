@@ -3,14 +3,14 @@ func craftWaitPair(seconds, unit, key, part, partKey) {
     let rest = floor(seconds % unit / part)
     return rest == 0 ? whole : whole + " " + l10nPlural(partKey, rest)
 }
-func craftWaitDays(days) =
-    days % 28 == 0 ? l10nPlural("Timer.Months", days / 28) :
-    days % 7 == 0 ? l10nPlural("Timer.Weeks", days / 7) :
-    l10nPlural("Timer.Days", days)
+func craftWaitDays(seconds) =
+    seconds % 2419200 == 0 ? l10nPlural("Timer.Months", seconds / 2419200) :
+    seconds % 604800 == 0 ? l10nPlural("Timer.Weeks", seconds / 604800) :
+    l10nPlural("Timer.Days", floor(seconds / 86400))
 func craftWaitTime(seconds) =
     seconds < 0 ? "" :
     seconds < 60 ? l10nPlural("Timer.Seconds", seconds) :
     seconds < 3600 ? craftWaitPair(seconds, 60, "Timer.Minutes", 1, "Timer.Seconds") :
     seconds < 86400 ? craftWaitPair(seconds, 3600, "Timer.Hours", 60, "Timer.Minutes") :
     seconds < 604800 ? craftWaitPair(seconds, 86400, "Timer.Days", 3600, "Timer.Hours") :
-    craftWaitDays(floor(seconds / 86400))
+    craftWaitDays(seconds)

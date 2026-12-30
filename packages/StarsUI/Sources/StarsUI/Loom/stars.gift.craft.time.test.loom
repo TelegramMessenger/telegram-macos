@@ -20,3 +20,8 @@ test "Thirteen days until crafting are not called one week" {
     expect(craftWaitTime(1123200) == "13 days")
     expect(craftWaitTime(4752000) == "55 days")
 }
+
+test "A partial week or month keeps the day unit" {
+    expect(craftWaitTime(687600) == "7 days")
+    expect(craftWaitTime(2422800) == "28 days")
+}
