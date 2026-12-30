@@ -203,12 +203,14 @@ public struct PrivacyRuleEdit {
 }
 
 public struct PrivacyFeeExceptions {
-    private let opened: PrivacyRule
+    private var opened: PrivacyRule
     private var rule: PrivacyRule
     public var peers: [EnginePeer.Id: SelectivePrivacyPeer] { get { rule.allowed } set { rule.allowed = newValue } }
     public var changed: Bool { peers != opened.allowed }
 
     public init(_ original: SelectivePrivacySettings) { (opened, rule) = (PrivacyRule(original), PrivacyRule(original)) }
+
+    public mutating func keep() { opened = rule }
 
     public func settings(over now: SelectivePrivacySettings) -> SelectivePrivacySettings? {
         let current = PrivacyRule(now), laid = rule.laid(over: current, since: opened)

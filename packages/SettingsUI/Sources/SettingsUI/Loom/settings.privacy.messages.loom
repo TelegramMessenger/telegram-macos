@@ -24,6 +24,7 @@ state typedPrice = nil
 state chargeDraft = nil
 state exceptionCount = 0
 state exceptionsChanged = false
+state priceHeld = false
 state saved = false
 state measureFooter = accountInfoLayout == 1
 state unsaved = false from ui.unsaved(groupedCharges && hasDraft())
@@ -92,6 +93,7 @@ on open(id) {
     } else if id == "exceptions" && selection.mode == "paid" {
         account.privacyExceptions("enable", l10n("PrivacySettingsController.RemoveFee"))
     }
+    save()
 }
 
 on learnPremium() { navigate.premium("messagePrivacy", true) }
@@ -100,18 +102,25 @@ on link(url) { emit("learnPremium") }
 on update(id, position) {
     if id == "price" && selection.mode == "paid" {
         emit("priceEdited", priceAt(position, maximumPrice()))
+        if !priceHeld { debounce("price", 0.4) { save() } }
     }
+}
+
+func holdPrice(held) {
+    priceHeld = held
+    save()
 }
 
 on edit(id) {
     if id == "price" && selection.mode == "paid" {
-        ui.modal("settings.privacy.messages.price", ["maximum": maximumPrice(), "commission": commissionRate ?? 850], groupedCharges ? "manualPrice" : "priceEdited")
+        ui.modal("settings.privacy.messages.price", ["maximum": maximumPrice(), "commission": commissionRate ?? 850], "manualPrice")
     }
 }
 
 on manualPrice(price) {
     if groupedCharges && selection.mode == "paid" && price >= 1 && price <= maximumPrice() { typedPrice = price }
     emit("priceEdited", price)
+    save()
 }
 
 on priceEdited(price) {
@@ -124,11 +133,14 @@ on priceEdited(price) {
 on exceptionsUpdated(counts, changed) {
     exceptionCount = sum(counts)
     exceptionsChanged = changed
+    save()
 }
 
-on removed() {
-    if !groupedCharges { emit("finishPrivacy", false) }
+func save() {
+    if !groupedCharges && !priceHeld { emit("finishPrivacy", false) }
 }
+
+on removed() { holdPrice(false) }
 
 on primary() {
     if !groupedCharges || saved || selection == nil { return }
@@ -143,8 +155,12 @@ on finishPrivacy(close) {
     if close && selection.mode != "everyone" && !contactsAvailable() { navigate.back(); return }
     if close && selection.mode == "paid" && paidAvailable != true { return }
     if hasDraft() {
-        saved = true
+        saved = close
         account.setMessagePrivacy(selection == initial.selection ? nil : selection)
+        if !close {
+            initial["selection"] = selection
+            exceptionsChanged = false
+        }
     }
     if close { navigate.back() }
 }
@@ -204,6 +220,7 @@ component MessageOptions() {
                         .frame(height: 15).fillWidth().margin(leading: 24, top: 6, trailing: 24, bottom: 12).id("price")
                 } else {
                     PreciseSliderRow(value: sliderPosition(price, anchors(maximum), maximum), id: "price", markers: ["1", format.number(maximum)], showValue: amounts.starsLabel(price), valueDetail: "~$" + amounts.starsInDollars(price, withdrawRate), editable: true, label: l10n("MessagesPrivacy.ChargeforMessages.Select.Header"))
+                        .onPress { holdPrice(pressed) }
                 }
             } else {
                 if groupedCharges {

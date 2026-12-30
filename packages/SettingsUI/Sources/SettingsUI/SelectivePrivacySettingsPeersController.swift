@@ -94,6 +94,7 @@ public final class MessageFeeExceptions: LoomBoundLibrary, LoomPageBackend {
                 if let selection { $0.globalSettings.nonContactChatsPrivacy = selection }
                 if let changed = exceptions.settings(over: $0.noPaidMessages) { $0.noPaidMessages = changed }
             }
+            exceptions.keep()
         default: return false
         }
         return true
