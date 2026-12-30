@@ -234,7 +234,7 @@ test "a late answer to a dismissal leaves the next try alone" {
     expectCall("ui.info", count: 2)
 }
 
-test "a new admin is added first, and a member who can't be added closes the window" {
+test "a new admin is added first, and a refused one stays on the page with the reason" {
     scenario("new-member")
     set(peerId: "100", adminId: "77", info: ["kind": "supergroup", "creator": true, "guardBot": false, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false]], participant: ["kind": "none", "admin": false])
     handle("primary")
@@ -250,6 +250,17 @@ test "a new admin is added first, and a member who can't be added closes the win
     set(updating: false, busy: "")
     handle("primary")
     advance(100)
+    expect(!updating && !button.loading)
+    expectCall("ui.info", args: ["Sorry, you can't add this user as an admin because they are in the Removed Users list and you can't unban them."], count: 1)
+    handle("right", args: ["changeInfo"])
+    handle("primary")
+    advance(100)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
+    expectCall("ui.done", count: 0)
+    expect(!contains(rights(), "changeInfo"))
+    handle("primary")
+    advance(100)
+    expectCall("ui.info", count: 3)
     expectCall("channelAdmin.update", count: 1)
     expectCall("ui.done", count: 1)
 }

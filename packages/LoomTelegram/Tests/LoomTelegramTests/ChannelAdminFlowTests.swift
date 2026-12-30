@@ -298,7 +298,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         let refused = Calls()
         let rejected = try screen(refused, info: info(kind: "supergroup", creator: true), participant: participant("none", admin: false))
         rejected.handle("primary")
-        answer(refused, rejected, "failed")
+        answer(refused, rejected, "restricted")
         XCTAssertEqual(refused.actions, ["addMember"])
         XCTAssertEqual(refused.done, 1)
 
