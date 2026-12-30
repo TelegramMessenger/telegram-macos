@@ -35,6 +35,11 @@ test "caption proximity uses its center and corners and respects page transition
     expect(captionHover(-200, 0, 0, 0, 800, 220, false) == 1)
 }
 
+test "Moving inside a wide caption keeps it visible" {
+    expect(captionHover(150, 50, 0, 0, 600, 100, false) == 1)
+    expect(captionHover(450, 50, 0, 0, 600, 100, true) == nil)
+}
+
 test "fit and focus keep the original rounding with asymmetric pager insets" {
     handle("pagerLayout", args: [
         ["x": 11, "y": 17, "w": 900, "h": 600],

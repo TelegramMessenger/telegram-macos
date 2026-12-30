@@ -29,7 +29,7 @@ func captionHover(x, y, left, top, width, height, locked) {
         min(min(captionDistance(x, y, right, bottom), captionDistance(x, y, left, bottom)),
             captionDistance(x, y, left + width / 2, top + height / 2))
     )
-    return locked ? nil : distance < max(150, height) ? 1 : 0
+    return locked ? nil : (x >= left && x <= right && y >= top && y <= bottom) || distance < max(150, height) ? 1 : 0
 }
 
 on pagerContentClick(x, width, prev, next, selectedText) { decision = contentClick(x, width, prev, next, selectedText) }
