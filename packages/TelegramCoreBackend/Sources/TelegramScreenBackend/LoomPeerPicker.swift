@@ -34,6 +34,8 @@ public enum PeerPickerSource {
     case facts(provider: (String) -> Signal<PeerPickerFactsPayload, NoError>, linkInvation: ((Int) -> Void)?, performPeerAction: ((EnginePeer.Id, Int) -> Void)?)
 }
 
+private let loadingStates: [ChannelMemberListLoadingState] = [.loading(initial: true), .loading(initial: false)]
+
 private enum PickerItem {
     case requirements(Value)
     case action(String, () -> Void)
@@ -59,15 +61,16 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     private var revision = 0
     private let entriesDisposable = MetaDisposable(), confirmDisposable = MetaDisposable(), menuDisposable = MetaDisposable()
     private let loadDisposable = MetaDisposable(), adminsDisposable = MetaDisposable()
+    private lazy var moreRows: (Int) -> Void = { [recentLimit] in recentLimit.set($0) }
     private weak var screen: LoomScreenController?
+    private var hasMore = false
 
     private let picked: (([EnginePeer.Id]) -> Void)?, closed: (() -> Void)?, isGroupCreation: Bool
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
-        if let facts: (String) -> Signal<PeerPickerFactsPayload, NoError> = arguments.native("facts") {
-            source = arguments.native("source") ?? .facts(provider: facts, linkInvation: arguments.native("linkInvation"), performPeerAction: arguments.native("performPeerAction"))
-        } else { source = arguments.native("source") ?? .contacts() }
+        let facts: ((String) -> Signal<PeerPickerFactsPayload, NoError>)? = arguments.native("facts")
+        source = arguments.native("source") ?? facts.map { .facts(provider: $0, linkInvation: arguments.native("linkInvation"), performPeerAction: arguments.native("performPeerAction")) } ?? .contacts()
         self.context = context
         isGroupCreation = arguments.id == "create.group.members"
         limit = arguments.native("limit") ?? .max
@@ -157,10 +160,9 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
             }
             signal = combineLatest(makeItems(query: query), visibility) |> deliverOnMainQueue |> map { [weak self] pack, vis in
                 let (items, updated, req) = pack
-                let q = showsStrangers ? req : ""
                 let filtered = items.filter { item in
                     guard case let .peer(peer, _, _, _, _, _) = item else { return true }
-                    return vis.allowsActivity(from: peer.id) || vis.showsAsStranger(peer.id, addressName: peer.addressName, query: q)
+                    return vis.allowsActivity(from: peer.id) || vis.showsAsStranger(peer.id, addressName: peer.addressName, query: showsStrangers ? req : "")
                 }
                 return (self?.encodeItems(filtered, query: req, updated: updated) ?? .null, updated)
             }
@@ -178,7 +180,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     private func handle(_ command: String, args: [Value], call: LoomCall) {
         switch command {
         case "search": queryPromise.set(args.first?.text ?? "")
-        case "loadMore": recentLimit.set(args.first?.asInt ?? 100)
+        case "loadMore": moreRows(args.first?.asInt ?? 100)
         case "inviteToBot":
             guard args.count == 3, let bot = Int64(args[1].text), let recipients = Self.peerIds(from: args[2]) else { return }
             let reply = { (code: String) in call.send(args[0].text, [.string(code), args[2]]) }
@@ -260,7 +262,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
             }
         }
         remember(peers)
-        return answer(rows, updated: updated, ["query": .string(query)])
+        return answer(rows, updated: updated, ["query": .string(query), "more": .bool(hasMore)])
     }
 
     private func encodeFacts(_ payload: PeerPickerFactsPayload, visibility: HiddenChatsVisibility, linkInvation: ((Int) -> Void)?, updated: Bool) -> Value {
@@ -314,6 +316,9 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
             text.isEmpty ? .single(text) : .single(text) |> delay(0.2, queue: .mainQueue())
         }
         let prev = Atomic<String?>(value: nil)
+        func answer(_ items: [PickerItem], _ q: String, isLoading: Bool = false) -> ([PickerItem], Bool, String) {
+            (items.isEmpty && !isLoading ? [.searchEmpty] : items, prev.swap(q) != q, q)
+        }
         switch source {
         case let .contacts(settings, excludeIds, blocks, defaultSelected, topAction, isLookSaved, savedStatus, linkInvation):
             let exclude = Set(excludeIds)
@@ -332,8 +337,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
                                 let rows = PeerPickerRules.contactRows(contacts: view.peers.map { $0._asPeer() }, account: accPeer, recent: frequent, blocks: blocks, defaultSelected: defaultSelected, excluded: exclude, excludeBots: excludeBots, visibility: vis, presence: { view.presences[$0]?._asPresence() })
                                 items += Self.items(rows, isLookSaved: isLookSaved, savedStatus: savedStatus)
                             }
-                            if items.isEmpty { items.append(.searchEmpty) }
-                            return (items, prev.swap(q) != q, q)
+                            return answer(items, q)
                         }
                 }
                 let lower = q.lowercased()
@@ -346,9 +350,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
                 return combineLatest(local, remote) |> runOn(prepareQueue) |> mapToSignal { localPeers, remotePair in
                     let matches = PeerPickerRules.contactMatches(local: localPeers, remote: remotePair.0, query: q, settings: settings, visibility: HiddenChatsContext.context(for: account).current, accountPeerId: account.peerId)
                     return engine.data.get(EngineDataMap(matches.local.map { EngineItem.Peer.Presence(id: $0.id) })) |> map { presences in
-                        var items = Self.items(PeerPickerRules.contactMatchRows(matches, excluded: exclude, presences: presences.compactMapValues { $0?._asPresence() }), isLookSaved: isLookSaved, savedStatus: savedStatus)
-                        if items.isEmpty && !remotePair.1 { items.append(.searchEmpty) }
-                        return (items, prev.swap(q) != q, q)
+                        return answer(Self.items(PeerPickerRules.contactMatchRows(matches, excluded: exclude, presences: presences.compactMapValues { $0?._asPresence() }), isLookSaved: isLookSaved, savedStatus: savedStatus), q, isLoading: remotePair.1)
                     }
                 }
             }
@@ -365,21 +367,15 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
                     }
                     if premiumBlock { addCat(.premiumUsers) }
                     if miniappsBlock { addCat(.miniApps) }
-                    for p in peers where settings.allows(p, exclude: exclude) {
-                        items.append(.peer(peer: p, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil))
-                    }
-                    if items.isEmpty { items.append(.searchEmpty) }
-                    return (items, prev.swap(q) != q, q)
+                    items += peers.filter { settings.allows($0, exclude: exclude) }.map { .peer(peer: $0, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil) }
+                    return answer(items, q)
                 }
             }
         case let .communityChats(excludeIds):
             let exclude = Set(excludeIds)
             return context.engine.peers.adminedPublicChannels(scope: .forCommunity) |> map { $0.map { $0.peer._asPeer() } } |> mapToSignal { peers in
                 query |> map { q in
-                    let list = PeerPickerRules.communityChats(peers, query: q, excluded: exclude, title: { $0.displayTitle })
-                    var items: [PickerItem] = list.map { .peer(peer: $0, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil) }
-                    if items.isEmpty { items.append(.searchEmpty) }
-                    return (items, prev.swap(q) != q, q)
+                    return answer(PeerPickerRules.communityChats(peers, query: q, excluded: exclude, title: { $0.displayTitle }).map { .peer(peer: $0, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil) }, q)
                 }
             }
         case let .groupMembers(peerId, participants):
@@ -390,20 +386,20 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
                         return (q.isEmpty ? [.searchEmpty] : [], prev.swap(q) != q, q)
                     }
                     _ = participants?.swap(rendered.reduce(into: [:]) { $0[$1.peer.id] = $1 })
-                    var items = Self.items(rendered.filter { $0.peer.id != account.peerId }.map(PeerPickerRules.row))
-                    if items.isEmpty { items.append(.searchEmpty) }
-                    return (items, prev.swap(q) != q, q)
+                    return answer(Self.items(rendered.filter { $0.peer.id != account.peerId }.map(PeerPickerRules.row)), q)
                 }
             }
         case let .channelMembers(peerId, manager, settings, topAction, participants, _):
-            let loadDisposable = self.loadDisposable
-            return query |> mapToSignal(debounceMemberSearch) |> mapToSignal { [context] q in
+            return query |> mapToSignal(debounceMemberSearch) |> mapToSignal { [context, weak self] q in
                 let promise = Promise<[RenderedChannelParticipant]>()
-                var isLoading = false
-                loadDisposable.set(manager.recent(peerId: peerId, searchQuery: q.isEmpty ? nil : q, requestUpdate: true) { state in
-                    if case .loading = state.loadingState { isLoading = true; if q.isEmpty { promise.set(.single(state.list)) } }
-                    else { isLoading = false; promise.set(.single(state.list)); _ = participants?.swap(state.list.reduce(into: [:]) { $0[$1.peer.id] = $1 }) }
-                }.0)
+                var loading = false
+                let (members, control) = manager.recent(peerId: peerId, searchQuery: q.isEmpty ? nil : q, requestUpdate: true) { state in
+                    loading = loadingStates.contains(state.loadingState)
+                    self?.hasMore = state.loadingState == .ready(hasMore: true)
+                    if !loading || q.isEmpty { promise.set(.single(state.list)) }
+                }
+                self?.loadDisposable.set(members)
+                self?.moreRows = { _ in manager.loadMore(peerId: peerId, control: control) }
                 let remote: Signal<([(EngineRawPeer, EngineRawPeerPresence?)], [(EngineRawPeer, EngineRawPeerPresence?)], Bool), NoError>
                 if !q.isEmpty && settings.contains(.remote) {
                     let lower = q.lowercased()
@@ -422,25 +418,30 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
                     var items: [PickerItem] = []
                     if let topAction { items.append(.action(topAction.name, topAction.run)) }
                     items += Self.items(PeerPickerRules.memberRows(list, contacts: extra.0, global: extra.1, accountPeerId: account.peerId))
-                    if items.isEmpty && !isLoading { items.append(.searchEmpty) }
-                    return (items, prev.swap(q) != q, q)
+                    _ = participants?.swap(list.reduce(into: [:]) { $0[$1.peer.id] = $1 })
+                    return answer(items, q, isLoading: loading)
                 }
             }
         case let .channelOwner(peerId, manager, participants):
-            let adminsDisposable = self.adminsDisposable, loadDisposable = self.loadDisposable
-            return query |> mapToSignal(debounceMemberSearch) |> mapToSignal { q in
+            return query |> mapToSignal(debounceMemberSearch) |> mapToSignal { [weak self] q in
                 let adminsP = Promise<[RenderedChannelParticipant]>(), membersP = Promise<[RenderedChannelParticipant]>()
                 var loadA = false, loadM = false
-                let sq = q.isEmpty ? nil : q
-                adminsDisposable.set(manager.admins(peerId: peerId) { s in loadA = { if case .loading = s.loadingState { return true }; return false }(); adminsP.set(.single(s.list)) }.0)
-                loadDisposable.set(manager.recent(peerId: peerId, searchQuery: sq, requestUpdate: true) { s in loadM = { if case .loading = s.loadingState { return true }; return false }(); membersP.set(.single(s.list)) }.0)
+                self?.adminsDisposable.set(manager.admins(peerId: peerId) { state in
+                    loadA = loadingStates.contains(state.loadingState)
+                    adminsP.set(.single(state.list))
+                }.0)
+                let (found, control) = manager.recent(peerId: peerId, searchQuery: q.isEmpty ? nil : q, requestUpdate: true) { state in
+                    loadM = loadingStates.contains(state.loadingState)
+                    self?.hasMore = state.loadingState == .ready(hasMore: true)
+                    membersP.set(.single(state.list))
+                }
+                self?.loadDisposable.set(found)
+                self?.moreRows = { _ in manager.loadMore(peerId: peerId, control: control) }
                 return combineLatest(adminsP.get(), membersP.get()) |> map { admins, members in
                     var map = admins.reduce(into: [EnginePeer.Id: RenderedChannelParticipant]()) { $0[$1.peer.id] = $1 }
                     for m in members where map[m.peer.id] == nil { map[m.peer.id] = m }
                     _ = participants?.swap(map)
-                    var items = Self.items(PeerPickerRules.ownerRows(admins: admins, members: members, query: q, accountPeerId: account.peerId, title: { $0.displayTitle }))
-                    if items.isEmpty && !(loadA || loadM) { items.append(.searchEmpty) }
-                    return (items, prev.swap(q) != q, q)
+                    return answer(Self.items(PeerPickerRules.ownerRows(admins: admins, members: members, query: q, accountPeerId: account.peerId, title: { $0.displayTitle })), q, isLoading: loadA || loadM)
                 }
             }
         case let .botRequest(peerType, create):
@@ -496,10 +497,9 @@ public enum LoomPeerPicker {
         ]
         let open = { if LoomScreens.present("app.peer_picker", context: context, state: state, native: native, source: morphSource, window: window) == nil { _ = closed.swap(true); dismissed.dispose() } }
         if Thread.isMainThread { open() } else { Queue.mainQueue().async(open) }
-        let result = resultPromise.get() |> take(1)
         return Signal { subscriber in
             if closed.with({ $0 }) { subscriber.putCompletion(); return EmptyDisposable }
-            let disposable = result.start(next: subscriber.putNext, completed: subscriber.putCompletion)
+            let disposable = (resultPromise.get() |> take(1)).start(next: subscriber.putNext, completed: subscriber.putCompletion)
             dismissed.add(ActionDisposable { disposable.dispose(); subscriber.putCompletion() })
             return disposable
         }

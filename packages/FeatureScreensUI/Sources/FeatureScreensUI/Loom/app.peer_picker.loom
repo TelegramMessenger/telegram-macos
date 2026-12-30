@@ -126,21 +126,27 @@ on change(name) {
             }
         }
     }
+    if name == "list" && list.more == true && query == "" && list.query == "" && (count(list.items) <= lastRecentCount || count(list.items) < 30) {
+        loadMore()
+    }
     if name == "initData" || name == "initialPeers" {
         emit("syncInit")
     }
 }
 
+func loadMore() {
+    lastRecentCount = count(list.items)
+    recentLimit += 100
+    emit("request", ["loadMore", recentLimit])
+}
+
 on scrollEnd() {
-    if query == "" && list.query == "" && count(list.items) > lastRecentCount {
-        lastRecentCount = count(list.items)
-        recentLimit += 100
-        emit("request", ["loadMore", recentLimit])
-    }
+    if query == "" && list.query == "" && count(list.items) > lastRecentCount { loadMore() }
 }
 
 on searchChanged(text) {
     highlighted = ""
+    lastRecentCount = 0
     query = text
     emit("request", ["search", usernames.searched(text)])
 }
