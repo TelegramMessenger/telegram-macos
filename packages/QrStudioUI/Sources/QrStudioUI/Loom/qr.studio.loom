@@ -668,7 +668,7 @@ component CodePill() {
                     .accessibility(role: "none")
             }
                 .frame(width: 400, height: 24)
-                .id("pill-label-\(pill.kind)")
+                .id("pill-label-\(pill.kind)-false")
                 .accessibility(role: "none")
         }
             .frame(width: 400, height: 24)
@@ -755,7 +755,7 @@ component QrCard() {
             .accessibility(role: "none").id("code.logo-dip")
         if data.username != "" {
             ZStack(alignment: .topLeading) {
-                CardUsername(identity: "card-username-\(data.usernameSlot)")
+                CardUsername(identity: "card-username-\(data.usernameSlot)-")
             }
                 .frame(width: 300, height: cardH)
                 .contentTransition(data.cardAnimates ? "fadeWithDefaultTiming" : "")
