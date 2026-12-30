@@ -7,8 +7,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramContext
 import InputDataUI
-import LoomCore
-import LoomUI
+import LoomApp
 import TelegramUtils
 
 func sizeLimitBytes(_ mb: Int32) -> Int64 { mb == -1 ? .max : Int64(mb) * 1024 * 1024 }

@@ -74,7 +74,7 @@ on primary() {
             ui.shake("folder")
         } else {
             submitting = true
-            ui.done(["media": map(exportSelectedMedia(excluded), "id"), "size": size, "path": folder.path, "from": from.start, "until": until.next, "encrypted": encrypted])
+            ui.done(["media": exportMask(exportSelectedMedia(excluded)), "size": size, "path": folder.path, "from": from.start, "until": until.next, "encrypted": encrypted])
         }
     }
 }

@@ -120,3 +120,17 @@ test "Return and Space open the folder picker and the date menus" {
     key("space")
     expectCall("ui.menu", count: 2)
 }
+
+test "Export sends the kinds of media as the numbers the exporter reads" {
+    expect(exportMask([]) == 0)
+    expect(exportMask(where(exportMediaItems(), "id", "_id_export_photos")) == 1)
+    expect(exportMask(where(exportMediaItems(), "id", "_id_export_video_files")) == 2)
+    expect(exportMask(where(exportMediaItems(), "id", "_id_export_voice")) == 4)
+    expect(exportMask(where(exportMediaItems(), "id", "_id_export_video_messages")) == 8)
+    expect(exportMask(where(exportMediaItems(), "id", "_id_export_stickers")) == 16)
+    expect(exportMask(where(exportMediaItems(), "id", "_id_export_gifs")) == 32)
+    expect(exportMask(where(exportMediaItems(), "id", "_id_export_files")) == 64)
+    set(folder: ["path": "/Downloads"], size: 10, encrypted: false, excluded: ["_id_export_voice", "_id_export_gifs"])
+    handle("primary")
+    expectCall("ui.done", args: [["media": 91, "size": 10, "path": "/Downloads", "from": nil, "until": nil, "encrypted": false]], count: 1)
+}
