@@ -179,7 +179,7 @@ on timelinePointer(pointer) {
             emit("timelinePointer", ["phase": "down", "x": middle])
             emit("timelinePointer", ["phase": "up", "x": middle])
         } else if pointer.phase == "down" {
-            trimDrag = ["kind": trimKind(pointer.x), "x": pointer.x, "moved": false, "holding": false]
+            trimDrag = ["kind": trimKind(pointer.x), "x": pointer.x, "moved": false, "holding": false, "cover": still]
         } else if trimDrag != nil {
             if pointer.phase == "hold" && trimDrag.kind == "range" && !paused {
                 trimDrag["holding"] = true
@@ -216,6 +216,10 @@ on timelinePointer(pointer) {
                 }
             } else if pointer.phase == "up" {
                 let position = frameAt(pointer.x)
+                if trimDrag.moved && still == nil && trimDrag.cover != nil && trimDrag.cover >= rangeStart && trimDrag.cover <= currentRangeEnd() {
+                    still = trimDrag.cover
+                    emit("requestPreview", false)
+                }
                 if trimDrag.kind == "left" || trimDrag.kind == "right" || trimDrag.moved {
                     emit("play", rangeStart)
                 } else if trimDrag.kind == "range" {

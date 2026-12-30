@@ -55,6 +55,18 @@ test "The end handle waits for the pointer to come back from a long overshoot" {
     expect(abs(state("rangeEnd") - 0.7) < 0.001)
 }
 
+test "Returning the trim handle restores the chosen cover" {
+    set(still: 0.5, preview: "settled")
+    handle("timelinePointer", args: [["phase": "down", "x": 258]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 140]])
+    expect(rangeEnd < 0.5)
+    handle("timelinePointer", args: [["phase": "drag", "x": 258]])
+    handle("timelinePointer", args: [["phase": "up", "x": 258]])
+    expect(still == 0.5)
+    handle("submit")
+    expectCall("ui.request", args: [["export", exportRequest, selection(), cropSize(), rangeStart, rangeEnd, 0.5]])
+}
+
 test "The start handle waits for the pointer to come back from a long overshoot" {
     handle("timelinePointer", args: [["phase": "down", "x": 40]])
     handle("timelinePointer", args: [["phase": "drag", "x": 1200]])
