@@ -17,6 +17,9 @@ Scroll in the message pane with the wheel or trackpad. Each start resets the pro
 
 Paid items start locked. Use `open --only purchased` or `open --only selfdestruct` to exercise capture protection separately. The renderer can refuse to draw these items in a captured window.
 
+The default repeats the same two photo resources, which is useful for a warm-cache control. For a varied thumbnail working set, run
+`tools/stress-chat/stress-chat open --only photos --count 240 --photo-pool 240 --rate 0`. The sample account cycles deterministically through the requested pool (1–512 JPEGs, shared by both histories); it does not change album grouping or replace videos. The first run renders the pool locally with ffmpeg, later runs validate and reuse it. Omit `--photo-pool` to return to the two-photo control without clearing the cache.
+
 ## Live checks
 
 Use a Debug Xcode app or a Debug TelegramHost executable built with the sample account and GPUI capture support. On a Mac farm slot set `LOOM_HEADLESS=1`. The command opens a fresh offline profile, exercises both seeded histories in one process and stops it on exit. It uses the same cache as `open`, so finish any interactive lab in that cache first.
