@@ -72,6 +72,15 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         XCTAssertEqual(notices, ["error"])
     }
 
+    func testARefusedContactDeletionIsSaid() throws {
+        let context = EntryTestContext(window: UITestBootstrap.window(.zero), account: try accountContext().account), told = expectation(description: "error")
+        let arguments = testUserArgs(context: context, peerId: testUser(id: 59).id), ask = LoomAsk.presentProvider; defer { LoomAsk.presentProvider = ask }
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: "ok", checked: false)) }
+        arguments.pageNotice = { kind, _ in if kind == "error" { told.fulfill() } }
+        arguments.deleteContact()
+        wait(for: [told], timeout: 5)
+    }
+
     func testAVideoAvatarEndsOnTheServersAnswerAndNothingHoldsItsUpload() throws {
         let context = try accountContext()
         for (id, type, notice) in [(57, UserInfoArgumentsSetPhotoType.suggest, "photoSuggested"), (58, .set, "photoSet")] {

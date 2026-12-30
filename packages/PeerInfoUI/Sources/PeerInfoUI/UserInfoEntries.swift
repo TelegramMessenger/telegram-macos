@@ -703,16 +703,15 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
     
     func deleteContact() { confirmDeletion {} }
-    private func confirmDeletion(_ confirmed: @escaping () -> Void) {
-        let context = self.context
+    private func confirmDeletion(_ deleted: @escaping () -> Void) {
+        let context = self.context, notice = self.notice
         let peerId = self.peerId
         let pendingWork = PeerInfoWork.current
         LoomAppUI.ask(L.peerInfo.confirmDeleteContact, ok: L.modal.delete, destructive: true, for: context.window) { answer in
             guard answer.ok else { return }
-            confirmed()
-            _ = peerInfoWork(context.engine.contacts.deleteContactPeerInteractively(peerId: peerId) |> deliverOnMainQueue, work: pendingWork, window: context.window).start()
+            let request = context.engine.contacts.deleteContactPeerInteractivelyWithResult(peerId: peerId) |> deliverOnMainQueue
+            _ = (pendingWork?.track(request) ?? pendingToast(request, for: context.window, cancelOnDismiss: false)).start(next: { $0 ? deleted() : notice("error", []) })
         }
-
     }
 
     func encryptionKey() {

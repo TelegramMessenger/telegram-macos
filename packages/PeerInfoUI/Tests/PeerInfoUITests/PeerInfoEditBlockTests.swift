@@ -10,7 +10,7 @@ import TelegramTheme
 import XCTest
 @testable import PeerInfoUI
 
-final class PeerInfoEditBlockTests: XCTestCase {
+final class PeerInfoEditBlockTests: PeerInfoInstalledTestCase {
     private func row(_ index: Int, _ action: PeerInfoEditActionKind? = nil, field: PeerInfoEditField? = nil, section: Int = 0, metadata: LoomRecord = [:]) -> PeerInfoEntry {
         var input = metadata
         if let field { input = ["id": .string(field.id.rawValue), "text": .string(field.text), "peer": field.peerKind.map(Value.string) ?? .null] }
@@ -64,7 +64,6 @@ final class PeerInfoEditBlockTests: XCTestCase {
     }
 
     func testEditFoldsCoverNamesNotesInfoActionsAndRejectBrokenRuns() throws {
-        UITestBootstrap.install()
         let env = testLightEnvironment()
         for bot in [false, true] {
             let rows = nameEntries(bot: bot)
@@ -133,7 +132,6 @@ final class PeerInfoEditBlockTests: XCTestCase {
     }
 
     func testEntryEqualityInputRoutingAndFooterAccessibility() throws {
-        UITestBootstrap.install()
         let env = testLightEnvironment()
         func nameBlock(_ rows: [PeerInfoEntry], session: Int = 1) throws -> PeerInfoEditBlock {
             try XCTUnwrap(block(replaceNames(rows, peer: editUser(), isContact: true, environment: env, session: session)[1]))

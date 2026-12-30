@@ -12,7 +12,7 @@ import XCTest
 @testable import PeerInfoHeaderActions
 @testable import PeerInfoUI
 
-final class PeerInfoEntryTests: XCTestCase {
+final class PeerInfoEntryTests: PeerInfoInstalledTestCase {
     private let card: PeerInfoViewType = .modern(position: .single, insets: PlatformEdgeInsets(top: 5, left: 7, bottom: 11, right: 13))
 
     func testTopicLinksAndEntryEqualityAndStableIDs() {
@@ -141,7 +141,6 @@ final class PeerInfoEntryTests: XCTestCase {
 
     func testPeerEntriesMapToPageSlotsAndWireHeaderEffectsAndNoteField() throws {
         InputDataUIHooks.install(mainWindow: { fatalError() })
-        UITestBootstrap.install()
         try withPostbox { postbox in
             let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
             let context = EntryTestContext(fixturePeerId: accountId)
@@ -245,7 +244,6 @@ final class PeerInfoEntryTests: XCTestCase {
 
     func testTheMuteButtonOfAProfileAsksTheRuleForTheChatAndForTheTopic() throws {
         InputDataUIHooks.install(mainWindow: { fatalError() })
-        UITestBootstrap.install()
         try withPostbox { postbox in
             let now: Int32 = 1_800_000_000
             let context = EntryTestContext(fixturePeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
@@ -302,7 +300,6 @@ final class PeerInfoEntryTests: XCTestCase {
     }
 
     func testAnOpenPhotoKeepsTheNameOverItThroughLaterLayoutPasses() throws {
-        UITestBootstrap.install()
         WindowChrome.install()
         let account = try OfflineAccount.open(at: temporaryFolder().path).account, context = EntryTestContext(account: account), size = NSMakeSize(600, 700)
         let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 640), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)

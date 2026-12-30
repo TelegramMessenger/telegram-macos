@@ -37,7 +37,7 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { guard case .clearDrafts = write.fields else { return false }; backend.complete(call, context.engine.messages.clearCloudDraftsInteractively()); return true }
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { guard case .clearDrafts = write.fields else { return false }; backend.complete(call, context.engine.messages.clearCloudDraftsInteractivelyWithResult() |> castError(Void.self) |> mapToSignal { cleared -> Signal<Void, Void> in cleared ? .complete() : .fail(Void()) }); return true }
 
     private func open(_ call: LoomCall, name: String) {
         let context = self.context, screen = call.ownerScreen

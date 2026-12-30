@@ -3,9 +3,8 @@ import TelegramTheme
 import XCTest
 @testable import PeerInfoUI
 
-final class PeerInfoHeaderMediaGeometryTests: XCTestCase {
+final class PeerInfoHeaderMediaGeometryTests: PeerInfoInstalledTestCase {
     func testRowPresetsRetainInsetsAndPosition() {
-        UITestBootstrap.install()
         let cases: [(PeerInfoViewType, PeerInfoRowPosition)] = [
             (.firstItem, .first), (.innerItem, .inner), (.lastItem, .last), (.singleItem, .single)
         ]
@@ -21,7 +20,6 @@ final class PeerInfoHeaderMediaGeometryTests: XCTestCase {
     }
 
     func testMaterialBlendsKeepGenericRGBPrecision() {
-        UITestBootstrap.install()
         let edge = PlatformColor(red: 0.2, green: 0.3, blue: 0.6, alpha: 1)
         let appearance = PeerInfoCardAppearance(edge: edge)
         XCTAssertEqual(appearance.mediaRowTheme.grayForeground, appearance.fill.blended(withFraction: 0.1, of: .white))
@@ -31,7 +29,6 @@ final class PeerInfoHeaderMediaGeometryTests: XCTestCase {
     }
 
     func testGradientSamplerMatchesTheStopsAndClampsToTheEdge() {
-        UITestBootstrap.install()
         let start = PlatformColor(red: 0.3, green: 0.4, blue: 0.7, alpha: 1)
         let edge = PlatformColor(red: 0.2, green: 0.3, blue: 0.6, alpha: 1)
         let backdrop = PeerInfoBackdrop(frame: .zero)

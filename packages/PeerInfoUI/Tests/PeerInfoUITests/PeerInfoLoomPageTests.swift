@@ -7,7 +7,7 @@ import LoomUI
 import XCTest
 @testable import PeerInfoUI
 
-final class PeerInfoLoomPageTests: XCTestCase {
+final class PeerInfoLoomPageTests: PeerInfoInstalledTestCase {
     private final class WidgetRow: HostedRowItem, PeerInfoBotProfileWidgetRow {
         var value: CGFloat
         var refreshes = 0
@@ -96,7 +96,6 @@ final class PeerInfoLoomPageTests: XCTestCase {
     }
 
     func testAttachedPageFollowsSizeAndPublishesInlineHeaderScroll() throws {
-        UITestBootstrap.install()
         let page = PeerInfoLoomPage(frame: NSMakeRect(12, 28, 400, 600))
         let row = StubHostedRow(1, height: 300)
         page.peerInfoMerge(peerInfoInsert([row]))
