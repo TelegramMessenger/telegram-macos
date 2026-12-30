@@ -199,12 +199,11 @@ func tableCellCorners(sides) {
     let br = bottom && right ? 5 : 0
     return ["rounded": tl > 0 || tr > 0 || bl > 0 || br > 0, "tl": tl, "tr": tr, "bl": bl, "br": br]
 }
-func audioTitleSpans(performer, title, textColor, grayColor) = [
-    ["text": performer, "weight": "medium", "color": textColor],
-    ["text": " - ", "weight": "regular", "color": grayColor],
-    ["text": title, "weight": "regular", "color": grayColor]
-]
-func audioTitlePlain(performer, title) = "\(performer) - \(title)"
+func audioTitleSpans(performer, title, textColor, grayColor) =
+    (performer != "" ? [["text": performer, "weight": "medium", "color": textColor]] : [])
+    + (performer != "" && title != "" ? [["text": " - ", "weight": "regular", "color": grayColor]] : [])
+    + (title != "" ? [["text": title, "weight": "regular", "color": grayColor]] : [])
+func audioTitlePlain(performer, title) = join(filter([performer, title], part => part != ""), " - ")
 func composeAuthorDateSpans(authorSpans, dateText, template) {
     let a = indexOf(template, "%1$@")
     let d = indexOf(template, "%2$@")
@@ -469,6 +468,23 @@ component AudioRow(b, w, h) {
     }.frame(width: w, height: h)
 }
 
+component PhotoLink(t) {
+    if t.index != nil && (t.url ?? "") != "" {
+        ZStack {
+            ColorDisc(color: doc.ring, size: 28)
+            Icon(name: "theme:Icon_ExportedInvitation_Link:white", size: 20)
+        }
+            .frame(width: 40, height: 40)
+            .margin(top: 6, trailing: 6)
+            .alignSelf(.topTrailing)
+            .pressOpacity(1)
+            .accessibility(l10n("InApp.Links.OpenLink"), role: "link", value: t.url)
+            .id("media_\(t.key)_link")
+            .tooltip(t.url)
+            .onTap { emit("openUrl", t.url, t.webpageId) }
+    }
+}
+
 component MediaTile(t, w, h) {
     let st = mediaStatus[t.key]
     let ring = st != nil ? st.ring : ""
@@ -512,6 +528,7 @@ component MediaTile(t, w, h) {
                     .id("media_\(t.key)_fetch")
                     .onTap { ui.publish(["toggleMediaFetch", t.key]) }
             }
+            PhotoLink(t: t)
         }.frame(width: w, height: h)
     }
 }
@@ -542,6 +559,7 @@ component SlideshowView(b, w, h) {
             .accessibility(l10n("VoiceOver.Common.Photo"), role: "button")
             .id("\(b.id)_open")
             .onTap { emit("openTile", b.slides[page].tile) }
+        PhotoLink(t: b.slides[page].tile)
         PageDots(count: slideCount, page: page, width: w, height: h, id: b.id)
     }
         .frame(width: w, height: h)

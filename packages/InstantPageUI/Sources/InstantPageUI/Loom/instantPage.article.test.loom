@@ -186,12 +186,12 @@ test "isTableFlat fixtures 1" {
 test "fixtures fixtures 1" {
     expect(audioTitleSpans("Queen", "Bohemian Rhapsody", "#000000", "#999999") == [["color": "#000000", "text": "Queen", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "Bohemian Rhapsody", "weight": "regular"]])
     expect(audioTitlePlain("Queen", "Bohemian Rhapsody") == "Queen - Bohemian Rhapsody")
-    expect(audioTitleSpans("", "Track 01", "#000000", "#999999") == [["color": "#000000", "text": "", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "Track 01", "weight": "regular"]])
-    expect(audioTitlePlain("", "Track 01") == " - Track 01")
-    expect(audioTitleSpans("Artist", "", "#000000", "#999999") == [["color": "#000000", "text": "Artist", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "", "weight": "regular"]])
-    expect(audioTitlePlain("Artist", "") == "Artist - ")
-    expect(audioTitleSpans("", "", "#000000", "#999999") == [["color": "#000000", "text": "", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "", "weight": "regular"]])
-    expect(audioTitlePlain("", "") == " - ")
+    expect(audioTitleSpans("", "Track 01", "#000000", "#999999") == [["color": "#999999", "text": "Track 01", "weight": "regular"]])
+    expect(audioTitlePlain("", "Track 01") == "Track 01")
+    expect(audioTitleSpans("Artist", "", "#000000", "#999999") == [["color": "#000000", "text": "Artist", "weight": "medium"]])
+    expect(audioTitlePlain("Artist", "") == "Artist")
+    expect(audioTitleSpans("", "", "#000000", "#999999") == [])
+    expect(audioTitlePlain("", "") == "")
     expect(audioTitleSpans("فنان", "أغنية", "#000000", "#999999") == [["color": "#000000", "text": "فنان", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "أغنية", "weight": "regular"]])
     expect(audioTitlePlain("فنان", "أغنية") == "فنان - أغنية")
     expect(audioTitleSpans("C & D", "A - B (Live)", "#000000", "#999999") == [["color": "#000000", "text": "C & D", "weight": "medium"], ["color": "#999999", "text": " - ", "weight": "regular"], ["color": "#999999", "text": "A - B (Live)", "weight": "regular"]])
@@ -518,4 +518,37 @@ test "the numbers of a list are measured in the font they are drawn with" {
     expect(markerFont() == ["size": 17, "weight": "regular", "design": "serif"])
     set(doc: ["fonts": ["paragraph": ["size": 15, "weight": "regular", "serif": false]]])
     expect(markerFont() == ["size": 15, "weight": "regular", "design": "default"])
+}
+
+test "a photo with a link opens in the viewer and its mark opens the link the way of the article" {
+    set(width: 320)
+    set(doc: ["ready": true, "pageUrl": "https://example.org/article", "isComplete": true, "blocks": [
+        ["id": "b0", "kind": "media", "block": "image", "upper": "", "after": "", "index": 0, "count": 3, "path": [], "size": [320, 200],
+            "tile": ["key": "image_0", "kind": "photo", "image": "", "gif": nil, "index": 0, "url": "https://example.org/shop#sale", "webpageId": "3:9"]],
+        ["id": "b1", "kind": "media", "block": "image", "upper": "", "after": "", "index": 1, "count": 3, "path": [], "size": [320, 200],
+            "tile": ["key": "image_1", "kind": "photo", "image": "", "gif": nil, "index": 1, "url": nil, "webpageId": ""]],
+        ["id": "b2", "kind": "media", "block": "image", "upper": "", "after": "", "index": 2, "count": 3, "path": [], "size": [320, 200],
+            "tile": ["key": "embed_0", "kind": "cover", "image": "", "gif": nil, "url": "https://example.org/film"]]
+    ]])
+    expect(element("media_image_0_link").visible)
+    expect(!element("media_image_1_link").exists)
+    expect(!element("media_embed_0_link").exists)
+    tap("media_image_0_open")
+    expectCall("ui.publish", args: [["openMedia", 0]], count: 1)
+    tap("media_image_0_link")
+    expectCall("ui.publish", args: [["openUrl", "https://example.org/shop#sale", "3:9", "urlProgress"]], count: 1)
+    expectCall("ui.publish", args: [["openMedia", 0]], count: 1)
+}
+
+test "the mark of a slideshow belongs to the slide that is shown" {
+    set(width: 320)
+    set(doc: ["ready": true, "isComplete": true, "blocks": [
+        ["id": "s0", "kind": "slideshow", "block": "slideshow", "upper": "", "after": "", "index": 0, "count": 1, "path": [], "slides": [
+            ["tile": ["key": "slide_0", "kind": "photo", "image": "", "gif": nil, "index": 0, "url": nil, "webpageId": ""], "size": [320, 200]],
+            ["tile": ["key": "slide_1", "kind": "photo", "image": "", "gif": nil, "index": 1, "url": "https://example.org/second", "webpageId": ""], "size": [320, 200]]
+        ]]]])
+    expect(!element("media_slide_1_link").exists)
+    handle("page", args: ["s0", 1])
+    tap("media_slide_1_link")
+    expectCall("ui.publish", args: [["openUrl", "https://example.org/second", "", "urlProgress"]], count: 1)
 }
