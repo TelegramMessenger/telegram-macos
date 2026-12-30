@@ -113,7 +113,7 @@ class CopyTests(FolderTests):
 
         with patch.object(Path, "mkdir", record):
             files.copy(self.root / "from", target)
-        self.assertEqual(seen, [target])
+        self.assertEqual(seen, [files.extended(target)])
         self.assertEqual(len(files.listed(target)), 10)
         nested = self.root / "single/nested/f0.txt"
         files.copy(self.root / "from/f0.txt", nested)
@@ -733,7 +733,7 @@ class EngineTests(FolderTests):
             with self.subTest(folder=folder):
                 with self.assertRaises(SystemExit) as caught:
                     self.stage(arguments=("--save",))
-                self.assertIn(str(files.extended(root.resolve())), str(caught.exception))
+                self.assertIn(repr(str(files.extended(root.resolve()))), str(caught.exception))
                 self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
             moved.rename(root)
 
