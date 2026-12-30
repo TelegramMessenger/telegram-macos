@@ -223,6 +223,11 @@ test "a song with no performer or size keeps its file name and has no caption" {
     expectCall("media.playOrPause", args: ["untitled"], count: 1)
 }
 
+test "Profile links name the site behind a compound suffix" {
+    expect(sharedLinkDomain("https://www.bbc.co.uk/news") == "Bbc")
+    expect(sharedLinkDomain("https://example.com.au/story") == "Example")
+}
+
 test "month titles and the dates of files and links follow the Telegram language" {
     set(appLocale: ["language": "de"])
     expect(sectionTitle(["timestamp": 1760529600]) == "Oktober 2025")

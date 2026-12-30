@@ -215,7 +215,8 @@ func sharedLinkDomain(address) {
     let path = split(first(split(first(split(address, "?")), "#")), "/")
     let authority = endsWith(first(path), ":") && path[1] == "" ? path[2] ?? "" : first(path)
     let parts = filter(split(first(split(last(split(authority, "@")), ":")), "."), part => part != "")
-    let host = count(parts) >= 2 ? parts[count(parts) - 2] : ""
+    let compound = count(parts) >= 3 && contains(["co.uk", "org.uk", "ac.uk", "com.au", "com.br", "co.jp", "co.nz", "co.in"], lower(parts[count(parts) - 2] + "." + last(parts)))
+    let host = count(parts) >= 2 ? parts[count(parts) - (compound ? 3 : 2)] : ""
     return upper(substring(host, 0, 1)) + substring(host, 1)
 }
 
