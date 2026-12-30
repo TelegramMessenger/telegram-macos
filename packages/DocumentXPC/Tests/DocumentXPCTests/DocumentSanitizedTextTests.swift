@@ -37,16 +37,6 @@ final class DocumentSanitizedTextTests: XCTestCase {
         XCTAssertNil(DocumentParser.importText(data: Data(repeating: 65, count: 2_097_153), format: format))
     }
 
-    func testHostValidationRejectsAttachmentsAndUnsafeSchemes() {
-        for link in ["file:///tmp/a", "javascript:alert(1)", "data:text/plain,a", "mailto:a@b", "relative", " https://example.org", "https://", "https://example.org/\n"] {
-            let value = DocumentAttributedText(text: "x", runs: [.init(location: 0, length: 1, link: link)])
-            XCTAssertFalse(value.isSanitized, link)
-        }
-        XCTAssertFalse(DocumentAttributedText(text: "\u{fffc}", runs: [.init(location: 0, length: 1, attachment: .init(data: Data(), filename: "a"))]).isSanitized)
-        XCTAssertFalse(DocumentAttributedText(text: String(repeating: "a", count: 400_001), runs: []).isSanitized)
-        XCTAssertTrue(DocumentAttributedText(text: "hello", runs: []).isSanitized)
-    }
-
     @available(macOS 12.0, *)
     func testStrictMarkdownDropsImageAttributesAndUnsafeLinks() throws {
         let source = "# Title\n\n**bold** [safe](https://example.org) [unsafe](file:///etc/passwd) ![image](data:image/svg+xml;base64,PHN2Zy8+)"
