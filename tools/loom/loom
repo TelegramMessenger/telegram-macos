@@ -122,10 +122,15 @@ for file in map(Path, sys.argv[2:]):
     deps = file.parent / "deps"
     artifacts = {lib.stem[3:] for lib in deps.glob("lib*.rlib")}
     artifacts.update(p.stem for p in deps.glob("telegram_rust-*.d"))
-    if not crates <= {name.rpartition("-")[0] for name in artifacts}:
+    records = {deps / (name + ".d"): name.rpartition("-")[0] for name in artifacts}
+    root = deps / "telegram_rust.d"
+    if root.is_symlink() or root.exists():
+        records[root] = "telegram_rust"
+    if not crates <= set(records.values()):
         sys.exit(1)
-    records = (deps / (name + ".d") for name in artifacts if name.rpartition("-")[0] in crates)
-    for record in records:
+    for record, crate in records.items():
+        if crate not in crates:
+            continue
         if record.is_symlink() or not record.is_file():
             sys.exit(1)
         with record.open() as f:
