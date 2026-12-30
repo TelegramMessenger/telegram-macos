@@ -64,6 +64,7 @@ SettingsPage(sections: [
                     RowTitleDesc(title: l10n("LiteMode.Key." + name + ".Title"), desc: l10n("LiteMode.Key." + name + ".Info"), enabled: !saving, descColor: "secondary").padding(trailing: 18)
                     Spacer()
                     RowSwitch(on: saving ? false : contains(keys, name), enabled: !saving)
+                        .accessibility(l10n("LiteMode.Key." + name + ".Title"), role: "switch", value: saving ? false : contains(keys, name)).id(name + ".switch")
                 }.onTap { if saving { ui.toast(l10n("LiteMode.DisableAlert")) } else { toggleKey(name) } }
             }
         }

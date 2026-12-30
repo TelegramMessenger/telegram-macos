@@ -48,3 +48,7 @@ test "liquid glass toggle and battery slider ignore disabled, unavailable, or ou
     handle("select", args: ["other", 4])
     expectCall("settings.set", count: 0)
 }
+
+test "the switch of each power saving row has an id to carry its name" {
+    expect(element("video.switch").exists && element("gif.switch").exists && element("menu_animations.switch").exists)
+}
