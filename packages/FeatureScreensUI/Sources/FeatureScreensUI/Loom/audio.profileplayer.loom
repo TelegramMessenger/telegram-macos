@@ -68,7 +68,8 @@ func trackQueue(queue) {
     let prefix = queue.mode == "chat" ? "playlist-artwork:" : "profile-artwork:"
     return queue == nil ? nil : [...queue, "items": map(items, item => [...item, "artwork": item.hasArtwork ? prefix + item.id : ""])]
 }
-func cover(data, queue) = data.cover ?? first(queue.items).artwork ?? ""
+func queuedSong(queue) = find(queue.items, item => item.id == queue.anchor) ?? first(queue.items)
+func cover(data, queue) = data.cover ?? queuedSong(queue).artwork ?? ""
 func heading(data) = data.mode == "chat" ? l10n("Audio.Playlist.Separator.Chat") : data.mode == "own" ? l10n("Audio.ProfilePlayer.YourPlaylist") : (data == nil ? "" : l10n("Audio.ProfilePlayer.Playlist", data.title))
 func orderLabel(order) = order == "random" ? l10n("VoiceOver.Common.Shuffle") : (order == "reversed" ? l10n("VoiceOver.Common.Reversed") : "")
 func repeatLabel(mode) = mode == "circle" ? l10n("VoiceOver.Common.RepeatAll") : (mode == "one" ? l10n("VoiceOver.Common.RepeatOne") : l10n("DateSelector.Schedule.Repeat.Never"))
@@ -296,7 +297,7 @@ component Player(view) {
             HStack {
                 MusicTime(text: playback.played ?? "00:00", palette: shownPalette(palette)).id("elapsed")
                 Spacer()
-                MusicTime(text: playback.remaining ?? playlist.trackLength(first(tracks.items)) ?? "00:00", palette: shownPalette(palette)).id("remaining")
+                MusicTime(text: playback.remaining ?? playlist.trackLength(queuedSong(tracks)) ?? "00:00", palette: shownPalette(palette)).id("remaining")
             }
         }.frame(width: 328 - narrowed()).layoutDirection(.leftToRight).margin(top: 261 - shortBy())
             .offset(y: -0.75 * lift()).opacity(fadeOut(0.14)).hidden(collapse() >= 0.14)
@@ -313,16 +314,16 @@ component Player(view) {
             .offset(y: -lift()).opacity(fadeOut(0.12)).hidden(collapse() >= 0.12)
         HStack {
             VStack(spacing: 1, alignment: .leading) {
-                MusicLabel(text: playback.title ?? first(tracks.items).title ?? "", role: "title", palette: shownPalette(palette))
+                MusicLabel(text: playback.title ?? queuedSong(tracks).title ?? "", role: "title", palette: shownPalette(palette))
                     .frame(height: 16).lineLimit(1).id("barTitle").geometry($barTitleBox)
                     .anchor(.leading).offset(x: -titleDX() * (1 - textStep()), y: -titleDY() * (1 - textStep()))
                     .scale(lerp(1 / titleRatio(), 1, textStep())).opacity(barOpacity(titleBox, barTitleBox, 0.69))
-                MusicLabel(text: playback.artist ?? first(tracks.items).artist ?? "", role: "subtitle", palette: shownPalette(palette))
+                MusicLabel(text: playback.artist ?? queuedSong(tracks).artist ?? "", role: "subtitle", palette: shownPalette(palette))
                     .frame(height: 15).lineLimit(1).id("barArtist").geometry($barArtistBox)
                     .anchor(.leading).offset(x: -artistDX() * (1 - textStep()), y: -artistDY() * (1 - textStep()))
                     .scale(lerp(1 / artistRatio(), 1, textStep())).opacity(barOpacity(artistBox, barArtistBox, 0.92))
             }.frame(width: 144 - narrowed(), alignment: .leading).id("barLabel")
-                .accessibility(playback.title ?? first(tracks.items).title ?? "", role: collapsed() ? "button" : "none", value: playback.artist ?? "")
+                .accessibility(playback.title ?? queuedSong(tracks).title ?? "", role: collapsed() ? "button" : "none", value: playback.artist ?? "")
                 .onTap { emit("expand") }
             Spacer()
         }.padding(leading: 108).frame(height: 56).fillWidth()
@@ -338,7 +339,7 @@ component Player(view) {
                         .opacity(heroOpacity(artistBox, barArtistBox, 0.92))
                 }
             } else {
-                PerformerLabel(artist: playback.artist ?? first(tracks.items).artist ?? "")
+                PerformerLabel(artist: playback.artist ?? queuedSong(tracks).artist ?? "")
                     .accessibility(role: collapsed() ? "none" : "staticText")
                     .geometry($artistBox).anchor(.leading)
                     .offset(x: artistDX() * textStep(), y: artistDY() * textStep()).scale(lerp(1, artistRatio(), textStep()))
@@ -346,7 +347,7 @@ component Player(view) {
             }
         }.padding(h: rowInset).fillWidth().margin(top: 234 - shortBy())
         VStack {
-            MusicLabel(text: playback.title ?? first(tracks.items).title ?? "", role: "hero", palette: shownPalette(palette), centered: true)
+            MusicLabel(text: playback.title ?? queuedSong(tracks).title ?? "", role: "hero", palette: shownPalette(palette), centered: true)
                 .frame(height: 24).lineLimit(1).id("title")
                 .accessibility(role: collapsed() ? "none" : "staticText")
                 .geometry($titleBox).anchor(.leading)
