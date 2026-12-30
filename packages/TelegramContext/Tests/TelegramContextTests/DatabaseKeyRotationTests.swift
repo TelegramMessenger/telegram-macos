@@ -344,11 +344,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
     }
 
     func testFinisherNeverFinishesWhileADatabaseOnlyOpensWithThePreviousKey() throws {
-        let encryption = AppEncryptionParameters(path: rootPath)
-        let old = databaseEncryptionParameters(encryption.decrypt()!)!
-        createDatabase(path("account-1/postbox/db"), encryptionParameters: old)
-        XCTAssertTrue(encryption.beginRotation())
-        let rotated = databaseEncryptionParameters(encryption.decrypt()!)!
+        let (encryption, _, rotated) = rotatedProfile()
         var finishCalls = 0
         let finisher = DatabaseKeyRotationFinisher(rootPath: rootPath, encryptionParameters: rotated, environment: .init(isLocked: { false }, assistantComplete: { true }, finishRotation: {
             finishCalls += 1
@@ -365,11 +361,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
     }
 
     func testFinishRefusedKeepsThePreviousKeyAndRetries() {
-        let encryption = AppEncryptionParameters(path: rootPath)
-        let old = databaseEncryptionParameters(encryption.decrypt()!)!
-        createDatabase(path("account-1/postbox/db"), encryptionParameters: old)
-        XCTAssertTrue(encryption.beginRotation())
-        let rotated = databaseEncryptionParameters(encryption.decrypt()!)!
+        let (encryption, _, rotated) = rotatedProfile()
         var allowFinish = false
         let finisher = DatabaseKeyRotationFinisher(rootPath: rootPath, encryptionParameters: rotated, environment: .init(isLocked: { false }, assistantComplete: { true }, finishRotation: {
             return allowFinish && encryption.finishRotation()
@@ -382,11 +374,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
     }
 
     func testFinisherRetriesOnTheAssistantNotification() {
-        let encryption = AppEncryptionParameters(path: rootPath)
-        let old = databaseEncryptionParameters(encryption.decrypt()!)!
-        createDatabase(path("account-1/postbox/db"), encryptionParameters: old)
-        XCTAssertTrue(encryption.beginRotation())
-        let rotated = databaseEncryptionParameters(encryption.decrypt()!)!
+        let (encryption, _, rotated) = rotatedProfile()
         let assistantComplete = Atomic<Bool>(value: false)
         let notification = Notification.Name("DatabaseKeyRotationTests.assistant")
         let done = expectation(description: "finished after the notification")

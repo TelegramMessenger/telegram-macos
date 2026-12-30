@@ -44,9 +44,8 @@ final class IsolatedServiceTests: XCTestCase {
     }
 
     func testTheHeadlessHelperAnswersThroughThePlatform() {
-        let previous = Platform.current, helpers = HeadlessIsolatedHelpers()
-        defer { Platform.install(previous) }
-        Platform.install(Platform.headless(isolatedHelpers: helpers))
+        let helpers = HeadlessIsolatedHelpers()
+        install(Platform.headless(isolatedHelpers: helpers))
         let service = Platform.current.isolatedService(.fixture)
         XCTAssertFalse(service.isInstalled)
         helpers.handle("fixture") { request, answer in answer(.reply(request.payload)) }

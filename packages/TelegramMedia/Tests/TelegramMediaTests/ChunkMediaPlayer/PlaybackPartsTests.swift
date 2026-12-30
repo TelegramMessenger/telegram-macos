@@ -2,6 +2,7 @@ import AccountTestSupport
 import MediaDecodeXPC
 import MediaPlayerCore
 import PlatformServices
+import PlatformTestSupport
 import TelegramCore
 import SwiftSignalKit
 import XCTest
@@ -176,10 +177,8 @@ final class PlaybackPartsTests: XCTestCase {
     }
 
     func testChunkPlayerPausesOnSleepOnlyWhenSoundIsEnabledAndCancelsOnDeinit() {
-        let previous = Platform.current
         let workspace = SleepWorkspace()
-        Platform.install(Platform.headless(workspace: workspace, videoSamples: previous as? PlatformVideoSamples, audio: UnavailableAudio()))
-        defer { Platform.install(previous) }
+        install(Platform.headless(workspace: workspace, videoSamples: Platform.current as? PlatformVideoSamples, audio: UnavailableAudio()))
 
         var sounding: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(), source: .externalParts(.never()), video: true, enableSound: true, playerSurface: .init())
         var soundingStatus: MediaPlayerPlaybackStatus?

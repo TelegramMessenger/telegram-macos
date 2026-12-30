@@ -8,8 +8,7 @@ final class PasscodeFlowTests: XCTestCase {
         let args: [Value]
 
         init(_ name: String, _ args: Value...) {
-            self.name = name
-            self.args = args
+            self.init(name, args: args)
         }
 
         init(_ name: String, args: [Value]) {
@@ -86,6 +85,13 @@ final class PasscodeFlowTests: XCTestCase {
             settle()
         }
 
+        func fill(_ values: KeyValuePairs<String, String>) throws {
+            for (id, value) in values {
+                try edit(id, value)
+            }
+            clearCalls()
+        }
+
         func settle() {
             while !log.pending.isEmpty {
                 let call = log.pending.removeFirst()
@@ -136,26 +142,20 @@ final class PasscodeFlowTests: XCTestCase {
         fixture.event("done")
         XCTAssertEqual(fixture.recorded, [Call("passcodeSettings.checkNew", .string("checked"), .bool(false)), Call("ui.focus", .string("new")), Call("ui.shake", .string("new")), Call("ui.shake", .string("again"))])
 
-        try fixture.edit("new", "code")
-        try fixture.edit("again", "other")
+        try fixture.fill(["new": "code", "again": "other"])
         XCTAssertEqual(fixture.runtime.value(of: "level"), .int(1))
-        fixture.clearCalls()
         try fixture.submit("again")
         XCTAssertTrue(fixture.recorded.isEmpty)
         fixture.event("done")
         XCTAssertEqual(fixture.recorded, [Call("passcodeSettings.checkNew", .string("checked"), .bool(false)), Call("ui.shake", .string("new")), Call("ui.shake", .string("again"))])
         XCTAssertEqual(fixture.runtime.value(of: "repeatError"), .string("PasscodeController.Error.Different"))
 
-        try fixture.edit("new", "reserved")
-        try fixture.edit("again", "reserved")
-        fixture.clearCalls()
+        try fixture.fill(["new": "reserved", "again": "reserved"])
         fixture.event("done")
         XCTAssertEqual(fixture.recorded, [Call("passcodeSettings.checkNew", .string("checked"), .bool(false)), Call("ui.shake", .string("new"))])
         XCTAssertEqual(fixture.runtime.value(of: "newError"), .string("PasscodeController.Error.Current"))
 
-        try fixture.edit("new", "replacement")
-        try fixture.edit("again", "replacement")
-        fixture.clearCalls()
+        try fixture.fill(["new": "replacement", "again": "replacement"])
         fixture.event("done")
         fixture.event("done")
         XCTAssertEqual(fixture.recorded, [Call("passcodeSettings.checkNew", .string("checked"), .bool(false)), Call("passcodeSettings.apply", .string("applied"), .bool(false))])
@@ -167,9 +167,7 @@ final class PasscodeFlowTests: XCTestCase {
 
     func testAnEditBetweenTheCheckAndItsReplyDiscardsTheReply() throws {
         let fixture = try Fixture("install")
-        try fixture.edit("new", "a")
-        try fixture.edit("again", "a")
-        fixture.clearCalls()
+        try fixture.fill(["new": "a", "again": "a"])
         XCTAssertTrue(fixture.runtime.handle("done", []))
         XCTAssertEqual(fixture.runtime.value(of: "bar"), .record(["hidden": .bool(false), "enabled": .bool(false), "loading": .bool(true)]))
         try fixture.edit("new", "b")
@@ -179,10 +177,7 @@ final class PasscodeFlowTests: XCTestCase {
 
     func testChangeChecksCurrentFirstAndIgnoresAStaleVerification() throws {
         let fixture = try Fixture("change")
-        try fixture.edit("current", "wrong")
-        try fixture.edit("new", "next")
-        try fixture.edit("again", "different")
-        fixture.clearCalls()
+        try fixture.fill(["current": "wrong", "new": "next", "again": "different"])
         fixture.event("done")
         XCTAssertEqual(fixture.recorded, [Call("passcodeSettings.verifyCurrent", .string("verified"))])
         fixture.event("verified", .bool(false))
@@ -261,8 +256,7 @@ final class PasscodeFlowTests: XCTestCase {
 
     func testInstallHandlesWalletProtectionFailureAfterThePasscodeWasSaved() throws {
         let fixture = try Fixture("install")
-        try fixture.edit("new", "code")
-        try fixture.edit("again", "code")
+        try fixture.fill(["new": "code", "again": "code"])
         fixture.event("done")
         fixture.event("applied", .string("installedWithoutWalletProtection"), .int(0))
         XCTAssertEqual(Array(fixture.recorded.suffix(2)), [Call("ui.info", .string("PasscodeController.WalletProtectionFailed")), Call("ui.done")])
@@ -286,8 +280,7 @@ final class PasscodeFlowTests: XCTestCase {
 
     func testStrengthLabHasNoSaveAction() throws {
         let fixture = try Fixture("install", interactive: false)
-        try fixture.edit("new", "code")
-        fixture.clearCalls()
+        try fixture.fill(["new": "code"])
         fixture.event("done")
         XCTAssertEqual(fixture.runtime.value(of: "bar"), .record(["hidden": .bool(true), "enabled": .bool(true), "loading": .bool(false)]))
         XCTAssertTrue(fixture.recorded.isEmpty)

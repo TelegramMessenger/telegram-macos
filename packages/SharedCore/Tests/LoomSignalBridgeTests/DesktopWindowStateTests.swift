@@ -22,13 +22,10 @@ final class DesktopWindowStateTests: XCTestCase {
     private var log: [PlatformWindowEvent] = []
 
     private func running(_ body: (PortableWindow, PlatformWindowWatch) -> Void) {
-        let previous = Platform.current, presenter = TestWindowPresenter()
-        Platform.install(Services(Platform.headless(), app))
+        let presenter = TestWindowPresenter()
+        install(Services(Platform.headless(), app))
         LoomPresentedWindow.presenter = presenter
-        defer {
-            LoomPresentedWindow.presenter = nil
-            Platform.install(previous)
-        }
+        defer { LoomPresentedWindow.presenter = nil }
         app.running {
             let main = PortableWindow(size: CGSize(width: 400, height: 300)), watch = PlatformWindowWatch(PlatformWindowEvent.allCases) { self.log.append($0) }
             main.makeKeyAndOrderFront(nil)

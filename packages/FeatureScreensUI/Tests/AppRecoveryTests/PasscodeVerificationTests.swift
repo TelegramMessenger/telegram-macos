@@ -5,6 +5,15 @@ import SwiftSignalKit
 final class PasscodeVerificationTests: XCTestCase {
     private enum Answer { case ok, wrongPasscode, deviceKeyUnavailable }
 
+    private let queue = Queue(name: "PasscodeVerificationTests")
+
+    private func drain() {
+        queue.sync {}
+        let drained = expectation(description: "main queue drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 5)
+    }
+
     func testVerificationRunsOffMainAndDeliversOnMain() {
         let verification = PasscodeVerification()
         let completed = expectation(description: "verification completed")
@@ -21,7 +30,6 @@ final class PasscodeVerificationTests: XCTestCase {
     }
 
     func testOnlyOneRetryCanRunAtATimeAndFailureAllowsAnother() {
-        let queue = Queue(name: "PasscodeVerificationTests")
         let verification = PasscodeVerification(queue: queue)
         let first = expectation(description: "first retry completed")
         XCTAssertTrue(verification.run({ Answer.deviceKeyUnavailable }, completion: { status in
@@ -39,28 +47,20 @@ final class PasscodeVerificationTests: XCTestCase {
     }
 
     func testCancellationDiscardsQueuedResultsAndPreventsRestart() {
-        let queue = Queue(name: "PasscodeVerificationTests")
         let verification = PasscodeVerification(queue: queue)
         verification.run({ Answer.ok }, completion: { _ in XCTFail("cancelled result") })
         verification.cancel()
         XCTAssertFalse(verification.run({ Answer.ok }, completion: { _ in XCTFail("cancelled restart") }))
-        queue.sync {}
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
+        drain()
         XCTAssertFalse(verification.isInProgress)
     }
 
     func testQueuedVerificationDoesNotRetainItsOwner() {
-        let queue = Queue(name: "PasscodeVerificationTests")
         var verification: PasscodeVerification? = PasscodeVerification(queue: queue)
         weak var weakVerification = verification
         verification?.run({ Answer.ok }, completion: { _ in XCTFail("released owner") })
         verification = nil
         XCTAssertNil(weakVerification)
-        queue.sync {}
-        let drained = expectation(description: "main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
+        drain()
     }
 }

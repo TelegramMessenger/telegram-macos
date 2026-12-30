@@ -4,6 +4,7 @@ import LoomCompiler
 import LoomNavigation
 import LoomUI
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 private final class PictureLayer: SimpleLayer, PlatformVideoSurface {
@@ -14,10 +15,10 @@ private final class PictureLayer: SimpleLayer, PlatformVideoSurface {
 
 final class CallCameraWiringTests: XCTestCase {
     func testTheCallSettingsShowTheCameraUntilThePageCloses() throws {
-        let previous = Platform.current, devices = HeadlessCaptureDevices()
+        let devices = HeadlessCaptureDevices()
         var send: ((PlatformCameraEvent) -> Void)?, closed = 0
         devices.cameras = [HeadlessMicrophoneInput(uniqueID: "front")]
-        Platform.install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.video: .granted]), captureDevices: devices, cameraSession: { _, permissions in
+        install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.video: .granted]), captureDevices: devices, cameraSession: { _, permissions in
             PlatformCameraStream(permissions: permissions) {
                 send = $0
                 return PlatformBlockObservation { closed += 1 }
@@ -25,10 +26,7 @@ final class CallCameraWiringTests: XCTestCase {
         }))
         let shown = PictureLayer()
         Platform.makeCameraSurface = { shown }
-        defer {
-            Platform.makeCameraSurface = nil
-            Platform.install(previous)
-        }
+        defer { Platform.makeCameraSurface = nil }
 
         AppHooks.install { nil }
         let layers = try XCTUnwrap(LoomScreenConfiguration.layerSources["callCamera"])

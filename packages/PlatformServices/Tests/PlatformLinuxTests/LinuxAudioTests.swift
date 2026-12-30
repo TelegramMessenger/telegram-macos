@@ -1,5 +1,6 @@
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxAudioTests: XCTestCase {
@@ -169,13 +170,9 @@ final class LinuxAudioTests: XCTestCase {
     }
 
     func testInstallGivesThePlatformTheSoundAndKeepsItsOtherServices() {
-        let before = Platform.current
-        defer {
-            Platform.installAudio(nil)
-            Platform.install(before)
-        }
+        defer { Platform.installAudio(nil) }
         let platform = Platform.headless()
-        Platform.install(platform)
+        install(platform)
         let pasteboard = platform.pasteboard
         XCTAssertTrue(LinuxAudio.install(engine.native()))
         XCTAssertTrue(Platform.current === platform)

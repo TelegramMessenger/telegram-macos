@@ -57,14 +57,13 @@ public final class AppLock {
         }
         if #available(macOS 10.15, *) { PasscodeSession.setApplicationAvailable(true) }
         let workspace = Platform.current.workspace, accountManager = shared.accountManager
-        observations = [
-            workspace.observe(.screenDidLock) { [weak self] in self?.leave(.screenDidLock) }, workspace.observe(.screenDidUnlock) { [weak self] in self?.comeBack(from: .screenDidLock) },
-            workspace.observe(.sessionDidResignActive) { [weak self] in self?.leave(.sessionDidResignActive) },
-            workspace.observe(.sessionDidBecomeActive) { [weak self] in
-                self?.comeBack(from: .sessionDidResignActive)
+        for (absence, end) in [(.screenDidLock, .screenDidUnlock), (.sessionDidResignActive, .sessionDidBecomeActive)] as [(PlatformWorkspaceEvent, PlatformWorkspaceEvent)] {
+            observations.append(workspace.observe(absence) { [weak self] in self?.leave(absence) })
+            observations.append(workspace.observe(end) { [weak self] in
+                self?.comeBack(from: absence)
                 self?.awaitUnlock()
-            },
-        ]
+            })
+        }
         let keyed = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidBecomeKey), object: nil, queue: nil) { [weak self] in self?.installShortcut(in: $0.object) }
         observations.append(PlatformBlockObservation { NotificationCenter.default.removeObserver(keyed) })
         Platform.current.application.openWindows.forEach(installShortcut(in:))
@@ -93,9 +92,7 @@ public final class AppLock {
         }))
         subscriptions.add((accountManager.accessChallengeData() |> deliverOnMainQueue).start(next: { [weak self] in self?.hasPasscode = $0.data != .none }))
         idleLimit.set(combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager)) |> map { $0.data.isLockable ? $1.timeout : nil })
-        trigger.installIdleTrigger(Self.idleTrigger(timeout: idleLimit.get(), isLocked: changes.get() |> map(\.isPasscodeLocked), ticks: {
-            .single(()) |> delay(10, queue: .concurrentDefaultQueue()) |> restart
-        }))
+        trigger.installIdleTrigger(Self.idleTrigger(timeout: idleLimit.get(), isLocked: changes.get() |> map(\.isPasscodeLocked), ticks: Self.ticks))
         trigger.trigger(idleLimit.get() |> take(1) |> deliverOnMainQueue |> map { $0.map { Int64($0) < Int64(Platform.current.input.idleTime) } ?? false })
     }
 
@@ -116,12 +113,27 @@ public final class AppLock {
         if attempts > 1 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.awaitUnlock(attempts: attempts - 1) } }
     }
 
+    static func ticks() -> Signal<Void, NoError> {
+        Signal { subscriber in
+            let timer = SwiftSignalKit.Timer(timeout: 10, repeat: true, completion: { subscriber.putNext(()) }, queue: .mainQueue())
+            timer.start()
+            let sleep = [PlatformWorkspaceEvent.willSleep, .didWake].map { event in
+                Platform.current.workspace.observe(event) { subscriber.putNext(()) }
+            }
+            return ActionDisposable {
+                timer.invalidate()
+                sleep.forEach { $0.cancel() }
+            }
+        }
+    }
+
     static func idleTrigger(timeout: Signal<Int32?, NoError>, isLocked: Signal<Bool, NoError>, ticks: @escaping () -> Signal<Void, NoError>,
-                            idleTime: @escaping () -> TimeInterval = { Platform.current.input.idleTime }) -> Signal<Bool, NoError> {
+                            now: @escaping () -> PasscodeAbsence.Moment = { (Platform.current.input.idleTime, PlatformClock.now, PlatformClock.nowWithSleep) }) -> Signal<Bool, NoError> {
         combineLatest(queue: .mainQueue(), timeout |> distinctUntilChanged, isLocked |> distinctUntilChanged)
             |> mapToSignal { timeout, locked -> Signal<Bool, NoError> in
                 guard let timeout, !locked else { return .never() }
-                return ticks() |> deliverOnMainQueue |> map { Int64(timeout) < Int64(idleTime()) }
+                var absence = PasscodeAbsence(now())
+                return ticks() |> deliverOnMainQueue |> map { absence.isOver(timeout, at: now()) }
             }
     }
 

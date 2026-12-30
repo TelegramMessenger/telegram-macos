@@ -1,18 +1,16 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 #if MEDIA_CONTROLS_ONLY
-import PlatformTestSupport
 @testable import MediaPlaybackControls
 #else
-import AccountTestSupport
 import MediaPlayerCore
 @testable import TelegramMedia
 #endif
 
 final class MediaPlaybackControlCenterTests: XCTestCase {
     private var owners: [MediaPlaybackControlCenter] = []
-    private var previous: PlatformServicing!
     private var workspace: SleepWorkspace!
     private var center: MemoryMediaControls!
     private var title: String? { center.item?.title }
@@ -23,17 +21,13 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
     override func setUp() {
         super.setUp()
         XCTAssertTrue(Thread.isMainThread)
-        previous = Platform.current
         workspace = SleepWorkspace()
-        Platform.install(Platform.headless(windows: HeadlessWindows(), workspace: workspace))
+        install(Platform.headless(windows: HeadlessWindows(), workspace: workspace))
+        addTeardownBlock {
+            self.owners.forEach { $0.clearNowPlaying() }
+            self.owners.removeAll()
+        }
         center = Platform.current.mediaControls as? MemoryMediaControls
-    }
-
-    override func tearDown() {
-        owners.forEach { $0.clearNowPlaying() }
-        owners.removeAll()
-        Platform.install(previous)
-        super.tearDown()
     }
 
     private func owner() -> MediaPlaybackControlCenter { let o = MediaPlaybackControlCenter(); owners.append(o); return o }

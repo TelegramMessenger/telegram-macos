@@ -114,10 +114,8 @@ final class LinuxAccessibilityTests: XCTestCase {
     }
 
     func testReadingOrderFollowsTheScreenInBothDirections() {
-        let previous = Platform.current
         let windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows))
-        defer { Platform.install(previous) }
+        install(Platform.headless(windows: windows))
         let screen = LinuxDisplayLayout([LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))]).screens[0].frame
         func frame(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
             CGRect(x: left, y: screen.maxY - top - height, width: width, height: height)

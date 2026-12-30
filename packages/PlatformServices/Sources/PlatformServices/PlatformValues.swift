@@ -6,6 +6,13 @@ public enum PlatformClock {
     #else
     public static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     #endif
+
+    #if canImport(Darwin)
+    public static var nowWithSleep: TimeInterval { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000 }
+    #else
+    private static let start = ContinuousClock.now
+    public static var nowWithSleep: TimeInterval { (ContinuousClock.now - start) / .seconds(1) }
+    #endif
 }
 
 public enum PlatformCurve: String { case linear, easeIn, easeOut, easeInOut, spring }

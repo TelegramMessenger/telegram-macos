@@ -41,10 +41,11 @@ public final class PasscodeLock: PasscodeLockSession {
 
     private func applyDeviceKeyStatus(_ status: AppEncryptionStatus, generation: UInt64, _ completion: @escaping (AppEncryptionStatus) -> Void) {
         guard passcodeCheckGeneration == generation else { return }
-        if self.deviceKeyRecovery.handle(status, retry: { [weak self] in
+        let retry = { [weak self] in
             guard let self, self.passcodeCheckGeneration == generation else { return }
             self.checkDeviceKey(retrying: true, completion)
-        }, waiting: { [weak self] in self?.lockModel.showRecovery(.waiting, retry: { [weak self] in self?.deviceKeyRecovery.retryNow() }) }) {
+        }
+        if self.deviceKeyRecovery.handle(status, retry: retry, waiting: { [weak self] in self?.lockModel.showRecovery(.waiting, retry: { [weak self] in self?.deviceKeyRecovery.retryNow() }) }) {
             if !self.deviceKeyRecovery.isWaiting {
                 self.lockModel.hideRecovery()
                 self.lockModel.setVerifying(true)
@@ -53,14 +54,8 @@ public final class PasscodeLock: PasscodeLockSession {
         }
         switch status {
         case .deviceKeyUnavailable: break
-        case .deviceKeyMissing: self.lockModel.showRecovery(.deviceKeyMissing)
-        case .deviceKeyMismatch: self.lockModel.showRecovery(.deviceKeyMismatch)
-        case .deviceKeyDamaged: self.lockModel.showRecovery(.deviceKeyDamaged)
-        case .damaged:
-            self.lockModel.showRecovery(.damaged, retry: { [weak self] in
-                guard let self, self.passcodeCheckGeneration == generation else { return }
-                self.checkDeviceKey(retrying: true, completion)
-            })
+        case .deviceKeyMissing, .deviceKeyMismatch, .deviceKeyDamaged: self.lockModel.showRecovery(recoveryReason(status))
+        case .damaged: self.lockModel.showRecovery(.damaged, retry: retry)
         default:
             self.lockModel.hideRecovery()
             self.lockModel.setVerifying(true)
