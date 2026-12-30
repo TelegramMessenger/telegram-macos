@@ -300,6 +300,20 @@ class ReplayTests(unittest.TestCase):
                         decode.assert_not_called()
                         self.assertEqual(report.read_bytes(), previous)
 
+    def test_window_turn_rejects_backwards_time_before_decoding(self):
+        with tempfile.TemporaryDirectory() as path:
+            folder = Path(path)
+            (folder / "frames").mkdir()
+            (folder / "frames" / "frame.jpg").touch()
+            meta = dict(image="frame.jpg", rows=[[1]], headless=False)
+            times = (0.3917, 0.4000, 0.4083, 0.4082, 0.4250, 0.4333)
+            samples = [[t] + [0] * 7 + [meta] for t in times]
+            groups = [("turn-up", samples[:3]), ("turn-down", samples[3:])]
+            with patch.object(glitches, "decode") as decode:
+                with self.assertRaisesRegex(ValueError, "turn-up to turn-down"):
+                    glitches.analyze(folder, dict(source="window", plan=[], groups=groups))
+                decode.assert_not_called()
+
     def test_late_decode_failure_preserves_previous_evidence(self):
         with tempfile.TemporaryDirectory() as path:
             folder = Path(path)
