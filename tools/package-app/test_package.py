@@ -1961,22 +1961,26 @@ int main(int argc, char **argv) {
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_the_menu_keeps_a_foreign_entry_with_the_same_name(self):
-        foreign = self.put("data/applications/telegram.desktop", "[Desktop Entry]\nType=Application\nName=Other\nTryExec=/opt/other/Telegram\nExec=/opt/other/Telegram %u\nMimeType=x-scheme-handler/tg;\n")
-        original = foreign.read_bytes()
-        self.output = self.root / "Telegram for Linux"
+        for name in ("Other", "Telegram"):
+            with self.subTest(name=name):
+                foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName={name}\nTryExec=/opt/other/Telegram\nExec=/opt/other/Telegram %u\nMimeType=x-scheme-handler/tg;\n")
+                original = foreign.read_bytes()
+                self.output = self.root / "Telegram for Linux"
+                shutil.rmtree(self.output, ignore_errors=True)
 
-        self.assertEqual(self.menu(self.output.name).returncode, 0)
+                self.assertEqual(self.menu(self.output.name).returncode, 0)
 
-        self.assertEqual(foreign.read_bytes(), original)
-        self.assertEqual(self.script("add-to-menu", "--remove").returncode, 0)
-        self.assertEqual(foreign.read_bytes(), original)
+                self.assertEqual(foreign.read_bytes(), original)
+                self.assertEqual(self.script("add-to-menu", "--remove").returncode, 0)
+                self.assertEqual(foreign.read_bytes(), original)
+                foreign.unlink()
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_the_menu_entry_points_into_the_folder_where_it_lies(self):
         self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
         folder = self.root / "Telegram for Linux"
         self.assertEqual((self.root / "data/applications/telegram.desktop").read_text(),
-                         f'[Desktop Entry]\nType=Application\nName=Telegram\nExec="{folder}/Telegram" %u\nTryExec={folder}/Telegram\nIcon={folder}/telegram.png\n')
+                         f'[Desktop Entry]\nType=Application\nName=Telegram\nX-Telegram-Managed=true\nExec="{folder}/Telegram" %u\nTryExec={folder}/Telegram\nIcon={folder}/telegram.png\n')
 
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("gio"), "requires GLib's desktop launcher")
     def test_the_desktop_opens_the_launcher_in_a_folder_with_reserved_characters(self):
@@ -2101,6 +2105,8 @@ int main(int argc, char **argv) {
         ):
             for owner in (None, "/opt/Telegram"):
                 with self.subTest(folder=name, owner=owner):
+                    (self.root / "data/applications/telegram.desktop").unlink(missing_ok=True)
+                    (self.root / "data/applications/org.telegram.LinkHandler.tg.desktop").unlink(missing_ok=True)
                     entry = self.installed(name)
                     links = self.put("config/mimeapps.list", listed)
                     own = self.put(f"data/applications/{handler}", f"[Desktop Entry]\nTryExec={owner or self.output}/Telegram\n")
