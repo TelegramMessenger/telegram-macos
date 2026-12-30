@@ -48,8 +48,9 @@ func storyOptions(peer) = peer.owner ? [
         : storyOption("openChat", l10n("StoryList.Context.SendMessage"), "menu_read"),
 ] + (peer.channel ? [] : [
     storyOption("openProfile", l10n("StoryList.Context.ViewProfile"), peer.supergroup ? "menu_create_group" : "menu_open_profile"),
-]) + [
+]) + (peer.channel || peer.supergroup ? [] : [
     storyOption("stealth", l10n("Story.Controls.Menu.StealtMode"), "menu_eye_slash"),
+]) + [
     peer.archived ? storyOption("unarchive", l10n("StoryList.Context.Unarchive"), "menu_unarchive")
         : storyOption("archive", l10n("StoryList.Context.Archive"), "menu_archive"),
 ])
