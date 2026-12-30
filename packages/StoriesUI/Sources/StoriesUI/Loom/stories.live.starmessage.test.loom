@@ -23,6 +23,24 @@ test "highlighting starts above the regular price" {
     expectCall("ui.done", args: [["amount": 36, "topUp": false]])
 }
 
+test "the last Star above the regular price can still highlight a message" {
+    set(minimum: 9999, amount: 9999, wallet: ["balance": 10000])
+    handle("appear")
+    expect(button.enabled && amount == 10000)
+    handle("primary")
+    expectCall("ui.done", args: [["amount": 10000, "topUp": false]], count: 1)
+}
+
+test "a regular price at the slider limit cannot trigger a highlight or a top-up" {
+    set(minimum: 10000, amount: 10000, wallet: ["balance": 0])
+    handle("appear")
+    expect(button.enabled == false)
+    handle("slide", args: [0])
+    expect(button.enabled == false)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}
+
 test "the full balance can be sent without a top-up" {
     set(amount: 50, wallet: ["balance": 50])
     handle("primary")

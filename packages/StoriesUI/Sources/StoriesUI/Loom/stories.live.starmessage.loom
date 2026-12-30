@@ -33,13 +33,14 @@ state preview = nil
 state submitted = false
 state button = ["title": ""]
 
-func buttonState() = ["title": l10n("Story.LiveStream.StarMessage.Add", amounts.starsLabel(amount))]
+func canHighlight() = amount > (minimum ?? 0) && amount <= 10000
+func buttonState() = ["title": l10n("Story.LiveStream.StarMessage.Add", amounts.starsLabel(amount)), "enabled": canHighlight()]
 
 func sliderPosition(value) = amounts.sliderPosition(value, sliderMinimum, 10000)
 func sliderAmount(value) = amounts.sliderAmount(value, sliderMinimum, 10000)
 
 on appear() {
-    if minimum != nil { sliderMinimum = min(10000, minimum + 1) }
+    if minimum != nil { sliderMinimum = minimum >= 10000 ? 10000 : minimum + 1 }
     if amount < sliderMinimum {
         amount = sliderMinimum
         ui.publish(amount)
@@ -62,7 +63,7 @@ on slide(progress) {
 }
 
 on primary() {
-    if !submitted && wallet != nil && wallet.available != false {
+    if !submitted && canHighlight() && wallet != nil && wallet.available != false {
         submitted = true
         ui.done(["amount": amount, "topUp": amount > (wallet.balance ?? 0)])
     }
