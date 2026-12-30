@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-import ChatModeTypes
 import SwiftSignalKit
 import PlatformServices
 import TelegramContext

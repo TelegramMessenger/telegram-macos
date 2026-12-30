@@ -1,9 +1,8 @@
 import Colors; import Foundation
 import InstantPageDocument
 import InstantPageRendering
-import LoomCore; import LoomTelegram
+import LoomApp; import LoomTelegram
 import PlatformServices
-import TelegramCore
 
 extension InstantPageSource {
     func document(theme: InstantPageTheme, ring: PlatformColor) -> [String: Value] {
