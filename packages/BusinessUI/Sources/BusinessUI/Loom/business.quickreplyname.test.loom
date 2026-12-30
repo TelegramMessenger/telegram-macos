@@ -39,3 +39,14 @@ test "an oversized shortcut stays in the field and can be shortened" {
     handle("primary")
     expectCall("ui.done", args: ["abcdefghijklmnopqrstuvwxyz012345"], count: 1)
 }
+
+test "submitting clears draft and ignores late edits" {
+    set(initial: "hello", name: "hello")
+    handle("appear")
+    type("name", "s")
+    handle("primary")
+    expectCall("ui.done", args: ["hellos"], count: 1)
+    expect(!hasDraft())
+    handle("input", args: ["name", "late"])
+    expect(name == "hellos")
+}
