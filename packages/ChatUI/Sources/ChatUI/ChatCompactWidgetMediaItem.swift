@@ -48,9 +48,8 @@ final class ChatCompactWidgetContent {
         let message = item.parent
         let interaction = item.chatInteraction
         state.widgetCopyHandler = { [weak context, weak interaction] text in
-            guard !message.isCopyProtected(cachedData: interaction?.presentation.cachedData) else { return }
-            Platform.current.pasteboard.copy(text)
-            if let context { LoomAppUI.toast(text, for: context.window) }
+            guard let context, !message.isCopyProtected(cachedData: interaction?.presentation.cachedData) else { return }
+            LoomAppUI.copy(text, notice: text, for: context.window)
         }
         state.widgetActionHandler = { [weak item] _, action in item?.performWidgetAction(action) }
         state.linkHandler = { [weak item] _, link in item?.open(link, confirm: true) }

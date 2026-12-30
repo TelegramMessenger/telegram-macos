@@ -72,8 +72,7 @@ extension ChatController {
                 let data: [String: Value] = ["peer": Self.menuPeer(found, avatars), "loading": .bool(loading)]
                 LoomMenuHost.show("chat.phone.menu", bundle: .module, data: data, event: event, for: view, account: context, options: options) { [weak self] id in
                     if id == "copy" {
-                        Platform.current.pasteboard.copy(phoneNumber)
-                        LoomAppUI.toast(L.share.linkCopied, for: context.window)
+                        LoomAppUI.copy(phoneNumber, for: context.window)
                     } else if id == "peer", let found {
                         self?.chatInteraction.openInfo(found.id, true, nil, nil)
                     }
@@ -100,8 +99,7 @@ extension ChatController {
                     case "send":
                         resolved.send?()
                     case "copy":
-                        Platform.current.pasteboard.copy(address)
-                        LoomAppUI.toast(L.chat.controllerAddressCopied, for: context.window)
+                        LoomAppUI.copy(address, notice: L.chat.controllerAddressCopied, for: context.window)
                     case "explorer":
                         let base = context.appConfiguration.getStringValue("ton_blockchain_explorer_url", orElse: "https://tonscan.org")
                         guard let page = address.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) else { return }

@@ -1151,8 +1151,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     private func copyRichCode(_ index: Int) -> Bool {
         guard mayItems, let codes = mappedRichContent()?.codes, codes.indices.contains(index) else { return false }
-        Platform.current.pasteboard.copy(codes[index])
-        LoomAppUI.toast(localizedString("Share.Link.Copied"), for: context.window)
+        LoomAppUI.copy(codes[index], for: context.window)
         return true
     }
 
