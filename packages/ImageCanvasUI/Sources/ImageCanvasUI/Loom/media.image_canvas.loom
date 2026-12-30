@@ -328,7 +328,7 @@ on openFontsMenu() {
     ui.publish(["menu", "fontsMenu", "text-font"])
 }
 
-func fontMenuItem(font, index) = ["title": font[0], "id": index, "spans": [font[1] == "" ? ["text": font[0], "color": "#ffffff"] : ["text": font[0], "color": "#ffffff", "weight": font[1]]]]
+func fontMenuItem(font, index) = ["title": font[0], "id": index, "checked": index == data.selectedText.fontId, "spans": [font[1] == "" ? ["text": font[0], "color": "#ffffff"] : ["text": font[0], "color": "#ffffff", "weight": font[1]]]]
 
 on fontsMenu() {
     let fonts = [["San Francisco", "semibold"], ["Typewriter", ""], ["Avenir Next", "semibold"], ["Courier New", "bold"], ["Noteworthy", "bold"], ["Georgia", "bold"], ["Papyrus", ""], ["Snell Roundhand", "bold"]]
