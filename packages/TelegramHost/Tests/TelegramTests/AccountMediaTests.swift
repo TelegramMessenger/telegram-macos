@@ -140,7 +140,7 @@ final class AccountMediaTests: XCTestCase {
                 try bytes.write(to: file)
             }
             ApiEnvironment.ownFolder = root
-            for name in [oldFrames, newFrames] { _ = frameCache(name) }
+            for name in [oldFrames, newFrames] { frameCache(name) }
             framesBeforeTheStart = frames(oldFrames).count
             for file in frames(oldFrames) { try files.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -30 * 24 * 60 * 60)], ofItemAtPath: file.path) }
             let opened = try StartFolder(root, warn: { _ in })
@@ -176,10 +176,9 @@ final class AccountMediaTests: XCTestCase {
 
     private static func frameCache(_ name: String) {
         _ = prepareLottieFrameCacheDirectory()
-        let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle(name), size: CGSize(width: 8, height: 8)))
         let dir = ApiEnvironment.containerURL!.appendingPathComponent("lottie-animations")
         for suffix in ["-map", "-data"] {
-            try? Data().write(to: dir.appendingPathComponent("\(animation.cacheKey)-v74-raw-bs\(animation.bufferSize)-lt\(animation.liveTime)\(suffix)"))
+            try? Data().write(to: dir.appendingPathComponent("\(name)-v74-raw-bs256-lt3600\(suffix)"))
         }
     }
 
