@@ -1006,7 +1006,8 @@ final class Host {
         tabs = pages.request(header, "")
         self.assertEqual(tabs.get("peer"), 7770001)
         self.assertNotIn("peer", tabs["state"])
-        for screen in ("settings.selectcolor", "chat.export"):
+        self.assertEqual(pages.request(header | {"id": "chat.export"}, "")["peer"], pages.USER)
+        for screen in ("settings.selectcolor", "chat.screen"):
             self.assertNotIn("peer", pages.request(header | {"id": screen}, ""))
 
     def test_the_share_modal_gets_the_sample_album_link(self):

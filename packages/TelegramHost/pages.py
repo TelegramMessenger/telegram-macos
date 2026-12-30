@@ -34,7 +34,7 @@ GROUP_PAGES = {
 }
 CHANNEL_PAGES = {
     "peer.members", "peer.blocklist", "statistics.message", "invite.privacyLimited",
-    "monetization.revenue", "monetization.stars", "monetization.withdraw", "channel.eventlog",
+    "monetization.revenue", "monetization.stars", "monetization.withdraw",
 }
 NATIVE_PEER_PAGES = {"channel.eventlog", "chat.export"}
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
