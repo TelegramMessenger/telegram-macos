@@ -1036,7 +1036,7 @@ private func buildChatMenuTranslationFacts(
 
     if let state = data.message.audioTranscription, !state.text.isEmpty, !state.isPending {
         candidate("transcription", text: state.text, entities: [], source: .transcription(messageId))
-        facts["ratesTranscription"] = .bool(state.id != 0 && !state.didRate)
+        facts["transcription"] = .record(["id": .int(Int(state.id)), "didRate": .bool(state.didRate)])
         for (name, isGood) in [("good", true), ("bad", false)] {
             actions["rateTranscription:" + name] = {
                 _ = context.engine.messages.rateAudioTranscription(messageId: messageId, id: state.id, isGood: isGood).start()

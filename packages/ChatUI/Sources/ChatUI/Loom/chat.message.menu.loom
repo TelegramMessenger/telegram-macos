@@ -113,7 +113,7 @@ func zeroBlock(m) {
     ])
 }
 
-func ratingBlock(m) = m.ratesTranscription && !service(m) ? [[
+func ratingBlock(m) = m.transcription != nil && m.transcription.id != 0 && !m.transcription.didRate && !service(m) ? [[
     "title": l10n("Chat.Context.RateTranscription"),
     "icon": "menu_voice",
     "items": [
