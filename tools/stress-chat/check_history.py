@@ -30,7 +30,7 @@ class UpdatingHistory(unittest.TestCase):
     def check_run(self, run):
         self.assertTrue(run["up"]["endpoint_seen"], f"Stopped at #{run['up']['min_id']}")
         self.assertTrue(run["down"]["endpoint_seen"], "Did not return to the live edge")
-        self.assertGreater(run["down"]["max_id"], 300, "Never saw an arrival")
+        self.assertGreater(run["down"]["max_id"] or 0, 300, "Never saw an arrival")
 
     def test_arrivals_keep_both_ends_reachable(self):
         for rate in ("10", "100"):
@@ -49,12 +49,20 @@ def load_report(path):
         report = json.loads(Path(path).read_text(encoding="utf-8"))
     except UnicodeDecodeError:
         sys.exit(fail(f"{path} is not UTF-8"))
-    except ValueError:
+    except (ValueError, RecursionError):
         sys.exit(fail(f"{path} is not valid JSON"))
     except OSError as error:
         sys.exit(fail(f"{path}: {error.strerror}"))
-    if not isinstance(report, dict) or not isinstance(report.get("runs"), dict) or "count" not in report:
+    if not isinstance(report, dict) or not isinstance(report.get("runs"), dict) or type(report.get("count")) is not int:
         sys.exit(fail(f"{path} is not a stress-chat report with a count and runs"))
+    for rate, run in report["runs"].items():
+        if not isinstance(run, dict):
+            sys.exit(fail(f"{path} has an invalid run for rate {rate!r}"))
+        for direction, id_field in (("up", "min_id"), ("down", "max_id")):
+            sample = run.get(direction)
+            if (not isinstance(sample, dict) or type(sample.get("endpoint_seen")) is not bool
+                    or id_field not in sample or type(sample[id_field]) not in (int, type(None))):
+                sys.exit(fail(f"{path} has an invalid {direction} measurement for rate {rate!r}"))
     return report
 
 
