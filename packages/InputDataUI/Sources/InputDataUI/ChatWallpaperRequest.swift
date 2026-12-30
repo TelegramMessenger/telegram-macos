@@ -8,13 +8,7 @@ public extension TelegramEngine {
             let old = (data as? CachedUserData)?.wallpaper ?? (data as? CachedChannelData)?.wallpaper
             let request = message.map { themes.setExistingChatWallpaper(messageId: $0.id, settings: $0.settings, forBoth: forBoth) |> ignoreValues |> mapError { _ in SetChatWallpaperError.generic } }
             return (request ?? themes.setChatWallpaper(peerId: peerId, wallpaper: wallpaper, forBoth: forBoth)) |> `catch` { error in
-                account.postbox.transaction { transaction in
-                    transaction.updatePeerCachedData(peerIds: [peerId]) { _, current in
-                        if let user = current as? CachedUserData { return user.withUpdatedWallpaper(old) }
-                        return (current as? CachedChannelData)?.withUpdatedWallpaper(old) ?? current
-                    }
-                }
-                |> castError(SetChatWallpaperError.self) |> mapToSignal { _ in .fail(error) }
+                themes.setChatWallpaperLocally(peerId: peerId, wallpaper: old) |> castError(SetChatWallpaperError.self) |> then(.fail(error))
             }
         }
     }

@@ -121,7 +121,7 @@ final class ApplicationServices {
         observeUpdater(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.networkSettings)) |> map { $0?.get(NetworkSettings.self)?.applicationUpdateUrlPrefix }, primary: context)
     }
     func observeUpdater(_ account: UnauthorizedAccount) {
-        observeUpdater(account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> map { $0.values[PreferencesKeys.networkSettings]?.get(NetworkSettings.self)?.applicationUpdateUrlPrefix }, primary: nil)
+        observeUpdater(TelegramEngineUnauthorized(account: account).networkSettings() |> map { $0?.applicationUpdateUrlPrefix }, primary: nil)
     }
     private func observeUpdater(_ prefixes: Signal<String?, NoError>, primary: AccountContext?) {
         networkSettings.set((prefixes |> delay(5, queue: .mainQueue()) |> deliverOnMainQueue).start(next: { [weak self, weak primary] prefix in
