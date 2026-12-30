@@ -27,6 +27,7 @@ import "./calls.groupcall.roster.loom"
 import "./calls.groupcall.tiles.loom"
 import "./calls.groupcall.spotlight.loom"
 import "./calls.groupcall.speak.loom"
+import countdown from "telegram:countdown"
 import timer from "telegram:timer"
 
 state removingPeer = ""
@@ -132,7 +133,7 @@ state reactionStrip = nil
 state reactionPicked = false
 state seenMessageIds = []
 
-func timerText(remaining) = remaining == nil ? "" : timer.timerText(abs(remaining))
+func timerText(remaining) = remaining == nil ? "" : abs(remaining) > 86400 && abs(remaining) % 86400 != 0 ? countdown.hms(abs(remaining)) : timer.timerText(abs(remaining))
 func captionTranscript(lines) = join(map(lines, line => line.name != nil ? line.name + ": " + line.text : line.text), "\n")
 func captionText() = captionTranscript(data.captionLines)
 
