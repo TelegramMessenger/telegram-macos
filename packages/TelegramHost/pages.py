@@ -608,7 +608,7 @@ def answer(result, *, discovery=False):
 def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
     wanted = {theme: [page | {"click": []} for page in pages] for theme in ("day", "night")}
     answers = defaultdict(dict)
-    failures = set()
+    failures, retried = set(), set()
     for screen, conflict in (conflicts or {}).items():
         answers[(screen,)] = dict.fromkeys(wanted, "unavailable: " + conflict)
     with ThreadPoolExecutor(jobs) as pool:
@@ -632,6 +632,9 @@ def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
                         answers[key][run.theme] = response
                         if failure:
                             failures.add(visit)
+                    if response == "unavailable" and visit not in retried:
+                        retried.add(visit)
+                        wanted[run.theme].append(page)
                     if controls and len(path) < 2:
                         wanted[run.theme].extend(page | {"click": path + [name]} for name in controls)
 
