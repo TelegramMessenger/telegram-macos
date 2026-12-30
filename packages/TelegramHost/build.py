@@ -131,6 +131,12 @@ def rust_sources(path):
     return files
 
 
+def bridge_output(record):
+    if len(record) == 2 and re.fullmatch(r"bridge-v1:[0-9a-f]{64}", record[1]):
+        return record[1]
+    return None
+
+
 def rust_library(script, name, sources, *arguments, inside="", build=True, cargo_tree=None):
     folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
@@ -150,7 +156,10 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
     if SYSTEM == "Windows" and any(script == entry[0] for entry in HELPER_LIBRARIES):
         scripts.append(ROOT / "core-xprojects/windows-msvc-path.sh")
     built = stamp.digest([*scripts, *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp, read=rust_sources)
-    if ready and cargo_ready and built and stamp.saved(folder) == [built]:
+    bridge = script == BRIDGE[0] and SYSTEM in ("Linux", "Windows")
+    saved = stamp.saved(folder) if ready and cargo_ready and built else []
+    current = saved and saved[0] == built and bridge_output(saved) if bridge else saved == [built]
+    if current:
         stamped = (folder / stamp.NAME).stat().st_mtime_ns
         if all(file.stat().st_mtime_ns <= stamped for file in outputs):
             return True
@@ -158,7 +167,14 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
         return False
     stamp.begin(folder)
     bash(script, *arguments)
-    stamp.finish(folder, built)
+    if bridge:
+        # The bridge build keeps the archive when its bytes are unchanged. Only the input stamp needs to advance then.
+        inputs = native_link_inputs(folder, library=name)
+        if not inputs:
+            sys.exit(f"Cannot read the Rust bridge just built in {folder}")
+        stamp.finish(folder, built, "bridge-v1:" + stamp.digest([], inputs))
+    else:
+        stamp.finish(folder, built)
     return True
 
 
@@ -271,7 +287,10 @@ def native_stamps(manifests, asked=()):
             UNRECORDED.add(folder)
         if folder.is_dir() and (not stamps or unfinished):
             raise LookupError(f"nothing says what {folder} was built from")
-        found[name] = [file.read_text().split() for file in stamps]
+        records = [file.read_text().split() for file in stamps]
+        if name == "app" and len(records) == 1 and (output := bridge_output(records[0])):
+            records = [[output]]
+        found[name] = records
     return found
 
 
@@ -1081,7 +1100,7 @@ def bridge_inputs():
 
 def native_link_inputs(cargo_folder=None, *, library="client_native", value=None):
     """The linker search directory can live outside either source tree."""
-    if value is None:
+    if value is None and library == "client_native":
         value = os.environ.get("CLIENT_NATIVE_LIBRARY")
     if value is None and cargo_folder is None:
         return None
