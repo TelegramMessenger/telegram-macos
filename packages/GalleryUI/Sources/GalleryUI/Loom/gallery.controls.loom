@@ -24,6 +24,7 @@ state phase = "hidden"
 state phaseTimer = nil
 state idleTimer = nil
 state askingDelete = false
+state moreMenuRevision = 0
 state now = 0 from time.now(60000, onScreen())
 
 func isImageOrVideo(media) = media.kind == "image" || media.video == true
@@ -207,13 +208,17 @@ on controlsMenuPick(id) {
     if id == "deleteProfile" {
         if !askingDelete {
             let entry = data.entry
+            let photoKey = strip.selectedKey
+            let menuRevision = moreMenuRevision
             askingDelete = true
             var answer = nil
             try {
                 answer = await ui.ask(removals.businessMessage(l10n("ProfilePhotos.Actions.DeleteAProfilePhoto")))
             } catch _ {}
             askingDelete = false
-            if answer?.ok && data.entry == entry { ui.publish(["perform": id]) }
+            if answer?.ok && moreMenuRevision == menuRevision && strip.selectedKey == photoKey && data.entry == entry {
+                ui.publish(["perform": id])
+            }
         }
     } else {
         ui.publish(["perform": id])
@@ -244,6 +249,7 @@ on galleryTool(id) {
 }
 
 on prepareMoreMenu(data) {
+    moreMenuRevision += 1
     let save = saveRows(data)
     let gif = data.savedGif == nil || (data.protected && !data.savedGif) ? [] : (data.savedGif
         ? [actionRow("changeGif", l10n("Gallery.RemoveGif"), "menu_remove_gif")]

@@ -399,3 +399,22 @@ test "profile photo deletion does not stack prompts or delete after switching it
     handle("galleryTool", args: ["more"])
     expectCall("ui.publish", count: 0)
 }
+
+test "a confirmation belongs to one photo even when both photos have no video" {
+    scenario("noDate")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    handle("stripChanged", args: [[...strip, "selectedKey": "c", "index": 2]])
+    advance(15)
+    expectCall("ui.publish", count: 0)
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    advance(15)
+    expectCall("ui.publish", args: [["perform": "deleteProfile"]], count: 1)
+}
+
+test "a new More menu invalidates a pending delete confirmation" {
+    scenario("noDate")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    handle("prepareMoreMenu", args: [["ownProfile": true, "protected": true]])
+    advance(15)
+    expectCall("ui.publish", count: 0)
+}
