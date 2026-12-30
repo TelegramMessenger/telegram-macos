@@ -13,6 +13,7 @@
       ]}},
       "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}}
     },
+    "clearRefused": {"libraries": {"ui.ask": {"value": {"ok": true, "checked": false}}, "calls.clearRecent": {"error": "failed", "delayMs": 100}}},
     "cancelDelete": {"libraries": {"ui.ask": {"value": {"ok": false, "checked": true}}}},
     "empty": {"state": {"conferenceLimit": 12, "data": {"ready": true, "calls": []}}},
     "pending": {"state": {"pending": "team"}},

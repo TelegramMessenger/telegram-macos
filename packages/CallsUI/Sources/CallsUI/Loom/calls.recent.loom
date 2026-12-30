@@ -25,6 +25,7 @@ state data = ["ready": false, "calls": []] from calls.recent(limit)
 state conferenceLimit = nil from account.config("conference_call_size_limit")
 state width = 380
 state pending = ""
+state clearing = false
 state now = 0 from time.now(60000)
 state boxMenu = ["image": "icon.chatActions", "label": "VoiceOver.Common.More"]
 
@@ -133,9 +134,32 @@ on deleteGroup(group) {
     }
 }
 on newCall() { if data.ready { calls.newConference() } }
-on boxMenu() { ui.menu("boxMenuAction", [["title": l10n("CallSettings.Title"), "id": "settings", "icon": "menu_gear"]]) }
-on boxMenuAction(id) { if id == "settings" { ui.open("calls.settings") } }
-on willDisappear() { pending = ""; time.cancelAwaits() }
+func canClear() = data.ready && !clearing && (count(data.calls) > 0 || hasOlderCalls())
+
+on boxMenu() {
+    ui.menu("boxMenuAction", [["title": l10n("CallSettings.Title"), "id": "settings", "icon": "menu_gear"]]
+        + (canClear() ? [["title": l10n("RecentCalls.DeleteAll"), "id": "clear", "destructive": true, "icon": "menu_delete"]] : []))
+}
+on boxMenuAction(id) {
+    if id == "settings" {
+        ui.open("calls.settings")
+    } else if id == "clear" && canClear() {
+        let answer = await ui.ask([
+            "title": l10n("RecentCalls.DeleteAll"),
+            "text": l10n("RecentCalls.DeleteAll.Confirm"),
+            "ok": l10n("RecentCalls.Delete"),
+            "cancel": l10n("Modal.Cancel"),
+            "option": l10n("Chat.Confirm.DeleteMessagesForEveryone"),
+            "checked": false,
+        ])
+        if answer.ok && canClear() {
+            clearing = true
+            try { await calls.clearRecent(answer.checked) } catch err { ui.toast(l10n("UnknownError")) }
+            clearing = false
+        }
+    }
+}
+on willDisappear() { pending = ""; clearing = false; time.cancelAwaits() }
 on callFailed(code) {
     if code == "flood" {
         ui.toast(l10n("Login.FloodWait"))

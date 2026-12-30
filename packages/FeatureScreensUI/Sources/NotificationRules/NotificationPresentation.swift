@@ -27,7 +27,7 @@ public struct NotificationPresentation {
 }
 
 extension NotificationPresentation {
-    func isMuted(topic: PeerMuteState?) -> Bool { PeerMuteRules.isMuted(topic: PeerMuteRules.state(topic), chatMuted: muted, serverNow: serverNow) }
+    func isMuted(topic: PeerMuteState?) -> Bool { PeerMuteRules.isMuted(PeerMuteRules.state(topic), inherited: muted, serverNow: serverNow) }
 }
 
 private func effectiveCategorySound(_ sound: PeerMessageSound) -> PeerMessageSound {

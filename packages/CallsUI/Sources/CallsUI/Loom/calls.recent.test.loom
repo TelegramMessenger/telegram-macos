@@ -184,6 +184,57 @@ test "cancelling a grouped deletion keeps both calls" {
     expectCall("calls.deleteRecent", count: 0)
 }
 
+test "the menu deletes all calls after a question, for everyone only when asked" {
+    scenario("deleteOne")
+    handle("boxMenu")
+    expectCall("ui.menu", args: ["boxMenuAction", [["title": "Call Settings", "id": "settings", "icon": "menu_gear"],
+        ["title": "Delete All Calls", "id": "clear", "destructive": true, "icon": "menu_delete"]]])
+    handle("boxMenuAction", args: ["clear"])
+    expectCall("ui.ask", args: [["title": "Delete All Calls", "text": "Are you sure you want to delete all calls?",
+        "ok": "Delete", "cancel": "Cancel", "option": "Delete for Everyone", "checked": false]])
+    expectCall("calls.clearRecent", args: [false], count: 1)
+    expect(!clearing)
+    expectCall("ui.toast", count: 0)
+}
+
+test "all calls go for everyone when the box is checked" {
+    scenario("deleteGroup")
+    handle("boxMenuAction", args: ["clear"])
+    expectCall("calls.clearRecent", args: [true], count: 1)
+}
+
+test "cancelling the question keeps all calls" {
+    scenario("cancelDelete")
+    handle("boxMenuAction", args: ["clear"])
+    expectCall("ui.ask", count: 1)
+    expectCall("calls.clearRecent", count: 0)
+}
+
+test "a second request to delete all calls waits for the first and a refusal is said" {
+    scenario("clearRefused")
+    handle("boxMenuAction", args: ["clear"])
+    expect(clearing && !canClear())
+    handle("boxMenu")
+    expectCall("ui.menu", args: ["boxMenuAction", [["title": "Call Settings", "id": "settings", "icon": "menu_gear"]]])
+    handle("boxMenuAction", args: ["clear"])
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.toast", count: 0)
+    advance(120)
+    expect(canClear())
+    expectCall("calls.clearRecent", count: 1)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "an empty history offers no deletion, one with only older calls does" {
+    scenario("empty")
+    handle("boxMenu")
+    expectCall("ui.menu", args: ["boxMenuAction", [["title": "Call Settings", "id": "settings", "icon": "menu_gear"]]])
+    set(data: ["ready": true, "limit": 100, "more": true, "calls": []])
+    expect(canClear())
+    set(data: ["ready": false, "calls": []])
+    expect(!canClear())
+}
+
 test "an incoming callback updates the grouped call status" {
     set(data: ["ready": true, "calls": [["id": "b", "action": ["kind": "phone"],
         "messageIds": ["a", "b"], "first": ["incoming": false], "last": ["incoming": true]]]])
