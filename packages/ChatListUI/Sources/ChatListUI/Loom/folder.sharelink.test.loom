@@ -140,3 +140,96 @@ test "a link name of only spaces is taken as no name, and spaces around a name a
     handle("renamed", args: [" Work "])
     expect(draftTitle == "Work" && modalTitle == "Work")
 }
+
+test "a save of a folder link that gets no answer gives Done back and keeps the choice" {
+    scenario("silent")
+    handle("appear")
+    handle("pick", args: ["103"])
+    handle("primary")
+    advance(29999)
+    expect(pending)
+    advance(1)
+    expect(!pending)
+    expect(contains(selectedIds(), "103"))
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("folders.editLink", count: 2)
+}
+
+test "a delete of a folder link that gets no answer can be asked for again after 30 seconds" {
+    scenario("silent")
+    handle("appear")
+    handle("deleteConfirmed")
+    advance(29999)
+    expect(pending)
+    advance(1)
+    expect(!pending)
+    expect(!deleting)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a delete of a folder link that is answered after 30 seconds is carried through" {
+    scenario("silent")
+    handle("appear")
+    handle("deleteConfirmed")
+    advance(30000)
+    expectCall("ui.done", count: 0)
+    advance(15000)
+    expectCall("ui.done", args: ["deleted"], count: 1)
+}
+
+test "a late refusal of the first delete leaves the second one waiting" {
+    scenario("twoDeletes")
+    handle("appear")
+    handle("deleteConfirmed")
+    advance(30000)
+    handle("deleteConfirmed")
+    advance(15000)
+    expect(pending && deleting)
+    expectCall("ui.info", count: 1)
+    advance(15000)
+    expect(!pending && !deleting)
+    expectCall("ui.info", count: 2)
+    advance(15000)
+    expectCall("ui.done", args: ["deleted"], count: 1)
+}
+
+test "a second delete says nothing once the first one has deleted the link" {
+    scenario("deletedTwice")
+    handle("appear")
+    handle("deleteConfirmed")
+    advance(30000)
+    handle("deleteConfirmed")
+    advance(60000)
+    expectCall("folders.deleteLink", count: 2)
+    expectCall("ui.done", args: ["deleted"], count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a late delete closes the window also after the chats were changed" {
+    scenario("silent")
+    handle("appear")
+    handle("deleteConfirmed")
+    advance(30000)
+    handle("pick", args: ["103"])
+    expect(hasDraft())
+    advance(15000)
+    expectCall("ui.done", args: ["deleted"], count: 1)
+    expectCall("folders.editLink", count: 0)
+}
+
+test "a late delete closes the window while a save is on its way" {
+    scenario("silent")
+    handle("appear")
+    handle("deleteConfirmed")
+    advance(30000)
+    handle("pick", args: ["103"])
+    handle("primary")
+    expectCall("folders.editLink", count: 1)
+    advance(15000)
+    expectCall("ui.done", args: ["deleted"], count: 1)
+    expectCall("ui.success", count: 0)
+    expectCall("ui.info", count: 1)
+}

@@ -130,3 +130,32 @@ test "chats added by the link of a folder that is already there update it, a new
     handle("joined", args: [["folderId": 10, "name": "Work", "joinedCount": 2]])
     expectCall("ui.toast", args: ["You also joined 2 new chats", "Folder Work Added"], count: 1)
 }
+
+test "a folder that gets no answer can be added again after 30 seconds" {
+    scenario("silent")
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false]]])
+    set(selected: ["1"])
+    handle("refreshButtons")
+    handle("primary")
+    advance(29999)
+    expect(state("button").loading == true)
+    advance(1)
+    expect(state("button").loading == false)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(count(selected) == 1)
+    handle("primary")
+    expectCall("folders.joinInvite", count: 2)
+    expectCall("ui.done", count: 1)
+}
+
+test "a folder link that gets no answer can be asked for again after 30 seconds" {
+    scenario("silent")
+    handle("createLink")
+    advance(29999)
+    expect(creating)
+    advance(1)
+    expect(!creating)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.publish", count: 0)
+}
