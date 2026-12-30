@@ -416,6 +416,23 @@ class SaveTests(FolderTests):
             self.assertEqual(self.save(self.ONE), self.ONE)
         self.assertEqual(self.save(self.ONE.replace(b"\n", b"\r\n")), self.ONE)
 
+    def test_duplicate_sections_leave_patch_and_sources_unchanged(self):
+        recorded = self.ONE + self.ONE.replace(b"+FIVE", b"+V")
+        target = self.put("engine.patch", recorded)
+        source = self.put("base/Sources/one.swift", NUMBERS)
+        staged = self.put("tree/Sources/one.swift", CHANGED)
+        stamp = self.put("patch.stamp", stage.patch_stamp(recorded))
+        diagnostic = "cannot read engine.patch: duplicate patch section for Sources/one.swift"
+        with patch.object(stage, "PATCH", target), patch.object(stage, "REPO", self.root):
+            with self.assertRaisesRegex(SystemExit, diagnostic):
+                stage.save(self.root / "base", self.root / "tree", stamp=stamp)
+            with self.assertRaisesRegex(SystemExit, diagnostic):
+                stage.patch(self.root / "base")
+        self.assertEqual(target.read_bytes(), recorded)
+        self.assertEqual(stamp.read_bytes(), stage.patch_stamp(recorded))
+        self.assertEqual(source.read_bytes(), NUMBERS)
+        self.assertEqual(staged.read_bytes(), CHANGED)
+
     def test_new_edits_are_recorded_and_undone_ones_dropped(self):
         self.put("base/Sources/one.swift", NUMBERS)
         self.put("tree/Sources/one.swift", NUMBERS)
