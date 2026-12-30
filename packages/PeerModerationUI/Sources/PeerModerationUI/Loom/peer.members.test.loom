@@ -187,6 +187,10 @@ test "a removal in flight stays pending when another member is removed" {
     expectCall("navigate.peer", args: ["30"])
 }
 
+test "Empty bot presence still identifies a bot" {
+    expect(memberStatus(["presence": ["status": "none"], "isBot": true]) == "bot")
+}
+
 test "a refused removal is said and the member can be removed again" {
     scenario("refusedRemoval")
     handle("remove", args: ["30"])
