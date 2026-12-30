@@ -19,6 +19,7 @@ state peerId = ""
 state messageId = 0
 state dateSettings = nil
 state data = nil from messages.pollVoters(peerId, messageId)
+state now = 0
 state quiz = false
 state total = nil
 state ballot = []
@@ -114,7 +115,7 @@ func ballotRows(choices, total) {
         (choice.votes ?? 0) > 0 ? list + rows(choice, index == 0, percents[index]) : list)
 }
 func voterAvatar(v) = "peer:" + v.id
-func voterDate(v) = dates.mediumDate(v.date, floor(app.now()), data.dates ?? dateSettings)
+func voterDate(v) = dates.mediumDate(v.date, now, data.dates ?? dateSettings)
 component PollText(spans, size, lines, id) {
     PollResultsText(spans: spans, size: size, lines: lines, id: id, data: data)
 }
@@ -201,6 +202,7 @@ on appear() { emit("showBallot") }
 
 on change(name) {
     if name == "data" {
+        now = floor(app.now())
         if data.question.options != nil && ballot != data.question.options { emit("showBallot") }
         for id in keys(voterRequests) { updateVoterRequest(id, data.pages[id]) }
     }

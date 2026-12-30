@@ -15,6 +15,7 @@
     ]
   },
   "libraries": {
+    "app.now": {"value": 1797508800},
     "messages.pollVoters": {
       "value": {
         "question": {"text": "Which route?", "entities": []},
