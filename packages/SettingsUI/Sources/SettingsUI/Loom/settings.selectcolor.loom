@@ -246,7 +246,6 @@ on purchaseHeader(name, args) {
     if picked != nil {
         buyCurrency = picked
         ui.askUpdate(buyAsk(offer, buyCurrency))
-        if picked == "stars" { ui.tooltip("buy.ton", l10n("Star.Sell.Ton.Tooltip")) }
     }
 }
 

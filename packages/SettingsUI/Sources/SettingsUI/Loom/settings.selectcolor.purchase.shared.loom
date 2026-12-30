@@ -43,8 +43,7 @@ func buyAsk(offer, currency) {
     ]
     return offer.header == nil ? spec : mergeRecord(spec, ["header": [
         "screen": offer.header.screen,
-        "state": ["header": mergeRecord(offer.header.state, ["starsSelected": currency == "stars"])],
-        "height": offer.header.height,
+        "state": ["header": mergeRecord(offer.header.state, ["currency": currency])],
         "event": "purchaseHeader"
     ]])
 }

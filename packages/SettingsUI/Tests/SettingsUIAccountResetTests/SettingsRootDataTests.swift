@@ -12,7 +12,7 @@ import NetworkPrimitives
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
 import XCTest
@@ -218,12 +218,46 @@ final class SettingsRootDataTests: XCTestCase {
         XCTAssertEqual(try chats.value(chats.engine.mergePrivacyExceptionPeers(merged, picked: [ids[3], ids[0]])), merged)
     }
 
+    func testAPickedColorStaysWhenTheGiftCatalogueChanges() throws {
+        let context = try openContext(), engine = context.engine, call = LoomCall(trust: .app) { _, _ in }
+        let me = TelegramUser(id: context.peerId, accessHash: nil, firstName: "Me", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        SelectColorHooks.makeGiftCards = { _, _ in NoGiftCards() }
+        defer { SelectColorHooks.makeGiftCards = nil }
+        let session = try XCTUnwrap(SelectColorSession(LoomScreenArguments(account: context, native: ["peer": EnginePeer(me)])))
+        _ = engine.messages.debugApplySampleUpdates { $0.updatePeersInternal([me.withUpdatedNameColor(.preset(.violet))]) { $1 } }.start()
+        var shown: LoomRecord = [:]
+        let stop = session.observe(try XCTUnwrap(LoomReadRequest(.profileColors, [])), call: call) { if case let .record(fields) = $0 { shown = fields } }
+        defer { stop() }
+        wait { shown["peerNameColor"] == "2" }
+
+        guard case var .record(pick) = shown["selection"] else { return XCTFail("no selection") }
+        pick["nameColor"] = "3"
+        pick["profileColor"] = "5"
+        pick["profileIcon"] = "11"
+        pick["status"] = "emoji:8"
+        pick["statusFile"] = "8"
+        session.perform(try XCTUnwrap(LoomActionRequest(.selectColors, [.record(pick)])), call: call)
+        XCTAssertEqual(shown["selection"], .record(pick))
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [], alternativeRepresentations: [])
+        let gift = StarGift.Gift(id: 1, title: "Desk Calendar", file: file, price: 100, convertStars: 50, availability: nil, soldOut: nil, flags: [], upgradeStars: nil, releasedBy: nil, perUserLimit: nil, lockedUntilDate: nil, auctionSlug: nil, auctionGiftsPerRound: nil, auctionStartDate: nil, upgradeVariantsCount: nil, background: nil)
+        _ = engine.messages.debugApplySampleUpdates { $0.setPreferencesEntry(key: PreferencesKeys.starGifts(), value: EnginePreferencesEntry(StarGiftsList(items: [.generic(gift)], hashValue: 1))) }.start()
+        wait { shown["collections"] != [] }
+        XCTAssertEqual(shown["selection"], .record(pick))
+    }
+
     private func openContext() throws -> OfflineContext {
         UITestBootstrap.install()
         let offline = try OfflineAccount.open(at: root, server: server), context = OfflineContext(offline.account, offline.manager)
         self.context = context
         return context
     }
+}
+
+private final class NoGiftCards: SelectColorGiftCards {
+    let layers: LoomHostedLayerFactory = { _ in nil }
+    let images: LoomImageSource = LoomClosureImageSource(prefix: "") { _ in nil }
+    func reset() {}
+    func uniqueRecord(_ unique: StarGift.UniqueGift, showNumber: Bool, key: String) -> Value { .null }
 }
 
 private final class SilentServer: OfflineServer {

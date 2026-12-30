@@ -179,7 +179,7 @@ public struct LoomAskAnswer {
 public enum LoomAsk {
     public static var palettes: [String: () -> TelegramPresentationTheme] = ["call": { darkAppearance }]
     public static var headerSources: [String: LoomScreenSource] = [:]
-    public static let fieldLimit = 4_096, plainTextLimit = 16_384, plainTitleLimit = 256, plainDisclaimerLimit = 1_024, tableRowLimit = 32, headerHeightLimit: Double = 600
+    public static let fieldLimit = 4_096, plainTextLimit = 16_384, plainTitleLimit = 256, plainDisclaimerLimit = 1_024, tableRowLimit = 32
     public static var presentProvider: ((PlatformWindow, Value, String, LoomImageSource?, ModalAlertData.Header?, LoomAskHost?, (() -> Void)?, @escaping (Value) -> Void) -> Void)? = LoomAlertsBackend.presentAsk
     public static func registerHeader(_ source: LoomScreenSource) { if let id = source.id { headerSources[id] = source } }
     public static func answer(button: String, checked: Bool, dismissed: Bool = false, text: String? = nil) -> Value {
@@ -214,10 +214,9 @@ public enum LoomAsk {
         if let host, case let .record(hr)? = s["header"] {
             let hs = hr.dictionary
             if let screen = nonEmpty(hs["screen"]), screen.utf8.count <= 256,
-               let src = LoomScreenRegistry.entry(screen, trust: host.trust)?.source ?? (host.trust.allows(.app) ? headerSources[screen] : nil),
-               let h = hs["height"]?.asDouble, h.isFinite, h > 0, h <= headerHeightLimit {
+               let src = LoomScreenRegistry.entry(screen, trust: host.trust)?.source ?? (host.trust.allows(.app) ? headerSources[screen] : nil) {
                 let ev = nonEmpty(hs["event"]), send = host.send
-                data.header = ModalAlertData.Header(id: "header", loom: .init(source: src, state: recordFields(hs["state"]), height: CGFloat(h), account: host.account, images: host.images, layers: host.layers, onEvent: ev.map { e in { send(e, [.string($0), .list($1)]) } }))
+                data.header = ModalAlertData.Header(id: "header", loom: .init(source: src, state: recordFields(hs["state"]), account: host.account, images: host.images, layers: host.layers, onEvent: ev.map { e in { send(e, [.string($0), .list($1)]) } }))
             }
         }
         if case let .list(items)? = s["table"], !items.isEmpty {

@@ -14,7 +14,7 @@ func headerPresentation(h) {
         "kind": withdraw ? "withdraw" : h.kind, "buy": buy && !onlyTon, "showsOnlyTon": onlyTon,
         "height": card.height + extra, "starsSelected": h.currency == "stars",
         "chevron": h.kind == "resetTheme" ? "theme:Icon_GiftTheme_Undo:grayIcon:0.8" : "theme:Icon_Affiliate_Chevron:grayIcon:0.8",
-        "avatar": withdraw ? "peerLook:fragment" : (h.peerId == nil ? "" : "peer:" + h.peerId)
+        "avatar": withdraw ? "peerLook:fragment" : (h.peerId == nil ? "" : "peer:" + h.peerId + ":letters:18")
     ]
 }
 

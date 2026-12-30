@@ -38,7 +38,7 @@ test "an unowned collectible keeps Done spinning until its purchase confirmation
     advance(25)
     expectCall("selectColor.apply", count: 1)
     expectCall("selectColor.prepareBuy", count: 1)
-    expectCall("ui.ask", args: [buyAsk(["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], "stars")], count: 1)
+    expectCall("ui.ask", args: [buyAsk(["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "gift": ["name": "Plush Pepe", "number": 77], "peerId": "42", "currency": "stars"]], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], "stars")], count: 1)
     expect(buyControl == "done")
     expect(buying == "")
     expect(saving == false)
@@ -114,18 +114,17 @@ test "a payment form that does not load is reported by Buy and by Done, a cancel
     expectCall("ui.done", count: 0)
 }
 
-test "the header's currency switch rewrites the open alert and points at TON when Stars is picked" {
-    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], buyCurrency: "stars")
+test "the header's currency switch rewrites the open alert and leaves the TON hint to the header" {
+    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "gift": ["name": "Plush Pepe", "number": 77], "peerId": "42", "currency": "stars"]], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], buyCurrency: "stars")
     handle("purchaseHeader", args: ["buy", ["stars"]])
     handle("purchaseHeader", args: ["close", []])
     expectCall("ui.askUpdate", count: 0)
     handle("purchaseHeader", args: ["buy", ["ton"]])
     expect(buyCurrency == "ton")
-    expectCall("ui.askUpdate", args: [buyAsk(["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], "ton")], count: 1)
-    expectCall("ui.tooltip", count: 0)
+    expectCall("ui.askUpdate", args: [buyAsk(["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "gift": ["name": "Plush Pepe", "number": 77], "peerId": "42", "currency": "stars"]], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], "ton")], count: 1)
     handle("purchaseHeader", args: ["buy", ["stars"]])
-    expectCall("ui.askUpdate", args: [buyAsk(["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], "stars")], count: 1)
-    expectCall("ui.tooltip", args: ["buy.ton", "Pay with TON to skip the 21-day wait\nbefore transferring the gift again."], count: 1)
+    expectCall("ui.askUpdate", args: [buyAsk(["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "gift": ["name": "Plush Pepe", "number": 77], "peerId": "42", "currency": "stars"]], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]], "stars")], count: 1)
+    expectCall("ui.tooltip", count: 0)
     set(offer: nil)
     handle("purchaseHeader", args: ["buy", ["ton"]])
     expectCall("ui.askUpdate", count: 2)
@@ -153,20 +152,20 @@ test "a pending purchase ignores Buy and Done" {
 }
 
 test "the purchase alert names the gift, the price and the recipient as the Swift confirmation did" {
-    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]])
+    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "gift": ["name": "Plush Pepe", "number": 77], "peerId": "42", "currency": "stars"]], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]])
     expect(buyAsk(offer, "stars").title == "Buy Gift" && buyAsk(offer, "stars").ok == "Buy for 1,234,567 Stars" && buyAsk(offer, "stars").cancel == "Cancel")
     expect(buyAsk(offer, "stars").text == "Are you sure you want to buy **Plush Pepe** for **1,234,567 Stars**?")
     expect(buyAsk(mergeRecord(offer, ["recipient": "Alice"]), "ton").text == "Are you sure you want to buy **Plush Pepe** for **1,234.56 TON** and gift it to **Alice**?")
     expect(buyAsk(offer, "ton").ok == "Buy for 1,234.56 TON")
     expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 2500000000]]]), "ton").ok == "Buy for 2.5 TON")
     expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 1234567]]]), "ton").ok == "Buy for 0.001234567 TON")
-    expect(buyAsk(offer, "stars").header == ["screen": "stars.gift.transfer.header", "state": ["header": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true]], "height": 140, "event": "purchaseHeader"])
-    expect(buyAsk(offer, "ton").header.state.header.starsSelected == false)
+    expect(buyAsk(offer, "stars").header == ["screen": "stars.gift.transfer.header", "state": ["header": ["kind": "buy", "gift": ["name": "Plush Pepe", "number": 77], "peerId": "42", "currency": "stars"]], "event": "purchaseHeader"])
+    expect(buyAsk(offer, "ton").header.state.header.currency == "ton")
     expect(buyAsk(mergeRecord(offer, ["header": nil]), "stars").header == nil)
 }
 
 test "the purchase alert table lists the attributes with their rarity and the value as the Swift footer did" {
-    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]])
+    set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "gift": ["name": "Plush Pepe", "number": 77], "peerId": "42", "currency": "stars"]], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]])
     expect(buyAsk(offer, "stars").table == [
         ["title": "Model", "value": "Cozy Pepe", "badge": "1.5%"],
         ["title": "Symbol", "value": "Clover", "badge": "<0.1%"],

@@ -14,6 +14,7 @@ import SwiftSignalKit
 import FoundationUtils; import Colors
 import TelegramContext
 import TelegramCore
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import ThemeSettings
@@ -130,7 +131,7 @@ struct SelectColorState: Equatable {
     }
 
     static func status(_ gift: StarGift.UniqueGift) -> PeerEmojiStatus? {
-        guard let file = gift.modelFile, let patternFile = gift.patternFile else { return nil }
+        guard let file = gift.file, let patternFile = gift.pattern else { return nil }
         for case let .backdrop(_, _, innerColor, outerColor, patternColor, textColor, _) in gift.attributes {
             return PeerEmojiStatus(content: .starGift(id: gift.id, fileId: file.fileId.id, title: gift.title, slug: gift.slug, patternFileId: patternFile.fileId.id, innerColor: innerColor, outerColor: outerColor, patternColor: patternColor, textColor: textColor), expirationDate: nil)
         }
@@ -171,14 +172,7 @@ private struct SelectColorPurchaseOffer {
     let starsForm: BotPaymentForm
     let tonForm: BotPaymentForm
     let resaleContext: ResaleGiftsContext
-}
-
-private struct SelectColorPendingPurchase {
-    let gift: StarGift.UniqueGift
-    let peer: EnginePeer
-    let form: BotPaymentForm
-    let currency: CurrencyAmount.Currency
-    let resaleContext: ResaleGiftsContext
+    let header: ModalAlertData.LoomRegion
 }
 
 final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
@@ -207,9 +201,8 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     private var updateStateCallback: ((Value) -> Void)?
     private weak var hostView: LoomView?
     private var liveStarted = false
-    private var pendingPurchase: SelectColorPendingPurchase?
+    private var pendingPurchase: (offer: SelectColorPurchaseOffer, currency: CurrencyAmount.Currency)?
     private var purchaseOffer: SelectColorPurchaseOffer?
-    private var purchaseHeader: ModalAlertData.LoomRegion?
 
     private let profile: SelectColorSession?
     private var opensPages = false
@@ -303,9 +296,9 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             if name.hasPrefix("selectColorPattern:") { return self.context.map(SelectColorProfileBgHost.init) }
             if name.hasPrefix("selectColorStatus:") { return self.makeProfileStatusLayer(name) }
             if name.hasPrefix("selectColorIcon:") { return self.makeIconLayer(name) }
-            return self.purchaseLayers(for: name)?(element) ?? giftLayers(element)
+            return self.purchaseOffer?.header.layers?(element) ?? giftLayers(element)
         }
-        screen.images = makeSelectColorImages(session: self, fallback: SelectColorPurchaseImages(session: self, fallback: giftCards.images))
+        screen.images = makeSelectColorImages(session: self, fallback: giftCards.images)
         if opensPages { return }
         guard let base = loomEnvironment ?? InputDataUIHooks.loomEnvironment(theme) else { return }
         var language = ObjectIdentifier(appAppearance.language)
@@ -348,7 +341,10 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         signals = DisposableSet()
 
         let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
-        signals.add((combineLatest(peerSignal, context.engine.payments.cachedStarGifts()) |> deliverOnMainQueue).start(next: { [weak self] peer, gifts in
+        signals.add((context.engine.payments.cachedStarGifts() |> deliverOnMainQueue).start(next: { [weak self] gifts in
+            self?.mutateState { $0.collections = gifts?.compactMap(\.generic) ?? [] }
+        }))
+        signals.add((peerSignal |> deliverOnMainQueue).start(next: { [weak self] peer in
             guard let self, let peer else { return }
             self.mutateState { current in
                 current.peer = peer
@@ -357,7 +353,6 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
                 current.selected = peer.nameColor
                 current.backgroundEmojiId_profile = peer.profileBackgroundEmojiId
                 current.backgroundEmojiId = peer.backgroundEmojiId
-                current.collections = gifts?.compactMap(\.generic) ?? []
             }
         }))
 
@@ -489,7 +484,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             guard case var .record(card) = giftCards.uniqueRecord(gift, showNumber: isResale, key: "\(tabId)_\(id)") else { return .null }
             card["gift"] = .string(id)
             if isResale { card["listed"] = .bool(gift.allowsResaleListing()) }
-            card["file"] = gift.modelFile.map { .string(String($0.fileId.id)) } ?? .null
+            card["file"] = gift.file.map { .string(String($0.fileId.id)) } ?? .null
             card["nameColor"] = gift.peerColor.map { .string(SelectColorState.colorKey(.collectible($0))) } ?? .null
             if case let .starGift(_, _, _, _, patternFileId, _, outerColor, _, _)? = SelectColorState.status(gift)?.content {
                 card["cover"] = ["color": .string(String(outerColor)), "icon": .string(String(patternFileId))]
@@ -703,18 +698,18 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let tonFormSignal = context.engine.payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: peerId, ton: true, hideName: true, text: nil, entities: nil), themeParams: nil)
         call.complete(combineLatest(peerSignal |> castError(BotPaymentFormRequestError.self), starsFormSignal, tonFormSignal), value: { [weak self] peer, starsForm, tonForm in
             guard let self, let context = self.context, let peer else { return .null }
-            let offer = SelectColorPurchaseOffer(gift: gift, peer: peer, starsForm: starsForm ?? tonForm, tonForm: tonForm, resaleContext: resaleContext)
             let header = SelectColorHooks.makeBuyGiftHeader(gift, peer, context, gift.resellForTonOnly, currency == "ton" ? .ton : .stars)
+            let offer = SelectColorPurchaseOffer(gift: gift, peer: peer, starsForm: starsForm ?? tonForm, tonForm: tonForm, resaleContext: resaleContext, header: header)
             LoomAsk.registerHeader(header.source)
             self.pendingPurchase = nil
             self.purchaseOffer = offer
-            self.purchaseHeader = header
-            return .record(Self.offerRecord(offer, header: header, isSelf: peer.id == context.peerId))
+            return .record(Self.offerRecord(offer, isSelf: peer.id == context.peerId))
         })
     }
 
-    private static func offerRecord(_ offer: SelectColorPurchaseOffer, header: ModalAlertData.LoomRegion, isSelf: Bool) -> LoomRecord {
+    private static func offerRecord(_ offer: SelectColorPurchaseOffer, isSelf: Bool) -> LoomRecord {
         let gift = offer.gift
+        let header = offer.header
         func amount(_ form: BotPaymentForm) -> Int64 { form.invoice.prices.first?.amount ?? 0 }
         let headerData = header.state["header"] ?? .null
         let details = try? LoomRecordFields(SelectColorState.rules.run("offerDetails", [headerData], result: "result"))
@@ -726,7 +721,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
                 "ton": .record(price(CurrencyAmount(amount: StarsAmount(value: amount(offer.tonForm), nanos: 0), currency: .ton))),
             ]),
             "recipient": isSelf ? .null : .string(offer.peer._asPeer().displayTitle),
-            "header": .record(["screen": .string(header.source.id ?? ""), "state": headerData, "height": .double(Double(header.height?(0) ?? 0))]),
+            "header": .record(["screen": .string(header.source.id ?? ""), "state": headerData]),
             "attributes": details?["attributes"] ?? .list([]), "value": details?["value"] ?? .null,
         ])
     }
@@ -734,32 +729,19 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     func confirmBuy(currency: String, call: LoomCall) {
         guard let offer = purchaseOffer else { return call.reply(.bool(false)) }
         purchaseOffer = nil
-        purchaseHeader = nil
-        let selected: CurrencyAmount.Currency = currency == "ton" ? .ton : .stars
-        let form = selected == .stars ? offer.starsForm : offer.tonForm
-        pendingPurchase = SelectColorPendingPurchase(gift: offer.gift, peer: offer.peer, form: form, currency: selected, resaleContext: offer.resaleContext)
+        pendingPurchase = (offer, currency == "ton" ? .ton : .stars)
         call.reply(.bool(true))
     }
 
-    private func purchaseLayers(for name: String) -> LoomHostedLayerFactory? {
-        guard let header = purchaseHeader, case let .record(fields)? = header.state["header"], let sticker = fields["sticker"]?.text, !sticker.isEmpty, name == sticker else { return nil }
-        return header.layers
-    }
-
-    fileprivate func purchaseImageSource(for name: String) -> LoomImageSource? {
-        guard let header = purchaseHeader, case let .record(fields)? = header.state["header"], let images = header.images else { return nil }
-        let owned = [fields["backdrop"]?.text, fields["peerAvatar"]?.text].contains { $0 == name } || name.hasPrefix("giftTransferHeader:")
-        return owned && !name.isEmpty && images.handles(name) ? images : nil
-    }
-
     func pay(call: LoomCall) {
-        guard let context, let purchase = pendingPurchase else { return call.fail(.string("cancelled")) }
+        guard let context, let (offer, currency) = pendingPurchase else { return call.fail(.string("cancelled")) }
         pendingPurchase = nil
-        let gift = purchase.gift
-        let peer = purchase.peer
-        let fullAmount = purchase.form.invoice.prices.first?.amount ?? 0
-        let price = Self.price(CurrencyAmount(amount: StarsAmount(value: fullAmount, nanos: 0), currency: purchase.currency))
-        let payment = context.engine.payments.sendStarsPaymentForm(formId: purchase.form.id, source: .starGiftResale(slug: gift.slug, toPeerId: peerId, ton: purchase.currency == .ton, hideName: true, text: nil, entities: nil))
+        let gift = offer.gift
+        let peer = offer.peer
+        let form = currency == .stars ? offer.starsForm : offer.tonForm
+        let fullAmount = form.invoice.prices.first?.amount ?? 0
+        let price = Self.price(CurrencyAmount(amount: StarsAmount(value: fullAmount, nanos: 0), currency: currency))
+        let payment = context.engine.payments.sendStarsPaymentForm(formId: form.id, source: .starGiftResale(slug: gift.slug, toPeerId: peerId, ton: currency == .ton, hideName: true, text: nil, entities: nil))
         call.waiveTimeout()
         _ = (payment |> deliverOnMainQueue).startStandalone(next: { [weak self] result in
             guard let self, let context = self.context, case let .done(_, _, uniqueStarGift) = result else { return call.reply(.null) }
@@ -767,7 +749,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             context.starsContext.load(force: true)
             context.tonContext.load(force: true)
             context.starsSubscriptionsContext.load(force: true)
-            purchase.resaleContext.removeStarGift(gift: .unique(gift))
+            offer.resaleContext.removeStarGift(gift: .unique(gift))
             let holder = self.profile.flatMap { $0.state.emojiStatusGift?.id == gift.id ? $0 : nil } ?? self
             holder.giftsContext?.insertStarGifts(gifts: uniqueStarGift.flatMap { [$0] } ?? [])
             for session in [self, self.profile].compactMap({ $0 }) {
@@ -838,17 +820,6 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         }
 
         call.complete(combineLatest(signals) |> ignoreValues, value: { _ in .null })
-    }
-}
-
-private func SelectColorPurchaseImages(session: SelectColorSession?, fallback: LoomImageSource?) -> LoomImageSource {
-    LoomChainedImageSource(.matching { [weak session] in session?.purchaseImageSource(for: $0) != nil }, fallback: fallback,
-                           localTransforms: { [weak session] in session?.purchaseImageSource(for: $0)?.appliesTransforms($0) == true }) { [weak session] name, size, scale, options, update in
-        guard let images = session?.purchaseImageSource(for: name) else {
-            update(nil, false)
-            return nil
-        }
-        return images.loadImage(name, size: size, scale: scale, options: options, update: update)
     }
 }
 

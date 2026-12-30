@@ -60,6 +60,17 @@ final class LoomAlertsBackendTests: XCTestCase {
         XCTAssertGreaterThan(heights[1], heights[0])
     }
 
+    func testTheAlertMeasuresTheHeaderAQuestionNames() throws {
+        let previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment), region = LoomAlertsBackend.makeTableFooterRegion(rows: [.init(title: "Fee", value: "10")], titleColor: nil, onEvent: nil)
+        defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
+        InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } })
+        LoomAsk.registerHeader(region.source)
+        let host = LoomAskHost(owner: self, images: nil, layers: nil, account: nil, trust: .app, send: { _, _ in })
+        let header: Value = ["screen": .string(try XCTUnwrap(region.source.id)), "state": .record(LoomRecord(region.state))]
+        let alert = session(LoomAsk.data(["header": header], appName: "", images: nil, host: host))
+        XCTAssertGreaterThan(try XCTUnwrap(alert.regions.measure(alert, slot: .header, width: 300)).height, 0)
+    }
+
     func testAToastWithNothingToPressLetsTheMouseThrough() throws {
         let window = UITestBootstrap.window(420, 420), content = try XCTUnwrap(window.contentView), page = LoomHostView(frame: content.bounds), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
         defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }

@@ -49,7 +49,7 @@ final class GiftTransferHeaderLoomTests: XCTestCase {
         XCTAssertEqual(root.style.accessibilityValue, .string("Desk Calendar #234, Alice"))
         XCTAssertEqual(element(runtime, "header.title")?.style.text, "Transfer Gift")
         XCTAssertEqual(element(runtime, "header.gift")?.style.corners, .record(["all": .int(10), "curve": "continuous"]))
-        XCTAssertEqual(element(runtime, "header.avatar")?.style.image, "peer:42")
+        XCTAssertEqual(element(runtime, "header.avatar")?.style.image, "peer:42:letters:18")
         XCTAssertEqual(elements(runtime, matching: { $0.style.image == "theme:Icon_Affiliate_Chevron:grayIcon:0.8" }).count, 1)
         XCTAssertNil(element(runtime, "header.close"))
         XCTAssertNil(element(runtime, "header.ribbon"))

@@ -6,22 +6,6 @@ enum SelectColorSaveError {
     case generic
 }
 
-extension StarGift.UniqueGift {
-    var modelFile: TelegramMediaFile? {
-        for attribute in self.attributes {
-            if case let .model(_, file, _, _) = attribute { return file }
-        }
-        return nil
-    }
-
-    var patternFile: TelegramMediaFile? {
-        for attribute in self.attributes {
-            if case let .pattern(_, file, _) = attribute { return file }
-        }
-        return nil
-    }
-}
-
 enum SelectColorStatusUpdate {
     static func request(_ action: String?, context: any AccountContextProtocol, peer: EnginePeer, status: PeerEmojiStatus?, gift: StarGift.UniqueGift?) -> Signal<Never, SelectColorSaveError> {
         let engine = context.engine

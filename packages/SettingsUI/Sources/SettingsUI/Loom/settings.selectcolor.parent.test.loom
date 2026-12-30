@@ -44,7 +44,7 @@ test "the header's currency switch rewrites the open alert" {
     expect(buyCurrency == "ton")
     expectCall("ui.askUpdate", args: [["title": "Buy Gift", "text": "Are you sure you want to buy **Plush Pepe** for **2.5 TON**?", "ok": "Buy for 2.5 TON", "cancel": "Cancel", "table": []]], count: 1)
     handle("purchaseHeader", args: ["buy", ["stars"]])
-    expectCall("ui.tooltip", count: 1)
+    expectCall("ui.tooltip", count: 0)
 }
 
 test "a pending payment ignores Done" {

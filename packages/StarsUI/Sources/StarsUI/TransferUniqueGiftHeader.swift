@@ -35,7 +35,7 @@ public enum TransferUniqueGiftHeader {
         close: (() -> Void)? = nil,
         onBuyChanged: @escaping (CurrencyAmount.Currency) -> Void = { _ in }
     ) -> ModalAlertData.LoomRegion {
-        let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(18) })
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         if let toPeer { avatars.update([toPeer._asPeer()]) }
         let kind: String
         var title: String?
