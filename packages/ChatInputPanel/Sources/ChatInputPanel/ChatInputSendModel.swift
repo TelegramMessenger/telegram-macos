@@ -88,12 +88,12 @@ public enum ChatInputSendModel {
 
     static func toggleRecordMode(_ chatInteraction: ChatInteraction) -> Bool {
         guard !chatInteraction.assistantLayout else { return false }
-        FastSettings.toggleRecordingState()
+        DeviceSettings.toggleRecordingState()
         return true
     }
 
     static func showRecordModeTooltip(anchor: InteractionContentAnchor.Region) {
-        let tooltip: ChatRecordingTooltip = FastSettings.recordingState == .voice ? .voiceRecording : .videoRecording
+        let tooltip: ChatRecordingTooltip = DeviceSettings.recordingState == .voice ? .voiceRecording : .videoRecording
         if let value = tooltip.nextText() {
             LoomTooltip.show(at: .init(view: anchor.view, rect: anchor.rect), text: value)
         }

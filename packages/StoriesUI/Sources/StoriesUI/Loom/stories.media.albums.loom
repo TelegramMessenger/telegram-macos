@@ -26,8 +26,8 @@ func chips() = count(collections()) > 0 && canAddAlbum()
 
 on open(id, kind) {
     if kind == "add" {
-        ui.publish(["action": "newAlbum"])
-    } else {
+        if canAddAlbum() { ui.publish(["action": "newAlbum"]) }
+    } else if kind == "all" || any(data.folders, folder => folder.id == id) {
         ui.publish(["action": "selectAlbum", "id": id])
     }
 }
@@ -43,8 +43,9 @@ on menu(id, kind) {
 on albumMenu(pick) {
     let action = pick[0]
     let id = pick[1]
+    if !data.access || mutation != nil || !any(data.folders, folder => folder.id == id) { return }
     if action == "add" { ui.publish(["action": "addToAlbum", "id": id]) }
-    if action == "share" { ui.publish(["action": "shareAlbum", "id": id]) }
+    if action == "share" && data.hasAddress { ui.publish(["action": "shareAlbum", "id": id]) }
     if action == "rename" { ui.publish(["action": "renameAlbum", "id": id]) }
     if action == "delete" { stories.mediaPrepareDelete(id) }
 }

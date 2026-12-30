@@ -71,15 +71,13 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
 
     private func loadMap(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let row = locationRow, name == Self.mapName(row) else { return nil }
-        let radius = row.arguments?.corners.topLeft ?? 0
-        let options = LoomImageOptions(topLeft: radius, topRight: radius, bottomLeft: radius, bottomRight: radius)
-        return mapImages.loadImage(LoomMediaImages.name(String(name.dropFirst(Self.mapPrefix.count))), size: size, scale: scale, options: options, update: update)
+        return mapImages.loadImage(LoomMediaImages.name(String(name.dropFirst(Self.mapPrefix.count))), size: size, scale: scale, options: LoomImageOptions(radius: 8), update: update)
     }
 
     private func updateMap() {
         guard let row = locationRow, let resource = row.resource, let media = row.media else { return }
         let account = row.context.account
-        mapImages.update([resource.id.stringRepresentation: LoomMediaImages.Item(media: media, dimensions: row.arguments?.imageSize, signal: { _ in
+        mapImages.update([resource.id.stringRepresentation: LoomMediaImages.Item(media: media, dimensions: PeerInfoLocationRowItem.imageSize, signal: { _ in
             chatMapSnapshotImage(account: account, resource: resource)
         })])
     }

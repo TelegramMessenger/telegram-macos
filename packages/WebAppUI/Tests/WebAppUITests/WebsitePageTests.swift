@@ -22,7 +22,6 @@ final class WebsitePageTests: WebPageTestCase {
 
     override func setUp() {
         super.setUp()
-        installPage()
         libraries.implementAction("messages.authorizeLink") { [unowned self] values, _ in tokens.append(values.last?.text ?? "") }
     }
 

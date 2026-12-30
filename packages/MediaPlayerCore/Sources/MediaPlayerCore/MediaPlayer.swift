@@ -772,11 +772,7 @@ public final class MediaPlayer {
         contextRef.with { $0.setVolume(volume) }
     }
 
-    public func seek(timestamp: Double) {
-        seek(timestamp: timestamp, play: nil)
-    }
-
-    public func seek(timestamp: Double, play: Bool?) {
+    public func seek(timestamp: Double, play: Bool? = nil) {
         contextRef.with { $0.seek(timestamp: timestamp, play: play) }
     }
 

@@ -6,8 +6,9 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PACKAGES = HERE.parents[1] / "packages"
-PLURAL = PACKAGES / "NumberPluralization/Sources/NumberPluralization"
+if len(sys.argv) != 2:
+    sys.exit("usage: compare.py PATH_TO_ORIGINAL_SWIFT_SOURCES")
+PLURAL = Path(sys.argv[1])
 
 DRIVER = r"""
 while let line = readLine() {

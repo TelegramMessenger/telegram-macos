@@ -134,7 +134,7 @@ extension ChatController {
                 defer { DispatchQueue.main.async { consent?.end() } }
                 guard answer.ok else { return chat.cancelled() }
                 if answer.checked {
-                    _ = updateRemoteContentSettingsConfiguration(postbox: context.account.postbox, network: context.account.network, sensitiveContentEnabled: true).start()
+                    _ = context.engine.accountData.updateSensitiveContentEnabled(true).start()
                 }
                 openIfAllowed()
             }

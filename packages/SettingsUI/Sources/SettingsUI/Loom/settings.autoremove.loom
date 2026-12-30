@@ -21,8 +21,11 @@ func timeout() = selectedSeconds ?? current.seconds
 
 func save() {
     if selectedSeconds != nil {
-        globalAutoremove.commit(selectedSeconds)
+        let value = selectedSeconds
         selectedSeconds = nil
+        if current == nil || value != current.seconds {
+            globalAutoremove.commit(value)
+        }
     }
 }
 
@@ -37,7 +40,7 @@ func pick(id) {
             pendingSelect = seconds
             ui.confirm("confirmSelect", l10n("GlobalTimer.Confirm.Title"), l10n("GlobalTimer.Confirm.Text", timer.periodTitle(seconds)), l10n("GlobalTimer.Confirm.Ok"))
         } else {
-            selectedSeconds = seconds
+            selectedSeconds = current != nil && seconds == current.seconds ? nil : seconds
         }
     }
 }
@@ -48,13 +51,19 @@ on menu(id) { if id == "custom" { ui.menu("customPicked", customTimers()) } }
 on customPicked(id) { pick(id) }
 on confirmSelect() {
     if pendingSelect != nil {
-        selectedSeconds = pendingSelect
+        let seconds = pendingSelect
         pendingSelect = nil
+        selectedSeconds = current != nil && seconds == current.seconds ? nil : seconds
     }
 }
 on link(url) {
-    let applied = await globalAutoremove.applyToExisting(timeout())
-    if applied { ui.success(1.5) }
+    let seconds = timeout()
+    if seconds != nil && seconds > 0 {
+        try {
+            let applied = await globalAutoremove.applyToExisting(seconds)
+            if applied { ui.success(1.5) }
+        } catch _ {}
+    }
 }
 on removed() { save() }
 on back() {

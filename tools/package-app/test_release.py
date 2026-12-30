@@ -315,8 +315,6 @@ class ReleaseTests(unittest.TestCase):
             valid = self.linux_entrypoint_archive([
                 ("Telegram", launcher, 0o755), ("Telegram.bin", linux_program(machine), 0o755),
             ])
-            # Match the valid tar's files and Unix permissions, changing only
-            # the container. A misleading suffix must not bypass detection.
             invalid = self.folder / ("linux-" + architecture + suffix)
             with tarfile.open(valid) as source, zipfile.ZipFile(invalid, "w") as archive:
                 for member in source:
@@ -339,8 +337,6 @@ class ReleaseTests(unittest.TestCase):
                     else:
                         self.assertEqual(output.read_bytes(), previous)
 
-            # The archive with the same files but a tar container, alongside
-            # a Windows ZIP, still goes through the normal signing path.
             with patch.object(release, "signer", side_effect=self.stand_in) as signer:
                 self.run_script(windows, valid)
             self.assertEqual([call.args[0] for call in signer.call_args_list],
@@ -349,7 +345,6 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual([entry.get(NAMESPACE + "os") for entry in enclosures],
                              ["windows-x64", "linux-" + architecture])
 
-            # Retain earlier diagnostics from the archive member scan.
             with zipfile.ZipFile(invalid, "a") as archive:
                 archive.writestr("Telegram/.telegram-update-state", b"reserved")
             output.write_bytes(b"previous feed")

@@ -113,7 +113,7 @@ class CopyTests(FolderTests):
 
         with patch.object(Path, "mkdir", record):
             files.copy(self.root / "from", target)
-        self.assertEqual(seen, [target])
+        self.assertEqual(seen, [files.extended(target)])
         self.assertEqual(len(files.listed(target)), 10)
         nested = self.root / "single/nested/f0.txt"
         files.copy(self.root / "from/f0.txt", nested)
@@ -733,7 +733,7 @@ class EngineTests(FolderTests):
             with self.subTest(folder=folder):
                 with self.assertRaises(SystemExit) as caught:
                     self.stage(arguments=("--save",))
-                self.assertIn(str(files.extended(root.resolve())), str(caught.exception))
+                self.assertIn(repr(str(files.extended(root.resolve()))), str(caught.exception))
                 self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
             moved.rename(root)
 
@@ -1178,6 +1178,10 @@ class PublicSourcesTests(unittest.TestCase):
                     expected = pattern.sub(replacement, expected)
                 self.assertNotEqual(expected, source)
                 self.assertEqual(stage.renamed(source, rules), expected)
+
+    def test_a_writer_parameter_and_a_system_write_in_the_same_file(self):
+        source = "func save(writtenBy write: @escaping (Transaction) -> Data) { let entry = write(transaction) }\nwrite(fd, bytes, count)"
+        self.assertEqual(stage.renamed(source, stage.RENAMES), source.replace("write(fd", "posix_write(fd"))
 
     def test_a_closure_with_the_name_of_a_system_call_keeps_its_name(self):
         for source in ("signal { _ in read() |> deliverOn(queue) }", "let close = { }; close()"):

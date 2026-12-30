@@ -29,7 +29,7 @@ func sinceLabel(time) = dates.weekdayShort(dateParts(time)) + ", " + dates.fullD
 func rows(items) = reduce(items, [], (acc, x) => acc + (contains(revealed, x.id) ? [["key": x.id, "item": x, "kind": "category", "inset": 34], ["key": x.id + ".sent", "item": x, "kind": "sent", "inset": 62], ["key": x.id + ".received", "item": x, "kind": "received", "inset": 62]] : [["key": x.id, "item": x, "kind": "category", "inset": 34]]))
 
 on toggle(id) { revealed = contains(revealed, id) ? filter(revealed, x => x != id) : revealed + [id] }
-on resetConfirmed() { network.resetUsage() }
+on resetConfirmed() { if data.ready && sum(data.items, x => x.incoming + x.outgoing) > 0 { network.resetUsage() } }
 
 SettingsScreen {
     Spacer().frame(height: sectionGap)

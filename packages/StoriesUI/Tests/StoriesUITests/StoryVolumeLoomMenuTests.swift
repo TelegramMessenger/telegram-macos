@@ -1,5 +1,4 @@
 import AppKit
-import LoomCore
 import LoomUI
 import LoomAppKit; import FoundationUtils; import Colors
 import XCTest

@@ -39,7 +39,10 @@ on change(name) {
         if address == "" { address = savedAddress() ?? "" }
     }
 }
-on edited() { changed = mapped(address, currentPoint()) != mapped(savedAddress(), loc ?? ["lat": nil, "lon": nil]) }
+on edited() {
+    changed = mapped(address, currentPoint()) != mapped(savedAddress(), loc ?? ["lat": nil, "lon": nil])
+    if saving != nil { saving = ["loading": saving.loading == true, "enabled": changed] }
+}
 on input(id, text) {
     time.cancelAwaits()
     emit("edited")
@@ -78,7 +81,7 @@ on done() {
         } catch error {
             failure = error
         }
-        saving = ["loading": false]
+        saving = ["loading": false, "enabled": changed]
         if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
     }
 }

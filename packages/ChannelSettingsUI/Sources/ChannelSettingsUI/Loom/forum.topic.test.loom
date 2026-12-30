@@ -295,3 +295,22 @@ test "editing a forum topic recovers at the save deadline" {
     expectCall("ui.info", count: 1)
     expectCall("navigate.back", count: 1)
 }
+
+test "pressing Return in the topic name field submits a new topic" {
+    set(purpose: "create", peer: "1")
+    handle("appear")
+    handle("input", args: ["name", "Chess"])
+    handle("submit", args: ["name"])
+    expectCall("peers.createForumTopic", count: 1)
+}
+
+test "toggling hidden is ignored without manage topics permission or outside General" {
+    set(threadId: "1", name: "General", forumInfo: ["ready": true, "channel": ["canManageTopics": false]])
+    handle("appear")
+    handle("toggle", args: ["hidden"])
+    expect(!hidden && !hasDraft())
+    set(titleKey: "", threadId: "7", name: "News", forumInfo: ["ready": true, "channel": ["canManageTopics": true]])
+    handle("appear")
+    handle("toggle", args: ["hidden"])
+    expect(!hidden && !hasDraft())
+}

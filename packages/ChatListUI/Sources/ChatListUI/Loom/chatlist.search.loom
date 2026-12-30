@@ -291,7 +291,7 @@ func hasPeerMark(row) = showsEmojiMark(row) || (row.verification ?? "") != ""
 component PeerMark(row, active) {
     ZStack {
         if showsEmojiMark(row) {
-            Media(active ? row.mark + ":selected" : row.mark).frame(width: row.markWidth, height: 16).accessibility(role: "none")
+            TintedMedia(name: row.mark, ink: active ? "listSelectionText" : "accent").frame(width: row.markWidth, height: 16).accessibility(role: "none")
         } else if (row.verification ?? "") != "" {
             Icon(name: active ? row.verification + "Active" : row.verification)
         }

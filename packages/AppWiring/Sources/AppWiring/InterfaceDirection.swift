@@ -12,11 +12,11 @@ public enum AppInterfaceDirection {
     #endif
 
     static func isRightToLeft(_ language: TelegramLocalization, enabled: Bool, forced: Bool? = nil) -> Bool {
-        forced ?? (enabled && FastSettings.isRightToLeftLanguage([language.primaryLanguage.languageCode, language.baseLanguageCode, language.pluralizationCode]))
+        forced ?? (enabled && InterfaceRules.isRightToLeftLanguage([language.primaryLanguage.languageCode, language.baseLanguageCode, language.pluralizationCode]))
     }
 
     public static func follow(changed: @escaping (Bool) -> Void = { _ in }) -> Disposable {
-        combineLatest(queue: .mainQueue(), languageSignal, FastSettings.rightToLeftInterfaceEnabledSignal).start(next: { language, enabled in
+        combineLatest(queue: .mainQueue(), languageSignal, DeviceSettings.rightToLeftInterfaceEnabledSignal).start(next: { language, enabled in
             let rightToLeft = isRightToLeft(language, enabled: enabled, forced: forced)
             guard LoomView.interfaceRightToLeft != rightToLeft else { return }
             LoomView.setInterfaceRightToLeft(rightToLeft)

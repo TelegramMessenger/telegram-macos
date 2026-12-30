@@ -27,3 +27,26 @@ test "a refused email code says what the server said" {
     handle("codeConfirmed", args: ["generic"])
     expect(state("error") == "An error occurred, please try again later.")
 }
+
+test "whitespace-only recovery email stays empty and trimmed email is sent" {
+    set(mode: "setupEmail", stage: "email", value: "   ")
+    handle("input", args: ["value", "   "])
+    expect(!bar.enabled)
+    handle("done")
+    expectCall("ui.shake", args: ["value"], count: 1)
+    expectCall("account.twoStepSetEmail", count: 0)
+    set(value: "  user@example.com  ")
+    handle("input", args: ["value", "  user@example.com  "])
+    expect(bar.enabled)
+    handle("done")
+    expectCall("account.twoStepSetEmail", args: ["saved", "user@example.com"], count: 1)
+}
+
+test "whitespace-only optional email during setup still offers Skip" {
+    set(mode: "setup", stage: "email", hint: "pet", value: "   ")
+    handle("input", args: ["value", "   "])
+    expect(bar.title == "TwoStep.AuthEmailSkip" && bar.enabled)
+    handle("done")
+    expectCall("account.twoStepSetPassword", count: 0)
+    expectCall("ui.confirm", count: 1)
+}

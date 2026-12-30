@@ -9,6 +9,17 @@ test "a longer pasted number stops at five digits" {
     expect(base == 99999)
 }
 
+test "a bad paste cannot confirm an unlimited count" {
+    scenario("value")
+    handle("appear")
+    handle("input", args: ["value", "abc"])
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["value", "12"])
+    handle("primary")
+    expectCall("ui.done", args: [12], count: 1)
+}
+
 test "a changed number counts as unsaved until it is put back" {
     scenario("value")
     handle("appear")

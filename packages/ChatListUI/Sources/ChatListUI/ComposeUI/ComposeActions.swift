@@ -101,7 +101,7 @@ public func createChannel<Context: AccountContextProtocol>(with context: Context
         if let navigation { navigation.push(controller) } else { navigation = showCompose(controller, skinPresentation: "channel.create", context: context) }
     }
     let onComplete: (EnginePeer.Id) -> Void = { peerId in
-        FastSettings.markChannelIntroHasSeen()
+        DeviceSettings.markChannelIntroHasSeen()
         let root = context.bindings.rootNavigation(), flow = presentedModally(navigation, context: context) ?? root
         root.removeAll()
         guard let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController,
@@ -122,7 +122,7 @@ public func createChannel<Context: AccountContextProtocol>(with context: Context
     let create = {
         if let page = LoomScreens.controller("channel.create", context: context, native: ["onComplete": onComplete]) as? LoomScreenHost { show(page) }
     }
-    guard FastSettings.needShowChannelIntro, let intro = LoomScreens.controller("compose.channel_intro", context: context) as? LoomScreenController else { return create() }
+    guard DeviceSettings.needShowChannelIntro, let intro = LoomScreens.controller("compose.channel_intro", context: context) as? LoomScreenController else { return create() }
     intro.onEvent = { name, _ in
         if name == "next" { create() }
     }

@@ -284,7 +284,8 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
     private let references: [StickerPackReference]
     let emoji: Bool
     private let uploads = DisposableSet()
-    private var media: [String: TelegramMediaFile] = [:]
+    private let frames = LoomMediaCache<Int64, StickerPreviewFrames>(capacity: 384)
+    private weak var screen: LoomScreenController?
     private var staged: [LoadedStickerPack] = []
     private var revision = 0
     private var sets: [String: SetData] = [:]
@@ -303,9 +304,14 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["emoji"] = .bool(emoji)
         screen.state["linkPrefix"] = .string(context.meUrlPrefix)
-        screen.libraries = LoomTelegramLibraries.mediaPicker(peek: { [weak self] in self?.peek($0) }, commit: { [weak self] in self?.commit($0, $1, $2, $3, $4) == true })
-        screen.layers = { [weak self] in self?.layer($0) }
+        let libraries = LoomTelegramLibraries.mediaPicker(peek: { [weak self] in self?.peek($0) }, commit: { [weak self] in self?.commit($0, $1, $2, $3, $4) == true })
+        LoomListCommand.content(libraries) { [weak self] key, sample, _ in
+            self?.source(key, sample: sample).map(Value.string) ?? .null
+        }
+        screen.libraries = libraries
     }
+
+    public func attach(_ screen: LoomScreenController) { self.screen = screen }
 
     private var chat: (any ChatInteractionProtocol)? { context.openPage((any ChatPane).self)?.openChat }
 
@@ -342,7 +348,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     private func contents() -> Value {
-        var loadedMedia: [String: TelegramMediaFile] = [:]
+        frames.reset()
         sets.removeAll(keepingCapacity: true)
         let packs = staged.compactMap { result -> Value? in
             guard case let .result(accessor, items, installed) = result else { return nil }
@@ -353,12 +359,6 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
                 let premium = file.isPremiumSticker
                 if sets[key] == nil, pack.files[id] == nil {
                     pack.files[id] = file
-                    let suffix = key + "/" + id
-                    loadedMedia["packFile:" + suffix] = file
-                    if premium {
-                        loadedMedia["packPremium:" + suffix] = file
-                        if let effect = file.premiumEffect { loadedMedia["packEffect:" + suffix] = file.withUpdatedResource(effect.resource) }
-                    }
                 }
                 let mask = file.attributes.contains { if case .Sticker(_, _, .some) = $0 { return true }; return false }
                 return ["id": .string(id), "emojiText": item.file.customEmojiAlt.map(Value.string) ?? .null,
@@ -369,7 +369,6 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
             return ["id": .string(key), "kind": .string(info.kind), "title": .string(info.title), "name": .string(info.shortName),
                     "installed": .bool(installed), "own": .bool(pack.owned), "files": .list(files)]
         }
-        media = loadedMedia
         return ["id": .int(revision), "packs": .list(packs)]
     }
 
@@ -431,22 +430,28 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
         Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: origin)
     }
 
-    func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
-        guard let file = media[element.image] else { return nil }
-        let options: LoomRecord
-        if case let .record(fields) = element.playback { options = fields } else { options = [:] }
-        let lite = options["liteMode"]?.asString.flatMap(LiteModeKey.init(rawValue:)).map { context.isLite($0) } == true
-        return StickerPackPreviewMedia(account: context.account, file: file, playPolicy: lite ? .framesCount(1) : .loop,
-                                       fetchMode: options["fetchWhileVisible"]?.isTruthy == true ? .whileVisible : .always)
+    private func file(_ key: String) -> TelegramMediaFile? {
+        let ids = key.split(separator: ":").last?.split(separator: "/")
+        guard let ids, ids.count == 2 else { return nil }
+        return sets[String(ids[0])]?.files[String(ids[1])]
+    }
+
+    private func source(_ key: String, sample: Int) -> String? {
+        guard let file = file(key) else { return nil }
+        let id = file.fileId.id
+        let item = frames.item(id) ?? frames.store(StickerPreviewFrames(file, context: context), for: id)
+        if key.hasPrefix("packEffect:") { return item.effect }
+        item.sample(key, revision: sample, screen: screen)
+        return item.source(still: key.hasPrefix("packFile:") && context.isLite(emoji ? .emoji : .stickers))
     }
 
     func peek(_ call: LoomCall) {
         guard let view = call.origin as? LoomView, let window = view.hostWindow else { return }
-        startModalPreviewHandle(PickerPressPreview(view: view, picker: .pack) { [weak self] in self?.media[$0] }, window: window, context: context)
+        startModalPreviewHandle(PickerPressPreview(view: view, picker: .pack) { [weak self] in self?.file($0) }, window: window, context: context)
     }
 
     func commit(_ id: String, _ kind: String, _ silent: Bool, _ scheduled: Bool, _ call: LoomCall) -> Bool {
-        guard id.hasPrefix("packFile:"), let file = media[id], kind == (file.isCustomEmoji ? "emoji" : "sticker"), let chat else { return false }
+        guard id.hasPrefix("packFile:"), let file = file(id), kind == (file.isCustomEmoji ? "emoji" : "sticker"), let chat else { return false }
         let captured = Analytics.shared.captureContext(engine: chat.interactionContext.engine, peerId: chat.peerId, inherited: analytics())
         let origin = chat.peer.map { captured.restricting(peerId: $0.id) } ?? captured, presentation = origin.beginPresentation()
         defer { presentation.end() }

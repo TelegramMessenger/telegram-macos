@@ -1,10 +1,8 @@
 import XCTest
-import Foundation
 @testable import LoomAudio
 import LoomAudioPayload
 import LoomCompiler
 @testable import LoomCore
-import LoomTools
 import LoomTelegram
 @testable import LoomUI
 import Loom2D
@@ -132,9 +130,9 @@ final class AudioPluginTests: XCTestCase {
         XCTAssertEqual(p.session.settings.music, 0.7, accuracy: 1e-6)
         press(v, "x")
         XCTAssertEqual(p.session.currentMusic, "builtin:coin")
-        XCTAssertNotNil(p.session.musicFade)
+        XCTAssertTrue(p.session.music.fading)
         pump(p, seconds: 0.6)
-        XCTAssertNil(p.session.musicFade)
+        XCTAssertFalse(p.session.music.fading)
         XCTAssertEqual(p.session.musicVolumes.max() ?? 0, 1, accuracy: 1e-6)
     }
 

@@ -211,7 +211,7 @@ private func chatMenuItemsData(for message: EngineRawMessage, textLayout: (ChatD
 }
 
 private func copyLayoutText(_ layout: ChatDrawnSelectableText, range: NSRange) -> Bool {
-    FastSettings.enableRTF && layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
+    DeviceSettings.enableRTF && layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
 }
 
 private func selectedText(of layout: ChatDrawnSelectableText) -> (range: NSRange, text: String)? {

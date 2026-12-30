@@ -564,3 +564,58 @@ test "return starts at the first result after clearing and retyping the search" 
     handle("key", args: ["return"])
     expectCall("locationPicker.confirm", args: ["confirmed", "a"], count: 1)
 }
+
+test "escape clears the place search before it closes the window" {
+    set(mode: "expanded", venues: ["loading": false, "query": "cafe", "items": []], venueRows: [
+        ["id": "a", "message": "mapLocation", "title": "Cafe A", "color": "#008df2"],
+        ["id": "b", "message": "mapLocation", "title": "Cafe B", "color": "#008df2"]
+    ])
+    focus("search")
+    type("search", "cafe")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "b")
+    handle("key", args: ["escape"])
+    expect(query == "" && mark == nil && state("mode") == "expanded" && element("search").exists)
+    expectCall("ui.pass", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+    expectCall("ui.done", count: 0)
+    expectCall("locationPicker.confirm", count: 0)
+}
+
+test "after escape Return does not send a place of the cleared search" {
+    set(mode: "expanded", venues: ["loading": false, "query": "cafe", "items": []], venueRows: [
+        ["id": "a", "message": "mapLocation", "title": "Cafe A", "color": "#008df2"],
+        ["id": "b", "message": "mapLocation", "title": "Cafe B", "color": "#008df2"]
+    ])
+    focus("search")
+    type("search", "cafe")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    handle("key", args: ["escape"])
+    expect(count(resultIds()) == 0)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expect(mark == nil)
+    expectCall("locationPicker.confirm", count: 0)
+    type("search", "cafe")
+    handle("key", args: ["return"])
+    expectCall("locationPicker.confirm", args: ["confirmed", "a"], count: 1)
+}
+
+test "an answer that comes after escape does not bring the cleared place search back" {
+    set(mode: "expanded")
+    type("search", "cafe")
+    set(venueResult: ["loading": false, "query": "cafe", "cached": false, "items": [["id": "late", "reference": "external", "message": "mapLocation"]]])
+    handle("change", args: ["venueResult"])
+    advance(100)
+    key("escape")
+    advance(400)
+    expect(query == "" && venues.query == "" && count(where(venueRows, "id", "late")) == 0)
+    expectCall("ui.pass", count: 0)
+    focus("search")
+    handle("key", args: ["return"])
+    expectCall("locationPicker.confirm", count: 0)
+}

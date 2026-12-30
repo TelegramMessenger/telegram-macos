@@ -14,6 +14,7 @@ import AppAnalytics
 import FeatureNavigation
 import HiddenChats
 import InputDataUI
+import Localization
 import LoomCore
 import DraftSaves
 private struct ComposerAnalyticsScopeReference {
@@ -133,7 +134,7 @@ public final class ChatInteraction {
         return items.filter { hiddenChats.allowsActivity(from: $0.peer.id) }
     }
 
-    public var recordingMode: RecordingStateSettings { assistantLayout ? .voice : FastSettings.recordingState }
+    public var recordingMode: RecordingStateSettings { assistantLayout ? .voice : DeviceSettings.recordingState }
     
     public var chatLocation: ChatLocation { presentation.chatLocation }
     
@@ -512,7 +513,7 @@ public final class ChatInteraction {
         let oldValue = self.presentation
         var newValue = f(oldValue)
         if newValue.sendPaidMessageStars != oldValue.sendPaidMessageStars || newValue.peer?.id != oldValue.peer?.id {
-            let alwaysPaidMessage = newValue.sendPaidMessageStars.flatMap { FastSettings.needConfirmPaid(newValue.peer?.id ?? peerId, price: Int($0.value)) } ?? false
+            let alwaysPaidMessage = newValue.sendPaidMessageStars.flatMap { AccountPreferences(context.account.id.int64).needConfirmPaid(newValue.peer?.id ?? peerId, price: Int($0.value)) } ?? false
             newValue = newValue.withUpdatedAlwaysPaidMessage(alwaysPaidMessage)
         }
         if let appliedAIEditorDraft {
@@ -1399,10 +1400,11 @@ public final class ChatInteraction {
                     let count = chatPaidMessageTextCount(ChatTextInputState(inputText: button.title))
                     confirmChatPaidMessages(strongSelf, count: count, analyticsContext: strongSelf.captureAnalyticsContext(), invoke: { send(button.title, nil) })
                 case .requestPhone:
-                    FastSettings.requstPermission(with: .contact, in: strongSelf.context, success: { [weak strongSelf] in
+                    LoomAppUI.ask(_NSLocalizedString("Confirm.Desc.PermissionInlineBotContact"), title: _NSLocalizedString("Confirm.Header.PermissionInlineBotContact"), for: strongSelf.context.window) { [weak strongSelf] answer in
+                        guard answer.ok else { return }
                         strongSelf?.shareSelfContact(nil)
                         closeOneTimeKeyboard()
-                    })
+                    }
                     return
                 case .requestMap:
                     guard strongSelf.checkAttachmentPermission(.location, in: context.window) else { return }

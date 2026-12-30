@@ -5,6 +5,7 @@ import InAppSettings
 import InputDataUI
 @testable import LockdownMode
 import LoomCore
+import LoomTelegramAPI
 import NetworkPrimitives
 import PlatformServices
 import SwiftSignalKit
@@ -23,11 +24,6 @@ final class MiniAppPageTests: WebPageTestCase {
     private var page: BrowserPage?
     private let launch = "https://shop.example/app#tgWebAppData=secret"
 
-    override func setUp() {
-        super.setUp()
-        installPage()
-    }
-
     override func tearDown() {
         disconnect?()
         (page, disconnect, states) = (nil, nil, [])
@@ -35,10 +31,12 @@ final class MiniAppPageTests: WebPageTestCase {
     }
 
     private func open(sameOrigin: Bool = false, simple: Bool = false, store: PlatformWebStore = .shared, serve: Bool = true) throws {
+        if context.offline == nil { try openAccount() }
         let data = WebpageModalBotData(bot: .user(bot), buttonText: "", keepAliveSignal: nil, sameOrigin: sameOrigin)
-        let surface = try XCTUnwrap(WebpageSurface.make(context: context, url: launch, title: "Shop", requestData: simple ? .simple(url: launch, botdata: data, source: .generic) : .normal(url: launch, botdata: data), browser: link(), store: { store }))
+        let surface = try XCTUnwrap(WebpageSurface.make(context: context, url: launch, title: "Shop", requestData: simple ? .simple(url: launch, botdata: data, source: .generic) : .normal(url: launch, botdata: data), browser: link(), store: { store }, backend: pageBackend))
         page = surface.page
-        disconnect = connect { [unowned self] in states.append($0) }
+        surface.page.connect { [unowned self] in states.append($0) }
+        disconnect = { surface.page.disconnect() }
         if serve { view.serve(); view.send(.window(window)) }
     }
 
@@ -245,7 +243,7 @@ final class MiniAppPageTests: WebPageTestCase {
         XCTAssertEqual(ask(.camera).value, .allow)
         XCTAssertEqual(ask(.cameraAndMicrophone).value, .deny)
         XCTAssertEqual(questions.count, 2)
-        FastSettings.allowBotAccessTo(1, peerId: bot.id, accountId: context.peerId)
+        AccountPreferences(context.account.id.int64).allowBotAccessTo(1, peerId: bot.id, accountId: context.peerId)
         XCTAssertEqual(ask(.microphone).value, .allow)
     }
 
@@ -393,5 +391,24 @@ final class MiniAppPageTests: WebPageTestCase {
         disconnect?()
         MiniAppAgentBridge.evaluate(info.id, body: "x", arguments: [:], pageWorld: true) { answer = ($0, $1) }
         XCTAssertEqual(answer?.1, "That mini app is closed.")
+    }
+
+    func testPageBackendAnswersOwnWebAppPageSession() throws {
+        try openAccount()
+        let backend = try XCTUnwrap(accountBackend), call = LoomCall(trust: .app) { _, _ in }
+        let data = WebpageModalBotData(bot: .user(bot), buttonText: "", keepAliveSignal: nil, sameOrigin: false)
+        let surface = try XCTUnwrap(WebpageSurface.make(context: context, url: launch, title: "Shop", requestData: .normal(url: launch, botdata: data), browser: link(), store: { .shared }, backend: pageBackend))
+        XCTAssertNil(surface.page.observe(try XCTUnwrap(LoomReadRequest(.webAppPage, ["other"])), call, backend) { _ in })
+        var emitted: Value?
+        let stop = try XCTUnwrap(surface.page.observe(try XCTUnwrap(LoomReadRequest(.webAppPage, [.string(surface.key)])), call, backend) { emitted = $0.value })
+        if case let .record(fields)? = emitted {
+            XCTAssertEqual(fields["title"], .string("Shop"))
+            XCTAssertEqual(fields["inProgress"], .bool(true))
+        } else {
+            XCTFail("Expected page state record")
+        }
+        let observed = view
+        stop()
+        XCTAssertTrue(observed.isClosed)
     }
 }

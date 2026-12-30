@@ -95,6 +95,7 @@ public final class LoomAppMenu {
     private func stopWaiting() { menu.changed = nil; waitTimer?.invalidate(); waitTimer = nil }
 
     private func present(event: PlatformInputEvent, view host: PlatformHost) {
+        let menu = self.menu
         let root = Platform.current.glass.enabled && appearMode == .click ? host.menuRoot : nil
         let explicit = root.flatMap { view -> CGRect? in
             if let frame = menu.options.glassFrame, event.hostWindow === view.window, frame.contains(view.convert(event.locationInWindow, from: nil)) { return frame }
@@ -128,7 +129,6 @@ public final class LoomAppMenu {
         }
         presenter.onLoadMore = { ($0 as? LoomMenuHost)?.loadMore?() }
         presenter.announceAccessibility = { $0.announceLayoutChange() }
-        let menu = self.menu
         self.presenter = presenter
         forget()
         LoomAppMenu.shown.append(self)

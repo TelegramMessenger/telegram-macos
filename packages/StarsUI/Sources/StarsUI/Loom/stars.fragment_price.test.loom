@@ -36,3 +36,13 @@ test "a changed price counts as unsaved until it is put back" {
     handle("input", args: ["price", "12.5"])
     expect(!hasDraft())
 }
+
+test "a price keeps the decimal mark of another keyboard and the groups of a copied one" {
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","])
+    type("price", "۲")
+    type("price", "٫")
+    type("price", "۵")
+    expect(amountText == "2.5" && validAmount(amountText) == 2500000000)
+    handle("input", args: ["price", "1,250.75"])
+    expect(amountText == "1250.75")
+}

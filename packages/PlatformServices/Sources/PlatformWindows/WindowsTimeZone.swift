@@ -80,15 +80,12 @@ public extension WindowsTimeZone {
 }
 
 private final class SystemWindowsTimeZoneSource: WindowsTimeZoneSource {
-    private static let path = Array(#"SYSTEM\CurrentControlSet\Control\TimeZoneInformation"#.utf16) + [0]
+    private static let path = #"SYSTEM\CurrentControlSet\Control\TimeZoneInformation"#
     private static let variable = Array("TZ".utf16) + [0]
+    private let registry = WindowsRegistryReader(root: HKEY_LOCAL_MACHINE, access: REGSAM(KEY_QUERY_VALUE | KEY_NOTIFY))
     private let key: HKEY?
 
-    init() {
-        var opened: HKEY?
-        let status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, Self.path, 0, REGSAM(KEY_QUERY_VALUE | KEY_NOTIFY), &opened)
-        key = status == ERROR_SUCCESS ? opened : nil
-    }
+    init() { key = registry.openKey(Self.path) }
 
     deinit {
         if let key { RegCloseKey(key) }
@@ -104,19 +101,8 @@ private final class SystemWindowsTimeZoneSource: WindowsTimeZoneSource {
         if !isGiven { SetEnvironmentVariableW(variable, nil) }
     }
 
-    var identifier: String? {
-        guard let key else { return nil }
-        var units = [UInt16](repeating: 0, count: 256), size = DWORD(units.count * 2)
-        let status = RegGetValueW(key, nil, Array("TimeZoneKeyName".utf16) + [0], DWORD(RRF_RT_REG_SZ), nil, &units, &size)
-        return status == ERROR_SUCCESS ? WindowsTimeZone.identifier(of: units) : nil
-    }
-
-    var ignoresDaylightTime: Bool {
-        guard let key else { return false }
-        var value: DWORD = 0, size = DWORD(MemoryLayout<DWORD>.size)
-        let status = RegGetValueW(key, nil, Array("DynamicDaylightTimeDisabled".utf16) + [0], DWORD(RRF_RT_REG_DWORD), nil, &value, &size)
-        return status == ERROR_SUCCESS && value != 0
-    }
+    var identifier: String? { registry.string("TimeZoneKeyName", at: Self.path).flatMap { WindowsTimeZone.identifier(of: Array($0.utf16) + [0]) } }
+    var ignoresDaylightTime: Bool { (registry.number("DynamicDaylightTimeDisabled", at: Self.path) ?? 0) != 0 }
 
     var secondsFromGMT: Int? {
         var information = TIME_ZONE_INFORMATION()

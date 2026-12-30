@@ -36,15 +36,7 @@ public enum MTMathRenderer {
         return Bundle.module
     }
 
-    public static func render(latex: String, fontSize: CGFloat, mode: MTMathUILabelMode = .display, fonts: PlatformFormulaFonts = Platform.current.formulaFonts) -> MTMathRenderedFormula? {
-        render(latex, fontSize: fontSize, mode: mode, fonts: fonts, isAuthoring: false)
-    }
-
-    public static func renderForAuthoring(latex: String, fontSize: CGFloat, mode: MTMathUILabelMode = .display, fonts: PlatformFormulaFonts = Platform.current.formulaFonts) -> MTMathRenderedFormula? {
-        render(latex, fontSize: fontSize, mode: mode, fonts: fonts, isAuthoring: true)
-    }
-
-    private static func render(_ latex: String, fontSize: CGFloat, mode: MTMathUILabelMode, fonts: PlatformFormulaFonts, isAuthoring: Bool) -> MTMathRenderedFormula? {
+    public static func render(latex: String, fontSize: CGFloat, mode: MTMathUILabelMode = .display, fonts: PlatformFormulaFonts = Platform.current.formulaFonts, isAuthoring: Bool = false) -> MTMathRenderedFormula? {
         guard fontSize > 0, fontSize <= 8192, latex.utf8.count <= 1 << 24,
               let fontURL, let typeface = fonts.font(contentsOf: fontURL),
               let font = typeface.measuresControlPoints ? controlPointFont : outlineFont else { return nil }

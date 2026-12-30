@@ -14,9 +14,9 @@ state openedName = nil
 state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = openedName != nil && name != openedName
+func hasDraft() = !submitted && openedName != nil && name != openedName
 
-on appear() { openedName = name }
+on appear() { if openedName == nil { openedName = name } }
 
 on submit(id) {
     if id == "name" { emit("primary") }
@@ -24,8 +24,13 @@ on submit(id) {
 
 on primary() {
     if !submitted {
-        submitted = true
-        ui.done(hasDraft() ? name : nil)
+        if utf16(name) > 32 {
+            ui.shake("name")
+        } else {
+            let changed = hasDraft()
+            submitted = true
+            ui.done(changed ? name : nil)
+        }
     }
 }
 

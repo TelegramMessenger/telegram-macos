@@ -32,7 +32,7 @@ public final class EmojiScreenEffect {
     fileprivate let takeTableItem: (EngineMessage.Id) -> (any ChatHistoryMessageRow)?
     public fileprivate(set) var scrollUpdater: TableScrollListener!
     var screenEffectRect: ((any ChatHistoryMessageRow, ChatScreenEffectMode) -> NSRect?)?
-    var drawnStickerPlayer: ((HostedRowItem) -> ChatLoomDrawnStickerPlayer?)?
+    var replaySticker: ((HostedRowItem) -> Void)?
 
     private func drawnEffectRect(_ item: (any ChatHistoryMessageRow)?, mode: ChatScreenEffectMode) -> NSRect? {
         guard let item, item.view == nil else { return nil }
@@ -385,7 +385,7 @@ public final class EmojiScreenEffect {
         
         
         let tableItem = takeTableItem(messageId)
-        tableItem.flatMap { drawnStickerPlayer?($0) }?.playAgain()
+        if let tableItem { replaySticker?(tableItem) }
         
         let key: Key = .init(messageId: messageId, timestamp: Date().timeIntervalSince1970, isIncoming: isIncoming, mode: mode)
         

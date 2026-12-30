@@ -164,3 +164,23 @@ test "an empty cache shows zero bytes until a full clear" {
     set(data: [...data, "cleared": true])
     expect(cacheState() == "cleared")
 }
+
+test "empty category clears, out-of-bounds limits, and stale retention picks are ignored" {
+    set(unselected: ["photos", "videos", "files", "music", "stickers", "avatars", "misc", "other"])
+    handle("clearAll")
+    expectCall("ui.confirm", count: 0)
+    handle("clearAllConfirmed")
+    expectCall("storageUsageScreen.clearAll", count: 0)
+
+    handle("select", args: ["limit", -1])
+    handle("select", args: ["limit", 4])
+    expectCall("storageUsageScreen.limit", count: 0)
+
+    handle("keepPicked", args: [86400])
+    expectCall("storageUsageScreen.keepMedia", count: 0)
+    handle("keepSelect", args: ["groups"])
+    handle("keepPicked", args: [86400])
+    handle("keepPicked", args: [604800])
+    expectCall("storageUsageScreen.keepMedia", args: ["groups", 86400], count: 1)
+    expectCall("storageUsageScreen.keepMedia", count: 1)
+}

@@ -4,3 +4,11 @@ test "unavailable owner closes without messaging" {
     handle("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "empty requester id or disabled messaging switches button to Cancel and closes without id" {
+    set(canMessage: false, requestedById: "")
+    handle("appear")
+    expect(button == ["title": "Modal.Cancel"])
+    handle("primary")
+    expectCall("ui.done", args: [], count: 1)
+}

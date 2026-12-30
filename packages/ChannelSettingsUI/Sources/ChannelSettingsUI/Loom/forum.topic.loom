@@ -157,8 +157,14 @@ on pick(p) {
 on premiumLink(url) { navigate.premium("premiumEmoji") }
 
 on toggle(id) {
-    hidden = !hidden
-    syncBar()
+    if id == "hidden" && general && canManage() {
+        hidden = !hidden
+        syncBar()
+    }
+}
+
+on submit(id) {
+    if id == "name" { emit("done") }
 }
 
 on done() {
@@ -175,9 +181,10 @@ on done() {
                     originalColor = icon.color
                 } else {
                     let reply = await race(peers.editForumTopic(peer, threadId, nameEdited() ? title : nil, iconEdited() ? submitted.icon : nil, hiddenEdited() ? submitted.hidden : nil), time.sleep(saveReplyTimeout))
-                    if !saveReplyOutcome(reply).saved {
+                    let outcome = saveReplyOutcome(reply)
+                    if !outcome.saved {
                         setSaving(false)
-                        if visible { ui.info(l10n("UnknownError")) }
+                        if visible && outcome.showError { ui.info(l10n("UnknownError")) }
                         return
                     }
                 }

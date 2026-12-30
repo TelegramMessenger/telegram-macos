@@ -128,22 +128,17 @@ enum ChatLoomDrawnReactions {
             guard !reaction.value.value.isEmpty else { return (nil, nil, "", false) }
             file = sharedParsedReactionFile(source.staticIcon)
         case let .custom(fileId, custom):
-            if let custom, !custom.isAnimatedSticker, !custom.isVideoSticker, !custom.isVideo {
-                file = custom
-                fallback = reaction.accessibilityEmoji ?? ""
-            } else {
-                let attribute = TextInputTextCustomEmojiAttribute(fileId: fileId, file: custom, emoji: "")
-                let name = ChatLoomDrawnInlineEmoji.register(InlineStickerItem(source: .attribute(attribute)), textColor: tint)
-                return (nil, name, "", false)
+            if custom?.mimeType != "bundle/jpeg", let frame = images.frameSource(fileId, file: custom, playback: .loop) {
+                return (nil, frame, "", false)
             }
+            guard let custom else { return (nil, nil, reaction.accessibilityEmoji ?? "", false) }
+            file = custom
+            fallback = reaction.accessibilityEmoji ?? ""
         case .stars:
             return (images.admit([starImage()])?.first, nil, "⭐", false)
         }
         if let artwork = ChatLoomDrawnInlineEmoji.bundleArtwork(file, side: side, template: file.paintToText), let name = images.admit([artwork])?.first {
             return (name, nil, fallback, file.paintToText)
-        }
-        if let bundle = ChatLoomDrawnInlineEmoji.bundle(file, tint: file.paintToText ? tint : nil) {
-            return (nil, bundle, fallback, false)
         }
         let size = CGSize(width: side, height: side)
         let name = images.sticker(file, account: reaction.context.account, size: size, fallback: fallback, tint: file.paintToText ? tint : nil)

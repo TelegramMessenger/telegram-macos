@@ -184,8 +184,6 @@
  "packages/UniqueGiftRenderer:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/MediaRecorder:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/MediaRecorder:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/NumberPluralization:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/NumberPluralization:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/Svg:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/Svg:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/SwiftMath:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",

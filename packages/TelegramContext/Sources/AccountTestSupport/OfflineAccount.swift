@@ -100,7 +100,7 @@ public struct OfflineAccount {
 
     private static func opened(_ media: EngineRawMediaBox) -> Signal<Void, NoError> { combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in } }
 
-    static func first<T>(_ signal: Signal<T, NoError>, timeout: TimeInterval = 30) throws -> T {
+    public static func first<T>(_ signal: Signal<T, NoError>, timeout: TimeInterval = 30) throws -> T {
         var value: T?
         let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
         defer { disposable.dispose() }

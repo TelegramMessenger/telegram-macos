@@ -2,7 +2,7 @@ use telegram_chat_position::*;
 
 use super::support::harness::{self, assert_approx, default_tolerance, key, run_checked, DEFAULT_INVARIANTS};
 use super::support::invariants::InvariantId;
-use super::support::scenario::{InsertSpec, JumpSpec, LocationSpec, OpeningSpec, RowRef, RowSelection, Scenario, ScenarioEvent, ScenarioStart};
+use super::support::scenario::{InsertSpec, JumpSpec, LocationSpec, OpeningSpec, RowRef, RowSelection, Scenario, ScenarioEvent, ScenarioStart, SimInput};
 use super::support::world::{Viewport, World, WorldRow};
 use super::support::{open_fixture, test_snapshot};
 
@@ -296,5 +296,37 @@ fn testAJumpAfterReopeningKeepsItsRowInViewWhenTheWindowShrinks() {
             "{target} bottom {} > {bottom_pt}",
             row.presented_bottom_pt()
         );
+    }
+}
+
+#[test]
+fn an_unread_divider_stands_below_the_header_only_when_the_new_posts_fill_the_screen() {
+    for height in [54., 1200.] {
+        let mut world = World::w300d();
+        let divider = RowKey(600_299);
+        let index = world.history.len() - 1;
+        world.history[index].height_pt = height;
+        let order = HistoryOrder::new(world.history[index].order.major, -2);
+        world.history.insert(index, WorldRow::new(divider.0, 30., RowFlags::UNREAD_DIVIDER.union(RowFlags::NOT_ANCHORABLE), order));
+        world.loaded = 0..world.history.len();
+        let run = run_checked(
+            Scenario::new("divider", ScenarioStart::Open(OpeningSpec::Unread(index)), 54)
+                .with_world(world)
+                .at(21, ScenarioEvent::Insets { top_pt: Some(104.), bottom_pt: None, curve: Some(MotionCurve::EaseOut { duration: 0.2 }) })
+                .at(50, ScenarioEvent::Input(SimInput::Wheel(-3))),
+            PositionConfiguration::new(),
+            None,
+            &DEFAULT_INVARIANTS,
+        );
+        if height < 100. {
+            let view = Viewport::default();
+            assert!(run.result.row(divider, 0).unwrap().presented_top_pt > view.top_pt + view.height_pt / 2.);
+            run.assert_still(&[divider], 0..=49, default_tolerance(), "opening at the newest post");
+            continue;
+        }
+        run.assert_placed(divider, Viewport::default().top_pt, 0, default_tolerance(), "first frame");
+        run.assert_still(&[divider], 0..=20, default_tolerance(), "opening");
+        run.assert_placed(divider, 104., 49, default_tolerance(), "late panel");
+        assert!(run.decisions().iter().any(|(d, f)| *f == 50 && d.hold_release == Some(HoldRelease::UserInput)));
     }
 }

@@ -1598,6 +1598,59 @@ class BuildTests(unittest.TestCase):
         self.write("shared/bin/Films_FilmService.bundle/asset.txt", "film")
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
 
+    def test_interrupted_external_bridge_link_does_not_leave_a_reusable_product(self):
+        self.shared_windows_build()
+        self.write("packages/Films/Package.swift", 'let bridge = Context.environment["LOOM_RUST_LIBRARY"]')
+        program = self.root / "shared/bin/FilmService.exe"
+        run = build.run
+
+        def interrupted(*command, **options):
+            if "--product" in command:
+                program.write_bytes(b"unfinished")
+                raise OSError("interrupted")
+            return run(*command, **options)
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOOM_RUST_LIBRARY=folder):
+            (Path(folder) / "loom_bridge.lib").write_bytes(b"one")
+            with patch.object(build, "run", interrupted), self.assertRaisesRegex(OSError, "interrupted"):
+                self.helpers()
+
+        def retry(*command, **options):
+            if "FilmService" in command:
+                self.assertFalse(program.exists())
+            return run(*command, **options)
+
+        with patch.object(build, "run", retry):
+            self.assertIn("FilmService", self.helpers())
+
+    def test_external_bridge_replacement_relinks_only_the_consumer(self):
+        self.shared_windows_build()
+        self.write("packages/Films/Package.swift", 'let bridge = Context.environment["LOOM_RUST_LIBRARY"]')
+        program = self.root / "shared/bin/FilmService.exe"
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOOM_RUST_LIBRARY=folder):
+            archive = Path(folder) / "loom_bridge.lib"
+            archive.write_bytes(b"one")
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.check()
+            self.assertEqual(self.helpers(), [])
+            previous = archive.stat()
+            archive.write_bytes(b"two")
+            os.utime(archive, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+            with self.assertRaisesRegex(SystemExit, "older: FilmService"):
+                self.check()
+            run = build.run
+
+            def incremental(*command, **options):
+                if "--product" in command:
+                    self.assertFalse(program.exists())
+                return run(*command, **options)
+
+            with patch.object(build, "run", incremental):
+                self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), [])
+        with patch.object(build, "run", incremental):
+            self.assertEqual(self.helpers(), ["FilmService"])
+
     def test_windows_a_cached_helper_cannot_overwrite_a_rebuilt_helpers_resources(self):
         self.shared_windows_build()
         photo, film = Path("Photos_PhotoCore.resources/asset.txt"), Path("Films_FilmService.bundle/asset.txt")
@@ -3230,21 +3283,23 @@ class SwiftTempDirectoryTests(unittest.TestCase):
     def test_scoped_fallback_and_cleanup(self):
         real = tempfile.TemporaryDirectory
         used = []
-        def temporary(*args, **kwargs):
-            used.append(kwargs["dir"])
-            if kwargs["dir"] == "/tmp":
-                raise PermissionError("unavailable")
-            return real(*args, **kwargs)
-        captured = []
-        def run(command, **kwargs):
-            captured.append(kwargs["env"]["TMPDIR"])
-            self.assertTrue(Path(captured[-1]).is_dir())
-            return subprocess.CompletedProcess(command, 0, stdout="ok")
-        with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
-            self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
-        self.assertEqual(used, ["/tmp", "/var/tmp"])
-        self.assertTrue(captured[0].startswith("/var/tmp/"))
-        self.assertFalse(Path(captured[0]).exists())
+        with real() as fallback:
+            def temporary(*args, **kwargs):
+                used.append(kwargs["dir"])
+                if kwargs["dir"] == "/tmp":
+                    raise PermissionError("unavailable")
+                return real(prefix=kwargs.get("prefix"), dir=fallback)
+            captured = []
+            def run(command, **kwargs):
+                captured.append(kwargs["env"]["TMPDIR"])
+                self.assertTrue(Path(captured[-1]).is_dir())
+                return subprocess.CompletedProcess(command, 0, stdout="ok")
+            with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=temporary), patch.object(build.subprocess, "run", side_effect=run):
+                self.assertEqual(build.run("swift", "--version", TMPDIR="/путь"), "ok")
+            self.assertEqual(used, ["/tmp", "/var/tmp"])
+            self.assertTrue(Path(captured[0]).name.startswith("telegram-swift-"))
+            self.assertEqual(Path(captured[0]).parent, Path(fallback))
+            self.assertFalse(Path(captured[0]).exists())
 
     def test_no_ascii_directory_reports_failure(self):
         with patch.object(build, "SYSTEM", "Linux"), patch.object(build.tempfile, "TemporaryDirectory", side_effect=PermissionError), patch.object(build.subprocess, "run") as run:

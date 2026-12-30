@@ -37,6 +37,29 @@ test "size writes use bytes and reject out-of-bounds steps" {
     expectCall("autoDownload.setSize", count: 1)
 }
 
+test "a custom size keeps the selection guards and disappears after choosing a preset" {
+    scenario("files")
+    set(data: [...data, "fileSize": 57671680])
+    expect(count(sizeChoices()) == 6)
+    handle("select", args: ["other", 3])
+    handle("select", args: ["size", 6])
+    expectCall("autoDownload.setSize", count: 0)
+    handle("select", args: ["size", 5])
+    expectCall("autoDownload.setSize", args: ["file", 104857600], count: 1)
+    set(data: [...data, "fileSize": 104857600])
+    expect(sizeChoices() == sizeLimits)
+}
+
+test "one step left from 55 MB selects 50 MB" {
+    scenario("files")
+    set(data: [...data, "fileSize": 57671680])
+    focus("size")
+    key("left")
+    handle("sliderChange", args: ["size", 29])
+    advance(2000)
+    expectCall("autoDownload.setSize", args: ["file", 52428800], count: 1)
+}
+
 test "a limit between two steps selects the lower step" {
     scenario("files")
     set(data: [...data, "fileSize": 57671680])
@@ -50,4 +73,17 @@ test "a limit between two steps selects the lower step" {
 test "the size section is as far below the switches as on the other pages" {
     scenario("files")
     expect(element("size").frame.y - element("channels").frame.y - element("channels").frame.height > 44)
+}
+
+test "non-video categories reject preload toggles, unknown fields, and photo size writes" {
+    scenario("files")
+    handle("toggle", args: ["preload"])
+    handle("toggle", args: ["unknown"])
+    expectCall("autoDownload.setPreload", count: 0)
+    expectCall("autoDownload.toggle", count: 0)
+
+    set(category: "photo", data: [...data, "fileSize": nil], sizeLimits: [1048576, 5242880])
+    handle("select", args: ["size", 0])
+    handle("select", args: ["other", 0])
+    expectCall("autoDownload.setSize", count: 0)
 }

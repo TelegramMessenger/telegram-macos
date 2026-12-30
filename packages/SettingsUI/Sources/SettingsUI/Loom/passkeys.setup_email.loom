@@ -27,7 +27,7 @@ state button = ["title": "Login.Next", "enabled": true, "destructive": false]
 state titleKey = "LoginEmail.Title"
 
 func urlLike(address) = regexMatches(address, "^([A-Za-z][A-Za-z0-9+.-]*:|//)") == true
-func validEmail(address) = regexMatches(address, "[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z][A-Za-z]") == true && !urlLike(address)
+func validEmail(address) = regexMatches(address, "^[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") == true && !urlLike(address)
 
 func titleFor() = stage == "code" ? "Login.Header.Code" : (hasPattern ? "Login.EnterNewEmailTitle" : "LoginEmail.Title")
 func buttonFor() = stage == "code"
@@ -63,6 +63,7 @@ on codeInput(event) {
             try {
                 await account.verifyLoginEmail("loginEmail.code")
                 if !closed && activeVerify == attempt && stage == "code" {
+                    closed = true
                     activeVerify = 0
                     ui.toast(l10n("Login.EmailChanged"))
                     ui.done(true)
@@ -84,14 +85,15 @@ on primary() {
     if !closed {
         if stage == "email" {
             if activeSend == 0 {
-                if validEmail(email) {
+                let address = trim(email)
+                if validEmail(address) {
                     nextAttempt += 1
                     let attempt = nextAttempt
                     activeSend = attempt
                     error = ""
                     button = buttonFor()
                     try {
-                        let sent = await account.sendLoginEmailCode(email)
+                        let sent = await account.sendLoginEmailCode(address)
                         if !closed && activeSend == attempt && stage == "email" {
                             activeSend = 0
                             if sent != nil && sent.length != nil {

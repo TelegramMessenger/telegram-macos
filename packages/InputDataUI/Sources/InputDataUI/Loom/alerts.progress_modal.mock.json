@@ -4,8 +4,7 @@
   "state": {
     "data": {
       "mode": "pending",
-      "cancellable": true,
-      "hairline": 0.5
+      "cancellable": true
     }
   },
   "scenarios": {
@@ -14,8 +13,7 @@
       "state": {
         "data": {
           "mode": "pending",
-          "cancellable": false,
-          "hairline": 0.5
+          "cancellable": false
         }
       }
     }

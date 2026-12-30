@@ -258,7 +258,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         }
 
         public var attribute: SuggestedPostMessageAttribute {
-            SuggestedPostMessageAttribute(amount: amount, timestamp: date, state: nil)
+            SuggestedPostMessageAttribute(amount: amount?.amount == .zero ? nil : amount, timestamp: date, state: nil)
         }
     }
 

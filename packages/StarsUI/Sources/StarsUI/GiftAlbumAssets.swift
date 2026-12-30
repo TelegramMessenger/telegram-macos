@@ -27,13 +27,9 @@ private final class PeerMediaGiftsChipImages {
     }
 
     func update(collections: [StarGiftCollection]) {
-        var next: [Int32: TelegramMediaFile] = [:]
-        for item in collections {
-            if let icon = item.icon {
-                next[item.id] = icon
-            }
-        }
-        files = next
+        files = Dictionary(collections.compactMap { item in
+            item.icon.map { (item.id, $0) }
+        }, uniquingKeysWith: { _, last in last })
     }
 
     func source(fallback: LoomImageSource?) -> LoomImageSource {
@@ -131,7 +127,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
                                        "canManageGifts": .bool(model?.groupAccess.canManageGifts == true)]))
         chipImages.update(collections: items)
         giftCards.keep(keys)
-        return ["linkPrefix": .string(context.meUrlPrefix), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
+        return ["linkPrefix": .string(context.meUrlPrefix), "boostLevel": .optionalInt((model as? TelegramChannel)?.approximateBoostLevel), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
                 "profileCardColor": surface.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
                 "profileLabelColor": label.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
                 "cardInk": LoomColorComponents.rgbaRecord((surface.map { PlatformColor($0) } ?? theme.colors.accent).readableInk),
@@ -216,7 +212,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
 
         switch option.gift {
         case let .unique(gift):
-            if let controller = LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": option.gift, "source": StarGiftNftSource.quickLook(toPeer, gift), "transaction": transaction, "purpose": profileGiftPurpose(option, sender: fromPeer, refunded: false), "giftsContext": folder as Any, "pinnedInfo": option.reference.map { GiftPinnedInfo(pinnedInfo: option.pinnedToTop, reference: $0) } as Any]) {
+            if let controller = LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": option.gift, "source": StarGiftNftSource.quickLook(toPeer, gift), "transaction": transaction, "purpose": profileGiftPurpose(option, sender: fromPeer, refunded: false), "giftsContext": folder as Any, "pinnedInfo": (album == -1 ? option.reference : nil).map { GiftPinnedInfo(pinnedInfo: option.pinnedToTop, reference: $0) } as Any]) {
                 presentGiftModal(controller, source: source)
             }
         default:

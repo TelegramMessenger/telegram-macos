@@ -18,9 +18,7 @@ public enum OfflineAccountSeed {
         guard started != fixtures else { return }
         started = fixtures
         let deadProxy = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
-        let proxy = updateProxySettingsInteractively(accountManager: accountManager, { _ in
-            return ProxySettings(enabled: true, servers: [deadProxy], activeServer: deadProxy, useForCalls: false)
-        })
+        let proxy = updateProxySettingsInteractively(accountManager: accountManager) { _ in ProxySettings(enabled: true, servers: [deadProxy], activeServer: deadProxy, useForCalls: false) }
         let stress = StressChat.load(fixtures)
         let engine = TelegramEngineUnauthorized(account: account)
         let seed = Signal<Void, NoError> { subscriber in
@@ -31,7 +29,7 @@ public enum OfflineAccountSeed {
         } |> runOn(Queue.concurrentDefaultQueue())
         let populate: Signal<Void, NoError> = engine.debugSeedOfflineAccount { transaction, firstHoles in
             transaction.setState(AuthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: 2, peerId: selfId, state: nil, invalidatedChannels: []))
-            populateStickers(transaction: transaction)
+            populateStickers(transaction: transaction, samples: stress?.stickerSamples ?? [])
             if let stress {
                 transaction.updatePeersInternal([user(selfId, "Orbit", "Lab")], update: { _, updated in updated })
                 storeReactions(transaction: transaction)
@@ -65,8 +63,8 @@ public enum OfflineAccountSeed {
     }
 
     struct Item {
-        let id: Int64
-        let fixture: String
+        let id: Int64, fixture: String
+        var stickerMime: String { fixture.hasSuffix(".webm") ? "video/webm" : fixture.hasSuffix(".webp") ? "image/webp" : "application/x-tgsticker" }
     }
 
     static let voiceItem = Item(id: 9_101, fixture: "voice.ogg")
@@ -213,15 +211,15 @@ public enum OfflineAccountSeed {
 
     private static let stickerPackId = 8_800_001 as Int64, emojiPackId = 8_800_002 as Int64
 
-    static func stickerFile(_ id: Int64, _ emoji: String, pack: StickerPackReference, premium: Bool = false) -> TelegramMediaFile {
+    static func stickerFile(_ id: Int64, _ emoji: String, pack: StickerPackReference, premium: Bool = false, item: Item = items[6]) -> TelegramMediaFile {
         let effects = premium ? [TelegramMediaFile.VideoThumbnail(dimensions: PixelDimensions(width: 512, height: 512), resource: CloudDocumentSizeMediaResource(datacenterId: 2, documentId: id, accessHash: 1, sizeSpec: "f", fileReference: nil))] : []
-        return file(items[6], id: id, mimeType: "application/x-tgsticker", size: 4_096, effects: effects,
-                    attributes: [.Sticker(displayText: emoji, packReference: pack, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
+        return file(item, id: id, mimeType: item.stickerMime, size: 4_096, effects: effects,
+                    attributes: [.Sticker(displayText: emoji, packReference: pack, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: item.fixture)])
     }
 
-    private static func customEmojiFile(_ id: Int64, _ alt: String, pack: StickerPackReference) -> TelegramMediaFile {
-        return file(items[6], id: id, mimeType: "application/x-tgsticker", size: 4_096,
-                    attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack), .ImageSize(size: PixelDimensions(width: 100, height: 100)), .FileName(fileName: "emoji.tgs")])
+    private static func customEmojiFile(_ id: Int64, _ alt: String, pack: StickerPackReference, item: Item) -> TelegramMediaFile {
+        file(item, id: id, mimeType: item.stickerMime, size: 4_096,
+                    attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack), .ImageSize(size: PixelDimensions(width: 100, height: 100)), .FileName(fileName: item.fixture.replacingOccurrences(of: "sticker", with: "emoji"))])
     }
 
     private static func savedGif(_ id: Int64) -> TelegramMediaFile {
@@ -229,12 +227,13 @@ public enum OfflineAccountSeed {
                     attributes: [.Animated, .Video(duration: 2, size: PixelDimensions(width: 400, height: 400), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil), .FileName(fileName: "animation.mp4")])
     }
 
-    private static func populateStickers(transaction: EngineTestTransaction) {
+    private static func populateStickers(transaction: EngineTestTransaction, samples: [Item]) {
         let stickers = EngineItemCollectionId(namespace: Namespaces.ItemCollection.CloudStickerPacks, id: stickerPackId), emoji = EngineItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: emojiPackId)
         let stickerPack = StickerPackReference.id(id: stickerPackId, accessHash: 1), emojiPack = StickerPackReference.id(id: emojiPackId, accessHash: 1)
-        let faces = ["😀", "🎂", "👍", "🔥", "🎉", "❤️"]
-        let files = faces.enumerated().map { stickerFile(8_810_001 + Int64($0.offset), $0.element, pack: stickerPack, premium: $0.offset == faces.count - 1) }
-        let emojis = faces.prefix(4).enumerated().map { customEmojiFile(8_820_001 + Int64($0.offset), $0.element, pack: emojiPack) }
+        let faces = ["😀", "🎂", "👍", "🔥", "🎉", "❤️"] + Array(repeating: "😀", count: max(0, min(samples.count, 120) - 6))
+        func sample(_ index: Int) -> Item { samples.indices.contains(index) ? samples[index] : items[6] }
+        let files = faces.enumerated().map { stickerFile(8_810_001 + Int64($0.offset), $0.element, pack: stickerPack, premium: $0.offset == faces.count - 1, item: sample($0.offset)) }
+        let emojis = faces.prefix(4).enumerated().map { customEmojiFile(8_820_001 + Int64($0.offset), $0.element, pack: emojiPack, item: sample($0.offset)) }
         if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil {
             for emoji in emojis {
                 transaction.storeMediaIfNotPresent(media: TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: emoji.fileId.id), partialReference: nil,

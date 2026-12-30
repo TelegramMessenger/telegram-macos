@@ -131,7 +131,8 @@ enum ChatListSearchRaw {
         if displayPeer.isScam { fields["isScam"] = .bool(true) }
         if displayPeer.isFake { fields["isFake"] = .bool(true) }
         if displayPeer.isPremium { fields["isPremium"] = .bool(true) }
-        if displayPeer.emojiStatus != nil {
+        if let status = displayPeer.emojiStatus {
+            fields["statusFile"] = .string(String(status.fileId))
             fields["hasEmojiStatus"] = .bool(true)
             fields["markWidth"] = .int(Int(PremiumStatusControl.controlSize(displayPeer, false, left: false)?.width ?? 16))
         }
@@ -159,7 +160,7 @@ enum ChatListSearchRaw {
         ]
         if let info = item.threadData?.info {
             fields["title"] = .string(info.title)
-            if let icon = info.icon { fields["icon"] = .int(Int(icon)) }
+            if let icon = info.icon { fields["icon"] = .string(String(icon)) }
             fields["iconColor"] = .int(Int(info.iconColor))
             if item.id == .forum(1) { fields["isGeneral"] = .bool(true) }
         } else if let peer = item.renderedPeer.chatOrMonoforumMainPeer?._asPeer() {
@@ -349,25 +350,12 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         let avatars = self.avatars
         (screen.environment, screen.libraries, screen.images) = (environment, libraries, avatars)
         (screen.state["smoothText"], screen.state["tokens"]) = (.bool(smoothText), LoomSkinHost.chat?.tokens ?? .record(LoomRecord()))
-        screen.layers = { [weak avatars] element in
-            if element.style.image.hasPrefix(ChatListLoomBody.TopicIconLayer.prefix) {
-                return ChatListLoomBody.TopicIconLayer(context: context)
-            }
-            if element.style.image.hasPrefix(LoomEmojiStatusLayer.prefix) {
-                return LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context)
-            }
-            return nil
-        }
     }
 
     func attach(_ screen: LoomScreenController, frame: CGRect, target: SearchControllerTarget, stage: @escaping (String) -> Void) {
         self.target = target
         screen._frameRect = frame
         screen.isEmbeddedPage = true
-        let accountMedia = screen.media
-        screen.media = { element, changed in
-            element.style.image.hasPrefix(LoomEmojiStatusLayer.prefix) ? nil : accountMedia?(element, changed)
-        }
         self.screen = screen
         if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
@@ -657,6 +645,17 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }, unavailable: { if valid() { unavailable() } })
     }
 
+    private let frames = ChatListLoomRows.RowFrames()
+
+    private func withFrames(_ value: Value) -> Value {
+        guard case var .record(row) = value, let key = row["id"]?.asString, let context else { return value }
+        let topic = row["topicFile"]?.asString
+        guard let id = (topic ?? row["mark"]?.asString).flatMap(Int64.init),
+              let source = frames.source(id, row: key, context: context, topic: topic != nil) else { return value }
+        row[topic == nil ? "mark" : "topicIcon"] = .string(source)
+        return .record(row)
+    }
+
     func apply(_ evaluated: ChatListSearchEvaluated, location: ChatLocation?, scrollToTop: Bool, keepSelection: Bool) {
         if evaluated.showingPrevious {
             pendingScrollToTop = pendingScrollToTop || scrollToTop
@@ -683,7 +682,8 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             }
         }
         _ = shownPage.swap(placements.contains { $0.value.kind != "loading" } ? evaluated.payload.page : nil)
-        _ = screen?.handle("setResults", [.list(evaluated.records)])
+        frames.tokens = frames.tokens.filter { placements[$0.key] != nil }
+        _ = screen?.handle("setResults", [.list(evaluated.records.map(withFrames))])
         if resetScroll { self.scrollToTop() }
         let unlock = evaluated.payload.unlockTimestamp
         let approvalChanged = approvalUnlockTimestamp != unlock
@@ -833,7 +833,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         autoreleasepool {
             guard let context, let ref = currentPayload?.messagesByKey[key],
                   let item = makeSearchMessageRow(ref, context: context, target: target, initialSize: size) else { return .null }
-            return Self.messageRecord(item, key: key, token: token, accountPeerId: context.peerId)
+            return withFrames(Self.messageRecord(item, key: key, token: token, accountPeerId: context.peerId))
         }
     }
 
@@ -878,14 +878,14 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             if item.leftInset >= 70 {
                 fields["avatar"] = .string(peer.id == accountPeerId ? ChatListLoomRows.savedAvatar : LoomPeerAvatars.name(peer.id))
             } else if case let .topic(id, data) = item.mode {
-                let icon = "\(data.info.icon ?? 0):\(data.info.iconColor):\(id == 1 ? 1 : 0):\(data.info.title)"
+                if let file = data.info.icon { fields["topicFile"] = .string(String(file)) }
+                let icon = "0:\(data.info.iconColor):\(id == 1 ? 1 : 0):\(data.info.title)"
                 fields["topicIcon"] = .string("chatlist-topic:0:" + icon)
-                fields["topicIconActive"] = .string("chatlist-topic:1:" + icon)
             }
             if peer.id != accountPeerId, !item.isTopic {
                 if let badge = PremiumStatusControl.badge(peer) { fields["verification"] = .string(badge.icon) }
-                if peer.emojiStatus != nil {
-                    fields["mark"] = .string("peerStatus:\(peer.id.toInt64())")
+                if let status = peer.emojiStatus {
+                    fields["mark"] = .string(String(status.fileId))
                     fields["markWidth"] = .int(Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16))
                 }
             }

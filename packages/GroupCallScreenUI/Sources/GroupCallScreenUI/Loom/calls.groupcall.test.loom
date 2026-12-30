@@ -3531,3 +3531,9 @@ test "the number of people in a call is grouped" {
 test "the stream notice keeps the channel name literal" {
     expect(streamErrorText(["isCreator": false, "title": "**News**"]) == l10n("VoiceChat.RTMP.ViewerError", "**News**"))
 }
+
+test "the words under the buttons of a call keep the capitals of German nouns" {
+    fixture("narrow-video")
+    set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
+    expect(element("message-btn-label").text == "Settings")
+}

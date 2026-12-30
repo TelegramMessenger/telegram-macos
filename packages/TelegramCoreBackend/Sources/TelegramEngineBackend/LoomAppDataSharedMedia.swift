@@ -126,4 +126,21 @@ public extension TelegramEngine {
     func refreshStoryStats(peerIds: [EnginePeer.Id]) {
         account.viewTracker.refreshStoryStatsForPeerIds(peerIds: peerIds)
     }
+    func shareBotContact(_ bot: EnginePeer.Id, unblock: Bool, blocked: @escaping () -> BlockedPeersContext?) -> Signal<Bool, NoError> {
+        account.postbox.loadedPeerWithId(account.peerId) |> deliverOnMainQueue |> mapToSignal { [account] peer -> Signal<Bool, NoError> in
+            guard let peer = peer as? TelegramUser, let phone = peer.phone, !phone.isEmpty else { return .complete() }
+            let contact = TelegramMediaContact(firstName: peer.firstName ?? "", lastName: peer.lastName ?? "", phoneNumber: phone, peerId: peer.id, vCardData: nil)
+            let send = enqueueMessages(account: account, peerId: bot, messages: [
+                .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: contact), threadId: nil,
+                         replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+            ]) |> mapToSignal { ids -> Signal<Bool, NoError> in
+                guard let id = ids.first ?? nil else { return .single(true) }
+                return account.pendingMessageManager.pendingMessageStatus(id) |> filter { $0.0 == nil } |> take(1) |> map { _ in true }
+            }
+            guard unblock else { return send }
+            guard let context = blocked() else { return .complete() }
+            return context.remove(peerId: bot) |> deliverOnMainQueue |> map { _ in false }
+            |> then(send |> castError(BlockedPeersContextRemoveError.self)) |> `catch` { _ in .complete() }
+        }
+    }
 }

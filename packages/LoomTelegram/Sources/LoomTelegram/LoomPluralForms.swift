@@ -1,4 +1,4 @@
-import NumberPluralization
+import TelegramRust
 
 public struct LoomPluralForms {
     private static let million: UInt = 1_000_000
@@ -12,6 +12,6 @@ public struct LoomPluralForms {
         let count = count.magnitude
         let number = Int32(count < Self.million ? count : Self.million + count % Self.million)
         let form = numberPluralizationForm(language, number)
-        return ((count == 0 ? [.zero] : []) + [form, .other]).map { "_" + $0.rawValue }
+        return ((count == 0 ? [.zero] : []) + [form, .other]).map { "_" + $0.name }
     }
 }

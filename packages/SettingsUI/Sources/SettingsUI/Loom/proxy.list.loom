@@ -55,9 +55,11 @@ func proxyConnectionStatus(server, phase) {
     return phase == "unavailable" ? l10n("ProxySettings.Item.NotAvailable") : l10n("ProxySettings.Web.NotTested")
 }
 
+func serverEndpoint(server) = (server.address ?? "") != "" ? server.address : server.host + ":" + server.port
+
 component ProxyRow(server, last) {
     let kind = server.kind == "mtp" ? l10n("ProxySettings.MTP") : (server.kind == "web" ? l10n("ProxySettings.WEB") : l10n("ProxySettings.Socks5"))
-    let endpoint = server.address != "" ? server.address : server.host + ":" + server.port
+    let endpoint = serverEndpoint(server)
     if measureButtons {
         let phase = proxyConnectionState(server)
         let status = proxyConnectionStatus(server, phase)
@@ -123,7 +125,7 @@ component ProxyRow(server, last) {
                     .onTap { proxy.edit(server.id) }.accessibility(l10n("VoiceOver.Common.Info"), role: "button")
             }
         }.onTap { proxy.connect(server.id) }.id(server.id)
-            .accessibility(server.address != "" ? server.address : server.host + ":" + server.port, role: "buttonWithChildren", value: status)
+            .accessibility(serverEndpoint(server), role: "buttonWithChildren", value: status)
             .accessibilityAction([l10n("VoiceOver.Common.Info"), l10n("VoiceOver.Common.Delete")]) {
                 if action == 0 { proxy.edit(server.id) } else { emit("askRemove", server.id) }
             }
@@ -153,7 +155,7 @@ on removeConfirmed() {
 }
 on askRemove(id) {
     let server = first(serverList(known), server => server.id == id)
-    if server != nil && (await ui.ask(removals.proxy(server.host + ":" + server.port))).ok { proxy.remove(id) }
+    if server != nil && (await ui.ask(removals.proxy(serverEndpoint(server)))).ok { proxy.remove(id) }
 }
 on proxyImportFailed() { ui.toast(l10n("ProxySettings.InvalidClipboard")) }
 

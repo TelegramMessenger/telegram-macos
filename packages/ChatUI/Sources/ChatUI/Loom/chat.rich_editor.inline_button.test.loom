@@ -140,3 +140,20 @@ test "every action shows only its own field, and the explanation of a fixed acti
     expect(!element("url").exists && !element("user").exists)
     expect(element("label").frame.y < element("action").frame.y && element("action").frame.y < element("actionNote").frame.y)
 }
+
+test "hidden style, hidden delete, mismatched user picker, invalid action, and repeat submit are ignored" {
+    set(label: "Alice", actionKind: "copyText", actionText: "Code", isBlockPill: true, showsDelete: false)
+    handle("appear")
+    handle("open", args: ["style.link"])
+    expect(style == "none")
+    handle("open", args: ["user"])
+    expectCall("ui.pickPeer", count: 0)
+    handle("open", args: ["delete"])
+    expectCall("ui.done", count: 0)
+    handle("actionPicked", args: ["invalid"])
+    expect(actionKind == "copyText")
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}

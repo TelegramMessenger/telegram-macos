@@ -147,3 +147,23 @@ test "import waits for the wallet tooltip reset" {
     handle("walletTooltipReset")
     expectCall("ui.done", args: ["imported"], count: 1)
 }
+
+test "word submission and word count changes are ignored while submitting" {
+    set(data: ["ready": true, "mode": "importWallet", "phase": "wallet", "words": ["mnemonic"], "suggestions": ["index": 0, "chips": 2], "isImporting": true, "hasActiveOperation": false, "pending": true, "didCompleteVerification": false, "hasPasteboardText": false, "verificationIndices": [], "mismatchedIndices": []])
+    handle("wordSubmit", args: [0])
+    handle("select", args: ["word_count", 1])
+    expectCall("app.applySuggestion", count: 0)
+    expectCall("app.submitWords", count: 0)
+    expectCall("app.wordCount", count: 0)
+}
+
+test "closing backup verification does not stack confirmation dialogs" {
+    set(backupVerification: true, askingClose: true)
+    handle("close")
+    expectCall("ui.ask", count: 0)
+    expectCall("app.cancelSecret", count: 0)
+    set(askingClose: false)
+    handle("close")
+    expectCall("ui.ask", count: 1)
+    expect(askingClose == false)
+}

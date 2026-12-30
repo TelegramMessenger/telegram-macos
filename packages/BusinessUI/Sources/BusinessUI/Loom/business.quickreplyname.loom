@@ -20,12 +20,14 @@ state unsaved = false from ui.unsaved(hasDraft())
 let shortcutLimit = 32
 
 func cleanName(text) = regexExtract(text, "[\\p{L}\\p{M}\\p{N}_]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_])?") ?? ""
-func hasDraft() = name != initial
+func hasDraft() = !submitted && name != initial
 
 on appear() { heading = initial == "" ? "Business.QuickReply.Add.Info" : "Business.QuickReply.Edit.Info" }
 on input(id, raw) {
-    name = cleanName(raw)
-    error = ""
+    if !submitted {
+        name = cleanName(raw)
+        error = ""
+    }
 }
 on submit(id) { emit("primary") }
 on primary() {

@@ -11,6 +11,15 @@ test "tiles word their duration, views and date from raw values" {
     expect(storyDetails(["duration": nil, "views": nil]) == "")
 }
 
+test "unknown story totals stay out of the subtitle" {
+    set(results: ["ready": true, "loading": true, "hasCache": false, "hasMore": true, "totalCount": 0, "items": []])
+    handle("change", args: ["results"])
+    expect(subtitle == "")
+    set(results: [...results, "loading": false])
+    handle("change", args: ["results"])
+    expect(subtitle == "")
+}
+
 test "the stories found are counted with the separator of the region" {
     set(results: ["ready": true, "loading": false, "hasCache": false, "hasMore": false, "totalCount": 12345, "items": []])
     handle("change", args: ["results"])

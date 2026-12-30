@@ -6,7 +6,7 @@ import TelegramCore
 
 final class ChatListStateProjectionTests: ChatListTestCase {
     func testProjectionTracksOnlyObservedFieldsAndActivities() {
-        let state = PeerListState(proxySettings: .defaultSettings, connectionStatus: .online(proxyAddress: nil), splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .default, selectedForum: nil, stories: nil, isContacts: false, filterData: FilterData(requestTimestamp: 10), presentation: theme)
+        let state = PeerListState(proxySettings: .defaultSettings, connectionStatus: .online(proxyAddress: nil), splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .init(archive: .normal, generalTopic: nil, promo: []), selectedForum: nil, stories: nil, isContacts: false, filterData: FilterData(requestTimestamp: 10), presentation: theme)
         var ignored = state
         ignored.connectionStatus = .waitingForNetwork; ignored.searchQuery = "q"; ignored.searchState = .Focus
         ignored.hasDownloads = true; ignored.isContacts = true

@@ -104,8 +104,6 @@ public struct HLSBandwidthEstimator: Equatable {
     
     // hls.js's `resetEstimator(value)`.
     public mutating func reset(defaultEstimate: Double) {
-        self.defaultEstimate = defaultEstimate
-        self.fast = HLSEWMA(halfLife: HLSBandwidthEstimator.fastHalfLife)
-        self.slow = HLSEWMA(halfLife: HLSBandwidthEstimator.slowHalfLife)
+        self = Self(defaultEstimate: defaultEstimate)
     }
 }

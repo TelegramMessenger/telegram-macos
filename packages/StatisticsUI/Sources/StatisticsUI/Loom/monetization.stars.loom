@@ -5,6 +5,7 @@ title "Fragment.Stars.Title"
 meta analytics = "peer_info.stars_balance"
 meta priority = "medium"
 
+import account
 import amounts from "telegram:amounts"
 import format
 import monetization
@@ -15,6 +16,7 @@ import timer from "telegram:timer"
 
 state peerId = ""
 state dashboard = ["loaded": false, "chart": nil] from monetization.stars(peerId)
+state withdrawalMinimum = nil from account.config("stars_revenue_withdrawal_min")
 state mode = "all"
 state clockRunning = false
 state checking = false
@@ -25,6 +27,7 @@ func filterTitle(key) = l10n(["all": "Star.List.Transactions.All", "incoming": "
 func remaining() = dashboard.withdrawalDeadline == nil ? -1 : dashboard.withdrawalDeadline - floor(now + (dashboard.clockOffset ?? 0))
 func availablePositive() = hasPositiveBalance(dashboard.available, dashboard.availableNanos)
 func canWithdraw() = dashboard.withdrawEnabled && availablePositive() && (dashboard.withdrawalDeadline == nil || (now > 0 && remaining() < 0))
+func minimumText(value) = amounts.groupStars(l10n("Fragment.Stars.MinWithdraw", value), value)
 
 on change(slot) {
     if slot == "dashboard" {
@@ -55,11 +58,13 @@ on withdrawChosen(amount) {
 }
 
 on withdrawChecked(amount, result) {
-    checking = false
-    if result == "tooFresh" { ui.info(l10n("Monetization.Withdraw.Error.Text")) }
-    if result == "unknown" { ui.info(l10n("UnknownError")) }
-    if result == "password" {
-        monetization.authorizeWithdrawal(peerId, "withdrawalURL", amount, l10n("Monetization.Withdraw.EnterPassword.Title"), l10n("Monetization.Withdraw.EnterPassword.Text"), l10n("Login.FloodWait"), l10n("Monetization.Withdraw.Error.Text"), "")
+    if checking {
+        checking = false
+        if result == "tooFresh" { ui.info(l10n("Monetization.Withdraw.Error.Text")) }
+        if result == "unknown" { ui.info(l10n("UnknownError")) }
+        if result == "password" {
+            monetization.authorizeWithdrawal(peerId, "withdrawalURL", amount, l10n("Monetization.Withdraw.EnterPassword.Title"), l10n("Monetization.Withdraw.EnterPassword.Text"), l10n("Login.FloodWait"), l10n("Monetization.Withdraw.Error.Text"), minimumText(withdrawalMinimum ?? 1000))
+        }
     }
 }
 

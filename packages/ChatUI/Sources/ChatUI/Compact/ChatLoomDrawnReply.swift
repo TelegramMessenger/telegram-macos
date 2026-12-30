@@ -82,7 +82,7 @@ enum ChatLoomDrawnReply {
             return (prefix + part.id, layout.withPaletteIdentity(palette))
         }
         let admitted: ChatLoomAdmittedTexts?
-        switch ChatLoomAdmittedTexts.admit(batch, in: registry, remainingEntries: remainingEntries,
+        switch ChatLoomAdmittedTexts.admit(batch, in: registry, images: store, remainingEntries: remainingEntries,
                                           remainingCost: remainingCost, requireSpanGenerations: false) {
         case let .success(value): admitted = value
         case .failure where textPreview: admitted = nil
@@ -95,8 +95,8 @@ enum ChatLoomDrawnReply {
             let string = part.text.layout.label.string
             let host = prefix + part.id
             let spans: Value
-            if let generation = registeredText[host], let gen = Int(exactly: generation) {
-                spans = LoomHostText.spans(id: host, generation: gen, text: string)
+            if let admitted, let generation = registeredText[host], let gen = Int(exactly: generation) {
+                spans = admitted.spans(id: host, generation: gen, text: string)
             } else {
                 var emoji: [String: TextInputTextCustomEmojiAttribute] = [:]
                 let parts = part.spans?.displayRecords(emojis: &emoji) ?? .list([])
@@ -194,6 +194,7 @@ final class ChatLoomReplySurface {
     private let registry: LoomHostText
     private let images: ChatLoomBubbleImages
     private var names: [String] = []
+    private var frames: [FrameSourceRegistration] = []
     private var registrations: [ChatLoomTextBubble.Registration] = []
     private var revision = 0
 
@@ -203,7 +204,7 @@ final class ChatLoomReplySurface {
         var theme = theme
         let fallback = theme.images
         theme.images = { [weak images] name in images?.image(name) ?? fallback?(name) }
-        let source = ChatLoomDrawnInlineEmoji().attach(context: context, fallback: nil)
+        let source = images.inlineEmoji.attach(context: context, fallback: nil)
         self.registry = registry
         self.images = images
         self.view = LoomView(document: document, theme: theme, frame: bounds, images: source, trust: .app,
@@ -226,6 +227,7 @@ final class ChatLoomReplySurface {
             return ChatLoomDrawnReply.admit(model, frame: frame, prefix: "reply-surface-\(revision).", palette: view.theme.identity,
                                            registry: registry, images: images, remainingEntries: 4, remainingCost: 128 * 1024, textPreview: textPreview)
         }
+        frames = presentation == nil ? [] : images.frameRegistrations
         let nextNames = images.endScope()
         view.set("reply", presentation?.value ?? .null)
         view.updateNow()

@@ -85,6 +85,10 @@ on open(id) {
 
 on link(url) { navigate.username("stickers") }
 
+on submit(id) {
+    if id == "packLink" { emit("done") }
+}
+
 on done() {
     if savable() {
         saving = true
@@ -97,10 +101,10 @@ on done() {
         let outcome = saveReplyOutcome(reply)
         if outcome.saved {
             ui.done()
-        } else if outcome.showError {
+        } else {
             saving = false
             syncBar()
-            ui.info(l10n("UnknownError"))
+            if outcome.showError { ui.info(l10n("UnknownError")) }
         }
     }
 }

@@ -1,6 +1,5 @@
 import Foundation
 import LocalAgent
-import LoomCore
 
 extension AIAssistantStatusWidget.State {
     var card: AIAssistantStatusCard {

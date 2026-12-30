@@ -37,6 +37,7 @@ import "./stars.shared.loom"
 state giftStarsRate = nil from account.config("stars_usd_sell_rate_x1000")
 state giftTonRate = nil from account.config("ton_usd_rate")
 state explorerBase = nil from account.config("ton_blockchain_explorer_url")
+state pinnedLimit = nil from account.config("stargifts_pinned_to_top_limit")
 state keepOriginalInfo = true
 state starFunds = nil from account.stars()
 state unlisting = false
@@ -61,6 +62,7 @@ state data = [
     "header": [
         "uniqueTitle": nil,
         "uniqueNumber": nil,
+        "uniqueSlug": nil,
         "wearPeerTitle": nil,
         "infoPeerName": nil,
         "models": [],
@@ -74,7 +76,6 @@ state data = [
         "modelKey": "",
         "modelRev": 0,
         "avatarKey": "",
-        "wearGift": nil,
         "glassTint": "",
         "craftGlassTint": "",
         "tintLightness": 0,
@@ -393,7 +394,7 @@ func giftInfo(d, h) =
     : h.authorName != nil ? "@" + h.authorName
     : modelInfo(h)
 
-func wearTooltip(gift) = gift != nil ? "\(gift.title) #\(gift.number)" : ""
+func wearTooltip(h) = h.uniqueTitle != nil && h.uniqueNumber != nil ? "\(h.uniqueTitle) #\(h.uniqueNumber)" : ""
 
 func giftOption(image, title, info) = ["image": image, "title": title, "text": info]
 func wearOptions() = [
@@ -592,8 +593,13 @@ on performAction(id, menu) {
     } else if canClose && !resalePending && !loadingNext && working == "" {
         menuAction = menu
         let pinned = data.menu != nil ? data.menu.pinned : nil
+        let limit = pinnedLimit ?? 6
+        if id == "pin" && pinned == false && (data.menu.pinnedOthers ?? 0) >= limit {
+            ui.toast(l10n("PeerInfo.Gifts.PinLimit", limit))
+            return
+        }
         if id == "copyLink" || id == "share" {
-            let link = collectibleLink(data.header.linkPrefix, data.header.uniqueTitle, data.header.uniqueNumber)
+            let link = collectibleLink(data.header.linkPrefix, data.header.uniqueSlug)
             if link != "" {
                 if id == "share" { ui.share(link) }
                 else { ui.copy(link, data.menu != nil ? l10n("Context.Alert.Copied") : "") }
@@ -774,8 +780,8 @@ component GiftDetailBody(metrics) {
                                         CollectibleTitle(variant: .compact, h: h)
                                         if h.modelKey != "" {
                                             Media(h.modelKey).value(h.modelRev).frame(width: 25, height: 25).offsetY(-3).pressScale(1.03)
-                                                .onTap { ui.toast(wearTooltip(h.wearGift)) }
-                                                .accessibility(wearTooltip(h.wearGift), role: "button")
+                                                .onTap { ui.toast(wearTooltip(h)) }
+                                                .accessibility(wearTooltip(h), role: "button")
                                                 .id("wearBadge")
                                 }
                                     }.padding(h: infoInset).offsetX(3)
@@ -895,7 +901,7 @@ component GiftDetailBody(metrics) {
                         } else {
                             VStack(spacing: 0, alignment: .center) {
                                 let wearing = data.mode == "previewWear"
-                                let wearTitle = wearing ? l10n("Star.Nft.Wear.Title", wearTooltip(h.wearGift)) : ""
+                                let wearTitle = wearing ? l10n("Star.Nft.Wear.Title", wearTooltip(h)) : ""
                                 if wearTitle != "" {
                                     Label(text: wearTitle, role: .titleMedium).textAlign(.center)
                                         .padding(h: infoInset).fillWidth().id("wearTitle")

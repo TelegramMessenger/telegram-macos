@@ -11,7 +11,7 @@ public final class ChatListSearchField {
     private static let bundled: Document = (try? LoomScreenSource.bundled(id: documentID, bundle: .module).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
 
     let loom: LoomSearchField
-    private lazy var chrome: LoomView = loom.makeLoomPresentation(document: Self.bundled)
+    public private(set) lazy var searchView: LoomView = loom.makeLoomPresentation(document: Self.bundled)
     private var resolved: Document?
     private var changes: LoomOverrideWatcher.Subscription?
     private let _searchValue = ValuePromise(SearchState(state: .None, request: nil), ignoreRepeated: true)
@@ -47,54 +47,40 @@ public final class ChatListSearchField {
         _searchValue.set(value)
     }
 
-    deinit {
-        removeHandlers()
-    }
+    deinit { removeHandlers() }
 
-    public var searchView: LoomView { chrome }
-
-    func place(_ placement: Double) {
-        _ = chrome.handle("searchPlacement", [.double(placement)])
+    func place(_ placement: Double, hint: String) {
+        let embedded = placement == 2
+        if loom.isLeftOriented != embedded || loom.style.placeholder != hint {
+            loom.isLeftOriented = embedded
+            refreshSearchStyle(hint)
+        }
+        _ = searchView.handle("searchPlacement", [.double(placement)])
     }
 
     func attach(_ environment: LoomUIEnvironment) {
         let (document, origin) = environment.resolver.resolve(id: Self.documentID, bundled: Self.bundled)
         let context = LoomSkinHost.style?(Self.documentID, environment.refreshTheme(), origin) ?? environment.context
-        if resolved == document { chrome.update(theme: context) }
-        else { chrome.update(context: context, document: document); resolved = document }
+        if resolved == document { searchView.update(theme: context) }
+        else { searchView.update(context: context, document: document); resolved = document }
         changes = changes ?? environment.resolver.directory.map(LoomOverrideWatcher.shared)?.observe(id: Self.documentID, prepare: {}) { [weak self] _ in self?.attach(environment) }
     }
 
-    public var state: SearchFieldState {
-        return loom.state == .focus ? .Focus : .None
-    }
-
+    public var state: SearchFieldState { loom.state == .focus ? .Focus : .None }
     public var query: String { loom.query }
-
     public var isEmpty: Bool { loom.isEmpty }
-
     public var input: LoomFocusTarget? { loom.textInput }
-
     public var searchValue: Signal<SearchState, NoError> { _searchValue.get() }
-
     public var isLoading: Bool { get { loom.isLoading } set { loom.isLoading = newValue } }
 
-    var embeddedInPill: Bool = false {
-        didSet {
-            guard oldValue != embeddedInPill else { return }
-            loom.isLeftOriented = embeddedInPill
-            refreshSearchStyle()
-        }
-    }
-
-    private static func currentStyle() -> LoomSearchField.Style {
-        style(SearchTheme(theme.colors.background, theme.search.iconColor, { LoomKeyNames.label(L.chatList.searchPlaceholder) }, theme.search.textColor, theme.search.placeholderColor),
+    private static func currentStyle(_ hint: String = "") -> LoomSearchField.Style {
+        style(SearchTheme(theme.colors.background, theme.search.iconColor, { hint }, theme.search.textColor, theme.search.placeholderColor),
               imageScale: theme.scaleFactor)
     }
 
-    func refreshSearchStyle() {
-        var style = Self.currentStyle()
-        if embeddedInPill { style.background = PlatformColor.clear.cgColor }
+    func refreshSearchStyle(_ hint: String? = nil) {
+        var style = Self.currentStyle(hint ?? loom.style.placeholder)
+        if loom.isLeftOriented { style.background = PlatformColor.clear.cgColor }
         loom.style = style
     }
 
@@ -104,15 +90,9 @@ public final class ChatListSearchField {
 
     public func setString(_ string: String) { loom.setString(string) }
 
-    public func cancel(_ animated: Bool) {
-        loom.cancel(animated)
-    }
-
+    public func cancel(_ animated: Bool) { loom.cancel(animated) }
     public func cancelSearch() { loom.cancelSearch() }
-
-    func toggle() {
-        if state == .Focus { cancelSearch() } else { change(state: .Focus, true) }
-    }
+    func toggle() { loom.focus() }
 
     private func installHandlers() {
         guard let window = loom.window as? HandlerWindow else { return }

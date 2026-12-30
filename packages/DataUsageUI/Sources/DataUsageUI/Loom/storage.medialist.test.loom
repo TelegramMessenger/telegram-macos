@@ -64,3 +64,17 @@ test "the menu of a selected file offers to deselect it" {
     handle("menuPicked", args: [["action": "select", "message": "other"]])
     expectCall("storageMedia.select", args: ["other", "select"], count: 1)
 }
+
+test "context menu actions ignore items that left the list" {
+    set(tab: "files", width: 600, data: ["ready": true, "editing": false, "items": [
+        ["id": "present", "kind": "file", "art": "media:present", "name": "Report.pdf", "bytes": 2_000_000, "timestamp": 1_766_000_000, "picked": false]
+    ]])
+    handle("menuPicked", args: [["action": "preview", "message": "gone"]])
+    handle("menuPicked", args: [["action": "show", "message": "gone"]])
+    handle("menuPicked", args: [["action": "select", "message": "gone"]])
+    handle("menuPicked", args: [["action": "clear", "message": "gone"]])
+    expectCall("storageMedia.preview", count: 0)
+    expectCall("storageMedia.showInChat", count: 0)
+    expectCall("storageMedia.select", count: 0)
+    expectCall("ui.confirm", count: 0)
+}

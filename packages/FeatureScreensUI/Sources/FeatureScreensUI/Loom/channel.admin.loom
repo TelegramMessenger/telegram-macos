@@ -14,9 +14,11 @@ meta analytics = "peer_info.admins.rights"
 
 import ui
 import text
+import time
 import peers
 import channelAdmin
 import removals from "telegram:removals"
+import "telegram:refusals"
 import "./channel.admin.errors.loom"
 import "./channel.admin.labels.loom"
 
@@ -34,7 +36,6 @@ state expanded = []
 state joinRequests = nil
 state joinRequestsSaved = nil
 state updating = false
-state pending = nil
 state loaded = false
 state busy = ""
 state button = ["title": "Modal.Save", "enabled": false, "loading": false]
@@ -65,12 +66,12 @@ func known() = info.kind != "" && info.admin.id != ""
 func joinRequestsOn() = joinRequests ?? info.guardBot
 func guardBotOn() = joinRequestsOn() && info.admin.guardBot
 func one(id) = ["id": id, "subs": []]
-func group(id, subs) = ["id": id, "subs": subs]
+func group(id, subs) = ["id": id, "subs": editable() ? within(subs, myRights()) : subs]
 func messages() = group("messages", ["postMessages", "editMessages", "deleteMessages"])
 func stories() = group("stories", ["postStories", "editStories", "deleteStories"])
 func order() = info.kind == "broadcast" ? [one("changeInfo"), messages(), stories(), one("manageDirect"), one("inviteUsers"), one("manageCalls"), one("manageWelcomeMessages"), one("addAdmins")]
-    : info.kind == "forum" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("pinMessages"), one("manageTopics"), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
-    : info.kind == "supergroup" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("pinMessages"), stories(), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
+    : info.kind == "forum" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("manageRanks"), one("pinMessages"), one("manageTopics"), stories(), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
+    : info.kind == "supergroup" ? [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("manageRanks"), one("pinMessages"), stories(), one("manageCalls"), one("manageWelcomeMessages"), one("anonymous"), one("addAdmins")]
     : [one("changeInfo"), one("deleteMessages"), one("banUsers"), one("inviteUsers"), one("manageCalls"), one("manageWelcomeMessages"), one("pinMessages"), one("anonymous"), one("addAdmins")]
 func visible() = info.kind == "group" ? filter(order(), x => contains(info.mask, x.id))
     : filter(order(), x => count(x.subs) == 0 ? contains(myRights(), x.id) : any(x.subs, s => contains(myRights(), s)))
@@ -174,13 +175,13 @@ on input(id, raw) {
 }
 
 on right(id) {
-    if !updating { edits = setAll(rights(), [id], !contains(rights(), id)) }
+    if !updating && editable() && contains(myRights(), id) { edits = setAll(rights(), [id], !contains(rights(), id)) }
 }
 
 on rightGroup(id) {
-    if !updating {
-        let subs = first(filter(order(), x => x.id == id)).subs
-        edits = setAll(rights(), subs, !all(subs, s => contains(rights(), s)))
+    if !updating && editable() {
+        let subs = first(visible(), x => x.id == id)?.subs ?? []
+        if count(subs) > 0 { edits = setAll(rights(), subs, !all(subs, s => contains(rights(), s))) }
     }
 }
 
@@ -205,29 +206,28 @@ func setApproval(on) {
     busy = "approval"
     button = primaryButton()
     joinRequests = on
-    channelAdmin.joinRequests(peerId, adminId, on ? "approvalOn" : "approvalOff", on)
-}
-
-on approveMembers() { setApproval(true) }
-
-func approvalAnswered(e, on) {
-    if busy != "approval" || joinRequests != on { return }
+    var failure = nil
+    try { failure = await race(channelAdmin.joinRequests(peerId, adminId, on), time.sleep(saveReplyTimeout)) } catch e { failure = e }
     busy = ""
     button = primaryButton()
-    if e == "" { joinRequestsSaved = on } else {
+    if failure == nil { joinRequestsSaved = on } else {
         joinRequests = joinRequestsSaved
         ui.info(l10n("UnknownError"))
     }
 }
-on approvalOn(e) { approvalAnswered(e, true) }
-on approvalOff(e) { approvalAnswered(e, false) }
+
+on approveMembers() { setApproval(true) }
 
 on open(id) {
     if id == "dismiss" && canDismiss() && !updating && busy == "" {
         let answer = await ui.ask(removals.admin())
         if answer.ok && canDismiss() && !updating && busy == "" {
             updating = true
-            if info.kind == "group" { channelAdmin.removeGroupAdmin(peerId, adminId, "dismissed") } else { channelAdmin.update(peerId, adminId, "dismissed", nil, rank, false) }
+            try {
+                let late = info.kind == "group" ? await race(channelAdmin.removeGroupAdmin(peerId, adminId), time.sleep(saveReplyTimeout))
+                    : await race(channelAdmin.update(peerId, adminId, nil, rank, false), time.sleep(saveReplyTimeout))
+                emit("dismissed", late == nil ? "" : "failed")
+            } catch e { if e != "cancelled" { emit("dismissed", e) } }
         }
     }
     if id == "transfer" && busy == "" && !updating {
@@ -255,6 +255,16 @@ on transferConfirmed() {
 }
 
 func beginSave() { updating = true; busy = "save"; button = primaryButton() }
+func save(call, flags) {
+    beginSave()
+    try {
+        let late = call == "upgrade" ? await channelAdmin.upgrade(peerId, adminId, flags, rank, guardBotOn())
+            : call == "addGroupAdmin" ? await race(channelAdmin.addGroupAdmin(peerId, adminId), time.sleep(saveReplyTimeout))
+            : call == "joinRequests" ? await race(channelAdmin.joinRequests(peerId, adminId, true), time.sleep(saveReplyTimeout))
+            : await race(channelAdmin.update(peerId, adminId, flags, rank, guardBotOn()), time.sleep(saveReplyTimeout))
+        emit("saved", late == nil ? "" : "failed")
+    } catch e { if e != "cancelled" { emit("saved", e) } }
+}
 func startTransfer() { channelAdmin.transfer(peerId, adminId, "transferred", l10n("Channel.Admin.TransferOwnership.Password.Title"), l10n("Channel.Admin.TransferOwnership.Password.Desc"), transferErrors()) }
 
 on transferChecked(e) {
@@ -305,42 +315,29 @@ on saveChannel() {
         if flags == nil && participant.kind == "creator" && rank != initialRank { flags = participant.rights ?? info.groupMask }
         if flags == nil && participant.kind == "member" && !participant.admin { flags = within(info.mask, rights()) }
         if flags == nil && rank != initialRank { flags = participant.rights }
-        if flags != nil {
-            beginSave()
-            channelAdmin.update(peerId, adminId, "saved", flags, rank, guardBotOn())
-        } else if guardBotOn() {
-            beginSave()
-            channelAdmin.joinRequests(peerId, adminId, "saved", true)
-        } else {
-            ui.done()
-        }
+        if flags != nil { save("update", flags) } else if guardBotOn() { save("joinRequests", nil) } else { ui.done() }
     } else if canEditRights() && info.admin.id != "" {
-        beginSave()
-        pending = within(info.mask, rights())
-        if info.admin.bot { channelAdmin.update(peerId, adminId, "saved", pending, rank, guardBotOn()) } else { channelAdmin.addMember(peerId, adminId, "memberAdded") }
-    }
-}
-
-on memberAdded(e) {
-    if e == "" { channelAdmin.update(peerId, adminId, "saved", pending, rank, guardBotOn()) } else {
-        busy = ""
-        button = primaryButton()
-        ui.done()
+        let flags = within(info.mask, rights())
+        var late = nil
+        if !info.admin.bot {
+            beginSave()
+            try { late = await race(channelAdmin.addMember(peerId, adminId), time.sleep(saveReplyTimeout)) } catch e {
+                busy = ""
+                button = primaryButton()
+                ui.done()
+                return
+            }
+        }
+        if late == nil { save("update", flags) } else { emit("saved", "failed") }
     }
 }
 
 on saveGroup() {
     let flags = rights()
     let isDefault = sameSet(flags, minus(info.mask, ["addAdmins", "anonymous"]))
-    if !guardBotOn() && !participant.admin && isDefault && rank == initialRank {
-        beginSave()
-        channelAdmin.addGroupAdmin(peerId, adminId, "saved")
-    } else if guardBotOn() || !isDefault || rank != initialRank {
-        beginSave()
-        channelAdmin.upgrade(peerId, adminId, "saved", flags, rank, guardBotOn())
-    } else {
-        ui.done()
-    }
+    if !guardBotOn() && !participant.admin && isDefault && rank == initialRank { save("addGroupAdmin", nil) }
+    else if guardBotOn() || !isDefault || rank != initialRank { save("upgrade", flags) }
+    else { ui.done() }
 }
 
 on saved(e) {

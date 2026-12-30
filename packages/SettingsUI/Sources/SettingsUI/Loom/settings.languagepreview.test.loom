@@ -21,3 +21,10 @@ test "a pack made by users says in percent how much of it is translated" {
     set(totalStringCount: 0, translatedStringCount: 0)
     expect(translationProgress(translatedStringCount, totalStringCount) == "0%")
 }
+
+test "an empty language code does not invoke apply" {
+    set(code: "")
+    handle("primary")
+    expectCall("language.apply", count: 0)
+    expect(!applying && !state("button").loading)
+}

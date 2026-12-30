@@ -10,7 +10,6 @@ struct ChatScreenFacts: LoomEncodableRecord {
     var panels: Value
     var animated: Bool
     var inputHeight: CGFloat
-    var hasHistory: Bool
     var selecting, assistant, recording, blur, serviceBlur: Bool
 }
 
@@ -40,14 +39,7 @@ final class ChatScreenLoomLayout {
     private let standalone: LoomRule?
     private var result: LoomRecord?
 
-    private static let presentationDocument: Document? = {
-        let bundle = Bundle.module
-        let bundled = bundle.resourceURL.flatMap { try? Data(contentsOf: $0.appendingPathComponent("Loom/chat.screen.loomb")) }
-        let data = bundled ?? bundle.url(forResource: "chat.screen", withExtension: "loomb", subdirectory: "Loom").flatMap { try? Data(contentsOf: $0) }
-        if let data, let document = try? Document(data: data, limits: .bundled) { return document }
-        guard let source = LoomScreenSource.bundled(id: "chat.screen", bundle: bundle).bundledSource else { return nil }
-        return try? LoomScreenSource.source(source).document()
-    }()
+    static let presentationDocument = try? LoomScreenSource.bundled(id: "chat.screen", bundle: .module).bundledDocument()
 
     static func presentation(_ name: String, _ facts: [String: Value]) -> LoomRecord? {
         let storage = Thread.current.threadDictionary

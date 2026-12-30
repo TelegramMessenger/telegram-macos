@@ -39,3 +39,18 @@ test "the repeat menu marks the current period" {
     handle("periodPicked", args: [2])
     expect(count(where(periodMenu(), "checked", true)) == 1 && where(periodMenu(), "checked", true)[0].id == 2)
 }
+
+test "out-of-range period, nil day, and repeat dismissals are ignored" {
+    set(period: 86400)
+    handle("periodPicked", args: [-1])
+    handle("periodPicked", args: [99])
+    expect(period == 86400)
+    set(moment: 2000000000)
+    handle("dayPicked", args: [nil])
+    expect(moment == 2000000000)
+    handle("closeButton")
+    handle("closeButton")
+    handle("key", args: ["escape"])
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}

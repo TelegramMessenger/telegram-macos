@@ -157,29 +157,34 @@ on created(error, linkId) {
     creating = false
     if error == "" {
         ui.publish(["open", linkId])
-    } else {
+    } else if error != "cancelled" {
         emit("failed", error)
     }
 }
 
 on linkMenu(item) {
     if item.action == "copy" {
-        ui.toast(l10n("Share.Link.Copied"))
-        ui.copy(first(visibleLinks(), link => link.id == item.id).url)
-    } else {
+        let link = first(visibleLinks(), link => link.id == item.id)
+        if link != nil {
+            ui.toast(l10n("Share.Link.Copied"))
+            ui.copy(link.url)
+        }
+    } else if any(visibleLinks(), link => link.id == item.id) {
         linkToDelete = item.id
         ui.confirm("deleteConfirmed", nil, l10n("ChatList.Filter.InviteLink.Delete.Confirm"), l10n("ChatList.Filter.InviteLink.Delete"))
     }
 }
 
 on deleteConfirmed() {
-    if linkToDelete != nil {
-        let id = linkToDelete
-        linkToDelete = nil
+    let id = linkToDelete
+    linkToDelete = nil
+    if id != nil && any(visibleLinks(), link => link.id == id) {
         deleting.append(id)
         try {
             await folders.removeLink(id)
-        } catch error { ui.info(l10n("UnknownError")) }
+        } catch error {
+            if error != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
         deleting = filter(deleting, other => other != id)
     }
 }

@@ -636,7 +636,7 @@ final class LoomDeveloperWorkspace {
         }
         return .record([
             "download": .string(download), "done": .int(done), "total": .int(total),
-            "pages": .list(pages), "stale": .bool(demos.isStale), "repository": .string(type(of: demos.catalog).repository),
+            "pages": .list(pages), "stale": .bool(demos.isStale), "repository": .string(LoomDeveloperDemoRunner.repository),
         ])
     }
 

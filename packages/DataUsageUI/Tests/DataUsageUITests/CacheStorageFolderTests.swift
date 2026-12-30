@@ -45,7 +45,7 @@ final class CacheStorageFolderTests: XCTestCase {
     }
 
     private func enforce(_ engine: TelegramEngine) -> Disposable {
-        CacheStorageEnforcement.enforce(accountManager: manager) { [weak engine] in engine?.resources.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) }
+        CacheStorageEnforcement.enforce(folder: engine.resources.mediaBasePath, accountManager: manager) { [weak engine] in engine?.resources.setMaxStoreTimes(general: $0.general, shortLived: $0.shortLived, gigabytesLimit: $0.gigabytes) }
     }
 
     private func files(_ engine: TelegramEngine) throws -> [String] {

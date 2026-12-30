@@ -131,3 +131,24 @@ test "the block question treats punctuation in the name as text" {
     advance(1)
     expectCall("ui.ask", args: [["title": "Block User", "text": "Do you want to block **Ann** from messaging and calling you on Telegram?", "ok": "Block", "plain": true]], count: 1)
 }
+
+test "empty picks, empty edit toggle, and open or menu on unavailable or editing rows are ignored" {
+    handle("picked", args: [nil, nil])
+    handle("picked", args: ["", ["title": ""]])
+    advance(1)
+    expectCall("ui.ask", count: 0)
+    expectCall("blockedPeers.block", count: 0)
+    set(removing: ["42"])
+    handle("open", args: ["42"])
+    handle("open", args: ["404"])
+    handle("menu", args: ["42"])
+    handle("menu", args: ["404"])
+    expectCall("navigate.peer", count: 0)
+    expectCall("ui.menu", count: 0)
+    set(removing: [], editing: true)
+    handle("open", args: ["42"])
+    expectCall("navigate.peer", count: 0)
+    set(editing: false, data: ["ids": [], "loading": false, "canLoadMore": false, "total": 0, "peers": []])
+    handle("barButton", args: ["edit"])
+    expect(!editing)
+}

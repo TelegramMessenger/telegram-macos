@@ -296,6 +296,31 @@ test "close button stands inside the rounded corner" {
     expect(element("dismiss").frame.width == 36 && element("dismiss").frame.height == 36)
 }
 
+test "blank bot names disable Create and ignore Return from either field" {
+    scenario("typed")
+    handle("input", args: ["bot_name", "   "])
+    handle("submit", args: ["bot_name"])
+    expectCall("peers.createBot", count: 0)
+    expect(!button.enabled)
+    handle("input", args: ["bot_name", "\t"])
+    handle("submit", args: ["bot_username"])
+    expect(!button.enabled)
+    handle("input", args: ["bot_name", "\n"])
+    handle("submit", args: ["bot_name"])
+    expect(!button.enabled)
+    expectCall("peers.createBot", count: 0)
+}
+
+test "Create trims the submitted bot name without changing the draft" {
+    scenario("typed")
+    handle("input", args: ["bot_name", "  Weather Helper  "])
+    expect(button.enabled && botName == "  Weather Helper  ")
+    handle("submit", args: ["bot_name"])
+    expectCall("peers.createBot", args: ["1001", "Weather Helper", "weather_helperbot", false], count: 1)
+    handle("input", args: ["bot_name", "Weather"])
+    expect(botName == "  Weather Helper  ")
+}
+
 test "a bot name over 64 characters turns Create off and Return shakes it" {
     scenario("typed")
     handle("input", args: ["bot_name", "🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖a"])

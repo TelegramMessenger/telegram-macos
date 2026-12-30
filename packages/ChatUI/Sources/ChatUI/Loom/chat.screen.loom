@@ -288,11 +288,11 @@ func scrollPlan(previous, distance, atEnd, empty, dragging) {
 state atEnd = nil
 state badges = ["messages": 0, "mentions": 0, "reactions": 0, "pollVotes": 0]
 
-on scroll(distance, end, empty, dragging) {
+on scroll(distance, end, empty, dragging, hasBottom) {
     let moved = end == nil
     atEnd = end ?? atEnd
-    if atEnd != nil {
-        let next = scrollPlan(scroller, distance, atEnd, empty, dragging)
+    if atEnd != nil && (!empty || scroller != nil) {
+        let next = scrollPlan(scroller, distance, atEnd && hasBottom != false, empty, dragging)
         if !moved || scroller.hidden != next.hidden {
             scroller = next
             repaintChrome(next.duration)
@@ -638,7 +638,7 @@ func screenPlacement(g) {
         "monoforum": g.vertical ? screenFrame(panelInset(g), columnTop, topicColumnWidth(g), inputY - (panelInset(g) == 0 ? 0 : 10) - columnTop) : nil,
         "selector": g.themeSelector ? screenFrame(0, g.h - selectorHeight(), g.w, selectorHeight()) : nil,
         "stick": panelsY + panelsH + (panelsH > 0 && panelInset(g) > 0 ? 10 : 0),
-        "content": panelsY + (g.hasHistory ? panelsH : 0),
+        "content": panelsY + panelsH,
         "scrollInset": occupied + composerScrollClearance(g.stripMetrics) + chipsReach(g.chipsHeight)
     ]
 }
@@ -2483,8 +2483,10 @@ func composerContent(c) {
 
 func measureLines(kind, loading) = (kind == "normal" || kind == "editing") && !loading
 
+func attachSpace(width, gap) = width > 0 ? width + gap : 0
+
 func composerMeasure(m) {
-    let left = (m.chips ? 0 : m.attach + m.gap) + (m.menu == nil ? 0 : m.menu + m.gap)
+    let left = (m.chips ? 0 : attachSpace(m.attach, m.gap)) + (m.menu == nil ? 0 : m.menu + m.gap)
     let outside = m.chips || m.inField ? 0 : m.gap + m.send
     let inside = !m.chips && m.inField ? m.inset + m.send + m.textGap : 0
     let available = m.w - 2 * m.edge - left - outside
@@ -2513,7 +2515,7 @@ func composerBase(f, measured) {
     return composerContent([...f, "measured": measured, "accessory": extra.total, "chips": extra.chips])
 }
 
-func composerOwn(f) = [...f, "attach": f.link ? 20 : 40, "send": sendControl.width, "inField": sendControl.inside == true, "actions": fieldButtons.width, "sendAs": sendAs.off != true,
+func composerOwn(f) = [...f, "attach": !f.link ? 40 : composerBar(stripMetrics) ? 20 : 0, "send": sendControl.width, "inField": sendControl.inside == true, "actions": fieldButtons.width, "sendAs": sendAs.off != true,
     "bot": menuButton.on && f.menu != nil ? composerBotMenu(f, false).box : nil]
 
 func composerBotMenu(f, animated) {
@@ -3107,7 +3109,7 @@ func rootFrames(g, edge, gap, bottomInset, bar) {
     let inset = kgh > ki * 2
     let contentY = (g.keyboardShown ? g.bottomHeight : 0) + bottomInset
     let attachX = (g.hasBotMenu ? g.botPillW + gap : 0) + edge
-    let containerX = g.hasChips ? attachX : attachX + g.attachW + gap
+    let containerX = g.hasChips ? attachX : attachX + attachSpace(g.attachW, gap)
     let pinned = g.hasChips || (g.inField && !bar)
     let containerW = g.w - edge - (pinned ? 0 : gap + g.sendW) - containerX
     let sendX = pinned ? containerX + containerW - g.fieldInset - g.sendW : g.w - edge - g.sendW
@@ -3123,7 +3125,7 @@ func rootFrames(g, edge, gap, bottomInset, bar) {
         "attach": rootRect(attachX, 0, g.attachW, g.attachH),
         "field": rootRect(containerX, contentY, containerW, g.contentHeight),
         "send": rootRect(sendX, sendY, g.sendW, g.sendH),
-        "attachGlass": g.hasChips || bar ? nil : rootRect(attachX, contentY, g.attachW, g.attachH),
+        "attachGlass": g.hasChips || bar || g.attachW == 0 ? nil : rootRect(attachX, contentY, g.attachW, g.attachH),
         "textGlass": rootRect(containerX, contentY, containerW, g.contentHeight),
         "voiceGlass": bar || (g.hasChips && !g.inField) ? nil : rootRect(sendX, voiceY, g.sendW, voiceH),
         "botMenuGlass": g.hasBotMenu && !bar ? rootRect(edge, contentY + g.botPillY, g.botPillW, g.botPillH) : nil,
@@ -3290,7 +3292,7 @@ func composerEditorFade(p, last) {
 func composerGlassTargets(v) {
     let r = v.root
     let morph = v.morph
-    let attach = r.attachGlass ?? (r.attach == nil ? nil : [r.attach[0] + r.content[0], r.content[1], r.attach[2], r.attach[3]])
+    let attach = r.attachGlass ?? (r.attach == nil || r.attach[2] == 0 ? nil : [r.attach[0] + r.content[0], r.content[1], r.attach[2], r.attach[3]])
     let button = morph != nil ? morph.attach : v.chips ? nil : attach
     let voice = morph != nil ? morph.voice : v.chips && !v.inField ? nil : r.voiceGlass ?? r.send
     let bot = r.botMenuGlass != nil && morph != nil ? morph.attach ?? morph.text : r.botMenuGlass

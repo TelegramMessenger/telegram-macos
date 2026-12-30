@@ -97,7 +97,7 @@ public final class ChatThemeAssets: LoomScreenLibrary, LoomPageBackend {
             _ = (context.engine.changeChatWallpaper(peerId: peer.id, wallpaper: nil, forBoth: false) |> deliverOnMainQueue).startStandalone(error: { [context] _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) })
         case .chatWallpaper(let id):
             if let wallpaper {
-                LoomScreens.present("wallpaper.picker", context: context, native: ["selected": wallpaper.wallpaper, "source": WallpaperSource.chat(peer), "complete": { (_: TelegramWallpaper?) in call.send(id, []) }], window: context.window)
+                LoomScreens.present("wallpaper.picker", context: context, state: ["chat": true], native: ["selected": wallpaper.wallpaper, "source": WallpaperSource.chat(peer), "complete": { (_: TelegramWallpaper?) in call.send(id, []) }], window: context.window)
             }
         case .previewChatTheme(let id, let inputBubbled):
             let item = choice(id)

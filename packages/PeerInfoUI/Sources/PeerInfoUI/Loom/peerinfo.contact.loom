@@ -67,12 +67,12 @@ on cancel() { if !saving { ui.done() } }
 on perform(action) {
     if saving { return }
     if action == "delete" { app.contactDelete() }
-    if action == "birthday" { app.contactBirthday() }
-    if action == "suggest" || action == "set" { app.contactPhoto(action == "suggest") }
-    if action == "reset" { app.contactPhotoReset() }
+    if action == "birthday" && !paid && !birthday { app.contactBirthday() }
+    if (action == "suggest" || action == "set") && !paid { app.contactPhoto(action == "suggest") }
+    if action == "reset" && !paid && resettable() { app.contactPhotoReset() }
 }
 
-func hasDraft() = draft != nil && [trim(first), trim(last), note, entities] != [trim(draft.firstName ?? ""), trim(draft.lastName ?? ""), draft.note ?? "", draft.entities ?? []]
+func hasDraft() = draft != nil && (typedName.person(first, last) != typedName.person(draft.firstName, draft.lastName) || note != (draft.note ?? "") || entities != (draft.entities ?? []))
 func resettable() = personalPhoto && profilePhoto
 func contactActions(name) = (paid ? [] : (
     (birthday ? [] : [["id": "birthday", "title": l10n("ContactEditor.Birthday")]])

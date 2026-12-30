@@ -164,6 +164,14 @@ NSData *ApplyKeyPathColors(NSData *json, const std::vector<KeyPathColor> &colors
     return _size.rate;
 }
 
+- (int32_t)width {
+    return _size.width;
+}
+
+- (int32_t)height {
+    return _size.height;
+}
+
 - (void)setColorWithRed:(double)red green:(double)green blue:(double)blue forKeyPath:(NSString *)keyPath {
     if (keyPath.length == 0) {
         return;
