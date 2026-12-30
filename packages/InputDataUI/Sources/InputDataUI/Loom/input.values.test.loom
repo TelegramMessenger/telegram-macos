@@ -59,3 +59,41 @@ test "return starts at the first result after clearing and retyping the search" 
     handle("key", args: ["return"])
     expectCall("ui.done", args: [0], count: 1)
 }
+
+test "escape clears the value search before it closes the window" {
+    set(values: [
+        ["title": "Austria"], ["title": "Brazil"], ["title": "Australia"], ["title": "Chile"],
+        ["title": "Denmark"], ["title": "Estonia"], ["title": "France"], ["title": "Germany"],
+        ["title": "Hungary"], ["title": "Iceland"], ["title": "Japan"]
+    ])
+    focus("search")
+    type("search", "aus")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == 2)
+    handle("key", args: ["escape"])
+    expect(query == "" && mark == nil && element("value-1").exists)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.pass", count: 0)
+    type("search", "aus")
+    handle("key", args: ["escape"])
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "return starts at the first value after escape and the same search again" {
+    set(values: [
+        ["title": "Austria"], ["title": "Brazil"], ["title": "Australia"], ["title": "Chile"],
+        ["title": "Denmark"], ["title": "Estonia"], ["title": "France"], ["title": "Germany"],
+        ["title": "Hungary"], ["title": "Iceland"], ["title": "Japan"]
+    ])
+    focus("search")
+    type("search", "aus")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    handle("key", args: ["escape"])
+    type("search", "aus")
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: [0], count: 1)
+}
