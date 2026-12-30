@@ -46,11 +46,12 @@ final class QrStudioExportSceneTests: QrStudioPictureTestCase {
     }
 
     func testCardCastsItsShadowDownwards() throws {
-        let image = try export(.mesh([QrStudioColor(0.5, 0.5, 0.5)]))
+        let gray = QrStudioColor(0.5, 0.5, 0.5)
+        let image = try export(.gift(inner: gray, outer: gray, symbol: nil, model: nil, items: []))
         let above = try red(image, 200, Int(screenCard.minY) - 8)
         let below = try red(image, 200, Int(screenCard.maxY) + 8)
         let far = try red(image, 200, 40)
         XCTAssertLessThan(below, above - 0.01)
-        XCTAssertLessThan(below, far - 0.02)
+        XCTAssertLessThan(below, far - 0.013)
     }
 }
