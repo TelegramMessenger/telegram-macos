@@ -123,7 +123,7 @@ on key(name, modifiers) {
     } else if digit >= 0 && query == "" {
         let items = rows()
         if digit < count(items) {
-            emit("highlight", items[digit].id, "")
+            emit("highlight", items[digit].id, "top")
         }
     } else {
         ui.pass()
