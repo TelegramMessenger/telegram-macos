@@ -24,6 +24,7 @@ func visibleLinks() = filter(invitations, link => !contains(deleting, link.id))
 state modalTitle = ""
 state button = ["enabled": false]
 state joining = false
+state left = false
 state creating = false
 state linkToDelete = nil
 
@@ -103,7 +104,7 @@ on primary() {
                     }
                 }
             }
-        } else if folder.mode == "remove" {
+        } else if folder.mode == "remove" && !left {
             if folder.hasSharedLinks {
                 ui.confirm("removeConfirmed", l10n("SharedFolder.Confirm.Delete"), l10n("SharedFolder.Confirm.Delete.Text"), l10n("Confirm.Delete"), true)
             } else {
@@ -114,8 +115,11 @@ on primary() {
 }
 
 on removeConfirmed() {
-    folders.leave(selected)
-    ui.done()
+    if !left {
+        left = true
+        folders.leave(selected)
+        ui.done()
+    }
 }
 
 on joined(result) {
