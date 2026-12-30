@@ -49,7 +49,8 @@ final class ChatListSearchFieldTests: ChatListTestCase {
         let chrome = try XCTUnwrap(field.searchView as? LoomView)
         for placement in [3.0, 1] {
             field.place(placement)
-            XCTAssertEqual(chrome.runtime.value(of: "placement"), .double(placement))
+            field.hint = "Search \(placement)"
+            XCTAssertEqual([chrome.runtime.value(of: "placement"), .string(field.loom.style.placeholder)], [.double(placement), .string("Search \(placement)")])
         }
     }
 

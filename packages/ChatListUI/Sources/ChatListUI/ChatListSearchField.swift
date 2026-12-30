@@ -66,6 +66,7 @@ public final class ChatListSearchField {
     public var searchValue: Signal<SearchState, NoError> { _searchValue.get() }
     public var isLoading: Bool { get { loom.isLoading } set { loom.isLoading = newValue } }
 
+    var hint = "" { didSet { if hint != oldValue { refreshSearchStyle() } } }
     var embeddedInPill: Bool = false {
         didSet {
             guard oldValue != embeddedInPill else { return }
@@ -74,13 +75,12 @@ public final class ChatListSearchField {
         }
     }
 
-    private static func currentStyle() -> LoomSearchField.Style {
-        style(SearchTheme(theme.colors.background, theme.search.iconColor, { LoomKeyNames.label(L.chatList.searchPlaceholder) }, theme.search.textColor, theme.search.placeholderColor),
-              imageScale: theme.scaleFactor)
+    private static func currentStyle(_ hint: String = "") -> LoomSearchField.Style {
+        style(SearchTheme(theme.colors.background, theme.search.iconColor, { hint }, theme.search.textColor, theme.search.placeholderColor), imageScale: theme.scaleFactor)
     }
 
     func refreshSearchStyle() {
-        var style = Self.currentStyle()
+        var style = Self.currentStyle(hint)
         if embeddedInPill { style.background = PlatformColor.clear.cgColor }
         loom.style = style
     }
