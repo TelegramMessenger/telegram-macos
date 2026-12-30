@@ -16,13 +16,10 @@ enum ChatModePolicy {
 
     static func modeName(_ mode: ChatMode) -> String {
         switch mode {
-        case .history: return "history"
-        case .pinned: return "pinned"
         case .thread: return "thread"
-        case .scheduled: return "scheduled"
         case .customChatContents: return "custom"
         case .customLink: return "customLink"
-        case .preview: return "preview"
+        default: return "\(mode)"
         }
     }
 }
