@@ -954,8 +954,10 @@ test "the fonts menu opens from the font button and lists every font in white" {
     handle("openFontsMenu")
     expectCall("ui.publish", args: [["menu", "fontsMenu", "text-font"]], count: 1)
     handle("fontsMenu")
-    expect(fontMenuItem(["Typewriter", ""], 1) == ["title": "Typewriter", "id": 1, "spans": [["text": "Typewriter", "color": "#ffffff"]]])
-    expect(fontMenuItem(["Georgia", "bold"], 5) == ["title": "Georgia", "id": 5, "spans": [["text": "Georgia", "color": "#ffffff", "weight": "bold"]]])
+    expect(fontMenuItem(["Typewriter", ""], 1, nil) == ["title": "Typewriter", "id": 1, "spans": [["text": "Typewriter", "color": "#ffffff"]]])
+    expect(fontMenuItem(["Georgia", "bold"], 5, nil) == ["title": "Georgia", "id": 5, "spans": [["text": "Georgia", "color": "#ffffff", "weight": "bold"]]])
+    expect(fontMenuItem(["San Francisco", "semibold"], 0, 0).icon == "menu_check_selected")
+    expect(fontMenuItem(["Georgia", "bold"], 5, 0).icon == nil)
     expectCall("ui.menu", count: 1)
     handle("fontPicked", args: [3])
     expectCall("ui.publish", args: [["setTextFont", 3]], count: 1)
@@ -965,7 +967,7 @@ test "the fonts menu leaves out what the system can't draw, and every font keeps
     set(data: ["selectedKind": "text", "selectedText": ["style": "filled", "alignment": "center", "fontId": 0, "fonts": [0, 3, 5]]])
     handle("fontsMenu")
     expectCall("ui.menu", args: ["fontPicked", [
-        fontMenuItem(["San Francisco", "semibold"], 0), fontMenuItem(["Courier New", "bold"], 3), fontMenuItem(["Georgia", "bold"], 5)
+        fontMenuItem(["San Francisco", "semibold"], 0, 0), fontMenuItem(["Courier New", "bold"], 3, 0), fontMenuItem(["Georgia", "bold"], 5, 0)
     ]], count: 1)
 }
 
