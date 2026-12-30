@@ -1,14 +1,15 @@
 import Foundation; import TelegramCore; import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors; import Localization; import XCTest; import InputDataUI; import ChatModeTypes
 import TelegramContext
+@testable import ChatInputPanel
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
     func testEscapeOffersTheDockedPickerItsSearchBeforeClosingTheSidebar() throws {
         final class Picker: LoomController, WindowPanes {
             let offersEmoji = true
-            var showsEmoji = true
-            var searching = true
-            func focusEmoji(_ visible: Bool, animated: Bool) {}
+            var showsEmoji = true { didSet { moved?(showsEmoji) } }
+            var searching = true, moved: ((Bool) -> Void)?
+            func focusEmoji(_ visible: Bool, animated: Bool) { showsEmoji = visible }
             func setTopics(owner: LoomScreenHost, page: LoomScreenHost?, open: Bool) {}
             override func escapeKeyAction() -> KeyHandlerResult {
                 guard searching else { return .rejected }
@@ -20,12 +21,17 @@ extension ChatHistoryMediaModeTests {
         let context = opened.context, chat = opened.chat
         context.bindings = AccountContextBindings(rootNavigation: context.bindings.rootNavigation, entertainment: { picker })
         context.bindings.panes = picker
-        chat.chatInteraction.toggleSidebar = { picker.showsEmoji.toggle() }
+        chat.chatInteraction.update { $0.withToggledSidebarShown(true) }
+        picker.moved = { shown in chat.chatInteraction.update { $0.withToggledSidebarShown(shown) } }
+        func smile() throws -> Value? { try LoomRecordFields(chat.genericView.inputView.document.planningRuntime.value(of: "fieldSlots"))["selectEntertainment"] }
         XCTAssertEqual(chat.chatEscapeKeyAction(), .invoked)
         XCTAssertFalse(picker.searching)
         XCTAssertTrue(picker.showsEmoji)
         XCTAssertEqual(chat.chatEscapeKeyAction(), .invoked)
         XCTAssertFalse(picker.showsEmoji)
+        XCTAssertEqual(try smile(), .bool(false))
+        chat.chatInteraction.toggleSidebar()
+        XCTAssertEqual(try smile(), .bool(true))
     }
 
     func testScheduledAndSwitchInlineChatsLeaveTheStackAndOnlySwitchInlineBacksOutWithCancel() throws {
