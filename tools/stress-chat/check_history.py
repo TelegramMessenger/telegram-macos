@@ -44,11 +44,30 @@ class UpdatingHistory(unittest.TestCase):
                         self.check_run(run)
 
 
+def load_report(path):
+    try:
+        report = json.loads(Path(path).read_text(encoding="utf-8"))
+    except UnicodeDecodeError:
+        sys.exit(fail(f"{path} is not UTF-8"))
+    except ValueError:
+        sys.exit(fail(f"{path} is not valid JSON"))
+    except OSError as error:
+        sys.exit(fail(f"{path}: {error.strerror}"))
+    if not isinstance(report, dict) or not isinstance(report.get("runs"), dict) or "count" not in report:
+        sys.exit(fail(f"{path} is not a stress-chat report with a count and runs"))
+    return report
+
+
+def fail(message):
+    sys.stderr.write(f"check_history.py: {message}\n")
+    return 2
+
+
 if __name__ == "__main__":
     UpdatingHistory.live = len(sys.argv) == 1
     UpdatingHistory.runs = {}
     for path in sys.argv[1:]:
-        report = json.loads(Path(path).read_text())
+        report = load_report(path)
         if report["count"] != 300:
             sys.exit("This test needs the 300-message history")
         for rate, run in report["runs"].items():
