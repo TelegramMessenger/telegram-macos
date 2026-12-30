@@ -1794,13 +1794,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     public func messagesAtIds(_ ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError> {
-        Signal { [weak self] subscriber in
+        deferred { [weak self] () -> Signal<[EngineRawMessage], NoError> in
             let set = Set(ids)
             let own = self?.makeMessages(requested: set) ?? []
             let quoted = ids.compactMap { id in own.contains(where: { $0.id == id }) ? nil : self?.quotedMessages[id] }
-            subscriber.putNext(own + quoted)
-            subscriber.putCompletion()
-            return EmptyDisposable
+            return .single(own + quoted)
         } |> runOn(Queue.mainQueue())
     }
 
