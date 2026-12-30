@@ -642,3 +642,8 @@ test "a visible panel keeps the stickers until both the tab and the panel are go
     advance(300000)
     expectCall("stickerPanel.mediaVisibility", args: ["release"], count: 1)
 }
+
+test "cells ask for their pictures again when the released catalog comes back" {
+    set(width: 350, canCreate: false, packs: ["epoch": 1, "installed": [["packId": "p", "title": "Pack", "items": [["id": "s", "w": 13, "h": 13, "premium": false]]]]])
+    expectCall("app.rowContent", args: ["stickerPanel:c:pack.p:s", 1, cellSide()])
+}
