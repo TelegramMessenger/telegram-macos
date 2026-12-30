@@ -478,6 +478,12 @@ test "Escape empties the community search and puts its filter back" {
     expect(filter == "chats" && messageSource == "all" && page == 0)
 }
 
+test "this chat cannot switch to a channels only source" {
+    handle("globalSearch", args: ["#news", "40", false])
+    handle("searchSource", args: ["channels"])
+    expect(messageSource == "all" && !element("message-source").exists)
+}
+
 test "leaving an empty community search puts its filter back" {
     set(data: ["ready": true, "items": []])
     handle("searchFocus", args: [true])
