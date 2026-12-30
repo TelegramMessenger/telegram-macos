@@ -1989,6 +1989,16 @@ int main(int argc, char **argv) {
         self.assertIn("TryExec=" + str(self.root / "Telegram for Linux" / "Telegram"), foreign.read_text())
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
+    def test_the_menu_keeps_a_stale_unmanaged_entry(self):
+        stale = self.root / "Other Telegram" / "Telegram"
+        foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={stale}\nExec=\"{stale}\" %u\n")
+        original = foreign.read_bytes()
+        result = self.menu("Telegram for Linux")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Kept the existing Telegram desktop entry", result.stderr)
+        self.assertEqual(foreign.read_bytes(), original)
+
+    @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_the_menu_entry_points_into_the_folder_where_it_lies(self):
         self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
         folder = self.root / "Telegram for Linux"
