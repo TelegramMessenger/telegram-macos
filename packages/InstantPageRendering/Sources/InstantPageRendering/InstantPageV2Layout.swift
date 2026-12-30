@@ -530,11 +530,7 @@ private func layoutBlockSequenceV2(
             blockItemOffsets.append(items.count)
         }
         if context.fitToWidth, case .preformatted = block {
-            for i in blockStartIndex ..< items.count {
-                if case .codeBlock = items[i] {
-                    directCodeBlockIndices.append(i)
-                }
-            }
+            directCodeBlockIndices.append(contentsOf: blockStartIndex ..< items.count)
         }
         if context.fitToWidth, case .divider = block {
             directDividerIndices.append(contentsOf: blockStartIndex ..< items.count)
@@ -1692,30 +1688,17 @@ private func layoutFormulaV2(
     let availableWidth = boundingWidth - horizontalInset * 2.0
     let renderedSize = attachment.rendered.size
 
-    if renderedSize.width > availableWidth {
-        let frame = CGRect(x: 0.0, y: 0.0, width: boundingWidth, height: renderedSize.height)
-        let item = InstantPageV2FormulaItem(
-            frame: frame,
-            attachment: attachment,
-            isScrollable: true,
-            imageFrame: CGRect(x: horizontalInset, y: 0.0,
-                               width: renderedSize.width, height: renderedSize.height),
-            scrollContentSize: CGSize(width: renderedSize.width + horizontalInset * 2.0,
-                                      height: renderedSize.height)
-        )
-        return [.formula(item)]
-    } else {
-        let frame = CGRect(x: horizontalInset, y: 0.0,
-                           width: renderedSize.width, height: renderedSize.height)
-        let item = InstantPageV2FormulaItem(
-            frame: frame,
-            attachment: attachment,
-            isScrollable: false,
-            imageFrame: CGRect(origin: .zero, size: renderedSize),
-            scrollContentSize: renderedSize
-        )
-        return [.formula(item)]
-    }
+    let isScrollable = renderedSize.width > availableWidth
+    let item = InstantPageV2FormulaItem(
+        frame: CGRect(x: isScrollable ? 0.0 : horizontalInset, y: 0.0,
+                      width: isScrollable ? boundingWidth : renderedSize.width, height: renderedSize.height),
+        attachment: attachment,
+        isScrollable: isScrollable,
+        imageFrame: CGRect(origin: CGPoint(x: isScrollable ? horizontalInset : 0.0, y: 0.0), size: renderedSize),
+        scrollContentSize: CGSize(width: renderedSize.width + (isScrollable ? horizontalInset * 2.0 : 0.0),
+                                  height: renderedSize.height)
+    )
+    return [.formula(item)]
 }
 
 private let instantPageV2MaximumDepth = 16
@@ -2069,20 +2052,17 @@ private func layoutCaptionAndCreditV2(
 ) -> ([InstantPageV2LaidOutItem], CGFloat) {
     var items: [InstantPageV2LaidOutItem] = []
     var y = offset
-    var totalHeight: CGFloat = 0.0
     let width = boundingWidth - horizontalInset * 2.0
 
     func append(_ text: RichText, category: InstantPageTextCategoryType, alignment: LoomTextAlignment, gap: CGFloat) -> Bool? {
         if case .empty = text { return nil }
         y += gap
-        totalHeight += gap
         let stack = context.textStyleStack(category: category)
         let metrics = InstantPageTextLineMetrics(styleStack: stack)
         let spans = instantPageText(text, styleStack: stack, inlineButtonMaxWidth: width)
         let (item, _, size) = context.layoutText(spans, boundingWidth: width, alignment: alignment,
                                                 offset: CGPoint(x: horizontalInset, y: y), lineMetrics: metrics)
         y += size.height
-        totalHeight += size.height
         if let item {
             items.append(.text(.init(frame: item.frame, textItem: item)))
         }
@@ -2091,7 +2071,7 @@ private func layoutCaptionAndCreditV2(
 
     let rtl = append(caption.text, category: .caption, alignment: .natural, gap: 7.0) ?? context.rtl
     _ = append(caption.credit, category: .credit, alignment: rtl ? .trailing : .natural, gap: caption.text == .empty ? 7.0 : 10.0)
-    return (items, totalHeight)
+    return (items, y - offset)
 }
 
 func instantPageV2FittedMediaSize(_ naturalSize: CGSize, availableWidth: CGFloat, maxHeight: CGFloat? = nil) -> CGSize {
@@ -2181,10 +2161,7 @@ private func layoutMediaPlaceholderV2(
     context: inout LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
     if context.unsupportedStyle != nil {
-        if let caption {
-            return layoutUnsupportedMediaV2(caption: caption, boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context)
-        }
-        return layoutUnsupportedV2(boundingWidth: boundingWidth, context: context)
+        return layoutUnsupportedMediaV2(caption: caption ?? .init(text: .empty, credit: .empty), boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context)
     }
     let availableWidth = boundingWidth - horizontalInset * 2.0
     let scaledSize = instantPageV2FittedMediaSize(CGSize(width: boundingWidth, height: height), availableWidth: availableWidth)
@@ -2326,7 +2303,7 @@ private func layoutSlideshowV2(
     return [.mediaPlaceholder(.init(frame: frame, cornerRadius: slideshowCorner, slideshowMedias: medias))] + captionItems
 }
 
-private func setupStyleStackV2(_ stack: InstantPageTextStyleStack, theme: InstantPageTheme, attributes: InstantPageTextAttributes) {
+public func setupStyleStackV2(_ stack: InstantPageTextStyleStack, theme: InstantPageTheme, attributes: InstantPageTextAttributes) {
     stack.push(.textColor(attributes.color))
     stack.push(.markerColor(theme.markerColor))
     stack.push(.linkColor(theme.linkColor))

@@ -63,15 +63,9 @@ final class InstantPageMediaWatcher {
         let previous = media
         media = items
         for key in Array(memories.keys) {
-            guard let item = items[key] else {
-                memories[key] = nil
-                stop(key)
-                continue
-            }
-            if let old = previous[key], !old.isSame(as: item) {
-                memories[key] = nil
-                stop(key)
-            }
+            if let item = items[key], previous[key]?.isSame(as: item) != false { continue }
+            memories[key] = nil
+            stop(key)
         }
         for key in Array(holds.keys) where watches[key] == nil {
             start(key)
@@ -131,9 +125,7 @@ final class InstantPageMediaWatcher {
     }
 
     private func stop(_ key: String) {
-        guard let watch = watches.removeValue(forKey: key) else { return }
-        watch.fetch.dispose()
-        watch.observe.dispose()
+        guard watches.removeValue(forKey: key) != nil else { return }
         if values.removeValue(forKey: key) != nil {
             sink?(.record(values))
         }

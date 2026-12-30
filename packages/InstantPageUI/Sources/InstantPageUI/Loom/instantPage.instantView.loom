@@ -175,6 +175,7 @@ on findResult(result) {
         found = result
         if result.status == "complete" {
             findIndex = reduce(findMoves, result.kept ?? (result.count > 0 ? 0 : nil), (index, backwards) => findMoved(index, backwards, result.count))
+            if findIndex != nil && findMoves != [] { ui.publish(["findSteps", findMoves]) }
             findMoves = []
             if findIndex != nil { ui.publish(["findSelect", findIndex]) }
         }
@@ -187,6 +188,7 @@ on findMove(backwards) {
             findMoves = findMoves + [backwards]
         } else if findHasMatches() {
             findIndex = findMoved(findIndex, backwards, found.count)
+            ui.publish(["findSteps", [backwards]])
             ui.publish(["findSelect", findIndex])
         }
     }

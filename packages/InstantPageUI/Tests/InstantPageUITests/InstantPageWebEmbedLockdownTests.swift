@@ -96,6 +96,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
         let blocked = build()
         XCTAssertTrue(blocked.embeds.isEmpty)
         XCTAssertEqual(blocked.blocks.first?.asRecord?["blocked"]?.isTruthy, true)
+        XCTAssertNil(blocked.blocks.first?.asRecord?["tile"])
 
         LockdownMode.setRule(.allow, for: .webEmbeds)
         let allowed = build()

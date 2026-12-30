@@ -148,11 +148,8 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
         if p.rows.lowerBound == lastRow { sides.insert(.bottom) }
         if p.columns.lowerBound == 0 { sides.insert(.left) }
         if p.columns.upperBound == placed.columnCount { sides.insert(.right) }
-        if rtl {
-            let hasLeft = sides.contains(.left), hasRight = sides.contains(.right)
-            if hasLeft != hasRight {
-                if hasLeft { sides.remove(.left); sides.insert(.right) } else { sides.remove(.right); sides.insert(.left) }
-            }
+        if rtl && sides.contains(.left) != sides.contains(.right) {
+            sides.formSymmetricDifference([.left, .right])
         }
         let filled = cell.header || (striped && p.rows.lowerBound.isMultiple(of: 2))
         finalizedCells.append(InstantPageTableCellLayout(

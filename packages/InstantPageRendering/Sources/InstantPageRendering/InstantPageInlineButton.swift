@@ -24,20 +24,18 @@ public struct InstantPageButtonUIModel {
         self.button = button
         let actionEnabled = button.action != .disabled && !instantPageButtonHasDisabledMarker(button.text)
         self.isEnabled = isEnabled && actionEnabled
-        if let icon = instantPageButtonIcon(button.action) {
-            self.icon = icon
-        } else if !actionEnabled {
+        var icon = instantPageButtonIcon(button.action)
+        if icon == nil, !actionEnabled {
             switch button.text.plainText {
             case "Open":
-                self.icon = .url
+                icon = .url
             case "Profile":
-                self.icon = .profile
+                icon = .profile
             default:
-                self.icon = nil
+                break
             }
-        } else {
-            self.icon = nil
         }
+        self.icon = icon
     }
 }
 

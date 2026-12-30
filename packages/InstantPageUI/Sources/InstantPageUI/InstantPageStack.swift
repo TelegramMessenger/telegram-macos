@@ -166,6 +166,7 @@ final class InstantPageStack {
         case "release": history.release(argument.text)
         case "scroll": _ = current?.controller.handle("scrollPage", [argument])
         case "find": find.find(argument.text, in: current?.controller.loomView)
+        case "findSteps": find.steps = argument.asList?.map(\.isTruthy) ?? []
         case "findSelect": if let index = argument.asInt { find.select(index) }
         case "closeFind": find.close()
         default: break
