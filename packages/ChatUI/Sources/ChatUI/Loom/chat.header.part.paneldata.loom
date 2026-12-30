@@ -9,6 +9,8 @@ func headerIconY(height, imageHeight, scale) = floor((height - imageHeight) / 2 
 func headerActionButton(id, title, color) =
     ["id": id, "title": title, "color": color, "icon": "", "highlight": ""]
 
+func headerNamesContact(p) = p.kind == "contact" && !p.canBlock && !p.autoArchived && p.peerTitle != nil
+
 func headerContactButtons(p) {
     let title = !p.canBlock && p.peerTitle != nil ? l10n("PeerInfo.AddUserToContact", p.peerTitle) : l10n("PeerInfo.AddContact")
     return (!p.autoArchived ? [headerActionButton("add", title, "text")] : [])
@@ -49,6 +51,7 @@ func headerActionsData(p, width) {
     let status = hasStatus ? headerReportStatus(p.statusFileId) : []
     return p.kind == nil ? p : [
         "buttons": headerActionButtons(p),
+        "named": headerNamesContact(p),
         "dismiss": p.kind != "photo",
         "dismissWidth": p.dismissIcon.width,
         "dismissY": headerIconY(height, p.dismissIcon.height, p.dismissIcon.scale),
