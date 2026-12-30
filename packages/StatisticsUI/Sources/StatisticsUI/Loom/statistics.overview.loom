@@ -12,11 +12,14 @@ func compactOverviewNumber(number, locale) {
 func overviewInks(inks) = inks == nil || count(inks) < 3 ? [:]
     : ["textMatchesGreen": inks[0] == inks[1], "textMatchesRed": inks[0] == inks[2], "redMatchesGreen": inks[2] == inks[1]]
 
+func overviewMetric(number) = number != nil && number > 0 && number < 1000 && number != floor(number)
+    ? formatUnits(round(number * 10000), 4, 4, 0) : compactOverviewNumber(number, nil)
+
 func overviewTile(item, index, colors) {
     let value = item.value
     let change = value.current - value.previous
-    let displayValue = value.value ?? compactOverviewNumber(value.current, nil)
-    let deltaMagnitude = value.deltaMagnitude ?? compactOverviewNumber(abs(change), nil)
+    let displayValue = value.value ?? overviewMetric(value.current)
+    let deltaMagnitude = value.deltaMagnitude ?? overviewMetric(abs(change))
     let percentage = value.previous > 0 && change != 0 ? " (" + amounts.percent(abs(change / value.previous), 2) + ")" : ""
     let detail = change == 0 ? "" : (change > 0 ? "+" : "-") + deltaMagnitude + percentage
     let spoken = detail == "" ? displayValue : displayValue + " " + detail
