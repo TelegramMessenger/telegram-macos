@@ -228,7 +228,7 @@ public final class ChatControllerView: ChatInputDelegate {
 
     var isPlaced: Bool {
         guard !bubblesView.awaitsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan(for: placed.facts) else { return false }
-        return plan.keys.allSatisfy { plan[$0] == placed.screen[$0] }
+        return plan.keys.allSatisfy { $0 == "chrome" || $0 == "anchor" || plan[$0] == placed.screen[$0] }
     }
 
     func updateLayout(_ motion: Value = .null) {
