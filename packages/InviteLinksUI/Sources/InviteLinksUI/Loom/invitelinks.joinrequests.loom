@@ -123,6 +123,8 @@ on review(id, approve) {
     }
 }
 
+func requestPhotoName(title) = l10n("VoiceOver.Common.ProfilePhoto") + ", " + title
+
 component RequestRow(request) {
     let about = trim(request.about ?? "")
     ZStack(alignment: .topLeading) {
@@ -146,6 +148,7 @@ component RequestRow(request) {
             }.padding(leading: 71, trailing: 8, bottom: 5)
         }.fillWidth()
         Avatar(image: request.avatar, size: 42).margin(leading: 16, top: 7).id("avatar-" + request.id).onTap { emit("open", request.id) }.focusable(false)
+            .accessibility(requestPhotoName(peerTitle(request)), role: "button")
     }.fillWidth().id(request.id).onTap { emit("open", request.id) }
 }
 

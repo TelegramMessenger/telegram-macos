@@ -167,3 +167,10 @@ test "Dismiss All does nothing if all join requests are gone before confirmation
     advance(100)
     expectCall("peers.reviewAllJoinRequests", count: 0)
 }
+
+test "the photo of a request says whose profile it opens" {
+    expect(element("avatar-1").exists && element("avatar-3").exists)
+    expect(requestPhotoName("Carol") == "Profile Photo, Carol")
+    tap("avatar-3")
+    expectCall("navigate.peer", args: ["3"], count: 1)
+}
