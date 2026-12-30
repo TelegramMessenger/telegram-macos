@@ -6,8 +6,8 @@ public struct BroadcastLivePosition {
     package let edgeMs, positionMs, partMs: Int64
 
     package init(reportedMs: Int64, isStream: Bool, stallCount: Int, windowMs: Int64, liveSyncDurationCount: Double, liveSyncOnStallIncrease: Double) {
-        let edge = TelegramBroadcastEdge(reported: reportedMs, stalls: Int64(stallCount), window: windowMs, count: liveSyncDurationCount, increase: liveSyncOnStallIncrease)
-        let anchor = BroadcastClock.fill(telegram_broadcast_live, isStream ? 1 : 0, edge, TelegramBroadcastAnchor())
+        var edge = TelegramBroadcastEdge(reported: reportedMs, stalls: Int64(stallCount), window: windowMs, count: liveSyncDurationCount, increase: liveSyncOnStallIncrease)
+        let anchor = BroadcastClock.fill(TelegramBroadcastAnchor()) { telegram_broadcast_live(isStream ? 1 : 0, &edge, MemoryLayout<TelegramBroadcastEdge>.size, &$0, $1) }
         (self.edgeMs, self.positionMs, self.partMs) = (anchor.edge, anchor.position, anchor.part)
     }
 }
@@ -16,16 +16,15 @@ final class BroadcastClock {
     let id: UInt64
 
     init(startBufferMs: Int = 0, resumeBufferMs: Int = 0) {
-        var buffers = (Int64(startBufferMs), Int64(resumeBufferMs))
-        guard let id = telegram_broadcast_open(0, &buffers, 16).object else { preconditionFailure() }
+        guard let id = telegram_broadcast_open(0, [Int64(startBufferMs), Int64(resumeBufferMs)], 16).object else { preconditionFailure() }
         self.id = id
     }
 
     deinit { _ = loom_bridge_free(self.id) }
 
-    static func fill<Input: BitwiseCopyable, Output: BitwiseCopyable>(_ call: (UInt64, UnsafeRawPointer, Int, UnsafeMutableRawPointer, Int) -> UInt32, _ id: UInt64, _ input: Input, _ output: Output) -> Output {
-        var input = input, output = output
-        let status = call(id, &input, MemoryLayout<Input>.size, &output, MemoryLayout<Output>.size)
+    static func fill<Output>(_ output: Output, _ ask: (inout Output, Int) -> UInt32) -> Output {
+        var output = output
+        let status = ask(&output, MemoryLayout<Output>.size)
         precondition(status == TELEGRAM_RUST_DONE)
         return output
     }
@@ -40,7 +39,7 @@ package final class BroadcastListenerTimeline {
 
     private let clock: BroadcastClock
 
-    package var queue: [Int64] { self.list(TelegramBroadcastListQueue) }
+    package var queue: [Int64] { self.list(TelegramBroadcastListQueue).map(\.timestamp) }
 
     package var nextWakeTime: Double? {
         let playhead = self.take(TelegramBroadcastStepLook)
@@ -69,7 +68,7 @@ package final class BroadcastListenerTimeline {
         self.take(TelegramBroadcastStepObserve, level: UInt64(level), byteCount: bytes)
     }
 
-    package func bitsPerSecond(level: Int) -> Double { BroadcastClock.fill(telegram_broadcast_bitrate, self.clock.id, UInt64(level), 0.0) }
+    package func bitsPerSecond(level: Int) -> Double { BroadcastClock.fill(0.0) { telegram_broadcast_bitrate(self.clock.id, [UInt64(level)], 8, &$0, $1) } }
 
     package func bufferedAheadMs(now: Double) -> Int { Int(self.take(TelegramBroadcastStepLook, time: now).buffered) }
 
@@ -79,17 +78,16 @@ package final class BroadcastListenerTimeline {
     }
 
     package func advance(now: Double) -> [Event] {
-        let events: [TelegramBroadcastEvent] = self.list(TelegramBroadcastListEvents, time: now)
-        return events.map { event in
+        self.list(TelegramBroadcastListEvents, time: now).map { event in
             switch event.kind {
-            case 0: return .announce(timestampMs: event.timestamp, hostTime: event.host_time)
-            case 3: return .stall
-            default: return .play(timestampMs: event.timestamp, hostTime: event.host_time, offsetMs: Int(event.offset), announced: event.kind == 2)
+            case TelegramBroadcastAnnounce: return .announce(timestampMs: event.timestamp, hostTime: event.host_time)
+            case TelegramBroadcastStall: return .stall
+            default: return .play(timestampMs: event.timestamp, hostTime: event.host_time, offsetMs: Int(event.offset), announced: event.kind == TelegramBroadcastPlayAnnounced)
             }
         }
     }
 
-    package func removeAll() -> [Int64] { self.list(TelegramBroadcastListRemoval) }
+    package func removeAll() -> [Int64] { self.list(TelegramBroadcastListRemoval).map(\.timestamp) }
 
     @discardableResult
     private func take(
@@ -102,7 +100,7 @@ package final class BroadcastListenerTimeline {
         byteCount: Int64 = 0,
         offsetMs: Int64 = 0
     ) -> TelegramBroadcastPlayhead {
-        let call = TelegramBroadcastCall(
+        var call = TelegramBroadcastCall(
             step: step,
             timestamp: timestampMs,
             duration: durationMs,
@@ -112,13 +110,15 @@ package final class BroadcastListenerTimeline {
             byte_count: byteCount,
             offset: offsetMs
         )
-        return BroadcastClock.fill(telegram_broadcast_step, self.clock.id, call, TelegramBroadcastPlayhead())
+        return BroadcastClock.fill(TelegramBroadcastPlayhead()) { telegram_broadcast_step(self.clock.id, &call, MemoryLayout<TelegramBroadcastCall>.size, &$0, $1) }
     }
 
-    private func list<Item>(_ list: TelegramBroadcastList, time: Double = 0) -> [Item] {
-        var call = (list, time)
-        guard let bytes = telegram_broadcast_list(self.clock.id, &call, 16).bytes else { preconditionFailure() }
-        return bytes.withUnsafeBytes { Array($0.bindMemory(to: Item.self)) }
+    private func list(_ list: TelegramBroadcastList, time: Double = 0) -> ArraySlice<TelegramBroadcastEvent> {
+        var query = TelegramBroadcastQuery(list: list, time: time)
+        var events = [TelegramBroadcastEvent](repeating: TelegramBroadcastEvent(), count: Int(self.take(TelegramBroadcastStepLook).room))
+        let status = telegram_broadcast_list(self.clock.id, &query, MemoryLayout<TelegramBroadcastQuery>.size, &events, events.count * MemoryLayout<TelegramBroadcastEvent>.size)
+        precondition(status == TELEGRAM_RUST_DONE)
+        return events.prefix { $0.kind != TelegramBroadcastNothing }
     }
 }
 
@@ -128,7 +128,7 @@ package final class BroadcastStreamTimeline {
     package init() {}
 
     package func offset(timestampMs: Int64, audioDurationSeconds: Double?) -> Double {
-        let part = TelegramBroadcastPart(timestamp: timestampMs, duration: audioDurationSeconds ?? 0, has_audio: audioDurationSeconds == nil ? 0 : 1)
-        return BroadcastClock.fill(telegram_broadcast_offset, self.clock.id, part, 0.0)
+        var part = TelegramBroadcastPart(timestamp: timestampMs, duration: audioDurationSeconds ?? 0, has_audio: audioDurationSeconds == nil ? 0 : 1)
+        return BroadcastClock.fill(0.0) { telegram_broadcast_offset(self.clock.id, &part, MemoryLayout<TelegramBroadcastPart>.size, &$0, $1) }
     }
 }

@@ -56,7 +56,7 @@ public final class BroadcastHandoffCoordinator {
     }
 
     private func take(_ step: TelegramBroadcastHandoff, _ value: UInt8 = 0, keeps: Bool = false) {
-        let changes = BroadcastClock.fill(telegram_broadcast_handoff, self.clock.id, (step, value, keeps ? 1 : 0 as UInt8), TelegramBroadcastChanges())
+        let changes = BroadcastClock.fill(TelegramBroadcastChanges()) { telegram_broadcast_handoff(self.clock.id, [step.rawValue, value, keeps ? 1 : 0], 3, &$0, $1) }
         if changes.has_state != 0 {
             self.pendingNetworkState = NetworkState(
                 isConnected: changes.is_connected != 0,
