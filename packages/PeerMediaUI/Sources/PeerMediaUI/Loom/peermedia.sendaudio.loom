@@ -129,7 +129,7 @@ on submitMusic(silent) {
     if count(picks) > 0 {
         let extra = captionExcess()
         if extra > 0 {
-            ui.info(counts.grouped(l10n("Chat.Input.Error.MessageTooLong_other", extra), extra))
+            ui.info(counts.grouped(l10nPlural("Chat.Input.Error.MessageTooLong", extra), extra))
         } else {
             ui.publish(["tracks": picks, "caption": trim(comment), "silent": silent])
         }
