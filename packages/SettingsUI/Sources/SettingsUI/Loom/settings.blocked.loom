@@ -42,15 +42,17 @@ on change(name) {
     }
 }
 on barButton(id) {
-    if id == "edit" {
+    if id == "edit" && (editing || count(data.ids) > 0) {
         editing = !editing
         bar = editBar()
     }
 }
-on open(id) { navigate.peer(id) }
+on open(id) {
+    if !editing && !contains(removing, id) && contains(data.ids, id) { navigate.peer(id) }
+}
 on block() { if !blocking { ui.pickPeer("picked", l10n("PrivacySettings.Desktop.BlockTitle"), ["contacts", "bots", "remote"], data.ids + filter(unblockable(), id => id != "")) } }
 on picked(id, name) {
-    if blocking || contains(data.ids + unblockable(), id) { return }
+    if blocking || id == nil || id == "" || contains(data.ids + unblockable(), id) { return }
     let answer = await ui.ask(["title": l10n("PeerInfo.Block.Header"), "text": l10n("PeerInfo.Block.Text", peerTitle(name)), "ok": l10n("PeerInfo.Block.OK"), "plain": true])
     if !answer.ok || blocking || contains(data.ids + unblockable(), id) { return }
     blocking = true
@@ -77,7 +79,7 @@ func unblock(id) {
 }
 on remove(id) { unblock(id) }
 on menu(id) {
-    if !editing {
+    if !editing && !contains(removing, id) && contains(data.ids, id) {
         ui.menu("menuPicked", [["title": l10n("Chat.Input.Unblock"), "id": id, "icon": "menu_unblock"]])
     }
 }
