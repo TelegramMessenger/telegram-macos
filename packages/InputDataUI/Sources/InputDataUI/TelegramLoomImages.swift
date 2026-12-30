@@ -27,7 +27,7 @@ public enum TelegramLoomImages {
     }
 
     public enum Spec {
-        case icon(TelegramIconsTheme.Key), uprightIcon(TelegramIconsTheme.Key), rowsFlippedIcon(TelegramIconsTheme.Key)
+        case icon(TelegramIconsTheme.Key), uprightIcon(TelegramIconsTheme.Key)
         case highlightIcon(TelegramIconsTheme.Key, KeyPath<ColorPalette, PlatformColor>), dimIcon(TelegramIconsTheme.Key), darkOrTextIcon(TelegramIconsTheme.Key)
         case themeImage(TelegramThemeImage, Tint), namedAsset(String, Tint), notifySettings(TelegramThemeImage), made((ColorPalette) -> LoomPixelImage?)
     }
@@ -70,7 +70,6 @@ public enum TelegramLoomImages {
                 switch spec {
                 case let .icon(key): resolved = icons[key]
                 case let .uprightIcon(key): resolved = flipped(icons[key])
-                case let .rowsFlippedIcon(key): resolved = flipped(icons[key])
                 case let .highlightIcon(key, path): resolved = LoomImageTransform.tinted(icons[key], color: colors[keyPath: path].cgColor, space: deviceColorSpace)
                 case let .dimIcon(key): resolved = LoomImage(icons[key]).precomposed(PlatformColor.white.withAlphaComponent(0.7), scale: imageScale)
                 case let .darkOrTextIcon(key): resolved = colors.isDark ? icons[key] : LoomImage(icons[key]).precomposed(colors.text, scale: imageScale)
@@ -123,7 +122,7 @@ public enum TelegramLoomImages {
     }
 
     private static let directIcons: [(String, TelegramIconsTheme.Key)] = [
-        ("icon.tabContacts", .tab_contacts), ("icon.tabContactsActive", .tab_contacts_active),
+        ("icon.tabContacts", .tab_contacts), ("icon.chatListMuted", .dialogMuteImage), ("icon.stickersAddedFeatured", .stickersAddedFeatured), ("icon.statisticsShares", .channel_stats_shares), ("icon.tabContactsActive", .tab_contacts_active),
         ("icon.installedStickersReactions", .installed_stickers_reactions), ("icon.emojiPredictionDisable", .disableEmojiPrediction),
         ("icon.ivAudioPlay", .ivAudioPlay), ("icon.ivAudioPause", .ivAudioPause), ("icon.chatMapPin", .chatMapPin), ("icon.chatNavigation.scroller", .chatScrollUp), ("icon.chatNavigation.mentions", .chatMention), ("icon.chatNavigation.reactions", .chat_reactions_badge), ("icon.chatNavigation.pollVotes", .chat_poll_votes_badge),
         ("icon.reactionsShowMore", .reactions_show_more),
@@ -168,9 +167,9 @@ public enum TelegramLoomImages {
         ("icon.settingsAppearance", .settingsAppearance), ("icon.settingsStickers", .settingsStickers), ("icon.settingsProfile", .settingsProfile), ("icon.settingsProxy", .settingsProxy),
         ("icon.settingsAskQuestion", .settingsAskQuestion), ("icon.settingsFaq", .settingsFaq), ("icon.logoutOptionAddAccount", .logoutOptionAddAccount), ("icon.logoutOptionSetPasscode", .logoutOptionSetPasscode),
         ("icon.logoutOptionClearCache", .logoutOptionClearCache), ("icon.logoutOptionChangePhoneNumber", .logoutOptionChangePhoneNumber), ("icon.logoutOptionContactSupport", .logoutOptionContactSupport), ("icon.chatListPinned", .pinnedImage),
-        ("icon.chatListMuted", .dialogMuteImage), ("icon.stickersAddFeatured", .stickersAddFeatured), ("icon.stickersAddedFeatured", .stickersAddedFeatured), ("icon.installedStickersSuggest", .installed_stickers_suggest),
+        ("icon.stickersAddFeatured", .stickersAddFeatured), ("icon.installedStickersSuggest", .installed_stickers_suggest),
         ("icon.installedStickersLoop", .installed_stickers_loop), ("icon.installedStickersTrending", .installed_stickers_trending), ("icon.installedStickersArchive", .installed_stickers_archive), ("icon.installedStickersCustomEmoji", .installed_stickers_custom_emoji),
-        ("icon.installedStickersDynamicOrder", .installed_stickers_dynamic_order), ("icon.statisticsShares", .channel_stats_shares), ("icon.clearChatHistory", .destruct_clear_history),
+        ("icon.installedStickersDynamicOrder", .installed_stickers_dynamic_order), ("icon.clearChatHistory", .destruct_clear_history),
         ("icon.proxyAddProxy", .proxyAddProxy), ("icon.generalDelete", .general_delete), ("icon.peerInfoAddMember", .peerInfoAddMember), ("icon.profile_removed", .profile_removed),
         ("icon.chatSearchUp", .chatSearchUp), ("icon.chatSearchUpDisabled", .chatSearchUpDisabled), ("icon.chatSearchDown", .chatSearchDown), ("icon.chatFilterAdd", .chat_filter_add),
         ("icon.settingsGeneral", .settingsGeneral), ("icon.settingsStories", .settingsStories), ("icon.settingsSessions", .settingsSessions), ("icon.settingsPassport", .settingsPassport),
@@ -213,10 +212,9 @@ public enum TelegramLoomImages {
             ("icon.callBarMuted", .callInlineMuted), ("icon.callBarUnmuted", .callInlineUnmuted), ("icon.callBarEnd", .callInlineDecline),
         ]
         for (name, key) in directIcons { table[name] = .icon(key) }
-        for (name, key) in [("icon.joinGroupCallClose", TelegramIconsTheme.Key.glass_close), ("icon.quickSwitcherAddAccount", TelegramIconsTheme.Key.account_add_account), ("icon.callOutgoing", TelegramIconsTheme.Key.callOutgoing)] { table[name] = .uprightIcon(key) }
-        for (name, key) in [("icon.folderShareCreate", TelegramIconsTheme.Key.group_invite_via_link), ("icon.folderShareLink", TelegramIconsTheme.Key.folder_invite_link), ("icon.folderShareRevokedLink", TelegramIconsTheme.Key.folder_invite_link_revoked),
+        for (name, key) in [("icon.joinGroupCallClose", TelegramIconsTheme.Key.glass_close), ("icon.quickSwitcherAddAccount", TelegramIconsTheme.Key.account_add_account), ("icon.callOutgoing", TelegramIconsTheme.Key.callOutgoing), ("icon.folderShareCreate", TelegramIconsTheme.Key.group_invite_via_link), ("icon.folderShareLink", TelegramIconsTheme.Key.folder_invite_link), ("icon.folderShareRevokedLink", TelegramIconsTheme.Key.folder_invite_link_revoked),
                             ("icon.privacy.twoStep", TelegramIconsTheme.Key.privacySettings_twoStep), ("icon.privacy.passcode", TelegramIconsTheme.Key.privacySettings_passcode),
-                            ("icon.privacy.blocked", TelegramIconsTheme.Key.privacySettings_blocked), ("icon.privacy.autoDelete", TelegramIconsTheme.Key.privacy_settings_autodelete)] { table[name] = .rowsFlippedIcon(key) }
+                            ("icon.privacy.blocked", TelegramIconsTheme.Key.privacySettings_blocked), ("icon.privacy.autoDelete", TelegramIconsTheme.Key.privacy_settings_autodelete)] { table[name] = .uprightIcon(key) }
         for (name, key, path) in [("icon.chatListComposeOptions", TelegramIconsTheme.Key.chatActions, \ColorPalette.accent), ("icon.authProxyEnable", TelegramIconsTheme.Key.proxyEnable, \ColorPalette.text), ("icon.authProxyEnabled", TelegramIconsTheme.Key.proxyEnabled, \ColorPalette.text), ("icon.authProxyState", TelegramIconsTheme.Key.proxyState, \ColorPalette.text), ("icon.chatEntertainment.hover", TelegramIconsTheme.Key.chatEntertainment, \ColorPalette.accent), ("icon.chatEntertainmentSticker.hover", TelegramIconsTheme.Key.chatEntertainmentSticker, \ColorPalette.accent)] { table[name] = .highlightIcon(key, path) }
         for (name, key) in [("icon.galleryShare", TelegramIconsTheme.Key.galleryShare), ("icon.galleryMore", TelegramIconsTheme.Key.galleryMore), ("icon.galleryZoomIn", TelegramIconsTheme.Key.galleryZoomIn), ("icon.galleryZoomOut", TelegramIconsTheme.Key.galleryZoomOut), ("icon.galleryRotate", TelegramIconsTheme.Key.galleryRotate), ("icon.galleryFastSave", TelegramIconsTheme.Key.galleryFastSave)] { table[name] = .icon(key); table[name + "Dim"] = .dimIcon(key) }
         let darkOrText: [(String, TelegramIconsTheme.Key)] = [
@@ -226,7 +224,7 @@ public enum TelegramLoomImages {
         ]
         for (name, key) in darkOrText { table[name] = .darkOrTextIcon(key) }
         let themeGroups: [(Tint, [(String, TelegramThemeImage)])] = [
-            (.none, [("icon.statusPremium", .iconPeerPremium), ("icon.statusPremiumLarge", .iconPremiumStickerPack)]),
+            (.none, [("icon.optionLock", .iconOptionLock), ("icon.statusPremium", .iconPeerPremium), ("icon.statusPremiumLarge", .iconPremiumStickerPack)]),
             (.palette(\.darkGrayText), [("icon.instantViewFavicon", .iconInstantViewFavicon)]),
             (.palette(\.accent), [("icon.chatSearchToken", .iconSearchInputTag), ("icon.auctionTopBidders", .iconAuctionInfoOption1), ("icon.auctionBidCarryover", .iconAuctionInfoOption2), ("icon.auctionMissedBidders", .iconAuctionInfoOption3)]),
             (.fixed(.white), [("icon.monoforumAll", .iconSidebarAllChats), ("icon.monoforumNew", .iconNewThreadSmall), ("icon.monoforumToggle", .iconMonoforumToggle), ("icon.monoforumPin", .iconMonoforumPin), ("icon.monoforumLock", .iconMonoforumLock), ("icon.mediaSensitive", .iconMediaSensitiveContent)]),
@@ -239,7 +237,6 @@ public enum TelegramLoomImages {
             (.alpha(\.listBackground, 0.25), [("icon.chatSearchTag", .iconSavedMessagesPremiumTag)]),
         ]
         for (tint, entries) in themeGroups { for (name, image) in entries { table[name] = .themeImage(image, tint) } }
-        table["icon.optionLock"] = .themeImage(.iconOptionLock, .none)
         let namedGroups: [(Tint, [(String, String)])] = [
             (.none, [("icon.walletQrGram", "Wallet_QrGram"), ("icon.walletTopGram", "Wallet_TopGram"), ("icon.walletSwap", "Wallet_Swap"), ("icon.walletTon", "Wallet_Ton"), ("icon.quote", "Icon_Quote"), ("icon.copyCode", "Icon_CopyCode"), ("icon.walletTransactionGram", "Wallet_TransactionGram"), ("icon.statusStarParticle", "particle")]),
             (.palette(\.text), [("icon.modalClose", "Icon_Pip_Close"), ("icon.navigationBack", "Icon_NavigationBack"), ("icon.menuMore", "Icon_Menu_More"), ("icon.menuSelected", "Icon_Menu_Selected"), ("icon.videoCaptions", "menu_captions")]),
@@ -249,7 +246,7 @@ public enum TelegramLoomImages {
         ]
         for (tint, entries) in namedGroups { for (name, asset) in entries { table[name] = .namedAsset(asset, tint) } }
         let namedAssets: [(String, String, Tint)] = [
-            ("icon.chatListSearchAddPeer", "Icon_SearchFilter_AddPeer", .palette(\.grayIcon)), ("icon.chatListSearchAddPeerActive", "Icon_SearchFilter_AddPeer", .palette(\.underSelectedColor)), ("icon.fragmentAds", "Icon_Fragment_Ads", .palette(\.accent)),
+            ("icon.settingsMoney", "Icon_SettingsMoney", .none), ("icon.chatListSearchAddPeer", "Icon_SearchFilter_AddPeer", .palette(\.grayIcon)), ("icon.chatListSearchAddPeerActive", "Icon_SearchFilter_AddPeer", .palette(\.underSelectedColor)), ("icon.fragmentAds", "Icon_Fragment_Ads", .palette(\.accent)),
             ("icon.fragmentTonPayment", "Icon_Fragment_TonPayment", .palette(\.accent)), ("icon.starsWithdrawLock", "Icon_Fragment_Lock", .palette(\.underSelectedColor)),
             ("icon.fragmentAdsLock", "Icon_Fragment_Lock", .palette(\.accent)), ("icon.fragmentWithdrawLock", "Icon_Fragment_Lock", .palette(\.underSelectedColor)),
             ("icon.fragmentSplitRevenue", "Icon_Fragment_SplitRevenue", .palette(\.accent)), ("icon.fragmentAdsRevenue", "Icon_Fragment_SplitRevenue", .palette(\.accent)),
@@ -273,7 +270,6 @@ public enum TelegramLoomImages {
             table["icon.notify." + key] = .notifySettings(img)
         }
         for index in 2 ... 4 { table["icon.groupCallRecordAvatar\(index)"] = .namedAsset("Icon_GroupCall_Record_Avatar\(index)", .none) }
-        table["icon.settingsMoney"] = .namedAsset("Icon_SettingsMoney", .none)
         return table
     }()
 }

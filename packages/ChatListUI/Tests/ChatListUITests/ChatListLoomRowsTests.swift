@@ -20,6 +20,7 @@ final class ChatListLoomRowsTests: ChatListTestCase {
     }
 
     func testPreviewFitsTheScaledChatWindow() {
+        XCTAssert(ChatListRowItem.namedImages(icons: theme.icons)["icon.chatListMutedActive"]?() === theme.icons[.dialogMuteImageSelected])
         XCTAssertEqual(ChatListRowItem.previewFrame(in: CGSize(width: 625, height: 418)).size, CGSize(width: 400, height: 418))
         XCTAssertEqual(ChatListRowItem.previewFrame(in: CGSize(width: 900, height: 700)).size, CGSize(width: 400, height: 500))
     }
