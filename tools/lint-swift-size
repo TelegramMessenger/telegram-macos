@@ -3,8 +3,10 @@ import argparse
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -164,6 +166,18 @@ def load(path):
         return json.load(handle)
 
 
+def write_baseline(data):
+    target = os.path.realpath(BASELINE)
+    with tempfile.TemporaryDirectory(prefix=".lint-swift-size-", dir=os.path.dirname(target)) as scratch:
+        replacement = os.path.join(scratch, os.path.basename(target))
+        with open(replacement, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=1)
+            handle.write("\n")
+        if os.path.isfile(target):
+            shutil.copymode(target, replacement)
+        os.replace(replacement, target)
+
+
 def main():
     parser = argparse.ArgumentParser(description=POLICY)
     parser.add_argument("--ci", action="store_true", help="fail when a unit or the total grows")
@@ -206,9 +220,11 @@ def main():
                 lowered[unit] = units[unit]
         data = {"policy": POLICY, "total": min(total, total_ceiling) if total_ceiling is not None else total,
                 "units": dict(sorted(lowered.items()))}
-        with open(BASELINE, "w") as handle:
-            json.dump(data, handle, indent=1)
-            handle.write("\n")
+        try:
+            write_baseline(data)
+        except OSError as error:
+            print(f"error: cannot update {BASELINE} ({error})", file=sys.stderr)
+            return 1
         if not args.json:
             print(f"{BASELINE}: total {data['total']}, {len(lowered)} units")
         return 0
