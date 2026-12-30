@@ -100,7 +100,7 @@ final class WidgetNativeComponentsTests: XCTestCase {
         XCTAssertEqual(failure("VStack { for i in range(3) key i { Text(\"\\(i)\").glass(radius: 8) } }"),
                        "Glass and material backgrounds can't repeat inside for loops or lists; put one behind the whole list")
         XCTAssertNil(failure("Text(\"Glass\").glass(radius: 8)"))
-        XCTAssertEqual(failure("Waveform([0.1, 0.8, 0.4, 0.9], progress: 0.4)"), "unknown view Waveform")
-        XCTAssertEqual(failure("StoryRing(count: 3, unseen: 1)"), "unknown view StoryRing")
+        XCTAssertEqual(failure("Waveform([0.1, 0.8, 0.4, 0.9], progress: 0.4)"), "`Waveform` isn't supported yet")
+        XCTAssertEqual(failure("StoryRing(count: 3, unseen: 1)"), "`StoryRing` isn't supported yet")
     }
 }
