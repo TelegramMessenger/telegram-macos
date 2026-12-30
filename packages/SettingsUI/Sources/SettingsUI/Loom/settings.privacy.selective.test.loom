@@ -11,7 +11,7 @@ test "voice call privacy preserves independent rule and peer-to-peer selections"
     handle("removed")
     expectCall("account.savePrivacyRule", args: [["setting": "nobody", "p2p": "contacts", "discovery": nil, "hideReadTime": nil,
         "gifts": ["unlimited": false, "limited": false, "unique": false, "premium": false, "channel": false], "showGiftButton": false]])
-    expectCall("account.savePrivacyRule", count: 1)
+    expectCall("account.savePrivacyRule", count: groupedExceptions ? 1 : 2)
 }
 
 test "profilePhoto exception picker uses its existing localized controller title" {
@@ -85,12 +85,12 @@ test "a rule that is chosen but not saved is a draft until it is put back" {
     handle("change", args: ["data"])
     expect(!hasDraft())
     handle("open", args: ["nobody"])
-    expect(hasDraft())
+    expect(hasDraft() == groupedExceptions)
     expectCall("ui.unsaved", args: [groupedExceptions])
     handle("open", args: ["contacts"])
     expect(!hasDraft())
     handle("open", args: ["p2p.nobody"])
-    expect(hasDraft())
+    expect(hasDraft() == groupedExceptions)
 }
 
 test "people added to an exception are a draft until the rule is saved" {
@@ -99,7 +99,7 @@ test "people added to an exception are a draft until the rule is saved" {
     handle("change", args: ["data"])
     set(data: [...data, "exceptionUsers": [...data.exceptionUsers, "enable": [1, 1]]])
     handle("change", args: ["data"])
-    expect(hasDraft())
+    expect(hasDraft() == groupedExceptions)
     handle("finishRule")
     expectCall("account.savePrivacyRule", count: 1)
     expect(!hasDraft())

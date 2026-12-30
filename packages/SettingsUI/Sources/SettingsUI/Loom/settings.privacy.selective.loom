@@ -197,10 +197,13 @@ on primary() { if groupedExceptions { emit("finishRule") } }
 on secondary() { if groupedExceptions && !saved { navigate.back() } }
 
 on finishRule() {
-    if !saved && setting != nil {
-        saved = true
+    if hasDraft() {
+        opened = choices()
         account.savePrivacyRule(["setting": setting, "p2p": p2p, "discovery": discovery, "hideReadTime": hideReadTime, "gifts": gifts, "showGiftButton": showGiftButton])
-        if groupedExceptions { navigate.back() }
+    }
+    if groupedExceptions && !saved && setting != nil {
+        saved = true
+        navigate.back()
     }
 }
 
@@ -398,5 +401,5 @@ if groupedExceptions {
         }.fillHeight().fillWidth()
     }
 } else {
-    SettingsScreen { RuleBody() }
+    SettingsScreen { RuleBody() }.onChange(of: choices()) { emit("finishRule") }
 }
