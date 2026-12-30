@@ -671,7 +671,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             refs[pack.text] = reference
             guard let id = Self.collectionId(pack.text) else { continue }
             if preloaded.insert(id).inserted {
-                prefetch.add(preloadedFeaturedStickerSet(network: context.account.network, postbox: context.account.postbox, id: id).start())
+                prefetch.add(context.engine.stickers.preloadedFeaturedStickerSet(id: id).start())
             }
         }
         searchFiles = files
