@@ -352,7 +352,7 @@ extension ChatLoomHistoryList {
     }
 
     private func clearInsertSignals(_ list: [HostedRowItem], owner: ChatLoomDrawnRows) -> Bool {
-        guard list.count == lastList.count, rows.count == list.count, order.count == list.count else { return false }
+        guard list.count == lastList.count, rows.count == list.count, order.count == list.count, root.listCount(of: "rows") == list.count else { return false }
         var replacements: [(index: Int, value: Value)] = []
         for key in delivery.insertSignalled {
             guard let position = positions[key], position < list.count, list[position] === lastList[position] else { return false }
