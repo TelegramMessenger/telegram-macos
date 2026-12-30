@@ -13,7 +13,7 @@ scenario "default" {
         "messageCount": 1,
         "peerIds": ["90"], "bannable": ["90"],
         "ready": true,
-        "defaultBanMask": 655361, "bans": [:]
+        "defaultBanMask": 655361, "bans": ["90": [:]]
     ])
 }
 
@@ -60,7 +60,7 @@ scenario "many" {
         "peerIds": ["91", "92", "90"], "bannable": ["91", "92", "90"],
         "ready": true,
         "forum": true,
-        "defaultBanMask": 0, "bans": [:]
+        "defaultBanMask": 0, "bans": ["91": [:], "92": [:], "90": [:]]
     ])
 }
 
@@ -80,7 +80,7 @@ scenario "reaction" {
         "reactionAuthor": "90",
         "peerIds": ["90"], "bannable": ["90"],
         "ready": true,
-        "defaultBanMask": 655361, "bans": [:]
+        "defaultBanMask": 655361, "bans": ["90": [:]]
     ])
 }
 
@@ -122,7 +122,7 @@ scenario "manyExpanded" {
         "peerIds": ["91", "92", "90"], "bannable": ["91", "92", "90"],
         "ready": true,
         "forum": true,
-        "defaultBanMask": 0, "bans": [:]
+        "defaultBanMask": 0, "bans": ["91": [:], "92": [:], "90": [:]]
     ])
 }
 

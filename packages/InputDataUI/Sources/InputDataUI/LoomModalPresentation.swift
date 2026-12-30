@@ -78,9 +78,9 @@ public extension AccountContextProtocol {
             engine.peers.updateDefaultChannelMemberBannedRights(peerId: peerId, rights: rights) |> castError(Void.self) |> then(missing |> mapToSignal { $0.isDisjoint(with: switched) ? .complete() : .fail(()) })
         }
     }
-    func setRights(_ rights: TelegramChatBannedRights, of members: [EnginePeer.Id], in peerId: EnginePeer.Id) -> Signal<Void, NoError> {
-        let requests = members.map { peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: $0, bannedRights: rights) |> map { _ -> Bool in true } |> then(.single(true)) |> `catch` { _ -> Signal<Bool, NoError> in .single(false) } }
-        let title = translate(key: rights.flags.contains(.banReadMessages) ? "Supergroup.DeleteRestriction.BanUser" : "Supergroup.DeleteRestriction.RestrictUser", [])
+    func setRights(_ members: [EnginePeer.Id: TelegramChatBannedRights], in peerId: EnginePeer.Id) -> Signal<Void, NoError> {
+        let requests = members.map { peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: $0.key, bannedRights: $0.value) |> map { _ -> Bool in true } |> then(.single(true)) |> `catch` { _ -> Signal<Bool, NoError> in .single(false) } }
+        let title = translate(key: members.values.allSatisfy({ $0.flags.contains(.banReadMessages) }) ? "Supergroup.DeleteRestriction.BanUser" : "Supergroup.DeleteRestriction.RestrictUser", [])
         return combineLatest(queue: .mainQueue(), requests) |> map { if $0.contains(false) { LoomAppUI.info(translate(key: "UnknownError", []), title: title, for: self.window) } }
     }
 }

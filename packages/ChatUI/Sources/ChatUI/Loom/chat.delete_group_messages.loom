@@ -48,12 +48,32 @@ func communityAvailable() = community.canBan && (count(community.creatorIds) > 0
 func rights() = groupRights(options.forum == true)
 func defaults() = options.defaultBanMask ?? addBits(0, map(singleRights(options.forum == true), "bit"))
 func closedRights() = filter(map(rights(), "bit"), bit => bit != banSendText && bit != banSendMedia && !hasBit(defaults(), bit))
-func flags() = editedFlags ?? (options.defaultBanMask == nil ? defaults() : addBits(memberBans(), closedRights()))
+func flags() = editedFlags ?? initialFlags()
 func stickersToo(flags) = any(gifRelatedBits(), bit => hasBit(flags, bit)) ? addBit(flags, banSendGifs) : flags ?? 0
-func memberBan(id) = hasBit(options.bans[id], banReadMessages) ? addBits(options.bans[id], map(singleRights(options.forum == true), "bit")) : stickersToo(options.bans[id])
-func memberBans() = reduce(filter(options.bannable ?? [], id => options.bans[id] != nil), 0, (all, id) => unionFlags(all, memberBan(id)))
-func newlyBanned() = filter(banned, id => banFully || completeRights(memberBan(id)) != completeRights(flags()))
-func restrictable() = options.bans != nil && options.defaultBanMask != nil
+func visibleBits() = map(singleRights(options.forum == true), "bit")
+func original(id) = options.bans[id].flags
+func fullyBanned(id) = hasBit(original(id), banReadMessages)
+func suggestedFlags() = addBits(0, closedRights())
+func memberBan(id) = fullyBanned(id) ? addBits(removeBit(original(id), banReadMessages), visibleBits()) : stickersToo(original(id) ?? suggestedFlags())
+func selectedMembers() = count(banned) == 0 ? options.bannable ?? [] : banned
+func initialFlags() = options.defaultBanMask == nil ? defaults() : reduce(selectedMembers(), 0, (all, id) => unionFlags(all, memberBan(id)))
+func edits() = filter(visibleBits(), bit => hasBit(initialFlags(), bit) != hasBit(flags(), bit))
+func updatedFlags(id, shownFlags, parts) {
+    let base = original(id) ?? suggestedFlags()
+    let affected = contains(parts, banSendGifs) ? unique(parts + gifRelatedBits()) : parts
+    return fullyBanned(id) && count(parts) == 0 ? base : reduce(affected, fullyBanned(id) ? completeRights(memberBan(id)) : base, (mask, bit) =>
+        hasBit(shownFlags, contains(gifRelatedBits(), bit) ? banSendGifs : bit) ? addBit(mask, bit) : removeBit(mask, bit))
+}
+func newlyBanned() {
+    let permitted = filter(banned, id => contains(options.bannable, id))
+    let shown = flags()
+    let changes = edits()
+    return banFully ? filter(permitted, id => !fullyBanned(id)) : (restrictable() ? filter(permitted, id => updatedFlags(id, shown, changes) != (original(id) ?? 0)) : [])
+}
+func restrictable() {
+    let known = keys(options.bans ?? [:])
+    return options.bans != nil && options.defaultBanMask != nil && !any(selectedMembers(), id => !contains(known, id))
+}
 func permissionEnabled(right) = isRightOpen(right.bit, defaults())
 func permissionOn(right) = isRightOn(flags(), right.bit, defaults())
 func mediaCount() = rightCount(flags(), mediaSubRights(), defaults())
@@ -80,6 +100,7 @@ func warningRoster() {
 on change(name) {
     if name == "options" {
         modalTitle = options.reactionAuthor != nil ? l10n("DeleteGroupMessages.ReactionTitle") : l10n("Supergroup.DeleteRestriction.MultiTitle_other", options.messageCount)
+        banned = filter(banned, id => contains(options.bannable, id))
     }
     if name == "community" && !communityAvailable() { communityBan = false }
     emit("edited")
@@ -92,7 +113,7 @@ on edited() {
 on pickOption(id) {
     if id == "delete" && !historyCovers() { deleteSelected.toggle() }
     if id == "spam" { spam.toggle() }
-    if id == "ban" { banned = count(banned) > 0 ? [] : options.bannable }
+    if id == "ban" { banned = count(banned) > 0 ? [] : options.bannable; editedFlags = nil }
     if id == "history" {
         if subOptions() {
             let selected = count(history) + count(reactions) > 0
@@ -108,7 +129,7 @@ on pickOption(id) {
 }
 
 on pickPeer(section, id) {
-    if section == "ban" { banned = flip(banned, id) } else { history = flip(history, id) }
+    if section == "ban" { banned = flip(banned, id); editedFlags = nil } else { history = flip(history, id) }
     emit("edited")
 }
 
@@ -120,7 +141,7 @@ on changePermission(right) {
 }
 
 on link(url) {
-    if url == "full" || url == "part" {
+    if url == "full" || (url == "part" && restrictable()) {
         banFully = url == "full"
         emit("edited")
     }
@@ -135,9 +156,12 @@ on toggle(id) {
 
 on primary() {
     if options.ready && hasSelection() && !authorizing && !submitting {
+        let members = newlyBanned()
+        let shown = flags()
+        let changes = edits()
         pending = [
             "delete": deleteSelected, "spam": spam, "history": history, "reactions": reactions,
-            "ban": newlyBanned(), "banFully": banFully, "bans": completeRights(flags()),
+            "ban": members, "banFully": banFully, "bans": banFully ? completeRights(shown) : map(members, id => ["id": id, "flags": updatedFlags(id, shown, changes), "until": options.bans[id].until ?? 2147483647]),
             "community": communityBan, "creatorIds": community.creatorIds
         ]
         authorizing = true

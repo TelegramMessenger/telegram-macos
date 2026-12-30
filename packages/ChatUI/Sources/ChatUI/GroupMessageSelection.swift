@@ -17,11 +17,11 @@ public final class GroupMessageSelection: LoomScreenLibrary, LoomPageBackend {
     let messageIds: [EngineMessage.Id]
     let allPeers: Set<EnginePeer.Id>
     let analyticsOrigin: AnalyticsContext
-    private var protected: Set<EnginePeer.Id> = []
+    private var bannable: Set<EnginePeer.Id> = []
     private var group: EnginePeer.Id { channel.isMonoForum ? channel.linkedMonoforumId ?? channel.id : channel.id }
 
-    static func present(_ messages: [EngineMessage], context account: any AccountContextProtocol, for window: PlatformWindow, analyticsContext: AnalyticsContext?, source: LoomModalSource = .automatic, onResult: @escaping () -> Void) -> Bool {
-        let members = MessageDeletion(messages.map { $0._asMessage() }, context: account).members
+    static func present(_ messages: [EngineMessage], members: [EnginePeer.Id]? = nil, context account: any AccountContextProtocol, for window: PlatformWindow, analyticsContext: AnalyticsContext?, source: LoomModalSource = .automatic, onResult: @escaping () -> Void) -> Bool {
+        let members = members ?? MessageDeletion(messages.map { $0._asMessage() }, context: account).members
         guard !members.isEmpty, let channel = messages.first.flatMap({ $0.peers[$0.id.peerId] as? TelegramChannel }) else { return false }
         let input = GroupMessageSelection(account: account, channel: channel, messages: messages, allPeers: Set(members), analyticsContext: analyticsContext)
         if let modal = LoomScreens.controller("chat.delete_group_messages", context: account, native: ["input": input], onResult: { _ in onResult() }) as? LoomScreenModal {
@@ -40,7 +40,7 @@ public final class GroupMessageSelection: LoomScreenLibrary, LoomPageBackend {
     }
 
     static func bans(_ list: [ChannelParticipant]) -> Value {
-        .record(list.reduce(into: [:]) { $0[String($1.peerId.toInt64())] = ($1.banInfo?.rights.flags.rawValue).map { .int(Int($0)) } })
+        .record(LoomRecord(pairs: list.map { (String($0.peerId.toInt64()), LoomAppDataAccountBackend.ban($0, visible: { _ in false })) }))
     }
 
     init(account: any AccountContextProtocol, channel: TelegramChannel, messages: [EngineMessage], allPeers: Set<EnginePeer.Id>, analyticsContext: AnalyticsContext?) {
@@ -69,9 +69,7 @@ public final class GroupMessageSelection: LoomScreenLibrary, LoomPageBackend {
         let base = peer.map { Analytics.shared.captureContext(engine: account.engine, peerId: $0, inherited: analyticsOrigin) } ?? analyticsOrigin
         let restricted = ids.reduce(base) { $0.restricting(peerId: $1) }
         if restricted.isExcluded { analyticsOrigin.scope?.exclude() }
-        let held = restricted.beginPresentation()
-        defer { withExtendedLifetime(held) {} }
-        return body(restricted)
+        return withExtendedLifetime(restricted.beginPresentation()) { body(restricted) }
     }
 
     public func observe(_ request: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
@@ -81,8 +79,7 @@ public final class GroupMessageSelection: LoomScreenLibrary, LoomPageBackend {
                 let requests = allPeers.map { account.engine.peers.fetchChannelParticipant(peerId: group, participantId: $0) }
                 let answers = Signal<[ChannelParticipant]?, NoError>.single(nil) |> then(combineLatest(requests) |> map { $0.compactMap { $0 } })
                 let members = (answers |> deliverOnMainQueue).start(next: { [self] found in
-                    protected = Self.protectedAdmins(found ?? [])
-                    let bannable = channel.hasPermission(.banMembers) ? allPeers.subtracting(protected) : []
+                    bannable = channel.hasPermission(.banMembers) ? allPeers.subtracting(Self.protectedAdmins(found ?? [])) : []
                     emit(LoomAppDataUpdate([
                         "ready": true, "messageCount": .int(messageIds.count),
                         "groupTitle": .string(channel.title), "peerIds": .list(allPeers.map { .string(String($0.toInt64())) }),
@@ -138,12 +135,18 @@ public final class GroupMessageSelection: LoomScreenLibrary, LoomPageBackend {
                 ran = true
                 _ = origin.preservingPresentation(signal).start()
             }
-            if channel.hasPermission(.banMembers) {
-                let flags: TelegramChatBannedRightsFlags = selection["banFully"]?.isTruthy == true ? [.banReadMessages] :
-                    TelegramChatBannedRightsFlags(rawValue: Int32(truncatingIfNeeded: selection["bans"]?.asInt ?? 0))
-                let members = Array(allPeers.intersection(ids("ban")).subtracting(protected))
-                if !members.isEmpty { run(account.setRights(.init(flags: flags, untilDate: Int32.max), of: members, in: group)) }
+            let members = bannable.intersection(ids("ban"))
+            var updates: [EnginePeer.Id: TelegramChatBannedRights] = [:]
+            if selection["banFully"]?.isTruthy == true {
+                for member in members { updates[member] = .init(flags: [.banReadMessages], untilDate: .max) }
+            } else if let bans = selection["bans"]?.asList {
+                for ban in bans {
+                    guard case let .record(rights) = ban, let member = rights["id"].flatMap({ backend.peerId($0.text) }), members.contains(member),
+                          let flags = rights["flags"]?.asInt.flatMap(Int32.init(exactly:)), let until = rights["until"]?.asInt.flatMap(Int32.init(exactly:)) else { continue }
+                    updates[member] = .init(flags: .init(rawValue: flags), untilDate: until)
+                }
             }
+            if !updates.isEmpty { run(account.setRights(updates, in: group)) }
             if selection["delete"]?.isTruthy == true, !messageIds.isEmpty {
                 run(engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: .forEveryone))
                 Analytics.shared.send(AnalyticsEvents.chatMessageDelete(count: AnalyticsValues.Count(bucketing: messageIds.count), forEveryone: true))

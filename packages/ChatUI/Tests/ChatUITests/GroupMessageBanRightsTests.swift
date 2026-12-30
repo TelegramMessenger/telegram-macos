@@ -1,4 +1,5 @@
 import TelegramCore
+import LoomCore
 import XCTest
 @testable import ChatUI
 
@@ -9,7 +10,8 @@ final class GroupMessageBanRightsTests: XCTestCase {
     }
 
     func testTheWindowGetsTheRestrictionsOfEachMember() {
-        XCTAssertEqual(GroupMessageSelection.bans([member(2, banned: .init(flags: [.banSendPhotos], untilDate: 1)), member(3)]), ["2": 524288])
+        let bans = GroupMessageSelection.bans([member(2, banned: .init(flags: [.banSendPhotos, .banManageLinkedPeers], untilDate: 1)), member(3)])
+        XCTAssertEqual(bans, ["2": ["flags": 268959744, "until": 1, "by": .null, "at": 0], "3": .null])
     }
 
     private func user(_ id: Int64) -> EnginePeer.Id {

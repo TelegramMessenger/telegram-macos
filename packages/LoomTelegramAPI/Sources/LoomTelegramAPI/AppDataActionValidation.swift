@@ -5,8 +5,14 @@ extension LoomAppDataAction: AppDataOperation {
         switch validation(args) {
         case .identity: return args
         case .moderate(let rawSelection):
-            guard case let .record(selection) = rawSelection,
-                  let mask = selection["bans"]?.asInt, Int32(exactly: mask) != nil else { return nil }
+            guard case let .record(selection) = rawSelection, let bans = selection["bans"] else { return nil }
+            if let rights = bans.asList {
+                var seen = Set<String>()
+                guard rights.count <= LoomAppData.maxPeerList, rights.allSatisfy({ value in
+                    guard case let .record(ban) = value, let id = ban["id"].flatMap(LoomAppData.peerId), seen.insert(id).inserted else { return false }
+                    return ban["flags"]?.asInt.flatMap(Int32.init(exactly:)) != nil && ban["until"]?.asInt.flatMap(Int32.init(exactly:)) != nil
+                }) else { return nil }
+            } else if bans.asInt.flatMap(Int32.init(exactly:)) == nil { return nil }
             for key in ["delete", "spam", "community", "banFully"] {
                 guard case .bool? = selection[key] else { return nil }
             }
