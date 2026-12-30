@@ -88,7 +88,7 @@ final class AIAssistantModelPicker {
             "providerTitle": .string(info.providerTitle),
             "providers": .list(info.providers.map { .record(["id": .string($0.id), "title": .string($0.title)]) }),
         ]
-        return LoomMenuHost.items("ai.model.menu", bundle: .module, data: .record(LoomRecord(data)), handler: "model") { [weak self] id in
+        return LoomMenuHost.items("ai.model.menu", bundle: .module, data: .record(data), handler: "model") { [weak self] id in
             guard let self else { return }
             if id.asString == "settings" {
                 AIAssistantLoomScreens.openSettings(context)
@@ -117,7 +117,7 @@ final class AIAssistantModelPicker {
             "recommended": .string(info.defaultEffort),
             "shown": .string(info.shownEffort),
         ]
-        return LoomMenuHost.items("ai.model.menu", bundle: .module, data: .record(LoomRecord(data)), handler: "effort") { [weak self] id in
+        return LoomMenuHost.items("ai.model.menu", bundle: .module, data: .record(data), handler: "effort") { [weak self] id in
             guard let pair = id.asList, pair.count == 2, pair[0].asString == "effort", let effort = pair[1].asString else { return }
             self?.update(effort: effort, provider: info.provider, window: context.window)
         }
