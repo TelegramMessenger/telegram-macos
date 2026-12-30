@@ -48,7 +48,8 @@ func onLatinKeys(text) = join(map(range(count(text)), i => latinKey(substring(te
 
 export func typed(query) {
     let text = lower(query ?? "")
-    let texts = [text, onLatinKeys(text)]
+    let latin = onLatinKeys(text)
+    let texts = latin != text && contains(latin, "ю") ? [text, latin, replace(latin, "ю", ".")] : [text, latin]
     return unique(map(texts + map(texts, text => plain(text, accents(text))), text => splitWhitespace(text)))
 }
 
