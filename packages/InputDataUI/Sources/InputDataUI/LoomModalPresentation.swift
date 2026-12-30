@@ -136,7 +136,7 @@ public extension LoomScreens {
         if let overlayPresentation {
             modal.attachment = overlayPresentation
             modal.presents = { [weak overlayPresentation] window in (window as? HandlerWindow).map { overlayPresentation?.covers($0) == true } ?? false }
-            overlayPresentation.onClose(LoomModals.closeAll(in:))
+            overlayPresentation.onClose(LoomModals.windowCloses)
         }
         if (ordersFront ?? standalone) || overlayPresentation != nil { window.makeKeyAndOrderFront(nil) }
         modal.show()
@@ -200,7 +200,7 @@ public enum LoomModals {
     public static var backdropDismissals: Signal<(HandlerWindow, NSPoint), NoError> { backdrop.signal() }
     fileprivate static var stack: [LoomDocumentModal] { LoomDocumentModal.presented.filter { ($0.content as? LoomScreenModal)?.isNotice != true } }
     private static func presented(in window: PlatformWindow?, of modals: [LoomDocumentModal] = stack) -> [LoomDocumentModal] { modals.filter { modal in window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true } }
-    private static func closable(in window: PlatformWindow?) -> [LoomDocumentModal] { presented(in: window, of: LoomDocumentModal.presented).filter { ($0.content as? ModalPresentable)?.closable == true } }
+    private static func closable(in window: PlatformWindow?) -> [LoomDocumentModal] { presented(in: window).filter { ($0.content as? ModalPresentable)?.closable == true } }
     public static func has(in window: PlatformWindow? = nil) -> Bool { !presented(in: window).isEmpty }
     public static func blocksContent(in window: PlatformWindow, of page: LoomScreenHost? = nil) -> Bool {
         guard let window = window as? HandlerWindow, let top = LoomDocumentModal.presented.last(where: { $0.blocksContentInteraction && $0.isPresented(in: window.native()) }) else { return false }
@@ -227,6 +227,7 @@ public enum LoomModals {
     }
     public static func keep(_ page: AnyObject, in window: PlatformWindow) { controllers(in: window).forEach { ($0 as? LoomScreenModal)?.keptPages.append(page) } }
     public static func closeAll(in window: PlatformWindow? = nil) { closable(in: window).forEach { $0.close() } }
+    static func windowCloses(_ window: PlatformWindow) { presented(in: window, of: LoomDocumentModal.presented).filter { ($0.content as? LoomScreenModal)?.isNotice == true }.forEach { $0.close() }; closeAll(in: window) }
     public static func closeAll(in window: PlatformWindow? = nil, then proceed: @escaping () -> Void) {
         let close = { closeAll(in: window); proceed() }
         if !asks(closable(in: window).flatMap { ($0.content as? ModalPresentable)?.screens ?? [] }, then: close) { close() }
@@ -675,7 +676,7 @@ extension LoomDocumentModal {
         interactions?.changed = { [weak controller] in controller?.modal?.updateChrome() }
         self.init(content: controller, window: window.native(), animated: animated, isOverlay: isOverlay, appear: animationType, parentView: Self.parentViewRedirect?(window),
                   morphSource: morphSource, morphSnapshot: snapshot.map { ($0.image, $0.screenRect) }, morphRegion: region, hostState: record)
-        window.onCloseModals(LoomModals.closeAll(in:))
+        window.onCloseModals(LoomModals.windowCloses)
     }
     var record: ModalChromeRecord? { hostState as? ModalChromeRecord }
     private var presentable: ModalPresentable? { content as? ModalPresentable }
