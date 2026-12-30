@@ -23,8 +23,7 @@ final class GallerySponsorMenuClockTests: XCTestCase {
     }
 
     func testStaleMenuCannotRetargetAReplacementAdOrAlterItsPause() {
-        let firstAd = clock.adId
-        let firstMenu = UUID()
+        let firstAd = clock.adId, firstMenu = UUID()
         clock.open(firstMenu, adId: firstAd, at: 105)
 
         clock.replaceAd(deadline: 125)
@@ -70,8 +69,7 @@ final class GallerySponsorMenuClockTests: XCTestCase {
         XCTAssertEqual(clock.deadline, 115)
 
         clock.replaceAd(deadline: 135)
-        let liveAd = clock.adId
-        let liveMenu = UUID()
+        let liveAd = clock.adId, liveMenu = UUID()
         clock.open(liveMenu, adId: liveAd, at: 125)
         clock.replaceAd(deadline: nil)
         XCTAssertFalse(clock.isCurrentAd(liveAd))

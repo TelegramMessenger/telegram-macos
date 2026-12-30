@@ -8,13 +8,7 @@ import SwiftSignalKit
 import TelegramContext
 
 func fetchCategoryForFile(_ file: TelegramMediaFile) -> FetchManagerCategory {
-    if file.isVoice || file.isInstantVideo {
-        return .voice
-    } else if file.isAnimated {
-        return .animation
-    } else {
-        return .file
-    }
+    file.isVoice || file.isInstantVideo ? .voice : file.isAnimated ? .animation : .file
 }
 
 public func freeMediaFileInteractiveFetched(context: any AccountContextProtocol, fileReference: FileMediaReference, range: Range<Int64>? = nil) -> Signal<EngineFetchResourceSourceType, NoError> {

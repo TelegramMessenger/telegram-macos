@@ -4,6 +4,7 @@ import AccountTestSupport
 import ImageDecodeServer
 #endif
 import ImageDecodeXPC
+import InAppSettings
 import InputDataUI
 import Localization
 @testable import LockdownMode
@@ -257,6 +258,29 @@ final class GallerySavingTests: XCTestCase {
             XCTAssertTrue(waits { running == 1 })
             finishDownload()
             XCTAssertTrue(waits { running == 0 && (isCopied ? copy.flatMap { try? Data(contentsOf: $0) } : saved) == picture })
+        }
+    }
+
+    func testASavedFilmIsInTheDownloadFolderWhenItIsSaidToBeAndACancelledOneIsNot() throws {
+        EngineTempBox.initializeShared(basePath: NSTemporaryDirectory() + UUID().uuidString, processType: "tests", launchSpecificId: 1)
+        for (isLoaded, isCancelled) in [(true, false), (false, false), (false, true)] {
+            let viewer = try open("plan.png", isLoaded: isLoaded), item = try XCTUnwrap(viewer.pager.selectedItem), present = LoomToast.presentProvider
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: false)
+            _ = updateMediaDownloadSettingsInteractively(engine: chats.engine) { [place] in $0.with(\.downloadFolder, place.path) }.start()
+            settle()
+            var names: [String]? { try? FileManager.default.contentsOfDirectory(atPath: place.path) }
+            LoomToast.presentProvider = { XCTAssertEqual(names, isLoaded ? ["plan.png"] : []); return present?($0, $1) }
+            try viewer.downloadVideo(XCTUnwrap(item.entry.file), message: XCTUnwrap(item.entry.message))
+            XCTAssertTrue(waits { !notices.isEmpty && (isLoaded || running == 1) })
+            if isCancelled {
+                accountFetchManager(for: item.context)?.cancelInteractiveFetches(resourceId: resource.id.stringRepresentation)
+                XCTAssertTrue(waits { running == 0 })
+                _ = chats.engine.account.postbox.mediaBox.fetchedResource(resource, parameters: nil).start()
+                XCTAssertTrue(waits { running == 1 })
+            }
+            finishDownload()
+            XCTAssertEqual(waits(isCancelled ? 0.5 : 5) { names == ["plan.png"] }, !isCancelled)
+            XCTAssertEqual(notices, [translate(key: isLoaded ? "Gallery.Context.Alert.Downloaded" : "Gallery.Context.Alert.Downloading", [])])
         }
     }
 

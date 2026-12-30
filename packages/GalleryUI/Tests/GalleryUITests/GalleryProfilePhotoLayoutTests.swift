@@ -139,8 +139,7 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
     }
 
     func testPinchRedrawKeepsPhotoSizeAndAnchor() {
-        let base = CGSize(width: 750, height: 928)
-        let photo = LoomHostView(frame: .zero)
+        let base = CGSize(width: 750, height: 928), photo = LoomHostView(frame: .zero)
         let zoom = GMagnifyView.makeMagnifyView(photo, contentSize: base)
         zoom.minMagnify = 0.25
         zoom.frame = CGRect(origin: .zero, size: base)
@@ -149,8 +148,7 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
             let pinched = photo.frame
             let preview = GalleryPhotoPreviewSize(base: base, magnification: zoom.magnify)
             XCTAssertEqual(preview.renderSize, CGSize(width: ceil(base.width * factor), height: ceil(base.height * factor)))
-            let decoded = factor == 0.51 ? base : CGSize(width: preview.renderSize.width * 2 - 1, height: preview.renderSize.height * 2)
-            let correction = preview.correctedSize(decoded: decoded, scale: 2)
+            let correction = preview.correctedSize(decoded: factor == 0.51 ? base : CGSize(width: preview.renderSize.width * 2 - 1, height: preview.renderSize.height * 2), scale: 2)
             XCTAssertNil(correction)
             zoom.contentSize = correction ?? preview.base
             XCTAssertEqual(photo.frame, pinched)
@@ -158,27 +156,22 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
     }
 
     func testPhotoPreviewOnlyCorrectsRealAspectChangesAtNaturalZoom() {
-        let base = CGSize(width: 600, height: 800)
-        let preview = GalleryPhotoPreviewSize(base: base, magnification: 1)
+        let preview = GalleryPhotoPreviewSize(base: CGSize(width: 600, height: 800), magnification: 1)
         XCTAssertNil(preview.correctedSize(decoded: CGSize(width: 1199, height: 1600), scale: 2))
         XCTAssertEqual(preview.correctedSize(decoded: CGSize(width: 400, height: 300), scale: 2), CGSize(width: 800, height: 600))
-        let rotated = GalleryPhotoPreviewSize(base: CGSize(width: 800, height: 600), magnification: 2)
-        XCTAssertEqual(rotated.renderSize, CGSize(width: 1600, height: 1200))
-        XCTAssertEqual(rotated.base, CGSize(width: 800, height: 600))
-        let small = GalleryPhotoPreviewSize(base: CGSize(width: 400, height: 200), magnification: 8)
-        XCTAssertEqual(small.renderSize, CGSize(width: 3200, height: 1600))
-        let large = GalleryPhotoPreviewSize(base: CGSize(width: 2100, height: 1400), magnification: 8)
-        XCTAssertEqual(large.renderSize, CGSize(width: 8192, height: 5461))
-        let further = GalleryPhotoPreviewSize(base: CGSize(width: 2100, height: 1400), magnification: 16)
-        XCTAssertEqual(further.renderSize, large.renderSize)
-        XCTAssertLessThanOrEqual(max(further.renderSize.width, further.renderSize.height), 8192)
+        for (base, magnification, size) in [
+            (CGSize(width: 800, height: 600), 2, CGSize(width: 1600, height: 1200)), (CGSize(width: 400, height: 200), 8, CGSize(width: 3200, height: 1600)),
+            (CGSize(width: 2100, height: 1400), 8, CGSize(width: 8192, height: 5461)), (CGSize(width: 2100, height: 1400), 16, CGSize(width: 8192, height: 5461)),
+        ] as [(CGSize, CGFloat, CGSize)] {
+            let preview = GalleryPhotoPreviewSize(base: base, magnification: magnification)
+            XCTAssertEqual([preview.base, preview.renderSize], [base, size])
+        }
     }
 
     private let publicPhotoTitle = "публічне фото"
 
     private func makePage(_ id: String, state: [String: Value] = [:]) throws -> LoomLayerHost {
-        let document = try LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument()
-        let title = publicPhotoTitle
+        let document = try LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument(), title = publicPhotoTitle
         let context = LoomUIContext(theme: .light, localize: { $0 == "Gallery.PublicPhoto" ? title : $0 })
         return LoomLayerHost(document: document, context: context, initialState: state, trust: .app)
     }
@@ -244,9 +237,8 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
     }
 
     func testGalleryPageResizeKeepsAnAutoresizingVideoAtItsFittedSize() {
-        let video = LoomHostView(frame: .zero)
+        let video = LoomHostView(frame: .zero), fitted = CGSize(width: 360, height: 640)
         video.autoresizingMask = [.width, .height]
-        let fitted = CGSize(width: 360, height: 640)
         let magnify = GMagnifyView.makeMagnifyView(video, contentSize: fitted)
         magnify.frame = CGRect(origin: .zero, size: fitted)
         magnify.frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
