@@ -60,8 +60,9 @@ func itemLabel(item) = item.saved ? l10n("Peer.SavedMessages") : nameMark.spoken
 func listItems() {
     let recent = distinctPeers(list.recent)
     let matches = distinctPeers(listedPeers())
+    let popular = filter(matches, p => !any(recent, r => r.peerId == p.peerId))
     let rows = count(recent) == 0 ? matches : [["kind": "header", "id": "recently"]] + recent
-        + [["kind": "header", "id": "popular"]] + filter(matches, p => !any(recent, r => r.peerId == p.peerId))
+        + (count(popular) == 0 ? [] : [["kind": "header", "id": "popular"]] + popular)
     let tail = count(rows) == 0 ? [["kind": "empty", "id": "empty"]] : (mode == "accounts" && accountsRoom() > count(list.peers) ? [["kind": "addAccount", "id": "addAccount"]] : [])
     return rows + tail
 }
