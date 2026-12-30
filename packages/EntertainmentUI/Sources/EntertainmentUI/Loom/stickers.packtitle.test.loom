@@ -50,3 +50,18 @@ test "an oversized set title stays in the field and can be shortened" {
     handle("primary")
     expectCall("ui.request", args: [["submit", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789😀"]], count: 1)
 }
+
+test "spaces added around a set name are not an unsaved change" {
+    set(name: "Loom Builders", renaming: true)
+    handle("appear")
+    type("title", "  ")
+    expect(name == "Loom Builders  " && !hasDraft())
+}
+
+test "spaces around a new set name do not count to its limit" {
+    set(name: " " + padEnd("", 64, "a") + " ", renaming: false)
+    handle("appear")
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("ui.request", args: [["submit", padEnd("", 64, "a")]], count: 1)
+}
