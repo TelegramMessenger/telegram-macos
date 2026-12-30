@@ -91,6 +91,10 @@ test "selecting tomorrow with only ten seconds until midnight advances to 00:01"
     expectCall("ui.done", args: [["peerId": "10", "scheduleDate": 1706745660]], count: 1)
 }
 
+test "A supergroup without a count is still a group" {
+    expect(peerStatus(["isSupergroup": true]) == "group")
+}
+
 test "a channel stays visible when the available identities change order" {
     tap("peer.20")
     advance(100)
