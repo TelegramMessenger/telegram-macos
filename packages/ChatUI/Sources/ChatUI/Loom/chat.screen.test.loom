@@ -3336,6 +3336,8 @@ test "A paid message scales its price in and slow mode replaces it at once witho
     handle("composerSettle")
     tap("send.paid.tap")
     expectEvent("partTap", args: ["send", "paid"], count: 1)
+    menu("send.paid.tap")
+    expectEvent("partMenu", args: ["send", "paid"], count: 1)
     handle("sendUpdate", args: [["text": true, "textCount": 1, "forwardCount": 0, "stars": 5, "timeout": 65], ["animated": false], 3])
     expect(sendSettled == nil && sendControl.active == "slow" && !sendControl.inside && !sendControl.c.paid.vis)
     expect(sendControl.c.slow.text == "01:05" && sendControl.width == slowTimerSize("01:05")[0] + 20)
