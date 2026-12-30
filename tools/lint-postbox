@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -82,7 +83,19 @@ def importing(root, unresolved=None, missing_submodules=None, sparse_units=None)
                 if incomplete is not None:
                     incomplete.add(path)
                 continue
-        if file.is_file() and imports_postbox(file.read_text(encoding="utf-8", errors="replace")):
+        try:
+            if not stat.S_ISREG(file.stat().st_mode):
+                if unresolved is not None:
+                    unresolved.add(path)
+                continue
+            source = file.read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            continue
+        except OSError:
+            if unresolved is not None:
+                unresolved.add(path)
+            continue
+        if imports_postbox(source):
             found[unit(path)].append(path)
     return found
 
@@ -120,7 +133,7 @@ def main(arguments=None, root=ROOT):
         missing_submodules = {path for path in missing_submodules if unit(path) in wanted}
         print("\n".join(found.get(options.unit, []) + found.get(options.unit + ":tests", [])))
     if unresolved:
-        print("Incomplete Postbox import audit; could not resolve source links: " + ", ".join(sorted(unresolved)), file=sys.stderr)
+        print("Incomplete Postbox import audit; could not read or resolve Swift sources: " + ", ".join(sorted(unresolved)), file=sys.stderr)
     if missing_submodules:
         print("Partial Postbox import audit; unavailable submodule sources: " + ", ".join(sorted(missing_submodules)) + ". Their units' baselines will not be lowered.", file=sys.stderr)
     if sparse_units:

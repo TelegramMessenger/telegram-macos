@@ -48,3 +48,11 @@ test "a loaded list without programs says so" {
     expect(!element("loading").exists)
     expect(element("empty").exists)
 }
+
+test "the sort menu marks the order that is shown" {
+    tap("sort")
+    expectCall("ui.menu", args: ["sorted", [["id": "date", "title": "Date", "checked": false], ["id": "revenue", "title": "Revenue", "checked": false], ["id": "profitability", "title": "Profitability", "checked": true]]], count: 1)
+    handle("sorted", args: ["date"])
+    tap("sort")
+    expectCall("ui.menu", args: ["sorted", [["id": "date", "title": "Date", "checked": true], ["id": "revenue", "title": "Revenue", "checked": false], ["id": "profitability", "title": "Profitability", "checked": false]]], count: 1)
+}

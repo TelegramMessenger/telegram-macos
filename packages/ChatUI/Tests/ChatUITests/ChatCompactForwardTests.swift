@@ -150,6 +150,9 @@ extension ChatHistoryMediaModeTests {
                 for (msg, chatInt, w, render, expectBox, tag) in [(savedMsg, savedInt, CGFloat(460), ChatItemRenderType.bubble, true, "Saved"), (profileMsg, channelInt, 460, .bubble, true, "Profile"), (narrowMsg, interaction, 280, .bubble, false, "Narrow"), (narrowMsg, interaction, 460, .list, false, "List"), (srcOnlyMsg, interaction, 460, .bubble, true, "SrcOnly"), (scamMsg, interaction, 460, .bubble, true, "Scam"), (privMsg, interaction, 460, .bubble, true, "Private")] {
                     let rows = prepareRows([.MessageEntry(msg, msg.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), .ShortHeader, .init())], interaction: chatInt, width: w)
                     try assertStickerAdmitted(rows, key: Int(msg.stableId), ext: ext, expectBox: expectBox, label: "\(tag) .\(ext)")
+                    if tag == "Saved" {
+                        XCTAssertNotNil((rows.first as? ChatCompactMediaChromeRow)?.drawnMediaChrome.share, "arrow to the original .\(ext)")
+                    }
                     if tag == "Private" { XCTAssertEqual((rows.compactMap { $0 as? ChatCompactStickerItem }.first)?.bubbleForward?.source.photo?.peer.id, privateChannel.id) }
                 }
             }

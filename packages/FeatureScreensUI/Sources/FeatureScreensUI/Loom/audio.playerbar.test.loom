@@ -723,3 +723,17 @@ test "the compact player says how the music repeats and in which order it plays"
     set(compact: false)
     expect(playerBar(["canRepeat": true, "hasList": true, "repeat": "circle"]).controls[1].value == "")
 }
+
+test "a song that is still loading is not said to be loaded to 100%" {
+    set(compact: true)
+    handle("size", args: [524, 0])
+    set(player: ["track": ["title": "Track", "canRepeat": true], "timeline": ["duration": 3600, "progress": 0.996, "fetching": true]])
+    handle("playerUpdated")
+    expect(element("elapsed").text == "99%")
+    set(player: ["track": ["title": "Track", "canRepeat": true], "timeline": ["duration": 3600, "progress": 0.994, "fetching": true]])
+    handle("playerUpdated")
+    expect(element("elapsed").text == "99%")
+    set(player: ["track": ["title": "Track", "canRepeat": true], "timeline": ["duration": 3600, "progress": 1, "fetching": true]])
+    handle("playerUpdated")
+    expect(element("elapsed").text == "100%")
+}

@@ -11,7 +11,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from lint_common import git_paths, load_json, package_of
+from lint_common import MISSING, git_paths, load_json, package_of
 from swift_masking import mask_source
 
 TOOL = "tools/lint-platform-gates"
@@ -212,9 +212,11 @@ def load_allowlist(root):
 
 
 def load_baseline(root):
-    data = load_json(os.path.join(root, BASELINE), None)
-    if data is None:
+    data = load_json(os.path.join(root, BASELINE), MISSING)
+    if data is MISSING:
         return None
+    if not isinstance(data, dict):
+        raise ValueError(f"{BASELINE}: expected a JSON object")
     lists = [data.get(kind) for kind in KINDS]
     if not all(isinstance(names, list) for names in lists) or [data.get(f"{kind}_total") for kind in KINDS] != [len(names) for names in lists]:
         raise ValueError(f"{BASELINE}: the totals don't add up; change it only with --update-baseline")

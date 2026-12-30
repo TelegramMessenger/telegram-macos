@@ -52,6 +52,39 @@ class PostboxTests(unittest.TestCase):
             self.assertEqual(json.loads(baseline.read_text()), expected)
             self.assertEqual(baseline.stat().st_mode & 0o777, 0o640)
 
+    def test_directory_at_swift_path_cannot_lower_baseline(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            subprocess.run(["git", "init", "-q", name], check=True)
+            tools = root / "tools"
+            tools.mkdir()
+            for name in ("lint-postbox", "checkout_links.py", "swift_masking.py"):
+                shutil.copyfile(Path(lint.__file__).parent / name, tools / name)
+            path = "packages/A/Sources/A/Example.swift"
+            source = root / path
+            source.parent.mkdir(parents=True)
+            source.write_text("import Postbox\n", encoding="utf-8")
+            subprocess.run(["git", "add", "--", path], cwd=root, check=True)
+            baseline = tools / "lint-postbox.baseline.json"
+            baseline.write_text('{"packages/A": 1}\n', encoding="utf-8")
+            original = baseline.read_bytes()
+            source.unlink()
+            source.mkdir()
+
+            command = [sys.executable, "-B", str(tools / "lint-postbox")]
+            result = subprocess.run([*command, "--update-baseline"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn(path, result.stderr)
+            self.assertEqual(baseline.read_bytes(), original)
+            subprocess.run([*command, "--ci", "packages/B"], cwd=root, capture_output=True, check=True)
+            result = subprocess.run([*command, "--ci", "packages/A"], cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(path, result.stderr)
+
+            source.rmdir()
+            subprocess.run([*command, "--update-baseline"], cwd=root, capture_output=True, check=True)
+            self.assertEqual(json.loads(baseline.read_bytes()), {})
+
     def test_only_real_imports_reach_the_unit_counts(self):
         imports = [
             "\ufeffimport Postbox",

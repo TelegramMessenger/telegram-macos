@@ -24,6 +24,8 @@ def load_json(path, default):
             return json.load(handle)
     except FileNotFoundError:
         return default
+    except ValueError as error:
+        raise ValueError(f"{path} is not valid JSON: {error}") from error
 
 
 def allow_entries(root, path):

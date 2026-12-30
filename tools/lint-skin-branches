@@ -11,7 +11,8 @@ sys.dont_write_bytecode = True
 from swift_masking import mask_source
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = ROOT / "tools/lint-skin-branches.baseline.json"
+BASELINE_NAME = "tools/lint-skin-branches.baseline.json"
+BASELINE = ROOT / BASELINE_NAME
 
 USAGE = """tools/lint-skin-branches: core code must not branch on the active skin (docs/loom/skins/architecture.md).
 
@@ -60,9 +61,11 @@ def scan():
     for path in files():
         patterns = LOOM if path.endswith(".loom") else SWIFT
         try:
-            text = (ROOT / path).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+            text = (ROOT / path).read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
             continue
+        except OSError as error:
+            raise RuntimeError(f"cannot read {path}: {error}") from error
         source = mask_source(text) if patterns is SWIFT else text
         hits = []
         for pattern, reason in patterns:
@@ -77,14 +80,29 @@ def scan():
     return found
 
 
+def load_baseline():
+    if not BASELINE.exists():
+        return {}
+    try:
+        data = json.loads(BASELINE.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{BASELINE_NAME} is not valid JSON: {error}") from error
+    if not isinstance(data, dict) or not all(type(count) is int for count in data.values()):
+        raise ValueError(f"{BASELINE_NAME}: expected a JSON object that maps a path to its count")
+    return data
+
+
 def main():
     parser = argparse.ArgumentParser(usage=USAGE)
     parser.add_argument("--ci", action="store_true")
     parser.add_argument("--update-baseline", action="store_true")
     args = parser.parse_args()
-    found = scan()
+    try:
+        found, baseline = scan(), load_baseline()
+    except (RuntimeError, ValueError, OSError) as error:
+        print(f"error: {error}")
+        return 1
     counts = {path: len(hits) for path, hits in found.items()}
-    baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
     if args.update_baseline:
         grown = [path for path, count in counts.items() if count > baseline.get(path, 0)]
         if grown and BASELINE.exists():

@@ -548,11 +548,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     private func share(_ geometry: ChatCompactCardGeometry) -> ChatLoomDrawnRowChrome.Button? {
         ChatCompactChrome.shareButton(bubble: geometry.bubbleFrame, stamp: geometry.stampFrame, presentation: presentation,
-                                      scale: presentation.scaleFactor, shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming)
-    }
-
-    func perform(_ region: ChatLoomTextBubble.Region) -> Bool {
-        region == .verification ? openVerification() : performChrome(region, message: firstMessage, isSharable: isSharable, chrome: chrome)
+                                      scale: presentation.scaleFactor, shares: isSharable, source: chrome.source != nil, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming)
     }
 
     private var family: ChatLoomBubbleFamilies {

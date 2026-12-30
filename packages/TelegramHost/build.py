@@ -9,7 +9,6 @@ import plistlib
 import re
 import shutil
 import stat
-import string
 import subprocess
 import sys
 import tempfile
@@ -844,30 +843,16 @@ def products(configuration, *flags, **options):
     return Path(run("swift", "build", "--configuration", configuration, *flags, "--show-bin-path", output=subprocess.PIPE, **options).strip())
 
 
-def forget_modules_of_another_path(folder, drive):
-    cache, built_on = folder / "out/ModuleCache.noindex", folder / "module-cache-drive"
-    if built_on.is_file() and built_on.read_text() == drive:
-        return
-    if cache.exists():
-        shutil.rmtree(cache)
-    built_on.write_text(drive)
-
-
 @contextmanager
 def short_folder(folder):
     if SYSTEM != "Windows":
         yield ["--scratch-path", folder]
         return
+    from short_drive import short_drive
+    folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    free = (f"{letter}:" for letter in reversed(string.ascii_uppercase) if not os.path.exists(f"{letter}:/"))
-    drive = next((drive for drive in free if subprocess.run(["subst", drive, str(folder)]).returncode == 0), None)
-    if not drive:
-        sys.exit("Free one drive letter: the command that links the app is too long for Windows without it")
-    try:
-        forget_modules_of_another_path(Path(f"{drive}/"), drive)
+    with short_drive(folder) as drive:
         yield ["--scratch-path", f"{drive}\\"]
-    finally:
-        subprocess.run(["subst", drive, "/d"])
 
 
 OPTIONAL_RESOURCE_GLOBS = {
@@ -976,6 +961,68 @@ def place_resources(library, native_library, output):
         (output / "host-dlls.json").write_text(json.dumps(names), encoding="utf-8")
 
 
+def place_windows_skins(source, output):
+    target = output / source.name
+    record = output / "host-skins.json"
+    suffixes = (".tgskin", ".tgskin.sig", ".compiled")
+
+    def linked(path):
+        return path.is_symlink() or path.resolve() != path.absolute() or (path.is_file() and path.stat().st_nlink != 1)
+
+    def fingerprint(path):
+        info = path.stat()
+        return [info.st_ino, info.st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest()]
+
+    if linked(source) or linked(target) or linked(record):
+        raise OSError(f"Cannot stage {source.name} through a link")
+    try:
+        previous = json.loads(record.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        previous = {}
+    if not isinstance(previous, dict):
+        previous = {}
+
+    def check_directory(folder, names):
+        directory = target / Path(folder).relative_to(source)
+        for name in names:
+            if linked(directory / name):
+                raise OSError(f"Cannot stage linked resource {directory / name}")
+        return ()
+
+    current = {}
+
+    def copy(src, dst):
+        file, placed = Path(src), Path(dst)
+        if placed.is_dir():
+            raise IsADirectoryError(placed)
+        managed = file.parent == source and file.name.endswith(suffixes) and not file.is_symlink()
+        if managed and placed.is_file() and file.name in previous and fingerprint(placed) != previous[file.name]:
+            if placed.read_bytes() != file.read_bytes():
+                raise OSError(f"Cannot overwrite modified skin resource {placed}")
+        place_helper_file(file, placed)
+        if managed:
+            current[file.name] = fingerprint(placed)
+
+    shutil.copytree(source, target, dirs_exist_ok=True, copy_function=copy, ignore=check_directory)
+    for file in target.iterdir():
+        if not file.name.endswith(suffixes) or os.path.lexists(source / file.name):
+            continue
+        if not file.is_file() or linked(file):
+            continue
+        unsigned = file.name.endswith(".tgskin.sig") and file.stem in current
+        if file.name in previous and previous[file.name] != fingerprint(file):
+            if unsigned:
+                raise OSError(f"Cannot remove modified signature {file}")
+        elif unsigned or file.name in previous:
+            file.unlink()
+    if current == previous:
+        return
+    with tempfile.TemporaryDirectory(dir=output) as folder:
+        pending = Path(folder) / record.name
+        pending.write_text(json.dumps(current), encoding="utf-8")
+        pending.replace(record)
+
+
 def place(file, output):
     if SYSTEM != "Windows":
         target = output / file.name
@@ -983,17 +1030,10 @@ def place(file, output):
             target.unlink()
         if not os.path.lexists(target):
             target.symlink_to(file, target_is_directory=file.is_dir())
+    elif file == OFFICIAL_SKINS:
+        place_windows_skins(file, output)
     elif file.is_dir():
-        target = output / file.name
-        shutil.copytree(file, target, dirs_exist_ok=True)
-        if file == OFFICIAL_SKINS:
-            for archive in file.glob("*.tgskin"):
-                if not archive.is_file() or archive.is_symlink():
-                    continue
-                signature = archive.with_name(archive.name + ".sig")
-                stale = target / signature.name
-                if not os.path.lexists(signature) and stale.is_file() and not stale.is_symlink() and stale.resolve() == stale.absolute():
-                    stale.unlink()
+        shutil.copytree(file, output / file.name, dirs_exist_ok=True)
     elif file.suffix.lower() == ".dll":
         place_helper_file(file, output / file.name)
     else:
