@@ -858,11 +858,22 @@ test "somebody who left before the answer is not removed" {
     expectCall("calls.removeFromCall", count: 0)
 }
 
-test "somebody who is not in the call yet is removed without a question" {
+test "stop calling in an open menu asks before it removes somebody who has joined" {
     fixture("remove-from-call")
     handle("peerMenuPicked", args: ["stopCalling", "101"])
+    expectCall("ui.ask", args: [["title": nil, "text": "Remove Ada?", "ok": "Remove", "cancel": "Cancel", "destructive": true, "palette": "call"]], count: 1)
+    advance(200)
+    expectCall("calls.removeFromCall", count: 0)
+    handle("peerMenuPicked", args: ["stopCalling", "101"])
+    advance(200)
     expectCall("calls.removeFromCall", args: ["101"], count: 1)
+}
+
+test "somebody who is not in the call yet is removed without a question" {
+    fixture("remove-from-call")
     set(data: mergeRecord(state("data"), ["callMembers": [["peerId": "101", "title": "Ada", "hasState": false, "invite": "connecting"]]]))
+    handle("peerMenuPicked", args: ["stopCalling", "101"])
+    expectCall("calls.removeFromCall", args: ["101"], count: 1)
     handle("peerMenuPicked", args: ["removeFromCall", "101"])
     expectCall("calls.removeFromCall", args: ["101"], count: 2)
     expectCall("ui.ask", count: 0)
