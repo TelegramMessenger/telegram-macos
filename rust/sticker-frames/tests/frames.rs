@@ -1,4 +1,4 @@
-use telegram_sticker_frames::{FORMAT, Frame, Reuse, decode, encode};
+use telegram_sticker_frames::{FORMAT, Frame, Reuse, decode, decode_stream, encode, encode_stream};
 
 fn bytes(pixels: &[u32]) -> Vec<u8> {
     pixels.iter().flat_map(|pixel| pixel.to_le_bytes()).collect()
@@ -40,6 +40,16 @@ fn noise(count: usize) -> Vec<u8> {
             (state >> 24) as u8
         })
         .collect()
+}
+
+#[test]
+fn pixel_stream_rejects_an_incomplete_pixel_and_round_trips_a_frame() {
+    assert!(encode_stream(&[1, 2, 3]).is_none());
+    let frame = [0; 256];
+    let stream = encode_stream(&frame).expect("a pixel stream");
+    let mut pixels = [1; 256];
+    assert!(decode_stream(&stream, &mut pixels));
+    assert_eq!(pixels, frame);
 }
 
 #[test]

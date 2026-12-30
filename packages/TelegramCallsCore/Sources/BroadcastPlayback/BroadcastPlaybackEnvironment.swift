@@ -1,8 +1,4 @@
-import Foundation
-
-public protocol BroadcastCancellable: AnyObject {
-    func cancel()
-}
+import CallRules
 
 // Everything the controller needs from the outside. All calls and callbacks happen on one thread, the controller's.
 public protocol BroadcastPlaybackEnvironment: AnyObject {

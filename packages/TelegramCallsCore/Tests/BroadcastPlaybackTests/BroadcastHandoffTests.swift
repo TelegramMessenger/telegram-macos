@@ -1,4 +1,5 @@
 import BroadcastPlayback
+import CallRules
 import XCTest
 
 final class BroadcastHandoffTests: XCTestCase {
@@ -101,6 +102,20 @@ final class BroadcastHandoffTests: XCTestCase {
         XCTAssertNotNil(held)
         session.setRequestedVideoChannels([])
         XCTAssertNil(held)
+    }
+
+    func testSwitchToRtcFromPlayingCallbackPublishesOnlyRtc() {
+        var modes: [BroadcastHandoffCoordinator.Mode] = []
+        call.networkStateUpdated = { modes.append($0.mode) }
+        call.broadcastPlayingUpdated = { [weak call] playing in
+            if playing {
+                XCTAssertEqual(call?.networkState.mode, BroadcastHandoffCoordinator.Mode.none)
+                call?.setMode(.rtc, keepBroadcastIfWasEnabled: false)
+            }
+        }
+        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
+        XCTAssertEqual(modes, [.rtc])
+        XCTAssertEqual(call.networkState.mode, .rtc)
     }
 
     func testListenerKeepsPlayingUntilRtcConnects() throws {

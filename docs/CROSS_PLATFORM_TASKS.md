@@ -4080,7 +4080,6 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | UniqueGiftRenderer | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 6 | 6 |
 | ApiCredentials | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AppAnalytics | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| BroadcastPlayback | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | CallsMediaIsolation | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | ChatHistoryPosition | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | CurrencyFormat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

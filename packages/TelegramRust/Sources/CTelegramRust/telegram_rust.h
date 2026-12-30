@@ -289,11 +289,6 @@ TELEGRAM_RUST_RAW_ANSWER(telegram_lockdown_grains);
 uint32_t telegram_lockdown_grains_place(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_FILL(telegram_lockdown_grains_draw);
 
-TELEGRAM_RUST_ANSWER(telegram_sticker_encode);
-TELEGRAM_RUST_FILL(telegram_sticker_decode);
-TelegramRustAnswer telegram_sticker_encode_stream(uint64_t id, const void *_Nonnull input, size_t count);
-uint32_t telegram_sticker_decode_stream(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-TELEGRAM_RUST_ANSWER(telegram_sticker_index_decode);
 
 TELEGRAM_RUST_ANSWER(telegram_installed_fonts_open);
 TELEGRAM_RUST_FILL(telegram_installed_fonts_named);
@@ -355,7 +350,6 @@ TELEGRAM_RUST_ANSWER(telegram_build_screens);
 TELEGRAM_RUST_ANSWER(telegram_compile_checkout);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_unified);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_edits);
-TELEGRAM_RUST_ANSWER(telegram_source_diff_hunks);
 TELEGRAM_RUST_FILL(telegram_plugin_update_source);
 TELEGRAM_RUST_FILL(telegram_plugin_release_asset);
 
@@ -447,7 +441,6 @@ TELEGRAM_RUST_FILL(telegram_ico_frame_count);
 TELEGRAM_RUST_ANSWER(telegram_ico_preview);
 TELEGRAM_RUST_ANSWER(telegram_png_encode);
 TELEGRAM_RUST_ANSWER(telegram_deflate);
-TELEGRAM_RUST_RAW_ANSWER(telegram_deflate_code_lengths);
 
 TELEGRAM_RUST_ANSWER(telegram_subject_cutout_open);
 TELEGRAM_RUST_ANSWER(telegram_subject_cutout_read);
@@ -701,6 +694,32 @@ TELEGRAM_RUST_RAW_ANSWER(telegram_isolated_session_open);
 TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_step);
 TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_admit);
 TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_effects);
+
+typedef enum : uint64_t { TelegramBroadcastStepLook, TelegramBroadcastStepAppend, TelegramBroadcastStepBegin, TelegramBroadcastStepObserve } TelegramBroadcastStep;
+typedef enum : uint64_t { TelegramBroadcastListEvents, TelegramBroadcastListQueue, TelegramBroadcastListRemoval } TelegramBroadcastList;
+typedef enum : uint8_t { TelegramBroadcastHandoffTick, TelegramBroadcastHandoffMode, TelegramBroadcastHandoffRtc, TelegramBroadcastHandoffStop } TelegramBroadcastHandoff;
+typedef struct {
+    TelegramBroadcastStep step;
+    int64_t timestamp, duration;
+    uint64_t flags;
+    double time;
+    uint64_t level;
+    int64_t byte_count, offset;
+} TelegramBroadcastCall;
+typedef struct { int64_t buffered, position; double wake; uint64_t flags; } TelegramBroadcastPlayhead;
+typedef struct { uint64_t kind; int64_t timestamp, offset; double host_time; } TelegramBroadcastEvent;
+typedef struct { int64_t reported, stalls, window; double count, increase; } TelegramBroadcastEdge;
+typedef struct { int64_t edge, position, part; } TelegramBroadcastAnchor;
+typedef struct { int64_t timestamp; double duration; uint64_t has_audio; } TelegramBroadcastPart;
+typedef struct { uint8_t has_playing, is_playing, has_state, is_connected, is_transitioning, mode; } TelegramBroadcastChanges;
+
+TELEGRAM_RUST_RAW_ANSWER(telegram_broadcast_open);
+TELEGRAM_RUST_RAW_ANSWER(telegram_broadcast_list);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_step);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_bitrate);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_live);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_offset);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_handoff);
 
 typedef struct {
     uint32_t a;
