@@ -94,6 +94,9 @@ func pageMotion(step) = step > 0 ? "slideRight/0.35/spring|slideLeft/0.35/spring
 on change(name) {
     if name == "data" {
         bar = ["title": data.editing ? "Navigation.Done" : "Navigation.Edit", "hidden": !data.editing && !hasTabs()]
+        if data.hasStats {
+            unselected = filter(unselected, k => contains(everyId(others()), k))
+        }
         if count(unselected) > 0 {
             let missing = any(others(), id => contains(unselected, id))
             if missing != contains(unselected, "other") { unselected = flipped(unselected, "other") }
