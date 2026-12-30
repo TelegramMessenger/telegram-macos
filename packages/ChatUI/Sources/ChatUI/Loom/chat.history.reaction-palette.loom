@@ -17,19 +17,19 @@ func additionalDefaults(used, defaults) {
 func matchingBuiltin(enabled, key) = first(where(enabled, "key", key))
 func topChoice(enabled, reaction) = reaction.kind == "builtin" ? first(where(enabled, "display", reaction.value))
     : reaction.kind == "custom" ? reaction : nil
-func allowedChoice(enabled, reaction, custom) = reaction.kind == "builtin" ? matchingBuiltin(enabled, reaction.key)
-    : custom && reaction.kind == "custom" ? reaction : nil
+func allowedChoice(enabled, reaction) = reaction.kind == "builtin" ? matchingBuiltin(enabled, reaction.key)
+    : reaction.kind == "custom" ? reaction : nil
 func hasMore(raw) = raw.tags || (!raw.channel && (raw.allowedKind == nil || raw.allowedKind == "all"))
 
 func reactionPalette(raw) {
     let more = hasMore(raw)
     let capped = raw.onMessage != nil && raw.limit != nil && count(raw.onMessage) >= raw.limit
-    let choices = capped ? map(raw.onMessage, r => allowedChoice(raw.enabled, r, !more))
+    let choices = capped ? map(raw.onMessage, r => allowedChoice(raw.enabled, r))
         : more && !raw.tags && raw.catalog && count(raw.recent) == 0 ? filter(raw.enabled, r => r.kind == "builtin" && r.premium == false)
         : more ? map(raw.recent, r => topChoice(raw.enabled, r))
         : !raw.catalog ? []
         : raw.allowedKind == "all" ? raw.enabled
-        : raw.allowedKind == "limited" ? map(raw.allowed, r => allowedChoice(raw.enabled, r, true)) : []
+        : raw.allowedKind == "limited" ? map(raw.allowed, r => allowedChoice(raw.enabled, r)) : []
     let visible = filter(choices, r => r != nil)
     let withStars = (raw.stars ? [["source": "stars"]] : []) + visible
     return [
