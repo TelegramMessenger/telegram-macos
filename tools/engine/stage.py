@@ -212,7 +212,11 @@ def generated_api(cache, *, jobs=None):
         return (not program.is_symlink() and program.is_file() and program.stat().st_size > 0
                 and (sys.platform == "win32" or os.access(program, os.X_OK)))
 
-    ready = runnable()
+    program_stamp = extended(tree / "program.stamp")
+    try:
+        ready = runnable() and matches_stamp(program_stamp, generator_stamp(program.read_bytes()))
+    except OSError:
+        ready = False
     if changed or not ready:
         if not ready and os.path.lexists(program):
             if not program.is_symlink() and not program.is_file():
@@ -222,6 +226,7 @@ def generated_api(cache, *, jobs=None):
         run(*build, stdout=subprocess.DEVNULL)
         if not runnable():
             sys.exit("SwiftTL did not build its program")
+        publish_stamp(program_stamp, generator_stamp(program.read_bytes()))
         revision.write_bytes(generator_stamp(extended(companion).read_bytes()))
     if saved is None or saved != (source_stamp(inputs, output) if changed else current):
         stamp.unlink(missing_ok=True)
