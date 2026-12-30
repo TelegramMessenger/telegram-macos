@@ -23,19 +23,11 @@ private func runDraftFormat(_ state: Updated_ChatTextInputState, op: [UInt8]) ->
     draftEditsPut(UInt64(bitPattern: Int64(state.selectionRange.lowerBound)), &input)
     draftEditsPut(UInt64(bitPattern: Int64(state.selectionRange.upperBound)), &input)
     draftEditsPut(state.string, &input)
-    var pres: [String: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
+    var marks = DraftMarkPayloads()
     draftEditsPut(UInt64(state.attributes.count), &input)
     for (i, attr) in state.attributes.enumerated() {
         let payload: Int
-        switch attr {
-        case let .pre(_, lang): let k = lang ?? ""; payload = pres[k] ?? { pres[k] = i; return i }()
-        case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
-        case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
-        case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
-        case let .quote(_, collapsed): payload = collapsed ? 1 : 0
-        case .animated: payload = i
-        default: payload = 0
-        }
+        if case let .quote(_, collapsed) = attr { payload = collapsed ? 1 : 0 } else { payload = marks.payload(of: attr, at: i) }
         input.append(UInt8(attr.weight))
         draftEditsPut(UInt64(bitPattern: Int64(attr.range.lowerBound)), &input)
         draftEditsPut(UInt64(bitPattern: Int64(attr.range.upperBound)), &input)

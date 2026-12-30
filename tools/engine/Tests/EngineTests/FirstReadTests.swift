@@ -124,7 +124,7 @@ final class FirstReadTests: FolderTests {
         }
     }
 
-    private func order(of names: Set<AnyHashable>?, after change: Set<AnyHashable>) throws -> [String] {
+    private func order(of names: Set<AnyHashable>?, after change: Set<AnyHashable>?) throws -> [String] {
         let postbox = try XCTUnwrap(testPostbox(root.appendingPathComponent(UUID().uuidString))), done = expectation(description: "both")
         done.expectedFulfillmentCount = 2
         _ = seen.swap([])
@@ -156,20 +156,8 @@ final class FirstReadTests: FolderTests {
     }
 
     func testAReadOfNoCertainChatWaitsForEveryChangeOfAChat() throws {
-        for (named, order) in [(Set([saved]), ["change", "read", "write"]), (nil, ["change", "read", "write"]), ([], ["read", "change", "write"])] {
-            let postbox = try XCTUnwrap(testPostbox(root.appendingPathComponent(UUID().uuidString))), done = expectation(description: "the last write")
-            _ = seen.swap([])
-            _ = postbox.transaction(changing: []) { _ in Thread.sleep(forTimeInterval: 0.08) }.start()
-            _ = postbox.transaction(changing: named) { _ in self.note("change") }.start()
-            let read = Signal<Void, NoError> { _ in
-                self.note("read")
-                return EmptyDisposable
-            }
-            _ = postbox.first(read, of: nil).start()
-            _ = postbox.transaction(changing: []) { _ in self.note("write") }.start(completed: { done.fulfill() })
-
-            wait(for: [done], timeout: 30)
-            XCTAssertEqual(seen.with { $0 }, order)
+        for (named, steps) in [([saved], ["change", "read"]), (nil, ["change", "read"]), ([], ["read", "change"])] as [(Set<AnyHashable>?, [String])] {
+            XCTAssertEqual(try order(of: nil, after: named), steps)
         }
     }
 
@@ -189,22 +177,52 @@ final class FirstReadTests: FolderTests {
         XCTAssertEqual(seen.with { $0 }, [])
     }
 
-    func testWritesThatAReadStartsKeepTheirTurn() throws {
-        let postbox = try XCTUnwrap(testPostbox(root)), done = expectation(description: "the last write")
-        let read = Signal<Void, NoError> { _ in
-            self.note("read")
-            _ = postbox.transaction { _ in self.note("third write") }.start()
-            _ = postbox.transaction { _ in self.note("fourth write") }.start(completed: { done.fulfill() })
-            return EmptyDisposable
+    func testWritesKeepTheOrderInWhichTheyWereAskedFor() {
+        let queue = Queue(), done = expectation(description: "the writes")
+        done.expectedFulfillmentCount = 4
+        func write(_ name: String) {
+            queue.dispatchTurn(userInteractive: false) {
+                self.note(name)
+                done.fulfill()
+            }
         }
-        _ = postbox.transaction(changing: []) { _ in self.held.wait() }.start()
-        _ = postbox.transaction(changing: []) { _ in self.note("first write") }.start()
-        _ = postbox.transaction(changing: []) { _ in self.note("second write") }.start()
-        _ = postbox.first(read, of: [other]).start()
+        queue.justDispatch { self.held.wait() }
+        queue.justDispatch { write("asked before the read") }
+        queue.dispatchTurn(userInteractive: false) { write("asked after the read") }
+        _ = queue.startFirst(when: { true }) {
+            write("asked by the read")
+            write("asked by the read next")
+        }
         held.signal()
 
         wait(for: [done], timeout: 30)
-        XCTAssertEqual(seen.with { $0 }, ["read", "first write", "second write", "third write", "fourth write"])
+        XCTAssertEqual(seen.with { $0 }, ["asked before the read", "asked by the read", "asked by the read next", "asked after the read"])
+    }
+
+    func testTheLaterDraftAndTheLaterVisibilityStay() throws {
+        XCTAssertEqual(try stored(old: 1, new: 2, write: { transaction, date in
+            let draft = StoredPeerChatInterfaceState(overrideChatTimestamp: date, historyScrollMessageIndex: nil, associatedMessageIds: [], data: nil)
+            transaction.setPeerChatInterfaceState(self.saved, state: draft)
+        }, read: { $0.getPeerChatInterfaceState(self.saved)?.overrideChatTimestamp }), 2)
+        let shown = PeerChatListInclusion.ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil)
+        XCTAssertEqual(try stored(old: shown, new: .notIncluded, write: { $0.updatePeerChatListInclusion(self.saved, inclusion: $1) },
+                                  read: { $0.getPeerChatListInclusion(self.saved) }), .notIncluded)
+    }
+
+    private func stored<T>(old: T, new: T, write: @escaping (Transaction, T) -> Void, read: @escaping (Transaction) -> T?) throws -> T? {
+        let postbox = try XCTUnwrap(testPostbox(root.appendingPathComponent(UUID().uuidString))), done = expectation(description: "both writes")
+        done.expectedFulfillmentCount = 2
+        func save(_ value: T) {
+            _ = postbox.transaction { write($0, value) }.start(completed: { done.fulfill() })
+        }
+        _ = postbox.transaction(changing: []) { _ in Thread.sleep(forTimeInterval: 0.08) }.start()
+        _ = postbox.transaction(changing: []) { _ in }.start(completed: { save(new) })
+        _ = postbox.first(Signal<Void, NoError> { _ in
+            save(old)
+            return EmptyDisposable
+        }, of: [other]).start()
+        wait(for: [done], timeout: 30)
+        return try XCTUnwrap(awaited(postbox.transaction { read($0) }))
     }
 
     private func firstHistory(after named: Set<PeerId>?, shown: @escaping ([Message]) -> [Int] = { $0.map { Int($0.id.id) } },

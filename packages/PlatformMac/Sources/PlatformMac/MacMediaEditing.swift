@@ -133,19 +133,19 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
         MacVideoComposition(asset: asset, videoComposition: videoComposition)
     }
 
+    private func track(_ id: Int32?, of type: AVMediaType, in tracks: inout [Int32: AVMutableCompositionTrack]) -> AVMutableCompositionTrack? {
+        if let id, let existing = tracks[id] { return existing }
+        guard let created = asset.addMutableTrack(withMediaType: type, preferredTrackID: id ?? kCMPersistentTrackID_Invalid) else { return nil }
+        tracks[created.trackID] = created
+        return created
+    }
+
     private func insertVideo(from source: AVAsset, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
         guard let sourceTrack = source.tracks(withMediaType: .video).first else { return nil }
         let requested = range?.cmTimeRange ?? sourceTrack.timeRange
         let clip = CMTimeRangeGetIntersection(sourceTrack.timeRange, otherRange: requested)
         guard clip.duration > .zero else { return nil }
-        let target: AVMutableCompositionTrack
-        if let trackID, let existing = videoTracks[trackID] {
-            target = existing
-        } else {
-            guard let created = asset.addMutableTrack(withMediaType: .video, preferredTrackID: trackID ?? kCMPersistentTrackID_Invalid) else { return nil }
-            videoTracks[created.trackID] = created
-            target = created
-        }
+        guard let target = track(trackID, of: .video, in: &videoTracks) else { return nil }
         let start = time(destination)
         guard (try? target.insertTimeRange(clip, of: sourceTrack, at: start)) != nil else { return nil }
         cuts += [start, start + clip.duration]
@@ -165,14 +165,7 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
         let requested = range?.cmTimeRange ?? sourceTrack.timeRange
         let clip = CMTimeRangeGetIntersection(sourceTrack.timeRange, otherRange: requested)
         guard clip.duration > .zero else { return nil }
-        let target: AVMutableCompositionTrack
-        if let trackID, let existing = audioTracks[trackID] {
-            target = existing
-        } else {
-            guard let created = asset.addMutableTrack(withMediaType: .audio, preferredTrackID: trackID ?? kCMPersistentTrackID_Invalid) else { return nil }
-            audioTracks[created.trackID] = created
-            target = created
-        }
+        guard let target = track(trackID, of: .audio, in: &audioTracks) else { return nil }
         let targetTime = time(destination) + (clip.start - requested.start)
         guard (try? target.insertTimeRange(clip, of: sourceTrack, at: targetTime)) != nil else { return nil }
         return target.trackID

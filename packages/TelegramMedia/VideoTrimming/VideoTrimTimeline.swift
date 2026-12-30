@@ -96,20 +96,12 @@ public final class VideoTrimTimeline {
 
     public var isCollapsedTrack: Bool {
         get { return model.isCollapsedTrack }
-        set {
-            guard model.isCollapsedTrack != newValue else { return }
-            model.isCollapsedTrack = newValue
-            publish()
-        }
+        set { change(\.model.isCollapsedTrack, to: newValue) }
     }
 
     public var usesStoryTrimming: Bool {
         get { return model.usesStoryTrimming }
-        set {
-            guard model.usesStoryTrimming != newValue else { return }
-            model.usesStoryTrimming = newValue
-            publish()
-        }
+        set { change(\.model.usesStoryTrimming, to: newValue) }
     }
 
     public var minimumDuration: Double {
@@ -124,20 +116,18 @@ public final class VideoTrimTimeline {
 
     public var isEnabled: Bool {
         get { return model.isEnabled }
-        set {
-            guard model.isEnabled != newValue else { return }
-            model.isEnabled = newValue
-            publish()
-        }
+        set { change(\.model.isEnabled, to: newValue) }
     }
 
     public var isTrimmingEnabled: Bool {
         get { return model.isTrimmingEnabled }
-        set {
-            guard model.isTrimmingEnabled != newValue else { return }
-            model.isTrimmingEnabled = newValue
-            publish()
-        }
+        set { change(\.model.isTrimmingEnabled, to: newValue) }
+    }
+
+    private func change(_ flag: ReferenceWritableKeyPath<VideoTrimTimeline, Bool>, to value: Bool) {
+        guard self[keyPath: flag] != value else { return }
+        self[keyPath: flag] = value
+        publish()
     }
 
     public func setWidth(_ width: CGFloat) {

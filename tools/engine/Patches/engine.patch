@@ -2182,17 +2182,19 @@
          memcpy(self.memory, buffer.memory, buffer.length)
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
-@@ -10,6 +10,9 @@
+@@ -10,6 +10,11 @@
      private let nativeQueue: DispatchQueue
      private let specific = NSObject()
      private let specialIsMainQueue: Bool
 +    private let waitingFirst = Atomic<[(id: NSObject, isReady: () -> Bool, start: () -> Void)]>(value: [])
 +    private var askedByFirst: [() -> Void]?
 +    private var servesFirst = false
++    private var isInTurn = false
++    private var turnsOnTheirWay = 0
      
      public var queue: DispatchQueue {
          get {
-@@ -49,7 +52,7 @@
+@@ -49,7 +54,7 @@
      
      public func isCurrent() -> Bool {
          if self.specialIsMainQueue {
@@ -2201,7 +2203,7 @@
                  return true
              }
              return DispatchQueue.getSpecific(key: QueueSpecificKey) === self.specific
-@@ -81,6 +84,64 @@
+@@ -81,6 +86,73 @@
          self.nativeQueue.async(group: nil, qos: qos, flags: [.enforceQoS], execute: f)
      }
      
@@ -2224,22 +2226,31 @@
 +    }
 +    
 +    public func dispatchTurn(userInteractive: Bool, readsForFirst: Bool = false, _ f: @escaping () -> Void) {
-+        if self.isCurrent() && self.servesFirst {
-+            if readsForFirst && self.askedByFirst != nil {
-+                self.askedByFirst?.append(f)
-+            } else {
-+                self.justDispatch { self.dispatchTurn(userInteractive: userInteractive, f) }
-+            }
++        if readsForFirst && self.isCurrent() && self.servesFirst && self.askedByFirst != nil {
++            self.askedByFirst?.append(f)
 +            return
 +        }
-+        let turn: () -> Void = {
-+            self.serveFirst()
-+            f()
++        let put: () -> Void = {
++            let turn: () -> Void = {
++                self.serveFirst()
++                self.isInTurn = true
++                f()
++                self.isInTurn = false
++            }
++            if userInteractive {
++                self.justDispatchWithQoS(qos: .userInteractive, turn)
++            } else {
++                self.justDispatch(turn)
++            }
 +        }
-+        if userInteractive {
-+            self.justDispatchWithQoS(qos: .userInteractive, turn)
++        if self.isCurrent() && (self.servesFirst || (self.isInTurn && self.turnsOnTheirWay > 0)) {
++            self.turnsOnTheirWay += 1
++            self.justDispatch {
++                self.turnsOnTheirWay -= 1
++                put()
++            }
 +        } else {
-+            self.justDispatch(turn)
++            put()
 +        }
 +    }
 +    

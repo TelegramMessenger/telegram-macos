@@ -266,27 +266,33 @@ public enum ChatTextInputStyle: Equatable {
     }
 }
 
+struct DraftMarkPayloads {
+    private var pres: [String: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
+
+    mutating func payload(of attribute: ChatTextInputAttribute, at i: Int) -> Int {
+        switch attribute {
+        case let .pre(_, lang): let k = lang ?? ""; return pres[k] ?? { pres[k] = i; return i }()
+        case let .uid(_, uid): return uids[uid] ?? { uids[uid] = i; return i }()
+        case let .url(_, url): let k = Array(url.utf8); return urls[k] ?? { urls[k] = i; return i }()
+        case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); return dates[k] ?? { dates[k] = i; return i }()
+        case .quote, .animated: return i
+        default: return 0
+        }
+    }
+}
+
 package func chatTextInputNormalizedAttributes(_ attributes: [ChatTextInputAttribute], length: Int) -> [ChatTextInputAttribute] {
     guard !attributes.isEmpty, length > 0 else { return [] }
-    var pres: [String: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
+    var marks = DraftMarkPayloads()
     var input: [Int64] = []
     input.reserveCapacity(2 + attributes.count * 4)
     input.append(Int64(length))
     input.append(0)
     for (i, attr) in attributes.enumerated() {
-        let payload: Int
-        switch attr {
-        case let .pre(_, lang): let k = lang ?? ""; payload = pres[k] ?? { pres[k] = i; return i }()
-        case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
-        case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
-        case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
-        case .quote, .animated: payload = i
-        default: payload = 0
-        }
         input.append(Int64(attr.weight))
         input.append(Int64(attr.range.lowerBound))
         input.append(Int64(attr.range.upperBound))
-        input.append(Int64(payload))
+        input.append(Int64(marks.payload(of: attr, at: i)))
     }
     var output = [Int64](repeating: 0, count: 1 + max(1, attributes.count * 3) * 4)
     guard telegram_draft_marks_normalize(0, input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else { return [] }
@@ -346,17 +352,13 @@ func draftEditsAppendInput(_ text: String, _ attributes: [ChatTextInputAttribute
     draftEditsPutMarks(attributes, languages: indices, &input)
 }
 func draftEditsPutMarks(_ attributes: [ChatTextInputAttribute], languages: [[UInt8]: Int]?, _ out: inout [UInt8]) {
-    var pres: [[UInt8]: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
+    var pres: [[UInt8]: Int] = [:], marks = DraftMarkPayloads()
     draftEditsPut(UInt64(attributes.count), &out)
     for (i, attr) in attributes.enumerated() {
         let payload: Int
         switch attr {
         case let .pre(_, lang): let k = Array((lang ?? "").utf8); payload = languages?[k] ?? pres[k] ?? { pres[k] = i; return i }()
-        case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
-        case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
-        case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
-        case .quote, .animated: payload = i
-        default: payload = 0
+        default: payload = marks.payload(of: attr, at: i)
         }
         out.append(UInt8(attr.weight)); draftEditsPut(UInt64(bitPattern: Int64(attr.range.lowerBound)), &out); draftEditsPut(UInt64(bitPattern: Int64(attr.range.upperBound)), &out); draftEditsPut(UInt64(payload), &out)
     }

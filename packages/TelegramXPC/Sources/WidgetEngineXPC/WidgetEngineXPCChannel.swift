@@ -368,32 +368,22 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
             return SandboxRemoteCoding.decodeCanvas(data)
         }
 
+        private func prepared<T>(_ payload: Data, named name: String, _ hand: (SandboxRemoteClient, @escaping () -> T?) -> Void) {
+            guard let client = current as? SandboxRemoteClient else { return }
+            guard payload.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
+                return disconnected(reason: "the widget \(name) payload was too large")
+            }
+            hand(client) { (try? LoomAssetValuePayload.decode(payload, limits: .widgetCallback))?.foundationObject as? T }
+        }
         private func bridge(_ method: String, args: Data) {
-            guard let client = current as? SandboxRemoteClient, method.utf8.count <= 64 else { return }
-            guard args.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
-                return disconnected(reason: "the widget bridge payload was too large")
-            }
-            client.remotePreparedBridge(method: method, bytes: args.count) {
-                (try? LoomAssetValuePayload.decode(args, limits: .widgetCallback))?.foundationObject as? [Any]
-            }
+            guard method.utf8.count <= 64 else { return }
+            prepared(args, named: "bridge") { $0.remotePreparedBridge(method: method, bytes: args.count, arguments: $1) }
         }
         private func wallet(_ id: Int, payload: Data) {
-            guard let client = current as? SandboxRemoteClient else { return }
-            guard payload.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
-                return disconnected(reason: "the widget wallet payload was too large")
-            }
-            client.remotePreparedWallet(id: id, bytes: payload.count) {
-                (try? LoomAssetValuePayload.decode(payload, limits: .widgetCallback))?.foundationObject as? [Any]
-            }
+            prepared(payload, named: "wallet") { $0.remotePreparedWallet(id: id, bytes: payload.count, arguments: $1) }
         }
         private func storage(_ payload: Data) {
-            guard let client = current as? SandboxRemoteClient else { return }
-            guard payload.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
-                return disconnected(reason: "the widget storage payload was too large")
-            }
-            client.remotePreparedStorage(bytes: payload.count) {
-                (try? LoomAssetValuePayload.decode(payload, limits: .widgetCallback))?.foundationObject as? [String: Any]
-            }
+            prepared(payload, named: "storage") { $0.remotePreparedStorage(bytes: payload.count, contents: $1) }
         }
         private func stats(_ values: Data, to sink: SandboxRemoteSink) {
             guard values.count <= 512 else { return disconnected(reason: "the widget stats payload was too large") }

@@ -114,16 +114,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 
     func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics {
-        let bits = Double(size).bitPattern
-        let input: [UInt8] = [
-            0,
-            UInt8(truncatingIfNeeded: bits), UInt8(truncatingIfNeeded: bits >> 8),
-            UInt8(truncatingIfNeeded: bits >> 16), UInt8(truncatingIfNeeded: bits >> 24),
-            UInt8(truncatingIfNeeded: bits >> 32), UInt8(truncatingIfNeeded: bits >> 40),
-            UInt8(truncatingIfNeeded: bits >> 48), UInt8(truncatingIfNeeded: bits >> 56),
-            UInt8(truncatingIfNeeded: glyph), UInt8(truncatingIfNeeded: glyph >> 8),
-        ]
-        return readMetrics(input)
+        readMetrics([0] + OpenTypeCodec.u64(Double(size).bitPattern) + OpenTypeCodec.u16(glyph))
     }
 
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
@@ -132,16 +123,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 
     func ownMetrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
-        let bits = Double(size).bitPattern
-        var input: [UInt8] = [
-            1,
-            UInt8(truncatingIfNeeded: bits), UInt8(truncatingIfNeeded: bits >> 8),
-            UInt8(truncatingIfNeeded: bits >> 16), UInt8(truncatingIfNeeded: bits >> 24),
-            UInt8(truncatingIfNeeded: bits >> 32), UInt8(truncatingIfNeeded: bits >> 40),
-            UInt8(truncatingIfNeeded: bits >> 48), UInt8(truncatingIfNeeded: bits >> 56),
-        ]
-        input.append(contentsOf: text.utf8)
-        return readMetrics(input)
+        readMetrics([1] + OpenTypeCodec.u64(Double(size).bitPattern) + Array(text.utf8))
     }
 
     private func readMetrics(_ input: [UInt8]) -> PlatformGlyphMetrics {

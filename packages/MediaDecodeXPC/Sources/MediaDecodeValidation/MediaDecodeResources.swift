@@ -67,6 +67,13 @@ public final class MediaDecodeSurfaceBudget {
         return result & 1 != 0
     }
 
+    private func tell(_ operation: Int64, _ owner: UUID, surface: Int64 = 0, count: Int = 24) {
+        lock.withLock {
+            let (lo, hi) = Self.ownerBits(owner)
+            _ = run(SIMD8(operation, lo, hi, surface, 0, 0, 0, 0), count: count)
+        }
+    }
+
     public func reserveWorking(owner: UUID, bytes: Int, outputHeadroom: Int = 0) -> Bool {
         lock.withLock {
             let (lo, hi) = Self.ownerBits(owner)
@@ -96,17 +103,11 @@ public final class MediaDecodeSurfaceBudget {
     }
 
     public func materializeWorking(owner: UUID) {
-        lock.withLock {
-            let (lo, hi) = Self.ownerBits(owner)
-            _ = run(SIMD8(4, lo, hi, 0, 0, 0, 0, 0), count: 24)
-        }
+        tell(4, owner)
     }
 
     public func releaseWorking(owner: UUID) {
-        lock.withLock {
-            let (lo, hi) = Self.ownerBits(owner)
-            _ = run(SIMD8(5, lo, hi, 0, 0, 0, 0, 0), count: 24)
-        }
+        tell(5, owner)
     }
 
     public func reserveAllocation(owner: UUID, bytes: Int) -> Bool {
@@ -117,10 +118,7 @@ public final class MediaDecodeSurfaceBudget {
     }
 
     public func releaseAllocation(owner: UUID) {
-        lock.withLock {
-            let (lo, hi) = Self.ownerBits(owner)
-            _ = run(SIMD8(7, lo, hi, 0, 0, 0, 0, 0), count: 24)
-        }
+        tell(7, owner)
     }
 
     public func reserve(owner: UUID, surface: UInt32, bytes: Int) -> Bool {
@@ -131,17 +129,11 @@ public final class MediaDecodeSurfaceBudget {
     }
 
     public func release(owner: UUID, surface: UInt32) {
-        lock.withLock {
-            let (lo, hi) = Self.ownerBits(owner)
-            _ = run(SIMD8(9, lo, hi, Int64(surface), 0, 0, 0, 0), count: 32)
-        }
+        tell(9, owner, surface: Int64(surface), count: 32)
     }
 
     public func release(owner: UUID) {
-        lock.withLock {
-            let (lo, hi) = Self.ownerBits(owner)
-            _ = run(SIMD8(10, lo, hi, 0, 0, 0, 0, 0), count: 24)
-        }
+        tell(10, owner)
     }
 }
 
