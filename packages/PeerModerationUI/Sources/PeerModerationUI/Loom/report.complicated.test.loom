@@ -141,3 +141,11 @@ test "spaces around the comment of a report are not sent and do not count to its
     expectCall("ui.shake", count: 0)
     expectCall("ui.request", args: [["choose", ["id": "c1", "text": padEnd("", 128, "a")]]], count: 1)
 }
+
+test "a report comment of only spaces and empty lines is not an unsaved change" {
+    scenario("sent")
+    set(comment: "  \n \n")
+    expect(!hasDraft())
+    set(comment: " Spam ")
+    expect(hasDraft())
+}
