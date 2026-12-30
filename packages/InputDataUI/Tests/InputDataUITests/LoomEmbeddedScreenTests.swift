@@ -96,14 +96,15 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(screen.view.structuralAnimation, 0.2)
     }
 
+    #if DEBUG
     func testEmbeddedScreenExportsItsDefaultSourceOffTheOpeningPath() throws {
         let id = "test.embedded.export-\(UUID().uuidString)"
         let sourceText = "Text(\"Exported\")"
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let queue = DispatchQueue(label: "loom.embedded.export-test")
-        let previousQueue = LoomScreenController.exportQueue
-        LoomScreenController.exportQueue = queue
-        defer { LoomScreenController.exportQueue = previousQueue }
+        let previousQueue = LoomScreenController.exportQueueForTesting
+        LoomScreenController.exportQueueForTesting = queue
+        defer { LoomScreenController.exportQueueForTesting = previousQueue }
         let environment = makeEnvironment(overrides: root)
         let source = LoomScreenSource.screen(id: id, bundled: sourceText)
         _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame))
@@ -113,6 +114,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         queue.sync {}
         XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), sourceText)
     }
+    #endif
 
     func testAKeyItsDocumentPassesOnIsNotTaken() throws {
         let libraries = LoomTelegramLibraries.registry()

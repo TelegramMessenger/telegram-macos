@@ -125,7 +125,10 @@ public enum LoomScreenSource {
         let cache = PlatformCache<NSString, CachedDocument<Key>>(); cache.countLimit = 24; cache.totalCostLimit = limit; return cache
     }
     private static let decoded = documentCache(UInt64?.self, limit: 8 << 20), compiledSources = documentCache(Void.self, limit: 1 << 20)
-    static var exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
+    private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
+    #if DEBUG
+    static var exportQueueForTesting: DispatchQueue?
+    #endif
     private static var exportedDefaults = Set<String>(), imageNames: [String: [String]] = [:]
     static func forgetImageNames(_ ids: Set<String>) { imageNames = imageNames.filter { !ids.contains($0.key) } }
     static func prefetchImages(_ id: String?, _ document: Document, asyncInDebug: Bool, prefetch: @escaping ([String]) -> Void) {
@@ -146,7 +149,7 @@ public enum LoomScreenSource {
         step("decode")
         guard bundled.meta["sensitive"]?.isTruthy != true else { return (bundled, .bundled, nil) }
         if resolver.directory != nil {
-            if Self.exportedDefaults.insert(id).inserted { let source = self; Self.exportQueue.async { if let text = source.bundledSource { resolver.exportDefault(id: id, source: text) } } }
+            if Self.exportedDefaults.insert(id).inserted { let source = self; (Self.exportQueueForTesting ?? Self.exportQueue).async { if let text = source.bundledSource { resolver.exportDefault(id: id, source: text) } } }
         }
         step("export")
         let (document, origin) = resolver.resolve(id: id, bundled: bundled, opening: true)
