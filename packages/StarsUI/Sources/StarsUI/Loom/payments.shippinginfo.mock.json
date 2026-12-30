@@ -58,6 +58,33 @@
         "phone": ""
       }
     },
+    "silent": {
+      "height": 1000,
+      "state": {
+        "address1": "1 Infinite Loop",
+        "address2": "",
+        "city": "Cupertino",
+        "region": "CA",
+        "country": "US",
+        "postcode": "95014",
+        "name": "John Appleseed",
+        "email": "john@example.com",
+        "phone": "+1 408 555 0100"
+      },
+      "libraries": {
+        "payments.validate": {
+          "sequence": [
+            {
+              "value": 1,
+              "delayMs": 45000
+            },
+            {
+              "value": 2
+            }
+          ]
+        }
+      }
+    },
     "error": {
       "height": 1000,
       "state": {
