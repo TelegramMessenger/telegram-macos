@@ -8,12 +8,12 @@ import PlatformServices
 public enum ChatPollVoteFeedback {
     public static func give(_ poll: TelegramMediaPoll, for id: EngineMessage.Id, interaction: ChatInteraction) {
         Platform.current.haptics.perform(.alignment, performanceTime: .drawCompleted)
-        let rules = ChatPollRules(poll)
-        guard rules.isQuiz, rules.hasSelected else { return }
+        guard poll.isQuiz, poll.results.voters?.contains(where: \.selected) == true else { return }
+        let correct = ChatPollRules(poll).isAnsweredRight
         if DeviceSettings.inAppSounds {
-            rules.isAnsweredRight ? playSoundEffect(.confetti) : playSoundEffectBeep()
+            correct ? playSoundEffect(.confetti) : playSoundEffectBeep()
         }
-        if rules.isAnsweredRight {
+        if correct {
             PlayConfetti(for: interaction.interactionContext.window)
         } else if poll.results.solution != nil {
             interaction.togglePollSolution(id)
