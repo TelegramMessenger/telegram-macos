@@ -20,6 +20,7 @@ loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }
 telegram-linux-mime = { path = "../linux-mime" }
 xkb-rules = { path = "../xkb-rules" }
+telegram-broadcast-timeline = { path = "../broadcast-timeline" }
 telegram-call-parts = { path = "../call-parts" }
 telegram-call-pixels = { path = "../call-pixels" }
 telegram-frame-pixels = { path = "../frame-pixels" }

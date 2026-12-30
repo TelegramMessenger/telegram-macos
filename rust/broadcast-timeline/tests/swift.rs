@@ -22,9 +22,9 @@ fn the_largest_numbers_do_not_overflow() {
             Entry { timestamp_ms: i64::MAX, audio_duration_ms: Some(i64::MIN), has_video: false, ready_time: 0.0 };
         listener.append(entry);
     }
-    listener.advance(0.0);
-    listener.advance(f64::MAX);
-    listener.buffered_ahead_ms(f64::INFINITY);
-    listener.position_ms(f64::NAN);
+    for now in [0.0, f64::MAX] {
+        while listener.next_event(now).is_some() {}
+    }
+    listener.playhead();
     part_timestamp(i64::MIN);
 }

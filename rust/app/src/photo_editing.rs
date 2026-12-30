@@ -1,7 +1,7 @@
 use loom_bridge::{LoomBridgeAnswer, find, keep};
 use telegram_photo_editing::{PhotoCut, Rect, Size, Turn};
 
-fn words<const N: usize>(input: &[u8]) -> Option<[u64; N]> {
+pub(crate) fn words<const N: usize>(input: &[u8]) -> Option<[u64; N]> {
     let (chunks, []) = input.as_chunks::<8>() else {
         return None;
     };
@@ -9,7 +9,7 @@ fn words<const N: usize>(input: &[u8]) -> Option<[u64; N]> {
     Some(array.map(u64::from_ne_bytes))
 }
 
-fn write_words(output: &mut [u8], values: &[u64]) -> bool {
+pub(crate) fn write_words(output: &mut [u8], values: &[u64]) -> bool {
     let (chunks, []) = output.as_chunks_mut::<8>() else {
         return false;
     };

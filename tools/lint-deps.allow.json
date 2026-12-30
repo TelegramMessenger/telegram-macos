@@ -270,6 +270,7 @@
   "GalleryRules -> HLSPlayback": "Video captions check and join the HLS segments they read with the shared playlist parser.",
   "FilePreviewRules -> PlatformServices": "Reads the extension of a received file name through the shared pathWithSingleSlashes, which also folds repeated backslashes on Windows (#2275)",
   "BroadcastPlayback -> HLSPlayback": "Broadcasts use shared adaptive streaming bitrate selection and bandwidth estimates in HLSPlayback.",
+  "BroadcastPlayback -> TelegramRust": "The playback clock, the live position, the bitrates of the levels and the handoff run on the crate broadcast-timeline in the one Rust library of the app",
   "EntertainmentUI -> TelegramMedia": "Fetches sticker and GIF media representations.",
   "ImageCanvasUI -> PlatformServices": "Video editor encodes H.264 video and AAC audio through PlatformServices.",
   "ImageCanvasUI -> TelegramMedia": "Video editor uses the shared video trimming model, timeline and Loom binding.",

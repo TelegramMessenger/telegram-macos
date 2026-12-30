@@ -1,7 +1,8 @@
 //! One line of words is one case; compare.py's Swift program reads the same lines and prints the same answers.
+use std::collections::VecDeque;
 use std::str::SplitWhitespace;
 use telegram_broadcast_timeline::{
-    Entry, Event, Format, Listener, Stream, edge_ms, live_sync_position_ms, part_timestamp, target_latency_ms,
+    Entry, Event, Format, Listener, Placed, edge_ms, live_sync_position_ms, part_timestamp, target_latency_ms,
 };
 
 fn word<'a>(words: &mut SplitWhitespace<'a>) -> &'a str {
@@ -40,25 +41,44 @@ pub fn answer(line: &str) -> String {
     match word(words) {
         "T" => {
             let mut listener = Listener::new(int(words), int(words));
+            let mut queued = VecDeque::new();
             listener.first_offset_ms = int(words);
             for _ in 0..int(words) {
                 match word(words) {
-                    "append" => listener.append(Entry {
-                        timestamp_ms: int(words),
-                        audio_duration_ms: (int(words) == 1).then(|| int(words)),
-                        has_video: int(words) == 1,
-                        ready_time: float(words),
-                    }),
-                    "advance" => out.extend(listener.advance(float(words)).iter().map(event)),
-                    "remove" => out.push(format!("{:?}", listener.remove_all())),
-                    _ => {
+                    "append" => {
+                        let timestamp_ms = int(words);
+                        queued.push_back(timestamp_ms);
+                        listener.append(Entry {
+                            timestamp_ms,
+                            audio_duration_ms: (int(words) == 1).then(|| int(words)),
+                            has_video: int(words) == 1,
+                            ready_time: float(words),
+                        });
+                    }
+                    "advance" => {
                         let now = float(words);
-                        out.push(listener.buffered_ahead_ms(now).to_string());
-                        out.push(optional(listener.position_ms(now)));
+                        while let Some(next) = listener.next_event(now) {
+                            if let Event::Play { timestamp_ms, .. } = next {
+                                assert_eq!(queued.pop_front(), Some(timestamp_ms));
+                                assert_eq!(listener.playing(), Some(timestamp_ms));
+                            }
+                            out.push(event(&next));
+                        }
+                    }
+                    "remove" => {
+                        let held: Vec<i64> = listener.playing().into_iter().chain(queued.drain(..)).collect();
+                        out.push(format!("{held:?}"));
+                        listener.clear();
+                    }
+                    _ => {
+                        let (now, head) = (float(words), listener.playhead());
+                        let elapsed = ((now - head.start_time) * 1000.0).floor() as i64;
+                        out.push((head.waiting_ms + (head.left_ms - elapsed).max(0)).to_string());
+                        out.push(optional(head.position_ms.map(|start| start + elapsed.max(0).min(head.left_ms))));
                         out.push(listener.next_wake_time().map_or("-".to_owned(), bits));
                     }
                 }
-                out.push(listener.queued().count().to_string());
+                out.push(queued.len().to_string());
             }
         }
         "L" => {
@@ -70,11 +90,12 @@ pub fn answer(line: &str) -> String {
             out.push(part_timestamp(int(words)).to_string());
         }
         _ => {
-            let mut stream = Stream::default();
+            let mut last = Placed::default();
             for _ in 0..int(words) {
-                let timestamp = int(words);
-                let duration = (int(words) == 1).then(|| float(words));
-                out.push(bits(stream.offset(timestamp, duration)));
+                let timestamp_ms = int(words);
+                let audio_duration = (int(words) == 1).then(|| float(words));
+                last = Placed { timestamp_ms, offset: last.next_offset(timestamp_ms), audio_duration };
+                out.push(bits(last.offset));
             }
         }
     }

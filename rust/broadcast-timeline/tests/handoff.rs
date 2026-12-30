@@ -1,48 +1,67 @@
-use telegram_broadcast_timeline::{BitrateKey, Changes, Handoff, LevelBitrates, Mode, NetworkState, Quality};
+use telegram_broadcast_timeline::{Handoff, LevelBitrates, Mode, NetworkState};
 
-fn state(is_connected: bool, is_transitioning: bool, mode: Mode) -> Option<NetworkState> {
-    Some(NetworkState { is_connected, is_transitioning_from_broadcast_to_rtc: is_transitioning, mode })
+fn network(is_connected: bool, is_transitioning: bool, mode: Mode) -> NetworkState {
+    NetworkState { is_connected, is_transitioning_from_broadcast_to_rtc: is_transitioning, mode }
 }
 
 #[test]
 fn a_kept_broadcast_plays_until_the_connection_changes() {
-    let mut handoff = Handoff::new();
-    let changes = handoff.set_mode(Mode::Broadcast, false);
-    assert_eq!(changes, Changes { playing: Some(true), state: state(false, false, Mode::Broadcast) });
-    assert_eq!(handoff.tick().state, state(true, false, Mode::Broadcast));
-    assert_eq!(handoff.tick(), Changes::default());
-    let changes = handoff.set_mode(Mode::Rtc, true);
-    assert_eq!(changes, Changes { playing: None, state: state(true, true, Mode::Rtc) });
-    let changes = handoff.set_rtc_connected(true);
-    assert_eq!(changes, Changes { playing: Some(false), state: state(true, false, Mode::Rtc) });
-    assert_eq!(handoff.set_rtc_connected(true), Changes::default());
-    assert_eq!(handoff.set_mode(Mode::Rtc, false), Changes::default());
+    let mut handoff = Handoff::default();
+    handoff.set_mode(Mode::Broadcast, false);
+    assert_eq!((handoff.is_playing, handoff.network()), (true, network(false, false, Mode::Broadcast)));
+    handoff.tick();
+    assert_eq!(handoff.network(), network(true, false, Mode::Broadcast));
+    let before = handoff;
+    handoff.tick();
+    assert_eq!(handoff, before);
+    handoff.set_mode(Mode::Rtc, true);
+    assert_eq!((handoff.is_playing, handoff.network()), (true, network(true, true, Mode::Rtc)));
+    handoff.set_rtc_connected(true);
+    assert_eq!((handoff.is_playing, handoff.network()), (false, network(true, false, Mode::Rtc)));
+    let before = handoff;
+    handoff.set_rtc_connected(true);
+    handoff.set_mode(Mode::Rtc, false);
+    assert_eq!(handoff, before);
 }
 
 #[test]
 fn leaving_without_keep_and_stopping_end_the_broadcast() {
-    let mut handoff = Handoff::new();
+    let mut handoff = Handoff::default();
     handoff.set_mode(Mode::Broadcast, false);
-    let changes = handoff.set_mode(Mode::None, false);
-    assert_eq!(changes, Changes { playing: Some(false), state: state(false, false, Mode::None) });
+    handoff.set_mode(Mode::None, false);
+    assert_eq!((handoff.is_playing, handoff.network()), (false, network(false, false, Mode::None)));
     handoff.set_mode(Mode::Broadcast, false);
-    assert_eq!(handoff.stop(), Changes { playing: Some(false), state: None });
-    assert_eq!(handoff.tick(), Changes::default());
-    assert_eq!(handoff.set_mode(Mode::Rtc, false), Changes::default());
-    assert_eq!(handoff.set_rtc_connected(true), Changes::default());
-    assert!(!handoff.is_broadcast_playing() && handoff.network_state().mode == Mode::Broadcast);
+    handoff.stop();
+    assert_eq!((handoff.is_playing, handoff.network()), (false, network(false, false, Mode::Broadcast)));
+    let before = handoff;
+    handoff.tick();
+    handoff.set_mode(Mode::Rtc, false);
+    handoff.set_rtc_connected(true);
+    assert_eq!(handoff, before);
+}
+
+#[test]
+fn a_stop_ends_the_change_to_a_speaker() {
+    let mut handoff = Handoff::default();
+    handoff.set_mode(Mode::Broadcast, false);
+    handoff.tick();
+    handoff.set_mode(Mode::None, true);
+    assert_eq!(handoff.network(), network(true, true, Mode::None));
+    assert!(!handoff.stop());
+    assert_eq!((handoff.is_playing, handoff.network()), (false, network(false, false, Mode::None)));
 }
 
 #[test]
 fn a_level_reads_the_mean_of_its_last_ten_parts() {
-    let mut levels = LevelBitrates::new();
-    assert_eq!(levels.by_quality(true), [300_000.0, 1_000_000.0, 3_300_000.0]);
-    assert_eq!(levels.bits_per_second(BitrateKey::Audio), 100_000.0);
-    let key = BitrateKey::Video(Quality::Medium);
-    levels.observe(key, 1_000_000);
+    let mut levels = LevelBitrates::default();
+    let seeds = [100_000.0, 300_000.0, 1_000_000.0, 3_300_000.0, 300_000.0, 1_000_000.0, 3_300_000.0];
+    assert_eq!(levels.bits_per_second(), seeds);
+    assert!(levels.observe(2, 1_000_000));
     for bytes in 1..=10 {
-        levels.observe(key, bytes);
+        assert!(levels.observe(2, bytes));
     }
-    assert_eq!(levels.bits_per_second(key), 44.0);
-    assert_eq!(levels.by_quality(false)[1], 1_000_000.0);
+    assert!(!levels.observe(7, 1));
+    let mut expected = seeds;
+    expected[2] = 44.0;
+    assert_eq!(levels.bits_per_second(), expected);
 }

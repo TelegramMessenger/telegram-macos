@@ -6,7 +6,7 @@ import random
 import subprocess
 
 HERE = Path(__file__).resolve().parent
-SOURCES = HERE.parents[1] / "packages" / "BroadcastPlayback" / "Sources"
+REFERENCE = "8e3719254821eb2414e453115af31a293d7729eb"
 NAMES = ("BroadcastHandoffCoordinator.swift", "BroadcastLevels.swift", "BroadcastTypes.swift")
 EXE = ".exe" if os.name == "nt" else ""
 STAND_INS = """public protocol BroadcastCancellable: AnyObject { func cancel() }
@@ -90,7 +90,7 @@ def cases(count, seed):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="The handoff and the bitrates of the Swift files and of the crate")
+    parser = argparse.ArgumentParser(description="The handoff and the bitrates of the old Swift files and of the crate")
     parser.add_argument("--count", type=int, default=1_000_000)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
@@ -101,8 +101,9 @@ def main():
         rust = directory / "target" / "release" / "examples" / ("handoff" + EXE)
         files = [directory / name for name in NAMES]
         for name, copy in zip(NAMES, files):
-            copy.write_text((SOURCES / name).read_text(encoding="utf-8").replace("import HLSPlayback\n", ""),
-                            encoding="utf-8")
+            path = f"{REFERENCE}:packages/BroadcastPlayback/Sources/{name}"
+            text = subprocess.run(["git", "show", path], cwd=HERE, capture_output=True, check=True).stdout.decode()
+            copy.write_text(text.replace("import HLSPlayback\n", ""), encoding="utf-8")
         (directory / "StandIns.swift").write_text(STAND_INS, encoding="utf-8")
         (directory / "main.swift").write_text(DRIVER, encoding="utf-8")
         swift = directory / ("reference" + EXE)

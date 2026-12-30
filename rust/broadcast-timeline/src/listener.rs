@@ -36,6 +36,18 @@ struct Current {
     offset_ms: i64,
 }
 
+/// What is heard now. Until the next event only the caller's clock moves it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Playhead {
+    pub start_time: f64,
+    /// Media time at `start_time`; during a stall, where the last segment ended.
+    pub position_ms: Option<i64>,
+    /// What the segment had left at `start_time`.
+    pub left_ms: i64,
+    /// What is ready behind the segment.
+    pub waiting_ms: i64,
+}
+
 /// The playback clock of a listener's stream. Times are seconds of the caller's monotonic clock.
 #[derive(Clone, Debug)]
 pub struct Listener {
@@ -48,11 +60,6 @@ pub struct Listener {
     has_started: bool,
     last_position_ms: Option<i64>,
     announced_timestamp_ms: Option<i64>,
-}
-
-// Whole milliseconds since `start`, rounded down.
-fn elapsed_ms(now: f64, start: f64) -> i64 {
-    ((now - start) * 1000.0).floor() as i64
 }
 
 impl Listener {
@@ -73,26 +80,26 @@ impl Listener {
         self.queue.push_back(entry);
     }
 
-    pub fn queued(&self) -> impl Iterator<Item = &Entry> {
-        self.queue.iter()
+    pub fn playing(&self) -> Option<i64> {
+        self.current.map(|current| current.entry.timestamp_ms)
     }
 
-    /// The playing segment, when it started and where in it.
-    pub fn current(&self) -> Option<(Entry, f64, i64)> {
-        self.current.map(|current| (current.entry, current.start_time, current.offset_ms))
-    }
-
-    /// What is ready ahead of the playhead.
-    pub fn buffered_ahead_ms(&self, now: f64) -> i64 {
-        let mut result = (self.queue.len() as i64).saturating_mul(PART_DURATION_MS);
-        if let Some(current) = self.current {
-            let left = (PART_DURATION_MS.saturating_sub(current.offset_ms))
-                .saturating_sub(elapsed_ms(now, current.start_time));
-            result = result.saturating_add(left.max(0));
-        } else if !self.has_started {
-            result = result.saturating_sub(self.first_offset_ms);
+    pub fn playhead(&self) -> Playhead {
+        let waiting_ms = self.waiting_ms();
+        let Some(Current { entry, start_time, offset_ms }) = self.current else {
+            return Playhead { position_ms: self.last_position_ms, waiting_ms, ..Playhead::default() };
+        };
+        Playhead {
+            start_time,
+            position_ms: Some(entry.timestamp_ms.saturating_add(offset_ms)),
+            left_ms: PART_DURATION_MS.saturating_sub(offset_ms),
+            waiting_ms,
         }
-        result.max(0)
+    }
+
+    fn waiting_ms(&self) -> i64 {
+        let ready = (self.queue.len() as i64).saturating_mul(PART_DURATION_MS);
+        if self.has_started { ready } else { ready.saturating_sub(self.first_offset_ms).max(0) }
     }
 
     fn end_time(&self, current: &Current) -> f64 {
@@ -110,65 +117,48 @@ impl Listener {
         full_end
     }
 
-    /// When `advance` has to run next; nothing while nothing plays.
+    /// When `next_event` has to run next; nothing while nothing plays.
     pub fn next_wake_time(&self) -> Option<f64> {
         self.current.map(|current| self.end_time(&current))
     }
 
-    pub fn advance(&mut self, now: f64) -> Vec<Event> {
-        let mut events = Vec::new();
-        loop {
-            if let Some(current) = self.current {
-                let end = self.end_time(&current);
-                if let Some(next) = self.queue.front()
-                    && self.announced_timestamp_ms != Some(next.timestamp_ms)
-                {
-                    self.announced_timestamp_ms = Some(next.timestamp_ms);
-                    events.push(Event::Announce { timestamp_ms: next.timestamp_ms, host_time: end });
-                }
-                if now + 1e-9 < end {
-                    break;
-                }
-                let played = ((end - current.start_time) * 1000.0).round() as i64;
-                let position = current.entry.timestamp_ms.saturating_add(current.offset_ms);
-                self.last_position_ms = Some(position.saturating_add(played));
-                let Some(next) = self.queue.pop_front() else {
-                    self.current = None;
-                    events.push(Event::Stall { host_time: end });
-                    break;
-                };
-                self.current = Some(Current { entry: next, start_time: end, offset_ms: 0 });
-                let timestamp_ms = next.timestamp_ms;
-                events.push(Event::Play { timestamp_ms, host_time: end, offset_ms: 0, announced: true });
-            } else {
-                let threshold = if self.has_started { self.resume_buffer_ms } else { self.start_buffer_ms };
-                if self.queue.is_empty() || self.buffered_ahead_ms(now) < threshold {
-                    break;
-                }
-                let Some(next) = self.queue.pop_front() else { break };
-                let offset_ms = if self.has_started { 0 } else { self.first_offset_ms };
-                self.has_started = true;
-                self.current = Some(Current { entry: next, start_time: now, offset_ms });
-                let timestamp_ms = next.timestamp_ms;
-                events.push(Event::Play { timestamp_ms, host_time: now, offset_ms, announced: false });
-            }
+    pub fn next_event(&mut self, now: f64) -> Option<Event> {
+        let Some(current) = self.current else { return self.start(now) };
+        let host_time = self.end_time(&current);
+        if let Some(&Entry { timestamp_ms, .. }) = self.queue.front()
+            && self.announced_timestamp_ms != Some(timestamp_ms)
+        {
+            self.announced_timestamp_ms = Some(timestamp_ms);
+            return Some(Event::Announce { timestamp_ms, host_time });
         }
-        events
+        if now + 1e-9 < host_time {
+            return None;
+        }
+        let played = ((host_time - current.start_time) * 1000.0).round() as i64;
+        let position = current.entry.timestamp_ms.saturating_add(current.offset_ms);
+        self.last_position_ms = Some(position.saturating_add(played));
+        self.current = self.queue.pop_front().map(|entry| Current { entry, start_time: host_time, offset_ms: 0 });
+        Some(match self.playing() {
+            Some(timestamp_ms) => Event::Play { timestamp_ms, host_time, offset_ms: 0, announced: true },
+            None => Event::Stall { host_time },
+        })
     }
 
-    /// Media time at the playhead; during a stall, where the last segment ended.
-    pub fn position_ms(&self, now: f64) -> Option<i64> {
-        let Some(current) = self.current else { return self.last_position_ms };
-        let available = PART_DURATION_MS.saturating_sub(current.offset_ms);
-        let elapsed = elapsed_ms(now, current.start_time).max(0).min(available);
-        Some(current.entry.timestamp_ms.saturating_add(current.offset_ms).saturating_add(elapsed))
+    fn start(&mut self, host_time: f64) -> Option<Event> {
+        let threshold = if self.has_started { self.resume_buffer_ms } else { self.start_buffer_ms };
+        if self.waiting_ms() < threshold {
+            return None;
+        }
+        let entry = self.queue.pop_front()?;
+        let offset_ms = if self.has_started { 0 } else { self.first_offset_ms };
+        self.has_started = true;
+        self.current = Some(Current { entry, start_time: host_time, offset_ms });
+        Some(Event::Play { timestamp_ms: entry.timestamp_ms, host_time, offset_ms, announced: false })
     }
 
-    /// The timestamps of the segments still held, playing one first; they are dropped.
-    pub fn remove_all(&mut self) -> Vec<i64> {
-        let playing = self.current.take().map(|current| current.entry.timestamp_ms);
-        let result = playing.into_iter().chain(self.queue.drain(..).map(|entry| entry.timestamp_ms)).collect();
+    pub fn clear(&mut self) {
+        self.queue.clear();
+        self.current = None;
         self.announced_timestamp_ms = None;
-        result
     }
 }

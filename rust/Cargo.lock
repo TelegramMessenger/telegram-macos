@@ -1075,6 +1075,7 @@ dependencies = [
  "telegram-animation-catalog",
  "telegram-app-manifest",
  "telegram-assistant-motion",
+ "telegram-broadcast-timeline",
  "telegram-call-parts",
  "telegram-call-pixels",
  "telegram-canvas-strokes",

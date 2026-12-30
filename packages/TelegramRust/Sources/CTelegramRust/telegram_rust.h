@@ -662,6 +662,28 @@ typedef struct { double x, v; } TelegramMorphSpringState;
 
 TELEGRAM_RUST_RAW_FILL(telegram_morph_plan);
 
+typedef struct { uint64_t step; int64_t timestamp, duration; uint64_t flags; double time; } TelegramBroadcastCall;
+typedef struct {
+    uint64_t event;
+    int64_t timestamp, offset;
+    double host_time;
+    int64_t playing;
+    double start, wake;
+    int64_t position, left, waiting;
+    uint64_t flags;
+} TelegramBroadcastState;
+typedef struct { int64_t reported, stalls, window; double count, increase; } TelegramBroadcastEdge;
+typedef struct { int64_t edge, position, part; } TelegramBroadcastAnchor;
+typedef struct { int64_t timestamp; double offset, duration; uint64_t has_audio; } TelegramBroadcastPart;
+typedef struct { uint8_t mode, is_kept, is_broadcast_connected, is_rtc_connected, is_stopped, is_playing, is_connected, is_transitioning, is_updated, is_tick_due; } TelegramBroadcastHandoff;
+
+TELEGRAM_RUST_RAW_ANSWER(telegram_broadcast_open);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_step);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_observe);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_live);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_offset);
+TELEGRAM_RUST_RAW_FILL(telegram_broadcast_handoff);
+
 typedef struct {
     uint32_t a;
     uint32_t b;
