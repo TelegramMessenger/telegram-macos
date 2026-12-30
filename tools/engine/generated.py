@@ -45,10 +45,10 @@ def version_number(text):
 
 def version(program):
     try:
-        found = subprocess.run([program, "--version"], capture_output=True, encoding="utf-8", errors="replace").stdout
+        found = subprocess.run([program, "--version"], capture_output=True, encoding="utf-8", errors="replace")
     except OSError:
         return None
-    return version_number(found)
+    return version_number(found.stdout) if found.returncode == 0 else None
 
 
 def compiled_flatc(folder, *, jobs=None):
@@ -130,7 +130,9 @@ def tool(name, cache, *, jobs=None):
     folder = cache / f"{name}-{VERSIONS[name]}"
     if not folder.exists():
         download(name, cache, jobs=jobs)
-    program = next(path for path in folder.rglob(name + EXE) if path.is_file())
+    program = next((path for path in folder.rglob(name + EXE) if path.is_file()), None)
+    if program is None:
+        sys.exit(f"{folder} has no {name}{EXE}: move this folder aside and run stage.py again")
     program.chmod(0o755)
     if version(program) != VERSIONS[name]:
         sys.exit(f"{program} does not start or is not version {VERSIONS[name]}")
