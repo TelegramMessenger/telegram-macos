@@ -47,6 +47,14 @@ test "An administrator record with only a number keeps the number" {
     expect(adminTitle(["deleted": true, "title": "", "phone": "+1555"]) == "+1555")
 }
 
+test "recent action filters protect the selection but not expansion" {
+    handle("appear")
+    tap("messages")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    tap("deletedMessages")
+    expectCall("ui.unsaved", args: [true])
+}
+
 test "channel settings keep invite links when the log is narrowed" {
     scenario("channel")
     expect(element("invites").exists)
