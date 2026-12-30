@@ -324,3 +324,21 @@ test "a missing reply unlocks an existing folder after 30 seconds" {
     advance(1000)
     expectCall("ui.done", count: 1)
 }
+
+test "the color preview stops its emoji together with the name" {
+    handle("input", args: ["name", "🙂", [["type": "customEmoji", "offset": 0, "length": 2, "fileId": "7"]]])
+    set(data: [...data, "title": "🙂", "titleEntities": [["type": "customEmoji", "offset": 0, "length": 2, "fileId": "7"]]])
+    expect(element("colorTagPreview").exists)
+    expect(previewRuns()[0].emoji == "7")
+    tap("toggleNameAnimation")
+    expect(previewRuns()[0].emoji == "7:still")
+    tap("toggleNameAnimation")
+    expect(previewRuns()[0].emoji == "7")
+}
+
+test "Remove looks the same for included and excluded chats" {
+    handle("peerMenu", args: ["include", "101"])
+    expectCall("ui.menu", args: ["peerMenuPicked", [["title": "Remove", "id": ["include", "101"], "icon": "menu_delete", "destructive": true]]], count: 1)
+    handle("peerMenu", args: ["exclude", "201"])
+    expectCall("ui.menu", args: ["peerMenuPicked", [["title": "Remove", "id": ["exclude", "201"], "icon": "menu_delete", "destructive": true]]], count: 1)
+}
