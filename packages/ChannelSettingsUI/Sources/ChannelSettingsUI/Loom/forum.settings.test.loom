@@ -49,6 +49,18 @@ test "a migrated group reuses the upgrade and publishes its new id" {
     expectCall("ui.publish", args: ["84"])
 }
 
+test "navigation receives the upgraded group after a failed forum save" {
+    scenario("saveFailsAfterUpgrade")
+    tap("toggle")
+    advance(0)
+    expectCall("peers.setForum", args: ["84", true, true, false], count: 1)
+    expectCall("ui.publish", count: 0)
+    advance(500)
+    expect(busy == "" && pending == nil && peerId == "84")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.publish", args: ["84"], count: 1)
+}
+
 test "tapping the already active display mode does not send a redundant save" {
     expect(settings().mode == "tabs")
     tap("tabs")

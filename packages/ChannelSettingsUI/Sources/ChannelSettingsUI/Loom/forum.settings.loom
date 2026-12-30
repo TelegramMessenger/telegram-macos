@@ -50,8 +50,8 @@ on save(control, isForum, mode) {
     if busy == "" {
         busy = control
         pending = ["isForum": isForum, "mode": mode]
+        let original = peerId
         try {
-            let original = peerId
             if data.legacy && isForum {
                 if data.migrationId != nil {
                     peerId = data.migrationId
@@ -60,7 +60,6 @@ on save(control, isForum, mode) {
                     if migrated != nil && migrated != "" { peerId = migrated }
                 }
             }
-            if original != peerId { ui.publish(peerId) }
             if original != peerId || data.channel != nil {
                 await peers.setForum(peerId, isForum, isForum && mode != "list", isForum && mode == "sidebar")
                 lastMode = mode
@@ -71,6 +70,7 @@ on save(control, isForum, mode) {
         }
         pending = nil
         busy = ""
+        if original != peerId { ui.publish(peerId) }
     }
 }
 
