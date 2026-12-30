@@ -477,7 +477,16 @@ test "the profile bar obscures old rows and leaves a pixel after a smaller reflo
         ["id": "p12", "x": 0, "y": -70, "height": 100],
         ["id": "p5", "x": 0, "y": 30, "height": 100]
     ]], width: 276)
-    expectCall("scroll.to", args: ["line.p6", "top", false, grid().tile - 129], count: 1)
+    expectCall("scroll.to", args: ["line.p6", "top", false, grid().tile - 1], count: 1)
+}
+
+test "older photos arriving under the profile bar leave the photo at the top in its place" {
+    scenario("wide")
+    set(viewport: ["height": 800, "top": 128, "y": 480, "items": [
+        ["id": "p12", "x": 0, "y": -12, "height": 100],
+        ["id": "p5", "x": 0, "y": 88, "height": 100]
+    ]], data: [...data, "items": data.items + [["id": "p0", "timestamp": 1790000000, "month": last(data.items).month]]])
+    expectCall("scroll.to", args: ["line.p5", "top", false, 40], count: 1)
 }
 
 test "a video tile has the same empty picture as a photo tile until its picture is there" {
