@@ -21,7 +21,7 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent
 PACKAGES = PACKAGE.parent
 ROOT = PACKAGES.parent
-USER, GROUP_MEMBER = 7770002, 7770003
+ACCOUNT_PEER, USER, GROUP_MEMBER = 7770001, 7770002, 7770003
 GROUP, CHANNEL = (1 << 32) + 7770100, (2 << 32) + 7770200
 MESSAGE_LAB = (1 << 32) + 7770300
 PEERS = {"peerId": None, "chatId": None, "userId": USER, "fromPeerId": USER, "recipient": USER, "memberId": USER, "adminId": USER, "botId": USER, "groupId": GROUP, "channelId": CHANNEL}
@@ -202,6 +202,8 @@ def request(page, source):
         given.update(text="Good morning", toLang="es")
     if screen == "entertainment.stickers":
         given["mode"] = "common"
+    if screen == "share.modal":
+        given["link"] = "https://example.org/album"
     if screen == "invite.qr":
         given.update(link="https://t.me/+Chan", isChannel=True)
     if screen == "invite.privacyLimited":
@@ -212,7 +214,12 @@ def request(page, source):
         given["group"] = True
     if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
         given["peer"] = str(chat)
-    return {"id": screen, "state": given} | ({"peer": chat} if "peer" in slots else {})
+    sample = {"id": screen, "state": given}
+    if screen == "settings.selectcolor.parent":
+        sample["peer"] = ACCOUNT_PEER
+    elif "peer" in slots:
+        sample["peer"] = chat
+    return sample
 
 
 def clean(line):
