@@ -127,17 +127,17 @@ on fold(sections) {
 }
 
 on textMenu(title) {
-    menuOpen = true
-    ui.menu("textMenuPick", [["title": title, "id": "copy", "icon": "menu_copy"]])
+    ui.menu("textMenuPick", [["title": title, "id": "copy", "icon": "menu_copy"]], "", ["open": "textMenuOpen", "close": "textMenuClose"])
 }
 
-on textMenuPick(id) {
+on textMenuPick(id) { if id == "copy" { emit("captionCopy") } }
+on textMenuOpen() { menuOpen = true }
+on textMenuClose() {
     menuOpen = false
     if controls == nil {
         idleTimer.cancel()
         idleTimer = after(1.5) { emit("captionRested") }
     }
-    if id == "copy" { emit("captionCopy") }
 }
 
 func scrollBy(delta) {

@@ -295,21 +295,15 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
 
         pager.addSubview(caption)
         let captionPage = try makePage("gallery.caption", state: [:])
-        func present(hasBadge: Bool) throws {
+        for (hasBadge, below) in [(true, raised(badgeFrame).maxY), (false, stripFrame.maxY)] {
             _ = captionPage.runtime.handle("present", [.list([.record([
                 "key": .string("photo"), "id": .string("captionSection.photo"), "index": .int(0), "textId": .string("caption.photo"), "text": .list([.record(["text": .string(publicPhotoTitle)])]),
-                "width": .double(140), "height": .double(20), "textWidth": .double(140), "textHeight": .double(20),
-                "quote": .bool(false), "collapsed": .bool(false), "headers": .list([]), "spoken": .string(publicPhotoTitle),
+                "width": .double(140), "height": .double(20), "textWidth": .double(140), "textHeight": .double(20), "spoken": .string(publicPhotoTitle),
             ])]), .record(["controls": .double(Double(raised(controls.frame).maxY)), "badge": .bool(hasBadge), "photo": .bool(true), "strip": .int(2)])])
+            let box = try frame("captionBox", in: captionPage, hostedBy: caption, relativeTo: pager)
+            XCTAssertEqual(box.size, CGSize(width: 150, height: 30))
+            XCTAssertGreaterThan(raised(box).minY, below)
         }
-        try present(hasBadge: true)
-        let box = try frame("captionBox", in: captionPage, hostedBy: caption, relativeTo: pager)
-        XCTAssertEqual(box.size, CGSize(width: 150, height: 30))
-        XCTAssertGreaterThan(raised(box).minY, raised(badgeFrame).maxY)
-
-        try present(hasBadge: false)
-        let captionFrame = raised(try frame("captionContent", in: captionPage, hostedBy: caption, relativeTo: pager))
-        XCTAssertGreaterThan(captionFrame.minY, stripFrame.maxY)
 
         controlsPage.runtime.set("strip", .record(["items": .list([]), "selectedKey": .null, "revision": .int(2), "animated": .bool(false)]))
         XCTAssertEqual(try frame("thumbs", in: controlsPage, hostedBy: controls, relativeTo: pager).width, 0)
