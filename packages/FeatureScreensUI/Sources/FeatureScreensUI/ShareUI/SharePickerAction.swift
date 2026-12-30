@@ -2,7 +2,7 @@ import InputDataUI
 import AppAnalytics
 import Dispatch
 import SwiftSignalKit
-import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Foundation; import PlatformServices
 
 enum SharePickerActionStart { case started, busy, closed, cancelled }
 
