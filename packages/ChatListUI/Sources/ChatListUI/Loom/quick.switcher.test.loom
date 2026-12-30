@@ -158,6 +158,12 @@ test "A retained peer cannot open for the next name" {
     expectCall("navigate.pushChat", count: 0)
 }
 
+test "Ninth shortcut reveals its forum destination" {
+    set(forum: "40", forumGeneration: 1, topics: ["ready": true, "peer": "40", "generation": 1, "items": [["id": "1", "title": "Topic 1"], ["id": "2", "title": "Topic 2"], ["id": "3", "title": "Topic 3"], ["id": "4", "title": "Topic 4"], ["id": "5", "title": "Topic 5"], ["id": "6", "title": "Topic 6"], ["id": "7", "title": "Topic 7"], ["id": "8", "title": "Topic 8"], ["id": "9", "title": "Topic 9"]]])
+    handle("key", args: ["cmd9", ["cmd"]])
+    expectCall("ui.revealMinimal", args: ["topic_1", "top"], count: 1)
+}
+
 test "a pasted link searches for the person in it" {
     handle("queryChanged", args: ["https://t.me/ada"])
     expect(query == "https://t.me/ada")
