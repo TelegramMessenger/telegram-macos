@@ -22,6 +22,8 @@ state search = ["active": false, "query": "", "responder": false]
 state freezeSince = 0 from account.config("freeze_since_date")
 state matches = ["query": "", "items": []] from savedMessages.search(search.query)
 state marks = [] from peers.get(map(matches.items, "id"))
+state limits = nil from account.limits()
+state purchaseBlocked = nil from account.config("premium_purchase_blocked")
 state menuId = ""
 state deleteId = ""
 
@@ -75,7 +77,7 @@ on picked(action) {
         if action == "pin" {
             app.chatListMenu("chat.saved_chats", chat.pinned ? "unpin" : "pin")
             try { await savedMessages.togglePin(chat.id) } catch err {
-                ui.info(err == "failed" ? l10n("UnknownError") : l10n("ChatList.Context.PinError.Topics_other", parseInt(err)))
+                emit("pinRefused", err)
             }
         }
         if action == "unhide" { savedMessages.unhide(chat.id) }
@@ -86,6 +88,18 @@ on picked(action) {
         }
     }
 }
+
+on pinRefused(reason) {
+    if reason == "failed" {
+        ui.info(l10n("UnknownError"))
+    } else if limits != nil && !limits.premium && purchaseBlocked == false {
+        ui.alert(l10n("Premium.Limit.Pin.Info", reason, str(limits.max.pinnedSavedChats)), l10n("Premium.Limit.Increase"), "increaseLimit")
+    } else {
+        ui.toast(l10n("Premium.Limit.Reached"))
+    }
+}
+
+on increaseLimit() { navigate.premium("doubleLimits:dialog_pinned") }
 
 on deleteConfirmed() {
     let id = deleteId
