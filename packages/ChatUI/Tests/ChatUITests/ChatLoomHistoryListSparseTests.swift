@@ -100,6 +100,22 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         XCTAssertFalse(positions.applyInsert(at: 0, inserted: belowBase[0 ..< 1], tail: belowBase[1...], total: belowBase.count))
     }
 
+    func testARowThatThePageRefusedComesBackAndTheNextMessageFindsItsPlace() throws {
+        UITestBootstrap.install()
+        let (list, view, width, _) = try Self.makeAttachedList()
+        var items: [HostedRowItem] = [StubRowItem(id: 1, height: 44)]
+        list.set(newestFirst: items, animated: false, drawnWidth: width)
+        for id in 2 ... 3 {
+            let arrived = StubRowItem(id: id, height: 44)
+            items.insert(arrived, at: 0)
+            list.set(newestFirst: items, animated: false, drawnWidth: width, inserted: [arrived.stableId])
+            view.runtime.set("rows", .list(Array((view.runtime.value(of: "rows")?.asList ?? []).dropLast())))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            XCTAssertEqual(list.rows.count, items.count)
+            XCTAssertEqual(view.runtime.value(of: "rows")?.asList?.count, items.count)
+        }
+    }
+
     func testSparseMutationsThemeSwitchRowViewsAndUserInfoMetrics() throws {
         UITestBootstrap.install()
         let (list, view, width, _) = try Self.makeAttachedList()
