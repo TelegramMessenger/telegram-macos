@@ -50,12 +50,17 @@ on reconcile(current, mine, opened, appends) {
         let before = groupBy(opened.tasks, t => str(t.taskId))
         let latest = groupBy(current.tasks, t => str(t.taskId))
         let rows = filter(map(mine.tasks, t => retryTask(t, before, latest)), t => t != nil)
+        let byId = groupBy(rows, t => str(t.taskId))
+        let kept = filter(opened.tasks, t => byId[str(t.taskId)] != nil)
+        let added = filter(rows, t => t.taskId == nil)
+        let movedHere = map(rows, "taskId") != map(kept + added, "taskId")
         var tasksToSave = rows
-        if map(mine.tasks, "taskId") == map(opened.tasks, "taskId") {
-            let byId = groupBy(rows, t => str(t.taskId))
-            tasksToSave = map(current.tasks, t => byId[str(t.taskId)][0] ?? t)
-        } else {
-            tasksToSave = rows + filter(current.tasks, t => before[str(t.taskId)] == nil)
+        if !movedHere {
+            let ordered = filter(current.tasks, t => byId[str(t.taskId)] != nil || (count(added) == 0 && before[str(t.taskId)] == nil))
+            tasksToSave = map(ordered, t => byId[str(t.taskId)][0] ?? t) + added
+        }
+        if movedHere || count(added) > 0 {
+            tasksToSave = tasksToSave + filter(current.tasks, t => before[str(t.taskId)] == nil)
         }
         let titleChanged = mine.title != opened.title || (mine.titleEntities ?? []) != (opened.titleEntities ?? [])
         let complete = mine.othersCanComplete == opened.othersCanComplete ? current.othersCanComplete : mine.othersCanComplete
