@@ -231,7 +231,7 @@ on sliderChange(id, value) {
 }
 
 on setIntensity(value) {
-    wallpaperPreview.setIntensity(clamp(round(value), 0, 100))
+    wallpaperPreview.setIntensity(((data.wallpaperIntensity ?? 0) < 0 ? -1 : 1) * clamp(round(value), 0, 100))
 }
 
 on apply() {
@@ -389,7 +389,8 @@ ZStack(alignment: .topLeading) {
                         VStack(spacing: 3) {
                             Label(text: l10n("Chat.WP.Intensity"), role: .secondary)
                                 .accessibility(role: "none")
-                            LineSlider(id: "intensity-slider", value: data.intensity, step: 5, role: "preview", label: l10n("Chat.WP.Intensity"), spoken: "\(data.intensity)%")
+                            let strength = abs(data.wallpaperIntensity ?? 50)
+                            LineSlider(id: "intensity-slider", value: strength, step: 5, role: "preview", label: l10n("Chat.WP.Intensity"), spoken: "\(strength)%")
                                 .id("intensity-slider")
                                 .frame(height: 12)
                                 .fillWidth()

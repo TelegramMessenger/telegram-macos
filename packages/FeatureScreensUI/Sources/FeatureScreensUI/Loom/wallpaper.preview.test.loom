@@ -64,6 +64,12 @@ test "Apply leaves an incomplete wallpaper color open" {
     expectCall("ui.shake", args: ["colors.hex"], count: 1)
 }
 
+test "adjusting an inverted pattern preserves its sign" {
+    set(data: [...data, "hasPattern": true, "intensity": -40, "wallpaperIntensity": -40])
+    handle("sliderChange", args: ["intensity-slider", 45])
+    expectCall("wallpaperPreview.setIntensity", args: [-45])
+}
+
 test "applying a wallpaper closes only the picker and preview in this window" {
     handle("apply")
     expectCall("wallpaperPreview.apply", args: [false])
