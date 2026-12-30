@@ -109,3 +109,15 @@ scenario "inline-emoji" {
         "dx": 316, "dy": 112, "time": [["text": "14:30", "size": 11, "color": "grayText"]]]])
     state(rows: [["k": 1, "h": 140, "r": 0]])
 }
+
+scenario "voice" {
+    height(190)
+    library("app.rowData", ["value": ["audio": ["id": 7, "g": 1, "kind": "voice", "cx": 20, "cy": 10, "cw": 240, "ch": 40, "bs": 40, "ww": 120, "wx": 50, "wy": 4, "wh": 20, "dx": 50, "dy": 26,
+        "bg": "#2481cc", "fg": "#ffffff", "gc": "#808080", "du": [["text": "0:05", "size": 13, "color": "grayText"]],
+        "tc": ["x": 210, "y": 6, "w": 25, "h": 25, "c": "#2481cc@0.1", "pc": "#2481cc", "state": "expanded", "pending": false],
+        "transcript": ["w": 240, "h": 20, "textH": 20, "preview": false],
+        "l": ["g": 1, "duration": 5, "consumed": true]],
+        "texts": [["k": "tr", "x": 20, "y": 55, "f": [:], "s": [["text": "See you at five", "size": 13, "color": "text"]]]],
+        "reactions": [["id": "a", "alt": "👍", "fallback": "👍", "total": 12, "text": "12", "count": true, "tw": 24, "x": 20, "y": 90, "w": 52, "h": 26, "iw": 16, "ix": 6, "bg": "#2481cc@0.1", "fg": "#2481cc"]]]])
+    state(rows: [["k": 1, "h": 180, "r": 0]])
+}

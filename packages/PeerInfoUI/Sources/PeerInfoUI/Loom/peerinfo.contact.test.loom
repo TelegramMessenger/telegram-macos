@@ -197,3 +197,41 @@ test "moving a single name between first and last field is not treated as an uns
     set(first: "Ali", last: "")
     expect(!hasDraft())
 }
+
+test "a note of only spaces is not a change and is not saved" {
+    set(first: "Noor", last: "Ali", note: "", entities: [], draft: nil)
+    handle("appear")
+    set(note: "  \n ")
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("app.contactSave", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a note replaced by spaces is saved as no note" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "   ")
+    handle("primary")
+    expectCall("app.contactSave", args: [nil, nil, "", []], count: 1)
+}
+
+test "an existing blank note is unchanged even when its spaces were formatted" {
+    set(first: "Noor", last: "Ali", note: "  ", entities: [["type": "bold", "offset": 0, "length": 2]], draft: nil)
+    handle("appear")
+    expect(!hasDraft())
+    set(note: "", entities: [])
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("app.contactSave", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "clearing a note also clears formatting on the remaining spaces" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "  ", entities: [["type": "bold", "offset": 0, "length": 2]])
+    expect(hasDraft())
+    handle("primary")
+    expectCall("app.contactSave", args: [nil, nil, "", []], count: 1)
+}

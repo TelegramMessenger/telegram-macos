@@ -1115,6 +1115,25 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_lock_directory_is_reported_before_saving(self):
+        marker = self.put("engine/cache/stage.lock/marker", b"keep")
+        result = subprocess.run([sys.executable, "-B", stage.__file__, str(self.root / "engine"), "--save"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot open", result.stderr)
+        self.assertIn("stage.lock", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(marker.read_bytes(), b"keep")
+
+    def test_existing_cache_file_is_rejected_without_traceback(self):
+        cache = self.put("engine/cache", b"keep")
+        result = subprocess.run([sys.executable, "-B", stage.__file__, str(cache.parent)],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not a directory: choose another folder", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(cache.read_bytes(), b"keep")
+
     def test_file_ancestor_is_rejected_without_traceback(self):
         parent = self.put("parent", b"existing file")
         for options in ((), ("--save",)):
@@ -1137,6 +1156,16 @@ class ToolTests(FolderTests):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertEqual(output.read_bytes(), b"existing file")
 
+    def test_invalid_engine_manifest_is_reported_without_traceback(self):
+        manifest = self.put("engine/Package.swift", b"\xff")
+        result = subprocess.run([sys.executable, "-B", stage.__file__, str(manifest.parent)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"cannot read staged engine manifest {manifest.resolve()}:", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(manifest.read_bytes(), b"\xff")
+        self.assertFalse((manifest.parent / "cache").exists())
+
     def test_missing_checkout_is_named_with_its_command(self):
         for present, wanted in (((), "submodule update --init -- submodules/telegram-ios"), (("submodules/TelegramCore/Sources/a.swift",), "-C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine")):
             for name in present:
@@ -1151,6 +1180,25 @@ class ToolTests(FolderTests):
             stage.main()
         self.assertIn("swift is not on PATH", str(refused.exception))
         self.assertFalse((self.root / "out").exists())
+
+    def test_incomplete_cached_generator_names_the_folder_to_replace(self):
+        marker = self.put(f"flatc-{generated.FLATC}/partial", b"keep")
+        with patch("shutil.which", return_value=None), patch.object(generated, "download") as download:
+            with self.assertRaises(SystemExit) as refused:
+                generated.tool("flatc", self.root)
+            self.assertIn(str(marker.parent), str(refused.exception))
+            self.assertIn("move", str(refused.exception))
+            download.assert_not_called()
+        self.assertEqual(marker.read_bytes(), b"keep")
+
+    @unittest.skipIf(sys.platform == "win32", "starts a shell script")
+    def test_a_failed_version_probe_does_not_select_the_tool_on_path(self):
+        program = f"#!/bin/sh\necho 'flatc version {generated.FLATC}'\n"
+        broken = self.put("bin/flatc", (program + "exit 1\n").encode())
+        broken.chmod(0o755)
+        cached = self.put(f"flatc-{generated.FLATC}/flatc", program.encode())
+        with patch("shutil.which", return_value=str(broken)):
+            self.assertEqual(generated.tool("flatc", self.root), cached)
 
     @unittest.skipIf(sys.platform == "win32", "starts a shell script")
     def test_downloaded_tool_is_the_program_and_not_a_folder_of_that_name(self):
@@ -1794,6 +1842,51 @@ printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
                     self.assertIn(f"{address} could not be downloaded", str(refused.exception))
                     self.assertIn("on PATH", str(refused.exception))
                     self.assertEqual(files.listed(self.root / "cache"), set())
+
+    def test_interrupted_generator_download_resumes_only_at_the_requested_byte(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as contents:
+            contents.writestr("flatc", b"compiler")
+        data = archive.getvalue()
+        requests = []
+
+        class Interrupted(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                offset = self.headers.get("Range")
+                requests.append(offset)
+                self.send_response(status if offset else 200)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(len(data) - (7 if offset else 0)))
+                if offset:
+                    self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+                self.end_headers()
+                self.wfile.write(data[7:] if offset else data[:7])
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.HTTPServer(("127.0.0.1", 0), Interrupted) as server:
+            worker = threading.Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                address = f"http://127.0.0.1:{server.server_port}/flatc.zip"
+                host = {"Linux-x86_64": (address, hashlib.sha256(data).hexdigest())}
+                cache = self.root / "cache"
+                for status, start in ((200, 7), (206, 6), (206, 7)):
+                    requests.clear()
+                    with self.subTest(status=status, start=start), patch.dict(generated.DOWNLOADS["flatc"], host), \
+                            patch("platform.system", return_value="Linux"), patch("platform.machine", return_value="x86_64"), contextlib.redirect_stderr(io.StringIO()):
+                        if status == 206 and start == 7:
+                            generated.download("flatc", cache)
+                            self.assertEqual((cache / f"flatc-{generated.FLATC}/flatc").read_bytes(), b"compiler")
+                        else:
+                            with self.assertRaisesRegex(SystemExit, "did not resume at byte 7"):
+                                generated.download("flatc", cache)
+                            self.assertEqual(files.listed(cache), set())
+                        self.assertEqual(requests, [None, "bytes=7-"])
+            finally:
+                server.shutdown()
+                worker.join()
 
     def test_short_download_reports_interruption_before_checksum_check(self):
         class ShortResponse(http.server.BaseHTTPRequestHandler):

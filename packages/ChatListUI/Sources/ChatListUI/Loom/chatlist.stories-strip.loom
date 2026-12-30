@@ -32,6 +32,7 @@ state pullAxis = nil
 state pullAt = 0
 state pullOpened = false
 state released = 0
+state holdsWheel = false
 state releaseClock = 0 from time.frame(0, released, released > 0, true)
 state reduced = false from motion.reduced()
 
@@ -150,8 +151,12 @@ func composeFromPull() {
     pullOpened = true
     emit("compose", stories[0].id)
 }
+func rowStops(dx, dy) = (dy != 0 ? dy < 0 : (env.rtl ? dx > 0 : dx < 0))
+    ? offset >= contentWidth(count(stories), stripWidth) - stripWidth - 0.5 : offset <= 0.5
 on windowInput(kind, dx, dy, phase, precise, over, momentum) {
-    if kind != "scroll" || momentum || !precise { return }
+    if kind != "scroll" { return }
+    holdsWheel = !precise && over && progress == 1 && contentWidth(count(stories), stripWidth) > stripWidth && rowStops(dx, dy)
+    if momentum || !precise { return }
     if phase == "began" {
         pullAxis = over && composes && progress == 1 ? "undecided" : nil
         pull = nil
@@ -395,4 +400,4 @@ ZStack(alignment: .topLeading) {
         .frame(width: stripWidth, height: stripHeight)
         .zIndex(901).id("stories-compose-pull").disabled(true).accessibility(role: "none")
     }
-}.frame(width: stripWidth, height: stripHeight).swallowsScroll(pull != nil || pullOpened)
+}.frame(width: stripWidth, height: stripHeight).swallowsScroll(pull != nil || pullOpened || holdsWheel)

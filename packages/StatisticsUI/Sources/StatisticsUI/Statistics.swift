@@ -246,18 +246,18 @@ extension StatisticsPage {
         let parts = id.split(separator: ":").map(String.init)
         guard parts.count >= 3, let peer = Int64(parts[1]).map(EnginePeer.Id.init) else { return nil }
         let account = engine.account
-        typealias Data = (interactions: StatsGraph, reactions: StatsGraph, delta: Int64, views: Int, shares: Int)
+        typealias Data = (interactions: StatsGraph, reactions: StatsGraph, delta: Int64, views: Int, shares: Int, reacted: Int)
         let stats: Signal<Data?, NoError>, load: LoomAppDataChartStore.Load
         let subject: StoryStatsPublicForwardsContext.Subject
         if parts[0] == "message", parts.count == 4, let namespace = Int32(parts[2]), let message = Int32(parts[3]) {
             let messageId = EngineMessage.Id(peerId: peer, namespace: namespace, id: message), context = MessageStatsContext(account: account, messageId: messageId)
-            stats = context.state |> map { $0.stats.map { ($0.interactionsGraph, $0.reactionsGraph, $0.interactionsGraphDelta, $0.views, $0.forwards) } }
+            stats = context.state |> map { $0.stats.map { ($0.interactionsGraph, $0.reactionsGraph, $0.interactionsGraphDelta, $0.views, $0.forwards, $0.reactions) } }
             load = context.loadDetailedGraph
             subject = .message(messageId: messageId)
         } else if parts[0] == "story", parts.count == 3, let story = Int32(parts[2]) {
             let context = StoryStatsContext(account: account, peerId: peer, storyId: story)
             stats = combineLatest(context.state, engine.messages.getStory(peerId: peer, id: story) |> take(1)) |> map { state, item in
-                state.stats.map { ($0.interactionsGraph, $0.reactionsGraph, $0.interactionsGraphDelta, item?.views?.seenCount ?? 0, item?.views?.forwardCount ?? 0) }
+                state.stats.map { ($0.interactionsGraph, $0.reactionsGraph, $0.interactionsGraphDelta, item?.views?.seenCount ?? 0, item?.views?.forwardCount ?? 0, item?.views?.reactedCount ?? 0) }
             }
             load = context.loadDetailedGraph
             subject = .story(peerId: peer, id: story)
@@ -284,15 +284,15 @@ extension StatisticsPage {
                 return .record(row)
             }
         }
-        let content = combineLatest(stats, ready) |> mapToSignal { stats, ready -> Signal<(Value, Int, [Value])?, NoError> in
+        let content = combineLatest(stats, ready) |> mapToSignal { stats, ready -> Signal<(Value, Int, Int, [Value])?, NoError> in
             guard let data = stats, ready else { return .single(nil) }
             return combineLatest(graph("interactions", data.interactions, data.delta * 1000, delta: data.delta), graph("reactions", data.reactions, data.delta))
-            |> map { (.int(data.views), data.shares, [$0, $1].compactMap { $0 }) }
+            |> map { (.int(data.views), data.shares, data.reacted, [$0, $1].compactMap { $0 }) }
         }
         let signal = combineLatest(queue: .mainQueue(), content, forwards) |> map { content, forwards -> LoomAppDataUpdate in
-            guard let (views, totalShares, chartRows) = content else { return LoomAppDataUpdate(loading) }
+            guard let (views, totalShares, reactions, chartRows) = content else { return LoomAppDataUpdate(loading) }
             let rows = forwards.forwards.map(Self.forwardRecord)
-            return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "totalShares": .int(totalShares),
+            return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "totalShares": .int(totalShares), "reactions": .int(reactions),
                 "loadingMore": .bool(forwards.isLoadingMore), "canLoadMore": .bool(forwards.canLoadMore),
                 "charts": .list(chartRows), "forwards": .list(rows.map(\.value)),
             ]), native: rows.compactMap { $0.peer?._asPeer() })

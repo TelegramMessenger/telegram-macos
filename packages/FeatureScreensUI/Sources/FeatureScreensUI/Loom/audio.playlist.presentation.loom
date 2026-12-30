@@ -43,6 +43,7 @@ func playback(data) {
         "hasBars": !track.stopped,
         "cover": track.cover == nil ? "" : ((track.profileCover ? "profile-artwork:" : "playlist-cover:") + track.cover),
         "title": track.title == "" ? track.artist : track.title,
+        "artist": track.title == "" ? "" : track.artist,
         "played": timeline.played == nil ? " " : timer.timerText(timeline.played),
         "remaining": timeline.remaining == nil ? " " : timer.timerText(timeline.remaining)
     ]
@@ -67,6 +68,8 @@ func orderItems(order) = [
 ]
 
 func menuItems(control, order, rate, compact) = control == "order" ? orderItems(order) : rateMenuItems(rate, compact)
+
+func orderLabel(order) = order == "random" ? l10n("VoiceOver.Common.Shuffle") : (order == "reversed" ? l10n("VoiceOver.Common.Reversed") : "")
 
 func menuCommand(id) = contains(["normal", "random", "reversed"], id) ? "setOrder" : "setRate"
 

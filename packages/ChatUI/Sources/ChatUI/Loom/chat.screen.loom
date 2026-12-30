@@ -2841,7 +2841,7 @@ func sendActivation(plan, changed, now) = [
 func sendControlRest() = [
     "c": sendClusterRest(), "s": ["key": "send", "hidden": false, "morph": false, "sparkles": false, "twinkle": true, "w": 40, "h": 32],
     "flight": sendClusterRestFlight(), "capsule": ["visible": true], "shown": false, "state": ["kind": "voice", "enabled": true, "editing": false, "loading": false],
-    "active": "voice", "applied": false, "inside": false, "width": 40, "flags": [:], "reveal": nil, "fades": false, "finishes": false
+    "active": "voice", "applied": false, "inside": false, "width": 40, "flags": ["busy": false, "hidden": false], "reveal": nil, "fades": false, "finishes": false
 ]
 
 func sendControlFaces(control, morph) {
@@ -2967,7 +2967,7 @@ func sendClusterMetrics(state, scale, tint, star) {
     let paidWidth = price == nil ? 40 : sendClusterPaidWidth(star, price)
     let width = sendClusterDesiredWidth(active, state.kind, state.clock, paidWidth)
     let slow = state.kind == "slow" ? ["text": state.clock, "boost": state.boost, "tint": state.boost ? tint : []] : nil
-    let paid = price == nil ? nil : ["price": price, "pw": paidWidth, "scale": scale, "iconW": star, "iconH": star]
+    let paid = price == nil ? nil : ["price": price, "spoken": amounts.starsLabel(state.amount ?? 0), "pw": paidWidth, "scale": scale, "iconW": star, "iconH": star]
     return ["width": width, "slow": slow, "paid": paid]
 }
 

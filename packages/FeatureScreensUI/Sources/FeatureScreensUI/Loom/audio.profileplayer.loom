@@ -71,7 +71,7 @@ func trackQueue(queue) {
 func queuedSong(queue) = find(queue.items, item => item.id == queue.anchor) ?? first(queue.items)
 func cover(data, queue) = data.cover ?? queuedSong(queue).artwork ?? ""
 func heading(data) = data.mode == "chat" ? l10n("Audio.Playlist.Separator.Chat") : data.mode == "own" ? l10n("Audio.ProfilePlayer.YourPlaylist") : (data == nil ? "" : l10n("Audio.ProfilePlayer.Playlist", data.title))
-func orderLabel(order) = order == "random" ? l10n("VoiceOver.Common.Shuffle") : (order == "reversed" ? l10n("VoiceOver.Common.Reversed") : "")
+func orderShown(mode, order) = order == "random" || (mode == "chat" && order == "reversed")
 func repeatLabel(mode) = mode == "circle" ? l10n("VoiceOver.Common.RepeatAll") : (mode == "one" ? l10n("VoiceOver.Common.RepeatOne") : l10n("DateSelector.Schedule.Repeat.Never"))
 
 func band(value, from, to) = clamp((value - from) / (to - from), 0, 1)
@@ -244,11 +244,13 @@ component PerformerLabel(artist) {
     MusicLabel(text: artist, role: "detail", palette: shownPalette(palette), centered: true).frame(height: 17).lineLimit(1).id("artist")
 }
 
+func isCurrent(item) = playback != nil && playback.trackId == item.id
+
 component Track(item) {
-    let row = playlist.trackRow(item, playback.trackId == item.id && playback.hasBars ? facts.timeline.played : nil, compact)
-    MusicTrackRow(item: row, active: playback.trackId == item.id, playing: playback.playing, palette: shownPalette(palette))
+    let row = playlist.trackRow(item, isCurrent(item) && playback.hasBars ? facts.timeline.played : nil, compact)
+    MusicTrackRow(item: row, active: isCurrent(item), playing: playback.playing, palette: shownPalette(palette))
         .id(item.id).moveDisabled(!tracks.movable)
-        .accessibility(row.title, role: "button", value: row.subtitle)
+        .accessibility(row.title, role: "button", value: row.subtitle, selected: isCurrent(item))
         .onTap { audioPlaylist.play(item.id) }
         .onMenu { emit("trackMenu", item.id, item.saveId) }
 }
@@ -256,9 +258,9 @@ component Track(item) {
 component Transport(view) {
     HStack(spacing: 10, alignment: .center) {
         ZStack {
-            MusicToggleButton(image: tracks.mode == "chat" && playback.order != "random" ? "icon.playlist.order." + playback.order : "shuffle", on: playback.order == "random", palette: shownPalette(palette))
+            MusicToggleButton(image: tracks.mode == "chat" && playback.order != "random" ? "icon.playlist.order." + playback.order : "shuffle", on: orderShown(tracks.mode, playback.order), palette: shownPalette(palette))
                 .id("shuffle")
-                .accessibility(l10n(tracks.mode == "chat" ? "VoiceOver.Common.PlaybackOrder" : "VoiceOver.Common.Shuffle"), role: "button", value: orderLabel(playback.order))
+                .accessibility(l10n(tracks.mode == "chat" ? "VoiceOver.Common.PlaybackOrder" : "VoiceOver.Common.Shuffle"), role: "button", value: playlist.orderLabel(playback.order))
                 .onTap { emit("control", tracks.mode == "chat" ? "order" : "shuffle") }
                 .offset(y: -lift()).opacity(fadeOut(0.18)).hidden(collapse() >= 0.18)
         }.frame(width: 38, height: 36)

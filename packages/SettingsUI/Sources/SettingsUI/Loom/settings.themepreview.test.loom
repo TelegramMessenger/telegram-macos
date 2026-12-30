@@ -38,3 +38,10 @@ test "a completed load without a theme closes the preview with an error" {
     handle("apply")
     expectCall("account.applyThemePreview", count: 0)
 }
+
+test "the pattern of a dark theme is drawn as in the chat" {
+    set(preview: [...preview, "dark": true])
+    expect(patternInverted())
+    set(preview: [...preview, "dark": false])
+    expect(!patternInverted())
+}

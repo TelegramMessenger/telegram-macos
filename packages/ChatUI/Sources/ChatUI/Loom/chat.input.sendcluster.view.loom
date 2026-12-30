@@ -34,7 +34,7 @@ func sendClusterRest() = [
     "voice": [...sendClusterRestPart(true), "video": false], "send": [...sendClusterRestPart(false), "built": true],
     "stop": sendClusterRestPart(false), "cancel": [...sendClusterRestPart(false)], "progress": sendClusterRestPart(false),
     "slow": [...sendClusterRestPart(false), "text": "", "boost": false, "tint": []],
-    "paid": [...sendClusterRestPart(false), "price": "", "pw": 40, "iconW": 0, "iconH": 0, "scale": 1, "shown": false]
+    "paid": [...sendClusterRestPart(false), "price": "", "spoken": "", "pw": 40, "iconW": 0, "iconH": 0, "scale": 1, "shown": false]
 ]
 
 func sendClusterWith(c, name, fields) = [
@@ -140,14 +140,14 @@ component ChatInputSendClusterSend(key, c, s, flight, capsule, shown, on, idp) {
 component ChatInputSendClusterSlow(sl, idp, key) {
     if sl.boost {
         ChatInputSlowModeGlass(sl: sl, idp: idp)
-            .accessibility(sl.text, role: "button")
+            .accessibility(l10n("Chat.SendMessageSlowmodeError"), role: "button", value: sl.text)
             .onTap { emit("partTap", key, "slow") }
             .id(idp + "slow.glass")
     } else {
         ChatInputSlowModeFace(sl: sl, idp: idp)
             .pressScale(1.03)
             .pressOpacity(1)
-            .accessibility(sl.text, role: "button")
+            .accessibility(l10n("Chat.SendMessageSlowmodeError"), role: "button", value: sl.text)
             .onTap { emit("partTap", key, "slow") }
             .id(idp + "slow.tap")
     }
@@ -254,7 +254,7 @@ component ChatInputSendClusterPart(key, st) {
                         ChatInputPaidSendFace(pd: pd, idp: idp, iconX: paidIconX(pd), iconY: pd.iconY ?? paidSnap(pd, 32 - pd.iconH), textX: pd.textX ?? (paidIconX(pd) + pd.iconW + 4), textY: pd.textY ?? paidSnap(pd, 32 - pd.textH))
                             .pressScale(1.03)
                             .pressOpacity(1)
-                            .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
+                            .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button", value: pd.spoken)
                             .onTap { emit("partTap", key, "paid") }
                             .id(idp + "paid.tap")
                     }

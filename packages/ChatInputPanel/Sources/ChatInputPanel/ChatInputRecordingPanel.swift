@@ -515,7 +515,7 @@ final class ChatInputRecordingPanel {
             pickingShape = pickerPosition(event) != nil
             if pickingShape { return .invoked }
             if self.isVideoRecorder, self.isOverPreview(event) { return .invokeNext }
-            if LoomModals.find(LoomScreenModal.self) != nil { return .rejected }
+            if LoomModals.find(LoomScreenModal.self, above: VideoRecorderModal.current) != nil { return .rejected }
             if self.shouldPassMouseEvent(includeNavigation: true) { return .invokeNext }
             if !self.isTranscribing, self.overlayMouseInside("once") || self.overlayMouseInside("pause") || self.overlayMouseInside("transcribe") { return .invokeNext }
             if self.isTranscribing, self.mouseInside("rec.delete") { return .invokeNext }

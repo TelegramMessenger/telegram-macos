@@ -353,6 +353,14 @@ def run(*command, cwd=None, **options):
     return subprocess.run([str(part) for part in command], cwd=cwd, check=True, **options)
 
 
+def run_ldd(program: Path, environment: dict[str, str], *arguments: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return run("ldd", *arguments, program, capture_output=True, text=True, env=environment)
+    except subprocess.CalledProcessError as error:
+        reason = error.stderr.strip() or error.stdout.strip() or f"exit status {error.returncode}"
+        sys.exit(f"cannot inspect libraries of {program}: ldd: {reason}")
+
+
 def packed(program):
     return f"{program}.bin" if SYSTEM == "Linux" and program == "Telegram" else program
 
@@ -517,7 +525,7 @@ def check_package(output, programs):
     environment = linux_package_environment()
     environment["LC_ALL"] = "C"
     for program in programs:
-        checked = run("ldd", "-r", output / program, capture_output=True, text=True, env=environment)
+        checked = run_ldd(output / program, environment, "-r")
         lines = checked.stdout.splitlines()
         resolved = []
         for line in lines:
@@ -679,7 +687,23 @@ def system_licences(paths):
 def pacman_spdx_files(identifier: str, common: Path) -> list[Path]:
     aliases = {"GPL2": "GPL-2.0-or-later", "LGPL3": "LGPL-3.0-or-later"}
     files = []
-    for term in re.split(r" (?:AND|OR) ", identifier):
+    depth = 0
+    needs_term = True
+    for token in re.split(r"([()]| (?:AND|OR) )", identifier):
+        term = token.strip()
+        if not term:
+            continue
+        if term == "(" and needs_term:
+            depth += 1
+            continue
+        if term == ")" and not needs_term and depth:
+            depth -= 1
+            continue
+        if term in ("AND", "OR") and not needs_term:
+            needs_term = True
+            continue
+        if not needs_term or term in ("AND", "OR"):
+            return []
         match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9.+-]*)(?: WITH ([a-zA-Z0-9][a-zA-Z0-9.+-]*))?", term)
         if not match:
             return []
@@ -687,20 +711,35 @@ def pacman_spdx_files(identifier: str, common: Path) -> list[Path]:
         files.append(common / f"{aliases.get(licence, licence)}.txt")
         if exception:
             files.append(common / "exceptions" / f"{exception}.txt")
-    return files if all(file.is_file() for file in files) else []
+        needs_term = False
+    return files if not depth and not needs_term and all(file.is_file() for file in files) else []
 
 
-def copy_pacman_licences(path: str, folder: Path, copied: set[str]) -> bool:
-    pacman = shutil.which("pacman")
-    if not pacman:
-        return False
+def pacman_query(*arguments):
+    return subprocess.run(["pacman", "--color", "never", *arguments], capture_output=True, text=True,
+                          env=os.environ | {"LC_ALL": "C", "COLUMNS": "0"})
 
+
+def pacman_owners(paths):
+    resolved = {path: str(Path(path).resolve()) for path in paths}
+    if not resolved or not shutil.which("pacman"):
+        return {}
+    result = pacman_query("-Qo", "--", *dict.fromkeys(resolved.values()))
+    if result.returncode not in (0, 1):
+        return {}
+    owners = {}
+    for line in result.stdout.splitlines():
+        path, marker, package = line.rpartition(" is owned by ")
+        if marker:
+            owners[path] = package.partition(" ")[0]
+    return {path: owners[real] for path, real in resolved.items() if real in owners}
+
+
+def copy_pacman_licences(owner: str, folder: Path, copied: set[str]) -> bool:
     def query(*arguments: str) -> str | None:
-        done = subprocess.run([pacman, *arguments], capture_output=True, text=True,
-                              env=os.environ | {"LC_ALL": "C", "COLUMNS": "0"})
+        done = pacman_query(*arguments)
         return done.stdout if done.returncode == 0 else None
 
-    owner = (query("-Qoq", "--", str(Path(path).resolve())) or "").strip()
     if not re.fullmatch(r"[a-zA-Z0-9@._+-]+", owner) or owner in (".", ".."):
         return False
     if owner in copied:
@@ -736,6 +775,7 @@ def library_licences(output, found, own):
     missing = []
     copied = set()
     licences = system_licences(path for name, path in found.items() if name not in own)
+    owners = pacman_owners(path for name, path in found.items() if name not in own and path not in licences)
     for name, path in found.items():
         if name in own:
             absent = [file for file in own[name] if not (output / file).is_file()]
@@ -744,7 +784,7 @@ def library_licences(output, found, own):
             continue
         target, source = licences.get(path, (None, None))
         if not source or not source.is_file():
-            if source or not copy_pacman_licences(path, folder, copied):
+            if path not in owners or not copy_pacman_licences(owners[path], folder, copied):
                 missing.append(f"no licence for {name} from {path}: name its files under libraries in package.json")
             continue
         shutil.copy2(source, folder / target)
@@ -796,7 +836,7 @@ def collect_libraries(output, programs, own):
     environment = {name: value for name, value in os.environ.items() if name != "LD_PRELOAD"}
     for program in (*programs, *own):
         interpreter = ""
-        for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
+        for line in run_ldd(output / program, environment).stdout.splitlines():
             name, _, path = line.strip().partition(" => ")
             if name.startswith("/"):
                 candidate = name.partition(" (")[0]
@@ -1163,12 +1203,14 @@ def said(run):
 def smoke(package, program, arguments):
     with tempfile.TemporaryDirectory(prefix="Telegram package ", ignore_cleanup_errors=True) as scratch:
         folder = Path(scratch)
+        unpacked = folder / "unpacked"
+        unpacked.mkdir()
         if package.is_dir():
-            shutil.copytree(package, folder / package.name)
+            shutil.copytree(package, unpacked / package.name)
         else:
-            shutil.unpack_archive(package, folder)
+            shutil.unpack_archive(package, unpacked)
         try:
-            program = next(folder.iterdir()) / program
+            program = next(unpacked.iterdir()) / program
         except StopIteration:
             sys.exit(f"{package.name} has no package folder")
         environment = linux_package_environment() if SYSTEM == "Linux" else dict(os.environ)
@@ -1199,6 +1241,10 @@ class App:
             description = json.loads(manifest.read_text("utf-8"))
         except FileNotFoundError:
             sys.exit(f"package manifest not found: {manifest}")
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            sys.exit(f"cannot read package manifest {manifest}: {error}")
+        if not isinstance(description, dict):
+            sys.exit(f"cannot read package manifest {manifest}: expected a JSON object")
         self.tree = tree
         self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None

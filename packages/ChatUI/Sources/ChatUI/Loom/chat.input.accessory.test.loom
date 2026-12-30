@@ -77,6 +77,15 @@ test "Remove Media changes only the attachment of an active edit" {
     expect(accessoryEditChange(acc.menu, "edit.invert") == ["inverted": false])
 }
 
+test "The caption of a file, a song, a voice message or a link has nowhere to move" {
+    expect(accessoryEditItems(["media": true, "inverted": false, "added": false]) == [])
+    expect(accessoryEditItems(["media": true, "inverted": false, "added": true]) == [
+        ["title": "Remove Media", "id": "edit.removeMedia", "icon": "menu_clear_history"]])
+    expect(accessoryEditChange(["media": true, "inverted": false, "added": true], "edit.invert") == [:])
+    expect(accessoryEditItems(["media": true, "movesCaption": true, "inverted": false, "added": false]) == [
+        ["title": "Move Caption Up", "id": "edit.invert", "icon": "menu_sort_up"]])
+}
+
 test "A reply's click scrolls and its menu replies in another chat" {
     scenario("reply")
     tap("panel")

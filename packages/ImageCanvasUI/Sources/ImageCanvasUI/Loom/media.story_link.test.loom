@@ -78,3 +78,12 @@ test "a link that was refused can be corrected and is then saved once" {
     handle("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "spaces added around the label of a link are not an unsaved change" {
+    set(label: "Telegram")
+    handle("appear")
+    set(label: " Telegram  ")
+    expect(!hasDraft())
+    set(label: "Telegram 2")
+    expect(hasDraft())
+}

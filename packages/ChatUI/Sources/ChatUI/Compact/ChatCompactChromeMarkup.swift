@@ -82,12 +82,8 @@ extension ChatCompactChrome {
                 case .primary?: styleColor = presentation.colors.accent.withAlphaComponent(0.8)
                 case nil: styleColor = nil
                 }
-                let textColor: PlatformColor
-                if let styleColor {
-                    textColor = styleColor.readableInk
-                } else {
-                    textColor = presentation.controllerBackgroundMode.hasWallpaper ? presentation.chatServiceItemTextColor : presentation.colors.text
-                }
+                let textColor = styleColor?.readableInk
+                    ?? (presentation.controllerBackgroundMode.hasWallpaper ? presentation.chatServiceItemTextColor : presentation.colors.text)
                 let (fill, blur): (PlatformColor?, PlatformColor?)
                 if let styleColor {
                     (fill, blur) = (styleColor, nil)
@@ -115,6 +111,7 @@ extension ChatCompactChrome {
         let icon: ChatServiceIcon
         switch action {
         case let .url(url) where !url.isSingleEmoji: icon = opensMiniApp(url) ? .actionWebUrl : .actionUrl
+        case .urlAuth: icon = .actionUrl
         case .payment where !xtr: icon = .invoice
         case .switchInline: icon = .actionShare
         case .openUserProfile: icon = .actionProfile

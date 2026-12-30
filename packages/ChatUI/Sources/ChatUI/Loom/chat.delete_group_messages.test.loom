@@ -56,6 +56,29 @@ test "Multiple authors keep source order and skip unresolved rows" {
     expect(banned == ["91", "92", "90"])
 }
 
+test "Deleting everything of one author leaves the choice about the others visible" {
+    scenario("many")
+    tap("expand.history")
+    tap("history.92")
+    expect(deleteTicked())
+    tap("delete")
+    expect(!deleteTicked())
+    handle("primary")
+    expectCall("messages.moderate", args: [[
+        "delete": false, "spam": false, "history": ["92"], "reactions": [], "ban": [], "banFully": true,
+        "bans": 67535872, "community": false, "creatorIds": []
+    ]])
+}
+
+test "Deleting everything of every author keeps the messages ticked" {
+    scenario("many")
+    tap("history")
+    tap("delete")
+    expect(deleteTicked())
+    tap("history")
+    expect(deleteTicked())
+}
+
 test "Compact author names fall back to surname, phone or group title" {
     expect(compactName(["lastName": "Stein", "phone": "123"]) == "Stein")
     expect(compactName(["phone": "123"]) == "123")

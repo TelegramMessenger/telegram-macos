@@ -384,6 +384,22 @@ class ReleaseTests(unittest.TestCase):
                     signer.assert_not_called()
                 self.assertEqual(package.read_bytes(), original)
 
+    def test_unreadable_notes_stop_before_signing(self):
+        package = self.package("first.tar.gz", linux_program(62))
+        notes = self.folder / "notes.txt"
+        output = self.folder / "versions.xml"
+        output.write_bytes(b"previous")
+        arguments = ["release.py", str(package), "--key", "key", "--notes", str(notes),
+                     "--address", "https://example.org/files", "--output", str(output)]
+        for data in (None, b"\xff"):
+            if data is not None:
+                notes.write_bytes(data)
+            with self.subTest(data=data), patch.object(sys, "argv", arguments), patch.object(release, "signer") as signer:
+                with self.assertRaisesRegex(SystemExit, "cannot read.*notes.txt"):
+                    release.main()
+                signer.assert_not_called()
+                self.assertEqual(output.read_bytes(), b"previous")
+
     def test_feed_output_cannot_replace_the_key_or_notes(self):
         package = self.package("first.tar.gz", linux_program(62))
         key = self.folder / "key"
@@ -629,6 +645,26 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as result:
             release.read_package(missing)
         self.assertEqual(str(result.exception), f"{missing} does not exist")
+
+    def test_linux_invalid_metadata_shape_refused_before_signing(self):
+        output = self.folder / "versions.xml"
+        output.write_bytes(b"previous feed")
+        for field, value in ((None, ["Telegram"]), ("CFBundleVersion", ["283875"]),
+                             ("CFBundleShortVersionString", " "), ("SUFeedURL", ["https://example.org"])):
+            with self.subTest(field=field):
+                if field is None:
+                    archive = self.package("Telegram-linux-x86_64.tar.gz", linux_program(62),
+                                           extra_files=(("Info.plist", plistlib.dumps(value)),))
+                    diagnostic = "invalid Info.plist: expected a dictionary"
+                else:
+                    archive = self.package("Telegram-linux-x86_64.tar.gz", linux_program(62), **{field: value})
+                    diagnostic = f"invalid {field} in Info.plist: expected a nonempty string"
+                command = [sys.executable, "-B", release.__file__, str(archive), "--key", str(self.folder / "absent.key"),
+                           "--address", "https://example.org/files", "--output", str(output)]
+                result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stderr.strip(), f"{archive} has an {diagnostic}")
+                self.assertEqual(output.read_bytes(), b"previous feed")
 
     def test_another_key_signs_nothing(self):
         package = self.package("first.zip", windows_program(0x8664), SUPublicEDKey="another")

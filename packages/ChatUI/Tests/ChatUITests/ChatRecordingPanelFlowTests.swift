@@ -1,17 +1,11 @@
 #if canImport(AppKit)
 import LoomAppKit
 #endif
-import Foundation
 import InputDataUI
 import InputTextView
-import LoomCore
-import LoomSignalBridge
-import LoomUI
 import OnDeviceSpeech
-import PlatformServices
 import SwiftSignalKit
 import TelegramContext
-import XCTest
 @testable import ChatCore
 @testable import ChatInputPanel
 @testable import ChatUI
@@ -59,6 +53,12 @@ extension ChatHistoryMediaModeTests {
             panel.place(bar, motion: .null)
         }
         func settle() { recorder.files.sync {}; RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        func report(_ status: ChatRecordingStatus) {
+            recorder.statuses.set(status)
+            settle()
+        }
+        func press() { window.mouse(.mouseDown, at: window.pointerLocation) }
+        static func field(_ key: String, of value: Value?) -> Value? { if case let .record(fields)? = value { fields[key] } else { nil } }
 
         func point(at offset: CGFloat) throws {
             try compose(width: 480)
@@ -82,8 +82,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func recording(_ run: (Stage, () -> (sent: Int, cleared: Int)) throws -> Void) throws {
-        UITestBootstrap.install()
-        let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
+        let context = try makeLoomContext()
         var counts = (sent: 0, cleared: 0)
         MediaRecorderHooks.setPendingRecording = { _, _, _, _ in counts.sent += 1 }
         MediaRecorderHooks.clearRecordingState = { _ in counts.cleared += 1 }
@@ -107,20 +106,17 @@ extension ChatHistoryMediaModeTests {
             try recording { stage, counts in
                 try stage.point(at: 0)
                 stage.panel.dragged(dx: 0, dy: 120)
-                stage.recorder.pause()
-                stage.settle()
+                stage.report(.paused(duration: 10))
                 XCTAssertEqual(stage.panel.trimRange, 0 ..< 10)
                 stage.trim(isEnd: false, from: 2, to: 10)
                 stage.trim(isEnd: true, from: 2, to: 7)
                 XCTAssertEqual(stage.recorder.trimRange, 2 ..< 7)
                 try stage.compose(width: 360)
                 XCTAssertEqual(stage.panel.trimRange, 2 ..< 7)
-                stage.recorder.send(from: stage.panel, via: .release)
-                stage.recorder.send(from: stage.panel, via: .release)
+                for _ in 0..<2 { stage.recorder.send(from: stage.panel, via: .release) }
                 XCTAssertEqual(counts().sent, 0, "the audio is still being cut")
                 if !accepted { stage.recorder.discard(from: stage.panel) }
-                stage.recorder.trims.putNext(true)
-                stage.recorder.trims.putNext(true)
+                for _ in 0..<2 { stage.recorder.trims.putNext(true) }
                 stage.settle()
                 XCTAssertEqual(counts().sent, accepted ? 1 : 0)
             }
@@ -130,9 +126,7 @@ extension ChatHistoryMediaModeTests {
     func testALockedAppPausesTheRecordingAndTakesItsControlsUntilTheUnlock() throws {
         try recording { stage, counts in
             func lock(_ locked: Bool) {
-                var state = AppLockState()
-                state.isPasscodeLocked = locked
-                stage.context.lockState = state
+                stage.context.lockState.isPasscodeLocked = locked
                 stage.settle()
             }
             try stage.point(at: 0)
@@ -161,18 +155,15 @@ extension ChatHistoryMediaModeTests {
             defer { windows.forEach { LoomModals.closeAll(in: $0) }; windows[1].close() }
             windows.forEach { XCTAssertTrue(LoomScreens.present(LoomScreenModal(UITestBootstrap.page()), for: $0, style: .overlay.animated(false))) }
             try run(stage)
-            XCTAssertEqual(counts().sent, sent)
-            XCTAssertEqual(counts().cleared, 1)
+            XCTAssertEqual([counts().sent, counts().cleared], [sent, 1])
             XCTAssertEqual(windows.map { LoomModals.has(in: $0) }, [false, true])
         }
-        XCTAssertEqual(texts.count, 1)
-        return try XCTUnwrap(texts.first)
+        return try XCTUnwrap(texts.count == 1 ? texts.first : nil, "\(texts)")
     }
 
     func testWithoutAMicrophoneTheRecorderClosesAndSaysWhy() throws {
         let text = try recordingNotice(sent: 0) { stage in
-            stage.recorder.statuses.set(.interrupted(.microphone, duration: 0))
-            stage.settle()
+            stage.report(.interrupted(.microphone, duration: 0))
             XCTAssertTrue(stage.recorder.isCancelled)
         }
         XCTAssertTrue(text.contains("microphone") || text == "Chat.Input.Dictation.Error.NoInput", text)
@@ -181,8 +172,7 @@ extension ChatHistoryMediaModeTests {
     func testAMicrophoneThatGoesAwayPausesAndKeepsTheRecordingUntilItIsSent() throws {
         _ = try recordingNotice(sent: 1) { stage in
             try stage.point(at: 160)
-            stage.recorder.statuses.set(.interrupted(.microphone, duration: 10))
-            stage.settle()
+            stage.report(.interrupted(.microphone, duration: 10))
             XCTAssertTrue(stage.panel.isPaused)
             try stage.release()
             XCTAssertFalse(stage.recorder.isCancelled, "letting go of the button doesn't throw away what was said")
@@ -191,24 +181,41 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testALockedRoundVideoIsSentByItsButtonUnlessAWindowCoversIt() throws {
+        let usual = VideoRecorderModal.open
+        defer { VideoRecorderModal.open = usual }
+        try recording { stage, counts in
+            func show() -> LoomScreenModal {
+                let modal = LoomScreenModal(UITestBootstrap.page())
+                XCTAssertTrue(LoomScreens.present(modal, for: stage.window, style: .overlay.animated(false)))
+                return modal
+            }
+            defer { LoomModals.closeAll(in: stage.window) }
+            VideoRecorderModal.open = { _, _, _ in show() }
+            _ = VideoRecorderModal.present(stage.context, ChatRecordingVideoState(context: stage.context, liveUpload: false, autohold: false), { _, _ in }, {})
+            stage.panel.dragged(dx: 0, dy: 120)
+            try stage.point(at: 0)
+            let cover = show()
+            stage.press()
+            XCTAssertEqual(counts().sent, 0, "the window over the recorder takes the press")
+            cover.close()
+            stage.settle()
+            stage.press()
+            XCTAssertEqual(counts().sent, 1)
+        }
+    }
+
     func testTheClockRunsInTheDocumentAndFollowsTheRecorderAfterAJump() throws {
         try recording { stage, _ in
-            func drawn(_ key: String) -> Value? {
-                if case let .record(recorder)? = stage.host.view.runtime.value(of: "recorder") { recorder[key] } else { nil }
-            }
-            func clock(_ key: String) -> Double? {
-                if case let .record(clock)? = drawn("clock") { clock[key]?.asDouble } else { nil }
-            }
+            func drawn(_ key: String) -> Value? { Stage.field(key, of: stage.host.view.runtime.value(of: "recorder")) }
+            func clock(_ key: String) -> Double? { Stage.field(key, of: drawn("clock"))?.asDouble }
             let started = try XCTUnwrap(clock("at"))
             XCTAssertEqual(clock("duration"), 1)
-            stage.recorder.statuses.set(.recording(duration: 1.04 + PlatformClock.now - started))
-            stage.settle()
+            stage.report(.recording(duration: 1.04 + PlatformClock.now - started))
             XCTAssertEqual(clock("at"), started, "a small difference doesn't restart the clock")
-            stage.recorder.statuses.set(.recording(duration: 65))
-            stage.settle()
+            stage.report(.recording(duration: 65))
             XCTAssertEqual(clock("duration"), 65)
-            stage.recorder.pause()
-            stage.settle()
+            stage.report(.paused(duration: 10))
             XCTAssertEqual(clock("duration"), 10)
             XCTAssertEqual(drawn("wave"), [1.0, 0.5], "the paused bar shows what was said")
         }
@@ -217,10 +224,8 @@ extension ChatHistoryMediaModeTests {
     func testClosingTheRecorderEndsPlaybackAndIgnoresALatePosition() throws {
         try recording { stage, _ in
             stage.panel.dragged(dx: 0, dy: 120)
-            stage.recorder.pause()
-            stage.settle()
-            let player = try XCTUnwrap(stage.panel.previewPlayer)
-            player.seek(to: 4)
+            stage.report(.paused(duration: 10))
+            try XCTUnwrap(stage.panel.previewPlayer).seek(to: 4)
             XCTAssertEqual(stage.panel.timeline["position"]?.asDouble, 4)
             stage.panel.animateOut {}
             XCTAssertNil(stage.panel.previewPlayer)
@@ -230,8 +235,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testALateRecognizerCallbackDoesNothingAfterDictationIsDismissed() throws {
-        UITestBootstrap.install()
-        let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
+        let context = try makeLoomContext()
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history), engine = ScriptedDictation()
         let dictation = ChatVoiceTranscription(chatInteraction: interaction, panelHost: engine)
         dictation.prepareComposer()
@@ -250,8 +254,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testChipsFollowTheFieldAndTheDictationGlowIsDrawnWhileListeningAndIgnoresALateLevel() throws {
-        UITestBootstrap.install()
-        let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
+        let context = try makeLoomContext()
         let window = UITestBootstrap.window(size: CGSize(width: 600, height: 420)); defer { window.close() }
         context.playbackWindow = window
         let chat = ChatControllerView(frame: NSRect(x: 0, y: 0, width: 600, height: 420), chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history))
@@ -264,13 +267,9 @@ extension ChatHistoryMediaModeTests {
         chat.setActionChips([])
         XCTAssertNil(chat.actionChipsLoom)
         let glow = try XCTUnwrap(chat.showTranscriptionAura(context: context))
-        func drawn(_ key: String) -> Value? {
-            guard case let .record(aura)? = glow.screen.value(of: "a") else { return nil }
-            return aura[key]
-        }
+        func drawn(_ key: String) -> Value? { Stage.field(key, of: glow.screen.value(of: "a")) }
         glow.setListening(true, animated: true)
-        XCTAssertEqual(drawn("w")?.asDouble, Double(field.frame.width) + 60.0)
-        XCTAssertEqual(drawn("o")?.asDouble, 1)
+        XCTAssertEqual([drawn("w")?.asDouble, drawn("o")?.asDouble], [Double(field.frame.width) + 60.0, 1])
         XCTAssertFalse(drawn("fpaths")?.asList?.first?.asString?.isEmpty ?? true)
         glow.setListening(false, animated: true)
         XCTAssertEqual(drawn("o")?.asDouble, 0)

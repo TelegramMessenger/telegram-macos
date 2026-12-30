@@ -107,3 +107,16 @@ test "private shares tile picks the story or message key" {
     expect(privateSharesKey(false) == "Stats.MessagePrivateForwardsTitle")
     expect(privateSharesKey(true) == "Channel.Stats.Overview.Story.PrivateShares")
 }
+
+test "the overview counts the reactions of a post" {
+    set(data: ["ready": true, "views": 2048, "publicShares": 0, "totalShares": 3, "reactions": 1250, "charts": [], "forwards": []])
+    expect(element("reactionCount").text == "Reactions " + formatNumber(1250))
+    set(data: [...data, "reactions": 0])
+    expect(element("reactionCount").text == "Reactions 0")
+}
+
+test "the reaction count and chart have distinct targets" {
+    scenario("ready")
+    expect(element("reactionCount").text == "Reactions " + formatNumber(1250))
+    expect(element("reactions").exists)
+}

@@ -118,7 +118,10 @@ final class EditVideoPreview: LoomScreenLibrary {
         screen.hostModal?.onAppear = { [weak self, weak screen] modal in
             self?.attachment.attach(modal.window, modal: { [weak modal] in modal }) { window, owner in
                 guard self?.render == nil else { return }
-                window.set(.R, [.command], with: owner, priority: .modal) { _ in screen?.handle("rotate") == true ? .invoked : .rejected }
+                window.set(.R, [.command], with: owner, priority: .modal) { [weak screen] _ in
+                    guard let screen, screen.loomView?.isHiddenOrHasHiddenAncestor == false else { return .invokeNext }
+                    return screen.handle("rotate") == true ? .invoked : .rejected
+                }
             }
         }
     }

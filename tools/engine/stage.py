@@ -411,8 +411,16 @@ def manifest():
 def check_folder(output):
     package = extended(output / "Package.swift")
     taken = [name for name in ("Package.swift", *PARTS) if os.path.lexists(extended(output / name))]
-    if taken and not (package.is_file() and re.search(re.escape(SERVICES_PACKAGE) + '[^"]', read(package))):
-        sys.exit(f"{output} holds {taken[0]}, which is not from an earlier run: choose another folder")
+    if not taken:
+        return
+    if package.is_file():
+        try:
+            content = read(package)
+        except (OSError, UnicodeDecodeError) as error:
+            sys.exit(f"cannot read staged engine manifest {package}: {error}")
+        if re.search(re.escape(SERVICES_PACKAGE) + '[^"]', content):
+            return
+    sys.exit(f"{output} holds {taken[0]}, which is not from an earlier run: choose another folder")
 
 
 def check_tools():
@@ -447,7 +455,11 @@ def stage_lock(cache):
     lock = extended(cache / "stage.lock")
     if lock.is_symlink():
         sys.exit(f"{lock} is a symbolic link: choose another folder")
-    with lock.open("a+b") as handle:
+    try:
+        handle = lock.open("a+b")
+    except OSError as error:
+        sys.exit(f"cannot open {lock}: {error.strerror}")
+    with handle:
         handle.seek(0)
         try:
             if sys.platform == "win32":
@@ -494,6 +506,8 @@ def main():
             files.check_mirror_target(target)
     except ValueError as error:
         sys.exit(f"{error}: choose another folder")
+    if cache.exists() and not cache.is_dir():
+        sys.exit(f"{cache} is not a directory: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
     with stage_lock(cache):
         if options.save:

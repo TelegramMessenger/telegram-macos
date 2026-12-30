@@ -19,6 +19,9 @@ final class ChatCompactMarkupSupportTests: ChatUITestCase {
         XCTAssertTrue(rebuilt.supported && rebuilt.source?.rows.first?.first?.title.string == clown_space + "Tonplay")
         XCTAssertEqual(try XCTUnwrap(rebuilt.source.flatMap { ChatCompactChrome.markup($0, width: 280, scale: 2) }).rows.first?.count, 1)
         XCTAssertFalse(ChatCompactChrome.markupSupported(EngineMessage(makeEntry(.init(title: "Approve", titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)).0)))
+        let (login, row) = makeEntry(.init(title: "Log in", titleWhenForwarded: nil, action: .urlAuth(url: "https://example.com", buttonId: 1), style: nil))
+        let button = ChatCompactChrome.markupSource(EngineMessage(login), entry: row, presentation: theme, isIncoming: false).source?.rows.first?.first
+        XCTAssertTrue(try XCTUnwrap(button?.icon) === theme.chat.serviceIcon(.actionUrl, theme: theme))
     }
 }
 

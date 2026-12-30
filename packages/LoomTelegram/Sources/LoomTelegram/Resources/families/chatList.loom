@@ -784,6 +784,7 @@ component SearchTabsReveal(entering = false, leaving = false, opacity = [], scal
     VStack(spacing: 0) { content }.fillWidth().opacity(leaving ? 0 : 1)
         .keyframes(opacity: opacity, scale: scale, y: y, duration: 0.4)
 }
+let chatBadgeIcons = ["mention": "icon.chatListMention", "reaction": "icon.chatListReaction", "poll": "icon.chatListPoll"]
 component ChatBadge(active = false, muted = false, mutedInk = "chatBadgeMutedIcon", variant = "star") {
     if variant == "gram" {
         ZStack {
@@ -795,6 +796,11 @@ component ChatBadge(active = false, muted = false, mutedInk = "chatBadgeMutedIco
             Circle().frame(width: 20, height: 20).fill(active ? "chatBadgeSelected" : (muted ? "chatBadgeMuted" : "chatBadge"))
             Icon(name: "icon.chatListAssistant").tint(active ? "chatBadgeSelectedText" : (muted ? mutedInk : "card"))
         }.frame(width: 20, height: 20).pixelCenter("round").accessibility(role: "none")
+    } else if chatBadgeIcons[variant] != nil {
+        ZStack {
+            UnreadCount(variant: .avatar, text: " ", state: active ? "selected" : muted ? "muted" : "unread")
+            Icon(name: chatBadgeIcons[variant], size: 12).tint(active ? "chatBadgeSelectedText" : "card")
+        }.frame(width: 20, height: 20).accessibility(role: "none")
     } else {
         ZStack {
             Icon(name: "theme:Icon_Star_Outline", role: .onBadge, size: 24)

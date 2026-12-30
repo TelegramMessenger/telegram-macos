@@ -148,7 +148,8 @@ ScrollView(anchor: .bottom) {
                     let fy = sendTarget(fly["\(row.k)"])
                     let m = historyRowMorph(row.upd)
                     let hovered = x && x.ck ? nil : chromeHover == row.k
-                    InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height, focusTiming: focusKeyframes, pw: pend["\(row.k ?? row % 4294967296)"], fg: fk && fk.gi ? fk : nil) {
+                    InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height, focusTiming: focusKeyframes, pw: pend["\(row.k ?? row % 4294967296)"], fg: fk && fk.gi ? fk : nil,
+                        more: x && x.al && !x.ck ? transcriptActions(b.audio) + reactionActions(b.reactions) : [], spoken: x && x.al ? transcriptSpoken(b) : "") {
                         if b.svc || b.vm {
                             if b.svc {
                                 ServiceRow(s: b, x: x, ins: row.ins, separatorKey: row.k ?? row % 4294967296, separatorHeight: height)
