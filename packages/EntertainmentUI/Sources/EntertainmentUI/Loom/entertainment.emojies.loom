@@ -315,6 +315,7 @@ on visibleChanged(visible) {
 }
 
 on searchFocus(focused, responder) {
+    if focused && !searchFieldFocused { cursor = nil }
     searchFieldFocused = focused && !inSearch()
     if focused || !inSearch() {
         setSearchWindowFocused(focused)
