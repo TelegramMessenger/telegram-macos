@@ -1,0 +1,6 @@
+import audio
+
+ZStack(alignment: .topLeading) {
+    Rect().frame(width: 20, height: 20).offset(x: 300, y: 0).id("hero")
+    Rect().frame(width: 20, height: 20).offset(x: 300, y: 0).sound("builtin:hum", loop: true).id("source")
+}.frame(width: 400, height: 400).audio(listener: "hero", range: 300).id("stage")

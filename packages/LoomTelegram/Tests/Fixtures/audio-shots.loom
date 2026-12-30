@@ -1,0 +1,10 @@
+import audio
+
+state shots: [int] = []
+on key(code) {
+    if code == "spawn" { shots = shots + [count(shots)] }
+    else { audio.play(code) }
+}
+VStack {
+    for s in shots key s { Circle().frame(width: 4, height: 4).sound("builtin:laser", voices: 2) }
+}.audio(voices: 3, paused: true)
