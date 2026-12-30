@@ -142,3 +142,12 @@ test "unavailable rights and rank edits while adding or non-admin are ignored" {
     handle("input", args: ["rank", "Late"])
     expect(rank == "" && !rankTyped)
 }
+
+test "spaces around the title of a bot admin are not sent" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "group", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    handle("input", args: ["rank", "  Helper "])
+    handle("confirmed")
+    expectCall("peers.addBotAdmin", args: ["", "17", true, current(), "Helper"], count: 1)
+    expectCall("peers.addBotAdmin", args: ["", "17", true, current(), "  Helper "], count: 0)
+}

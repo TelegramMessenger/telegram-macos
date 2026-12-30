@@ -153,7 +153,7 @@ on addBot() {
         button = primaryButton()
         try {
             let picked = isAdmin ? current() : []
-            let title = isAdmin && rankTyped ? rank : nil
+            let title = isAdmin && rankTyped ? trim(rank) : nil
             let result = isAdmin && setup.kind == "group" ? await peers.addBotAdmin(peerId, setup.adminId, isAdmin, picked, title)
                 : await race(peers.addBotAdmin(peerId, setup.adminId, isAdmin, picked, title), time.sleep(saveReplyTimeout))
             emit("added", result == nil || result == true ? ["ok": false, "memberError": "generic"] : result)
