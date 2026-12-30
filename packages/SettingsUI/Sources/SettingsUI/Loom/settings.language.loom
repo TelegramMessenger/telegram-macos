@@ -41,7 +41,8 @@ func foundPacks() = found(packs.saved) + found(packs.official)
 func findTranslationLanguage(code) {
     let exact = find(data.translationLanguages, language => contains(language.codes, code))
     let prefix = first(split(code, "-"))
-    let traditional = lower(prefix) == "zh" && contains(split(lower(code), "-"), "hant")
+    let parts = split(lower(code), "-")
+    let traditional = lower(prefix) == "zh" && !contains(parts, "hans") && any(["hant", "tw", "hk", "mo"], part => contains(parts, part))
     let normalized = traditional ? "zh-TW" : (prefix == "nb" ? "no" : prefix)
     return exact != nil ? exact : find(data.translationLanguages, language => contains(language.codes, normalized))
 }
