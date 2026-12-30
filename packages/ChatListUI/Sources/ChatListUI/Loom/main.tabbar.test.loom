@@ -206,10 +206,11 @@ test "the tabs of a folding column keep their places and fade" {
 }
 
 test "the account menu keeps the full names of two accounts with a long common name" {
-    handle("tabMenu", args: ["settings", ["support": false, "current": "1", "privateSpace": false, "accounts": [["id": "1", "title": "Me", "unread": 0], ["id": "2", "title": "International Office East", "unread": 1500], ["id": "3", "title": "International Office West", "unread": 1500]], "passcode": true, "dark": false, "muted": false], ","])
+    handle("tabMenu", args: ["settings", ["support": false, "current": "1", "privateSpace": false, "accounts": [["id": "1", "title": "Me", "unread": 0], ["id": "2", "title": "International Office Operations North A", "unread": 1500], ["id": "3", "title": "International Office Operations North B", "unread": 1500], ["id": "4", "title": "Unique account with a very long name", "unread": 1500]], "passcode": true, "dark": false, "muted": false], ","])
     expectCall("ui.menu", args: ["menuPick", [
-        ["title": "International Office East", "image": "mainMenuAccount:13:2", "badge": "1,5K", "badgeSpace": true, "id": ["account", "2"]],
-        ["title": "International Office West", "image": "mainMenuAccount:13:3", "badge": "1,5K", "badgeSpace": true, "id": ["account", "3"]],
+        ["title": "International Office Operations North A", "full": true, "image": "mainMenuAccount:13:2", "badge": "1,5K", "badgeSpace": true, "id": ["account", "2"]],
+        ["title": "International Office Operations North B", "full": true, "image": "mainMenuAccount:13:3", "badge": "1,5K", "badgeSpace": true, "id": ["account", "3"]],
+        ["title": "Unique account wi...", "image": "mainMenuAccount:13:4", "badge": "1,5K", "badgeSpace": true, "id": ["account", "4"]],
         ["separator": true],
         ["title": "Lock Telegram", "icon": "menu_lock", "id": "lock"],
         ["title": "Enable Dark Mode", "icon": "menu_moon", "id": "toggleDark"],
