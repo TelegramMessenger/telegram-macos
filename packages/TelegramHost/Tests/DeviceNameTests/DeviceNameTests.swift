@@ -10,15 +10,14 @@ import XCTest
 final class DeviceNameTests: XCTestCase {
     private static var openLogger: Logger?
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("device-name-" + UUID().uuidString)
-    private let earlier = ApiEnvironment.customDeviceModel, system = Platform.current.application.deviceModelName
+    private let previousFolder = ApiEnvironment.ownFolder, system = Platform.current.application.deviceModelName
 
     override func tearDown() {
-        (ApiEnvironment.customDeviceModel, Self.openLogger) = (earlier, Logger.shared)
+        (ApiEnvironment.ownFolder, Self.openLogger) = (previousFolder, Logger.shared)
         try? FileManager.default.removeItem(at: folder)
     }
 
     private func name(_ network: Network) -> String? { network.context.apiEnvironment.deviceModel }
-
     private func state(_ shared: StartShared, _ isReady: @escaping (OpenAccounts.State) -> Bool) throws -> OpenAccounts.State {
         let ready = expectation(description: "the accounts are open")
         var found: OpenAccounts.State?
@@ -33,6 +32,7 @@ final class DeviceNameTests: XCTestCase {
     }
 
     func testEveryConnectionGetsTheChosenName() throws {
+        ApiEnvironment.ownFolder = folder
         ApiEnvironment.customDeviceModel = "Work laptop"
         let opened = try StartFolder(folder, warn: { _ in }), shared = try StartAccounts.open(opened, encryption: XCTUnwrap(opened.encryption), usesTestServers: true)
         shared.openAccounts.start()
