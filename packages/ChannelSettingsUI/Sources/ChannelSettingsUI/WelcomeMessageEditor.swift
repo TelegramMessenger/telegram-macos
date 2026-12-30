@@ -12,8 +12,7 @@ final class WelcomeMessageEditor: QueuedChatEditor {
     private let messageLimit: Int
     private var reservedMessageCount = 0
 
-    private var historyViewDisposable: Disposable?
-    private var refreshDisposable: Disposable?
+    private let disposables = DisposableSet()
 
     static func chat(context: any AccountContextProtocol, peerId: EnginePeer.Id) -> any ChatCustomContentsProtocol {
         let messageLimit = max(0, Int(context.appConfiguration.getGeneralValue("ephemeral_welcome_messages_max", orElse: 5)))
@@ -28,7 +27,7 @@ final class WelcomeMessageEditor: QueuedChatEditor {
         self.peerId = peerId
         self.messageLimit = messageLimit
 
-        self.historyViewDisposable = (context.account.viewTracker.welcomeMessagesViewForLocation(peerId: peerId)
+        self.disposables.add((context.account.viewTracker.welcomeMessagesViewForLocation(peerId: peerId)
         |> deliverOn(queue)).startStrict(next: { [weak self] view, update, _ in
             guard let self else {
                 return
@@ -38,14 +37,13 @@ final class WelcomeMessageEditor: QueuedChatEditor {
                 self.reservedMessageCount = max(0, self.reservedMessageCount - (updatedCount - previousCount))
             }
             self.history.publish(view, update)
-        })
+        }))
 
-        self.refreshDisposable = context.engine.messages.refreshWelcomeMessages(peerId: peerId).start()
+        self.disposables.add(context.engine.messages.refreshWelcomeMessages(peerId: peerId).start())
     }
 
     deinit {
-        self.historyViewDisposable?.dispose()
-        self.refreshDisposable?.dispose()
+        self.disposables.dispose()
     }
 
     func enqueueMessages(_ messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?], NoError> {

@@ -114,17 +114,6 @@ public struct LoomAppDataRecords {
                     "botAccess": botAccess, "invitedAt": invitedAt, "ban": LoomAppDataAccountBackend.ban(item.participant, visible: visible)]
             })])
     }
-    static func forum(_ peer: EnginePeer?) -> Value {
-        var channel: Value = .null, legacy = false, migration: Value = .null
-        switch peer {
-        case let .channel(value)?:
-            channel = .record(["isForum": .bool(value.flags.contains(.isForum)), "displayForumAsSidebar": .bool(value.flags.contains(.displayForumAsSidebar)),
-                "displayForumAsTabs": .bool(value.flags.contains(.displayForumAsTabs)), "canManageTopics": .bool(value.hasPermission(.manageTopics))])
-        case let .legacyGroup(group)?: (legacy, migration) = (true, group.migrationReference.map { .peerKey($0.peerId) } ?? .null)
-        default: break
-        }
-        return .record(["ready": true, "channel": channel, "legacy": .bool(legacy), "migrationId": migration])
-    }
     static func permissions(_ peer: EnginePeer?) -> Value {
         let defaults: TelegramChatBannedRights?
         var isForum = false, isGroup = false, isChannel = false, canBan = false

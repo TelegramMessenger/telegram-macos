@@ -23,13 +23,6 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         }
     }
 
-    func testMissingDirectMessagePriceIsNotConfirmation() {
-        for link in [nil, PickerPeers.id(43, Namespaces.Peer.CloudChannel)] {
-            var matched: Bool?
-            _ = TelegramEngine.confirmedDirectPrice(link, stars: 10) { _ in .single(nil) }.start(next: { matched = $0 })
-            XCTAssertEqual(matched, false)
-        }
-    }
     func testChannelDirectMessagesFollowTheBroadcastFlagAndNotTheLink() {
         for enabled in [true, false] {
             let channel = PickerPeers.channel(42, "Channel", broadcastFlags: enabled ? [.hasMonoforum] : [], linked: PickerPeers.id(43, Namespaces.Peer.CloudChannel))

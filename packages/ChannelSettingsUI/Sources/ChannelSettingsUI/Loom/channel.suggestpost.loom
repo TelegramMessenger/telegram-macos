@@ -1,4 +1,5 @@
 title "ChannelMessages.Title"
+meta host = "ChannelSettingsUI.ChannelSettingsPage"
 meta done = "Navigation.Done"
 meta doneState = "bar"
 meta analytics = "peer_info.direct_messages"

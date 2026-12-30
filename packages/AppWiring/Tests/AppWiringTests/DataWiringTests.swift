@@ -77,11 +77,11 @@ final class DataWiringTests: WiringTestCase {
     }
 
     func testTheProfilePagesKeepAHiddenChatClosed() throws {
-        let context = try account(), backend = LoomAppDataAccountBackend(engine: context.engine, hooks: context.hooks), key = Value.string(String(friend.toInt64())), page = PeerInfoRequests()
+        let context = try account(), key = Value.string(String(friend.toInt64())), page = PeerInfoRequests()
         var shown: [LoomAppDataRead: Value] = [:]
         let call = LoomCall(trust: .app, token: LoomCallToken { _ in }) { _, _ in }
         let reads: [(LoomAppDataRead, [Value])] = [(.historyVisibility, [key]), (.groupsInCommon, [key]), (.expandedPhoto, [key]), (.avatarVideo, [key]), (.onlineCounts, [key, "recent"]), (.recommendedBots, [key]), (.recommendedChannels, [key])]
-        for (read, values) in reads { _ = page.observe(try XCTUnwrap(LoomReadRequest(read, values)), call, backend) { shown[read] = $0.value } }
+        for (read, values) in reads { _ = page.observe(try XCTUnwrap(LoomReadRequest(read, values)), call, context.loomAppData) { shown[read] = $0.value } }
         waitUntil("The open pages show the chat") { [.historyVisibility, .groupsInCommon].allSatisfy { (read: LoomAppDataRead) in shown[read].map { $0 != .null } == true } }
         _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("Hiding the chat clears the open pages") { shown.count == reads.count && shown.values.allSatisfy { $0 == .null } }
@@ -89,11 +89,11 @@ final class DataWiringTests: WiringTestCase {
 
     func testTheQuickSwitcherLeavesOutAChatOnceItIsHidden() throws {
         let context = try account(), page = try XCTUnwrap(DialogAvatars(LoomScreenArguments(account: context)))
-        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: context.hooks), call = LoomCall(trust: .app) { _, _ in }
+        let call = LoomCall(trust: .app) { _, _ in }
         _ = try store([], in: context)
         context.addRecentlyUsedPeer(peerId: friend)
         var recent: [Value]?
-        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.discovery, ["", false])), call, backend) { if case let .record(answer) = $0.value { recent = answer["recent"]?.asList } }
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.discovery, ["", false])), call, context.loomAppData) { if case let .record(answer) = $0.value { recent = answer["recent"]?.asList } }
         defer { stop?() }
         waitUntil("The recent chat is offered") { if case let .record(row) = recent?.first { row["title"] == "Anna Lee" } else { false } }
         _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
@@ -101,17 +101,16 @@ final class DataWiringTests: WiringTestCase {
     }
 
     func testTheAffiliatePagesKeepAHiddenChatClosed() throws {
-        let context = try account(), page = try XCTUnwrap(AffiliatePage(LoomScreenArguments(account: context))), friend = friend
-        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: context.hooks), call = LoomCall(trust: .app) { _, _ in }
+        let context = try account(), page = try XCTUnwrap(AffiliatePage(LoomScreenArguments(account: context))), friend = friend, call = LoomCall(trust: .app) { _, _ in }
         let source = try XCTUnwrap(LoomReadRequest(.starRefProgram, [.string(String(friend.toInt64()))])), programs = try XCTUnwrap(LoomReadRequest(.affiliatePrograms, [.string(String(friend.toInt64())), false]))
         let lists = { AffiliatePage.stores.values.compactMap(\.store).count }
         var answers: [Value] = [], late: [Value] = []
-        let stops = [page.observe(source, call, backend) { answers.append($0.value) }, page.observe(programs, call, backend) { _ in }]
+        let stops = [page.observe(source, call, context.loomAppData) { answers.append($0.value) }, page.observe(programs, call, context.loomAppData) { _ in }]
         defer { stops.forEach { $0?() } }
         waitUntil("The visible chat is answered and keeps its lists") { answers.last != nil && answers.last != .null && lists() == 1 }
         _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { $0.adding([friend]) }.start()
         waitUntil("The chat hidden under an open page empties it") { answers.last == .null && lists() == 0 }
-        _ = page.observe(programs, call, backend) { late.append($0.value) }
+        _ = page.observe(programs, call, context.loomAppData) { late.append($0.value) }
         waitUntil("A page opened for a hidden chat is empty") { late == [.null] }
         XCTAssertEqual(lists(), 0, "A hidden chat asks the server for nothing")
     }

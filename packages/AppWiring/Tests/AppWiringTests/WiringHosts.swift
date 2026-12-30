@@ -120,6 +120,7 @@ class WiringTestCase: XCTestCase {
         navigation.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 520, height: 640))
         show(dayClassicPalette)
         InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { [environment] _ in environment })
+        AppHooks.install { nil }
         LoomAsk.presentProvider = { [unowned self] _, _, _, _, _, _, _, _ in notices += 1 }
         LoomToast.presentProvider = { [unowned self] request, _ in
             toasts.append(request.text)

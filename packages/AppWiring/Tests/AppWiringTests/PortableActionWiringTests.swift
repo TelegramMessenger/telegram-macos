@@ -22,7 +22,6 @@ final class PortableActionWiringTests: WiringTestCase {
     func testNotificationAuthorizationStatusReadsPlatformAndAccountHooks() throws {
         let notifications = StubNotifications()
         Platform.install(Platform.headless(pasteboard: pasteboard, notifications: notifications, filePanels: panels))
-        AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.notificationAuthorizationStatus))
 
         let cases: [(PlatformNotificationAuthorization, [NotificationAuthorizationStatus])] = [
@@ -78,7 +77,6 @@ final class PortableActionWiringTests: WiringTestCase {
     }
 
     func testBrowserOpenInvoicePresentsStarsAndPaymentsModals() throws {
-        AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.browserOpenInvoice))
         watch("stars.purchase", "payments.checkout", asModal: true)
 
@@ -108,7 +106,6 @@ final class PortableActionWiringTests: WiringTestCase {
     }
 
     func testPeerInfoInviteLinksAndFragmentActionsAreWired() throws {
-        AppHooks.install { nil }
         AppHooks.installProfile()
         XCTAssertTrue(AppActions.isRegistered(.peerInfoMakeInviteLinksManager) && AppActions.isRegistered(.peerInfoOpenFragment))
         XCTAssertTrue((PeerInfoSession<WiredAccount>.self as Any.Type) is ChatListPeerInfoController.Type)
@@ -123,7 +120,6 @@ final class PortableActionWiringTests: WiringTestCase {
     }
 
     func testSettingsDownloadAndApplyCloudThemeAppliesStoredPalette() throws {
-        AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.settingsDownloadAndApplyCloudTheme))
 
         let context = try account()

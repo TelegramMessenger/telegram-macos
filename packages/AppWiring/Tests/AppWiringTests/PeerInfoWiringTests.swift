@@ -27,7 +27,6 @@ final class PeerInfoWiringTests: WiringTestCase {
 
     func testThePhotosPageProvidesItsOwnSearch() throws {
         let context = try account()
-        AppHooks.install { nil }
         let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
         let page = try XCTUnwrap(LoomScreens.controller("peermedia.photos", context: context, native: ["peerId": context.peerId, "tags": EngineMessage.Tags.photoOrVideo, "interaction": chat, "analytics": Analytics.shared.unresolvedContext()]) as? LoomScreenController)
         let search: AnyObject? = page.hostObject("peermedia.search")

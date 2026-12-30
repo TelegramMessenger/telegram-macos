@@ -1,6 +1,4 @@
-import ChatModeTypes
 import FeatureNavigation
-import Foundation
 import LocalAnimations
 import Localization
 import InputDataUI
@@ -134,7 +132,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
             guard let picker else { return }
             picked = { id, emoji in call.send(event, [.string(String(id)), .string(emoji)]) }
             picker.select(selectedIds(args[2]))
-            LoomPopovers.show(picker.controller, in: view, element: anchor, edge: .maxY, inset: NSMakePoint(-325, -200), isStatic: true, closeOnMouseExit: false)
+            LoomPopovers.show(picker.controller, in: view, element: anchor, edge: .maxY, inset: CGPoint(x: -325, y: -200), isStatic: true, closeOnMouseExit: false)
         case "syncPicker": if let selected = args.first { picker?.select(selectedIds(selected)) }
         case "closePicker": picker?.controller.closePopover()
         case "toggle":

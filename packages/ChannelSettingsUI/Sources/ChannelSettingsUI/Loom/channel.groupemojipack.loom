@@ -1,5 +1,5 @@
 title "Group.EmojiPack.Title"
-meta host = "ChannelSettingsUI.DiscussionPage"
+meta host = "ChannelSettingsUI.ChannelSettingsPage"
 meta analytics = "peer_info.emoji_pack"
 meta search = "searching"
 meta rightButton = "searchButton"

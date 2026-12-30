@@ -1,4 +1,5 @@
 title "BroadcastGroups.IntroTitle"
+meta host = "ChannelSettingsUI.ChannelSettingsPage"
 meta presentation = "modal"
 meta button = "BroadcastGroups.Convert"
 meta buttonState = "button"

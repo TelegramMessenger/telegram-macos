@@ -6,7 +6,7 @@ meta closeButton = true
 meta width = 400
 meta height = 300
 meta returnKey = "primary"
-meta host = "ChannelSettingsUI.InactiveChannelsPage"
+meta host = "ChannelSettingsUI.ChannelSettingsPage"
 meta analytics = "app.too_many_chats"
 
 import "telegram:refusals"

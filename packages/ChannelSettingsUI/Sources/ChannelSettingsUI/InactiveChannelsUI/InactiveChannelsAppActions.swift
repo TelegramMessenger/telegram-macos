@@ -13,10 +13,7 @@ public enum InactiveChannelsAppActions {
             }
             let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: input.1 ?? Analytics.shared.unresolvedContext())
             origin.withPresentation {
-                guard let controller = LoomScreens.modal("channel.inactive", context: context, state: ["reason": .string(reason)]) else { return }
-                controller.analyticsContext = origin
-                controller.screen.analyticsContext = origin
-                LoomScreens.present(controller, for: context.window)
+                _ = LoomScreens.open("channel.inactive", context: context, state: ["reason": .string(reason)], native: ["analyticsContext": origin], window: context.hostWindow)
             }
         }
     }

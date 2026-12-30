@@ -1,5 +1,6 @@
 @_spi(Testing) import AccountTestSupport
 import AppWiring
+@testable import ChannelSettingsUI
 import ChatCore
 import ChatListUI
 import ChatModeTypes
@@ -46,7 +47,8 @@ import XCTest
 final class PageWiringTests: WiringTestCase {
     override func setUp() {
         super.setUp()
-        AppHooks.install { nil }
+        AppData.install(libraries, backend: AppData.backend { nil })
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
     }
 
     private func load(_ screen: (any LoomPresentable)?, _ size: CGSize = CGSize(width: 380, height: 520)) throws -> LoomScreenController {
@@ -145,10 +147,7 @@ final class PageWiringTests: WiringTestCase {
 
     func testWithoutPremiumTheContactsSwitchLeavesMessagesAlone() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server)
-        defer {
-            LockdownPreviousPrivacy.clear(account: context.peerId)
-            context.cleanup()
-        }
+        defer { LockdownPreviousPrivacy.clear(account: context.peerId) }
         let page = LockdownPage(LoomScreenArguments(account: context)), read = try XCTUnwrap(LoomReadRequest(.lockdownPrivacy, [true]))
         var shown = Value.null, replies = 0
         func record(_ open: Bool, needPremium: Bool) -> Value { ["voiceCallsEveryone": .bool(open), "groupInvitationsEveryone": .bool(open), "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": .bool(needPremium)] }
@@ -176,10 +175,7 @@ final class PageWiringTests: WiringTestCase {
 
     func testTheContactsSwitchOfLockdownModeAsksFirstAndFinishesInTurn() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server), nobody: [Api.PrivacyRule] = [.privacyValueDisallowAll]
-        defer {
-            LockdownPreviousPrivacy.clear(account: context.peerId)
-            context.cleanup()
-        }
+        defer { LockdownPreviousPrivacy.clear(account: context.peerId) }
         var allowed = AppConfiguration.defaultValue
         allowed.data = .dictionary(["new_noncontact_peers_require_premium_without_ownpremium": .bool(true)])
         _ = context.engine.messages.debugApplySampleUpdates { [allowed] in $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: EnginePreferencesEntry(allowed)) }.start()
@@ -233,7 +229,6 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testAPrivacyChoiceIsSentWhileItsPageIsOpen() throws {
-        AppData.install(libraries, backend: AppData.backend { nil })
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server)
         let rule = PrivacyRuleInput(kind: .presence, current: .enableEveryone(disableFor: [:]))
         let page = try load(LoomScreens.controller("settings.privacy.selective", context: context, native: ["rule": rule]))
@@ -311,25 +306,28 @@ final class PageWiringTests: WiringTestCase {
 
     func testTheSettingsOfAHiddenChannelStayClosed() throws {
         let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), key = Value.peerKey(id), context = try channelAccount(id, server: PendingPageServer(""), defaults: TelegramChatBannedRights(flags: [.banSendMedia], untilDate: .max))
-        var shown: [Value] = [.null, .null, .null], errors: [Int: Value] = [:], stops: [() -> Void] = []
+        var shown = Array(repeating: Value.null, count: 5), errors: [Int: Value] = [:], stops: [() -> Void] = []
         let writes: [(String, LoomAppDataWrite, [Value])] = [("channel.visibility", .setVisibility, [key, ["approve": true]]), ("channel.discussion", .setDiscussionLink, [key, "", false]),
-                                                             ("peer.permissions", .setSlowMode, [key, 10]), ("peer.permissions", .setMemberRights, [key, Value.peerKey(context.peerId), 0, 0]),
+                                                             ("peer.permissions", .setSlowMode, [key, 10]), ("channel.groupstickerset", .setGroupStickerPack, [key, ""]),
+                                                             ("forum.settings", .convertToBroadcastGroup, [key]), ("channel.suggestpost", .setDirectMessages, [key, true, 25]),
+                                                             ("peer.permissions", .setMemberRights, [key, Value.peerKey(context.peerId), 0, 0]),
                                                              ("channel.reactions", .setReactions, [key, ["allowed": "all"]]), ("forum.topic", .createForumTopic, [key, "Plans", .null, .null])]
         let pages = try writes.map { try XCTUnwrap(LoomScreens.configuration($0.0, account: context, state: ["peerId": key, "peer": key, "threadId": "1"])?.hosts.first as? any LoomPageBackend, $0.0) }
-        for (index, read) in [LoomAppDataRead.visibility, .discussionLink, .moderation].enumerated() {
+        for (index, read) in [LoomAppDataRead.visibility, .discussionLink, .moderation, .groupStickerPack, .forum].enumerated() {
             stops.append(try XCTUnwrap(pages[index].observe(try XCTUnwrap(LoomReadRequest(read, [key])), LoomCall(trust: .app) { _, _ in }, context.loomAppData) { shown[index] = $0.value }))
         }
-        waitUntil("All three pages show the channel") {
+        waitUntil("All five pages show the channel") {
             (try? LoomRecordFields(shown[2]))?["defaultFlags"] == .integer(TelegramChatBannedRightsFlags.banSendMedia.rawValue) &&
-            (try? LoomRecordFields(shown[0]))?["kind"] == "broadcast" && (try? LoomRecordFields(shown[1]))?["mainCanPin"] == true
+            (try? LoomRecordFields(shown[0]))?["kind"] == "broadcast" && (try? LoomRecordFields(shown[1]))?["mainCanPin"] == true &&
+            (try? LoomRecordFields(shown[3]))?["ready"] == true && (try? LoomRecordFields(shown[4]))?["ready"] == true
         }
         _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId) { $0.adding([id]) }.start()
-        waitUntil("A hidden channel shows nothing") { shown == [.null, .null, .null] }
+        waitUntil("A hidden channel shows nothing") { shown == Array(repeating: .null, count: 5) }
         for (index, write) in writes.enumerated() {
             let token = LoomCallToken { if case let .failure(error) = $0 { errors[index] = error.value } }
             XCTAssertTrue(pages[index].write(try XCTUnwrap(LoomWriteRequest(write.1, write.2)), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), write.0)
         }
-        waitUntil("A hidden channel can't be changed") { errors == [0: "hidden", 1: "hidden", 2: "failed", 3: "failed", 4: "hidden", 5: "hidden"] }
+        waitUntil("A hidden channel can't be changed") { errors == [0: "hidden", 1: "hidden", 2: "failed", 3: "hidden", 4: "hidden", 5: "hidden", 6: "failed", 7: "hidden", 8: "hidden"] }
         stops.forEach { $0() }
     }
 
@@ -355,8 +353,6 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testANewGroupNamesThePeopleTheServerLeftOut() throws {
-        AppData.install(libraries, backend: AppData.backend { nil })
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         watch("invite.privacyLimited", asModal: true)
         let server = PendingPageServer("create", "getParticipant", "inviteToChannel"), channel = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(channel, server: server)
         let group = TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), title: "Team", photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
@@ -392,8 +388,6 @@ final class PageWiringTests: WiringTestCase {
 
     func testARefusedPublicLinkOpensThePageWhereItIsChosen() throws {
         watch("channel.visibility")
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
         var said = 0
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in
             said += 1
@@ -418,8 +412,6 @@ final class PageWiringTests: WiringTestCase {
         let context = try account(), group = EnginePeer.Id(5), limited = TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)
         watch("invite.privacyLimited", asModal: true)
         let bot: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(1), .bot(EnginePeer.Id(11))), ignored: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(2), .botDoesntSupportGroups)
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
         var said: [String] = []
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
         XCTAssertNil(context.openPrivacyLimited(group, []))
@@ -442,7 +434,6 @@ final class PageWiringTests: WiringTestCase {
         let server = PendingPageServer("premium.getBoostsStatus")
         let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
         let context = try channelAccount(id, server: server), peer = Value.peerKey(id)
-        AppData.install(libraries, backend: AppData.backend { nil })
         XCTAssertNil(LoomScreens.controller("channel.reactions", context: context))
         let profile = try load(LoomScreens.controller("peerinfo.reactions", context: context, state: ["peer": peer]))
         defer { profile.didRemovedFromStack() }
@@ -532,7 +523,6 @@ final class PageWiringTests: WiringTestCase {
     private struct SavedSongs: Codable { let files: [TelegramMediaFile], count: Int32 }
 
     func testAPollAChecklistSongsAndAStakeAskForTheirPriceWhileTheirWindowStays() throws {
-        AppHooks.install { nil }
         let context = try account(), group = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), chat = ChatInteraction(chatLocation: .peer(group), context: context), key = EngineDataBuffer(length: 8)
         let songs = (1 ... 2).map { TelegramMediaFile(fileId: EngineMedia.Id(namespace: 1, id: $0), partialReference: nil, resource: LocalFileMediaResource(fileId: $0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 1, attributes: [], alternativeRepresentations: []) }
         key.setInt64(0, value: context.peerId.toInt64())
@@ -582,7 +572,6 @@ final class PageWiringTests: WiringTestCase {
         var sent: [EngineMedia.Id] = []
         interactions.sendGIF = { file, _, _ in sent.append(file.fileId) }
         picker.update(interactions: interactions, chatInteraction: chat)
-        AppData.install(libraries, backend: AppData.backend { nil })
         let page = try load(LoomScreens.controller("entertainment.gifs", context: context, native: ["chat": picker, "releaseDelay": 0.01]), CGSize(width: 350, height: 350))
         waitUntil("Trending GIFs are shown as long as none is saved") { page.slotValue("tab") == "trending" }
         _ = context.engine.messages.debugApplySampleUpdates { $0.replaceOrderedItemListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs, items: [saved]) }.start()
@@ -599,7 +588,6 @@ final class PageWiringTests: WiringTestCase {
     func testAGroupIsGivenOnlyAPackOfTheKindItsPageIsFor() throws {
         let kinds = [(Namespaces.ItemCollection.CloudStickerPacks, "stickers"), (Namespaces.ItemCollection.CloudMaskPacks, "masks"), (Namespaces.ItemCollection.CloudEmojiPacks, "emoji")]
         let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server = PendingPageServer("channels.setStickers"), context = try channelAccount(id, server: server)
-        defer { context.cleanup() }
         _ = context.engine.messages.debugApplySampleUpdates { [file = makeMediaFile(id: 7, resource: LocalFileMediaResource(fileId: 7))] transaction in
             for (namespace, name) in kinds {
                 let pack = EngineItemCollectionId(namespace: namespace, id: Int64(namespace) + 10)
@@ -607,19 +595,55 @@ final class PageWiringTests: WiringTestCase {
                 transaction.replaceItemCollectionItems(collectionId: pack, items: [StickerPackItem(index: EngineItemCollectionItemIndex(index: 0, id: 7), file: file, indexKeys: [])])
             }
         }.start()
-        let hooks = context.hooks
         var previews: [StickerPackReference] = [], found: [String: Value] = [:], errors: [String: Value] = [:]
-        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)
+        let backend = context.loomAppData
+        let page = try XCTUnwrap(LoomScreens.configuration("channel.groupstickerset", account: context)?.hosts.first as? any LoomPageBackend)
         for (namespace, name) in kinds {
             let rawId = Int64(namespace) + 10, pack = Value.string(String(rawId)), token = LoomCallToken { if case let .failure(error) = $0 { errors[name] = error.value } }
             let stop = backend.start(try XCTUnwrap(LoomReadRequest(.resolveStickerPack, [.string(name)]))) { found[name] = try? LoomRecordFields(LoomRecordFields($0.value)["pack"])["kind"] }
             defer { stop() }
             waitUntil("The pack is found by its name") { found[name] == .string(name) }
             if let entry = backend.emojiPackInfo(rawId) { previews.append(.id(id: entry.info.id.id, accessHash: entry.info.accessHash)) }
-            backend.write(try XCTUnwrap(LoomWriteRequest(.setGroupStickerPack, [Value.peerKey(id), pack])), LoomCall(trust: .app, token: token) { _, _ in })
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.setGroupStickerPack, [Value.peerKey(id), pack])), LoomCall(trust: .app, token: token) { _, _ in }, backend))
         }
         waitUntil("Only the sticker pack is sent") { errors == ["masks": "invalid", "emoji": "invalid"] && server.requestCount == 1 }
         XCTAssertEqual(previews, [.id(id: Int64(Namespaces.ItemCollection.CloudEmojiPacks) + 10, accessHash: 1)])
+    }
+
+    func testChannelAndForumSettingsPagesAnswerTheirOwnRequests() throws {
+        XCTAssertTrue(NSClassFromString("ChannelSettingsUI.ChannelSettingsPage") is LoomBoundLibrary.Type)
+        XCTAssertTrue(NSClassFromString("ChannelSettingsUI.ForumTopicSession") is LoomBoundLibrary.Type)
+        let forum = TelegramChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42)), accessHash: .genericPublic(1), title: "Forum", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [.isForum, .displayForumAsSidebar, .displayForumAsTabs], restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: [.canManageTopics]), bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: StarsAmount(value: 25, nanos: 0), linkedMonoforumId: nil)
+        XCTAssertEqual(ChannelSettingsPage.forumRecord(.channel(forum)), ["ready": true, "legacy": false, "migrationId": .null, "channel": ["isForum": true, "displayForumAsSidebar": true, "displayForumAsTabs": true, "canManageTopics": true]])
+        let migrated = TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(7)), title: "Legacy", photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: TelegramGroupToChannelMigrationReference(peerId: forum.id, accessHash: 1), creationDate: 0, version: 0)
+        XCTAssertEqual(ChannelSettingsPage.forumRecord(.legacyGroup(migrated)), ["ready": true, "channel": .null, "legacy": true, "migrationId": .peerKey(forum.id)])
+        XCTAssertEqual(ChannelSettingsPage.forumRecord(nil), ["ready": true, "channel": .null, "legacy": false, "migrationId": .null])
+
+        let context = try account(), call = LoomCall(trust: .app) { _, _ in }, key = Value.peerKey(forum.id)
+        let page = try XCTUnwrap(LoomScreens.configuration("forum.settings", account: context)?.hosts.first as? ChannelSettingsPage)
+        for name in ["channel.groupstickerset", "channel.suggestpost", "gigagroup.landing", "channel.discussion", "channel.groupemojipack", "channel.inactive"] {
+            XCTAssertTrue(LoomScreens.configuration(name, account: context)?.hosts.first is ChannelSettingsPage, name)
+        }
+        let topic = try XCTUnwrap(LoomScreens.configuration("forum.topic", account: context, state: ["peer": key, "threadId": "1"])?.hosts.first as? ForumTopicSession)
+        XCTAssertNil(page.observe(try XCTUnwrap(LoomReadRequest(.billing, [])), call, context.loomAppData) { _ in })
+        XCTAssertNil(topic.observe(try XCTUnwrap(LoomReadRequest(.billing, [])), call, context.loomAppData) { _ in })
+        XCTAssertFalse(page.write(try XCTUnwrap(LoomWriteRequest(.fulfilStarsSubscription, ["sub-1"])), call, context.loomAppData))
+        var seen: [Value?] = [nil, nil, nil]
+        let stops = try [(page as any LoomPageBackend, LoomAppDataRead.forum, [key]), (topic, .forum, [key]), (page, .groupStickerPack, [key])].enumerated().map { index, item in
+            try XCTUnwrap(item.0.observe(try XCTUnwrap(LoomReadRequest(item.1, item.2)), call, context.loomAppData) { seen[index] = $0.value })
+        }
+        defer { stops.forEach { $0() } }
+        waitUntil("Forum and group sticker pack reads answer") {
+            (try? LoomRecordFields(seen[0]))?["ready"] == true && (try? LoomRecordFields(seen[1]))?["ready"] == true &&
+            (try? LoomRecordFields(seen[2]))?.record == ["ready": true, "pack": .null]
+        }
+        try XCTUnwrap(page.observe(try XCTUnwrap(LoomReadRequest(.searchEmojiPacks, ["cats"])), call, context.loomAppData) { _ in })()
+
+        for (link, stars, fetched, expected) in [(nil, 10, nil, false), (forum.id, 10, nil, false), (forum.id, 25, .channel(forum), true), (forum.id, 10, .channel(forum), false)] as [(EnginePeer.Id?, Int, EnginePeer?, Bool)] {
+            var matched: Bool?
+            _ = ChannelSettingsPage.confirmedDirectPrice(link, stars: stars) { _ in .single(fetched) }.start(next: { matched = $0 })
+            XCTAssertEqual(matched, expected)
+        }
     }
 
     private func webPage(_ url: String, _ blocks: [InstantPageBlock]) -> TelegramMediaWebpage {
@@ -650,8 +674,6 @@ final class PageWiringTests: WiringTestCase {
         let article = webPage(url, [.details(title: .plain("More"), blocks: Array(lines[..<9]), expanded: false)] + lines)
         var asked: [[Value]] = [], articles: [InstantPageArticle] = []
         defer { articles = [] }
-        AppData.install(libraries, backend: AppData.backend { nil })
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         libraries.implementAction("scroll.to") { args, _ in asked.append(args) }
         func open() throws -> (page: LoomScreenController, view: LoomView) {
             articles.append(InstantPageArticle(context: context, url: url, webPage: article))
@@ -872,10 +894,10 @@ final class PageWiringTests: WiringTestCase {
             (.iconStatusEmoji, true), (.id(id: 42, accessHash: 0), false), (nil, false),
         ]
         for (index, (pack, expected)) in packs.enumerated() {
-            XCTAssertEqual(isDefaultStatusesPackId(makeCustomEmojiFile(id: Int64(index + 1), alt: "⭐", pack: pack).emojiReference), expected)
+            XCTAssertEqual(isDefaultStatusesPackId(makeMediaFile(id: Int64(index + 1), attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "⭐", packReference: pack)]).emojiReference), expected)
         }
 
-        let emojiFile = makeCustomEmojiFile(id: 777, alt: "👍", pack: nil)
+        let emojiFile = makeMediaFile(id: 777, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "👍", packReference: nil)])
         let offline = try OfflineAccount.open(at: folder().path)
         let reactionContext = ReactionTestContext(offline, window: window, files: [777: emojiFile])
         addTeardownBlock { reactionContext.cleanup() }
@@ -887,13 +909,9 @@ final class PageWiringTests: WiringTestCase {
 
         func loadReaction(_ id: Int64) -> (TelegramMediaFile?, LottieAnimation?)? {
             var loaded: (TelegramMediaFile?, LottieAnimation?)?
-            let done = expectation(description: "Load custom reaction \(id)")
-            let disposable = (CustomReactionEffect.loadFileAndAnimation(context: reactionContext, fileId: id, size: CGSize(width: 32, height: 32)) |> take(1) |> deliverOnMainQueue).start(next: { value in
-                loaded = value
-                done.fulfill()
-            })
-            wait(for: [done], timeout: 5)
-            disposable.dispose()
+            let disposable = (CustomReactionEffect.loadFileAndAnimation(context: reactionContext, fileId: id, size: CGSize(width: 32, height: 32)) |> take(1) |> deliverOnMainQueue).start(next: { loaded = $0 })
+            defer { disposable.dispose() }
+            waitUntil("Load custom reaction \(id)") { loaded != nil }
             return loaded
         }
 
@@ -936,8 +954,8 @@ final class PageWiringTests: WiringTestCase {
             screens.append(host)
             context.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { host })
         }
-        let singer = EnginePeer(TelegramUser(id: playing.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
-        let song = makeCustomEmojiFile(id: 9, alt: "", pack: nil)
+        let singer = EnginePeer(wiringUser(playing.peerId, "Ada"))
+        let song = makeMediaFile(id: 9, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "", packReference: nil)])
         let player = APProfileSavedController(context: playing, peer: singer, profileMusicContext: ProfileSavedMusicContext(account: playing.account, peerId: singer.id), selectedFile: song)
         let page = try XCTUnwrap(AudioPlaylistPage(LoomScreenArguments(account: own, native: ["player": player, "profile": (singer, song)]))), call = try call(from: own)
         func search(_ artist: String) throws { page.perform(try XCTUnwrap(LoomActionRequest(.audioPlaylistSearchArtist, [.string(artist)])), call: call) }
@@ -951,12 +969,8 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertTrue(shells.allSatisfy { $0.searches.allSatisfy(\.animated) })
     }
 
-    private func makeCustomEmojiFile(id: Int64, alt: String, pack: StickerPackReference?) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack)], alternativeRepresentations: [])
-    }
-
-    private func makeMediaFile(id: Int64, resource: TelegramMediaResource) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [], alternativeRepresentations: [])
+    private func makeMediaFile(id: Int64, resource: TelegramMediaResource? = nil, attributes: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource ?? LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: attributes, alternativeRepresentations: [])
     }
 }
 

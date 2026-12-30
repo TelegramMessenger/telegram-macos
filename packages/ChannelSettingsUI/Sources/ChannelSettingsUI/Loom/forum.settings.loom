@@ -1,4 +1,5 @@
 title "ForumSettings.Title"
+meta host = "ChannelSettingsUI.ChannelSettingsPage"
 meta analytics = "peer_info.topics"
 meta ready = "data"
 meta priority = "medium"

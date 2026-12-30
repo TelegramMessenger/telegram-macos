@@ -29,7 +29,6 @@ final class SendWindowWiringTests: WiringTestCase {
     }
 
     private func start() throws -> WiredAccount {
-        AppHooks.install { nil }
         installEntertainment()
         return try account()
     }
