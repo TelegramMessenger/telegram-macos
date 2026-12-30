@@ -199,6 +199,15 @@ test "a story send from the open list ignores the pin when the map closes the li
     expect(state("pending") == nil)
 }
 
+test "Nearby keeps its exit after an empty search reset" {
+    set(destination: "chat", venues: ["loading": false, "failed": true, "query": "", "items": []])
+    handle("toggleNearby")
+    set(venues: ["loading": false, "query": "", "items": []])
+    expect(expanded() && element("nearby").exists)
+    tap("nearby")
+    expect(!expanded())
+}
+
 test "sending the pin while the map still moves sends where it settles" {
     handle("mapEvent", args: [["event": "drag"]])
     handle("mapEvent", args: [["event": "will"]])

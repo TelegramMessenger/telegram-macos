@@ -56,7 +56,7 @@ func storyRows() = !expanded() && choices.exact != nil && sameSpot(pickedLocatio
 func storyList() = choices.city != nil ? [choices.city, choices.exact] : [choices.exact]
 
 func hasVenues() = count(venueRows) > 0 || venues.query != ""
-func hasExpand() = isStory() || (destination == "chat" && (venues.loading || venues.failed == true || hasVenues()) && !(!expanded() && pickKind() == "custom"))
+func hasExpand() = expanded() || isStory() || (destination == "chat" && (venues.loading || venues.failed == true || hasVenues()) && !(!expanded() && pickKind() == "custom"))
 func barHeight() = hasExpand() ? 50 : 0
 func expandedRowsHeight() = 110 + (count(venueRows) > 0 ? count(venueRows) * 60 : height)
 func normalRowsHeight() = storyRows() ? count(storyList()) * 60 : 60
@@ -237,7 +237,7 @@ on close() {
 }
 
 on toggleNearby() {
-    if isStory() || !venues.loading {
+    if expanded() || isStory() || !venues.loading {
         if !expanded() {
             emit("setMode", "expanded", isStory() ? pickedLocation() : userLocation)
         } else if isStory() && expandedLocation != nil && expandedLocation != userLocation {
@@ -466,7 +466,7 @@ Surface(role: .card) {
     }
 
     if hasExpand() {
-        LocationNearbyBar(busy: !isStory() && (venues.loading || (venues.failed != true && !hasVenues())), title: barTitle())
+        LocationNearbyBar(busy: !expanded() && !isStory() && (venues.loading || (venues.failed != true && !hasVenues())), title: barTitle())
             .id("nearby")
             .accessibility(barTitle(), role: "button")
             .onTap { emit("toggleNearby") }
