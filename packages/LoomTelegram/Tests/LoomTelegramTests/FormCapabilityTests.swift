@@ -17,7 +17,9 @@ final class FormCapabilityTests: XCTestCase {
         let now = Date().timeIntervalSince1970.rounded()
         #if os(macOS)
         func dateTime(_ date: Date) -> String { legacyDateTime.string(from: date) }
+        func spaced(_ text: String) -> String { text }
         #else
+        func spaced(_ text: String) -> String { text.replacingOccurrences(of: "\u{202F}", with: "\u{A0}") }
         let day = legacy(.medium, .none)
         let nearDays = [now: "Today", now + 86400: "Tomorrow", now - 86400: "Yesterday"]
         func dateTime(_ date: Date) -> String {
@@ -28,8 +30,8 @@ final class FormCapabilityTests: XCTestCase {
         #endif
         for seconds in [now, now + 86400, now - 86400, now + 86400 * 40, 1_800_000_000] {
             let date = Date(timeIntervalSince1970: seconds)
-            XCTAssertEqual(f.callPure("format.dateTime", [.int(Int(seconds))]), .string(dateTime(date)))
-            XCTAssertEqual(f.callPure("format.time", [.double(seconds)]), .string(legacyTime.string(from: date)))
+            XCTAssertEqual(f.callPure("format.dateTime", [.int(Int(seconds))]), .string(spaced(dateTime(date))))
+            XCTAssertEqual(f.callPure("format.time", [.double(seconds)]), .string(spaced(legacyTime.string(from: date))))
         }
         XCTAssertEqual(f.callPure("format.dateTime", [.null]), .null)
         XCTAssertEqual(f.callPure("format.time", [.string("soon")]), .null)
