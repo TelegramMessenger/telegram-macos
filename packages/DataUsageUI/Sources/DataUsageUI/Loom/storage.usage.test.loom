@@ -71,6 +71,10 @@ test "a cache without chats or media has nothing to edit" {
     expect(bar.hidden)
 }
 
+test "a small selected cache category has a positive share" {
+    expect(badge("photos", 20000, 1000000000)[0].text == "<" + replace("0.01%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+}
+
 test "Return edits a chats-only list and Done still works when the last tab disappears" {
     set(data: [...data, "tabs": ["peers"]])
     handle("change", args: ["data"])
