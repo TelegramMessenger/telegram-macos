@@ -31,7 +31,7 @@ public struct ChatHeaderState : Equatable {
         case addContact(block: Bool, autoArchived: Bool)
         case requestChat(requester: String, chat: String, date: Int32, isChannel: Bool)
         case shareInfo
-        case pinned(ChatPinnedMessage, ChatLiveTranslateContext.State.Result?, doNotChangeTable: Bool)
+        case pinned(ChatPinnedMessage, ChatLiveTranslateContext.State.Result?, unpins: Bool)
         case report(autoArchived: Bool, status: PeerEmojiStatus?, invitedBot: PeerStatusSettings.Flags = [])
         case promo(EngineChatList.AdditionalItem.PromoInfo.Content)
         case pendingRequests(Int, [PeerInvitationImportersState.Importer])
@@ -42,8 +42,8 @@ public struct ChatHeaderState : Equatable {
         public static func == (lhs: Value, rhs: Value) -> Bool {
             guard lhs.stableId == rhs.stableId else { return false }
             switch lhs {
-            case let .pinned(message, translate, keepTable):
-                if case .pinned(message, translate, keepTable) = rhs { return true }
+            case let .pinned(message, translate, unpins):
+                if case .pinned(message, translate, unpins) = rhs { return true }
             case let .report(archived, status, invitedBot):
                 if case .report(archived, status, invitedBot) = rhs { return true }
             case let .addContact(block, archived):

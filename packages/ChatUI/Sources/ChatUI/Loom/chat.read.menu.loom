@@ -6,7 +6,7 @@ state time = ""
 func eligible(m) {
     let group = m.group || m.supergroup
     let permitted = group ? m.size != nil && m.size <= (m.maxSize ?? 50) : m.user && m.privateDates == false
-    return !m.scheduled && !m.bot && (m.reactions == 0 || m.canView)
+    return !m.scheduled && !m.bot && (m.reactions == 0 || m.canView || (m.user && !m.incoming))
         && ((m.reactions > 0 && group) || (permitted && (!m.incoming || m.own) && !m.action && !m.unconsumed && m.sent + (m.expiry ?? 604800) >= m.now))
 }
 
@@ -59,7 +59,8 @@ func layout(m, loading) {
 
 func packs(n) = n > 0 ? [["separator": true], ["title": l10n("Chat.Context.Message.ContainsEmoji_other", n), "icon": "menu_smile", "full": true, "height": 39, "textTop": 4, "id": "packs"]] : []
 
-on menu(m) {
+on menu(facts) {
+    let m = facts.direct ? [...facts, "initial": 0, "hasReactions": false, "reactions": []] : facts
     let ids = map(m.reactions, "peer")
     let people = m.reactions + filter(m.readers, p => !contains(ids, p.peer))
     let nested = !m.direct && (count(people) > 1 || people[0].reacted || people[0].time != nil)
