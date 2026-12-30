@@ -43,13 +43,9 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
     }
 
     func testEveryActionRunsWithDefaultAndChangedBindings() throws {
-        let catalog = try XCTUnwrap(KeyboardShortcutsCatalog.load())
-        let shortcuts = Shortcuts()
         var stored: Data?
-        shortcuts.install(store: Shortcuts.Store(load: { stored }, save: { stored = $0 }))
-        shortcuts.catalogProvider = { catalog }
+        let (catalog, shortcuts) = try open(Shortcuts.Store(load: { stored }, save: { stored = $0 }))
         let window = window(shortcuts)
-        defer { window.close() }
 
         let owner = NSObject()
         var runs: [String] = []
@@ -89,9 +85,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
             }
         }
 
-        let restored = Shortcuts()
-        restored.install(store: Shortcuts.Store(load: { stored }, save: { _ in }))
-        restored.catalogProvider = { catalog }
+        let (_, restored) = try open(Shortcuts.Store(load: { stored }, save: { _ in }))
         XCTAssertEqual(restored.settings.overrides, overrides)
 
         shortcuts.replaceSettings(ShortcutSettings())
@@ -103,12 +97,8 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
     }
 
     func testCustomShortcutsRunCommands() throws {
-        let catalog = try XCTUnwrap(KeyboardShortcutsCatalog.load())
-        let shortcuts = Shortcuts()
-        shortcuts.install(store: Shortcuts.Store(load: { nil }, save: { _ in }))
-        shortcuts.catalogProvider = { catalog }
+        let (catalog, shortcuts) = try open()
         let window = window(shortcuts)
-        defer { window.close() }
 
         let owner = NSObject()
         var runs: [String] = []
@@ -140,15 +130,19 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
     }
 
     func testFixedActionsKeepTheirKeys() throws {
-        let catalog = try XCTUnwrap(KeyboardShortcutsCatalog.load())
-        let shortcuts = Shortcuts()
-        shortcuts.install(store: Shortcuts.Store(load: { nil }, save: { _ in }))
-        shortcuts.catalogProvider = { catalog }
+        let (catalog, shortcuts) = try open()
         shortcuts.replaceSettings(ShortcutSettings(overrides: ["chat_open_info": "ctrl+opt+cmd+I", "edit_message": "", "reply_to_message": "ctrl+opt+cmd+R"]))
         XCTAssertEqual(shortcuts.settings.overrides, [:])
         for id in fixed {
             XCTAssertEqual(shortcuts.shortcuts(for: id), catalog.action(id)?.defaults)
         }
+    }
+
+    private func open(_ store: Shortcuts.Store = Shortcuts.Store(load: { nil }, save: { _ in })) throws -> (ShortcutCatalog, Shortcuts) {
+        let catalog = try XCTUnwrap(KeyboardShortcutsCatalog.load()), shortcuts = Shortcuts()
+        shortcuts.install(store: store)
+        shortcuts.catalogProvider = { catalog }
+        return (catalog, shortcuts)
     }
 
     private func press(_ shortcut: KeyboardShortcut, in window: Window) {
@@ -157,6 +151,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
 
     private func window(_ shortcuts: Shortcuts) -> Window {
         let window = settingsTestWindow()
+        addTeardownBlock { window.close() }
         #if os(macOS)
         window.shortcuts = shortcuts
         #else

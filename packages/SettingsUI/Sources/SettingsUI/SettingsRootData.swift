@@ -102,13 +102,11 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     private let context: Context
     private let settings: Promise<(AccountPrivacySettings?, (ProxySettings, ConnectionStatus), Bool)> = Promise()
     private let privacy = ValuePromise<AccountPrivacySettings?>(nil, ignoreRepeated: true)
-    private let privacyRequest = MetaDisposable()
+    private let requests = DisposableDict<String>()
     private var privacyChanges: LoomPrivacyChanges? { (context as? any LoomAppDataAccountProviding)?.loomAppData.privacyChanges }
     private let twoStepConfiguration = ValuePromise<TwoStepVeriticationAccessConfiguration?>(nil, ignoreRepeated: true)
-    private let twoStepRequest = MetaDisposable()
     private let attachBots: ValuePromise<[AccountAttachBot]> = ValuePromise([], ignoreRepeated: true)
     private let lockdownState = ValuePromise(LockdownMode.isEnabled, ignoreRepeated: true)
-    private let syncLocalizations = MetaDisposable()
     private let disposables = DisposableSet()
     private var lockdownObserver: NSObjectProtocol?
 
@@ -120,9 +118,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
 
     deinit {
         searchRequest.dispose()
-        privacyRequest.dispose()
-        twoStepRequest.dispose()
-        syncLocalizations.dispose()
+        requests.dispose()
         disposables.dispose()
         if let lockdownObserver {
             NotificationCenter.default.removeObserver(lockdownObserver)
@@ -144,14 +140,14 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     func refresh() {
         requestTwoStep()
         refreshPrivacy()
-        syncLocalizations.set(context.engine.localization.synchronizedLocalizationListState().start())
+        requests.set(context.engine.localization.synchronizedLocalizationListState().start(), forKey: "localizations")
     }
 
     public func updatePrivacySettings(_ mutate: @escaping (inout AccountPrivacySettings) -> Void) {
         _ = (privacy.get() |> deliverOnMainQueue |> take(1)).startStandalone(next: { [weak self] in
             guard let self, var current = $0 else { return }
             mutate(&current)
-            self.privacyRequest.set(nil)
+            self.requests.set(nil, forKey: "privacy")
             self.privacy.set(current)
         })
     }
@@ -208,16 +204,15 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     }
 
     private func requestTwoStep() {
-        twoStepRequest.set(context.engine.auth.twoStepVerificationConfiguration().start(next: { [twoStepConfiguration] in
+        requests.set(context.engine.auth.twoStepVerificationConfiguration().start(next: { [twoStepConfiguration] in
             twoStepConfiguration.set(.init(configuration: $0))
-        }))
+        }), forKey: "twoStep")
     }
 
     public func refreshPrivacy() {
-        let settings = context.engine.privacy.requestAccountPrivacySettings(), changes = privacyChanges, sending = changes?.rows ?? .single([])
-        let first = combineLatest(sending, privacy.get()) |> take(1) |> mapToSignal { $0.isEmpty ? .complete() : $1.map(Signal.single) ?? settings }
-        let saved = sending |> filter(\.isEmpty) |> take(1) |> mapToSignal { _ in settings }
-        privacyRequest.set((first |> then(saved) |> deliverOnMainQueue).start(next: { [privacy] in privacy.set(changes?.laid(over: $0) ?? $0) }))
+        let changes = privacyChanges, sending = changes?.rows ?? .single([]), settings = changes?.current ?? context.engine.privacy.requestAccountPrivacySettings()
+        let shown = sending |> mapToSignal { [privacy] in $0.isEmpty ? settings : privacy.get() |> take(1) |> mapToSignal { $0.map(Signal.single) ?? settings } }
+        requests.set((shown |> deliverOnMainQueue).start(next: { [privacy] in privacy.set(changes?.laid(over: $0) ?? $0) }), forKey: "privacy")
     }
 
     func combineSettings() {
@@ -266,9 +261,6 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
                     return AccountAttachBot(bot: bot, icon: image)
                 }
                 return .single(placeholder) |> then(icon) |> distinctUntilChanged
-            }
-            if decoded.isEmpty {
-                return .single([])
             }
             return combineLatest(decoded)
         }).start(next: { ready in
