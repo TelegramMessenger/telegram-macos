@@ -1,7 +1,7 @@
 import FeatureNavigation
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp
 import TelegramContext
 
 extension PremiumLimitController.LimitType {
