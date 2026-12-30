@@ -42,7 +42,8 @@ state canSave = true
 state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
-func reactionLimit() = max(1, min(maximum == nil || maximum == 0 ? limit : maximum, limit))
+func boundedLimit(value) = max(1, min(value == nil || value == 0 ? limit : value, limit))
+func reactionLimit() = boundedLimit(maximum)
 func boostLevel() = boost?.status?.level
 func isText(v) = v != nil && v == str(v)
 func exactInt(v) = isText(v) && v == trim(v) ? parseInt(v) : nil
@@ -157,16 +158,13 @@ func chosen() {
     return count(reactions) > 0 ? reactions : "empty"
 }
 
-func choices() = ["allowed": chosen(), "maximum": enabled ? reactionLimit() : nil, "paid": paidSetting(enabled ? selected() : [])]
-func hasDraft() = opened != nil && choices() != opened
+func choices() = ["allowed": chosen(), "maximum": maximum, "paid": paidSetting(enabled ? selected() : [])]
+func comparable(settings) = [...settings, "maximum": enabled ? boundedLimit(settings.maximum) : nil]
+func hasDraft() = opened != nil && comparable(choices()) != comparable(opened)
 
 on change(name) {
     if name == "reactionsMaxConfig" && reactionsMaxConfig != nil {
-        let oldLimit = reactionLimit()
         limit = max(1, reactionsMaxConfig)
-        if opened != nil && opened.maximum == oldLimit && (maximum == nil || maximum == 0 || maximum > limit) {
-            opened = [...opened, "maximum": reactionLimit()]
-        }
     }
     if name == "available" && !initialized && available != nil {
         initialized = true
@@ -257,11 +255,13 @@ on primary() {
     if canSave {
         setSaving(true)
         try { await ui.request(["closePicker"]) } catch _ {}
-        let own = ["allowed": chosen(), "maxReactionCount": reactionLimit(), "starsAllowed": paidSetting(enabled ? selected() : [])]
+        let originalLimit = boundedLimit(opened.maximum)
+        let saveLimit = enabled ? reactionLimit() : originalLimit
+        let own = ["allowed": chosen(), "maxReactionCount": saveLimit, "starsAllowed": paidSetting(enabled ? selected() : [])]
         let amount = customCount()
         var reply = nil
         try {
-            await ui.request(["opened", opened.allowed, reactionLimit() == opened.maximum ? reactionLimit() : nil, opened.paid])
+            await ui.request(["opened", opened.allowed, saveLimit == originalLimit ? originalLimit : nil, opened.paid])
             reply = await race(peers.setReactions(peerId, own), time.sleep(saveReplyTimeout))
         } catch err { reply = err }
         let outcome = saveReplyOutcome(reply)

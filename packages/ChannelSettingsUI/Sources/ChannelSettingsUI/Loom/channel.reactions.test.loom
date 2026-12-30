@@ -234,3 +234,22 @@ test "toggling reactions back off after moving the maximum slider leaves no unsa
     tap("enabled")
     expect(!hasDraft())
 }
+
+test "enabling reactions keeps the original maximum for concurrent edits" {
+    set(peerId: "100", allowed: "empty", maximum: 7, paid: false, available: [["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true]])
+    handle("change", args: ["available"])
+    tap("enabled")
+    handle("primary")
+    expectCall("ui.request", args: [["opened", "empty", 7, false]], count: 1)
+}
+
+test "a late limit change compares both slider values against the new limit" {
+    set(allowed: [["builtin": "👍"]], maximum: nil, paid: false, available: [["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true]])
+    handle("change", args: ["available"])
+    handle("select", args: ["max_limit", 2])
+    set(reactionsMaxConfig: 8)
+    handle("change", args: ["reactionsMaxConfig"])
+    expect(hasDraft())
+    handle("select", args: ["max_limit", 7])
+    expect(!hasDraft())
+}
