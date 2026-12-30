@@ -365,6 +365,13 @@ test "the cover tone, status badge and buy price follow the raw peer data" {
     expect(selectedProfileSwatch() == "3" && buyPrice() == "12,500 Stars")
 }
 
+test "Profile preview never assigns user presence to a channel or group" {
+    set(data: ["source": "group"])
+    expect(profileStatusText() == "group")
+    set(data: ["source": "channel"])
+    expect(profileStatusText() == "channel")
+}
+
 test "Done and the resets follow the selection against the saved peer" {
     set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "3", "nameIcon": "", "status": ""], "saved": ["nameColor": "3"], "peerNameColor": "3", "profileCover": nil])
     expect(!edited() && !element("reset_color_name").exists && !element("reset_color_profile").exists)

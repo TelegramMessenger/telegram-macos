@@ -94,7 +94,8 @@ func showProfile() = data.destination == "all" || data.destination == "profile"
 func showGifts() = data.source == "account" && (count(visibleGifts()) > 0 || data.destination != "all")
 func nameIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User") : l10n("SelectColor.Icon.Info.Channel")
 func profileIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User.Profile") : (data.source == "channel" ? l10n("SelectColor.Icon.Info.Channel.Profile") : l10n("SelectColor.Icon.Info.Group.Profile"))
-func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? counts.grouped(l10n("Peer.Status.Member_other", data.subscribers), data.subscribers) : counts.grouped(l10n("Peer.Status.Subscribers_other", data.subscribers), data.subscribers)) : l10n("Peer.Status.recently")
+func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? counts.grouped(l10n("Peer.Status.Member_other", data.subscribers), data.subscribers) : counts.grouped(l10n("Peer.Status.Subscribers_other", data.subscribers), data.subscribers))
+    : data.source == "group" ? l10n("Peer.Status.group") : data.source == "channel" ? l10n("Peer.Status.channel") : l10n("Peer.Status.recently")
 func profileTextColor() = data.profileCover == nil ? "text" : data.profileCover.ink + "ff"
 func profileSubtextColor() = data.profileCover == nil ? "listGray" : data.profileCover.ink + "66"
 func statusShown(s) = s != nil && (s.verified || s.scam || s.fake || s.premium || s.emoji)
