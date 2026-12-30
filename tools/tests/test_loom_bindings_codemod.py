@@ -84,8 +84,8 @@ class LoomBindingsCodemodFileTests(unittest.TestCase):
             shutil.copy2(TOOL.parent / name, self.root / "tools" / name)
         self.catalog_path = self.root / mod.CATALOG.relative_to(mod.ROOT)
         self.catalog_path.parent.mkdir(parents=True)
-        self.catalog_path.write_text(self.catalog, encoding="utf-8", newline="\n")
-        (self.root / "Good.swift").write_text(self.source, encoding="utf-8", newline="\n")
+        self.catalog_path.write_text(self.catalog, encoding="utf-8")
+        (self.root / "Good.swift").write_text(self.source, encoding="utf-8")
 
     def run_tool(self, *arguments):
         return subprocess.run([sys.executable, "-B", str(self.root / "tools/loom-bindings-codemod"), *arguments],
