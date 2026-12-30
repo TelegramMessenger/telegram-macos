@@ -253,11 +253,15 @@ def main():
         sys.exit("the feed output must not replace the signing key")
     if options.notes and output == options.notes.resolve():
         sys.exit("the feed output must not replace the release notes")
+    try:
+        notes = options.notes.read_text("utf-8") if options.notes else ""
+    except (OSError, UnicodeError) as error:
+        sys.exit(f"cannot read release notes {options.notes}: {error}")
     if signer("public", options.key) != packages[0]["key"]:
         sys.exit("the packages expect another key, so no app would accept this update")
     for package in packages:
         package["signature"] = signer("sign", package["path"], options.key)
-    text = feed(packages, address, options.notes.read_text("utf-8") if options.notes else "")
+    text = feed(packages, address, notes)
     with tempfile.TemporaryDirectory(prefix=".appcast-", dir=output.parent) as folder:
         staged = Path(folder) / output.name
         staged.write_text(text, "utf-8", newline="\n")
