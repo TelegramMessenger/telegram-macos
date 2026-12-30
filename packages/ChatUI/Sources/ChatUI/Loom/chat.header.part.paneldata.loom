@@ -85,12 +85,12 @@ func headerFeeName(name) = count(name) > 30 ? substring(name, 0, 27) + "..." : n
 
 func headerFeeData(p) {
     let key = p.monoforum ? "Chat.Header.RemoveFee.Monoforum.Text" : "Chat.Header.RemoveFee.Text"
-    let label = p.amount == nil ? "" : l10n(key, headerFeeName(p.peerTitle), "🤡  " + amounts.stars(p.amount, 0))
-    let parts = split(label, "🤡")
+    let label = p.amount == nil ? "" : l10n(key, "{{peer}}", "🤡  " + amounts.stars(p.amount, 0))
+    let parts = p.amount == nil ? [] : map(split(label, "🤡"), part => replace(part, "{{peer}}", headerFeeName(p.peerTitle)))
     return p.amount == nil ? p : [
         "spans": count(parts) > 1
             ? [["text": parts[0]], ["text": "🤡", "emoji": "image:star_small"], ["text": headerAfterFirst(parts, "🤡")]]
-            : [["text": label]],
+            : [["text": join(parts, "")]],
         "text": join(parts, "")
     ]
 }
