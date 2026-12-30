@@ -265,7 +265,7 @@ final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGiftSticke
         return true
     }
 
-    private func addAttributes(_ attributes: ChatServicePayloads.GiftData.UniqueAttributes, top: CGFloat, width: CGFloat, to card: inout ChatLoomDrawnCard) -> Bool {
+    static func addAttributes(_ attributes: ChatServicePayloads.GiftData.UniqueAttributes, top: CGFloat, width: CGFloat, to card: inout ChatLoomDrawnCard) -> Bool {
         guard let header = ChatLoomDrawnCard.centeredTextFrame(attributes.header, width: width, top: top + 5) else { return false }
         card.add(.text(attributes.header, header.origin))
         var names: [CGSize] = []
@@ -333,7 +333,7 @@ final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGiftSticke
         }
         if let attributes = data.uniqueAttributes {
             let top = textFrame.maxY + 5 + offset
-            guard addAttributes(attributes, top: top, width: frame.width, to: &card) else { return nil }
+            guard Self.addAttributes(attributes, top: top, width: frame.width, to: &card) else { return nil }
             bottom = top + attributes.height
         }
         if let message = data.giftMessage {

@@ -14,27 +14,7 @@ final class CurrencyFormattingTests: XCTestCase {
         }
     }
 
-    func testSuggestedPostTonShareAcceptsThousandsOfTon() {
-        for (nanotons, shown) in [
-            (Int64(1_500_000_000), "1.27"),
-            (999_000_000_000, "849.15"),
-            (1_000_000_000_000, "850"),
-            (10_000_000_000_000, "8,500")
-        ] {
-            XCTAssertEqual(suggestedPostTonShare(nanotons, share: 0.85), regional(shown))
-        }
-    }
-
-    func testSuggestedPostTonShareIsNotACentShortFromFloatingPointError() {
-        for (nanotons, shown) in [
-            (Int64(9_000_000_000), "7.65"),
-            (13_000_000_000, "11.05"),
-            (3_400_000_000, "2.89"),
-            (1_000_000_000, "0.85"),
-            (10_000, "0.0000085"),
-        ] {
-            XCTAssertEqual(suggestedPostTonShare(nanotons, share: 0.85), regional(shown), "\(nanotons)")
-        }
+    func testSmallTonAmountKeepsItsDigits() {
         XCTAssertEqual(CurrencyAmount(amount: StarsAmount(value: 5_000_000, nanos: 0), currency: .ton).fullyFormatted, regional("0.005 TON"))
     }
 

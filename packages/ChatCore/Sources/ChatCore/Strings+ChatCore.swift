@@ -44,12 +44,6 @@ enum L {
         static var secretChatPreviewOK: String { Localization.translate(key: "Chat.SecretChat.Preview.OK", hash: 0x8c69de4eea5e2632) }
         static var secretChatPreviewText: String { Localization.translate(key: "Chat.SecretChat.Preview.Text", hash: 0x685a543282d04049) }
         static var serviceItemEncryptedComment: String { Localization.translate(key: "Chat.ServiceItem.EncryptedComment", hash: 0x3db98e73ca1ac9ac) }
-        static var serviceSuggestPostHeaderLabelPrice: String { Localization.translate(key: "Chat.Service.SuggestPost.Header.Label.Price", hash: 0x9f19bc8dd77f669d) }
-        static var serviceSuggestPostHeaderLabelTime: String { Localization.translate(key: "Chat.Service.SuggestPost.Header.Label.Time", hash: 0x9a3e58e78bbc15c4) }
-        static var serviceSuggestPostHeaderPriceFree: String { Localization.translate(key: "Chat.Service.SuggestPost.Header.Price.Free", hash: 0x9a24c930fbbcbb2a) }
-        static var serviceSuggestPostHeaderTimeAnytime: String { Localization.translate(key: "Chat.Service.SuggestPost.Header.Time.Anytime", hash: 0x1f636be79bd98294) }
-        static func serviceSuggestPostHeaderTitle(_ p1: String) -> String { Localization.translate(key: "Chat.Service.SuggestPost.Header.Title", hash: 0xc705b597cc395f08, [p1]) }
-        static var serviceSuggestPostHeaderTitleYou: String { Localization.translate(key: "Chat.Service.SuggestPost.Header.Title.You", hash: 0x7e2fe4ae82ed0187) }
         static var stateHideOtherMessages: String { Localization.translate(key: "Chat.State.HideOtherMessages", hash: 0x97ae7afeafedf7c9) }
         static var stateShowOtherMessages: String { Localization.translate(key: "Chat.State.ShowOtherMessages", hash: 0x1e9bc27cfa5348f5) }
     }
@@ -103,10 +97,6 @@ enum L {
         static var forwardCommentError: String { Localization.translate(key: "SlowMode.ForwardComment.Error", hash: 0xf728dbba32b1747a) }
         static var multipleError: String { Localization.translate(key: "SlowMode.Multiple.Error", hash: 0x35bfa58081c4ceaa) }
         static var tooLongError: String { Localization.translate(key: "SlowMode.TooLong.Error", hash: 0x8ffdcc24658324c1) }
-    }
-
-    enum star {
-        static func listItemCount(_ p1: Int) -> String { Localization.translate(key: "Star.List.Item.Count_other", pluralHashes: .init(zeroHolder: 0x563f1baa1ff6ca0b, zero: 0x356a81d55e161954, one: 0x9a33c4f8a275f873, two: 0x2a77301738cc54ea, few: 0xc4b02c38c2d142c5, many: 0xe168436bcde7cda7, other: 0x421702dcfa8bf6fe), [p1]) }
     }
 
     enum unscoped {

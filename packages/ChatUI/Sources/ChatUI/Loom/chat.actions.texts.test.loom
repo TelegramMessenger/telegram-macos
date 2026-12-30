@@ -60,3 +60,111 @@ test "an admin is promised the Stars that are left after the commission" {
     handle("suggestPublish", args: [["currency": "stars", "stars": 100, "percent": "100%", "author": "Ann"]])
     expect(state("spec").info == "You will receive 100 Stars (100%) for publishing this post.")
 }
+
+test "the author is asked with the amount before a payment" {
+    set(spec: ["incoming": true, "answered": false, "admin": false, "canPost": false, "author": "News", "commission": 850, "currency": "stars", "value": 500, "nanos": 0, "timestamp": 1797508800, "balance": 700])
+    expect(approvalStep(state("spec")) == ["action": "ask", "title": "Accept Terms", "agreed": ["stars", 500, 0, 1797508800], "publish": nil, "text": "Do you really want to publish this post from News?\n\nPrice: 500 Stars", "ok": "Pay 500 Stars"])
+    expect(approvalStep(mergeRecord(state("spec"), ["currency": "ton", "value": 1234567891, "balance": 9000000000])).ok == "Pay " + formatUnits(1234567891, 9) + " TON")
+    expect(approvalStep(mergeRecord(state("spec"), ["nanos": 500000000])).ok == "Pay " + formatUnits(50050, 2, 2, 2) + " Stars")
+    expect(approvalStep(mergeRecord(state("spec"), ["value": 1])).ok == "Pay 1 Star")
+    expect(approvalStep(mergeRecord(state("spec"), ["agreed": ["stars", 500, 0, 1797508800]])) == ["action": "approve", "timestamp": nil])
+}
+
+test "the author chooses the date first and still confirms the amount" {
+    set(spec: ["incoming": true, "answered": false, "admin": false, "canPost": false, "author": "News", "commission": 850, "currency": "stars", "value": 500, "nanos": 0, "timestamp": 1797508800, "balance": 700])
+    expect(approvalStep(mergeRecord(state("spec"), ["timestamp": nil])).action == "date")
+    expect(approvalStep(mergeRecord(state("spec"), ["timestamp": nil])).info == "Select date and time to publish this post.\nPrice: 500 Stars")
+    expect(approvalStep(mergeRecord(state("spec"), ["timestamp": nil])).agreed == nil)
+    expect(approvalStep(mergeRecord(state("spec"), ["timestamp": nil, "publish": 0])).ok == "Pay 500 Stars")
+    expect(approvalStep(mergeRecord(state("spec"), ["timestamp": nil, "publish": 1797600000])).publish == 1797600000)
+    expect(approvalStep(mergeRecord(state("spec"), ["timestamp": nil, "publish": 0, "agreed": ["stars", 500, 0, nil]])) == ["action": "approve", "timestamp": nil])
+    expect(approvalStep(mergeRecord(state("spec"), ["timestamp": nil, "publish": 1797600000, "agreed": ["stars", 500, 0, nil]])) == ["action": "approve", "timestamp": 1797600000])
+}
+
+test "a low balance offers a top-up instead of the question" {
+    set(spec: ["incoming": true, "answered": false, "admin": false, "canPost": false, "author": "News", "commission": 850, "currency": "stars", "value": 500, "nanos": 0, "timestamp": 1797508800, "balance": 700])
+    expect(approvalStep(mergeRecord(state("spec"), ["balance": 499])) == ["action": "topUp", "currency": "stars", "amount": 500])
+    expect(approvalStep(mergeRecord(state("spec"), ["balance": 500])).action == "ask")
+    expect(approvalStep(mergeRecord(state("spec"), ["balance": 500, "nanos": 1])) == ["action": "topUp", "currency": "stars", "amount": 501])
+    expect(approvalStep(mergeRecord(state("spec"), ["balance": 500, "balanceNanos": 1, "nanos": 1])).action == "ask")
+    expect(approvalStep(mergeRecord(state("spec"), ["balance": 0, "timestamp": nil])).action == "topUp")
+    expect(approvalStep(mergeRecord(state("spec"), ["currency": "ton", "value": 3000000000, "balance": 1000000000])) == ["action": "topUp", "currency": "ton", "amount": 2000000000])
+    expect(approvalStep(mergeRecord(state("spec"), ["balance": nil])).action == "ask")
+    expect(approvalStep(mergeRecord(state("spec"), ["agreed": ["stars", 500, 0, 1797508800], "balance": 10])).action == "topUp")
+}
+
+test "changed terms are asked about again" {
+    set(spec: ["incoming": true, "answered": false, "admin": false, "canPost": false, "author": "News", "commission": 850, "currency": "stars", "value": 500, "nanos": 0, "timestamp": 1797508800, "balance": 700])
+    expect(approvalStep(mergeRecord(state("spec"), ["agreed": ["stars", 500, 0, 1797508800], "value": 600])).ok == "Pay 600 Stars")
+    expect(approvalStep(mergeRecord(state("spec"), ["agreed": ["stars", 500, 0, 1797508800], "timestamp": 1797600000])).action == "ask")
+    expect(approvalStep(mergeRecord(state("spec"), ["agreed": ["stars", 500, 0, 1797508800], "currency": "ton"])).action == "ask")
+    expect(approvalStep(mergeRecord(state("spec"), ["agreed": ["stars", 500, 0, nil], "timestamp": nil, "publish": 0, "value": 600])).action == "date")
+    expect(approvalStep(mergeRecord(state("spec"), ["admin": true, "canPost": true, "agreed": ["stars", 500, 0, nil], "timestamp": nil, "publish": 0, "value": 400])).action == "date")
+}
+
+test "an answered post is not answered again" {
+    set(spec: ["incoming": true, "answered": false, "admin": false, "canPost": false, "author": "News", "commission": 850, "currency": "stars", "value": 500, "nanos": 0, "timestamp": 1797508800, "balance": 700])
+    expect(approvalStep(mergeRecord(state("spec"), ["answered": true])) == nil)
+    expect(approvalStep(mergeRecord(state("spec"), ["answered": true, "agreed": ["stars", 500, 0, 1797508800]])) == nil)
+    expect(approvalStep(mergeRecord(state("spec"), ["incoming": false])) == nil)
+    expect(declineStep(mergeRecord(state("spec"), ["answered": true, "comment": "No"])) == nil)
+    expect(declineStep(mergeRecord(state("spec"), ["comment": "No"])) == ["action": "decline", "comment": "No"])
+    expect(declineStep(mergeRecord(state("spec"), ["comment": ""])).comment == nil)
+}
+
+test "an admin has a question of their own and is never charged" {
+    set(spec: ["incoming": true, "answered": false, "admin": true, "canPost": true, "author": "Ann", "commission": 850, "currency": "stars", "value": 500, "nanos": 0, "timestamp": 1797508800, "balance": 0])
+    expect(approvalStep(mergeRecord(state("spec"), [:])).action == "ask")
+    expect(approvalStep(mergeRecord(state("spec"), [:])).ok == "Publish")
+    expect(contains(approvalStep(mergeRecord(state("spec"), [:])).text, "publish this post from Ann? You will receive 425 Stars (85%)"))
+    expect(approvalStep(mergeRecord(state("spec"), ["agreed": ["stars", 500, 0, 1797508800]])).action == "approve")
+    expect(approvalStep(mergeRecord(state("spec"), ["timestamp": nil])).info == "You will receive 425 Stars (85%) for publishing this post.")
+    expect(approvalStep(mergeRecord(state("spec"), ["timestamp": nil, "agreed": ["stars", 500, 0, nil], "publish": 0])) == ["action": "approve", "timestamp": nil])
+    expect(approvalStep(mergeRecord(state("spec"), ["canPost": false])) == nil)
+}
+
+test "a free post is published without a payment" {
+    set(spec: ["incoming": true, "answered": false, "admin": false, "canPost": false, "author": "News", "commission": 850, "currency": "stars", "value": 500, "nanos": 0, "timestamp": 1797508800, "balance": 700])
+    expect(approvalStep(mergeRecord(state("spec"), ["currency": nil, "value": nil, "nanos": nil, "balance": nil])).ok == "Publish")
+    expect(approvalStep(mergeRecord(state("spec"), ["currency": nil, "value": nil, "nanos": nil, "balance": nil])).text == "Do you really want to publish this post from News?")
+    expect(approvalStep(mergeRecord(state("spec"), ["currency": nil, "value": nil, "nanos": nil, "balance": nil, "timestamp": nil])).info == "Select date and time to publish this post.")
+    expect(approvalStep(mergeRecord(state("spec"), ["currency": nil, "value": nil, "nanos": nil, "balance": nil, "timestamp": nil, "publish": 1797600000, "agreed": [nil, nil, nil, nil]])) == ["action": "approve", "timestamp": 1797600000])
+}
+
+test "the buttons stand under an unanswered post of the other side only" {
+    set(spec: ["incoming": true, "answered": false, "admin": false, "canPost": false, "author": "News", "commission": 850, "currency": "stars", "value": 500, "nanos": 0, "timestamp": 1797508800, "balance": 700])
+    expect(suggestRows(state("spec")) == [[["title": "Decline", "command": "_suggest_decline"], ["title": "Approve", "command": "_suggest_approve"]], [["title": "Suggest Changes", "command": "_suggest_changes"]]])
+    expect(count(suggestRows(mergeRecord(state("spec"), ["admin": true, "canPost": true]))) == 2)
+    expect(suggestRows(mergeRecord(state("spec"), ["admin": true])) == [[["title": "Decline", "command": "_suggest_decline"]]])
+    expect(suggestRows(mergeRecord(state("spec"), ["answered": true])) == [])
+    expect(suggestRows(mergeRecord(state("spec"), ["incoming": false])) == [])
+}
+
+test "the share of an admin in TON is not a cent short" {
+    set(spec: ["currency": "ton", "nanos": 0, "commission": 850, "author": "Ann"])
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 1500000000])).info, "receive " + formatUnits(127, 2) + " TON (85%)"))
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 999000000000])).info, "receive " + formatUnits(84915, 2) + " TON (85%)"))
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 1000000000000])).info, "receive " + formatUnits(850, 0) + " TON (85%)"))
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 10000000000000])).info, "receive " + formatUnits(8500, 0) + " TON (85%)"))
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 9000000000])).info, "receive " + formatUnits(765, 2) + " TON (85%)"))
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 13000000000])).info, "receive " + formatUnits(1105, 2) + " TON (85%)"))
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 3400000000])).info, "receive " + formatUnits(289, 2) + " TON (85%)"))
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 1000000000])).info, "receive " + formatUnits(85, 2) + " TON (85%)"))
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 10000])).info, "receive " + formatUnits(8500, 9) + " TON (85%)"))
+    expect(contains(suggestedTexts(mergeRecord(state("spec"), ["value": 1000000000, "commission": 825])).info, "(82.5%)"))
+}
+
+test "the header of a suggested post names the price and the time" {
+    handle("suggestHeader", args: [["text": "post_suggest:500:0:XTR", "sender": "Ann"]])
+    expect(state("spec") == ["title": l10n("Chat.Service.SuggestPost.Header.Title", "Ann"), "price": "Price", "priceValue": "500 Stars", "time": "Time", "timeValue": "Anytime"])
+    handle("suggestHeader", args: [["text": "post_suggest:50000:0:XTR", "sender": "Ann"]])
+    expect(state("spec").priceValue == "50000 Stars")
+    handle("suggestHeader", args: [["text": "post_suggest:1:1797508800:XTR"]])
+    expect(state("spec").title == "You suggest to post this message.")
+    expect(state("spec").priceValue == "1 Star")
+    expect(contains(state("spec").timeValue, "Dec "))
+    handle("suggestHeader", args: [["text": "post_suggest:1250000000:0:TON"]])
+    expect(state("spec").priceValue == formatUnits(125, 2) + " TON")
+    handle("suggestHeader", args: [["text": "post_suggest:0:0:XTR"]])
+    expect(state("spec").priceValue == "Free")
+}

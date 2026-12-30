@@ -13,7 +13,6 @@ import TelegramUtils
 
 public struct ChatServiceContent {
     typealias GiftData = ChatServicePayloads.GiftData
-    typealias SuggestpostHeader = ChatServicePayloads.SuggestpostHeader
     typealias WalletTransferData = ChatServicePayloads.WalletTransferData
 
     let message: EngineRawMessage
@@ -35,7 +34,7 @@ public struct ChatServiceContent {
     public internal(set) var walletTransferData: ChatServicePayloads.WalletTransferData?
     public internal(set) var suggestPhotoData: ChatServicePayloads.SuggestPhotoData?
     public internal(set) var wallpaperData: ChatServicePayloads.WallpaperData?
-    public internal(set) var suggestPostHeader: ChatServicePayloads.SuggestpostHeader?
+    public internal(set) var suggestPostHeader: ChatServicePayloads.GiftData.UniqueAttributes?
     public internal(set) var setThemeData: ChatServicePayloads.SetThemeData?
     public internal(set) var communityChangedData: ChatServicePayloads.CommunityChangedData?
     public internal(set) var sharingRequest: Bool?
