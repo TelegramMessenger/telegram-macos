@@ -151,7 +151,7 @@ on packAction(section) {
 
 on packMenu(id) {
     menuPack = id
-    ui.menu("packMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_delete"]])
+    ui.menu("packMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_delete", "destructive": true]])
 }
 
 on packMenuPicked(value) {

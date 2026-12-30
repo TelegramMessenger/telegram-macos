@@ -92,7 +92,7 @@ on linkMenu(url) {
             items = [menuItem(url, "copy", "ManageLinks.Context.Copy", "menu_copy")]
         }
     } else if link.revoked && url != data.primary.url {
-        items = [menuItem(url, "delete", "ManageLinks.Delete", "")]
+        items = [[...menuItem(url, "delete", "ManageLinks.Delete", "menu_delete"), "destructive": true]]
     } else {
         items = [menuItem(url, "copy", "ManageLinks.Context.Copy", "menu_copy")]
         if url == data.primary.url {
