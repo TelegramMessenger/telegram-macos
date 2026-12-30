@@ -762,6 +762,15 @@ test "Accessibility steps stop at the ends like the native sliders" {
     expect(abs(pickerSpectrumPos[0] - 0.041666666666666664) < 0.000000001 && pickerSpectrumPos[1] == 0)
 }
 
+test "Opacity uses the complete color still in the field" {
+    set(data: ["colorPickerOpen": true, "pickerSegment": 2, "currentColor": "#336699", "currentColorAlpha": 1, "currentRGBA": [0.2, 0.4, 0.6, 1]])
+    handle("showColorPicker")
+    set(pickerHex: "FF0000")
+    handle("pickChannel", args: [3, 0.5])
+    expectCall("ui.publish", args: [["setColor", 1, 0, 0, 0.5]], count: 1)
+    expect(pickerHex == "FF0000")
+}
+
 test "The hex field applies valid input and restores invalid input" {
     set(data: ["colorPickerOpen": true, "pickerSegment": 2, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7]])
     handle("showColorPicker")

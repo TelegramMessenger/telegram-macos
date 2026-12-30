@@ -9,17 +9,6 @@ import TelegramCore
 import XCTest
 @testable import WebAppUI
 
-private final class NoAvatars: LoomPeerAvatarSource {
-    var loadsPlaceholdersSynchronously = false
-    var inlineEmoji: ((_ id: String, _ size: CGSize, _ tint: LoomColor) -> LoomInlineMedia?)?
-    func peer(_ peerId: EnginePeer.Id) -> EngineRawPeer? { nil }
-    func update(_ peers: [EngineRawPeer]) {}
-    func replacePeers(_ peers: [EngineRawPeer]) {}
-    func updateAccount(_ account: Account, peer: EngineRawPeer) {}
-    func handles(_ name: String) -> Bool { false }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? { nil }
-}
-
 final class WebappBrowserTests: WebPageTestCase {
     private var state: BrowserStateContext!
     private var browser: WebappBrowserController!
@@ -64,7 +53,7 @@ final class WebappBrowserTests: WebPageTestCase {
             stateContext: { [unowned self] in state },
             origin: { BrowserAnalyticsOrigin($1 ?? Analytics.shared.unresolvedContext(), data: $0) },
             store: { [unowned self] in stores.append($0); return .ephemeral },
-            avatars: { _ in NoAvatars() },
+            avatars: { [unowned self] in LoomPeerAvatars.make(account: context.account, fallback: $0) },
             prepareWebApp: { [unowned self] _, _, _ in
                 Signal { [unowned self] subscriber in
                     launch = subscriber
@@ -319,11 +308,17 @@ final class WebappBrowserTests: WebPageTestCase {
         return (view, try XCTUnwrap(browser.window as? TestWindow))
     }
 
-    func testTheCloseTabKeyAsksWhenTheMiniAppWantsIt() throws {
-        let (page, _) = try showMiniApp()
+    func testTheCloseTabKeyAndTheCloseButtonOfTheWindowAskWhenTheMiniAppWantsIt() throws {
+        let (page, window) = try showMiniApp()
         page.send(message("web_app_setup_closing_behavior", "{\"need_confirmation\":true}", from: "https://shop.example"))
-        browser.closeTab()
+        try press("cmd1")
+        window.close()
         XCTAssertEqual(questions.count, 1)
+        XCTAssertFalse(browser.markAsDeinit)
+        questions.last?.answer(false)
+        try press("cmd2")
+        browser.closeTab()
+        XCTAssertEqual(questions.count, 2)
         XCTAssertEqual(tabs.count, 2)
         browser.closeTab()
         XCTAssertEqual(tabs.count, 2)

@@ -451,8 +451,13 @@ on adjustSpectrum(dx, dy) {
 }
 
 on pickChannel(channel, value) {
-    let c = pickerRGBA()
-    emit("pickerColor", channel == 0 ? value : c[0], channel == 1 ? value : c[1], channel == 2 ? value : c[2], channel == 3 ? value : c[3], false)
+    let pending = channel == 3 && pickerHex != pickerHexShown ? pickerHexInput(pickerHex) : nil
+    let c = pending == nil ? pickerRGBA() : hexRGB(pending)
+    if channel == 3 && pending == nil {
+        ui.publish(["setColor", c[0], c[1], c[2], value])
+    } else {
+        emit("pickerColor", channel == 0 ? value : c[0], channel == 1 ? value : c[1], channel == 2 ? value : c[2], channel == 3 ? value : c[3], false)
+    }
 }
 
 on adjustChannel(channel, delta) {

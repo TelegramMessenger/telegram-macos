@@ -54,8 +54,7 @@ enum LinuxFileIcons {
 
         init(_ environment: [String: String], home: String) {
             func value(_ name: String, _ fallback: String) -> String { environment[name].flatMap { $0.isEmpty ? nil : $0 } ?? fallback }
-            let dataHome = environment["XDG_DATA_HOME"] ?? ""
-            let directories = [dataHome.hasPrefix("/") ? dataHome : home + "/.local/share"] + value("XDG_DATA_DIRS", "/usr/local/share:/usr/share").components(separatedBy: ":")
+            let directories = [DesktopEntryText.directory("XDG_DATA_HOME", fallback: "/.local/share", environment: environment, home: home)] + value("XDG_DATA_DIRS", "/usr/local/share:/usr/share").components(separatedBy: ":")
             var input: [UInt8] = []
             for directory in directories where directory.hasPrefix("/") && !directory.split(separator: "/").contains("..") {
                 for file in ["aliases", "icons", "subclasses", "generic-icons", "globs2"] {

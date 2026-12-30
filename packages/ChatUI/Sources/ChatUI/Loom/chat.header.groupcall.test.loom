@@ -599,6 +599,6 @@ test "a long countdown keeps the text of a wide header whole" {
     scenario("scheduledEmpty")
     set(panel: mergeRecord(state("panel"), ["remainingSeconds": 604799, "timerTickAnimation": true]))
     expect(element("callTitle").frame.width == groupCallLineSize("Scheduled Video Chat", groupCallTitleFont(), 280)[0])
-    expect(element("callStatus").frame.width == groupCallLineSize("Starts tomorrow at 7:18 AM", groupCallMembersFont(), 190)[0])
+    expect(element("callStatus").frame.width == groupCallLineSize("Starts tomorrow at 7:18 AM", groupCallMembersFont(), 190)[0])
     expect(element("callTitle").frame.x + element("callTitle").frame.width <= element("timer").frame.x - 8)
 }
