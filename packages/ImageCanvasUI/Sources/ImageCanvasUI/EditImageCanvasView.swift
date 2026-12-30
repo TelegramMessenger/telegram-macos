@@ -575,19 +575,19 @@ final class EditImageCanvasArea {
         case let .move(id, start, original, _):
             let delta = CGPoint(x: point.x - start.x, y: point.y - start.y)
             if !didDrag && hypot(delta.x, delta.y) < 2 { return }
-            if !didDrag {
-                didDrag = true
-                session.beginGestureEdit()
-            }
+            beginEdit(\.didDrag)
             moveEntity(id: id, original: original, delta: delta)
         case let .handle(id, handle, start, original):
             let delta = CGPoint(x: point.x - start.x, y: point.y - start.y)
-            if !didDrag {
-                didDrag = true
-                session.beginGestureEdit()
-            }
+            beginEdit(\.didDrag)
             dragHandle(id: id, handle: handle, original: original, start: start, point: point, delta: delta)
         }
+    }
+
+    private func beginEdit(_ isEdited: ReferenceWritableKeyPath<EditImageCanvasArea, Bool>) {
+        if self[keyPath: isEdited] { return }
+        self[keyPath: isEdited] = true
+        session?.beginGestureEdit()
     }
 
     private func moveEntity(id: Int64, original: EditImageCanvasEntity, delta: CGPoint) {
@@ -752,10 +752,7 @@ final class EditImageCanvasArea {
         }
         let factor = 1.0 + magnification
         if let entity = state.selectedEntity, !entity.isVector {
-            if !gestureUndoPushed {
-                gestureUndoPushed = true
-                session.beginGestureEdit()
-            }
+            beginEdit(\.gestureUndoPushed)
             let minimum = CanvasManipulation.minimumSide(imageSize)
             session.updateState(false, { state in
                 state.updateEntity(entity.id, { entity in
@@ -782,10 +779,7 @@ final class EditImageCanvasArea {
         defer {
             if ended { gestureUndoPushed = false }
         }
-        if !gestureUndoPushed {
-            gestureUndoPushed = true
-            session.beginGestureEdit()
-        }
+        beginEdit(\.gestureUndoPushed)
         let delta = -degrees * .pi / 180.0
         session.updateState(false, { state in
             state.updateEntity(entity.id, { entity in
@@ -799,16 +793,6 @@ final class EditImageCanvasArea {
         viewport.scroll(dx, dy)
         layoutContent()
         if selectedEntity != nil { session?.publishState() }
-    }
-
-    func drop(pasteboard name: String) {
-        let pasteboard = Platform.current.pasteboard(named: name)
-        guard isolatedImagePasteboardHasImage(pasteboard) else { return }
-        isolatedImage(pasteboard: pasteboard) { [weak self] image in
-            guard let self, self.window != nil,
-                  let image else { return }
-            self.session?.addSticker(image)
-        }
     }
 
     func makeSnapshot(image: LoomPixelImage, state: EditImageCanvasState) -> LoomPixelImage? {

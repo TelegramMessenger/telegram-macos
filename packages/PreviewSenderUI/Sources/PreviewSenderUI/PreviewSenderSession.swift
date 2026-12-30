@@ -1309,12 +1309,11 @@ private final class PreviewSenderSession {
         editorDisposable.set(nil)
         let chatAction = chat.captureDeferredSendAction()
         let existingData = editedData[url]
-        let originalUrl = existingData.flatMap { PreviewSenderImageEditorHooks.shared.originalUrl($0) } ?? url
-        let decoded: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
-            subscriber.putNext(isolatedEditorImage(contentsOf: originalUrl))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(resourcesQueue) |> deliverOnMainQueue
+        let hooks = PreviewSenderImageEditorHooks.shared
+        let originalUrl = existingData.flatMap { hooks.originalUrl($0) } ?? url
+        let decoded = Signal<_, NoError>.single(originalUrl) |> deliverOn(resourcesQueue) |> map { url in
+            isolatedEditorImage(contentsOf: url).map { paint ? hooks.turned(existingData, $0) : $0 }
+        } |> deliverOnMainQueue
         editorDisposable.set(decoded.start(next: { [weak self] image in
             guard let self, !self.pendingActions.isClosed, !self.sent, edit.isActive else { return }
             guard let image else {
@@ -1367,7 +1366,7 @@ private final class PreviewSenderSession {
                     },
                     retryEditing: edit.retryEditing
                 )
-                guard let editor = PreviewSenderImageEditorHooks.shared.paint(request) else { return }
+                guard let editor = hooks.paint(request) else { return }
                 self.analyticsMediaJourney?.step(.openEditor)
                 LoomScreens.present(editor, for: self.context.window, style: .alert)
             } else {

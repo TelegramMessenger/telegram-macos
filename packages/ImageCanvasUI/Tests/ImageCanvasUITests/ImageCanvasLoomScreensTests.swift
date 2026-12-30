@@ -527,10 +527,9 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
 
     func testCropCanvasShowsThePhotoAndTracksItemDrags() throws {
         let pasted = try canvasBitmap(20, 20)
-        let stableId = AnyHashable(Int64(7))
         var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: .zero)
-        data.images = [.init(url: URL(fileURLWithPath: "/pasted"), image: pasted, stableId: stableId, rect: CGRect(x: 30, y: 40, width: 50, height: 60), multiplier: CGSize(width: 600.0 / 392, height: 400.0 / 262), rotation: 0)]
-        data.selectedImage = stableId
+        data.layers = ["7": .init(url: URL(fileURLWithPath: "/pasted"), image: pasted)]
+        data.history = ["items": [["id": "7", "image": "canvas:item:7", "x": 30, "y": 40, "w": 50, "h": 60, "mx": .double(600.0 / 392), "my": .double(400.0 / 262)]], "selectedItem": "7"]
         let canvas = try surface(canvasBitmap(600, 400), data)
         let photo = try XCTUnwrap(canvas.surface.view.element(id: "photo"))
         XCTAssertEqual(canvas.surface.view.rect(of: photo), CGRect(x: 4, y: 69, width: 392, height: 262))
@@ -550,6 +549,13 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         canvas.surface.view.dispatch("pickItem", [.string("7"), .bool(false)])
         canvas.surface.view.updateNow()
         XCTAssertEqual(canvas.surface.view.rect(of: try XCTUnwrap(canvas.surface.view.element(id: "item-7"))).origin, CGPoint(x: 39, y: 106))
+        try canvas.attach(LoomScreenController(XCTUnwrap(LoomScreenRegistry.entry("avatar.editimage")).source, environment: environment))
+        canvas.surface.handle("canvasCommand", ["flip"])
+        let reopened = try surface(canvasBitmap(600, 400), canvas.data)
+        XCTAssertEqual(reopened.surface.view.rect(of: try XCTUnwrap(reopened.surface.view.element(id: "item-7"))).origin, CGPoint(x: 39, y: 106))
+        reopened.surface.handle("canvasCommand", ["undo"])
+        reopened.surface.view.updateNow()
+        XCTAssertEqual(reopened.surface.view.rect(of: try XCTUnwrap(reopened.surface.view.element(id: "item-7"))).origin, CGPoint(x: 34, y: 109))
         canvas.surface.view.set("hidden", .bool(true))
         canvas.surface.view.updateNow()
         XCTAssertNil(canvas.surface.view.element(id: "photo"))

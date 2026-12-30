@@ -361,8 +361,8 @@ func refitted(item) {
 func selection() = ["items": items, "selected": selectedItem]
 func status() = ["orientation": rotation, "isHorizontalFlipped": mirrored, "dimensions": aspect,
     "fixedDimensions": fixedSize == nil ? nil : preset, "didApplyInitialSettings": initialized]
-func currentEdit() = [...status(), ...selection(), "rect": rect(rx, ry, rw, rh), "crop": placed,
-    "width": pixelWidth(), "height": pixelHeight(), "revision": revision, "undo": undoStack, "redo": redoStack]
+func currentEdit() = [...status(), "rect": rect(rx, ry, rw, rh), "crop": placed, "width": pixelWidth(), "height": pixelHeight(), "revision": revision,
+    "history": ["items": items, "selectedItem": selectedItem, "undoStack": undoStack, "redoStack": redoStack]]
 
 on canvasSize(width, height) {
     if width > 8 && height > 8 && sourceWidth > 0 && sourceHeight > 0 {
