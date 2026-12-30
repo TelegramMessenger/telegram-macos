@@ -130,9 +130,30 @@ test "local and protected menus keep their options and routing" {
         ["title": "Delete", "id": "delete", "icon": "menu_delete", "destructive": true]
     ]])
     handle("rowMenu", args: ["goto"])
-    handle("rowMenu", args: ["delete"])
     expectCall("ui.publish", args: [["goto", "r42_0_8"]])
-    expectCall("downloads.delete", args: ["r42_0_8"])
+}
+
+test "Delete asks about the file first" {
+    menu("r42_0_70")
+    handle("rowMenu", args: ["delete"])
+    expectCall("ui.ask", args: [["title": "Report.pdf", "text": "Media and documents will stay in the cloud and can be re-downloaded if you need them again.",
+        "ok": "Delete", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("downloads.delete", count: 0)
+}
+
+test "Cancel keeps the downloaded file" {
+    scenario("cancelled")
+    menu("r42_0_70")
+    handle("rowMenu", args: ["delete"])
+    expectCall("ui.ask", count: 1)
+    expectCall("downloads.delete", count: 0)
+}
+
+test "a yes deletes the downloaded file once" {
+    scenario("confirmed")
+    menu("r42_0_70")
+    handle("rowMenu", args: ["delete"])
+    expectCall("downloads.delete", args: ["r42_0_70"], count: 1)
 }
 
 test "removing recent rows leaves active downloads visible" {

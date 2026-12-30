@@ -358,3 +358,22 @@ test "a yes removes the emoji pack once" {
     handle("packMenuPicked", args: ["remove"])
     expectCall("stickers.remove", args: ["emoji", "7"], count: 1)
 }
+
+test "Cancel keeps the recent reactions" {
+    scenario("cancelled")
+    set(mode: "reaction", catalog: ["ready": true, "premium": true, "topReactions": [["kind": "builtin", "id": "👍", "item": ["id": "0_1", "stickerText": "👍"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "reactions": nil, "packs": [], "categories": []])
+    handle("change", args: ["catalog"])
+    tap("clearRecent")
+    expectCall("ui.ask", args: [["title": "Recently Used", "text": "This action can't be undone", "ok": "Clear", "cancel": "Cancel", "destructive": true]], count: 1)
+    expectCall("stickers.clearReactions", count: 0)
+}
+
+test "a yes clears the recent reactions once" {
+    scenario("confirmed")
+    set(mode: "reaction", catalog: ["ready": true, "premium": true, "topReactions": [["kind": "builtin", "id": "👍", "item": ["id": "0_1", "stickerText": "👍"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "reactions": nil, "packs": [], "categories": []])
+    handle("change", args: ["catalog"])
+    tap("clearRecent")
+    expectCall("stickers.clearReactions", count: 1)
+}
