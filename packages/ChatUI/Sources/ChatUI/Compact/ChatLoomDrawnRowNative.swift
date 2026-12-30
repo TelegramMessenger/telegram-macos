@@ -826,7 +826,7 @@ final class ChatLoomDrawnRowNative {
         let presentation = item.chatInteraction.presentation
         let stampRegions: [ChatLoomTextBubble.Region] = [.sending, .failed]
         let inStamp = target.region(at: local) != .effect && (target.time?.contains(local) == true || target.region(at: local).map { stampRegions.contains($0) } == true)
-        if !item.chatInteraction.isLogInteraction, !item.chatInteraction.disableSelectAbility, !target.actions.sending,
+        if !item.chatInteraction.isLogInteraction, !item.chatInteraction.disableSelectAbility || target.actions.isFailed && item.chatInteraction.mode != .preview, !target.actions.sending,
            presentation.state != .selecting, inStamp, let time = target.time ?? target.regions.first(where: { $0.frame.contains(local) })?.frame {
             if target.actions.isFailed, let messageId = item.message?.id {
                 target.actions.resendFailed(messageId)
