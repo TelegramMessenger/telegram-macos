@@ -22,9 +22,20 @@ TOKEN = re.compile(r'^(?:\.([A-Za-z][A-Za-z0-9]*)|"([A-Za-z][A-Za-z0-9]*)(?:@[0-
 COLOR_CALL = re.compile(r'^color\(\s*(?:\.([A-Za-z][A-Za-z0-9]*)|"([A-Za-z][A-Za-z0-9]*)")')
 
 
+class Unreadable(ValueError):
+    pass
+
+
+def relative(path):
+    return os.path.relpath(os.path.join(ROOT, path), ROOT).replace(os.sep, "/")
+
+
 def read(path):
-    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-        return f.read()
+    try:
+        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+            return f.read()
+    except UnicodeDecodeError as error:
+        raise Unreadable("%s is not UTF-8" % relative(path)) from error
 
 
 def read_prelude():
@@ -581,8 +592,7 @@ def generate():
     measure = Measure()
     texts = []
     for path in screen_files():
-        with open(path, encoding="utf-8") as f:
-            text = strip_comments(f.read())
+        text = strip_comments(read(path))
         texts.append(text)
         measure.scan(text)
     sections = render(measure, texts, components)
@@ -604,7 +614,12 @@ def main():
     parser.add_argument("--check", action="store_true", help="exit 1 when the committed guide differs from a fresh one")
     parser.add_argument("--stdout", action="store_true", help="print instead of writing")
     options = parser.parse_args()
-    text = generate()
+    try:
+        text = generate()
+    except Unreadable as error:
+        sys.exit("design-guide: %s" % error)
+    except OSError as error:
+        sys.exit("design-guide: %s: %s" % (relative(error.filename or ""), error.strerror))
     target = os.path.join(ROOT, OUTPUT)
     if options.stdout:
         sys.stdout.write(text)
@@ -612,7 +627,7 @@ def main():
     if options.check:
         try:
             current = read(OUTPUT)
-        except OSError:
+        except (OSError, Unreadable):
             current = ""
         if current != text:
             sys.stderr.write("%s is stale; run python3 -I tools/loom/design-guide.py\n" % OUTPUT)
