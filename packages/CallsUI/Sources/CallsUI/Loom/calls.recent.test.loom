@@ -221,6 +221,27 @@ test "a conference keeps the first participant direction" {
     expect(callStatus(callPresentation(data.calls[0]), false, 0, "Group", "Missed", "Outgoing", "Incoming") == "Group")
 }
 
+test "a missed group call says so and one that took place shows how long it was" {
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["g"],
+        "first": ["incoming": true], "last": ["incoming": true, "timestamp": 1000], "action": ["kind": "conference", "isMissed": true]]]])
+    expect(contains(element("g").text, "Ada Missed"))
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["g"],
+        "first": ["incoming": false], "last": ["incoming": false, "timestamp": 1000], "action": ["kind": "conference", "isMissed": false, "duration": 1500]]]])
+    expect(contains(element("g").text, "Ada Group Call (25 min)"))
+}
+
+test "a group call that goes on, was declined by others or stands for several has no duration" {
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["g"],
+        "first": ["incoming": true], "last": ["incoming": true, "timestamp": 1000], "action": ["kind": "conference", "isMissed": false]]]])
+    expect(contains(element("g").text, "Ada Group Call ") && !contains(element("g").text, "("))
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["g"],
+        "first": ["incoming": false], "last": ["incoming": false, "timestamp": 1000], "action": ["kind": "conference", "isMissed": true]]]])
+    expect(contains(element("g").text, "Ada Group Call ") && !contains(element("g").text, "("))
+    set(data: ["ready": true, "calls": [["id": "g", "title": "Ada", "avatar": "", "messageIds": ["f", "g"],
+        "first": ["incoming": true], "last": ["incoming": true, "timestamp": 1000], "action": ["kind": "conference", "isMissed": false, "duration": 1500]]]])
+    expect(contains(element("g").text, "Ada (2) Group Call ") && !contains(element("g").text, "min"))
+}
+
 test "callWhen words today, yesterday and older calls" {
     expect(callWhen(1797491968, 1797495568, "en_US", "America/New_York") == "2:19 AM")
     expect(callWhen(1797409168, 1797495568, "en_US", "America/New_York") == "yesterday at 3:19 AM")
