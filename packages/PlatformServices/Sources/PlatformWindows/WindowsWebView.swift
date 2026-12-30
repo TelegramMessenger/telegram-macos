@@ -239,7 +239,7 @@ final class WindowsWebView: DesktopWebView, WindowsWebPageClient {
         switch event {
         case let .decide(navigation, answer):
             let target: PlatformWebNavigationRequest.Target = navigation.isFrame ? .subframe : .mainFrame
-            decide(URL(string: navigation.url), isLink: navigation.isUserInitiated, target: target, answer)
+            decide(URL(string: navigation.url), isLink: navigation.isUserInitiated, target: target, isFromMainFrame: !navigation.isFrame, answer)
         case let .committed(id): commit(id)
         case let .completed(id, status): complete(id, status)
         case let .download(id): interrupt(id)
