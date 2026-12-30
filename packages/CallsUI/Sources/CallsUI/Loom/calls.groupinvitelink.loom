@@ -15,6 +15,7 @@ state link = ""
 state shareMode = false
 state canRevoke = false
 state pending = ""
+state askingRevoke = false
 
 func linkMenu(canRevoke) = [
     ["id": "copy", "title": l10n("Modal.CopyLink"), "icon": "menu_copy_link"]
@@ -30,12 +31,22 @@ on copyLink() {
         ui.toast(l10n("Share.Link.Copied"))
     }
 }
+on shareLink() {
+    if pending != "revoke" {
+        ui.publish(link)
+    }
+}
 on linkMenuPicked(choice) {
     if choice == "copy" {
         emit("copyLink")
-    } else {
-        let answer = choice == "revoke" && canRevoke && pending == "" ? await ui.ask(removals.inviteLink(true, false)) : nil
-        if answer?.ok && pending == "" {
+    } else if choice == "revoke" && canRevoke && pending == "" && !askingRevoke {
+        askingRevoke = true
+        var answer = nil
+        try {
+            answer = await ui.ask(removals.inviteLink(true, false))
+        } catch _ {}
+        askingRevoke = false
+        if answer?.ok && canRevoke && pending == "" {
             pending = "revoke"
             try {
                 let replacement = await calls.revokeConferenceLink(conference, link)
@@ -50,7 +61,7 @@ on linkMenuPicked(choice) {
     }
 }
 on link(url) {
-    if url == "open" && !shareMode && pending == "" {
+    if url == "open" && !shareMode && pending == "" && !askingRevoke {
         pending = "join"
         try {
             await calls.joinConference(conference)
@@ -91,14 +102,14 @@ FillScreen(bottom: 0) {
                     RowTrailing(pending: pending == "revoke") {
                         MoreActionsButton(ink: "grayIcon", scale: 1.03)
                             .accessibility(l10n("VoiceOver.Common.More"), role: "button")
-                            .onTap { ui.menu("linkMenuPicked", linkMenu(canRevoke)) }.id("more")
+                            .onTap { if pending != "revoke" && !askingRevoke { ui.menu("linkMenuPicked", linkMenu(canRevoke)) } }.id("more")
                     }.busy(pending == "revoke").margin(trailing: 10)
                 }.pixelCenter("round").fillWidth()
             }.fillWidth().clip().margin(h: infoInset)
             SectionGap()
             Grid(columns: 2) {
                 InviteLinkButton(title: l10n("GroupCall.InviteLinks.CopyLink"), id: "copy").onTap { emit("copyLink") }.disabled(pending == "revoke")
-                InviteLinkButton(title: l10n("GroupCall.InviteLinks.ShareLink"), id: "share").onTap { ui.publish(link) }.disabled(pending == "revoke")
+                InviteLinkButton(title: l10n("GroupCall.InviteLinks.ShareLink"), id: "share").onTap { emit("shareLink") }.disabled(pending == "revoke")
             }.opacity(pending == "revoke" ? 0.5 : 1).spacing(10).padding(h: infoInset).fillWidth()
             if !shareMode {
                 VStack(spacing: 0) {
