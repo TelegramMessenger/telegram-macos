@@ -184,6 +184,25 @@ final class ChatListTextTests: XCTestCase {
                                      .init(location: 6, length: 2, style: emoji)])
     }
 
+    func testPreviewPrefixDropsLooseMarksInAnyText() {
+        func units(_ text: String) -> [UInt16] { Array(ChatListPreviewText(text).previewPrefix(lines: 1).text.utf16) }
+        XCTAssertEqual(units("\n\u{300}\u{200D}a"), [0x0A, 0x200D, 0x61])
+        XCTAssertEqual(units("\u{300}\u{94D}\u{200D}🏽"), [0x200D, 0xD83C, 0xDFFD])
+        let pieces = ["\n", "\u{1}", " ", "a", "\u{300}", "\u{33D}", "\u{200D}", "👍", "🏽", "\u{FE0F}", "\u{20E3}", "क", "\u{94D}", "\r\n", "🇫"]
+        for _ in 0 ..< 3_000 {
+            let text = (0 ..< 8).map { _ in pieces.randomElement() ?? "" }.joined(), source = Array(text.utf16)
+            let (end, removals) = text.previewCut(lines: 1, emojis: [])
+            XCTAssertTrue(zip(removals, removals.dropFirst()).allSatisfy { NSMaxRange($0) <= $1.location }, "\(removals)")
+            XCTAssertEqual(units(text), (0 ..< end).filter { unit in !removals.contains { $0.contains(unit) } }.map { source[$0] }, "\(source)")
+        }
+    }
+
+    func testLongRunsOfMarksAreSortedAndOtherTextStays() {
+        let high = String(repeating: "\u{301}", count: 40), low = String(repeating: "\u{323}", count: 40)
+        XCTAssertEqual(Array("x\(high)\(low)z".sortedMarks.unicodeScalars), Array("x\(low)\(high)z".unicodeScalars))
+        for text in ["", "plain", "Привет, 你好 👩🏽‍💻", "e\u{301}\u{323}", "x\(low)\(high)z"] { XCTAssertEqual(Array(text.sortedMarks.utf16), Array(text.utf16)) }
+    }
+
     func testDeletingAnyPartOfACustomEmojiDropsItsMark() {
         let emoji = "👩🏽‍💻"
         for range in [0..<2, 2..<4, 5..<7, 0..<7] {

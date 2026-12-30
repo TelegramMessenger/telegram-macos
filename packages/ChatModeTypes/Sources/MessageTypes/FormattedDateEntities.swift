@@ -8,7 +8,8 @@ public extension EngineRawMessage {
     }
 }
 
-public func resolveFormattedDateEntities(_ text: String, entities: [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) {
+public func resolveFormattedDateEntities(_ input: String, entities: [MessageTextEntity], normalize: (String) -> String = { $0 }) -> (text: String, entities: [MessageTextEntity]) {
+    let text = normalize(input)
     var dateEntities: [(entityIndex: Int, range: Range<Int>, format: MessageTextEntityType.DateTimeFormat, date: Int32)] = []
     for (index, entity) in entities.enumerated() {
         if case let .FormattedDate(format?, date) = entity.type {
@@ -117,5 +118,5 @@ public func resolveFormattedDateEntities(_ text: String, entities: [MessageTextE
         let upper = mapOffset(entity.range.upperBound, isUpperBound: true)
         mapped.append(MessageTextEntity(range: lower ..< max(lower, upper), type: entity.type))
     }
-    return (result, mapped)
+    return (normalize(result), mapped)
 }

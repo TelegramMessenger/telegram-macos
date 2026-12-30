@@ -16,6 +16,7 @@ public struct ChatListPreviewText: Equatable {
         case italic, mono, strike
 
         var isFont: Bool { self == .italic || self == .mono }
+        var isEmoji: Bool { if case .emoji = self { true } else { false } }
 
         public var isLocalEmoji: Bool {
             guard case let .emoji(_, _, file) = self else { return false }
@@ -38,7 +39,7 @@ public struct ChatListPreviewText: Equatable {
     }
 
     public static let clown = "🤡"
-    public static let previewCharactersPerLine = String.previewCharactersPerLine
+    public static let previewCharactersPerLine = 400
 
     public private(set) var text: String
     public private(set) var marks: [Mark]
@@ -58,29 +59,18 @@ public struct ChatListPreviewText: Equatable {
 
     public var coalescedMarks: [Mark] {
         guard marks.count > 1 else { return marks }
-        var styles: [Style] = []
-        var input: [UInt32] = []; input.reserveCapacity(marks.count * 4)
+        var styles: [Style] = [], input: [UInt32] = []; input.reserveCapacity(marks.count * 4)
         for mark in marks {
-            let isEmoji: UInt32
-            let styleId: UInt32
-            if case .emoji = mark.style {
-                isEmoji = 1; styleId = UInt32(styles.count); styles.append(mark.style)
-            } else {
-                isEmoji = 0
-                if let existing = styles.firstIndex(of: mark.style) { styleId = UInt32(existing) } else { styleId = UInt32(styles.count); styles.append(mark.style) }
-            }
-            input.append(UInt32(max(0, mark.location))); input.append(UInt32(max(0, mark.end))); input.append(styleId); input.append(isEmoji)
+            let known = mark.style.isEmoji ? nil : styles.firstIndex(of: mark.style)
+            input += [UInt32(max(0, mark.location)), UInt32(max(0, mark.end)), UInt32(known ?? styles.count), mark.style.isEmoji ? 1 : 0]
+            if known == nil { styles.append(mark.style) }
         }
         var output = [UInt32](repeating: 0, count: 1 + marks.count * 4)
         guard telegram_message_preview_coalesced(0, input, input.count * 4, &output, output.count * 4) == TELEGRAM_RUST_DONE else { return marks }
-        let count = Int(output[0])
-        var result: [Mark] = []; result.reserveCapacity(count)
-        for i in 0 ..< count {
-            let b = 1 + i * 4
-            let lo = Int(output[b]), hi = Int(output[b + 1])
-            result.append(Mark(location: lo, length: hi - lo, style: styles[Int(output[b + 2])]))
+        return (0 ..< Int(output[0])).map { i in
+            let mark = output[(1 + i * 4)...].prefix(3).map(Int.init)
+            return Mark(location: mark[0], length: mark[1] - mark[0], style: styles[mark[2]])
         }
-        return result
     }
     public var isEmpty: Bool { text.isEmpty }
 
@@ -125,7 +115,7 @@ public struct ChatListPreviewText: Equatable {
             let range = mark.location..<mark.end
             let stretches = inherits && keep(mark)
             let parts = stretches || deletes ? edits.remap(range).map { [$0] } ?? [] : edits.remaining(range)
-            if !stretches, case .emoji = mark.style, parts.map(\.count) != [mark.length] { continue }
+            if !stretches, mark.style.isEmoji, parts.map(\.count) != [mark.length] { continue }
             moved += parts.map { Mark(location: $0.lowerBound, length: $0.count, style: mark.style) }
         }
         for (range, index) in zip(edits.ranges, edits.indices).reversed() {
@@ -137,11 +127,7 @@ public struct ChatListPreviewText: Equatable {
         return edits
     }
 
-    public mutating func singleLine() {
-        if text.utf8.contains(0x0A) {
-            text = text.replacingOccurrences(of: "\n", with: " ")
-        }
-    }
+    public mutating func singleLine() { if text.utf8.contains(0x0A) { text = text.replacingOccurrences(of: "\n", with: " ") } }
 
     mutating func removeBoldMarkers() {
         let source = text as NSString
@@ -185,14 +171,13 @@ public struct ChatListPreviewText: Equatable {
 
     mutating func applyStyles(_ entities: [MessageTextEntity], offset: Int) {
         for entity in entities {
-            let style: Style
-            switch entity.type {
-            case .Strikethrough: style = .strike
-            case .Italic: style = .italic
-            case .Code, .Pre: style = .mono
-            default: continue
+            let style: Style? = switch entity.type {
+            case .Strikethrough: .strike
+            case .Italic: .italic
+            case .Code, .Pre: .mono
+            default: nil
             }
-            mark(NSRange(location: entity.range.lowerBound + offset, length: entity.range.count), style)
+            if let style { mark(NSRange(location: entity.range.lowerBound + offset, length: entity.range.count), style) }
         }
     }
 
@@ -201,8 +186,7 @@ public struct ChatListPreviewText: Equatable {
         for separator in ["\u{2028}", "\u{fffc}"] {
             result.text = result.text.replacingOccurrences(of: separator, with: "\n", options: .literal)
         }
-        let text = result.text
-        let whitespace = CharacterSet.whitespacesAndNewlines
+        let text = result.text, whitespace = CharacterSet.whitespacesAndNewlines
         var rest = text[(text.unicodeScalars.firstIndex { !whitespace.contains($0) } ?? text.endIndex)...]
         while let last = rest.indices.last, let space = rest.unicodeScalars[last...].lastIndex(where: whitespace.contains) { rest = rest[..<space] }
         result.replace([NSRange(rest.endIndex..., in: text), NSRange(..<rest.startIndex, in: text)].map { ($0, "") })
@@ -210,10 +194,7 @@ public struct ChatListPreviewText: Equatable {
     }
 
     public func previewPrefix(lines: Int) -> ChatListPreviewText {
-        let emojis = marks.compactMap { mark -> NSRange? in
-            guard case .emoji = mark.style else { return nil }
-            return NSRange(location: mark.location, length: mark.length)
-        }
+        let emojis = marks.filter(\.style.isEmoji).map { NSRange(location: $0.location, length: $0.length) }
         let (end, removals) = text.previewCut(lines: lines, emojis: emojis)
         var result = self
         result.replace((removals + [NSRange(end..<length)]).reversed().map { ($0, "") }, inherits: false)

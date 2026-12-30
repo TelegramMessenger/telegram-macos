@@ -146,9 +146,9 @@ public enum ChatMessageEntities {
     public static func entitySpans(_ text: String, entities: [MessageTextEntity], message: EngineMessage?, context: any AccountContextProtocol, fontSize: CGFloat,
                                    textColor: PlatformColor, linkColor: PlatformColor, codeColor: PlatformColor, emoji: ChatTextSpans.EmojiSource?, blocks: ChatTextSpans.Blocks?,
                                    underlineLinks: Bool = false, link: @escaping (MessageTextEntityType, String) -> Any?) -> ChatTextSpans {
-        let resolved = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
+        let resolved = resolveFormattedDateEntities(text, entities: entities, normalize: { $0.sortedMarks })
         let shown = linkedEntities(concatMessageAttributes(resolved.entities), in: resolved.text, link: link)
-        return ChatTextSpans(message: resolved.text, entities: shown, fontSize: fontSize, color: textColor, linkColor: linkColor, codeColor: codeColor, spoilers: true,
+        return ChatTextSpans(message: resolved.text, marksSorted: true, entities: shown, fontSize: fontSize, color: textColor, linkColor: linkColor, codeColor: codeColor, spoilers: true,
                              emoji: emoji, blocks: blocks, dates: { formattedDateData($0, date: $1, messageId: message?.id, context: context) }, underlineLinks: underlineLinks, link: link)
             ?? ChatTextSpans(resolved.text, color: textColor, font: .normal(fontSize))
     }
@@ -156,12 +156,9 @@ public enum ChatMessageEntities {
     public static func linkedEntities(_ entities: [MessageTextEntity], in text: String, link: (MessageTextEntityType, String) -> Any?) -> [MessageTextEntity] {
         let source = text as NSString
         return entities.filter { entity in
-            switch entity.type {
-            case .Custom:
-                let range = NSIntersectionRange(NSRange(location: entity.range.lowerBound, length: entity.range.count), NSRange(location: 0, length: source.length))
-                return link(entity.type, source.substring(with: range)) != nil
-            default: return true
-            }
+            guard case .Custom = entity.type else { return true }
+            let range = NSIntersectionRange(NSRange(location: entity.range.lowerBound, length: entity.range.count), NSRange(location: 0, length: source.length))
+            return link(entity.type, source.substring(with: range)) != nil
         }
     }
 
@@ -182,7 +179,7 @@ public enum ChatMessageEntities {
                                  spoilers: Bool = false, emoji: ChatTextSpans.EmojiSource? = nil, blocks: ChatTextSpans.Blocks? = nil,
                                  mediaDuration: Double? = nil, timecode: @escaping (Double?) -> Void = { _ in }) -> ChatTextSpans? {
         let isMonoforum = message.peers[message.id.peerId]?.isMonoForum == true
-        let (text, original) = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
+        let (text, original) = resolveFormattedDateEntities(text, entities: entities, normalize: { $0.sortedMarks })
         let entities = addTimecodeEntities(text, entities: original, mediaDuration: mediaDuration) ?? original
         let resolve: (MessageTextEntityType, String) -> Any? = { type, text in
             linkValue(type, text: text, message: message, context: context, openInfo: openInfo, botCommand: botCommand, hashtag: hashtag,
@@ -199,7 +196,7 @@ public enum ChatMessageEntities {
                 return true
             }
         }, in: text, link: resolve)
-        return ChatTextSpans(message: text, entities: shown, fontSize: fontSize, color: textColor, linkColor: linkColor, codeColor: monospacedCode,
+        return ChatTextSpans(message: text, marksSorted: true, entities: shown, fontSize: fontSize, color: textColor, linkColor: linkColor, codeColor: monospacedCode,
                              spoilers: spoilers, emoji: emoji, blocks: blocks, dates: { formattedDateData($0, date: $1, messageId: message.id, context: context) }, link: resolve)
     }
 }

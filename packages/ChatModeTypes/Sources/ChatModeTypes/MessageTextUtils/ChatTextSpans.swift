@@ -106,11 +106,11 @@ public struct ChatTextSpans {
         self.init(LoomParsedSpans(LoomRichText(string: rich.string, runs: [])), color: color, font: font)
     }
 
-    public init?(message text: String, entities: [MessageTextEntity], fontSize: CGFloat, color: PlatformColor, linkColor: PlatformColor? = nil,
+    public init?(message text: String, marksSorted: Bool = false, entities: [MessageTextEntity], fontSize: CGFloat, color: PlatformColor, linkColor: PlatformColor? = nil,
                  codeColor: PlatformColor? = nil, spoilers: Bool = false, emoji: EmojiSource? = nil, blocks: Blocks? = nil,
                  dates: ((MessageTextEntityType.DateTimeFormat?, Int32) -> TextViewFormattedDateData)? = nil,
                  underlineLinks: Bool = false, link: ((MessageTextEntityType, String) -> Any?)? = nil) {
-        let normalized = text.normalizedMarkOrder
+        let normalized = marksSorted ? text : text.sortedMarks
         guard !entities.isEmpty else {
             self.init(normalized, color: color, font: .normal(fontSize))
             return
