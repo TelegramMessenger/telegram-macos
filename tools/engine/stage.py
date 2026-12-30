@@ -231,16 +231,19 @@ def generated_api(cache, *, jobs=None):
         publish_stamp(program_stamp, generator_stamp(program.read_bytes()))
         revision.write_bytes(generator_stamp(extended(companion).read_bytes()))
     if saved is None or saved != (source_stamp(inputs, output) if changed else current):
-        stamp.unlink(missing_ok=True)
-        shutil.rmtree(output, ignore_errors=True)
-        output.mkdir(parents=True)
-        source = cache / "swift_scheme.tl"
-        write(source, scheme)
-        run(program, source, output, stdout=subprocess.DEVNULL)
-        if not any(path.stat().st_size for path in output.glob("*.swift")):
-            sys.exit("SwiftTL did not generate the TelegramApi sources")
-        write(source, source_stamp(inputs, output))
-        files.rename(source, stamp)
+        with tempfile.TemporaryDirectory(dir=extended(cache), ignore_cleanup_errors=True) as scratch:
+            source = Path(scratch) / "swift_scheme.tl"
+            made = Path(scratch) / "api"
+            made.mkdir()
+            write(source, scheme)
+            run(program, source, made, stdout=subprocess.DEVNULL)
+            if not any(path.stat().st_size for path in made.glob("*.swift")):
+                sys.exit("SwiftTL did not generate the TelegramApi sources")
+            pending = Path(scratch) / stamp.name
+            write(pending, source_stamp(inputs, made))
+            stamp.unlink(missing_ok=True)
+            files.mirror(made, output)
+            files.rename(pending, stamp)
     return output, companion
 
 
