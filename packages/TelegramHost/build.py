@@ -383,6 +383,8 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
             if bridge is False:
                 raise LookupError("unverified external loom_bridge")
             options += (bridge,)
+        if SYSTEM == "Windows" and name == "loom-app-host" and "LOOM_HOST_LIBRARY" in environment:
+            options += (window_link_input(environment["LOOM_HOST_LIBRARY"]),)
         raw = stamp.digest(paths, *options, read=read_raw)
         if not raw or ready is None:
             return raw
@@ -514,6 +516,8 @@ def is_ready(folder, name, known):
 def helpers_can_run(ready, output):
     if SYSTEM == "Darwin":
         return True
+    if SYSTEM == "Windows" and "LoomApps" in HELPERS and not current_window_library(ready):
+        return False
     return all(executable(folder / PROGRAM(name)) for names in HELPERS.values() for name in names
                for folder in (ready / name, output))
 
@@ -634,15 +638,27 @@ def helper_window_library(library):
             os.environ["LOOM_HOST_LIBRARY"] = previous
 
 
+def window_link_input(library):
+    return [library, hashlib.sha256((Path(library) / "loom_gpui.lib").read_bytes()).hexdigest()]
+
+
+def current_window_library(ready):
+    try:
+        record = json.loads((ready / "loom-app-host/window-library.json").read_text(encoding="utf-8"))
+        if isinstance(record, list) and len(record) == 2 and isinstance(record[0], str):
+            folder = Path(record[0])
+            if folder.is_absolute() and record == window_link_input(record[0]) and (
+                    hashlib.sha256((folder / "loom_gpui.dll.lib").read_bytes()).hexdigest() == record[1]):
+                return record[0]
+    except (OSError, ValueError):
+        pass
+
+
 def saved_window_library(ready):
     if SYSTEM != "Windows" or "LoomApps" not in HELPERS:
         return None
-    try:
-        library = json.loads((ready / "loom-app-host/window-library.json").read_text(encoding="utf-8"))
-        if isinstance(library, str) and Path(library).is_absolute() and (Path(library) / "loom_gpui.lib").is_file():
-            return library
-    except (OSError, ValueError):
-        pass
+    if library := current_window_library(ready):
+        return library
     sys.exit("--only-app needs the window library used by loom-app-host. Run build.py once without --only-app")
 
 
@@ -651,8 +667,9 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers", *, libraries=H
         built = build_helpers_locked(output, jobs, ready, libraries)
         if window is not None and "LoomApps" in HELPERS:
             record = ready / "loom-app-host/window-library.json"
-            if override_changed(record, window):
-                record_override(record, window)
+            linked = window_link_input(window)
+            if override_changed(record, linked):
+                record_override(record, linked)
         return built
 
 
@@ -680,6 +697,8 @@ def build_helpers_fingerprinted(output, jobs, ready, declared, anyway, deferred)
         if not folders:
             stamp.begin(bundles)
         bridge = bridges.get(name)
+        if SYSTEM == "Windows" and name == "loom-app-host" and "LOOM_HOST_LIBRARY" in os.environ:
+            bridge = [bridge, window_link_input(os.environ["LOOM_HOST_LIBRARY"])] if bridge is not False else False
         if not one and "LOOM_RUST_LIBRARY" in os.environ:
             bridge = False
         folders.add(build_helper(package, name, ready / name, jobs, bridge, paths))
@@ -1255,7 +1274,8 @@ def build_client(options, engine, scratch):
         speech_library()
     folders, information = variables(engine, library, native_library), app_information(PACKAGE, options.configuration.capitalize())
     if options.only_app and SYSTEM != "Darwin":
-        if checked_window is not None and checked_window != folders["LOOM_HOST_LIBRARY"]:
+        if checked_window is not None and (checked_window != folders["LOOM_HOST_LIBRARY"]
+                                           or current_window_library(helpers) != checked_window):
             sys.exit("--only-app cannot reuse loom-app-host because the window library moved. Run build.py once without --only-app")
         current, unfinished = stamp.saved(calls), (calls / stamp.UNFINISHED).is_file()
         if current != checked or unfinished:
