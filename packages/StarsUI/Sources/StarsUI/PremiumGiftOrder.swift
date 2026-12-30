@@ -140,13 +140,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
                 return "paid"
             } |> `catch` { error in
                 manager.finishAllTransactions()
-                switch error {
-                case .generic, .assignFailed: return .single("unknown")
-                case .network: return .single("network")
-                case .notAllowed: return .single("notAllowed")
-                case .cantMakePayments: return .single("cantMakePayments")
-                case .cancelled: return .single("storeCancelled")
-                }
+                return .single(error.loomCode)
             }
         } |> afterDisposed {
             delay.dispose()

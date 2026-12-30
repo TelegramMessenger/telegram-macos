@@ -1,5 +1,4 @@
 import ChatModeTypes
-import Colors
 import Foundation
 import InlineStickerLayer
 import HiddenChats
@@ -184,31 +183,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         let elementId = "gift." + giftKey
         let source = view.map { LoomModalSource.element(elementId, in: $0) } ?? .automatic
 
-        let transaction = StarsContext.State.Transaction(
-            flags: [],
-            id: "",
-            count: .init(amount: .init(value: option.gift.generic?.price ?? 0, nanos: 0), currency: .stars),
-            date: option.date,
-            peer: .peer(toPeer),
-            title: "",
-            description: nil,
-            photo: nil,
-            transactionDate: nil,
-            transactionUrl: nil,
-            paidMessageId: nil,
-            giveawayMessageId: nil,
-            media: [],
-            subscriptionPeriod: nil,
-            starGift: option.gift,
-            floodskipNumber: nil,
-            starrefCommissionPermille: nil,
-            starrefPeerId: nil,
-            starrefAmount: nil,
-            paidMessageCount: nil,
-            premiumGiftMonths: nil,
-            adsProceedsFromDate: nil,
-            adsProceedsToDate: nil
-        )
+        let transaction = StarsContext.State.Transaction.giftPlaceholder(option.gift, amount: option.gift.generic?.price ?? 0, date: option.date, peer: .peer(toPeer))
 
         switch option.gift {
         case let .unique(gift):

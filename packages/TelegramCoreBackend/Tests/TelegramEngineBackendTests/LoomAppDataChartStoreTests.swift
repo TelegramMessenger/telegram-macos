@@ -8,11 +8,6 @@ final class LoomAppDataChartStoreTests: XCTestCase {
     private let json = #"{"columns":[["x",1700000000000,1700086400000],["y0",10,20]],"types":{"x":"x","y0":"line"},"names":{"y0":"Views"},"colors":{"y0":"BLUE#007AFF"}}"#
     private let charts = LoomAppDataChartStore()
 
-    private func fields(_ value: Value) -> LoomRecord {
-        guard case let .record(record) = value else { return LoomRecord() }
-        return record
-    }
-
     func testALoadedGraphBecomesAChartThatKeepsItsSource() {
         let first = charts.record("views", .Loaded(token: nil, data: json), kind: .lines, seriesCount: 2)
         let record = fields(first)

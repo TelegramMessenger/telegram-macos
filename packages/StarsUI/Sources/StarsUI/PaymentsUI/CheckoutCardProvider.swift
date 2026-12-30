@@ -3,6 +3,7 @@ import FoundationNetworking
 #endif
 import AppAnalytics
 import Foundation
+import Localization
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
@@ -22,8 +23,11 @@ public final class CheckoutShippingRequest: LoomPageBackend {
     }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-        guard read.operation == .requestedInfo else { return nil }
-        emit(LoomAppDataUpdate(initial))
+        switch read.operation {
+        case .requestedInfo: emit(LoomAppDataUpdate(initial))
+        case .paymentCountries: emit(LoomAppDataUpdate(CheckoutCardProvider.billingCountries()))
+        default: return nil
+        }
         return {}
     }
 
@@ -65,6 +69,32 @@ public final class CheckoutCardProvider: LoomPageBackend {
         self.publishableKey = publishableKey
         self.isTesting = isTesting
         self.provider = provider
+    }
+
+    static func billingCountries(from bundle: Bundle = .main) -> Value {
+        guard let url = bundle.url(forResource: "countries", withExtension: nil), let data = try? String(contentsOf: url, encoding: .utf8) else { return .list([]) }
+        let locale = Locale(identifier: appCurrentLanguage.languageCode)
+        let countries = data.split(whereSeparator: \.isNewline).compactMap { line -> Value? in
+            let fields = line.split(separator: ";", omittingEmptySubsequences: false)
+            guard fields.count >= 3 else { return nil }
+            return .record(["id": .string(String(fields[1])), "title": .string(locale.localizedString(forRegionCode: String(fields[1])) ?? String(fields[2]))])
+        }
+        return .list(countries)
+    }
+
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .billing else { return nil }
+        let countries = Self.billingCountries()
+        let center = NotificationCenter.default
+        let publish = {
+            let date = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: Date())
+            emit(LoomAppDataUpdate(["countries": countries, "month": .int(date.month ?? 0), "year": .int(date.year ?? 0)]))
+        }
+        let observers = [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { _ in publish() }
+        }
+        publish()
+        return { observers.forEach { center.removeObserver($0) } }
     }
 
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {

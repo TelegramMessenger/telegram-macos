@@ -1,16 +1,14 @@
 import ChatModeTypes
-import InlineStickerLayer
 import Foundation; import FeatureNavigation
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import PlatformServices
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
-import TelegramUtils
 
 public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol
@@ -39,11 +37,8 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let avatars = giftPeerAvatars(context: context)
         avatars.update([myPeer._asPeer()])
-        avatars.inlineEmoji = { [weak context] id, size, tint in
-            context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
-        }
         screen.state["recipientIsAccount"] = .bool(peer.id == context.peerId)
         screen.stickers = gift.map { [$0.file] } ?? []
         screen.layers = GiftStickerHost.layers(context) { [weak self] in $0 == "preview" ? self?.gift?.file : nil }
@@ -70,9 +65,9 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
             "liteAnimations": .bool(context.isLite(.animations)),
             "reduceMotion": .bool(Platform.current.accessibility.reduceMotion),
             "isDark": .bool(presentation.colors.isDark),
-            "serviceTextColor": .string(StarGiftLoomFormat.hex(presentation.chatServiceItemTextColor)),
-            "serviceBlurTint": .string(StarGiftLoomFormat.hex(presentation.blurServiceColor)),
-            "barTrackColor": .string(StarGiftLoomFormat.hex(theme.colors.grayForeground)),
+            "serviceTextColor": .string(LoomColorHex.clampedSRGB(presentation.chatServiceItemTextColor)),
+            "serviceBlurTint": .string(LoomColorHex.clampedSRGB(presentation.blurServiceColor)),
+            "barTrackColor": .string(LoomColorHex.clampedSRGB(theme.colors.grayForeground)),
             "appearanceRev": .int(rev),
             "timeDifference": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970)),
         ]
@@ -117,15 +112,8 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
         return LoomScreens.present("stars.auctionbid", context: context, native: ["request": request], window: call.window(in: context)) != nil
     }
 
-    func author(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ anchor: String, _ call: LoomCall) {
-        guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchor), let event = Platform.current.input.currentEvent else { return }
-        let window = call.window(in: context)
-        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
-        let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { [weak context] in
-            guard let context else { return }
-            LoomModals.closeAll(in: window)
-            context.pushChat(peer.id)
-        }
-        LoomMenuHost.present(items, event: event, for: anchor)
+    func openAuthor(_ peer: EnginePeer, _ call: LoomCall) {
+        LoomModals.closeAll(in: call.window(in: context))
+        context.pushChat(peer.id)
     }
 }

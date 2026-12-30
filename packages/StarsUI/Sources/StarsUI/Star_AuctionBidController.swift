@@ -8,7 +8,6 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
-import TelegramUtils
 
 public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
     private let auction: GiftAuctionContext
@@ -90,6 +89,10 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
     }
 
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        if case let .acquiredGifts(giftId) = write.fields {
+            loadAcquiredGifts(giftId, call, backend)
+            return true
+        }
         guard case let .submitBid(amount) = write.fields else { return false }
         guard amount > 0 else { call.fail("invalid"); return true }
         let engine = context.engine

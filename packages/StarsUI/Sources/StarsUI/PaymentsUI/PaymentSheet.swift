@@ -11,7 +11,6 @@ import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
-import Colors
 
 public final class PaymentReceipt: LoomBoundLibrary {
     private let preview: (state: [String: Value], images: LoomMediaImages)

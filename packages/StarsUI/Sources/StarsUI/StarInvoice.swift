@@ -4,7 +4,6 @@ import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegramAPI
-import Colors
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
