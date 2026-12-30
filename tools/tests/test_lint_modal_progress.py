@@ -48,6 +48,33 @@ class ModalProgressTests(unittest.TestCase):
         })
         self.assertEqual((code, uses), (0, []))
 
+    def test_loom_comments_and_strings_are_not_modal_progress(self):
+        path = "packages/Feature/Sources/Feature/Loom/screen.loom"
+        code, uses = self.lint({path: (
+            'component Explanation() {\n'
+            '    // ui.progress()\n'
+            '    /* ui.progress() */\n'
+            '    Text("ui.progress")\n'
+            '    Text("""\nui.progress\n""")\n'
+            r'    Text("ui \(label) . progress")' '\n'
+            '}\n'
+        )})
+        self.assertEqual((code, uses), (0, []))
+
+    def test_loom_progress_reports_exact_lines_in_code_and_interpolation(self):
+        path = "packages/Feature/Sources/Feature/Loom/screen.loom"
+        code, uses = self.lint({path: (
+            'component Example() {\n'
+            '    Button("Run").onTap { ui.progress() }\n'
+            '    Button("Run").onTap { ui /* note */ . progress() }\n'
+            '    Button("Run").onTap { ui\n'
+            '        .progress() }\n'
+            r'    Text("\(ui . progress())")' '\n'
+            '    Text("ui".progress)\n'
+            '}\n'
+        )})
+        self.assertEqual((code, uses), (1, [(path, "ui.progress", line) for line in (2, 3, 4, 6)]))
+
     def test_member_after_comment(self):
         path = "packages/Demo/Sources/Demo/Demo.swift"
         code, uses = self.lint({
