@@ -12,6 +12,7 @@ import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
+import TelegramMedia
 import TelegramMediaResources
 import UITestSupport
 import XCTest
