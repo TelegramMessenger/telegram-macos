@@ -233,3 +233,17 @@ test "return starts at the first result after clearing and retyping the search" 
     expectCall("ui.publish", args: [["tracks": ["one"]]], count: headed ? 1 : 0)
     expect(headed || picks == ["one"])
 }
+
+test "a caption of only spaces is not sent with the music and is not an unsaved change" {
+    set(picks: [], comment: "  \n ")
+    expect(!hasDraft())
+    set(picks: ["one"])
+    handle("submitMusic", args: [false])
+    expectCall("ui.publish", args: [["tracks": ["one"], "caption": "", "silent": false]], count: 1)
+}
+
+test "spaces around a caption are not sent with the music" {
+    set(picks: ["one"], comment: " mix \n")
+    handle("submitMusic", args: [false])
+    expectCall("ui.publish", args: [["tracks": ["one"], "caption": "mix", "silent": false]], count: 1)
+}

@@ -34,10 +34,10 @@ state browse = ["saved": [], "shared": nil, "savedLoading": true] from messages.
 state results = nil from messages.searchAudio(source, query)
 state playback = nil from media.audio()
 
-func hasDraft() = count(picks) > 0 || comment != ""
+func hasDraft() = count(picks) > 0 || trim(comment) != ""
 func searching() = query != ""
 func captionLimit() = limits != nil ? limits.current.captionLength : 1024
-func captionExcess() = utf16(comment) - captionLimit()
+func captionExcess() = utf16(trim(comment)) - captionLimit()
 func waiting() = searching() && (results.query != query || results.tracks == nil)
 func browseLoaded() = !browse.savedLoading && browse.shared != nil
 func empty() = searching() ? !waiting() && count(results.tracks) == 0 : browseLoaded() && count(browse.saved) == 0 && count(browse.shared) == 0
@@ -130,7 +130,7 @@ on submitMusic(silent) {
         if extra > 0 {
             ui.info(counts.grouped(l10n("Chat.Input.Error.MessageTooLong_other", extra), extra))
         } else {
-            ui.publish(["tracks": picks, "caption": comment, "silent": silent])
+            ui.publish(["tracks": picks, "caption": trim(comment), "silent": silent])
         }
     }
 }
