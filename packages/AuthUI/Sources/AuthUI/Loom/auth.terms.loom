@@ -17,7 +17,9 @@ meta buttonState = "button"
 meta analytics = "app.terms_of_service"
 
 import navigate
+import "telegram:refusals"
 import terms
+import time
 import ui
 
 state data = ["id": "", "text": "", "entities": [], "age": nil, "active": true] from terms.state()
@@ -96,8 +98,9 @@ on ageConfirmed() {
         button = ["loading": true]
         try {
             if bot != "" { navigate.username(bot) }
-            await terms.accept(data.id)
-            if data.active {
+            let late = await race(terms.accept(data.id), time.sleep(saveReplyTimeout))
+            if late == true { ui.toast(refusal("timeout")) }
+            if late == true || data.active {
                 accepting = false
                 button = ["loading": false]
             }
