@@ -170,3 +170,10 @@ test "a new name is unsaved while the theme is created and no longer after that"
     set(created: true)
     expect(!hasDraft())
 }
+
+test "spaces around a new theme name are not saved and do not count to its limit" {
+    set(name: " " + padEnd("", 100, "x") + " ")
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("themes.create", args: [padEnd("", 100, "x")], count: 1)
+}

@@ -273,10 +273,10 @@ on primary() {
         if isEmpty(trim(name)) {
             invalid = true
             ui.shake("name")
-        } else if utf16(name) > 100 {
+        } else if utf16(trim(name)) > 100 {
             ui.shake("name")
         } else {
-            submitted = name
+            submitted = trim(name)
             creating = true
             button = ["loading": true]
             try {
