@@ -109,17 +109,17 @@ final class TopicReadTests: FolderTests {
 
     func testAReadUpToTheLastStoredMessageLeavesANewerOneUnread() throws {
         for (peer, unread, left) in [(bot, 2, 1), (bot, 6, 2), (forum([.isForum]), 2, 1), (forum([.isForum]), 6, 2)] as [(Peer, Int32, Int32)] {
-            for isStoredWithoutHole in [true, false] {
+            for closed in [nil, 12, Int32.max - 1] as [Int32?] {
                 let after = try afterUpdate(in: peer, prepare: { transaction in
                     self.add(transaction, peer, 11, in: 7)
-                    if isStoredWithoutHole {
-                        transaction.closeHistoryRange(peerId: peer.id, threadId: 7, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 11 ... 12)
+                    if let closed {
+                        transaction.closeHistoryRange(peerId: peer.id, threadId: 7, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 11 ... closed)
                     }
                     let hole = transaction.getThreadIndexHole(peerId: peer.id, threadId: 7, namespace: Namespaces.Message.Cloud, containing: 12)
-                    XCTAssertEqual(hole[.everywhere]?.contains(12) != true, isStoredWithoutHole)
+                    XCTAssertEqual(hole[.everywhere]?.contains(12) == true, closed == nil)
                     self.know(transaction, peer, of: 14, in: 7, unread: unread)
                 }, read(7, upTo: 12, in: peer))
-                XCTAssertEqual(after.topics, [left, 1], "\(peer.id) \(unread) \(isStoredWithoutHole)")
+                XCTAssertEqual(after.topics, [left, 1], "\(peer.id) \(unread) \(closed ?? 0)")
                 XCTAssertEqual(after.list, 2)
             }
         }
