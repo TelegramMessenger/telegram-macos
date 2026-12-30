@@ -1115,6 +1115,16 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_lock_directory_is_reported_before_saving(self):
+        marker = self.put("engine/cache/stage.lock/marker", b"keep")
+        result = subprocess.run([sys.executable, "-B", stage.__file__, str(self.root / "engine"), "--save"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot open", result.stderr)
+        self.assertIn("stage.lock", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(marker.read_bytes(), b"keep")
+
     def test_existing_cache_file_is_rejected_without_traceback(self):
         cache = self.put("engine/cache", b"keep")
         result = subprocess.run([sys.executable, "-B", stage.__file__, str(cache.parent)],
