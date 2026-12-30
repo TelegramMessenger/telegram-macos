@@ -35,6 +35,15 @@ test "without Premium a tag cannot be selected or named, a press and its menu op
     expectCall("navigate.premium", args: ["savedTags", true], count: 2)
 }
 
+test "a Premium account can edit the name of a saved tag" {
+    fixture("many-rtl")
+    menu("tag.44")
+    advance(25)
+    expectCall("ui.menu", args: [[["title": "Edit Name", "id": "label", "icon": "menu_tag_rename"]]], count: 1)
+    expectCall("navigate.editSavedTag", args: [["custom": 44], "Work with a long title", "searchTagMenu"], count: 1)
+    expectCall("navigate.premium", count: 0)
+}
+
 test "many tags follow incoming order from the right and retain exact action IDs" {
     fixture("many-rtl")
     expect(!element("unlock").exists && !element("premium").exists)

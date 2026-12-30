@@ -93,7 +93,7 @@ on pinRefused(reason) {
     if reason == "failed" {
         ui.info(l10n("UnknownError"))
     } else if limits != nil && !limits.premium && purchaseBlocked == false {
-        ui.alert(l10n("Premium.Limit.Pin.Info", reason, str(limits.max.pinnedSavedChats)), l10n("Premium.Limit.Increase"), "increaseLimit")
+        ui.alert(l10n("Premium.Limit.PinSavedChats.Info", reason, str(limits.max.pinnedSavedChats)), l10n("Premium.Limit.Increase"), "increaseLimit")
     } else {
         ui.toast(l10n("Premium.Limit.Reached"))
     }
