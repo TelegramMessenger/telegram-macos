@@ -21,6 +21,7 @@ import amounts from "telegram:amounts"
 import "./stars.amounts.loom"
 
 state amountText = ""
+state acceptedText = ""
 state exchanged = nil
 state sale = ["title": "", "tonOnly": false, "prices": nil]
 state tonRate = nil from account.config("ton_usd_rate")
@@ -105,13 +106,16 @@ on appear() {
         }
         opened = [amountText, currency]
     }
+    acceptedText = amountText
 }
 
 on input(id, raw) {
     if id == "amount" {
-        let filtered = currency == "ton" ? amounts.typedGrams(raw, 2) : amounts.typedStars(raw)
-        if filtered != amountText {
-            amountText = filtered
+        if !submitted {
+            acceptedText = currency == "ton" ? amounts.typedGrams(raw, 2) : amounts.typedStars(raw)
+        }
+        if acceptedText != amountText {
+            amountText = acceptedText
         }
     }
 }
@@ -128,6 +132,7 @@ on toggle(id) {
         let typed = amountText
         currency = previous == "ton" ? "stars" : "ton"
         amountText = typed == exchanged.to ? exchanged.from : convertPrice(typed, previous)
+        acceptedText = amountText
         exchanged = ["from": typed, "to": amountText]
     }
 }
@@ -149,6 +154,7 @@ on primary() {
 
 on save(amount, saleCurrency) {
     if !submitted {
+        acceptedText = amountText
         submitted = true
         canClose = false
         button = buttonFor(sale.prices != nil)

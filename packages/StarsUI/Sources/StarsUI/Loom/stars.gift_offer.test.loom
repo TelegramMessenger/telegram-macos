@@ -168,6 +168,37 @@ test "The button names the offer in the words the language already has" {
     expect(buttonFor(250).title == currencyAmountLabel(currency, 250) + " anbieten")
 }
 
+test "an offer with a paid message fee checks the combined Stars balance before confirming" {
+    scenario("ready")
+    set(
+        currency: "XTR",
+        amountText: "200",
+        acceptedText: "200",
+        stars: ["available": true, "ready": true, "balance": 250, "nanos": 0],
+        messageFee: ["value": 100]
+    )
+    handle("primary")
+    expectCall("navigate.buyStars", args: [300], count: 1)
+    expectCall("ui.confirmTable", count: 0)
+
+    set(
+        currency: "TON",
+        amountText: "1",
+        acceptedText: "1",
+        ton: ["available": true, "ready": true, "balance": 5000000000, "nanos": 0],
+        stars: ["available": true, "ready": true, "balance": 50, "nanos": 0],
+        messageFee: ["value": 100]
+    )
+    handle("primary")
+    expectCall("navigate.addTon", count: 0)
+    expectCall("navigate.buyStars", args: [100], count: 1)
+    expectCall("ui.confirmTable", count: 0)
+
+    set(stars: ["available": true, "ready": true, "balance": 100, "nanos": 0])
+    handle("primary")
+    expectCall("ui.confirmTable", count: 1)
+}
+
 test "an offer in grams keeps the decimal mark of another keyboard and the groups of a copied one" {
     set(currency: "TON", amountText: "", acceptedText: "")
     type("amount", "۲")
