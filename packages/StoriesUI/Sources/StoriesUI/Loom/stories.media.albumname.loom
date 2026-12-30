@@ -51,15 +51,16 @@ on submit(id) {
 
 on primary() {
     if !finished && !saving {
-        if trim(name) == "" || utf16(name) > 16 {
+        let title = trim(name)
+        if title == "" || utf16(title) > 16 {
             ui.shake("name")
-        } else if renaming && name == opened {
+        } else if renaming && title == trim(opened) {
             finished = true
             ui.done()
         } else {
-            submitted = name
+            submitted = title
             saving = true
-            ui.publish(name)
+            ui.publish(title)
         }
     }
 }
