@@ -30,11 +30,6 @@ public final class LoomDeveloperWindow {
         Thread.isMainThread ? body() : DispatchQueue.main.sync(execute: body)
     }
 
-    public static func openDemos(context: any AccountContextProtocol) {
-        guard let host = present(context: context) else { return }
-        _ = host.screen.handle("browse", [.string("demos")])
-    }
-
     public static func draft(of id: String) -> String? {
         onMain { current?.workspace.draft(of: id) }
     }

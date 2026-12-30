@@ -466,7 +466,9 @@ final class LeakTests: XCTestCase {
             _ = LoomCompletion.complete("Tex", cursor: 3, data: config.completion)
             weakIndex = LoomCompletionIndex.cachedIndex
             XCTAssertNotNil(weakIndex)
-            weakEditor = editor; weakPane = pane; weakPreview = pane.preview
+            weakEditor = editor
+            weakPane = pane
+            weakPreview = pane.preview
             XCTAssertNotNil(weakPreview)
             w.contentView = nil
             w.close()

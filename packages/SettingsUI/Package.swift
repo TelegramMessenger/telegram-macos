@@ -102,6 +102,8 @@ package = Package(
         .testTarget(
             name: "SettingsUIAccountResetTests",
             dependencies: [
+                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomTools", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 "AccountResetSupport", "SettingsRules", "SettingsUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "PlatformServices", package: "PlatformServices"),

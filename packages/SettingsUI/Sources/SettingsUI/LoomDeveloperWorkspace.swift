@@ -228,17 +228,16 @@ final class LoomDeveloperWorkspace {
     func open(_ key: String, check: Bool = true) { open(key, check: check, skin: nil) }
 
     func open(file name: String, source: String) {
-        let key = LoomDeveloperKind.file.key(name)
-        file = (name, source)
-        if self.key == key { previewKey = nil }
-        open(key)
+        open(LoomDeveloperKind.file.key(name), skin: nil, file: (name, source))
     }
 
-    func open(_ key: String, check: Bool = true, skin: SkinProject?) {
+    func open(_ key: String, check: Bool = true, skin: SkinProject?, file: (name: String, source: String)? = nil) {
         guard (LoomDeveloperKind.of(key) == .skin) == (skin != nil) else { return }
-        if dirty, self.skin != nil { return save { [weak self] in self?.open(key, check: check, skin: skin) } }
+        if dirty, self.skin != nil { return save { [weak self] in self?.open(key, check: check, skin: skin, file: file) } }
         save()
         guard !dirty else { return }
+        self.file = file
+        if file != nil { previewKey = nil }
         self.skin = skin
         self.key = key
         switch kind {

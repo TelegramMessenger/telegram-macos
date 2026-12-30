@@ -69,6 +69,9 @@ final class LoomDeveloperFileTests: XCTestCase {
         workspace.detach()
         XCTAssertNil(workspace.key)
         XCTAssertNil(workspace.file)
+        workspace.open(file: "other.loom", source: "Text(\"Four\")")
+        workspace.open("demo:layout", check: false)
+        XCTAssertNil(workspace.file)
     }
 
     func testAChatFileDoesNotInheritThePermissionsOfTheDocumentBeforeIt() throws {
