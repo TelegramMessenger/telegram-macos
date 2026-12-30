@@ -245,15 +245,27 @@ on adTick(now) {
     if delay != nil { adTimer = after(delay) { emit("adTick", app.now()) } }
 }
 
+func sameAd(ad) = ad != nil && data.ad != nil && ad.id != nil && data.ad.id == ad.id
+
 on adChanged(ad, now, shortest, longest) {
-    adLimit.cancel()
-    adTimer.cancel()
-    adGeneration = adGeneration + 1
-    data = [...data, "ad": ad == nil ? nil : [...ad, "generation": adGeneration], "adPausedAt": nil]
-    if ad != nil {
-        data = [...data, "adDeadline": now + shortest, "adMinDuration": shortest]
+    let unchanged = sameAd(ad)
+    if unchanged {
+        let pausedAt = data.adPausedAt
+        data = [...data, "ad": [...ad, "generation": data.ad.generation], "adPausedAt": nil]
+        adMenus = []
+        if pausedAt != nil { data = [...data, "adDeadline": data.adDeadline + max(0, now - pausedAt)] }
         emit("adTick", now)
-        adLimit = after(longest) { ui.publish(["nextAd"]) }
+        resumeIdleAfterMenu()
+    } else {
+        adLimit.cancel()
+        adTimer.cancel()
+        adGeneration = adGeneration + 1
+        data = [...data, "ad": ad == nil ? nil : [...ad, "generation": adGeneration], "adPausedAt": nil]
+        if ad != nil {
+            data = [...data, "adDeadline": now + shortest, "adMinDuration": shortest]
+            emit("adTick", now)
+            adLimit = after(longest) { ui.publish(["nextAd"]) }
+        }
     }
 }
 
