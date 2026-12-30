@@ -263,3 +263,28 @@ test "a small group that becomes a big one for the rights of an admin is waited 
     expect(updating && busy == "save")
     expectCall("ui.info", count: 0)
 }
+
+test "a new admin of a supergroup or a forum gets no right without a switch" {
+    set(info: ["ready": true, "kind": "supergroup", "creator": true, "canAddAdmins": true, "mask": ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "addAdmins", "anonymous", "manageCalls", "postStories", "editStories", "deleteStories", "manageRanks", "manageWelcomeMessages"], "admin": ["id": "77", "title": "Anna", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "member", "admin": false], edits: nil)
+    expect(contains(rights(), "manageRanks") && contains(rights(), "postStories"))
+    expect(count(rights()) == 11 && element("changeInfo").exists && element("deleteMessages").exists && element("banUsers").exists && element("inviteUsers").exists && element("pinMessages").exists && element("manageCalls").exists && element("manageWelcomeMessages").exists)
+    expect(element("manageRanks").exists && element("stories").exists)
+    expect(label("manageRanks") == "Edit Member Tags")
+    tap("manageRanks")
+    expect(!contains(rights(), "manageRanks"))
+    set(info: ["ready": true, "kind": "forum", "creator": true, "canAddAdmins": true, "mask": ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "addAdmins", "anonymous", "manageCalls", "manageTopics", "postStories", "editStories", "deleteStories", "manageRanks", "manageWelcomeMessages"], "admin": ["id": "77", "title": "Anna", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "member", "admin": false], edits: nil)
+    expect(contains(rights(), "manageRanks") && contains(rights(), "postStories"))
+    expect(count(rights()) == 12 && element("changeInfo").exists && element("deleteMessages").exists && element("banUsers").exists && element("inviteUsers").exists && element("pinMessages").exists && element("manageCalls").exists && element("manageWelcomeMessages").exists && element("manageTopics").exists)
+    expect(element("manageRanks").exists && element("stories").exists)
+    expect(label("manageRanks") == "Edit Member Tags")
+    tap("manageRanks")
+    expect(!contains(rights(), "manageRanks"))
+}
+
+test "the owner gives an admin of a forum what is missing and can then transfer the forum" {
+    set(info: ["ready": true, "kind": "forum", "creator": true, "canAddAdmins": true, "mask": ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "addAdmins", "anonymous", "manageCalls", "manageTopics", "postStories", "editStories", "deleteStories", "manageRanks", "manageWelcomeMessages"], "admin": ["id": "77", "title": "Anna", "guardBot": false, "bot": false, "me": false, "deleted": false]], participant: ["kind": "member", "admin": true, "editable": true, "rights": ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "addAdmins", "manageCalls", "manageTopics", "manageWelcomeMessages"]])
+    expect(!element("transfer").exists)
+    tap("stories.switch")
+    tap("manageRanks")
+    expect(element("transfer").exists)
+}
