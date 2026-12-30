@@ -42,3 +42,15 @@ test "the embedded card opens Appearance in the account navigation" {
     handle("link", args: ["appearance"])
     expectCall("ui.open", args: ["settings.appearance", nil, "push"])
 }
+
+test "Shuffle is offered only when there are icons to choose from" {
+    expect(element("shuffle").exists)
+    set(shown: [0, 1], data: ["ready": true, "dockSelection": nil, "premium": false, "dock": [["fileName": "Default.icns", "local": true], ["fileName": "Night.icns", "local": true]]])
+    expect(sample(2, 42) == sample(2, 178))
+    expect(!element("shuffle").exists)
+    set(shown: [], data: ["ready": true, "dockSelection": nil, "premium": false, "dock": []])
+    expect(!element("shuffle").exists)
+    set(shown: [0, 1, 2], data: ["ready": true, "dockSelection": nil, "premium": false, "dock": [["fileName": "Default.icns", "local": true], ["fileName": "Night.icns", "local": true], ["fileName": "Classic.icns", "local": true]]])
+    tap("shuffle")
+    expectCall("ui.publish", count: 1)
+}

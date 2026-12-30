@@ -18,6 +18,7 @@ func sample(size, seed) {
     return slice(indices, 0, 1) + slice(sortBy(slice(indices, 1, size), i => random(seed + i)), 0, 7)
 }
 func iconId(icon, index) = icon.fileName ?? str(index)
+func canShuffle() = data.ready == true && count(data.dock) > 2
 func shuffleIcons() {
     shown = sample(count(data.dock), floor(app.now() * 1000))
     ui.publish(map(shown, i => iconId(data.dock[i], i)))
@@ -56,14 +57,16 @@ component DockIcon(d) {
 ZStack(alignment: .topLeading) {
     ContentCard(variant: .widget) {
     Label(text: l10n("EmptyChat.AppIcon"), role: .headline).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 18)
-    WidgetPill {
-    ZStack {
-        HStack(spacing: 4) {
-            Picture(name: "icon.widgetPeers.favorite")
-            Label(text: l10n("EmptyChat.AppIcon.Shuffle"), role: .noteMedium).lineLimit(1)
-        }
-    }.frame(width: 290, height: 30)
-    }.pressScale(0.95).onTap { shuffleIcons() }.accessibility(l10n("EmptyChat.AppIcon.Shuffle"), role: "button").id("shuffle").margin(leading: 15, top: 53)
+    if canShuffle() {
+        WidgetPill {
+        ZStack {
+            HStack(spacing: 4) {
+                Picture(name: "icon.widgetPeers.favorite")
+                Label(text: l10n("EmptyChat.AppIcon.Shuffle"), role: .noteMedium).lineLimit(1)
+            }
+        }.frame(width: 290, height: 30)
+        }.pressScale(0.95).onTap { shuffleIcons() }.accessibility(l10n("EmptyChat.AppIcon.Shuffle"), role: "button").id("shuffle").margin(leading: 15, top: 53)
+    }
     if data.ready {
         VStack(spacing: 8, alignment: .center) {
             let height = boxHeight(shown)
