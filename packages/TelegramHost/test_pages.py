@@ -995,6 +995,19 @@ final class Host {
         self.assertEqual(pages.request(header, source)["state"]["mode"], "common")
         self.assertNotIn("mode", pages.request(header | {"id": "chat.screen"}, source)["state"])
 
+    def test_only_the_profile_color_tabs_request_the_account_peer(self):
+        header = {"id": "settings.selectcolor.parent", "requires": ["account"]}
+        tabs = pages.request(header, "")
+        self.assertEqual(tabs.get("peer"), 7770001)
+        self.assertNotIn("peer", tabs["state"])
+        for screen in ("settings.selectcolor", "chat.export"):
+            self.assertNotIn("peer", pages.request(header | {"id": screen}, ""))
+
+    def test_the_share_modal_gets_the_sample_album_link(self):
+        header = {"id": "share.modal", "requires": ["account"]}
+        self.assertEqual(pages.request(header, "")["state"].get("link"), "https://example.org/album")
+        self.assertNotIn("link", pages.request(header | {"id": "app.peer_picker"}, "")["state"])
+
     def test_chat_switcher_gets_the_sample_chat_ids_as_strings(self):
         header = {"id": "chat.switcher", "requires": ["account", "ids"]}
         source = "state ids = []"
