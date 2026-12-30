@@ -85,6 +85,11 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     let peerView = Promise<EngineRawPeerView>()
 
     let emojiEffects: EmojiScreenEffect
+    lazy var draftRule: LoomRule? = {
+        let rule = ChatScreenLoomLayout.presentationDocument.map { LoomRule(document: $0, trust: .app) }
+        rule?.onEmit = page?.onEvent
+        return rule
+    }()
     lazy var reactionLanding = ChatDrawnReactionLanding(environment: .live(reactions: context.reactions, effects: emojiEffects, item: { [weak self] stableId in
         guard let self, self.isLoaded() else { return nil }
         return self.genericView.history.item(stableId: stableId)

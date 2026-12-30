@@ -63,7 +63,7 @@ extension ChatController {
         }
 
         if value.interfaceState.inputState != oldValue.interfaceState.inputState, appliedInitialHistory {
-            page?.handle("draftChanged", [.bool(value.interfaceState.inputState.inputText.isEmpty)])
+            draftRule?.handle("draftChanged", [.bool(value.interfaceState.inputState.inputText.isEmpty)])
         }
 
         if let filter = selection?["historyFilter"]?.asString {
