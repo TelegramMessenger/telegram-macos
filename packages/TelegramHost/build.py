@@ -292,7 +292,7 @@ def helper_flags(name):
     return HELPER_FLAGS
 
 
-def fingerprint(sources, version, name, linked, ready=None, observations=None, pool=None):
+def fingerprint(sources, version, name, linked, ready=None, observations=None, pool=None, bridges=None):
     try:
         manifests, folders, resources, swift_folders = sources.result()
         manifests = [helper_manifest(path, version) for path in manifests]
@@ -348,6 +348,11 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
 
         environment = os.environ | HELPER_ENVIRONMENT
         options = (version, SYSTEM, platform.machine(), helper_flags(name), {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked))
+        if "LOOM_RUST_LIBRARY" in asked and "LOOM_RUST_LIBRARY" in environment:
+            bridge = bridge_inputs() if bridges is None else bridges(name)
+            if bridge is False:
+                raise LookupError("unverified external loom_bridge")
+            options += (bridge,)
         raw = stamp.digest(paths, *options, read=read_raw)
         if not raw or ready is None:
             return raw
@@ -455,13 +460,20 @@ def store_helper_fingerprint(folder, record):
         pass
 
 
-def fingerprints(sources=None, ready=None, observations=None, deferred=None):
+def fingerprints(sources=None, ready=None, observations=None, deferred=None, bridges=None):
+    bridge = bridge_inputs()
+
+    def for_helper(name):
+        if bridges is not None:
+            bridges[name] = bridge
+        return bridge
+
     UNRECORDED.clear()
     os.environ["CLIENT_CALLS_LIBRARY"] = (CALL_ENGINE / architecture() / "lib").as_posix()
     sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     with ThreadPoolExecutor(max_workers=len(HELPERS)) as pool:
         pending = {(package, name): pool.submit(sources.of, ROOT / "packages" / package, name, fingerprint_sources=True) for package, names in HELPERS.items() for name in names}
-        return {key: fingerprint(result, version, key[1], sources, ready, observations, deferred) for key, result in pending.items()}
+        return {key: fingerprint(result, version, key[1], sources, ready, observations, deferred, for_helper) for key, result in pending.items()}
 
 
 def is_ready(folder, name, known):
@@ -476,14 +488,22 @@ def helpers_can_run(ready, output):
                for folder in (ready / name, output))
 
 
-def build_helper(package, name, ready, jobs):
+def build_helper(package, name, ready, jobs, bridge=None):
     folder, shared = ROOT / "packages" / package, ready.parent.with_name("helpers-build")
     built = products("release", "--scratch-path", shared, cwd=folder, **HELPER_ENVIRONMENT)
     program = built / PROGRAM(name)
-    forget_older(program)
+    record = built / f".{name}-bridge.json"
+    if override_changed(record, bridge):
+        program.unlink(missing_ok=True)
+        built.mkdir(parents=True, exist_ok=True)
+        record_override(record, False)
+    else:
+        forget_older(program)
     with short_folder(shared) as short:
         run("swift", "build", "--product", name, *short, *helper_flags(name), "--jobs", jobs, cwd=folder, **HELPER_ENVIRONMENT)
     check_executable(program)
+    if bridge is not None or record.exists():
+        record_override(record, bridge)
     if ready.exists():
         shutil.rmtree(ready)
     stamp.begin(ready)
@@ -615,7 +635,8 @@ def build_helpers_locked(output, jobs, ready, libraries):
 
 def build_helpers_fingerprinted(output, jobs, ready, declared, anyway, deferred):
     observations = {}
-    known, usable, folders = fingerprints(LinkedSources(bundles=declared), ready, observations, deferred), bundles_ready(ready), set()
+    bridges = {}
+    known, usable, folders = fingerprints(LinkedSources(bundles=declared), ready, observations, deferred, bridges), bundles_ready(ready), set()
     bundles = ready / "bundles"
     reused = False
     for (package, name), one in known.items():
@@ -624,7 +645,10 @@ def build_helpers_fingerprinted(output, jobs, ready, declared, anyway, deferred)
             continue
         if not folders:
             stamp.begin(bundles)
-        folders.add(build_helper(package, name, ready / name, jobs))
+        bridge = bridges.get(name)
+        if not one and "LOOM_RUST_LIBRARY" in os.environ:
+            bridge = False
+        folders.add(build_helper(package, name, ready / name, jobs, bridge))
         stamp.finish(ready / name, one)
         anyway += [] if one else [name]
     if folders:
@@ -994,18 +1018,28 @@ def native_builds(engine):
     return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", ROOT / "rust/app/build", ROOT / "rust/target", *ROOT.glob("core-xprojects/*/build")]
 
 
-def native_link_inputs(cargo_folder=None):
+def bridge_inputs():
+    value = os.environ.get("LOOM_RUST_LIBRARY")
+    if value is None:
+        return None
+    if not Path(value).is_absolute():
+        return False
+    return native_link_inputs(library="loom_bridge", value=value)
+
+
+def native_link_inputs(cargo_folder=None, *, library="client_native", value=None):
     """The linker search directory can live outside either source tree."""
-    value = os.environ.get("CLIENT_NATIVE_LIBRARY")
+    if value is None:
+        value = os.environ.get("CLIENT_NATIVE_LIBRARY")
     if value is None and cargo_folder is None:
         return None
     try:
         folder = (PACKAGE / value if value is not None else cargo_folder).resolve()
     except (OSError, RuntimeError):
         return False
-    names = {"Linux": ("libclient_native.so", "libclient_native.a"),
-             "Darwin": ("libclient_native.dylib", "libclient_native.a"),
-             "Windows": ("client_native.lib", "libclient_native.a")}[SYSTEM]
+    names = {"Linux": (f"lib{library}.so", f"lib{library}.a"),
+             "Darwin": (f"lib{library}.dylib", f"lib{library}.a"),
+             "Windows": (f"{library}.lib", f"lib{library}.a")}[SYSTEM]
     def metadata(info):
         return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
 
@@ -1062,6 +1096,11 @@ def inputs(options, engine, scratch, override=_UNREAD_OVERRIDE):
     if override is _UNREAD_OVERRIDE:
         override = native_link_inputs()
     settings = [str(scratch), options.configuration, options.sample_account]
+    bridge = bridge_inputs()
+    if bridge is False:
+        return None
+    if bridge is not None:
+        settings.append(["loom_bridge", bridge])
     if override is not None:
         settings.append(override)
     services = options.services.resolve() if options.services else None
