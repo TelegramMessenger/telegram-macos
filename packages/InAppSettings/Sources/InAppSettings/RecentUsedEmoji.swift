@@ -155,8 +155,7 @@ public class RecentUsedEmoji: Codable, ValueEquatable {
 
 extension RecentUsedEmoji {
     public func isValueEqual(to rhs: RecentUsedEmoji) -> Bool {
-        let lhs = self
-        return lhs.emojies == rhs.emojies && lhs.skinModifiers == rhs.skinModifiers && lhs.animated == rhs.animated
+        return emojies == rhs.emojies && skinModifiers == rhs.skinModifiers && animated == rhs.animated
     }
 }
 
@@ -175,7 +174,8 @@ public func saveUsedEmoji(_ list:[String], engine: TelegramEngine) -> Signal<Voi
 
 public func saveAnimatedUsedEmoji(_ list:[EngineMedia.Id], engine: TelegramEngine) -> Signal<Void, NoError> {
     return engine.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in
-        let animated = (list + value.animated).reduce(into: [EngineMedia.Id]()) { if !$0.contains($1) { $0.append($1) } }
+        var seen = Set<EngineMedia.Id>()
+        let animated = (list + value.animated).filter { seen.insert($0).inserted }
         return RecentUsedEmoji(emojies: value.emojies, animated: Array(animated.prefix(32)), skinModifiers: value.skinModifiers)
     }
 }
