@@ -76,43 +76,32 @@ final class LoomAppsFailureNoticeTests: XCTestCase {
         XCTAssertEqual(notice, LoomAppsFailureNotice(app: LoomAppsDemo.chatsGlanceID, error: "No space left on device"))
     }
 
-    func testManagerRunFailureWithoutManifestProducesFallbackNoticeAndRefreshesMenu() {
-        let manager = makeManager()
-        var refreshed = 0
-        var received: LoomAppsFailureNotice?
+    private func run(_ id: String, in manager: LoomAppsManager) -> [LoomAppsFailureNotice?] {
+        var received: [LoomAppsFailureNotice?] = []
         let done = expectation(description: "run completed")
-        manager.run("missing-app") { result in
-            refreshed += 1
-            received = LoomAppsFailureNotice.forLaunch(
-                id: "missing-app",
+        manager.run(id) { result in
+            received.append(LoomAppsFailureNotice.forLaunch(
+                id: id,
                 result: result,
                 manifestTitle: { try? manager.store.manifest($0).title }
-            )
+            ))
             done.fulfill()
         }
         wait(for: [done], timeout: 2)
-        XCTAssertEqual(refreshed, 1)
-        XCTAssertEqual(received?.app, "missing-app")
-        XCTAssertFalse((received?.error ?? "").isEmpty)
+        return received
+    }
+
+    func testManagerRunFailureWithoutManifestProducesFallbackNoticeAndRefreshesMenu() throws {
+        let notices = run("missing-app", in: makeManager())
+        XCTAssertEqual(notices.count, 1)
+        let received = try XCTUnwrap(notices.first ?? nil)
+        XCTAssertEqual(received.app, "missing-app")
+        XCTAssertFalse(received.error.isEmpty)
     }
 
     func testManagerRunDenialStaysSilentAndRefreshesMenu() throws {
         let manager = makeManager(consent: false)
         let manifest = try LoomAppsDemo.installChatsGlance(in: manager.store)
-        var refreshed = 0
-        var received: LoomAppsFailureNotice?
-        let done = expectation(description: "denied run completed")
-        manager.run(manifest.id) { result in
-            refreshed += 1
-            received = LoomAppsFailureNotice.forLaunch(
-                id: manifest.id,
-                result: result,
-                manifestTitle: { try? manager.store.manifest($0).title }
-            )
-            done.fulfill()
-        }
-        wait(for: [done], timeout: 2)
-        XCTAssertEqual(refreshed, 1)
-        XCTAssertNil(received)
+        XCTAssertEqual(run(manifest.id, in: manager), [nil])
     }
 }

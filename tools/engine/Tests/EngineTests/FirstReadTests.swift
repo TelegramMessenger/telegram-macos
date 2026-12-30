@@ -130,11 +130,10 @@ final class FirstReadTests: FolderTests {
         _ = seen.swap([])
         _ = postbox.transaction(changing: []) { _ in Thread.sleep(forTimeInterval: 0.08) }.start()
         _ = postbox.transaction(changing: change) { _ in self.note("change") }.start(completed: { done.fulfill() })
-        _ = postbox.first(Signal<Void, NoError> { _ in
+        read(in: postbox, of: names) {
             self.note("read")
             done.fulfill()
-            return EmptyDisposable
-        }, of: names).start()
+        }
         wait(for: [done], timeout: 30)
         return seen.with { $0 }
     }
@@ -208,27 +207,58 @@ final class FirstReadTests: FolderTests {
     }
 
     func testTheLaterDraftAndTheLaterVisibilityStay() throws {
-        XCTAssertEqual(try stored(old: 1, new: 2, write: { transaction, date in
-            let draft = StoredPeerChatInterfaceState(overrideChatTimestamp: date, historyScrollMessageIndex: nil, associatedMessageIds: [], data: nil)
-            transaction.setPeerChatInterfaceState(self.saved, state: draft)
-        }, read: { $0.getPeerChatInterfaceState(self.saved)?.overrideChatTimestamp }), 2)
         let shown = PeerChatListInclusion.ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil)
-        XCTAssertEqual(try stored(old: shown, new: .notIncluded, write: { $0.updatePeerChatListInclusion(self.saved, inclusion: $1) },
-                                  read: { $0.getPeerChatListInclusion(self.saved) }), .notIncluded)
+        let orders: [String: (Postbox, @escaping () -> Void, @escaping () -> Void) -> Void] = [
+            "by a read, then by a completion": { postbox, first, second in
+                self.hold(postbox)
+                _ = postbox.transaction(changing: []) { _ in }.start(completed: second)
+                self.read(in: postbox, first)
+            },
+            "from outside, then by a read": { postbox, first, second in
+                self.hold(postbox)
+                first()
+                self.read(in: postbox, second)
+            },
+            "from outside, then by a completion": { postbox, first, second in
+                self.hold(postbox, completed: second)
+                first()
+            },
+        ]
+        for (name, ask) in orders {
+            XCTAssertEqual(try stored(old: 1, new: 2, ask, write: { transaction, date in
+                let draft = StoredPeerChatInterfaceState(overrideChatTimestamp: date, historyScrollMessageIndex: nil, associatedMessageIds: [], data: nil)
+                transaction.setPeerChatInterfaceState(self.saved, state: draft)
+            }, read: { $0.getPeerChatInterfaceState(self.saved)?.overrideChatTimestamp }), 2, name)
+            XCTAssertEqual(try stored(old: shown, new: .notIncluded, ask, write: { $0.updatePeerChatListInclusion(self.saved, inclusion: $1) },
+                                      read: { $0.getPeerChatListInclusion(self.saved) }), .notIncluded, name)
+        }
     }
 
-    private func stored<T>(old: T, new: T, write: @escaping (Transaction, T) -> Void, read: @escaping (Transaction) -> T?) throws -> T? {
+    private func hold(_ postbox: Postbox, completed: @escaping () -> Void = {}) {
+        let running = DispatchSemaphore(value: 0)
+        _ = postbox.transaction(changing: []) { _ in
+            running.signal()
+            self.held.wait()
+        }.start(completed: completed)
+        running.wait()
+    }
+
+    private func read(in postbox: Postbox, of names: Set<AnyHashable>? = [], _ start: @escaping () -> Void) {
+        _ = postbox.first(Signal<Void, NoError> { _ in
+            start()
+            return EmptyDisposable
+        }, of: names).start()
+    }
+
+    private func stored<T>(old: T, new: T, _ ask: (Postbox, @escaping () -> Void, @escaping () -> Void) -> Void,
+                           write: @escaping (Transaction, T) -> Void, read: @escaping (Transaction) -> T?) throws -> T? {
         let postbox = try XCTUnwrap(testPostbox(root.appendingPathComponent(UUID().uuidString))), done = expectation(description: "both writes")
         done.expectedFulfillmentCount = 2
         func save(_ value: T) {
             _ = postbox.transaction { write($0, value) }.start(completed: { done.fulfill() })
         }
-        _ = postbox.transaction(changing: []) { _ in Thread.sleep(forTimeInterval: 0.08) }.start()
-        _ = postbox.transaction(changing: []) { _ in }.start(completed: { save(new) })
-        _ = postbox.first(Signal<Void, NoError> { _ in
-            save(old)
-            return EmptyDisposable
-        }, of: [other]).start()
+        ask(postbox, { save(old) }, { save(new) })
+        held.signal()
         wait(for: [done], timeout: 30)
         return try XCTUnwrap(awaited(postbox.transaction { read($0) }))
     }

@@ -1835,7 +1835,7 @@
      
  
 -    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
-+    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, askedIn round: Int? = nil, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
++    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, at place: Int? = nil, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
          return Signal { subscriber in
              let f: () -> Void = {
                  self.beginInternalTransaction(ignoreDisabled: ignoreDisabled, {
@@ -1847,38 +1847,34 @@
 -                self.queue.justDispatchWithQoS(qos: DispatchQoS.userInteractive, f)
              } else {
 -                self.queue.justDispatch(f)
-+                self.queue.dispatchTurn(userInteractive: userInteractive, askedIn: round, f)
++                self.queue.dispatchTurn(userInteractive: userInteractive, at: place ?? self.queue.takePlace(), f)
              }
              return EmptyDisposable
          }
-@@ -6438,6 +6432,36 @@
+@@ -6438,6 +6432,32 @@
          }
      }
  
-+    private let waitingWrites = Atomic<(next: Int, changes: [Int: Set<AnyHashable>?])>(value: (0, [:]))
++    private let waitingWrites = Atomic<[Int: Set<AnyHashable>?]>(value: [:])
 +
 +    public func first<T, E>(_ view: Signal<T, E>, of entries: Set<AnyHashable>?) -> Signal<T, E> {
 +        return Signal { [queue = self.queue, waitingWrites = self.waitingWrites] subscriber in
 +            let earlier = waitingWrites.with { writes in
-+                writes.changes.filter { $0.value?.isDisjoint(with: entries ?? $0.value!) != true }.keys
++                writes.filter { $0.value?.isDisjoint(with: entries ?? $0.value!) != true }.keys
 +            }
 +            let disposable = DisposableSet()
-+            disposable.add(queue.startFirst(when: { waitingWrites.with { writes in !earlier.contains { writes.changes[$0] != nil } } }) {
++            disposable.add(queue.startFirst(when: { waitingWrites.with { writes in !earlier.contains { writes[$0] != nil } } }) {
 +                disposable.add(view.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
 +            })
 +            return disposable
 +        }
 +    }
 +
-+    private func waiting<T>(changing entries: Set<AnyHashable>?, _ write: @escaping (Transaction) -> T) -> (Transaction) -> T {
-+        var id = 0
-+        let _ = self.waitingWrites.modify { writes in
-+            id = writes.next
-+            return (id + 1, writes.changes.merging([id: entries], uniquingKeysWith: { $1 }))
-+        }
++    private func waiting<T>(at place: Int, changing entries: Set<AnyHashable>?, _ write: @escaping (Transaction) -> T) -> (Transaction) -> T {
++        let _ = self.waitingWrites.modify { $0.merging([place: entries], uniquingKeysWith: { $1 }) }
 +        return { [queue = self.queue, waitingWrites = self.waitingWrites] transaction in
 +            defer {
-+                let _ = waitingWrites.modify { writes in (writes.next, writes.changes.filter { $0.key != id }) }
++                let _ = waitingWrites.modify { $0.filter { $0.key != place } }
 +                queue.lookForFirst()
 +            }
 +            return write(transaction)
@@ -1888,7 +1884,7 @@
      public func setCanBeginTransactions(_ value: Bool, afterTransactionIfRunning: @escaping () -> Void = {}) {
          let storageBox = self.mediaBox.storageBox
          self.impl.with { impl in
-@@ -6449,24 +6473,13 @@
+@@ -6449,24 +6469,13 @@
          }
      }
  
@@ -1908,11 +1904,11 @@
 +    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, changing entries: Set<AnyHashable>? = nil, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
          return Signal<T, NoError> { subscriber in
              let disposable = MetaDisposable()
-+            let write = self.waiting(changing: entries, f), round = self.queue.round
++            let place = self.queue.takePlace(), write = self.waiting(at: place, changing: entries, f)
  
              self.impl.with { impl in
 -                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, f, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
-+                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, askedIn: round, write, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
++                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, at: place, write, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
              }
  
              return disposable
@@ -2190,13 +2186,13 @@
          memcpy(self.memory, buffer.memory, buffer.length)
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
-@@ -6,10 +6,22 @@
+@@ -6,10 +6,25 @@
  private let globalDefaultQueue = Queue(queue: DispatchQueue.global(qos: .default), specialIsMainQueue: false)
  private let globalBackgroundQueue = Queue(queue: DispatchQueue.global(qos: .background), specialIsMainQueue: false)
  
 +private final class Turns {
-+    var round = 0
-+    var asked: [(round: Int, endsRound: Bool, start: () -> Void)] = []
++    var place = 0
++    var asked: [(place: Int?, start: () -> Void)] = []
 +}
 +
  public final class Queue {
@@ -2207,13 +2203,16 @@
 +    private var askedByFirst: [() -> Void]?
 +    private var servesFirst = false
 +    private let turns = Atomic(value: Turns())
-+    public var round: Int {
-+        return self.turns.with { $0.round }
++    public func takePlace() -> Int {
++        return self.turns.with { turns in
++            turns.place += 1
++            return turns.place
++        }
 +    }
      
      public var queue: DispatchQueue {
          get {
-@@ -49,7 +61,7 @@
+@@ -49,7 +64,7 @@
      
      public func isCurrent() -> Bool {
          if self.specialIsMainQueue {
@@ -2222,7 +2221,7 @@
                  return true
              }
              return DispatchQueue.getSpecific(key: QueueSpecificKey) === self.specific
-@@ -81,6 +93,69 @@
+@@ -81,6 +96,64 @@
          self.nativeQueue.async(group: nil, qos: qos, flags: [.enforceQoS], execute: f)
      }
      
@@ -2244,19 +2243,14 @@
 +        }
 +    }
 +    
-+    public func dispatchTurn(userInteractive: Bool, readsForFirst: Bool = false, askedIn round: Int? = nil, _ f: @escaping () -> Void) {
++    public func dispatchTurn(userInteractive: Bool, readsForFirst: Bool = false, at place: Int? = nil, _ f: @escaping () -> Void) {
 +        if readsForFirst && self.isCurrent() && self.servesFirst && self.askedByFirst != nil {
 +            self.askedByFirst?.append(f)
 +            return
 +        }
-+        let endsRound = self.isCurrent() && self.servesFirst
 +        self.turns.with { turns in
-+            let round = round ?? turns.round
-+            let earlier = turns.asked.lastIndex { $0.round < round || ($0.round == round && !$0.endsRound) }
-+            turns.asked.insert((round, endsRound, f), at: (earlier ?? -1) + 1)
-+            if endsRound {
-+                turns.round += 1
-+            }
++            let later = turns.asked.firstIndex { ($0.place ?? 0) > place ?? .max }
++            turns.asked.insert((place, f), at: later ?? turns.asked.count)
 +        }
 +        let turn: () -> Void = {
 +            self.serveFirst()
