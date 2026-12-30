@@ -541,7 +541,7 @@ public final class GalleryPageController: PageStripSource {
             panel.clear()
         }
 
-        if let photo = item.publicPhoto {
+        if let photo = item.publicPhoto, !item.isPublicPhotoDeleted {
             if publicPhotoBadge == nil, let badge = GalleryPublicPhotoBadge(context: item.context) {
                 publicPhotoBadge = badge
                 view.addSubview(badge.view)
