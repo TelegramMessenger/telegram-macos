@@ -277,6 +277,7 @@ case ${1-} in
                 printf '%s%s\n' "$key" "$ending"
             done < "$entry"
         )
+        if ! : >> "$entry"; then exit 1; fi
         move_autostart
         printf '%s\n' "$updated" > "$entry"
         echo "Added $entry"
