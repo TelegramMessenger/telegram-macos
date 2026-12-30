@@ -58,8 +58,7 @@ final class CopyToDownloadsTests: XCTestCase {
             let folder = root.appendingPathComponent("Files")
             try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
             for index in 1...2 {
-                let file = makeTestFile(id: Int64(index), attributes: [.FileName(fileName: "report.pdf")])
-                engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data("report".utf8), synchronous: true)
+                let file = storedFile(index, "report.pdf", Data("report".utf8), in: engine)
                 XCTAssertEqual(try read(copyToDownloads(file, engine: engine, automatic: index == 1, home: root.path)), folder.appendingPathComponent("report.pdf").path)
                 XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["report.pdf"])
                 try manager.removeItem(at: folder)
@@ -86,6 +85,17 @@ final class CopyToDownloadsTests: XCTestCase {
             XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["report.pdf"])
             store.store(.message(message: MessageReference(chats.open), media: secret))
             XCTAssertTrue(waitUntil { manager.fileExists(atPath: folder.appendingPathComponent("secret.pdf").path) })
+        }
+    }
+
+    func testAFileAskedForTwiceAtOnceIsSavedOnce() throws {
+        try withEngine { engine, folder in
+            try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
+            for (id, automatic) in [(1, false), (2, true)] {
+                let file = storedFile(id, "report\(id).pdf", Data(count: 50_000_000), in: engine)
+                XCTAssertEqual(Set(try read(combineLatest([automatic, false, false].map { copyToDownloads(file, engine: engine, automatic: $0) }))), [folder.appendingPathComponent("report\(id).pdf").path])
+            }
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix("report") }.sorted(), ["report1.pdf", "report2.pdf"])
         }
     }
 
@@ -121,8 +131,7 @@ final class CopyToDownloadsTests: XCTestCase {
     private func checkTemporaryCopy(_ engine: TelegramEngine, in folder: URL, automatic: Bool) throws {
         try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
         let name = UUID().uuidString + ".pdf"
-        let file = makeTestFile(id: 1, attributes: [.FileName(fileName: name)])
-        engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data("report".utf8), synchronous: true)
+        let file = storedFile(1, name, Data("report".utf8), in: engine)
         XCTAssertNil(try read(copyToDownloads(file, engine: engine, saveAnyway: !automatic, automatic: automatic)))
         let copy = URL(fileURLWithPath: try XCTUnwrap(read(copyToDownloads(file, engine: engine))))
         XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), "report")
@@ -138,8 +147,7 @@ final class CopyToDownloadsTests: XCTestCase {
             let backslashHome = root.path.replacingOccurrences(of: "/", with: "\\")
             try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, backslashFolder) })
             for (index, (name, expected)) in [("CON.pdf", "_CON.pdf"), ("a:b*?.pdf", "a_b__.pdf"), ("report.pdf. ", "report.pdf")].enumerated() {
-                let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: name)])
-                engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data(name.utf8), synchronous: true)
+                let file = storedFile(index + 1, name, Data(name.utf8), in: engine)
                 let saved = try XCTUnwrap(try read(copyToDownloads(file, engine: engine, automatic: index == 0, home: backslashHome)))
                 XCTAssertEqual(URL(fileURLWithPath: saved).standardizedFileURL, folder.appendingPathComponent(expected).standardizedFileURL)
                 XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(expected), encoding: .utf8), name)
@@ -174,8 +182,7 @@ final class CopyToDownloadsTests: XCTestCase {
             try manager.createDirectory(at: folder, withIntermediateDirectories: false)
             try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
             for (index, (name, expected)) in [("a\u{378}.pdf", "file.pdf"), ("b\u{1FAFF}.pdf", "file (1).pdf"), ("c.p\u{378}df", "file")].enumerated() {
-                let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: name)])
-                engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data(name.utf8), synchronous: true)
+                let file = storedFile(index + 1, name, Data(name.utf8), in: engine)
                 XCTAssertEqual(try read(copyToDownloads(file, engine: engine, automatic: index == 0)), folder.appendingPathComponent(expected).path)
                 XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(expected), encoding: .utf8), name)
             }
@@ -199,6 +206,12 @@ final class CopyToDownloadsTests: XCTestCase {
             try XCTUnwrap(cancel)()
             XCTAssertFalse(MediaExport.hasUnfinishedSaves)
         }
+    }
+
+    private func storedFile(_ id: Int, _ name: String, _ data: Data, in engine: TelegramEngine) -> TelegramMediaFile {
+        let file = makeTestFile(id: Int64(id), attributes: [.FileName(fileName: name)])
+        engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: data, synchronous: true)
+        return file
     }
 
     private func checkDownloads(in parents: [URL]) throws {
@@ -226,8 +239,7 @@ final class CopyToDownloadsTests: XCTestCase {
             }
             try read(updateMediaDownloadSettingsInteractively(engine: engine) { $0.with(\.downloadFolder, folder.path) })
             for (index, name) in names.enumerated() {
-                let file = makeTestFile(id: Int64(number * names.count + index + 1), attributes: [.FileName(fileName: name)])
-                engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id), data: Data(name.utf8), synchronous: true)
+                let file = storedFile(number * names.count + index + 1, name, Data(name.utf8), in: engine)
                 XCTAssertEqual(try read(copyToDownloads(file, engine: engine, automatic: index % 2 == 0)), folder.appendingPathComponent(name).path)
                 XCTAssertEqual(try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8), name)
             }
