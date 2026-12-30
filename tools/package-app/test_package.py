@@ -1990,10 +1990,14 @@ int main(int argc, char **argv) {
         self.assertIn("TryExec=" + str(self.root / "Telegram for Linux" / "Telegram"), foreign.read_text())
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
-    def test_the_menu_migrates_an_entry_when_the_old_release_is_removed(self):
+    def test_the_menu_migrates_a_stale_entry_after_the_old_folder_is_removed(self):
         stale = self.root / "Other Telegram" / "Telegram"
         foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={stale}\nExec=\"{stale}\" %u\n")
-        self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
+        original = foreign.read_bytes()
+        result = self.menu("Telegram for Linux")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "")
+        self.assertNotEqual(foreign.read_bytes(), original)
         self.assertIn("X-Telegram-Managed=true", foreign.read_text())
         self.assertIn("TryExec=" + str(self.root / "Telegram for Linux" / "Telegram"), foreign.read_text())
 

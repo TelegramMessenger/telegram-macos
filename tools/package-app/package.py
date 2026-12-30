@@ -321,6 +321,13 @@ if [ -e "$entry" ] || [ -L "$entry" ]; then
                     echo "Kept the existing Telegram desktop entry at $entry" >&2
                     exit 0
                 fi
+                old_folder=${existing_try%/*}
+                if [ -e "$old_folder" ] || [ -L "$old_folder" ]; then
+                    if [ ! -f "$old_folder/add-to-menu" ] || [ ! -f "$old_folder/uninstall" ]; then
+                        echo "Kept the existing Telegram desktop entry at $entry" >&2
+                        exit 0
+                    fi
+                fi
                 ;;
             *)
                 echo "Kept the existing desktop entry at $entry" >&2
