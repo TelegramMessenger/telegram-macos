@@ -64,7 +64,7 @@ on toggleCrafted() {
 }
 
 func allIds() = map(items, "id")
-func allChecked() = count(checked) == count(items)
+func allChecked() = query == "" ? count(checked) == count(items) : all(visible(), item => contains(checked, item.id))
 func changed() = count(checked) != count(initial) ? true
     : initialAll ? false
     : checked == initial ? false : sort(checked) != sort(initial)
@@ -108,7 +108,13 @@ on toggle(id) {
 }
 
 on selectAll() {
-    if allChecked() {
+    if query != "" {
+        let ids = map(visible(), "id")
+        let others = filter(checked, id => !contains(ids, id))
+        checked = allChecked() ? others : others + ids
+        useUnchecked = false
+        unchecked = []
+    } else if allChecked() {
         checked = []
         useUnchecked = false
         unchecked = []
