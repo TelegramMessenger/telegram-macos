@@ -81,10 +81,18 @@ def bindings(root):
     entries = catalog.get("libraries") if isinstance(catalog, dict) else catalog
     if not isinstance(entries, list):
         raise ValueError("%s: expected a list of libraries" % CATALOG)
+    by_name = {}
     for index, entry in enumerate(entries, 1):
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
             raise ValueError("%s entry %d: needs a name" % (CATALOG, index))
-    return {entry["name"]: entry["binding"] for entry in entries if entry.get("binding")}
+        name = entry["name"]
+        if name in by_name:
+            raise ValueError("%s entry %d: duplicate library %r" % (CATALOG, index, name))
+        binding = entry.get("binding")
+        if binding is not None and (not isinstance(binding, str) or not binding):
+            raise ValueError("%s entry %d: binding must be a non-empty string or null" % (CATALOG, index))
+        by_name[name] = binding
+    return {name: binding for name, binding in by_name.items() if binding is not None}
 
 
 def hosts(root):

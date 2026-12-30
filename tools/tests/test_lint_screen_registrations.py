@@ -84,6 +84,28 @@ class ScreenRegistryLintTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("library toy is bound to ToyUI.Missing", output)
 
+    def test_libraries_can_share_a_class_or_have_no_binding(self):
+        entries = [{"name": "one", "binding": "ToyUI.ToySession"}, {"name": "two", "binding": "ToyUI.ToySession"},
+                   {"name": "ui"}, {"name": "other", "binding": None}]
+        for catalog in (entries, {"libraries": entries}):
+            with self.subTest(catalog=catalog):
+                self.catalog(catalog)
+                self.assertEqual(self.run_lint("--ci"), (0, "0 hand registrations in 0 files\n"))
+
+    def test_a_binding_must_be_a_nonempty_string_or_null(self):
+        for binding in ("", False, True, 0, 1, [], ["ToyUI.ToySession"], {}, {"class": "ToyUI.ToySession"}):
+            with self.subTest(binding=binding):
+                self.catalog([{"name": "ui"}, {"name": "toy", "binding": binding}])
+                self.assertEqual(self.run_lint("--ci"), (1, f"error: {lint.CATALOG} entry 2: binding must be a non-empty string or null\n"))
+
+    def test_duplicate_library_names_are_rejected_even_without_a_binding(self):
+        bound = {"name": "toy", "binding": "ToyUI.ToySession"}
+        missing = {"name": "toy", "binding": "ToyUI.Missing"}
+        for entries in ([missing, bound], [bound, missing], [bound, bound], [{"name": "toy"}, {"name": "toy", "binding": None}]):
+            with self.subTest(entries=entries):
+                self.catalog({"libraries": entries})
+                self.assertEqual(self.run_lint("--ci"), (1, f"error: {lint.CATALOG} entry 2: duplicate library 'toy'\n"))
+
     def test_a_document_host_must_name_a_bound_library_class(self):
         document = "packages/ToyUI/Sources/ToyUI/Loom/toy.home.loom"
         self.write(document, 'meta host = "ToyUI.ToySession"\n')
