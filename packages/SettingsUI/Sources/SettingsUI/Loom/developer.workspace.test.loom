@@ -404,3 +404,11 @@ test "a file from a chat is edited and previewed without access, assistant or sa
     tap("run")
     expectCall("loomdev.run")
 }
+
+test "the switch of AI Tools and the switch of a permission say their names" {
+    scenario("aiTools")
+    expect(element("aiToolsEnabled").exists)
+    expect(toolsSwitchName() == "Allow AI Tools")
+    expect(grantSwitchName(["id": "chats.read", "reason": "Show which chats have unread messages."]) == "chats.read, Show which chats have unread messages.")
+    expect(grantSwitchName(["id": "chats.read", "reason": ""]) == "chats.read")
+}
