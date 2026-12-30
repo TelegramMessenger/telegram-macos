@@ -193,10 +193,8 @@ final class StoryInputBar {
         let path = id.split(separator: ".")
         guard case let .record(bar)? = screen.view.value(of: "bar"), bar["ready"]?.isTruthy == true,
               case let .record(mode)? = bar[String(path[0])],
-              case let .record(frame)? = mode[String(path[1])],
-              let x = frame["x"]?.asDouble, let y = frame["y"]?.asDouble,
-              let w = frame["w"]?.asDouble, let h = frame["h"]?.asDouble else { return nil }
-        return CGRect(x: x + (mode["shift"]?.asDouble ?? 0), y: y, width: w, height: h)
+              let frame = StoryStagePlacement.rect(mode[String(path[1])]) else { return nil }
+        return frame.offsetBy(dx: CGFloat(mode["shift"]?.asDouble ?? 0), dy: 0)
     }
 
     func show(_ action: String, anchor id: String) {
@@ -317,7 +315,9 @@ final class StoryInputBar {
         if let selected {
             setReaction(selected, state: state, appear: true, animated: true)
             StoryInputReactionEffect.play(like, in: likeAnchor, context: arguments.context)
-        } else { likeAnchor.removeFromSuperview() }
+        } else {
+            likeAnchor.removeFromSuperview()
+        }
         if kind == .reply {
             composer?.updateInputState(animated: true)
         } else {
