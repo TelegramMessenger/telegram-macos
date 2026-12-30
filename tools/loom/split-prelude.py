@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import json
 import runpy
 import os
 import re
@@ -90,17 +91,31 @@ def items_of(text, source):
     return result
 
 
-def read(path):
-    with open(path, encoding="utf-8") as handle:
-        return handle.read()
+def reason(error):
+    if isinstance(error, UnicodeDecodeError):
+        return "not UTF-8 text"
+    if isinstance(error, OSError):
+        return error.strerror
+    if isinstance(error, json.JSONDecodeError):
+        return "not JSON: %s" % error
+    text = str(error)
+    return text[len("contracts.json: "):] if text.startswith("contracts.json: ") else text
+
+
+def read(root, name):
+    try:
+        with open(os.path.join(root, name), encoding="utf-8") as handle:
+            return handle.read()
+    except (OSError, UnicodeDecodeError) as error:
+        raise SystemExit("%s: %s" % (name, reason(error)))
 
 
 def load(root):
     families = os.path.join(root, FAMILIES)
-    sources = [(PRELUDE, read(os.path.join(root, PRELUDE)))]
+    sources = [(PRELUDE, read(root, PRELUDE))]
     for name in sorted(os.listdir(families)) if os.path.isdir(families) else []:
         if name.endswith(".loom"):
-            sources.append((FAMILIES + "/" + name, read(os.path.join(families, name))))
+            sources.append((FAMILIES + "/" + name, read(root, FAMILIES + "/" + name)))
     items = []
     seen = {}
     for path, text in sources:
@@ -110,7 +125,10 @@ def load(root):
             seen[item.name] = path
             items.append(item)
     tree = runpy.run_path(os.path.join(ROOT, "tools/skins/contracts.py"))
-    contracts = tree["components"](tree["read_contracts"](os.path.join(root, CONTRACTS)))
+    try:
+        contracts = tree["components"](tree["read_contracts"](os.path.join(root, CONTRACTS)))
+    except (OSError, ValueError) as error:
+        raise SystemExit("%s: %s" % (CONTRACTS, reason(error)))
     return items, contracts
 
 
@@ -186,10 +204,10 @@ def main():
     existing = sorted(name for name in os.listdir(folder) if name.endswith(".loom")) if os.path.isdir(folder) else []
     wanted = {name + ".loom": text for name, text in families.items()}
     if arguments.check:
-        stale = [PRELUDE] if read(os.path.join(root, PRELUDE)) != core else []
+        stale = [PRELUDE] if read(root, PRELUDE) != core else []
         stale += [FAMILIES + "/" + name for name in existing if name not in wanted]
         stale += [FAMILIES + "/" + name for name, text in wanted.items()
-                  if not os.path.isfile(os.path.join(folder, name)) or read(os.path.join(folder, name)) != text]
+                  if not os.path.isfile(os.path.join(folder, name)) or read(root, FAMILIES + "/" + name) != text]
         if stale:
             print("split-prelude: run python3 -B tools/loom/split-prelude.py; these files differ: " + ", ".join(stale))
             return 1
