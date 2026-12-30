@@ -1,6 +1,6 @@
 import ChatCore
 import Foundation
-import LoomCore
+import LoomApp
 import LoomTelegram
 import PlatformServices
 import PreviewSenderRules

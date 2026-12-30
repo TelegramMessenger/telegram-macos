@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public struct PreviewSenderDelivery: Equatable {
     public struct Part: Equatable {
