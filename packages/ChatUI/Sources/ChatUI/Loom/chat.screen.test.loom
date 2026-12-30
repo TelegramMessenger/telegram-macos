@@ -138,7 +138,7 @@ test "a skin's historyBottomInset puts the last row that far above the composer,
     expect(composerInset(true, 46, 0, ["composer": "bar", "tokens": ["historyBottomInset": 4]]) == 12)
 }
 
-test "drop cards preserve file first ordering and leave a gap between targets" {
+test "drop cards preserve file first ordering, and the gap and the edges belong to them" {
     set(s: ["w": 400, "h": 700])
     expect(!element("drop.file").exists)
     handle("dropOptions", args: [["media", "file"]])
@@ -146,6 +146,9 @@ test "drop cards preserve file first ordering and leave a gap between targets" {
     expect(element("drop.file").frame.x == 8 && element("drop.file").frame.y == 8)
     expect(element("drop.file").frame.width == 684 && element("drop.file").frame.height == 338)
     expect(element("drop.media").frame.y == 354)
+    expect(element("dropArea.file").frame.x == 0 && element("dropArea.file").frame.y == 0)
+    expect(element("dropArea.file").frame.width == 700 && element("dropArea.file").frame.height == 350)
+    expect(element("dropArea.media").frame.y == 350 && element("dropArea.media").frame.height == 350)
     handle("disappear")
     expect(!element("drop.file").exists && !element("drop.media").exists)
     expect(state("dropTarget") == "")

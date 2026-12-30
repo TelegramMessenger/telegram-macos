@@ -3658,11 +3658,13 @@ ZStack(alignment: .topLeading) {
         .layoutDirection(.leftToRight)
     ZStack {
         if count(dropCards) > 0 {
-            DropZones {
-                for kind in slice(dropCards, 0, 2) key kind {
-                    DropCard(title: dropTitle(kind), desc: dropDescription(kind), targeted: dropTarget == kind)
+            DropZones(gap: 0) {
+                for kind, i in slice(dropCards, 0, 2) key kind {
+                    VStack(spacing: 0) {
+                        DropCard(title: dropTitle(kind), desc: dropDescription(kind), targeted: dropTarget == kind).id("drop." + kind)
+                    }.padding(h: 8, top: i == 0 ? 8 : 4, bottom: i == count(dropCards) - 1 ? 8 : 4).fillWidth().grow()
                         .dropKinds("files,image").onDropHover { dropTarget = hovering ? kind : "" }
-                        .onDrop { emit("dropped", kind, pasteboard) }.id("drop." + kind)
+                        .onDrop { emit("dropped", kind, pasteboard) }.id("dropArea." + kind)
                 }
             }
         }

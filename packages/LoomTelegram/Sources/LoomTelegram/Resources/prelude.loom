@@ -995,8 +995,8 @@ component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expire
 component Overlay(hover = "", highlight = "", animated = false, enabled = true) {
     Button { }.fillWidth().fillHeight().hoverColor(hover).pressColor(highlight).pressOpacity(1).animation(animated ? 0.25 : 0).disabled(!enabled)
 }
-component DropZones() {
-    VStack(spacing: 8) { content }.ceilShares().padding(8).fillWidth().fillHeight().transition(.fade).animation(duration: 0.25, curve: "easeOut")
+component DropZones(gap = 8) {
+    VStack(spacing: gap) { content }.ceilShares().padding(gap).fillWidth().fillHeight().transition(.fade).animation(duration: 0.25, curve: "easeOut")
 }
 component DropCard(title, desc = "", targeted = false) {
     VStack(spacing: 0) {
