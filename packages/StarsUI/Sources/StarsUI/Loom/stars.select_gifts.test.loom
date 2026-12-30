@@ -65,3 +65,15 @@ test "a gift is spoken as selected while it is chosen or in the collection" {
     handle("gift", args: ["a"])
     expect(pickedGift(data.gifts[0]).value == "Not Selected")
 }
+
+test "a second press does not change the collection again" {
+    set(collectionId: 42)
+    set(data: ["gifts": [["key": "a", "collectionIds": [42]], ["key": "b", "collectionIds": [1]]]])
+    handle("gift", args: ["a"])
+    handle("gift", args: ["b"])
+    handle("primary")
+    handle("primary")
+    key("return")
+    expectCall("ui.done", args: [[["b"], ["a"]]], count: 1)
+    expectCall("ui.done", count: 1)
+}
