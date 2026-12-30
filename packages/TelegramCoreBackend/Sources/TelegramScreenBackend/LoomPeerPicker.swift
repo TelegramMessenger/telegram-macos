@@ -182,8 +182,13 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
         case "search": queryPromise.set(args.first?.text ?? "")
         case "loadMore": moreRows(args.first?.asInt ?? 100)
         case "inviteToBot":
-            guard args.count == 3, let bot = Int64(args[1].text), let recipients = Self.peerIds(from: args[2]) else { return }
-            let reply = { (code: String) in call.send(args[0].text, [.string(code), args[2]]) }
+            guard (args.count == 3 || args.count == 4), let bot = Int64(args[1].text), let recipients = Self.peerIds(from: args[2]) else { return }
+            let run: Value? = args.count == 4 ? args[3] : nil
+            let reply = { (code: String) in
+                var response: [Value] = [.string(code), args[2]]
+                if let run { response.append(run) }
+                call.send(args[0].text, response)
+            }
             confirmDisposable.set((context.engine.messages.inviteUsersToBot(botPeerId: EnginePeer.Id(bot), userPeerIds: recipients) |> deliverOnMainQueue).start(next: { reply("") }, error: { reply(String(describing: $0)) }))
         case "confirm":
             guard args.count >= 2 else { return }
