@@ -7,6 +7,7 @@ meta subtitleState = "subtitle"
 meta ready = "data"
 requires account
 
+import app
 import messages
 import nameMark from "telegram:peerStatus"
 import ui
@@ -113,7 +114,7 @@ func ballotRows(choices, total) {
         (choice.votes ?? 0) > 0 ? list + rows(choice, index == 0, percents[index]) : list)
 }
 func voterAvatar(v) = "peer:" + v.id
-func voterDate(v) = dates.mediumDate(v.date, data.now, data.dates ?? dateSettings)
+func voterDate(v) = dates.mediumDate(v.date, floor(app.now()), data.dates ?? dateSettings)
 component PollText(spans, size, lines, id) {
     PollResultsText(spans: spans, size: size, lines: lines, id: id, data: data)
 }
