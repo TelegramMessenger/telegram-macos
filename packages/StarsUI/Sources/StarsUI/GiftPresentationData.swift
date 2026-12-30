@@ -96,9 +96,9 @@ extension GiftPresentation {
         })
         if let gift = unique {
             header["uniqueTitle"] = .string(gift.title)
-            header["uniqueNumber"] = .int(Int(gift.number)); header["uniqueSlug"] = .string(gift.slug)
+            header["uniqueNumber"] = .int(Int(gift.number))
+            header["uniqueSlug"] = .string(gift.slug)
             if mode == "previewWear", let peer = state.source.peer {
-                header["wearGift"] = ["title": .string(gift.title), "number": .integer(gift.number)]
                 header["wearPeerTitle"] = .optionalString(peer._asPeer().displayTitle)
                 header["avatarKey"] = .string(peer.id.avatarName)
             }

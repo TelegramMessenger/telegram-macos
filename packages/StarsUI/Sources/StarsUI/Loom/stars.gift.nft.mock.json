@@ -342,7 +342,7 @@
         "wearPeerTitle": "Gift", "models": [{"isPermille": false, "name": "Old"}, {"isPermille": true, "name": "Final"}],
         "author": null, "giftSender": null,
         "backdropKey": "", "modelKey": "starGiftNft:model", "avatarKey": "peer:1",
-        "wearGift": {"title": "Plush Pepe 🪙", "number": 12345}
+        "uniqueTitle": "Plush Pepe 🪙", "uniqueNumber": 12345
       }
     }}}},
     "choose-upgrade": {"libraries": {"gifts.detail": {"value": {
