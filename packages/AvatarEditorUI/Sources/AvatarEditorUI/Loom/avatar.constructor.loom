@@ -145,7 +145,7 @@ on request(args) {
     try { await ui.request(args) } catch _ {}
 }
 
-func hasDraft() = !resolved && (color != "g1" || optionE != "e" || optionS != "s" || optionM != "t" || emojiFile != nil || stickerFile != nil
+func hasDraft() = !resolved && (any(keys(framing), mode => mode != item && framing[mode] != [1.0, 0.0, 0.0]) || color != "g1" || optionE != "e" || optionS != "s" || optionM != "t" || emojiFile != nil || stickerFile != nil
     || monogram != (seeded ? initials(data.names) : "") || zoom != 1.0 || ox != 0.0 || oy != 0.0)
 
 on change(name) {
@@ -162,7 +162,19 @@ on change(name) {
     }
 }
 
-on selectItem(key) { item = key }
+state framing = [:]
+
+on selectItem(key) {
+    if item != key {
+        framing[item] = [zoom, ox, oy]
+        item = key
+        let saved = framing[key] ?? [1.0, 0.0, 0.0]
+        zoom = saved[0]
+        ox = saved[1]
+        oy = saved[2]
+        dragFrom = nil
+    }
+}
 
 on select(id, index) {
     if id == "options" {
