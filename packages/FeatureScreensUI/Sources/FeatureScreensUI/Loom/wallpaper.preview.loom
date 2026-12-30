@@ -49,6 +49,7 @@ state selectedColor = nil
 state forBoth = false
 state mode = "normal"
 state phase = 0
+state explicitlyNone = false
 state hexText = ""
 state hexFor = ""
 state opened = nil
@@ -155,7 +156,7 @@ on togglePattern() {
             mode = "normal"
         } else {
             mode = "pattern"
-            if !data.hasPattern && count(data.patterns) > 0 {
+            if !explicitlyNone && !data.hasPattern && count(data.patterns) > 0 {
                 wallpaperPreview.selectPattern(data.patterns[0].id)
             }
         }
@@ -221,6 +222,7 @@ on hex(id, text) {
 }
 
 on selectPattern(id) {
+    explicitlyNone = id == "none"
     wallpaperPreview.selectPattern(id)
 }
 
