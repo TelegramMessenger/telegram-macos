@@ -237,7 +237,8 @@ on key(name) {
     }
 }
 
-func siteInitial(host, failed) = failed || (host ?? "") == "" ? "!" : upper(substring(host, 0, 1))
+func siteName(host) = startsWith(lower(host), "www.") && count(split(host, ".")) > 2 ? substring(host, 4) : host
+func siteInitial(host, failed) = failed || (host ?? "") == "" ? "!" : upper(substring(siteName(host), 0, 1))
 
 component BrowserTabItem(tab) {
     let title = originTitle(tab.origin) ?? tab.pageTitle ?? tab.origin.host ?? tab.origin.url
