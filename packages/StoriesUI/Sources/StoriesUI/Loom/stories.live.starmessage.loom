@@ -39,7 +39,11 @@ func sliderPosition(value) = amounts.sliderPosition(value, sliderMinimum, 10000)
 func sliderAmount(value) = amounts.sliderAmount(value, sliderMinimum, 10000)
 
 on appear() {
-    if minimum != nil { sliderMinimum = minimum + 1 }
+    if minimum != nil { sliderMinimum = min(10000, minimum + 1) }
+    if amount < sliderMinimum {
+        amount = sliderMinimum
+        ui.publish(amount)
+    }
     position = sliderPosition(amount)
     button = buttonState()
 }
@@ -51,7 +55,7 @@ on slide(progress) {
     let next = sliderAmount(max(lower, requested))
     let snap = amount < balance && requested > position && next > balance && balance < 10000
     position = max(lower, snap ? sliderPosition(balance + 1) : requested)
-    amount = sliderAmount(position)
+    amount = max(sliderMinimum, sliderAmount(position))
     ui.publish(amount)
     button = buttonState()
     if amount == balance { app.levelHaptic() }
