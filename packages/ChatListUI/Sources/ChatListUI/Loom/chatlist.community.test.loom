@@ -302,6 +302,15 @@ test "Search results keep their order, titles and navigation arguments" {
     expect(!state("searching") && state("query") == "")
 }
 
+test "reselecting photos preserves the source and page" {
+    set(searching: true, query: "news")
+    handle("searchFilter", args: ["photos"])
+    handle("searchSource", args: ["channels"])
+    set(page: 2)
+    handle("searchFilter", args: ["photos"])
+    expect(messageSource == "channels" && page == 2)
+}
+
 test "Show as One Chat turns on when unchecked" {
     set(data: ["ready": true, "collapsed": false, "items": []])
     handle("communityMenu", args: ["one"])
@@ -403,6 +412,12 @@ test "Group previews name their sender above a one-line preview" {
     expect(element("302").text == "News 22:41 Channel post")
 }
 
+test "clearing a hashtag restores community chats" {
+    handle("globalSearch", args: ["#news", "40", false])
+    handle("search", args: [""])
+    expect(searching && !tagged && externalPeer == "" && filter == "chats")
+}
+
 test "A skin's title buttons move back to the title row and give search the full width" {
     set(data: [
         "title": nil, "ready": true, "selected": nil, "frozen": false, "compact": false,
@@ -476,6 +491,12 @@ test "Escape empties the community search and puts its filter back" {
     handle("key", args: ["escape"])
     expect(!searching && query == "")
     expect(filter == "chats" && messageSource == "all" && page == 0)
+}
+
+test "this chat cannot switch to a channels only source" {
+    handle("globalSearch", args: ["#news", "40", false])
+    handle("searchSource", args: ["channels"])
+    expect(messageSource == "all" && !element("message-source").exists)
 }
 
 test "leaving an empty community search puts its filter back" {

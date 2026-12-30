@@ -24,16 +24,14 @@ public extension EngineRawMessage {
     var replyMarkup: ReplyMarkupMessageAttribute? { firstAttribute() }
     var effectAttribute: EffectMessageAttribute? { firstAttribute() }
     var isExpiredStory: Bool {
-        if let media = media.first as? TelegramMediaStory, let data = associatedStories[media.storyId] {
-            return data.get(Stories.StoredItem.self) == nil
-        }
-        return false
+        isExpired((media.first as? TelegramMediaStory)?.storyId)
     }
     var isExpiredReplyStory: Bool {
-        if let reply = self.storyAttribute, let data = associatedStories[reply.storyId] {
-            return data.get(Stories.StoredItem.self) == nil
-        }
-        return false
+        isExpired(storyAttribute?.storyId)
+    }
+    private func isExpired(_ story: EngineStoryId?) -> Bool {
+        guard let story, let data = associatedStories[story] else { return false }
+        return data.get(Stories.StoredItem.self) == nil
     }
     
     var isMediaSpoilered: Bool {

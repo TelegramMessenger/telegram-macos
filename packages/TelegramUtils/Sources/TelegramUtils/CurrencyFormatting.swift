@@ -30,10 +30,6 @@ public extension String {
     }
 }
 
-public func suggestedPostTonShare(_ nanotons: Int64, share: Double) -> String {
-    return formatTonAmountText(Int64((Double(nanotons) * share).rounded()))
-}
-
 public extension StarsAmount {
     func string(_ currency: CurrencyAmount.Currency, abs _abs: Bool = false) -> String {
         switch currency {

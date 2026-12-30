@@ -1,5 +1,6 @@
 import AppAnalytics
 import CaptureExclusion
+import ChatHistoryModel
 import ChatMessageContent
 import ChatModeTypes
 import DataUsageUI
@@ -134,6 +135,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     open func deferredStartup() {
+        subscriptions.add((sharedContext.isPasscodeLocked |> filter { !$0 } |> take(1)).start(next: { [engine] _ in Sender.resumeArchives(engine) }))
         subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(engine: engine, basePath: account.basePath))
         _ = engine.payments.keepStarGiftsUpdated().start()
         _ = engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStandalone()
@@ -145,7 +147,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     override open func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: EngineMessage.Index) {
-        DeliveredNotifications.clear(location.peerId, maxId: messageIndex.id, accountId: account.id)
+        DeliveredNotifications.clear(location.peerId, threadId: location.threadId, maxId: messageIndex.id, accountId: account.id)
         super.applyMaxReadIndex(for: location, contextHolder: contextHolder, messageIndex: messageIndex)
     }
 

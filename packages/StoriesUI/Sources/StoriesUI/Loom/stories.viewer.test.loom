@@ -1347,3 +1347,8 @@ test "recording keeps the current story until escape" {
     handle("escape")
     expectCall("ui.publish", args: [["stopRecording"]], count: 1)
 }
+
+test "a long tooltip button keeps its width and the text wraps" {
+    scenario("tooltipLongButton")
+    expect(element("tooltipText").frame.height > 20)
+}

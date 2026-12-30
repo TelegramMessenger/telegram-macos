@@ -94,6 +94,14 @@ test "a topic search that matches nothing says so" {
     expect(!element("topics_empty").exists && element("topic_1").exists)
 }
 
+test "typing in a forum reveals the new keyboard target" {
+    set(forum: "40", forumGeneration: 1, topicReply: ["ready": true, "peer": "40", "generation": 1, "items": [["id": "1", "title": "Beta"], ["id": "2", "title": "Beta News"]]])
+    handle("change", args: ["topicReply"])
+    handle("key", args: ["up"])
+    handle("queryChanged", args: ["Be"])
+    expectCall("ui.revealMinimal", args: ["topic_2", "top"], count: 1)
+}
+
 test "popular needs a peer outside recent chats" {
     set(list: [...list, "ready": true, "query": "", "recent": [["id": "1", "peerId": "1", "title": "Ann"]], "peers": []])
     expect(count(listItems()) == 2 && listItems()[1].id == "1")

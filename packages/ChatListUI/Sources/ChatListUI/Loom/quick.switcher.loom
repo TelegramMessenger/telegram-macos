@@ -102,6 +102,7 @@ on queryChanged(text) {
     if inForum() {
         topicItems = visibleTopics()
         topicHighlighted = firstId(topicItems)
+        if topicHighlighted != "" { ui.revealMinimal(rowId(topicHighlighted), "top") }
     } else if forum != "" && text != "" {
         forum = ""
         slide = "parked"

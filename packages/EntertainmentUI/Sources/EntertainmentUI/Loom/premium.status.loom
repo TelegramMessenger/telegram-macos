@@ -131,6 +131,8 @@ on reactionMenu(value) {
     if menuItem != nil && !finishing {
         if value == "copy" {
             emojiStatus.copyEmoji(menuItem.id, itemRules.copyText(menuItem), menuItem.stickerText == nil)
+        } else if value == "quick" && rules.reactionIsCustom(menuItem) && !catalog.premium {
+            emit("choose", menuItem, menuTile, nil)
         } else if value == "quick" {
             stickers.setQuickReaction(menuItem.stickerText != nil ? ["builtin": menuItem.stickerText] : ["custom": itemRules.fileId(menuItem)])
         }

@@ -136,7 +136,7 @@ component RequestRow(request) {
                     if about != "" { Label(text: about, role: .primary).lineLimit(5).padding(top: 4, bottom: 9).fillWidth().id("about-" + request.id) }
                 }.padding(leading: 74, top: 9, trailing: 16).fillWidth()
             }.fillWidth().frame(minHeight: 56)
-            HStack(spacing: 9) {
+            Wrap(spacing: 9) {
                 let approveLabel = approveTitle()
                 let dismissLabel = l10n("RequestJoin.List.Approve.Dismiss")
                 ButtonSurface(variant: .approve, title: approveLabel) {

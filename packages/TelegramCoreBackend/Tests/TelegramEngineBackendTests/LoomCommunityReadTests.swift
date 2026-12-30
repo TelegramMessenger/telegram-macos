@@ -1,5 +1,4 @@
 @_spi(Testing) import AccountTestSupport
-import Foundation
 import SwiftSignalKit
 @_spi(Testing) import TelegramCore
 import XCTest

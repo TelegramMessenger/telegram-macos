@@ -1,4 +1,3 @@
-import InAppSettings
 import InputDataUI
 import TelegramCore
 import TelegramEngineBackend

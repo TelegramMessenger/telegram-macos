@@ -107,6 +107,22 @@ public:
         return false;
     }
 
+    void showVideo(size_t sender, size_t viewer) {
+        std::string error;
+        const auto payload = json11::Json::parse(members[sender].payload, error);
+        const CallEngineID group = members[viewer].group;
+        const auto endpoint = std::to_string(sender);
+        call_engine_group_add_channel(group, {user(sender), members[sender].source, CallEngineQualityThumbnail, CallEngineQualityFull}, endpoint.c_str());
+        for (const auto &item : payload["ssrc-groups"].array_items()) {
+            std::vector<uint32_t> sources;
+            for (const auto &source : item["sources"].array_items()) {
+                sources.push_back(static_cast<uint32_t>(source.int_value()));
+            }
+            call_engine_group_add_channel_sources(group, item["semantics"].string_value().c_str(), sources.data(), sources.size());
+        }
+        call_engine_group_request_channels(group);
+    }
+
     void forgetSound() {
         for (auto &member : members) {
             member.heard.clear();

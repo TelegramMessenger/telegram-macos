@@ -260,7 +260,8 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
         self.parameters = parameters
         self.captionState = attachment.text.isEmpty ? nil : ChatCompactCaption.State(message: attachment, entry: entry, interaction: interaction,
                                                                                      presentation: presentation, incoming: incoming, bubbled: bubbled)
-        self.markupSource = ChatCompactChrome.markupSource(EngineMessage(attachment), entry: entry, presentation: presentation, isIncoming: incoming).source
+        self.markupSource = ChatCompactChrome.markupSource(EngineMessage(attachment), entry: entry, presentation: presentation,
+                                                          isIncoming: incoming, isLogInteraction: interaction.isLogInteraction).source
         self.date = date
         (self.state, self.read) = Self.statusIcons(bubbled: bubbled, incoming: incoming, read: isRead, log: interaction.isLogInteraction,
                                                    delivery: delivery, look: statusLook, list: listChrome)

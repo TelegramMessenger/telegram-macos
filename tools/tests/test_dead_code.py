@@ -122,5 +122,44 @@ class DeadCodeHeuristicTests(unittest.TestCase):
             self.assertEqual(tool.find_external_swift_importers({"Foo"}), ["x"])
 
 
+class BaselineTests(unittest.TestCase):
+    FINDING = {"package": "Demo", "file": "Sources/Demo/Demo.swift", "kind": "struct", "name": "Unused",
+               "location": "packages/Demo/Sources/Demo/Demo.swift:1", "hints": ["unused"]}
+
+    def run_ci(self, baseline):
+        output, errors = io.StringIO(), io.StringIO()
+        with mock.patch.object(tool, "require_rg"), mock.patch.object(tool, "build_indexes"), mock.patch.object(
+            tool, "run_periphery", return_value=[]
+        ), mock.patch.object(tool, "collect_findings", return_value=[dict(self.FINDING)]), contextlib.redirect_stdout(
+            output
+        ), contextlib.redirect_stderr(errors):
+            status = tool.main(["--ci", "--baseline", str(baseline)])
+        return status, output.getvalue(), errors.getvalue()
+
+    def test_a_broken_baseline_is_named_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            baseline = Path(folder, "baseline.json")
+            for content, reason in (
+                (b"", "not JSON: Expecting value: line 1 column 1 (char 0)"),
+                (b"\xff\xfe", "not UTF-8 text"),
+                (b"\xef\xbb\xbf{}", "not JSON: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)"),
+                (b"[]", "expected an object with a list of entries"),
+                (b"null", "expected an object with a list of entries"),
+                (b'{"entries": 1}', "expected an object with a list of entries"),
+                (b'{"entries": "Demo"}', "expected an object with a list of entries"),
+                (b'{"entries": [1]}', "expected an object with a list of entries"),
+            ):
+                baseline.write_bytes(content)
+                with self.subTest(content=content):
+                    self.assertEqual(self.run_ci(baseline), (2, "", f"Invalid baseline file: {baseline}: {reason}\n"))
+            self.assertEqual(self.run_ci(folder), (2, "", f"Missing baseline file: {folder}\n"))
+            baseline.write_bytes(('{"entries": ["%s"]}\r\n' % tool.fingerprint(self.FINDING)).encode("utf-8"))
+            self.assertEqual(self.run_ci(baseline), (0, "", ""))
+            baseline.write_bytes(b"{}")
+            status, output, errors = self.run_ci(baseline)
+            self.assertEqual((status, errors), (1, ""))
+            self.assertIn("Unused", output)
+
+
 if __name__ == "__main__":
     unittest.main()

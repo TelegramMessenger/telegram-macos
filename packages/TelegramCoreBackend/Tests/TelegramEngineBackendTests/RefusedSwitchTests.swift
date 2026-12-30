@@ -1,5 +1,4 @@
 @_spi(Testing) import AccountTestSupport
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import NetworkPrimitives
@@ -27,10 +26,10 @@ private final class RefusingServer: OfflineServer {
 final class RefusedSwitchTests: XCTestCase {
     private let chat = PickerPeers.channel(7, "Group", group: true)
 
-    private func assertRefused(_ request: LoomWriteRequest?) throws {
+    private func assertRefused(_ request: LoomWriteRequest?, info: TelegramChannelInfo? = nil) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let channel = TelegramChannel(id: chat.id, accessHash: .genericPublic(1), title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: chat.info, flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil, linkedCommunityId: nil)
+        let channel = TelegramChannel(id: chat.id, accessHash: .genericPublic(1), title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: info ?? chat.info, flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil, linkedCommunityId: nil)
         let account = try OfflineAccount.open(at: root.path, server: RefusingServer()) { $0.updatePeersInternal([channel]) { $1 } }.account
         let backend = LoomAppDataAccountBackend(engine: TelegramEngine(account: account), hooks: LoomAppDataAccountHooks(visibility: .single(.init(hiddenPeerIds: [], isPrivate: false) { _ in true })))
         let answered = expectation(description: "answered")
@@ -44,6 +43,7 @@ final class RefusedSwitchTests: XCTestCase {
     func testARefusedAntiSpamSwitchFails() throws {
         try assertRefused(LoomWriteRequest(.toggleAntispam, [.string(String(chat.id.toInt64())), true]))
         try assertRefused(LoomWriteRequest(.setForum, [.string(String(chat.id.toInt64())), true, true, false]))
+        try assertRefused(LoomWriteRequest(.setSignatures, [.string(String(chat.id.toInt64())), true, false]), info: .broadcast(.init(flags: [])))
     }
 
     func testARefusedRemovalOfAnArchivedStickerPackFails() throws {

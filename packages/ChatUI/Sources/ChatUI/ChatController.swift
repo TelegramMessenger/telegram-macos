@@ -839,8 +839,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         context.entertainmentPanel?.update(with: chatInteraction)
         context.entertainmentPanel?.prepareForPresentation()
-        chatInteraction.update(animated: false, { $0.withToggledSidebarEnabled(true).withToggledSidebarShown(DeviceSettings.sidebarShown) })
         context.bindings.panes?.focusEmoji(DeviceSettings.sidebarShown, animated: false)
+        chatInteraction.update(animated: false, { $0.withToggledSidebarShown(context.bindings.panes?.showsEmoji) })
         if let page = self.page { context.bindings.panes?.setTopics(owner: page, page: forumSidebarController, open: genericView.forumSidebarOpen) }
 
         self.run(.failures, (context.account.pendingMessageManager.failedMessageErrorEvents(peerId: chatInteraction.peerId, isScheduled: self.mode == .scheduled)

@@ -332,11 +332,18 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     catalog = load_catalog()
+    sources = {}
+    for name in args.files:
+        try:
+            sources[name] = Path(name).read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            parser.error(f"{name}: not UTF-8")
+        except OSError as error:
+            parser.error(f"{name}: {error.strerror}")
     types = {}
     total = 0
-    for name in args.files:
+    for name, text in sources.items():
         path = Path(name)
-        text = path.read_text(encoding="utf-8")
         new, count = convert(text, catalog, types)
         new = follow(new)
         total += count

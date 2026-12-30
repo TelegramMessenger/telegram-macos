@@ -1,4 +1,3 @@
-import Foundation
 
 package enum NewsScroll {
     case initial, keep, top

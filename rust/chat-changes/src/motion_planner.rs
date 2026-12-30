@@ -119,12 +119,58 @@ impl HistoryMotionPlanner {
         FVis: Fn(&ID) -> bool,
         FH: Fn(&ID) -> f64,
     {
+        Self::build::<true, _, _, _>(changes, viewport, context)
+    }
+
+    pub fn presentation<ID, FVis, FH>(
+        changes: &HistoryChanges<ID>,
+        viewport: &HistoryChangeViewport<ID>,
+        context: &HistoryMotionContext<FVis, FH>,
+        ghosts: &HashSet<ID>,
+        maximum_travel: f64,
+        animated_replacement: bool,
+    ) -> HistoryMotionPlan<ID>
+    where
+        ID: Hash + Eq + Clone,
+        FVis: Fn(&ID) -> bool,
+        FH: Fn(&ID) -> f64,
+    {
+        if context.suppression != HistoryMotionSuppression::None {
+            return HistoryMotionPlan::new();
+        }
+        let mut plan = Self::build::<false, _, _, _>(changes, viewport, context);
+        plan.resizes &= animated_replacement;
+        plan.exit.retain(|id| ghosts.contains(id));
+        for enter in plan.enter.values_mut() {
+            if let HistoryEnter::Slide(distance) | HistoryEnter::Rise(distance) = enter {
+                if maximum_travel < *distance {
+                    *distance = maximum_travel;
+                }
+            }
+        }
+        plan
+    }
+
+    fn build<const DETAILS: bool, ID, FVis, FH>(
+        changes: &HistoryChanges<ID>,
+        viewport: &HistoryChangeViewport<ID>,
+        context: &HistoryMotionContext<FVis, FH>,
+    ) -> HistoryMotionPlan<ID>
+    where
+        ID: Hash + Eq + Clone,
+        FVis: Fn(&ID) -> bool,
+        FH: Fn(&ID) -> f64,
+    {
         let mut plan = HistoryMotionPlan::new();
-        plan.policies.reserve(changes.events.len());
+        if DETAILS {
+            plan.policies.reserve(changes.events.len());
+        }
         for event in &changes.events {
             let style = Self::style(event, viewport, context);
-            plan.policies.push(HistoryMotionPolicy::new(event.clone(), style));
-            Self::apply(style, event, &mut plan, context, &changes.events);
+            if DETAILS {
+                plan.policies.push(HistoryMotionPolicy::new(event.clone(), style));
+            }
+            Self::apply::<DETAILS, _, _, _>(style, event, &mut plan, context, &changes.events);
         }
         plan
     }
@@ -241,7 +287,7 @@ impl HistoryMotionPlanner {
         if outgoing { HistoryMotionStyle::RiseFromComposer } else { HistoryMotionStyle::SlideFromBelow }
     }
 
-    fn apply<ID, FVis, FH>(
+    fn apply<const DETAILS: bool, ID, FVis, FH>(
         style: HistoryMotionStyle,
         event: &HistoryChangeEvent<ID>,
         plan: &mut HistoryMotionPlan<ID>,
@@ -255,7 +301,9 @@ impl HistoryMotionPlanner {
         match style {
             HistoryMotionStyle::None => return,
             HistoryMotionStyle::Counter => {
-                plan.hidden_arrivals.extend(Self::ids(event));
+                if DETAILS {
+                    plan.hidden_arrivals.extend(Self::ids(event));
+                }
                 return;
             }
             HistoryMotionStyle::Follow => {
@@ -289,6 +337,7 @@ impl HistoryMotionPlanner {
             HistoryMotionStyle::Collapse => {
                 plan.exit.extend(Self::ids(event));
             }
+            HistoryMotionStyle::ResizeInPlace if !DETAILS => plan.resizes = true,
             HistoryMotionStyle::ResizeInPlace => {
                 if !plan.resizes && plan.policies.len() < events.len() {
                     let following_resizes = events[plan.policies.len()..]

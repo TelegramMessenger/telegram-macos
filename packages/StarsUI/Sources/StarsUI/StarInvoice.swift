@@ -1,10 +1,10 @@
 import FeatureNavigation
+import Foundation
 import AppAnalytics
 import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegramAPI
-import Colors
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -23,9 +23,10 @@ public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
     private var peer: EnginePeer?
     private var balance: Int64?
     private var formId: Int64?
+    private let onPayment: (() -> Void)?
     private var completion: ((StarPurchaseCompletionStatus) -> Void)?
-    private var paid: StarPurchaseCompletionStatus?
-    private var delivery: AnalyticsContext?
+    private enum Reply { case result(SendBotPaymentResult), failure(SendBotPaymentFormError?) }
+    private var key: PendingPurchases.Key { .init(context.account, source) }
     private weak var localization: TelegramLocalization?
     private var revision = 0
 
@@ -41,6 +42,7 @@ public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
         self.context = context
         self.source = source
         completion = arguments.native("completion")
+        onPayment = arguments.native("onPayment")
         images = invoiceImages(context: context, type: type, invoice: invoice)
         if case let .message(id) = source {
             self.origin = origin.restricting(peerId: id.peerId)
@@ -85,6 +87,19 @@ public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard read.operation == .starsInvoice else { return nil }
+        if session.isOpen, let attempt = session.begin() {
+            var unresolved = false
+            if PendingPurchases.shared.run(key, receive: { [self] (reply: Reply?) in
+                guard let reply else { unresolved = true; return }
+                settle(reply, attempt, origin) { emit(LoomAppDataUpdate($0)) }
+            }) {
+                session.markPaying(attempt)
+                onPayment?()
+                emit(LoomAppDataUpdate(["status": .string(unresolved ? "unresolved" : "pending")]))
+                return {}
+            }
+            session.finish(attempt)
+        }
         context.starsContext.load(force: true)
         let form = origin.preservingPresentation(context.engine.payments.fetchBotPaymentForm(source: source, themeParams: nil))
         typealias Merchant = (Int64?, EnginePeer?)
@@ -154,48 +169,51 @@ public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
             call.send("payment", [["status": "idle"]])
             return true
         }
-        let screen = call.ownerScreen
-        let reply: (Value) -> Void = { value in
-            if let screen { _ = screen.handle("payment", [value]) } else { call.send("payment", [value]) }
-        }
+        onPayment?()
         let origin = merchantOrigin(peer)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        let failed: (SendBotPaymentFormError?) -> Void = { error in
-            guard self.session.finish(attempt) else { return }
-            let failure = error.map(StarsPaymentFormFailure.init)
-            reply(["status": "failed", "reason": .string(failure?.code ?? "paymentFailed"), "message": .string(failure?.serverMessage ?? "")])
-            if !self.session.isOpen { self.complete(.failed) }
+        PendingPurchases.shared.run(key, receive: { [self] (reply: Reply?) in
+            guard let reply else { return call.send("payment", [["status": "unresolved"]]) }
+            settle(reply, attempt, origin) { call.send("payment", [$0]) }
+        }) { [self] finish in
+            let submit = context.engine.payments.sendStarsPaymentForm(formId: formId, source: source)
+            _ = origin.preservingPresentation(submit |> take(1) |> deliverOnMainQueue).startStandalone(next: { finish(.result($0)) },
+                error: { finish(.failure($0)) }, completed: { finish(.failure(nil)) })
         }
-        let submit = context.engine.payments.sendStarsPaymentForm(formId: formId, source: source)
-        _ = origin.preservingPresentation(submit |> take(1) |> deliverOnMainQueue).startStandalone(next: { result in
-            guard case let .done(receipt, destination, _) = result else { return failed(nil) }
-            guard self.session.finish(attempt, paid: true) else { return }
+        return true
+    }
+
+    private func settle(_ reply: Reply, _ attempt: UUID, _ origin: AnalyticsContext, send: (Value) -> Void) {
+        if case let .result(.done(receipt, destination, _)) = reply {
+            guard session.finish(attempt, paid: true) else { return }
             var delivery = origin
             if let receipt { delivery = delivery.restricting(peerId: receipt.peerId) }
             if let destination { delivery = delivery.restricting(peerId: destination) }
             let scope = delivery.beginPresentation()
             defer { scope.end() }
-            self.delivery = delivery
-            self.paid = .paid(messageId: receipt, peerId: destination)
-            self.context.starsContext.load(force: true)
-            self.context.starsSubscriptionsContext.load(force: true)
-            reply(["status": "paid"])
-        }, error: { failed($0) }, completed: { failed(nil) })
-        return true
+            context.starsContext.load(force: true)
+            context.starsSubscriptionsContext.load(force: true)
+            complete(.paid(messageId: receipt, peerId: destination), delivery)
+            send(["status": "paid"])
+        } else if session.finish(attempt) {
+            let failure: StarsPaymentFormFailure?
+            if case let .failure(error) = reply { failure = error.map(StarsPaymentFormFailure.init) } else { failure = nil }
+            send(["status": "failed", "reason": .string(failure?.code ?? "paymentFailed"), "message": .string(failure?.serverMessage ?? "")])
+            if !session.isOpen { complete(.failed) }
+        }
     }
 
     public func finish(_ value: Value) {
         guard case let .record(result) = value else { return }
         switch result["status"]?.text {
-        case "paid": if let paid { complete(paid) }
         case "cancelled": complete(.cancelled)
         case "failed": complete(.failed)
         default: break
         }
     }
 
-    private func complete(_ status: StarPurchaseCompletionStatus) {
+    private func complete(_ status: StarPurchaseCompletionStatus, _ delivery: AnalyticsContext? = nil) {
         let scope = (delivery ?? origin).beginPresentation()
         defer { scope.end() }
         let callback = completion

@@ -216,3 +216,16 @@ test "the way from a pinned message to its place is named as in the other lists"
     expect(firstBlock(["showsPinnedSource": true]) == [["title": "Show Message", "icon": "menu_show_message", "id": "showMessage"]])
     expect(firstBlock(["showsPinnedSource": false]) == [])
 }
+
+test "Only an unrated server transcript offers a rating" {
+    expect(ratingBlock(["transcription": ["id": 42, "didRate": false]]) == [["title": "Rate Transcription", "icon": "menu_voice", "items": [["title": "Good", "id": ["rateTranscription", "good"]], ["title": "Bad", "id": ["rateTranscription", "bad"]]]]])
+    expect(ratingBlock(["transcription": ["id": 42, "didRate": true]]) == [])
+    expect(ratingBlock(["transcription": ["id": 0, "didRate": false]]) == [])
+    expect(ratingBlock(["transcription": ["id": 42, "didRate": false], "preview": true]) == [])
+    handle("menu", args: [["mode": "history", "canReply": true, "transcription": ["id": 42, "didRate": false]]])
+    expect(items[0].title == "Rate Transcription" && items[1].separator && items[2].id == "reply")
+    handle("menu", args: [["mode": "history", "canReply": true, "transcription": ["id": 42, "didRate": false], "messageMenuLayout": true]])
+    expect(items[0].title == "Rate Transcription" && items[1].separator && items[2].id == "reply")
+    handle("menu", args: [["mode": "history", "canReply": true]])
+    expect(items[0].id == "reply")
+}

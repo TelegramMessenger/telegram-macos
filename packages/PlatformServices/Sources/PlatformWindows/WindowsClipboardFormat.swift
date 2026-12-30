@@ -1,6 +1,9 @@
 import Foundation
 import PlatformServices
 import TelegramRust
+#if os(Windows)
+import WinSDK
+#endif
 
 public enum WindowsClipboardFormat: Hashable {
     case unicodeText
@@ -27,75 +30,28 @@ public enum WindowsClipboardFormat: Hashable {
         !name.isEmpty && name.utf16.count <= 255 && !name.utf8.contains(where: { $0 < 32 || $0 == 127 })
     }
 
+    private static let formats: [PlatformPasteboardType: [Self]] = [
+        .string: [.unicodeText, .text], .html: [.html], .rtf: [.rtf], .url: [.url],
+        .png: [.png, .dibV5, .dib], PlatformPasteboardType("public.jpeg"): [.jpeg, .jpegMIME],
+        .tiff: [.tiff], .pdf: [.pdf], .concealed: [.concealedMarker, .excludeFromMonitor],
+        .fileNames: [.dropFiles], .fileURL: [.dropFiles],
+    ]
+
     public init?(pasteboardType: PlatformPasteboardType) {
-        switch pasteboardType {
-        case .string:
-            self = .unicodeText
-        case .html:
-            self = .html
-        case .rtf:
-            self = .rtf
-        case .png:
-            self = .png
-        case PlatformPasteboardType("public.jpeg"):
-            self = .jpeg
-        case .tiff:
-            self = .tiff
-        case .pdf:
-            self = .pdf
-        case .url:
-            self = .url
-        case .fileNames, .fileURL:
-            self = .dropFiles
-        case .concealed:
-            self = .concealedMarker
-        default:
-            guard Self.validRegisteredName(pasteboardType.rawValue) else { return nil }
-            self = .registered(pasteboardType.rawValue)
-        }
+        guard Self.validRegisteredName(pasteboardType.rawValue) else { return nil }
+        self = Self.formats[pasteboardType]?.first ?? .registered(pasteboardType.rawValue)
     }
 
     public var pasteboardTypes: [PlatformPasteboardType] {
-        switch self {
-        case .unicodeText, .text:
-            return [.string]
-        case .dropFiles:
-            return [.fileNames, .fileURL]
-        case .dib, .dibV5:
-            return [.png]
-        case let .registered(name):
-            switch self {
-            case .html:
-                return [.html]
-            case .rtf:
-                return [.rtf]
-            case .png:
-                return [.png]
-            case .jpeg, .jpegMIME:
-                return [PlatformPasteboardType("public.jpeg")]
-            case .tiff:
-                return [.tiff]
-            case .pdf:
-                return [.pdf]
-            case .url:
-                return [.url]
-            case .concealedMarker, .excludeFromMonitor:
-                return [.concealed]
-            case .canIncludeInHistory, .canUploadToCloud:
-                return []
-            default:
-                return Self.validRegisteredName(name) ? [PlatformPasteboardType(name)] : []
-            }
-        }
+        if self == .dropFiles { return [.fileNames, .fileURL] }
+        if let type = Self.formats.first(where: { $0.value.contains(self) })?.key { return [type] }
+        guard case let .registered(name) = self, self != .canIncludeInHistory, self != .canUploadToCloud,
+              Self.validRegisteredName(name) else { return [] }
+        return [PlatformPasteboardType(name)]
     }
 
     var isImageFormat: Bool {
-        switch self {
-        case .dib, .dibV5, .png, .jpeg, .jpegMIME, .tiff, .pdf:
-            return true
-        default:
-            return false
-        }
+        [.dib, .dibV5, .png, .jpeg, .jpegMIME, .tiff, .pdf].contains(self)
     }
 }
 
@@ -167,10 +123,46 @@ public enum WindowsClipboardCodec {
     }
 
     public static func decodeDropFiles(_ data: Data) -> [String] {
-        guard data.count >= 20, data.count <= maxPayloadBytes,
-              let bytes = telegram_clipboard_read_files(0, Array(data), data.count).bytes else { return [] }
+        decodeDropFiles(data, codePage: nil)
+    }
+
+    package static func decodeDropFiles(_ data: Data, codePage: UInt32?) -> [String] {
+        guard (20...maxPayloadBytes).contains(data.count) else { return [] }
+        var input = Array(data)
+        #if os(Windows)
+        let offset = Int(input.littleEndian(count: 4))
+        if input.littleEndian(at: 16, count: 4) == 0, (20...input.count).contains(offset),
+           String(validating: input[offset...], as: UTF8.self) == nil {
+            let registry = WindowsRegistryReader(root: HKEY_LOCAL_MACHINE)
+            let page = codePage ?? registry.string("ACP", at: #"SYSTEM\CurrentControlSet\Control\Nls\CodePage"#).flatMap(UInt32.init) ?? GetACP()
+            if page != CP_UTF8 { input = narrowFiles(input, offset: offset, page: page) }
+        }
+        #endif
+        guard let bytes = telegram_clipboard_read_files(0, input, input.count).bytes else { return [] }
         return bytes.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
     }
+
+    #if os(Windows)
+    private static func narrowFiles(_ input: [UInt8], offset: Int, page: UInt32) -> [UInt8] {
+        var output = Array(input.prefix(offset)), rest = input[offset...]
+        while let end = rest.firstIndex(of: 0), end != rest.startIndex {
+            let path = rest[..<end]
+            rest = rest[(end + 1)...]
+            if String(validating: path, as: UTF8.self) != nil {
+                output += path
+            } else {
+                guard path.count < 4 * 32768 else { continue }
+                var units = [UInt16](repeating: 0, count: min(path.count, 32767))
+                let count = MultiByteToWideChar(page, DWORD(MB_ERR_INVALID_CHARS), path.map(Int8.init(bitPattern:)), Int32(path.count), &units, Int32(units.count))
+                guard count > 0 else { continue }
+                output += String(decoding: units.prefix(Int(count)), as: UTF16.self).utf8
+            }
+            guard output.count < maxPayloadBytes else { return input }
+            output.append(0)
+        }
+        return output
+    }
+    #endif
 
     public static func validClipboardURL(_ raw: String) -> URL? {
         guard !raw.isEmpty, raw.utf16.count <= 8_192,

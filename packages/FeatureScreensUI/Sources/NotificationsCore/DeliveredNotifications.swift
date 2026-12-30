@@ -41,11 +41,12 @@ public enum DeliveredNotifications {
 
     public static func lock() { _ = lockCount.modify { $0 + 1 }; remove { $0.userInfo["accountId"] != nil } }
 
-    public static func clear(_ peerId: EnginePeer.Id, maxId: EngineMessage.Id, accountId: AccountRecordId) {
+    public static func clear(_ peerId: EnginePeer.Id, threadId: Int64? = nil, maxId: EngineMessage.Id, accountId: AccountRecordId) {
+        guard threadId == nil || maxId.namespace == Namespaces.Message.Cloud else { return }
         remove { notification in
-            guard getNotificationMessageId(userInfo: notification.userInfo, for: "reply") != nil else { return false }
-            let timestamp = notification.userInfo["timestamp"] as? Int32 ?? 0
-            return notificationIsRead(notification.userInfo, in: peerId, upTo: maxId, accountId: accountId) || timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970)
+            if notificationIsRead(notification.userInfo, in: peerId, threadId: threadId, upTo: maxId, accountId: accountId) { return true }
+            guard threadId == nil, getNotificationMessageId(userInfo: notification.userInfo, for: "reply") != nil else { return false }
+            return Int64(notification.userInfo["timestamp"] as? Int32 ?? 0) + 86_400 < Int64(Date().timeIntervalSince1970)
         }
     }
 

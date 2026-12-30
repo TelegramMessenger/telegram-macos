@@ -119,23 +119,18 @@ extension StatisticsPage {
                 ("topWeekdaysGraph", \.topWeekdaysGraph, .area, context.loadTopWeekdaysGraph)]
             return context.state |> deliverOnMainQueue |> map { state -> LoomAppDataUpdate in
                 guard let stats = state.stats else {
-                    return LoomAppDataUpdate(["dates": .null, "overview": .record([:]), "posters": .list([]), "admins": .list([]), "inviters": .list([]),
-                                              "charts": charts.placeholders(["growthGraph", "membersGraph"])])
+                    charts.resetRequests()
+                    return LoomAppDataUpdate(["dates": .null])
                 }
                 var records: [String: Value] = [:]
                 for source in sources { records[source.id] = charts.loadGraph(source.id, stats[keyPath: source.graph], source.kind, source.load) }
-                func row(_ peerId: EnginePeer.Id, _ counts: [String: Int32]) -> Value {
-                    var fields = counts.mapValues(Value.integer)
-                    fields["id"] = .peerKey(peerId)
-                    return .record(LoomRecord(fields))
-                }
                 return LoomAppDataUpdate(.record(["dates": .record(["minDate": .integer(stats.period.minDate), "maxDate": .integer(stats.period.maxDate)]),
                                                   "overview": .record(["members": Self.statsValue(stats.members), "messages": Self.statsValue(stats.messages),
                                                   "viewers": Self.statsValue(stats.viewers), "posters": Self.statsValue(stats.posters)]),
                                                   "charts": .record(LoomRecord(records)),
-                                                  "posters": .list(stats.topPosters.map { row($0.peerId, ["messageCount": $0.messageCount, "averageChars": $0.averageChars]) }),
-                                                  "admins": .list(stats.topAdmins.map { row($0.peerId, ["deletedCount": $0.deletedCount, "kickedCount": $0.kickedCount, "bannedCount": $0.bannedCount]) }),
-                                                  "inviters": .list(stats.topInviters.map { row($0.peerId, ["inviteCount": $0.inviteCount]) })]))
+                                                  "posters": .list(stats.topPosters.map { ["id": .peerKey($0.peerId), "messageCount": .integer($0.messageCount), "averageChars": .integer($0.averageChars)] }),
+                                                  "admins": .list(stats.topAdmins.map { ["id": .peerKey($0.peerId), "deletedCount": .integer($0.deletedCount), "kickedCount": .integer($0.kickedCount), "bannedCount": .integer($0.bannedCount)] }),
+                                                  "inviters": .list(stats.topInviters.map { ["id": .peerKey($0.peerId), "inviteCount": .integer($0.inviteCount)] })]))
             } |> afterDisposed { withExtendedLifetime(context) {} }
         }
     }
@@ -180,17 +175,17 @@ extension StatisticsPage {
             return combineLatest(queue: .mainQueue(), context.state, .single([]) |> then(messages), .single([]) |> then(stories), peer)
             |> map { state, messages, stories, peer -> LoomAppDataUpdate in
                 guard let stats = state.stats else {
-                    return LoomAppDataUpdate(["ready": true, "loading": true, "overview": [:], "posts": [],
-                        "charts": charts.placeholders(["growthGraph", "followersGraph", "muteGraph"])], native: LoomAppDataImages([:]))
+                    charts.resetRequests()
+                    return LoomAppDataUpdate(["ready": true, "loading": true], native: LoomAppDataImages([:]))
                 }
                 var records: LoomRecord = [:]
-                func graph(_ key: String, _ value: StatsGraph, _ kind: LoomAppDataChartStore.Kind, _ load: () -> Void, required: Bool = false) {
-                    if required || !value.isEmpty { records[key] = charts.loadGraph(key, value, kind, load, detail: context.loadDetailedGraph) }
+                func graph(_ key: String, _ value: StatsGraph, _ kind: LoomAppDataChartStore.Kind, _ load: () -> Void) {
+                    records[key] = charts.loadGraph(key, value, kind, load, detail: context.loadDetailedGraph)
                 }
-                graph("growthGraph", stats.growthGraph, .lines, context.loadGrowthGraph, required: true)
-                graph("followersGraph", stats.followersGraph, .lines, context.loadFollowersGraph, required: true)
-                graph("muteGraph", stats.muteGraph, .lines, context.loadMuteGraph, required: true)
-                graph("topHoursGraph", stats.topHoursGraph, .hourlyStep, context.loadTopHoursGraph, required: true)
+                graph("growthGraph", stats.growthGraph, .lines, context.loadGrowthGraph)
+                graph("followersGraph", stats.followersGraph, .lines, context.loadFollowersGraph)
+                graph("muteGraph", stats.muteGraph, .lines, context.loadMuteGraph)
+                graph("topHoursGraph", stats.topHoursGraph, .hourlyStep, context.loadTopHoursGraph)
                 graph("viewsBySourceGraph", stats.viewsBySourceGraph, .bars, context.loadViewsBySourceGraph)
                 graph("newFollowersBySourceGraph", stats.newFollowersBySourceGraph, .bars, context.loadNewFollowersBySourceGraph)
                 graph("languagesGraph", stats.languagesGraph, .pie, context.loadLanguagesGraph)
@@ -207,9 +202,9 @@ extension StatisticsPage {
                 var images: [String: ImageMediaReference] = [:], rows: [Value] = []
                 func append(_ key: String, _ counts: ChannelStatsPostInteractions, _ date: Int32, _ views: Int, _ title: Value, _ image: ImageMediaReference?, live: Bool = false) {
                     images[key] = image
-                    rows.append(["id": .string(key), "title": title, "date": .integer(date), "views": .int(max(views, Int(counts.views))),
+                    rows.append(["id": .string(key), "title": title, "date": .integer(date), "views": .int(views), "statsViews": .integer(counts.views),
                         "shares": .integer(counts.forwards), "likes": .integer(counts.reactions), "image": .string(image == nil ? "" : "media:" + key),
-                        "story": .bool(title == .null), "live": .bool(live)])
+                        "live": .bool(live)])
                 }
                 for message in messages {
                     guard let counts = interactions[.message(id: message.id)] else { continue }
@@ -267,11 +262,7 @@ extension StatisticsPage {
         let charts = LoomAppDataChartStore()
         let forwards = Signal<StoryStatsPublicForwardsContext.State, NoError>.single(.Loading) |> then(forwardsContext.state) |> deliverOnMainQueue
         let ready = forwards |> map { $0.hasLoadedOnce } |> distinctUntilChanged
-        let loading: Value = .record(["ready": false, "forwards": .list([]), "charts": .list(["interactions", "reactions"].map { id in
-            .record(["id": .string(id), "chart": charts.skeleton(id, seriesCount: 2)])
-        })])
-        func graph(_ id: String, _ value: StatsGraph, _ x: Int64, delta: Int64? = nil) -> Signal<Value?, NoError> {
-            if case .Empty = value { return .single(nil) }
+        func graph(_ id: String, _ value: StatsGraph, _ x: Int64, delta: Int64? = nil) -> Signal<Value, NoError> {
             var values = Signal<StatsGraph?, NoError>.single(value)
             if case .OnDemand = value {
                 values = values |> then(load(value, x) |> timeout(30, queue: .mainQueue(), alternate: .single(nil)) |> map {
@@ -279,18 +270,17 @@ extension StatisticsPage {
                 })
             }
             return values |> deliverOnMainQueue |> map { graph in
-                var row: LoomRecord = ["id": .string(id), "chart": graph.map { charts.record(id, $0, kind: delta == nil ? .bars : .twoAxisStep, seriesCount: 2) } ?? charts.unavailable(id)]
-                if let delta { row["delta"] = .integer(delta) }
-                return .record(row)
+                let chart = graph.map { charts.record(id, $0, kind: delta == nil ? .bars : .twoAxisStep, seriesCount: 2) } ?? charts.unavailable(id)
+                return ["id": .string(id), "chart": chart, "delta": .optionalInt(delta)]
             }
         }
         let content = combineLatest(stats, ready) |> mapToSignal { stats, ready -> Signal<(Value, Int, Int, [Value])?, NoError> in
             guard let data = stats, ready else { return .single(nil) }
             return combineLatest(graph("interactions", data.interactions, data.delta * 1000, delta: data.delta), graph("reactions", data.reactions, data.delta))
-            |> map { (.int(data.views), data.shares, data.reacted, [$0, $1].compactMap { $0 }) }
+            |> map { (.int(data.views), data.shares, data.reacted, [$0, $1]) }
         }
         let signal = combineLatest(queue: .mainQueue(), content, forwards) |> map { content, forwards -> LoomAppDataUpdate in
-            guard let (views, totalShares, reactions, chartRows) = content else { return LoomAppDataUpdate(loading) }
+            guard let (views, totalShares, reactions, chartRows) = content else { return LoomAppDataUpdate(["ready": false, "forwards": []]) }
             let rows = forwards.forwards.map(Self.forwardRecord)
             return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "totalShares": .int(totalShares), "reactions": .int(reactions),
                 "loadingMore": .bool(forwards.isLoadingMore), "canLoadMore": .bool(forwards.canLoadMore),

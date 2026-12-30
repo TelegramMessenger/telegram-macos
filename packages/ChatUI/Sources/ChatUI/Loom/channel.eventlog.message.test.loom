@@ -20,6 +20,10 @@ test "only finite active restrictions have a local short expiry" {
     expect(plainText(memberSpans(["kind": "restriction", "member": ["id": "9", "title": "Ana", "username": "a"], "flags": 5, "until": 1796000000])) == "Banned Ana (@a)")
 }
 
+test "a cleared member tag is a removal" {
+    expect(plainText(memberSpans(["kind": "rank", "member": ["id": "9", "title": "Ana"], "prevRank": "Host", "rank": nil])) == "Ana\n- Title")
+}
+
 test "rights use the original order and an unchanged rank has no diff" {
     expect(plainText(memberSpans(["kind": "promotion", "member": ["id": "9", "title": "Ana", "username": "a"], "prevRank": "Mod", "rank": "Mod", "prevFlags": 16, "flags": 9])) == "changed privileges for Ana (@a):\n+ Change Info\n+ Delete Messages\n- Ban Users")
     expect(plainText(memberSpans(["kind": "promotion", "member": ["id": "9", "title": "Ana", "username": "a"], "prevRank": "Mod", "prevFlags": 1, "flags": 1])) == "changed custom title for (@a): admin")
@@ -48,6 +52,10 @@ test "translated member links preserve placeholder order and exclude incidental 
 test "description mentions and hashtags after emoji keep separate targets" {
     expect(infoSpans("🐈 @maya #studio and @maya") == [["text": "🐈 "], ["text": "@maya", "link": "@maya"], ["text": " "], ["text": "#studio", "link": "#studio"], ["text": " and "], ["text": "@maya", "link": "@maya"]])
     expect(plainText(infoSpans("contact@telegram.org")) == "contact@telegram.org")
+}
+
+test "a public approval needs no invitation URL" {
+    expect(plainText(summarySpans([["kind": "approved", "actor": ["id": "5", "title": "Ana"], "member": ["id": "9", "title": "Max"]]], true, false, "99", "1")) == "Ana was accepted to the group")
 }
 
 test "the actor and identically named authors are linked by peer id" {
@@ -89,6 +97,10 @@ test "a change of the links names the ones that were switched on or off" {
     expect(plainText(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": ["news", "daily"], "links": ["daily"]]], false, false, "99", "1")) == "Ana deactivated the link @news")
     expect(plainText(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": ["news", "daily"], "links": ["daily", "news"]]], false, false, "99", "1")) == "Ana changed the order of the links to @daily, @news")
     expect(last(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": [], "links": ["daily"]]], false, false, "99", "1")) == ["text": "@daily", "link": "@daily"])
+}
+
+test "simultaneous profile edits include the emoji" {
+    expect(plainText(summarySpans([["kind": "profileColor", "actor": ["id": "5", "title": "Ana"], "prevColor": 1, "color": 2, "icon": 8]], true, false, "99", "1")) == "Ana changed the profile color\nAna changed the background emoji of the profile")
 }
 
 test "a new volume names the person and the volume, a renewed subscription its end" {

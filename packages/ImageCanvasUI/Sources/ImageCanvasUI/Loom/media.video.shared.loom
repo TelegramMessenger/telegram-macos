@@ -8,8 +8,8 @@ func videoFittedSize(width, height, chromeHeight, contentWidth, contentHeight) {
     return ["width": floor(w * scale), "height": floor(h * scale)]
 }
 
-component VideoGlassIcon(id, image, label) {
-    CanvasAction(variant: .overlay, image: image).id(id).accessibility(label, role: "button")
+component VideoGlassIcon(id, image, label, selected = false) {
+    CanvasAction(variant: .overlay, image: image).id(id).accessibility(label, role: "button", value: selected ? l10n("VoiceOver.Common.Selected") : "")
 }
 
 component VideoRoundIcon(id, image, label, kind) {

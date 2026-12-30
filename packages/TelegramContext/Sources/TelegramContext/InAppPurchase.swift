@@ -31,32 +31,13 @@ public final class InAppPurchaseProduct: ValueEquatable {
     }
     
     public func multipliedPrice(count: Int) -> String {
-        let price = self.priceValue
-            .multiplying(by: NSDecimalNumber(value: count))
-            .rounding(accordingToBehavior:
-                NSDecimalNumberHandler(
-                    roundingMode: .down,
-                    scale: 2,
-                    raiseOnExactness: false,
-                    raiseOnOverflow: false,
-                    raiseOnUnderflow: false,
-                    raiseOnDivideByZero: false
-                )
-            )
-        let prettierPrice = price
-            .multiplying(by: NSDecimalNumber(value: 2))
-            .rounding(accordingToBehavior:
-                NSDecimalNumberHandler(
-                    roundingMode: .up,
-                    scale: Int16(0),
-                    raiseOnExactness: false,
-                    raiseOnOverflow: false,
-                    raiseOnUnderflow: false,
-                    raiseOnDivideByZero: false
-                )
-            )
-            .dividing(by: NSDecimalNumber(value: 2))
-            .subtracting(NSDecimalNumber(value: 0.01))
+        func rounding(_ mode: NSDecimalNumber.RoundingMode, _ scale: Int16) -> NSDecimalNumberHandler {
+            NSDecimalNumberHandler(roundingMode: mode, scale: scale, raiseOnExactness: false, raiseOnOverflow: false, raiseOnUnderflow: false, raiseOnDivideByZero: false)
+        }
+        let price = priceValue.multiplying(by: NSDecimalNumber(value: count)).rounding(accordingToBehavior: rounding(.down, 2))
+        let two = NSDecimalNumber(value: 2)
+        let prettierPrice = price.multiplying(by: two).rounding(accordingToBehavior: rounding(.up, 0))
+            .dividing(by: two).subtracting(NSDecimalNumber(value: 0.01))
         return self.numberFormatter.string(from: prettierPrice) ?? ""
     }
     
@@ -115,28 +96,18 @@ public struct PremiumGiftProduct: Equatable {
     public let giftOption: PremiumGiftCodeOption
     public let storeProduct: InAppPurchaseProduct?
     
-    public var months: Int32 {
-        return self.giftOption.months
-    }
-    
+    public var months: Int32 { giftOption.months }
+
     public var price: String {
         let (currency, amount) = priceCurrencyAndAmount
         return formatCurrencyAmount(amount, currency: currency)
     }
     
-    public var priceCurrencyAndAmount:(currency: String, amount: Int64) {
-        if let storeProduct = storeProduct {
-            return storeProduct.priceCurrencyAndAmount
-        } else {
-            return (currency: giftOption.currency, amount: giftOption.amount)
-        }
+    public var priceCurrencyAndAmount: (currency: String, amount: Int64) {
+        storeProduct?.priceCurrencyAndAmount ?? (giftOption.currency, giftOption.amount)
     }
-    
+
     public func multipliedPrice(count: Int) -> String {
-        if let storeProduct = storeProduct {
-            return storeProduct.multipliedPrice(count: count)
-        } else {
-            return formatCurrencyAmount(giftOption.amount * Int64(count), currency: giftOption.currency)
-        }
+        storeProduct?.multipliedPrice(count: count) ?? formatCurrencyAmount(giftOption.amount * Int64(count), currency: giftOption.currency)
     }
 }

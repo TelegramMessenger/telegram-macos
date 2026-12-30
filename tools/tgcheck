@@ -714,6 +714,7 @@ def main(argv):
     if problem:
         print(problem)
         return 2
+    named = set(arguments)
     if changed:
         if base != "HEAD":
             fork = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
@@ -746,7 +747,7 @@ def main(argv):
             continue
         owning, problem = resolve(argument, get_targets)
         if problem:
-            if not changed:
+            if not changed or argument in named:
                 print(problem)
                 status = 2
             continue

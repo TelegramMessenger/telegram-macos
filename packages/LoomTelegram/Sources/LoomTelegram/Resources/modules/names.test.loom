@@ -47,6 +47,12 @@ test "a word typed with the Russian keyboard finds the Latin name" {
     expect(!fits("Привет", typed("ghbdtn")))
 }
 
+test "Russian layout search keeps the extension separator" {
+    expect(fits("report.pdf", typed("кузщкеюзва")))
+    expect(fits("юг", typed("юг")))
+    expect(!fits("report.pdf", typed("ю")))
+}
+
 test "a name with accents or ё is found with and without them" {
     expect(fits("Café Oslo", typed("cafe")))
     expect(fits("Cafe Oslo", typed("CAFÉ")))

@@ -763,6 +763,48 @@ let normal = Localization.translate(key: "App.Present", [])
             self.assertEqual(len(targets), 1)
             self.assertEqual([file.name for file in targets[0].sources], ["Strings+Display.swift"])
 
+    def test_xcode_project_naming_a_missing_object_is_reported(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            target = root / "Telegram-Mac"
+            target.mkdir(parents=True)
+            (target / "Title.swift").write_text("let title = L.telegram.title\n", encoding="utf-8")
+            project = root / "Telegram.xcodeproj"
+            project.mkdir(parents=True)
+            native_target = '''
+		AA0000000000000000000001 /* Telegram */ = {
+			isa = PBXNativeTarget;
+			buildPhases = (
+				AA0000000000000000000002 /* Sources */,
+			);
+			name = Telegram;
+		};
+'''
+            sources_phase = '''
+		AA0000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				AA0000000000000000000003 /* Title.swift in Sources */,
+			);
+		};
+'''
+            build_file = '''
+		AA0000000000000000000003 /* Title.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = AA0000000000000000000005 /* Title.swift */;
+		};
+'''
+            for objects, missing in (
+                (native_target, "AA0000000000000000000002"),
+                (native_target + sources_phase, "AA0000000000000000000003"),
+                (native_target + sources_phase + build_file, "AA0000000000000000000005"),
+            ):
+                with self.subTest(missing=missing):
+                    (project / "project.pbxproj").write_text(objects, encoding="utf-8")
+                    with self.assertRaises(ValueError) as raised:
+                        find_targets(root)
+                    self.assertEqual(str(raised.exception), f"Telegram.xcodeproj/project.pbxproj: no object {missing}")
+
     def test_swift_multiline_key(self):
         source = 'translate(key: """\n    A.B\n    """)'
         self.assertEqual(

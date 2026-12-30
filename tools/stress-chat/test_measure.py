@@ -66,6 +66,26 @@ class MeasurementTests(unittest.TestCase):
             "bounds": [left, 20, 600, 400, width, height], "loom": {"renders": i}, "rows": [[1, 1]]
         }] for i in range(3)]}
 
+    def test_measurement_rejects_non_increasing_or_non_finite_ticks(self):
+        for times in ((0.0, 0.03, 0.01), (0.0, 0.03, 0.03),
+                      (0.0, float("nan"), 0.01), (0.0, float("inf"), 0.01),
+                      (0.0, "0.03", 0.01), (0.0, True, 1.01)):
+            with self.subTest(times=times):
+                group = self.window_group()
+                for sample, value in zip(group["samples"], times):
+                    sample[0] = value
+                for stale in (False, True):
+                    with self.subTest(stale=stale):
+                        group["samples"][1][6] = int(stale)
+                        with self.assertRaisesRegex(ValueError, "timestamp"):
+                            measure.summarize([group])
+
+    def test_independent_gestures_may_restart_their_clocks(self):
+        first = self.window_group(step=0.01)
+        second = self.window_group(step=0.02)
+        numbers = measure.summarize([first, second])
+        self.assertEqual((numbers["intervals"], numbers["p95_ms"]), (4, 20))
+
     def test_compare_window_size(self):
         old = measure.summarize([self.window_group()])
         moved = measure.summarize([self.window_group(left=25, step=0.01)])
@@ -160,6 +180,32 @@ class MeasurementTests(unittest.TestCase):
                 baseline.write_text(json.dumps(dict(history, photo_pool=0, runs={"10": run})))
                 with self.assertRaisesRegex(ValueError, "window size"):
                     measure.measure(args)
+
+    def test_compare_checks_saved_intervals_for_all_selected_rates_before_launch(self):
+        history = dict(count=300, only=[], without=[], channel=False, hard=False, night=False)
+        sparse = dict(p95_ms=20.0, window_size=[800, 600], endpoint_seen=True)
+        phase = dict(sparse, p50_ms=20, p99_ms=20, sampler_p95_ms=8.3)
+        runs = {rate: dict.fromkeys(("rest", "up", "down"), phase) for rate in ("0", "10", "100")}
+        with tempfile.TemporaryDirectory() as folder, patch.object(measure.launcher, "MAC", True), \
+             patch.object(measure.launcher, "session") as session, patch.object(measure.time, "sleep"), \
+             patch.object(measure, "run_phase", side_effect=lambda *args: phase.copy()):
+            base, out = Path(folder) / "base.json", Path(folder) / "new.json"
+            args = SimpleNamespace(**history, app=folder, compare=base, output=out, rate=None)
+            out.write_text("keep")
+            for intervals in (dict(p50_ms=-20), dict(p50_ms=21), dict(p99_ms=19), dict(p99_ms=float("inf")),
+                              dict(sampler_p95_ms=0), dict(p95_ms=None), dict(p95_ms=True), dict(p95_ms="20"),
+                              dict(p95_ms=float("nan")), dict(p95_ms=10 ** 350), dict(p95_ms=0)):
+                with self.subTest(intervals=intervals):
+                    runs["100"]["down"] = dict(sparse, **intervals)
+                    base.write_text(json.dumps(dict(history, photo_pool=0, runs=runs)))
+                    with self.assertRaisesRegex(ValueError, "rate 100.*down"):
+                        measure.measure(args)
+                    session.assert_not_called()
+                    self.assertEqual(out.read_text(), "keep")
+            args.rate = 0
+            measure.measure(args)
+            session.assert_called_once_with(args, 0)
+            self.assertEqual(json.loads(out.read_text())["runs"]["0"]["down"]["comparison"], "unchanged")
 
     def test_compare_needs_an_arrival_on_the_return_to_a_live_edge(self):
         history = dict(count=300, only=[], without=[], channel=False, hard=False, night=False)

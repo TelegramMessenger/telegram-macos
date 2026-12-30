@@ -21,7 +21,7 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent
 PACKAGES = PACKAGE.parent
 ROOT = PACKAGES.parent
-USER, GROUP_MEMBER = 7770002, 7770003
+ACCOUNT_PEER, USER, GROUP_MEMBER = 7770001, 7770002, 7770003
 GROUP, CHANNEL = (1 << 32) + 7770100, (2 << 32) + 7770200
 MESSAGE_LAB = (1 << 32) + 7770300
 PEERS = {"peerId": None, "chatId": None, "userId": USER, "fromPeerId": USER, "recipient": USER, "memberId": USER, "adminId": USER, "botId": USER, "groupId": GROUP, "channelId": CHANNEL}
@@ -36,6 +36,7 @@ CHANNEL_PAGES = {
     "peer.members", "peer.blocklist", "statistics.message", "invite.privacyLimited",
     "monetization.revenue", "monetization.stars", "monetization.withdraw",
 }
+NATIVE_PEER_PAGES = {"channel.eventlog", "chat.export"}
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
 NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack trace|^\d+\s+\S+\s+0x")
 STARTUP = 90
@@ -69,6 +70,11 @@ def registry(folder):
                         sys.exit(f"Cannot read page registry {manifest}: {error}.")
                     if not isinstance(raw, list) or not all(isinstance(page, dict) and isinstance(page.get("id"), str) for page in raw):
                         sys.exit(f"Cannot read page registry {manifest}: expected a list of page objects with string ids.")
+                    for page in raw:
+                        for field in ("requires", "libraries"):
+                            value = page.get(field, [])
+                            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+                                sys.exit(f"Cannot read page registry {manifest}: {page['id']}.{field} must be a list of strings.")
                     headers = {}
                     for page in raw:
                         screen = page["id"]
@@ -214,6 +220,8 @@ def request(page, source):
         given.update(text="Good morning", toLang="es")
     if screen == "entertainment.stickers":
         given["mode"] = "common"
+    if screen == "share.modal":
+        given["link"] = "https://example.org/album"
     if screen == "invite.qr":
         given.update(link="https://t.me/+Chan", isChannel=True)
     if screen == "invite.privacyLimited":
@@ -224,7 +232,12 @@ def request(page, source):
         given["group"] = True
     if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
         given["peer"] = str(chat)
-    return {"id": screen, "state": given} | ({"peer": chat} if "peer" in slots else {})
+    sample = {"id": screen, "state": given}
+    if screen == "settings.selectcolor.parent":
+        sample["peer"] = ACCOUNT_PEER
+    elif "peer" in slots or screen in NATIVE_PEER_PAGES:
+        sample["peer"] = chat
+    return sample
 
 
 def clean(line):
@@ -603,7 +616,7 @@ def answer(result, *, discovery=False):
 def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
     wanted = {theme: [page | {"click": []} for page in pages] for theme in ("day", "night")}
     answers = defaultdict(dict)
-    failures = set()
+    failures, retried = set(), set()
     for screen, conflict in (conflicts or {}).items():
         answers[(screen,)] = dict.fromkeys(wanted, "unavailable: " + conflict)
     with ThreadPoolExecutor(jobs) as pool:
@@ -623,6 +636,10 @@ def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
                         failure = failure or result["end"]
                     response = failure or answer(result, discovery=not path)
                     visit = (key, run.theme)
+                    if (response == "unavailable" or not path and response == "no controls") and visit not in retried:
+                        retried.add(visit)
+                        wanted[run.theme].append(page)
+                        continue
                     if response is not None and visit not in failures:
                         answers[key][run.theme] = response
                         if failure:

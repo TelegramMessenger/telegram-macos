@@ -288,8 +288,8 @@ export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
     let addLabel = l10n("VoiceOver.Common.Add")
     let miniAppLabel = l10n("ChatList.OpenMiniApp")
     let rawLocalRows =
-        target == "forum" ? map(reverse(names.matching(raw.topics, "title", query)), t => makeTopicRow(t)) :
-        target == "community" ? map(names.matching(raw.communityPeers, "title", query), p => makeLocalPeerRow(p, accountPeerId, true, false, addLabel, miniAppLabel)) :
+        target == "forum" ? map(reverse(names.matching(map(raw.topics ?? [], t => [...t, "searchTitle": t.title ?? t.fallbackTitle]), "searchTitle", query)), t => makeTopicRow(t)) :
+        target == "community" ? map(names.matching(map(raw.communityPeers ?? [], p => [...p, "searchTitle": (p.title ?? "") + ((p.username ?? "") == "" ? "" : " @" + p.username)]), "searchTitle", query), p => makeLocalPeerRow(p, accountPeerId, true, false, addLabel, miniAppLabel)) :
         target == "savedMessages" ? [] :
         buildCommonLocalRows(raw, query, listType, accountPeerId, addLabel, miniAppLabel)
 

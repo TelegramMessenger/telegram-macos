@@ -170,7 +170,8 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         if bubbled {
             chrome.monoforumInset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: isIncoming, isList: false)
         }
-        let markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation, isIncoming: isIncoming)
+        let markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation,
+                                                         isIncoming: isIncoming, isLogInteraction: interaction.isLogInteraction)
         guard markupSource.supported else { return nil }
         chrome.markup = markupSource.source
         chrome.forward = bubbled && ChatCompactChrome.showsForward(message, accountPeerId: context.peerId) == true ? ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: isIncoming) : nil

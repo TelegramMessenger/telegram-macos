@@ -672,8 +672,21 @@ def main(argv):
         if not os.path.isfile(args.baseline):
             print(f"Missing baseline file: {args.baseline}", file=sys.stderr)
             return 2
-        with open(args.baseline, encoding="utf-8") as handle:
-            known = set(json.load(handle).get("entries", []))
+        try:
+            with open(args.baseline, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except OSError as error:
+            print(f"Invalid baseline file: {args.baseline}: {error.strerror}", file=sys.stderr)
+            return 2
+        except ValueError as error:
+            reason = "not UTF-8 text" if isinstance(error, UnicodeDecodeError) else f"not JSON: {error}"
+            print(f"Invalid baseline file: {args.baseline}: {reason}", file=sys.stderr)
+            return 2
+        known = data.get("entries", []) if isinstance(data, dict) else None
+        if not isinstance(known, list) or not all(isinstance(entry, str) for entry in known):
+            print(f"Invalid baseline file: {args.baseline}: expected an object with a list of entries", file=sys.stderr)
+            return 2
+        known = set(known)
         findings = [entry for entry in findings if fingerprint(entry) not in known]
 
     if args.json:

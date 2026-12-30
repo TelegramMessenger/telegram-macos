@@ -15,7 +15,7 @@ public enum PlatformFiles {
 
     public static let maximumLength = 16384
 
-    private static let unfinishedMark = ".writing-", sessionPrefix = "telegram-session-"
+    private static let unfinishedMark = ".writing-", queuedMark = ".queued", sessionPrefix = "telegram-session-"
 
     private static let uuid = "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}"
 
@@ -35,6 +35,7 @@ public enum PlatformFiles {
         let url = URL(fileURLWithPath: path), name = url.lastPathComponent
         guard isTemporaryName(name), url.deletingLastPathComponent().path == URL(fileURLWithPath: NSTemporaryDirectory()).path else { return }
         guard name.hasPrefix("tg_temp_archive_"), kind(url) == .directory else { return _ = remove(url) }
+        guard !hasQueuedArchive(url) else { return }
         removeFiles(url)
         try? FileManager.default.removeItem(at: url)
     }
@@ -45,9 +46,45 @@ public enum PlatformFiles {
         entries(url)?.forEach { removeFiles(url.appendingPathComponent($0)) }
     }
 
-    public static func exists(_ url: URL) -> Bool {
-        kind(url) != .missing
+    public static func hasQueuedArchive(_ folder: URL) -> Bool {
+        let parent = folder.deletingLastPathComponent()
+        guard let names = entries(parent) else { return true }
+        return names.contains { $0.hasPrefix(folder.lastPathComponent + ".") && $0.hasSuffix(queuedMark) && kind(parent.appendingPathComponent($0)) == .file }
     }
+
+    public static func isArchiveFolder(_ folder: URL) -> Bool {
+        let parent = folder.deletingLastPathComponent(), own = FileManager.default.temporaryDirectory
+        guard kind(folder) == .directory, Platform.current.regularFiles.isOwnedDirectory(folder.path),
+              folder.lastPathComponent.range(of: "^tg_temp_archive_[0-9]+(_[0-9]+)?$", options: .regularExpression) != nil else { return false }
+        return parent.path == own.path || isSession(parent, beside: own)
+    }
+
+    private static func isSession(_ directory: URL, beside own: URL) -> Bool {
+        directory.deletingLastPathComponent().path == own.deletingLastPathComponent().path &&
+        directory.lastPathComponent.hasPrefix(sessionPrefix) && directory.lastPathComponent.utf8.count == sessionPrefix.utf8.count + 6 &&
+        kind(directory) == .directory && Platform.current.regularFiles.isOwnedDirectory(directory.path)
+    }
+
+    public static func queuedMarks(owner: String) -> [URL] {
+        let own = FileManager.default.temporaryDirectory, parent = own.deletingLastPathComponent()
+        var marks: [URL] = []
+        func collect(_ directory: URL) {
+            for name in entries(directory) ?? [] where name.contains(".\(owner).") && name.hasSuffix(queuedMark) {
+                if marks.count == 256 { return }
+                let parts = name.split(separator: ".", omittingEmptySubsequences: false)
+                if parts.count == 5, parts[1] == owner, parts[0].hasPrefix("tg_temp_archive_") { marks.append(directory.appendingPathComponent(name)) }
+            }
+        }
+        collect(own)
+        for name in entries(parent) ?? [] where name.hasPrefix(sessionPrefix) {
+            let session = parent.appendingPathComponent(name)
+            if marks.count == 256 { break }
+            if name != own.lastPathComponent && isSession(session, beside: own) { collect(session) }
+        }
+        return marks
+    }
+
+    public static func exists(_ url: URL) -> Bool { kind(url) != .missing }
 
     public static func entries(_ directory: URL) -> [String]? {
         try? FileManager.default.contentsOfDirectory(atPath: directory.path)
@@ -215,13 +252,9 @@ extension PlatformFiles {
         _ = RemoveDirectoryW(nativePath(url.path))
     }
 
-    public static func makeDirectory(_ url: URL) -> Bool {
-        CreateDirectoryW(nativePath(url.path), nil)
-    }
+    public static func makeDirectory(_ url: URL) -> Bool { CreateDirectoryW(nativePath(url.path), nil) }
 
-    public static func synchronize(_ directory: URL) -> Bool {
-        kind(directory) == .directory
-    }
+    public static func synchronize(_ directory: URL) -> Bool { kind(directory) == .directory }
 
     public static func withExclusiveLock<R>(at url: URL, _ body: () throws -> R) throws -> R {
         let path = nativePath(url.path)
@@ -320,13 +353,9 @@ extension PlatformFiles {
         #endif
     }
 
-    public static func move(_ source: URL, over destination: URL) -> Bool {
-        rename(source.path, destination.path) == 0
-    }
+    public static func move(_ source: URL, over destination: URL) -> Bool { rename(source.path, destination.path) == 0 }
 
-    @discardableResult public static func remove(_ url: URL) -> Bool {
-        unlink(url.path) == 0
-    }
+    @discardableResult public static func remove(_ url: URL) -> Bool { unlink(url.path) == 0 }
 
     public static func empty(_ url: URL) {
         let descriptor = open(url.path, O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -343,13 +372,9 @@ extension PlatformFiles {
         _ = fchmodat(AT_FDCWD, directory.path, attributes.st_mode & 0o7777 | S_IRWXU, AT_SYMLINK_NOFOLLOW)
     }
 
-    public static func removeDirectory(_ url: URL) {
-        rmdir(url.path)
-    }
+    public static func removeDirectory(_ url: URL) { rmdir(url.path) }
 
-    public static func makeDirectory(_ url: URL) -> Bool {
-        mkdir(url.path, 0o700) == 0
-    }
+    public static func makeDirectory(_ url: URL) -> Bool { mkdir(url.path, 0o700) == 0 }
 
     public static func synchronize(_ directory: URL) -> Bool {
         let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
@@ -382,6 +407,17 @@ extension PlatformFiles {
         if descriptor >= 0 { _ = flock(descriptor, LOCK_SH | LOCK_NB) }
     }
 
+    private static func cleanSession(_ session: URL) {
+        guard let files = entries(session) else { return }
+        var kept = Set<String>()
+        for name in files where name.hasPrefix("tg_temp_archive_") && name.hasSuffix(queuedMark) {
+            let folder = String(name.prefix { $0 != "." })
+            if kind(session.appendingPathComponent(folder)) == .directory && kind(session.appendingPathComponent(name)) == .file { kept.formUnion([folder, name]) }
+        }
+        for name in files where !kept.contains(name) { try? FileManager.default.removeItem(at: session.appendingPathComponent(name)) }
+        if kept.isEmpty { removeDirectory(session) }
+    }
+
     private static func clean(_ shared: URL) {
         for name in entries(shared) ?? [] where name.hasPrefix(sessionPrefix) || isTemporaryName(name) {
             let url = shared.appendingPathComponent(name), descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -393,7 +429,7 @@ extension PlatformFiles {
             guard name.hasPrefix(sessionPrefix), name.utf8.count == sessionPrefix.utf8.count + 6, attributes.st_mode & (S_IFMT | 0o777) == S_IFDIR | S_IRWXU,
                   let changed = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed.timeIntervalSinceNow < -60,
                   flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { continue }
-            try? FileManager.default.removeItem(at: url)
+            cleanSession(url)
         }
     }
 

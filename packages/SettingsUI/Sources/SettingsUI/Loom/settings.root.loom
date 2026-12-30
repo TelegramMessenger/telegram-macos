@@ -9,6 +9,7 @@ meta background = "clear"
 meta containerBackground = "listBackground"
 meta structuralAnimation = 0.2
 meta acceptsFocus = false
+meta autoFocus = false
 meta ready = "data"
 meta readyWithoutTimeout = true
 meta host = "SettingsUI.SettingsRootHost"

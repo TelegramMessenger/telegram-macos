@@ -4,6 +4,7 @@ meta backdrop = "isolatedDim"
 meta button = "News.Settings.Done"
 meta closeButton = true
 meta width = 400
+meta host = "NewsUI.NewsSettingsPage"
 requires account
 
 import chats

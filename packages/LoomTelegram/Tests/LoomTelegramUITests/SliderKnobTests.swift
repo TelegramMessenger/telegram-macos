@@ -22,8 +22,8 @@ final class SliderKnobTests: WindowTestCase {
         let layer = try sliderPaint(view)
         XCTAssertEqual(layer.track.frame, CGRect(x: 8.5, y: 12, width: 200, height: 2))
         XCTAssertEqual(try XCTUnwrap(layer.fill.first).frame, CGRect(x: 108.5, y: 12, width: 50, height: 2), "the fill runs from the origin to the value")
-        XCTAssertEqual(layer.knob.frame.origin, CGPoint(x: 150 - BarLayer.knobPad, y: 4 - BarLayer.knobPad), "the knob image carries its shadow in a 3 pt pad")
-        XCTAssertEqual(layer.knob.frame.height, 17 + BarLayer.knobPad * 2)
+        XCTAssertEqual(layer.knob.frame.origin, CGPoint(x: 147, y: 1), "the knob image carries its shadow in a 3 pt pad")
+        XCTAssertEqual(layer.knob.frame.height, 23)
         XCTAssertNotNil(layer.knob.contents)
         XCTAssertEqual(layer.knob.shadowOpacity, 0)
         XCTAssertEqual(try XCTUnwrap(layer.fill.first).backgroundColor, LoomTheme.rgb(0x0000ff))
@@ -34,7 +34,7 @@ final class SliderKnobTests: WindowTestCase {
 
         view.setAndUpdate("v", .double(-100))
         XCTAssertEqual(try XCTUnwrap(layer.fill.first).frame, CGRect(x: 8.5, y: 12, width: 100, height: 2), "a negative value fills from the value to the origin")
-        XCTAssertEqual(layer.knob.frame.minX, -BarLayer.knobPad)
+        XCTAssertEqual(layer.knob.frame.minX, -3)
     }
 
     func testWithoutOriginFillsFromMinimumWithoutTick() throws {

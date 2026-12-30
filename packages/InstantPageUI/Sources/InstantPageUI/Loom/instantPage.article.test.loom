@@ -306,6 +306,11 @@ test "dates are formatted from raw timestamps in the app language" {
     expect(articleDate(1766000000) != formatDate(1766000000, "long", "en"))
 }
 
+test "Embedded YouTube parameters stay outside the video id" {
+    handle("openTile", args: [["kind": "cover", "url": "https://www.youtube.com/embed/abc?start=90&rel=0"]])
+    expectCall("ui.publish", args: [["openExternalUrl", "https://www.youtube.com/watch?v=abc&start=90&rel=0"]], count: 1)
+}
+
 test "media sizes follow the article width" {
     set(width: 400)
     set(doc: ["scale": 2])

@@ -210,6 +210,13 @@ private func chatMenuItemsData(for message: EngineRawMessage, textLayout: (ChatD
     }
 }
 
+extension LoomAppUI {
+    static func copy(_ text: String, notice: String = L.share.linkCopied, for window: PlatformWindow) {
+        Platform.current.pasteboard.copy(text)
+        toast(notice, for: window)
+    }
+}
+
 private func copyLayoutText(_ layout: ChatDrawnSelectableText, range: NSRange) -> Bool {
     DeviceSettings.enableRTF && layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
 }
@@ -485,8 +492,7 @@ func buildChatMenuItems(
         actions["selectionCopy"] = {
             guard chatInteraction.presentation.selectionState?.selectedIds == selectedIds, canCopySelection(),
                   let text = ChatSelectionCopyLoom.transcript(ordered, for: chatInteraction) else { return }
-            Platform.current.pasteboard.copy(text)
-            LoomAppUI.toast(L.context.alertCopied, for: context.window)
+            LoomAppUI.copy(text, notice: L.context.alertCopied, for: context.window)
         }
         actions["selectionForward"] = { if canForwardSelection() { chatInteraction.forwardSelectedMessages() } }
         actions["selectionSavePhotos"] = { ChatPhotoSaveAction.save(photos.map { $0.message }, chatInteraction: chatInteraction) }
@@ -527,8 +533,7 @@ func buildChatMenuItems(
         for (key, text) in [("sponsor", adAttribute.sponsorInfo), ("additional", adAttribute.additionalInfo)] {
             guard let text else { continue }
             actions["adCopy:" + key] = {
-                Platform.current.pasteboard.copy(text)
-                LoomAppUI.toast(L.context.alertCopied, for: context.window)
+                LoomAppUI.copy(text, notice: L.context.alertCopied, for: context.window)
             }
         }
         actions["adAbout"] = {
@@ -648,8 +653,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         ])
         actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: EngineMessage(message), canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
         actions["todoCopy"] = {
-            Platform.current.pasteboard.copy(task?.text ?? "")
-            LoomAppUI.toast(L.share.linkCopied, for: context.window)
+            LoomAppUI.copy(task?.text ?? "", for: context.window)
         }
         actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(EngineMessage(message), taskId: taskId)) }
         func deleteTask(confirmed: Bool) {
@@ -897,8 +901,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
     if let mediaId = message.media.first?.id {
         facts["devMediaId"] = .bool(true)
         actions["copyMediaId"] = {
-            Platform.current.pasteboard.copy("\(mediaId.id)")
-            LoomAppUI.toast("Copied", for: context.window)
+            LoomAppUI.copy("\(mediaId.id)", notice: "Copied", for: context.window)
         }
     }
     #endif
@@ -1033,6 +1036,12 @@ private func buildChatMenuTranslationFacts(
 
     if let state = data.message.audioTranscription, !state.text.isEmpty, !state.isPending {
         candidate("transcription", text: state.text, entities: [], source: .transcription(messageId))
+        facts["transcription"] = .record(["id": .int(Int(state.id)), "didRate": .bool(state.didRate)])
+        for (name, isGood) in [("good", true), ("bad", false)] {
+            actions["rateTranscription:" + name] = {
+                _ = context.engine.messages.rateAudioTranscription(messageId: messageId, id: state.id, isGood: isGood).start()
+            }
+        }
     }
     facts["translations"] = .record(LoomRecord(translations))
 }

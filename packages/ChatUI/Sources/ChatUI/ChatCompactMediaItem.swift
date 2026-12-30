@@ -36,8 +36,6 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         var gridWidth: CGFloat
         var mediaSize: CGSize
         var chromeInsets: ChatCompactCardGeometry.Chrome
-        var markupWidth: CGFloat?
-        var markupScale: CGFloat
     }
     private let invertsCaption: Bool
     private var measuredLayoutCache: MeasuredLayoutCache?
@@ -173,7 +171,8 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
                                                      chat: list?.chat ?? ChatCompactChrome.chat(parent, interaction: interaction)) else { return nil }
         let overlay = captionMessage == nil || Self.invertsMedia(captionMessage)
         guard let look = ChatHistoryStatus.look(.init(incoming: incoming, overlay: overlay, media: true), presentation: presentation) else { return nil }
-        self.markupSource = ChatCompactChrome.markupSource(EngineMessage(parent), entry: first, presentation: presentation, isIncoming: incoming).source
+        self.markupSource = ChatCompactChrome.markupSource(EngineMessage(parent), entry: first, presentation: presentation,
+                                                          isIncoming: incoming, isLogInteraction: interaction.isLogInteraction).source
         var chrome: ChatCompactChrome.Layout?
         if bubbled {
             guard var layout = ChatCompactChrome.layout(parent, itemType: type, interaction: interaction, presentation: presentation,
@@ -304,8 +303,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
                         geometry = ChatCompactMediaGeometry(list: list, width: width, size: cache.mediaSize, header: listHeader, captionSize: captionLayout?.size,
                                                             commentsHeight: (comments == nil ? 0 : ChatCompactChrome.Comments.height) + listMarkup, invert: invertsCaption,
                                                             visibilityBadge: visibilityBadge?.size, reactions: reactionsLayout?.size)
-                        refreshMarkup(width: geometry.media.width, cache: &cache)
-                        measuredLayoutCache = cache
+                        refreshMarkup(width: geometry.media.width)
                         layoutWidth = width
                         return super.makeSize(width, oldWidth: oldWidth)
                     }
@@ -331,7 +329,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
                                                             reactionsInside: captionState != nil, invert: invertsCaption,
                                                             comments: comments.map { CGSize(width: $0.width, height: ChatCompactChrome.Comments.height) },
                                                             visibilityBadge: visibilityBadge?.size, overlayOnLeft: false)
-                        refreshMarkup(width: geometry.bubble.width - ChatCompactRowGeometry.additionInset, cache: &cache)
+                        refreshMarkup(width: geometry.bubble.width - ChatCompactRowGeometry.additionInset)
                         cache.block = block
                         cache.gridWidth = gridWidth
                         measuredLayoutCache = cache
@@ -370,23 +368,21 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
             let album = Self.albumLayout(block: block, count: messages.count, list: listChrome != nil, caption: captionState != nil, forward: mediaChrome?.forward != nil, comments: comments != nil)
             let gridWidth = album["width"]?.asFiniteDouble ?? 0
             let chromeInsets = mediaChrome?.insets(forward: forwardHeader) ?? .none
-            measuredLayoutCache = MeasuredLayoutCache(block: block, gridWidth: gridWidth, mediaSize: geometry.media.size, chromeInsets: chromeInsets, markupWidth: markupWidth, markupScale: scale)
+            measuredLayoutCache = MeasuredLayoutCache(block: block, gridWidth: gridWidth, mediaSize: geometry.media.size, chromeInsets: chromeInsets)
         } else {
             measuredLayoutCache = nil
         }
         layoutWidth = width
     }
 
-    private func refreshMarkup(width: CGFloat, cache: inout MeasuredLayoutCache) {
+    private func refreshMarkup(width: CGFloat) {
         guard let markupSource else {
             markup = nil
             return
         }
         let scale = System.backingScale
-        guard markup == nil || cache.markupWidth != width || cache.markupScale != scale else { return }
+        guard markup?.width != width || markup?.scale != scale else { return }
         markup = ChatCompactChrome.markup(markupSource, width: width, scale: scale)
-        cache.markupWidth = width
-        cache.markupScale = scale
     }
 
     var pill: ChatLoomVisualBubble.Pill? {

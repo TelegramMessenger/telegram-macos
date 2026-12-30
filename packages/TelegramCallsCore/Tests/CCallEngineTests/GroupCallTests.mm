@@ -146,18 +146,8 @@ using namespace group_scenarios;
     XCTAssertEqual(event.kind, CallEngineEventCaptureFailed);
     Room room({static_cast<bool>(usesReferenceEngine), static_cast<bool>(usesReferenceEngine)}, isConference, {camera});
     XCTAssertTrue(room.run(20, [&] { return room.members[0].isConnected && room.members[1].isConnected; }));
-    std::string error;
-    const auto payload = json11::Json::parse(room.members[0].payload, error);
+    room.showVideo(0, 1);
     const CallEngineID group = room.members[1].group;
-    call_engine_group_add_channel(group, {Room::user(0), room.members[0].source, CallEngineQualityThumbnail, CallEngineQualityFull}, "0");
-    for (const auto &item : payload["ssrc-groups"].array_items()) {
-        std::vector<uint32_t> sources;
-        for (const auto &source : item["sources"].array_items()) {
-            sources.push_back(static_cast<uint32_t>(source.int_value()));
-        }
-        call_engine_group_add_channel_sources(group, item["semantics"].string_value().c_str(), sources.data(), sources.size());
-    }
-    call_engine_group_request_channels(group);
     const CallEngineID video = call_engine_video(group, "0"), other = call_engine_video(group, "7");
     CallEngineFrameInfo info;
     int tick = 0, frames = 0, luma = 0;

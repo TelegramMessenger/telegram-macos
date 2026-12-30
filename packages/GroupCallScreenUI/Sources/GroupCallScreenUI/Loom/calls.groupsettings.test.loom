@@ -126,6 +126,16 @@ test "the empty title takes the keyboard when the opening animation ends, unless
     expect(didFocus)
 }
 
+test "a removed output cannot be saved from the open menu" {
+    set(devices: [...devices, "output": [["id": "usb", "title": "USB"]]])
+    handle("select", args: ["output"])
+    set(devices: [...devices, "output": []])
+    handle("outputPicked", args: ["usb"])
+    expectCall("calls.setDevice", count: 0)
+    handle("outputPicked", args: [""])
+    expectCall("calls.setDevice", args: ["output", ""])
+}
+
 test "a reverted call title follows the next rename without writing" {
     handle("input", args: ["title", "Friday"])
     handle("input", args: ["title", "Weekly sync"])

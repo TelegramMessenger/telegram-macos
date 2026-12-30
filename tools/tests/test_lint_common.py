@@ -1,4 +1,6 @@
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -23,6 +25,23 @@ class CountBaselineValidationTests(unittest.TestCase):
                         "total": int(n),
                         "services": {"x": int(n)},
                     })
+
+
+class LoadJsonTests(unittest.TestCase):
+    def test_a_syntax_error_names_the_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "lint.baseline.json")
+            for data in (b'{"files": ', b'{"files": "\xff"}'):
+                with self.subTest(data=data):
+                    with open(path, "wb") as handle:
+                        handle.write(data)
+                    with self.assertRaises(ValueError) as raised:
+                        lint_common.load_json(path, None)
+                    self.assertTrue(str(raised.exception).startswith(path + " is not valid JSON: "), str(raised.exception))
+
+    def test_a_missing_file_gives_the_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(lint_common.load_json(os.path.join(directory, "missing.json"), {"allow": []}), {"allow": []})
 
 
 if __name__ == "__main__":

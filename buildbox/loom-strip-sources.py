@@ -9,7 +9,7 @@ def screen_folders(app):
         directories.sort()
         if os.path.basename(root) != "Loom":
             continue
-        if os.path.dirname(root).removesuffix(os.sep + os.path.join("Contents", "Resources")).endswith(".bundle"):
+        if os.path.dirname(root).removesuffix(os.sep + os.path.join("Contents", "Resources")).endswith((".bundle", ".resources")):
             yield root
 
 

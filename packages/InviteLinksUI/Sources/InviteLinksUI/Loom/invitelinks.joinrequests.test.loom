@@ -174,3 +174,8 @@ test "the photo of a request says whose profile it opens" {
     tap("avatar-3")
     expectCall("navigate.peer", args: ["3"], count: 1)
 }
+
+test "buttons that do not fit one row take two" {
+    scenario("longButtons")
+    expect(element("dismiss-1").frame.y > element("approve-1").frame.y)
+}

@@ -159,6 +159,25 @@ test "the muted admin state raises the hand and blocks both sharing actions" {
     expectCall("ui.publish", args: [["shareScreencast", false]], count: 0)
 }
 
+test "the request to speak is cancelled even when the hand went down while the menu was open" {
+    fixture("raised-hand")
+    handle("peerMenuPicked", args: ["lowerHand", data.account.peerId])
+    set(data: mergeRecord(data, ["raisedHand": false]))
+    handle("peerMenuPicked", args: ["lowerHand", data.account.peerId])
+    expectCall("calls.raiseHand", args: [false], count: 2)
+    expectCall("calls.raiseHand", args: [true], count: 0)
+    expect(!askedToSpeak)
+}
+
+test "the speak button says that the hand is raised" {
+    fixture("raised-hand")
+    expect(speakAccessibilityLabel() == "Raise Hand" && speakAccessibilityValue() == "On")
+    set(data: mergeRecord(data, ["raisedHand": false]))
+    expect(speakAccessibilityLabel() == "Raise Hand" && speakAccessibilityValue() == "")
+    set(data: mergeRecord(data, ["raisedHand": true, "mutePermission": true]))
+    expect(speakAccessibilityLabel() == "Unmute" && speakAccessibilityValue() == "")
+}
+
 test "an already raised hand replays its animation" {
     fixture("raised-hand")
     expect(element("speak-rim").visible)

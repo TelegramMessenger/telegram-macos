@@ -154,10 +154,12 @@ final class RemoteWidgetValidator: WidgetValidator {
     }
 
     func setTheme(_ theme: String) -> String {
-        guard let text = call(WidgetValidatorRequest(call: .setTheme, text: theme))?.text else {
-            return "[]"
-        }
-        return checked(text, Self.opsArray) ?? "[]"
+        list(.setTheme, theme, Self.opsArray)
+    }
+
+    private func list(_ name: WidgetValidatorRequest.Call, _ text: String, _ rule: (String) -> Bool) -> String {
+        guard let answer = call(WidgetValidatorRequest(call: name, text: text))?.text else { return "[]" }
+        return checked(answer, rule) ?? "[]"
     }
 
     private func checked(_ text: String, _ rule: (String) -> Bool) -> String? {
@@ -249,24 +251,15 @@ final class RemoteWidgetValidator: WidgetValidator {
     }
 
     func validateListen(_ json: String) -> String {
-        guard let text = call(WidgetValidatorRequest(call: .listen, text: json))?.text else {
-            return "[]"
-        }
-        return checked(text, Self.stringArray) ?? "[]"
+        list(.listen, json, Self.stringArray)
     }
 
     func validatePreventDefault(_ json: String) -> String {
-        guard let text = call(WidgetValidatorRequest(call: .preventDefault, text: json))?.text else {
-            return "[]"
-        }
-        return checked(text, Self.stringArray) ?? "[]"
+        list(.preventDefault, json, Self.stringArray)
     }
 
     func validateAnim(_ json: String) -> String {
-        guard let text = call(WidgetValidatorRequest(call: .anim, text: json))?.text else {
-            return "[]"
-        }
-        return checked(text, Self.opsArray) ?? "[]"
+        list(.anim, json, Self.opsArray)
     }
 
     func markLoaded() {
@@ -298,14 +291,16 @@ extension RemoteWidgetValidator {
     }
 
     static func array(_ text: String) -> [Any]? {
-        guard text.utf8.first == 91, case let .list(list)? = json(text) else { return nil }
-        return list.map(fields)
+        values(text, limit: .max)?.map(fields)
+    }
+
+    private static func values(_ text: String, limit: Int) -> [Value]? {
+        guard text.utf8.first == 91, case let .list(list)? = json(text), list.count <= limit else { return nil }
+        return list
     }
 
     static func opsArray(_ text: String) -> Bool {
-        guard text.utf8.first == 91, case let .list(list)? = json(text), list.count <= WidgetValidatorXPCInterface.maxOpsPerBatch else {
-            return false
-        }
+        guard let list = values(text, limit: WidgetValidatorXPCInterface.maxOpsPerBatch) else { return false }
         return list.allSatisfy {
             if case .record = $0 { return true }
             return false
@@ -313,9 +308,7 @@ extension RemoteWidgetValidator {
     }
 
     static func stringArray(_ text: String) -> Bool {
-        guard text.utf8.first == 91, case let .list(list)? = json(text), list.count <= WidgetValidatorXPCInterface.maxListEntries else {
-            return false
-        }
+        guard let list = values(text, limit: WidgetValidatorXPCInterface.maxListEntries) else { return false }
         return list.allSatisfy {
             if case .string = $0 { return true }
             return false

@@ -1508,11 +1508,8 @@ extension PeerInfoLoomPage {
     }
 
     var peerInfoFocusedEditField: PeerInfoEditFieldId? {
-        guard let id = screen?.loomView?.focusedFieldId else { return nil }
-        for card in orderedEditCards where id.hasPrefix(card.ns) {
-            return PeerInfoEditFieldId(rawValue: String(id.dropFirst(card.ns.count)))
-        }
-        return nil
+        guard let id = screen?.loomView?.focusedFieldId, let card = orderedEditCards.first(where: { id.hasPrefix($0.ns) }) else { return nil }
+        return PeerInfoEditFieldId(rawValue: String(id.dropFirst(card.ns.count)))
     }
 
     func peerInfoFocusEditField(_ field: PeerInfoEditFieldId, in item: PeerInfoLoomEditItem) -> Bool {
@@ -1535,13 +1532,12 @@ extension PeerInfoLoomPage {
     func peerInfoApplyValidationShake() {
         guard let screen, let view = screen.loomView, window != nil,
               let card = fieldEditCard, editValidated[card.key] == ObjectIdentifier(card.item),
-              let editSession = card.item.editSession, editSession.needsValidationShake,
-              let field = card.item.requiredField, let id = editFieldID(field, in: card),
-              let element = view.element(id: id) else { return }
+              let editSession = card.item.editSession, let field = editSession.refusedField,
+              let id = editFieldID(field, in: card), let element = view.element(id: id) else { return }
         guard bounds.intersects(convert(view.absoluteFrame(element), from: view)) else { return }
-        editSession.needsValidationShake = false
+        editSession.refusedField = nil
         if !screen.handle("shake", [.string(id)]) {
-            editSession.needsValidationShake = true
+            editSession.refusedField = field
         }
     }
 

@@ -1,9 +1,7 @@
 import InputDataUI
-import Foundation
 import NewsRules
 import SwiftSignalKit
 import TelegramCore
-import TelegramUtils
 import PlatformServices
 
 extension NewsFeedModel {

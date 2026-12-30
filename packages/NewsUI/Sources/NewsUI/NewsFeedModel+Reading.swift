@@ -1,8 +1,6 @@
 import SwiftSignalKit
 import TelegramCore
-import TelegramUtils
 import InAppSettings
-import PlatformServices
 
 extension NewsFeedModel {
     private var visibleReaderList: NewsFeedList? {

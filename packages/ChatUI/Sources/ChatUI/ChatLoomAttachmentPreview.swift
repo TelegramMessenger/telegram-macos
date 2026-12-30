@@ -75,11 +75,7 @@ public final class ChatLoomAttachmentPreview {
         ChatLoomHistoryList.themeContext(theme) ?? (account as? LoomUIContextProviding)?.loomUI.context
     }
 
-    public func update(media: EngineRawMedia, size: NSSize, parameters: ChatMediaLayoutParameters?) {
-        update(media: media, size: size, parameters: parameters, spoiler: false)
-    }
-
-    func update(media: EngineRawMedia, size: NSSize, parameters: ChatMediaLayoutParameters?, spoiler: Bool) {
+    public func update(media: EngineRawMedia, size: NSSize, parameters: ChatMediaLayoutParameters?, spoiler: Bool = false) {
         self.media = media
         self.spoiler = spoiler
         kind = ChatLoomMediaView.kind(for: media)

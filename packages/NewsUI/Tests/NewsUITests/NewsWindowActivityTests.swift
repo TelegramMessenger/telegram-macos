@@ -1,7 +1,4 @@
-import NewsRules
 import PlatformServices
-import SwiftSignalKit
-import TelegramCore
 import XCTest
 @testable import NewsUI
 

@@ -308,12 +308,14 @@ class BuildTests(unittest.TestCase):
     def test_a_running_helper_finishes_while_new_launches_get_its_replacement(self):
         self.helpers()
         film = self.output / "FilmService"
-        shutil.copy2(shutil.which("cat"), film)
-        shutil.copy2(shutil.which("true"), self.ready / "FilmService/FilmService")
-        with subprocess.Popen([film], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
+        shutil.copy2("/bin/sh", film)
+        command = ["sh", "-c", "printf 'ready\\n'\nIFS= read -r value\nprintf '%s' \"$value\""]
+        write_helper(self.ready / "FilmService/FilmService", b"#!/bin/sh\nexit 0\n")
+        with subprocess.Popen(command, executable=film, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
+            self.assertEqual(running.stdout.readline(), b"ready\n")
             build.place_helpers(self.output, self.ready)
             self.assertIsNone(running.poll())
-            self.assertEqual(subprocess.check_output([film], input=b"new", timeout=5), b"")
+            self.assertEqual(subprocess.check_output(command, executable=film, input=b"new", timeout=5), b"")
             self.assertEqual(running.communicate(b"old", timeout=5)[0], b"old")
             self.assertEqual(running.returncode, 0)
 
@@ -846,7 +848,14 @@ class BuildTests(unittest.TestCase):
             self.write(path, "one")
         self.git("add", "packages", "rust")
         libraries = [(*build.BRIDGE, "")]
-        rebuild = Mock(side_effect=lambda _: self.write("rust/app/build/libloom_bridge.a", "built"))
+        archive = self.root / "rust/app/build/libloom_bridge.a"
+
+        def compile_bridge(script):
+            contents = "".join((self.root / path).read_text() for path in inputs)
+            if not archive.exists() or archive.read_text() != contents:
+                archive.write_text(contents)
+
+        rebuild = Mock(side_effect=compile_bridge)
         with patch.multiple(build, HELPER_LIBRARIES=libraries, RUST=[], rust_library=self.rust_library, bash=rebuild):
             self.assertEqual(self.helpers(libraries=libraries), ["PhotoService", "FilmService"])
             self.write("packages/Loom/rust/compiler/README.md", "documentation")
@@ -856,6 +865,20 @@ class BuildTests(unittest.TestCase):
             self.check()
             self.assertEqual(self.helpers(libraries=libraries), [])
             rebuild.assert_called_once()
+            with patch.object(build, "native_link_inputs", side_effect=AssertionError("warm archive read")):
+                self.assertEqual(self.helpers(libraries=libraries), [])
+                self.check()
+            for name in ("swift", "manifest_title"):
+                with self.subTest(test=name):
+                    rebuild.reset_mock()
+                    path = f"rust/app-manifest/tests/{name}.rs"
+                    self.write(path, "#[test] fn check() {}")
+                    self.git("add", path)
+                    with self.assertRaisesRegex(SystemExit, "older: loom_bridge[.]"):
+                        self.check()
+                    self.assertEqual(self.helpers(libraries=libraries), [])
+                    rebuild.assert_called_once_with(build.BRIDGE[0])
+                    self.check()
             for path in inputs:
                 with self.subTest(path=path):
                     rebuild.reset_mock()
@@ -867,6 +890,13 @@ class BuildTests(unittest.TestCase):
                     self.check()
                     self.assertEqual(self.helpers(libraries=libraries), [])
                     rebuild.assert_called_once_with(build.BRIDGE[0])
+            previous = stamp.saved(archive.parent)[0]
+            stamp.finish(archive.parent, previous)
+            with self.assertRaisesRegex(SystemExit, "older: loom_bridge"):
+                self.check()
+            rebuild.reset_mock()
+            self.assertEqual(self.helpers(libraries=libraries), [])
+            rebuild.assert_called_once_with(build.BRIDGE[0])
 
     def test_only_the_helpers_linked_to_a_rust_library_follow_its_compiler_flags(self):
         script = "films/build.sh"
@@ -2179,6 +2209,59 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(encoding="utf-16"), '"a" = "source";')
             self.assertEqual(extra.read_text(), "keep")
 
+    def test_windows_official_skin_retirement_matches_fresh_staging(self):
+        source = self.root / "OfficialSkins"
+        source.mkdir()
+        target = self.output / source.name
+        fresh = self.root / "fresh"
+        fresh.mkdir()
+        for name in ("base.tgskin", "base.tgskin.sig", "old.tgskin", "old.tgskin.sig", "old.compiled", "base.compiled"):
+            (source / name).write_text(name)
+        with patch.multiple(build, SYSTEM="Windows", OFFICIAL_SKINS=source):
+            build.place(source, self.output)
+            (source / "old.tgskin").rename(source / "new.tgskin")
+            for name in ("base.tgskin.sig", "old.tgskin.sig", "old.compiled", "base.compiled"):
+                (source / name).unlink()
+            with patch.object(shutil, "copytree", side_effect=OSError("copy failed")), self.assertRaises(OSError):
+                build.place(source, self.output)
+            self.assertTrue((target / "old.tgskin").exists())
+            build.place(source, fresh)
+            for _ in range(2):
+                build.place(source, self.output)
+                self.assertEqual({p.name: p.read_bytes() for p in target.iterdir()},
+                                 {p.name: p.read_bytes() for p in (fresh / source.name).iterdir()})
+
+    def test_windows_official_skin_retirement_requires_an_unchanged_copy(self):
+        source = self.root / "OfficialSkins"
+        source.mkdir()
+        target = self.output / source.name
+        with patch.multiple(build, SYSTEM="Windows", OFFICIAL_SKINS=source):
+            for name in ("edited.tgskin", "linked.compiled", "missing.tgskin", "invalid.tgskin"):
+                (source / name).write_bytes(b"skin")
+            build.place(source, self.output)
+            edited = target / "edited.tgskin"
+            saved = edited.stat().st_mtime_ns
+            edited.write_bytes(b"edit")
+            os.utime(edited, ns=(saved, saved))
+            outside = self.root / "outside"
+            outside.hardlink_to(target / "linked.compiled")
+            (target / "local.tgskin").write_bytes(b"mine")
+            (source / "edited.tgskin").unlink()
+            (source / "linked.compiled").unlink()
+            build.place(source, self.output)
+            self.assertEqual(edited.read_bytes(), b"edit")
+            self.assertTrue(outside.samefile(target / "linked.compiled"))
+            self.assertEqual((target / "local.tgskin").read_bytes(), b"mine")
+            record = self.output / "host-skins.json"
+            record.unlink()
+            (source / "missing.tgskin").unlink()
+            build.place(source, self.output)
+            record.write_bytes(b"{")
+            (source / "invalid.tgskin").unlink()
+            build.place(source, self.output)
+            for name in ("missing.tgskin", "invalid.tgskin"):
+                self.assertEqual((target / name).read_bytes(), b"skin")
+
     def test_windows_official_skins_discard_only_missing_sidecars_of_copied_archives(self):
         source = self.root / "OfficialSkins"
         source.mkdir()
@@ -2194,6 +2277,7 @@ class ResourceStagingTests(unittest.TestCase):
             (source / "signed.tgskin.sig").write_text("new signature")
             (source / "retired.tgskin").unlink()
             (source / "retired.tgskin.sig").unlink()
+            (self.output / "host-skins.json").unlink()
             (source / "directory.tgskin").write_text("new")
             (target / "directory.tgskin.sig").mkdir()
             (target / "directory.tgskin.sig" / "keep").write_text("untouched")
@@ -2202,6 +2286,7 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual((target / "changed.tgskin").read_text(), "new")
             self.assertFalse((target / "changed.tgskin.sig").exists())
             self.assertEqual((target / "signed.tgskin.sig").read_text(), "new signature")
+            self.assertEqual((target / "retired.tgskin").read_text(), "old")
             self.assertEqual((target / "retired.tgskin.sig").read_text(), "old signature")
             self.assertEqual((target / "directory.tgskin.sig/keep").read_text(), "untouched")
             self.assertEqual((target / "custom.txt").read_text(), "keep")

@@ -1,35 +1,25 @@
+import ChatCore
 import SharedCore
 import TelegramCore
 import XCTest
 @testable import ChatHeaderPanels
 
 final class ChatHeaderPendingRequestsTests: XCTestCase {
+    private typealias Panel = ChatHeaderState.Value
+    private lazy var peers = [importer(1), importer(2)]
+
     func testPendingRequestsWithADifferentCountAreNotEqual() {
-        let first = importer(1)
-        let second = importer(2)
-        XCTAssertNotEqual(
-            ChatHeaderState.Value.pendingRequests(2, [first, second]),
-            ChatHeaderState.Value.pendingRequests(1, [first, second])
-        )
-        XCTAssertEqual(
-            ChatHeaderState.Value.pendingRequests(2, [first, second]),
-            ChatHeaderState.Value.pendingRequests(2, [first, second])
-        )
+        let panel = Panel.pendingRequests(2, peers)
+        XCTAssertNotEqual(panel, .pendingRequests(1, peers))
+        XCTAssertEqual(panel, .pendingRequests(2, peers))
     }
 
     func testPendingRequestsWithDifferentImportersAreNotEqual() {
-        XCTAssertNotEqual(
-            ChatHeaderState.Value.pendingRequests(2, [importer(1), importer(2)]),
-            ChatHeaderState.Value.pendingRequests(2, [importer(2)])
-        )
-        XCTAssertNotEqual(
-            ChatHeaderState(main: .pendingRequests(1, [importer(1)])),
-            ChatHeaderState(main: .pendingRequests(1, [importer(2)]))
-        )
+        XCTAssertNotEqual(Panel.pendingRequests(2, peers), .pendingRequests(2, [peers[1]]))
+        XCTAssertNotEqual(ChatHeaderState(main: .pendingRequests(1, [peers[0]])), ChatHeaderState(main: .pendingRequests(1, [peers[1]])))
     }
 
     func testPanelsWithDifferentContentAreNotEqual() {
-        typealias Panel = ChatHeaderState.Value
         let first = EnginePeer(user(1)), second = EnginePeer(user(2)), price = StarsAmount(value: 10, nanos: 0)
         let paid = Panel.removePaidMessages(payer: first, amount: price, isDirectMessages: true)
         XCTAssertEqual(paid, .removePaidMessages(payer: first, amount: price, isDirectMessages: true))
@@ -45,10 +35,24 @@ final class ChatHeaderPendingRequestsTests: XCTestCase {
     }
 
     func testDismissUsesTheCurrentImporterListAfterARequestIsHandled() {
-        let remaining = importer(2).peer.peerId
-        let handled = importer(1).peer.peerId
+        let remaining = peers[1].peer.peerId
+        let handled = peers[0].peer.peerId
         XCTAssertNil(ChatPendingRequestsLoomView.dismissalPeers(.list([.string(String(handled.toInt64())), .string(String(remaining.toInt64()))]), available: [remaining]))
         XCTAssertEqual(ChatPendingRequestsLoomView.dismissalPeers(.list([.string(String(remaining.toInt64()))]), available: [remaining]), [remaining])
+    }
+
+    func testPendingPeersExpireBeforeTheNextHeaderIsPresented() {
+        let new = [importer(19)]
+        let chat = ChatPresentationInterfaceState(chatLocation: .peer(peers[0].peer.peerId), chatMode: .history)
+        let two = chat.updatingHeader { $0.inviteRequestsPending = 2 }.updatingHeader { $0.inviteRequestsPendingPeers = peers }
+        XCTAssertEqual(two.updatingHeader { $0.inviteRequestsPending = 2 }.header.inviteRequestsPendingPeers, peers)
+        for total: Int32? in [1, 0, nil] {
+            let changed = two.updatingHeader { $0.inviteRequestsPending = total }
+            XCTAssertNil(changed.header.inviteRequestsPendingPeers)
+            let waiting = changed.updatingHeader { $0.inviteRequestsPending = 1 }
+            XCTAssertNil(waiting.header.inviteRequestsPendingPeers)
+            XCTAssertEqual(waiting.updatingHeader { $0.inviteRequestsPendingPeers = new }.header.inviteRequestsPendingPeers, new)
+        }
     }
 
     private func importer(_ id: Int64) -> PeerInvitationImportersState.Importer {

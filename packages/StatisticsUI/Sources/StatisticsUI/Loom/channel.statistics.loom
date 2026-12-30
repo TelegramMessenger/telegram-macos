@@ -84,17 +84,17 @@ func channelOverview(stats) {
         ["title": "reactionsPerPost", "value": overview.reactionsPerPost],
         ["title": "reactionsPerStory", "value": overview.reactionsPerStory]
     ]
-    let visible = filter(items, item => item.percent != nil ? item.percent.total != 0 : item.value != nil && item.value.current > 0)
+    let visible = filter(items, item => item.percent != nil ? item.percent.total != 0 : item.value != nil && (item.value.current > 0 || (item.value.current == 0 && item.value.previous > 0)))
     let tiles = map(visible, (item, index) => item.percent != nil ? percentOverviewTile(item.title, item.percent, index) : overviewTile(item, index, colors))
     return overviewModel(tiles, stats.loading, 4)
 }
 
 func channelGraphs(charts, loading) {
     let graphs = [
-        ["id": "growthGraph", "titleKey": "ChannelStats.Graph.Growth"],
-        ["id": "followersGraph", "titleKey": "ChannelStats.Graph.Followers"],
-        ["id": "muteGraph", "titleKey": "ChannelStats.Graph.Notifications"],
-        ["id": "topHoursGraph", "titleKey": "ChannelStats.Graph.ViewsByHours"],
+        ["id": "growthGraph", "required": true, "titleKey": "ChannelStats.Graph.Growth"],
+        ["id": "followersGraph", "required": true, "titleKey": "ChannelStats.Graph.Followers"],
+        ["id": "muteGraph", "required": true, "titleKey": "ChannelStats.Graph.Notifications"],
+        ["id": "topHoursGraph", "required": true, "titleKey": "ChannelStats.Graph.ViewsByHours"],
         ["id": "viewsBySourceGraph", "titleKey": "ChannelStats.Graph.ViewsBySource"],
         ["id": "newFollowersBySourceGraph", "titleKey": "ChannelStats.Graph.NewFollowersBySource"],
         ["id": "languagesGraph", "titleKey": "ChannelStats.Graph.Language"],
@@ -104,10 +104,12 @@ func channelGraphs(charts, loading) {
         ["id": "storyReactionsByEmotionGraph", "titleKey": "ChannelStats.Graph.StoriesReactions"]
     ]
     let candidates = loading ? slice(graphs, 0, 3) : graphs
-    return filter(candidates, graph => charts[graph.id] != nil && charts[graph.id].state != "empty")
+    if loading && charts == nil { return candidates }
+    return filter(candidates, graph => charts[graph.id] != nil && charts[graph.id].state != "empty"
+        && (graph.required == true || charts[graph.id].failed != true))
 }
 
-func showsChart(source) = data.ready && any(channelGraphs(data.charts, data.loading), graph => data.charts[graph.id].source == source)
+func showsChart(source) = data.ready && data.charts != nil && any(channelGraphs(data.charts, data.loading), graph => data.charts[graph.id].source == source)
 
 on statsChartZoom(source, x) {
     zoomRequest += 1
@@ -145,10 +147,6 @@ component ChartSection(graph, chart) {
     }
 }
 
-component PostThumbnail(post) {
-    PostThumb(image: post.image, story: post.story, live: post.live).margin(trailing: post.story ? 14 : 10)
-}
-
 component PostCounter(icon, value) {
     HStack(spacing: 4) {
         Icon(name: icon)
@@ -161,14 +159,18 @@ let recentPostHeight = 46
 func recentPosts(posts) = sortBy(posts, post => -post.date)
 
 component RecentPost(post, separated) {
-    let title = post.story ? l10n("Stats.Story.Title") : post.title
-    let views = replace(l10n("ChannelStats.ViewsCount_other", post.views), str(post.views), format.number(post.views))
+    let story = post.story ?? (post.title == nil)
+    let title = story ? l10n("Stats.Story.Title") : post.title
+    let viewCount = max(post.views, post.statsViews ?? post.views)
+    let views = replace(l10n("ChannelStats.ViewsCount_other", viewCount), str(viewCount), format.number(viewCount))
     let shares = post.shares > 0 ? format.number(post.shares) : ""
     let likes = post.likes > 0 ? format.number(post.likes) : ""
     let date = app.fullDate(post.date)
     ZStack(alignment: .bottom) {
         Row(id: post.id, height: recentPostHeight) {
-            if post.image != "" { PostThumbnail(post: post) }
+            if post.image != "" {
+                PostThumb(image: post.image, story: story, live: post.live).margin(trailing: story ? 14 : 10)
+            }
             VStack(spacing: 0, alignment: .leading) {
                 Label(text: title, role: .textMedium).lineLimit(1)
                 Spacer()
@@ -195,7 +197,7 @@ component StatisticsContent(current) {
                 Header(text: l10n("ChannelStats.Overview"))
                 StatisticsOverview(overview: channelOverview(current), titles: metricTitles()).id("overview")
                 for graph in channelGraphs(current.charts, current.loading) key graph.id {
-                    ChartSection(graph: graph, chart: current.charts[graph.id])
+                    ChartSection(graph: graph, chart: overviewChart(current.charts, graph.id))
                 }
                 if !current.loading {
                     SectionGap()

@@ -201,7 +201,8 @@ struct PeerInfoEditFocusOrigin {
 
 final class PeerInfoEditSession {
     let id: Int
-    var hasMountedLoom = false, hasPendingLoomSubmission = false, needsValidationShake = false
+    var hasMountedLoom = false, hasPendingLoomSubmission = false
+    var refusedField: PeerInfoEditFieldId?
     var focusOriginAfterRelease: PeerInfoEditFocusOrigin?
     init(id: Int) { self.id = id }
     func acceptsInput(savingData: Bool) -> Bool { !hasPendingLoomSubmission && !savingData }
@@ -226,7 +227,6 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
     private var cachedRecord: (themeKey: ObjectIdentifier, width: CGFloat, value: Value)?
     var contentHeight: CGFloat?
 
-    var requiredField: PeerInfoEditFieldId? { let id = cards.first?.fields.first?.id; return id == .firstName || id == .title ? id : nil }
     var expectedFields: [PeerInfoEditFieldId] { cards.flatMap { $0.fields.map(\.id) } }
     var rowCount: Int { rows.count }
     var isStandaloneFooter: Bool { rowCount == 1 && footers[0] != nil }

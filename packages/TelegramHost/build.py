@@ -131,6 +131,12 @@ def rust_sources(path):
     return files
 
 
+def bridge_output(record):
+    if len(record) == 2 and re.fullmatch(r"bridge-v1:[0-9a-f]{64}", record[1]):
+        return record[1]
+    return None
+
+
 def rust_library(script, name, sources, *arguments, inside="", build=True, cargo_tree=None):
     folder = arguments[-1] if arguments else (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
@@ -150,7 +156,10 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
     if SYSTEM == "Windows" and any(script == entry[0] for entry in HELPER_LIBRARIES):
         scripts.append(ROOT / "core-xprojects/windows-msvc-path.sh")
     built = stamp.digest([*scripts, *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine(), flags, *cache_stamp, read=rust_sources)
-    if ready and cargo_ready and built and stamp.saved(folder) == [built]:
+    bridge = script == BRIDGE[0] and SYSTEM in ("Linux", "Windows")
+    saved = stamp.saved(folder) if ready and cargo_ready and built else []
+    current = saved and saved[0] == built and bridge_output(saved) if bridge else saved == [built]
+    if current:
         stamped = (folder / stamp.NAME).stat().st_mtime_ns
         if all(file.stat().st_mtime_ns <= stamped for file in outputs):
             return True
@@ -158,7 +167,14 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
         return False
     stamp.begin(folder)
     bash(script, *arguments)
-    stamp.finish(folder, built)
+    if bridge:
+        # The bridge build keeps the archive when its bytes are unchanged. Only the input stamp needs to advance then.
+        inputs = native_link_inputs(folder, library=name)
+        if not inputs:
+            sys.exit(f"Cannot read the Rust bridge just built in {folder}")
+        stamp.finish(folder, built, "bridge-v1:" + stamp.digest([], inputs))
+    else:
+        stamp.finish(folder, built)
     return True
 
 
@@ -271,7 +287,10 @@ def native_stamps(manifests, asked=()):
             UNRECORDED.add(folder)
         if folder.is_dir() and (not stamps or unfinished):
             raise LookupError(f"nothing says what {folder} was built from")
-        found[name] = [file.read_text().split() for file in stamps]
+        records = [file.read_text().split() for file in stamps]
+        if name == "app" and len(records) == 1 and (output := bridge_output(records[0])):
+            records = [[output]]
+        found[name] = records
     return found
 
 
@@ -961,6 +980,68 @@ def place_resources(library, native_library, output):
         (output / "host-dlls.json").write_text(json.dumps(names), encoding="utf-8")
 
 
+def place_windows_skins(source, output):
+    target = output / source.name
+    record = output / "host-skins.json"
+    suffixes = (".tgskin", ".tgskin.sig", ".compiled")
+
+    def linked(path):
+        return path.is_symlink() or path.resolve() != path.absolute() or (path.is_file() and path.stat().st_nlink != 1)
+
+    def fingerprint(path):
+        info = path.stat()
+        return [info.st_ino, info.st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest()]
+
+    if linked(source) or linked(target) or linked(record):
+        raise OSError(f"Cannot stage {source.name} through a link")
+    try:
+        previous = json.loads(record.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        previous = {}
+    if not isinstance(previous, dict):
+        previous = {}
+
+    def check_directory(folder, names):
+        directory = target / Path(folder).relative_to(source)
+        for name in names:
+            if linked(directory / name):
+                raise OSError(f"Cannot stage linked resource {directory / name}")
+        return ()
+
+    current = {}
+
+    def copy(src, dst):
+        file, placed = Path(src), Path(dst)
+        if placed.is_dir():
+            raise IsADirectoryError(placed)
+        managed = file.parent == source and file.name.endswith(suffixes) and not file.is_symlink()
+        if managed and placed.is_file() and file.name in previous and fingerprint(placed) != previous[file.name]:
+            if placed.read_bytes() != file.read_bytes():
+                raise OSError(f"Cannot overwrite modified skin resource {placed}")
+        place_helper_file(file, placed)
+        if managed:
+            current[file.name] = fingerprint(placed)
+
+    shutil.copytree(source, target, dirs_exist_ok=True, copy_function=copy, ignore=check_directory)
+    for file in target.iterdir():
+        if not file.name.endswith(suffixes) or os.path.lexists(source / file.name):
+            continue
+        if not file.is_file() or linked(file):
+            continue
+        unsigned = file.name.endswith(".tgskin.sig") and file.stem in current
+        if file.name in previous and previous[file.name] != fingerprint(file):
+            if unsigned:
+                raise OSError(f"Cannot remove modified signature {file}")
+        elif unsigned or file.name in previous:
+            file.unlink()
+    if current == previous:
+        return
+    with tempfile.TemporaryDirectory(dir=output) as folder:
+        pending = Path(folder) / record.name
+        pending.write_text(json.dumps(current), encoding="utf-8")
+        pending.replace(record)
+
+
 def place(file, output):
     if SYSTEM != "Windows":
         target = output / file.name
@@ -968,17 +1049,10 @@ def place(file, output):
             target.unlink()
         if not os.path.lexists(target):
             target.symlink_to(file, target_is_directory=file.is_dir())
+    elif file == OFFICIAL_SKINS:
+        place_windows_skins(file, output)
     elif file.is_dir():
-        target = output / file.name
-        shutil.copytree(file, target, dirs_exist_ok=True)
-        if file == OFFICIAL_SKINS:
-            for archive in file.glob("*.tgskin"):
-                if not archive.is_file() or archive.is_symlink():
-                    continue
-                signature = archive.with_name(archive.name + ".sig")
-                stale = target / signature.name
-                if not os.path.lexists(signature) and stale.is_file() and not stale.is_symlink() and stale.resolve() == stale.absolute():
-                    stale.unlink()
+        shutil.copytree(file, output / file.name, dirs_exist_ok=True)
     elif file.suffix.lower() == ".dll":
         place_helper_file(file, output / file.name)
     else:
@@ -1026,7 +1100,7 @@ def bridge_inputs():
 
 def native_link_inputs(cargo_folder=None, *, library="client_native", value=None):
     """The linker search directory can live outside either source tree."""
-    if value is None:
+    if value is None and library == "client_native":
         value = os.environ.get("CLIENT_NATIVE_LIBRARY")
     if value is None and cargo_folder is None:
         return None

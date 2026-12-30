@@ -242,9 +242,9 @@ VideoModalLayout(width: width) {
     slot actions {
         VideoGlassIcon(id: "rotate", image: videoIcon("Icon_EditVideoRotate", false), label: l10n("VoiceOver.Common.Rotate"))
             .onTap { emit("rotate") }
-        VideoGlassIcon(id: "mirror", image: videoIcon("Icon_EditVideoFlip", mirrored), label: l10n("VoiceOver.Common.Flip"))
+        VideoGlassIcon(id: "mirror", image: videoIcon("Icon_EditVideoFlip", mirrored), label: l10n("VoiceOver.Common.Flip"), selected: mirrored)
             .onTap { emit("mirror") }
-        VideoGlassIcon(id: "aspect", image: videoIcon("Icon_EditVideoAspect", aspect != "none"), label: l10n("VoiceOver.Common.AspectRatio"))
+        VideoGlassIcon(id: "aspect", image: videoIcon("Icon_EditVideoAspect", aspect != "none"), label: l10n("VoiceOver.Common.AspectRatio"), selected: aspect != "none")
             .onTap { emit("aspectTap") }
     }
 }

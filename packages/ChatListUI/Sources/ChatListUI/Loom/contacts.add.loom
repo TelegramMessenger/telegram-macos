@@ -60,7 +60,7 @@ on primary() {
         let name = typedName.person(firstName, lastName)
         let missingName = name.first == ""
         let missingPhone = text.digits(phone) == ""
-        let longNote = utf16(note) > 128
+        let longNote = !typedName.noteFits(note)
         if missingName { ui.shake("firstName") }
         if missingPhone {
             phoneError = "Contacts.PhoneNumber.Invalid"
@@ -113,7 +113,7 @@ FormPage(sections: [
 ]) {
     slot row(r) {
         if r.kind != "person" {
-            RichInputRow(text: $note, id: r.id, entities: noteEntities, placeholder: l10n("AddContact.AddNotesPlaceholder"), limit: 128, counter: true, emoji: true)
+            RichInputRow(text: $note, id: r.id, entities: noteEntities, placeholder: l10n("AddContact.AddNotesPlaceholder"), limit: typedName.noteLimit(), counter: true, emoji: true)
         } else if r.id == "firstName" {
             ZStack(alignment: .topLeading) {
                 InputRow(text: $firstName, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0).padding(leading: 73)

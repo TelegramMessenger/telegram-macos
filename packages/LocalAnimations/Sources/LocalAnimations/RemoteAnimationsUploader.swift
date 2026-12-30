@@ -259,33 +259,12 @@ private final class RemoteAnimationsUploadJob {
             }
             return nil
         }
-        func scanAll() -> (found: Int32?, readable: Bool) {
-            var from: Int32 = 0
-            var emptyWindows = 0
-            while emptyWindows < 3 {
-                guard let messages = self.messages(peerId: peerId, from: from) else {
-                    return (nil, false)
-                }
-                if let found = check(messages) {
-                    return (found, true)
-                }
-                emptyWindows = messages.isEmpty ? emptyWindows + 1 : 0
-                from += 100
-            }
-            return (nil, true)
-        }
-        func scanRecent() -> Int32? {
-            guard let messages = self.messages(peerId: peerId, from: max(0, newestId - 10)) else {
-                return nil
-            }
-            return check(messages)
-        }
-        let existing = scanAll()
-        guard existing.readable else {
+        var existing: Int32?
+        guard self.scan(peerId: peerId, until: { existing = check($0); return existing != nil }) else {
             self.write("\(fileName): cannot read the channel history, not posting")
             return .incomplete
         }
-        if let found = existing.found {
+        if let found = existing {
             self.write("\(fileName): already posted as \(found)")
             return .done
         }
@@ -298,7 +277,7 @@ private final class RemoteAnimationsUploadJob {
             if attempt > 0 {
                 Thread.sleep(forTimeInterval: 10.0)
             }
-            if let messageId = scanRecent() {
+            if let messageId = self.messages(peerId: peerId, from: max(0, newestId - 10)).flatMap(check) {
                 self.write("\(fileName): posted and verified as \(messageId)")
                 return .done
             }
@@ -380,17 +359,27 @@ private final class RemoteAnimationsUploadJob {
         return code.rawValue
     }
 
-    private func allMessages(peerId: EnginePeer.Id) -> [EngineRawMessage]? {
-        var all: [EngineRawMessage] = []
+    private func scan(peerId: EnginePeer.Id, until found: ([EngineRawMessage]) -> Bool) -> Bool {
         var from: Int32 = 0
         var emptyWindows = 0
         while emptyWindows < 3 {
             guard let messages = self.messages(peerId: peerId, from: from) else {
-                return nil
+                self.write("cannot read the channel history after \(from)")
+                return false
             }
-            all.append(contentsOf: messages)
+            if found(messages) {
+                return true
+            }
             emptyWindows = messages.isEmpty ? emptyWindows + 1 : 0
             from += 100
+        }
+        return true
+    }
+
+    private func allMessages(peerId: EnginePeer.Id) -> [EngineRawMessage]? {
+        var all: [EngineRawMessage] = []
+        guard self.scan(peerId: peerId, until: { all.append(contentsOf: $0); return false }) else {
+            return nil
         }
         return all.filter { $0.id.peerId == peerId && $0.id.namespace == Namespaces.Message.Cloud }.sorted(by: { $0.id.id < $1.id.id })
     }
@@ -538,16 +527,8 @@ private final class RemoteAnimationsUploadJob {
             }
         }
         var all: [EngineRawMessage] = []
-        var from: Int32 = 0
-        var emptyWindows = 0
-        while emptyWindows < 3 {
-            guard let messages = self.messages(peerId: channel.id, from: from) else {
-                self.write("cannot read the channel history after \(from)")
-                return UploadExit.incomplete.rawValue
-            }
-            all.append(contentsOf: messages)
-            emptyWindows = messages.isEmpty ? emptyWindows + 1 : 0
-            from += 100
+        guard self.scan(peerId: channel.id, until: { all.append(contentsOf: $0); return false }) else {
+            return UploadExit.incomplete.rawValue
         }
         let newest = all.sorted(by: { $0.id.id > $1.id.id }).prefix(100)
         var report: [[String: Any]] = []

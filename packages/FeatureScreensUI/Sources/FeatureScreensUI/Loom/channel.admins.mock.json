@@ -346,6 +346,14 @@
     "localAntispam": false,
     "antispamBusy": true
    }
+  },
+  "signaturesRefused": {
+   "libraries": {
+    "channelAdmins.setSignatures": {
+     "error": "failed",
+     "delayMs": 500
+    }
+   }
   }
  }
 }

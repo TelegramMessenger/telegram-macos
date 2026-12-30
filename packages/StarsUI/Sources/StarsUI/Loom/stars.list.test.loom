@@ -26,6 +26,23 @@ test "a scrolled top-up waits for the new balance before showing a shortfall" {
     expect(element("floating-title").text == "200 Stars Needed")
 }
 
+test "a slow top-up can be closed after 30 seconds but another bundle cannot be bought" {
+    scenario("slowTopUp")
+    handle("buy", args: ["250"])
+    advance(29999)
+    expect(!closable)
+    handle("buy", args: ["500"])
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(closable && buying == "250")
+    handle("buy", args: ["500"])
+    handle("buy", args: ["250"])
+    expectCall("ui.info", args: ["Pending"], count: 2)
+    expectCall("payments.purchaseStars", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
 test "Purchase remains locked until the result" {
     scenario("pending")
     handle("buy", args: ["250"])

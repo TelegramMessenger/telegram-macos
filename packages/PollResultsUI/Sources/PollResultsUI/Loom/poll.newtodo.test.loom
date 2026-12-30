@@ -133,11 +133,26 @@ test "Paste reports a shortened task even when all rows fit" {
     expect(tasks[0].text == "Brea" && tasks[1].text == "Tea")
 }
 
-test "paste splits unicode newlines and truncates emoji by grapheme" {
+test "a pasted task with emoji is cut to the length that can be sent" {
+    set(data: [...data, "taskTextLimit": 6])
+    handle("paste", args: ["task.1", "😀🎉🚀😀🎉\nhello\nab👨‍👩‍👧"])
+    expect(tasks[0].text == "😀🎉🚀" && tasks[1].text == "hello" && tasks[2].text == "ab")
+    expectCall("ui.toast", args: ["Limit Reached"], count: 1)
+    expect(count(invalidFields()) == 1 && invalidFields()[0] == "title")
+}
+
+test "a pasted task with emoji that fits is kept without a word" {
+    set(data: [...data, "taskTextLimit": 6])
+    handle("paste", args: ["task.1", "😀🎉🚀\nhello!"])
+    expect(tasks[0].text == "😀🎉🚀" && tasks[1].text == "hello!")
+    expectCall("ui.toast", count: 0)
+}
+
+test "paste splits unicode newlines and never cuts an emoji in half" {
     set(data: ["ready": true, "mode": "create", "title": nil, "titleEntities": [], "tasks": [], "titleLimit": 32, "taskTextLimit": 3, "taskLimit": 10, "othersCanComplete": nil, "othersCanAdd": nil, "premium": true, "focusedTaskId": nil])
     handle("paste", args: ["task.1", "😀🎉🚀✨\n  hello  "])
     expect(count(state("tasks")) == 2)
-    expect(state("tasks")[0].text == "😀🎉🚀")
+    expect(state("tasks")[0].text == "😀")
     expect(state("tasks")[1].text == "hel")
 }
 
@@ -370,6 +385,44 @@ test "a task moved in an edited checklist keeps its number and counts as unsaved
     move("inputRow.task.3", to: 0)
     handle("primary")
     expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Taxi", "entities": [], "taskId": 2], ["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [["type": "bold", "offset": 0, "length": 7]], "taskId": 4]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
+}
+
+test "saving a title keeps the order another device gave the tasks" {
+    set(original: ["title": "Trip", "tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]])
+    handle("reconcile", args: [[...original, "tasks": reverse(original.tasks)], [...original, "title": "Tomorrow"], original, false])
+    expect(result.title == "Tomorrow" && result.tasks == reverse(original.tasks))
+}
+
+test "an edit follows its task through a move and a new task on another device" {
+    handle("reconcile", args: [
+        ["tasks": [["taskId": 2, "text": "Train"], ["taskId": 3, "text": "Water"], ["taskId": 1, "text": "Pack"]]],
+        ["tasks": [["taskId": 1, "text": "Pack lunch"], ["taskId": 2, "text": "Taxi"]]],
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]], false])
+    expect(result.tasks == [["taskId": 2, "text": "Train"], ["taskId": 3, "text": "Water"], ["taskId": 1, "text": "Pack lunch"]])
+}
+
+test "adding tasks at the end keeps the latest order of the earlier tasks" {
+    set(original: ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]])
+    handle("reconcile", args: [
+        ["tasks": reverse(original.tasks)],
+        ["tasks": original.tasks + [["text": "Water"], ["text": "Tickets"]]], original, false])
+    expect(result.tasks == reverse(original.tasks) + [["text": "Water"], ["text": "Tickets"]])
+}
+
+test "deleting one task keeps the latest order and edits of the others" {
+    handle("reconcile", args: [
+        ["tasks": [["taskId": 3, "text": "Train"], ["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Water"]]],
+        ["tasks": [["taskId": 1, "text": "Pack lunch"], ["taskId": 3, "text": "Taxi"]]],
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Water"], ["taskId": 3, "text": "Taxi"]]], false])
+    expect(result.tasks == [["taskId": 3, "text": "Train"], ["taskId": 1, "text": "Pack lunch"]])
+}
+
+test "moving a new task between existing tasks keeps the chosen positions" {
+    set(original: ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]])
+    handle("reconcile", args: [
+        ["tasks": reverse(original.tasks)],
+        ["tasks": [original.tasks[0], ["text": "Water"], original.tasks[1]]], original, false])
+    expect(result.tasks == [original.tasks[0], ["text": "Water"], original.tasks[1]])
 }
 
 test "a moved task stays in its new place when the checklist changed meanwhile" {

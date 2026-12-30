@@ -183,7 +183,12 @@ func collageItem(b) {
     let n = collagePerRow(b)
     return pixelFloor((mediaAvail(b, 60) - 2 * max(0, n - 1)) / n)
 }
-func watchUrl(url) = contains(lower(url), "youtube") && contains(lower(url), "embed/") ? replace(url, "embed/", "watch?v=") : url
+func watchUrl(url) {
+    let parts = split(url, "?")
+    let path = first(parts)
+    let query = count(parts) > 1 ? "&" + join(slice(parts, 1, count(parts)), "?") : ""
+    return contains(lower(path), "youtube") && contains(path, "embed/") ? replace(path, "embed/", "watch?v=") + query : url
+}
 func tileId(t) = t.index != nil ? "media_\(t.index)" : "media_\(t.key)"
 func tileRadius(kind) = kind == "map" ? 5 : (kind == "avatar" ? 25 : 0)
 func listBulletOffsetY(fontSize) = max(2, floor((fontSize * 1.32 - 6) / 2))

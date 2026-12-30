@@ -1,14 +1,11 @@
 import AppKit
 import XCTest
-@testable import LoomCompiler
 @testable import LoomCore
 @_spi(LoomTools) @testable import LoomUI
 import LoomTelegram
 
 final class PreciseSliderTests: WindowTestCase {
-    private func makeView(_ source: String, width: CGFloat = 401, height: CGFloat = 300) throws -> LoomView {
-        try mountTitled(testView(source, width, height))
-    }
+    private func makeView(_ source: String) throws -> LoomView { try mountTitled(testView(source, 401)) }
 
     private func mouse(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, at fraction: CGFloat) -> NSEvent {
         let r = view.rect(of: e)
@@ -22,7 +19,6 @@ final class PreciseSliderTests: WindowTestCase {
         let view = try makeView("VStack { Slider(0.37, lineWidth: 3).id(\"slider\").frame(height: 20).fillWidth() }.padding(h: 20)")
         for scale in [2.0, 1.0] as [CGFloat] {
             view.setDeveloperRasterScale(scale)
-            view.forceFullRender()
             let slider = view.rect(of: try XCTUnwrap(view.element(id: "slider")))
             let layer = try sliderPaint(view)
             let ink = try XCTUnwrap(layer.track.sublayers?.last)
@@ -157,36 +153,43 @@ final class PreciseSliderTests: WindowTestCase {
         XCTAssertEqual(ax.accessibilityCustomActions()?.map { $0.name }, ["Up", "Down"])
     }
 
-    func testKnobBitmapsAreBounded() {
-        for i in 0..<100 {
-            _ = BarLayer.knobImage(20, scale: 2, ring: LoomTheme.rgb(UInt32(i)), disc: LoomTheme.rgb(0xffffff))
+    func testKnobBitmapsAreBounded() throws {
+        let view = try makeView("state ink = \"#000000\"\nVStack { Slider(0.5, lineWidth: 3).borderColor(ink).foreground(\"#ffffff\").frame(height: 20).fillWidth().id(\"slider\") }")
+        view.setDeveloperRasterScale(2)
+        func image(_ i: Int) throws -> AnyObject {
+            view.setAndUpdate("ink", .string(String(format: "#%06x", UInt32(i))))
+            return try XCTUnwrap(sliderPaint(view).knob.contents) as AnyObject
         }
-        XCTAssertLessThanOrEqual(BarLayer.knobs.count, 32)
+        let images = try (0..<100).map(image)
+        XCTAssertEqual(Set(images.map(ObjectIdentifier.init)).count, 100)
+        let reused = try images.indices.reversed().filter { try image($0) === images[$0] }
+        XCTAssertGreaterThan(reused.count, 1)
+        XCTAssertLessThanOrEqual(reused.count, 32)
     }
 
     func testPooledLayersTakeTheNewBackingScale() throws {
-        let view = try makeView("VStack { Text(\"a\"); Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth() }")
-        view.renderer.scale = 1
-        view.forceFullRender()
-        view.runtime.root.forEachDescendant { e in
-            if let l = e.renderObject as? CALayer { XCTAssertEqual(l.contentsScale, 1, "\(e.kind)") }
+        let view = try makeView("VStack { Text(\"a\").id(\"caption\"); Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth().id(\"slider\") }")
+        view.setDeveloperRasterScale(2)
+        XCTAssertEqual(try sliderPaint(view).knob.contentsScale, 2)
+        view.setDeveloperRasterScale(1)
+        for id in ["caption", "slider"] {
+            let layers = paintLayers(view, id)
+            XCTAssertFalse(layers.isEmpty)
+            for layer in layers { XCTAssertEqual(layer.contentsScale, 1, id) }
         }
     }
+
     func testRowAndItsAccessibilityActionsAreFreedWithTheView() throws {
         weak var weakView: LoomView?
         var actions: [NSAccessibilityCustomAction] = []
         try autoreleasepool {
-            let doc = try LoomCompiler.compile("Screen { Card { PreciseSliderRow(value: 0.25, id: \"p\", markers: [\"1\", \"9\"], showValue: \"25\", editable: true) } }", prelude: LoomPrelude.telegram)
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 400, height: 200))
-            window.contentView = view
+            let view = try testView("Screen { Card { PreciseSliderRow(value: 0.25, id: \"p\", markers: [\"1\", \"9\"], showValue: \"25\", editable: true) } }", 400, 200)
+            let window = makeTestWindow(showing: view)
             view.updateNow()
             let ax = (view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }.first
             actions = ax?.accessibilityCustomActions() ?? []
             weakView = view
-            window.contentView = nil
-            window.close()
+            closeTestWindow(window, detach: true)
         }
         let deadline = Date().addingTimeInterval(5)
         while weakView != nil && Date() < deadline {

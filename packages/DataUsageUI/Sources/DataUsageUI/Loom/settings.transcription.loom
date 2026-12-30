@@ -140,11 +140,10 @@ let initialLanguages = 16
 func statusControl(row) {
     let actions = model.statusAction(row)
     let title = model.rowTitle(row, speech.picked)
-    if count(actions) == 0 {
-        return ["label": "\(title), \(model.statusText(row))", "interactive": false]
-    }
-    let detail = actions[0] == "update" ? model.sizeLabel(row.bytes) : model.statusText(row)
-    return ["label": "\(model.actionTitle(actions[0])), \(title), \(detail)", "interactive": true]
+    let detail = count(actions) == 0 ? "" : actions[0] == "update" ? model.sizeLabel(row.bytes) : model.statusText(row)
+    return count(actions) == 0
+        ? ["label": "\(title), \(model.statusText(row))", "interactive": false]
+        : ["label": "\(model.actionTitle(actions[0])), \(title), \(detail)", "interactive": true]
 }
 
 component LanguageRow(row, picked, checked) {

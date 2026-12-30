@@ -6,12 +6,6 @@ import LoomTelegram
 final class LinearProgressTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView { try mountTitled(testView(source, 300, 100)) }
 
-    private func bar(_ view: LoomView) throws -> (Element, BarLayer, LoomLinearBar) {
-        let e = try XCTUnwrap(view.element(id: "bar"))
-        let l = try XCTUnwrap(e.renderObject as? BarLayer)
-        return (e, l, try XCTUnwrap(l.linear))
-    }
-
     private func linearSlider(_ view: LoomView) throws -> Element {
         let bar = try XCTUnwrap(view.element(id: "bar"))
         XCTAssertEqual(view.attachmentLayers(id: "bar").count, 1)
@@ -44,7 +38,6 @@ final class LinearProgressTests: WindowTestCase {
     func testLayoutFollowsLinearProgressControl() throws {
         let v = try makeView(uiFixture("linear-ranges"))
         v.setDeveloperRasterScale(2)
-        v.forceFullRender()
         let bar = try linearSlider(v)
         let frame = v.rect(of: bar)
         let container = try XCTUnwrap(v.attachmentLayers(id: "bar").first)
@@ -114,46 +107,49 @@ final class LinearProgressTests: WindowTestCase {
         XCTAssertEqual(v.runtime.value(of: "changes"), .int(3))
     }
 
+    private func playbackView(_ name: String, clock: @escaping () -> Double) throws -> LoomView {
+        var context = plainContext()
+        context.libraries = LoomLibraries.standard.merged(with: LoomLibraries())
+        context.libraries.implement("time.media") { _ in .double(clock()) }
+        let source = try "import time\nstate sampled = 0\non sampleClock() { sampled = time.media() }\n" + uiFixture(name)
+        let view = try mountTitled(testView(source, 300, 100, context: context, trust: .app))
+        try XCTUnwrap(view.rustPage).clock = clock
+        XCTAssertTrue(view.runtime.handle("sampleClock"))
+        XCTAssertEqual(view.value(of: "sampled")?.asDouble, clock())
+        return view
+    }
+
+    private func play(_ view: LoomView, _ begin: Double, _ offset: Double, width: CGFloat, file: StaticString = #filePath, line: UInt = #line) throws {
+        view.setAndUpdate("pb", .record(["duration": .double(10), "begin": .double(begin), "offset": .double(offset), "speed": .double(1)]))
+        XCTAssertEqual(try XCTUnwrap(view.attachmentLayer(id: "bar")?.sublayers?.last).bounds.width, width, file: file, line: line)
+        XCTAssertEqual(view.frameClock?.subscriberCount ?? 0, width == 200 ? 0 : 1, file: file, line: line)
+    }
+
     func testPlaybackKeepsARunWithinAFifthOfASecond() throws {
-        let v = try makeView(uiFixture("linear-seek"))
-        let (_, l, b) = try bar(v)
-        var clock: CFTimeInterval = 101
-        b.now = { clock }
-        v.setAndUpdate("pb", .record(["duration": .double(10), "begin": .double(100), "offset": .double(2), "speed": .double(1)]))
-        let progress = try XCTUnwrap(b.container.sublayers?.last)
-        let first = try XCTUnwrap(progress.animation(forKey: LoomLinearBar.widthKey))
-        XCTAssertTrue(b.isPlaying)
-        v.setAndUpdate("pb", .record(["duration": .double(10), "begin": .double(101), "offset": .double(3.1), "speed": .double(1)]))
-        XCTAssertTrue(progress.animation(forKey: LoomLinearBar.widthKey) === first)
+        var clock = 101.0
+        let v = try playbackView("linear-seek") { clock }
+        try play(v, 100, 2, width: 60)
+        try play(v, 101, 3.1, width: 60)
+        v.setAndUpdate("p", .double(0.4))
+        XCTAssertEqual(v.attachmentLayer(id: "bar")?.sublayers?.last?.bounds.width, 60)
         clock = 102
-        v.setAndUpdate("pb", .record(["duration": .double(10), "begin": .double(102), "offset": .double(5), "speed": .double(1)]))
-        let second = try XCTUnwrap(progress.animation(forKey: LoomLinearBar.widthKey) as? CABasicAnimation)
-        XCTAssertFalse(second === first)
-        XCTAssertEqual(second.timeOffset, 5)
-        XCTAssertEqual(second.beginTime, 102)
+        try play(v, 102, 5, width: 100)
         v.setAndUpdate("p", .double(0.2))
-        XCTAssertTrue(progress.animation(forKey: LoomLinearBar.widthKey) === second)
+        clock = 103
+        v.frameClock?.deliver(clock)
+        let track = try XCTUnwrap(v.attachmentLayer(id: "bar"))
+        XCTAssertEqual(track.sublayers?.last?.bounds.width, 120)
         v.setAndUpdate("pb", .null)
-        XCTAssertNil(progress.animation(forKey: LoomLinearBar.widthKey))
-        XCTAssertFalse(b.isPlaying)
-        l.resetLinear()
-        XCTAssertNil(l.linear)
-        XCTAssertNotNil(l.track.superlayer)
+        XCTAssertEqual(try XCTUnwrap(v.attachmentLayer(id: "bar")?.sublayers?.last).bounds.width, 40)
+        XCTAssertEqual(v.frameClock?.subscriberCount, 0)
+        XCTAssertNotNil(track.superlayer)
     }
 
     func testAFinishedRunIsNotAddedAndStopsTheRunningOne() throws {
-        let v = try makeView(uiFixture("linear-stop"))
-        let (_, _, b) = try bar(v)
-        b.now = { 101 }
-        v.setAndUpdate("pb", .record(["duration": .double(10), "begin": .double(100), "offset": .double(2), "speed": .double(1)]))
-        let progress = try XCTUnwrap(b.container.sublayers?.last)
-        XCTAssertNotNil(progress.animation(forKey: LoomLinearBar.widthKey))
-        v.setAndUpdate("pb", .record(["duration": .double(10), "begin": .double(100), "offset": .double(9.5), "speed": .double(1)]))
-        XCTAssertNil(progress.animation(forKey: LoomLinearBar.widthKey))
-        XCTAssertFalse(b.isPlaying)
-        XCTAssertEqual(progress.bounds.width, 200)
-        v.setAndUpdate("pb", .record(["duration": .double(10), "begin": .double(100), "offset": .double(9.6), "speed": .double(1)]))
-        XCTAssertNil(progress.animation(forKey: LoomLinearBar.widthKey))
+        let v = try playbackView("linear-stop") { 101 }
+        try play(v, 100, 2, width: 60)
+        try play(v, 100, 9.5, width: 200)
+        try play(v, 100, 9.6, width: 200)
     }
 
     func testWithoutLinearTheSliderIsUnchanged() throws {

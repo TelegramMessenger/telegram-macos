@@ -124,7 +124,7 @@ The chat list, the forum sidebar and chat search draw their rows through these c
 | `StoryClipStepLabel(title:enabled:)` | Step label for the story clip controls. |
 | `StoryCollageGlyph(grid:selected:)` | Collage stencil with a circular selection mark. The document calculates the grid from the chosen layout. |
 | `AssistantDisclosure(glyph:open:)` | Animated disclosure for assistant projects and sections. |
-| `AssistantRowContent(title:color:glyph:image:liveAvatar:selected:unread:detail:busy:indent:isProject:hideDetail:)` | Icon, title, activity and unread count for an assistant sidebar row. The document owns hover, media playback and actions. |
+| `AssistantRowContent(title:color:glyph:image:liveAvatar:selected:unread:detail:busy:indent:isProject:hideDetail:detailWidth:)` | Icon, title, activity and unread count for an assistant sidebar row. The document owns hover, media playback and actions. |
 | `VideoCaptionLine(cue:lineHeight:reduceMotion:)` | A live subtitle with a moving highlight over the current word. The player positions the line above controls and ads. |
 | `VideoCaptionDownload(message:undoTitle:width:)` | A live captions download notice with an accessible undo action. |
 | `DownloadsCapsule(width:title:status:progress:downloading:scale:duration:)` | The downloads capsule above the list: title and status on one line, a chevron and a progress line while a file downloads. The caller adds the tap and accessibility. |

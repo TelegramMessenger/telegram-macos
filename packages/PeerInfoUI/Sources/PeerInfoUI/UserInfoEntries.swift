@@ -389,6 +389,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             "bot": .bool(editsBot), "originalFirst": (user?.firstName ?? (editsBot ? nil : "")).map(Value.string) ?? .null,
             "contactFirst": user?.firstName.map(Value.string) ?? .null, "originalLast": (editsBot ? cached?.about : user?.lastName).map(Value.string) ?? .null,
             "first": draft?.editingFirstName.map(Value.string) ?? .null, "last": draft?.editingLastName.map(Value.string) ?? .null, "opened": .record(opened),
+            "typedNote": draft?.texts["note"] ?? .null,
             "noteChanged": .bool(draft?.editingNotes != nil && ["note", "entities"].contains { opened[$0] != draft?.texts[$0] } && draft?.editingNotes != (cached?.note ?? .init(text: "", entities: [])))
         ])
     }
@@ -407,7 +408,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }
         guard let draft = (state as? UserInfoState)?.editingState else { return true }
         let changes = changes(mainPeer, cachedData)
-        guard changes["invalid"] == .bool(false) else { return false }
+        guard changes["invalid"] == .bool(false) else { return refuseEdit(changes["refused"]?.asString.flatMap(PeerInfoEditFieldId.init)) }
         guard changes["changed"] == .bool(true) else { dismissEdition(); return true }
         let first = changes["first"]?.asString
         let last = changes["last"]?.asString

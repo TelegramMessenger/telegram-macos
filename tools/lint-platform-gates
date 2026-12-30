@@ -6,12 +6,13 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from lint_common import git_paths, load_json, package_of
+from lint_common import MISSING, check_complete_sources, git_paths, load_json, package_of
 from swift_masking import mask_source
 
 TOOL = "tools/lint-platform-gates"
@@ -19,6 +20,7 @@ BASELINE = "tools/lint-platform-gates.baseline.json"
 ALLOWLIST = "tools/lint-platform-gates.allow.json"
 PLATFORM_PACKAGES = ("PlatformServices", "PlatformMac", "PlatformIsolation", "LinuxServices", "WindowsServices")
 SKIPPED = ("packages/Loom/", *(f"packages/{name}/" for name in PLATFORM_PACKAGES))
+SOURCE_PATHS = ("packages/*.swift",)
 KINDS = ("files", "types", "portables")
 POLICY = ("Owner rule (2026-12-25): no whole class and no whole file of a package stands behind #if canImport(<Apple framework>) or #if os(...). "
           "A gate may hide a function. Whole platform classes belong to PlatformMac, PlatformLinux and PlatformWindows.")
@@ -166,11 +168,15 @@ def inspect(masked):
     return gated and not outside, types
 
 
+def counted(path):
+    return "/Sources/" in path and not path.startswith(SKIPPED)
+
+
 def scan(root):
     files, portables, defined = [], [], {}
-    for path in git_paths(root, "packages/*.swift"):
+    for path in git_paths(root, SOURCE_PATHS[0]):
         full = os.path.join(root, path)
-        if "/Sources/" not in path or path.startswith(SKIPPED) or os.path.islink(full) or not os.path.isfile(full):
+        if not counted(path) or os.path.islink(full) or not os.path.isfile(full):
             continue
         with open(full, encoding="utf-8-sig", errors="replace") as handle:
             whole, types = inspect(mask_source(handle.read()))
@@ -195,8 +201,8 @@ def scan(root):
 
 
 def load_allowlist(root):
-    data = load_json(os.path.join(root, ALLOWLIST), None) or {"allow": []}
-    entries = data.get("allow")
+    data = load_json(os.path.join(root, ALLOWLIST), {})
+    entries = (data or {"allow": []}).get("allow") if isinstance(data, dict) else None
     if not isinstance(entries, list):
         raise ValueError(f"{ALLOWLIST}: expected {{\"allow\": [entries]}}")
     allowed = {}
@@ -212,9 +218,11 @@ def load_allowlist(root):
 
 
 def load_baseline(root):
-    data = load_json(os.path.join(root, BASELINE), None)
-    if data is None:
+    data = load_json(os.path.join(root, BASELINE), MISSING)
+    if data is MISSING:
         return None
+    if not isinstance(data, dict):
+        raise ValueError(f"{BASELINE}: expected a JSON object")
     lists = [data.get(kind) for kind in KINDS]
     if not all(isinstance(names, list) for names in lists) or [data.get(f"{kind}_total") for kind in KINDS] != [len(names) for names in lists]:
         raise ValueError(f"{BASELINE}: the totals don't add up; change it only with --update-baseline")
@@ -236,6 +244,8 @@ def main(argv):
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
     try:
+        if args.ci or args.update_baseline:
+            check_complete_sources(root, SOURCE_PATHS, counted)
         found, allowed, recorded = scan(root), load_allowlist(root), load_baseline(root)
         current = [[name for name in names if name not in allowed] for names in found]
         files, types, portables = current
@@ -244,7 +254,7 @@ def main(argv):
             recorded = load_baseline(root)
         if recorded is None:
             raise ValueError(f"{BASELINE} is missing; run python3 -B {TOOL} --update-baseline to create it")
-    except (RuntimeError, ValueError, OSError) as error:
+    except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"error: {error}")
         return 1
     if not args.ci:

@@ -5,7 +5,6 @@ import PlatformServices
 import TelegramCore
 import TelegramContext
 import TelegramTheme
-import TelegramMedia
 import SwiftSignalKit
 import TelegramUtils
 

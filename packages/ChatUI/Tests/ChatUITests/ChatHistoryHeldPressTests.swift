@@ -21,9 +21,7 @@ extension ChatHistoryMediaModeTests {
             for update in Update.allCases {
                 let window = UITestBootstrap.window(size: frame.size, deferred: false)
                 defer { window.close() }
-                let model = ChatLoomHistoryModel(frame: frame)
-                let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-                window.mount(model.container)
+                let (model, host) = try UITestBootstrap.historyHost(interaction.context, in: window, size: frame.size)
                 let item = try row(2, "Choose one", button: true)
                 model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, item)], updated: [], state: .down(false)))
                 let view = try XCTUnwrap(host.list.loomView)
@@ -50,9 +48,7 @@ extension ChatHistoryMediaModeTests {
         try cardContext { _, peer, interaction in
             let frame = CGRect(x: 0, y: 0, width: 460, height: 400), window = UITestBootstrap.window(size: frame.size, deferred: false)
             defer { window.close() }
-            let model = ChatLoomHistoryModel(frame: frame)
-            let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-            window.mount(model.container)
+            let (model, host) = try UITestBootstrap.historyHost(interaction.context, in: window, size: frame.size)
             let items = try (1 ... Int32(60)).reversed().map { id in
                 let entry = bubbleTestEntry(plainTextMessage(chat: peer, id: id, text: "Message \(id)"), isRead: false)
                 let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: entry, interaction: interaction, presentation: theme, channelCommentButton: false))
