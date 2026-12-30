@@ -146,7 +146,7 @@ set(system_libraries avformat avcodec avutil opus vpx openh264 dav1d jpeg ssl cr
 add_executable(probe probe.cpp $<TARGET_OBJECTS:call_engine>)
 set_target_properties(probe PROPERTIES LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,tgcalls,tg_owt")
 target_link_directories(probe PRIVATE ${CALLS_OUTPUT}/lib)
-target_include_directories(probe PRIVATE ${engine_loc} ${engine_loc}/include)
+target_include_directories(probe PRIVATE ${engine_loc} ${engine_loc}/include ${engine_loc}/../../Tests/CCallEngineTests)
 target_link_libraries(probe PRIVATE tgcalls tde2e tdutils ${system_libraries})
 
 file(GLOB engine_sources ${engine_loc}/*.cpp)
