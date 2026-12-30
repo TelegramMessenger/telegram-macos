@@ -152,12 +152,6 @@ final class FormCapabilityTests: XCTestCase {
             DispatchQueue.main.async { drained.fulfill() }
             wait(for: [drained], timeout: 5)
         }
-        func texts() -> [String] {
-            var out: [String] = []
-            func visit(_ e: Element) { if e.kind == .text { out.append(e.style.text) }; e.children.forEach(visit) }
-            visit(runtime.root)
-            return out
-        }
 
         let field = try element("name")
         runtime.set("name", .string("  "))
@@ -183,7 +177,7 @@ final class FormCapabilityTests: XCTestCase {
         drain()
         XCTAssertEqual(runtime.value(of: "removed"), .string("chat:7"))
 
-        XCTAssertTrue(texts().contains("Not set"))
+        XCTAssertTrue(texts(runtime.root).contains("Not set"))
         let next = try element("next")
         runtime.perform(action: try XCTUnwrap(next.style.onTap), on: next)
         XCTAssertEqual(dates, [[.string("picked"), .int(0), .string("Next Run"), .string("Done"), .int(60)]])
@@ -193,6 +187,6 @@ final class FormCapabilityTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "next"), .int(picked))
         _ = runtime.flush()
         let shown = try XCTUnwrap(LoomLibraries.standard.callPure("format.dateTime", [.int(picked)]).text as String?)
-        XCTAssertTrue(texts().contains(shown), "the row shows format.dateTime of the picked date")
+        XCTAssertTrue(texts(runtime.root).contains(shown), "the row shows format.dateTime of the picked date")
     }
 }
