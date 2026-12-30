@@ -327,6 +327,15 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("is missing", out)
 
+    def test_missing_prelude_is_named_by_its_repository_path(self):
+        repo = Repo(self)
+        (repo.root / lint.PRELUDE).unlink()
+        for args in (("--ci",), ("--update-baseline",)):
+            code, out = repo.run(*args)
+            self.assertEqual(code, 1)
+            self.assertEqual(out, f"error: {lint.PRELUDE} is missing\n")
+        self.assertFalse((repo.root / lint.BASELINE).exists())
+
 
 class WaveTests(unittest.TestCase):
     def waves(self, done):

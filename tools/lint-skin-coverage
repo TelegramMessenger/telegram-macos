@@ -642,7 +642,10 @@ def read(root, path):
 
 
 def read_prelude(root):
-    texts = [read(root, PRELUDE)]
+    try:
+        texts = [read(root, PRELUDE)]
+    except FileNotFoundError:
+        raise ValueError(f"{PRELUDE} is missing") from None
     families = os.path.join(root, PRELUDE_FAMILIES)
     for name in sorted(os.listdir(families)) if os.path.isdir(families) else []:
         if name.endswith(".loom"):
