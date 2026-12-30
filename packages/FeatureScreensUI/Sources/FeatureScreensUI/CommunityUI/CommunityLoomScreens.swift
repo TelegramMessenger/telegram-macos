@@ -4,7 +4,6 @@ import FoundationUtils
 import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
@@ -17,17 +16,14 @@ import TelegramMediaImages
 import TelegramScreenBackend
 import TelegramUtils
 
-public func showCommunityView(_ context: any AccountContextProtocol, communityId: EnginePeer.Id) {
-    _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: communityId)) |> deliverOnMainQueue).start(next: { peer in
-        let community: TelegramCommunity? = if case let .community(value) = peer { value } else { nil }
-        let canAddChats = community.map { $0.hasPermission(.manageLinkedPeers) || $0.defaultBannedRights?.flags.contains(.banManageLinkedPeers) != true } ?? false
-        LoomScreens.present("community.view", context: context, native: ["communityId": communityId, "title": community?.title as Any, "canAddChats": canAddChats])
-    })
-}
-
 public enum CommunityLoomScreens {
     public static func register() {
-        AppActions.register(.featureShowCommunityView) { showCommunityView($0, communityId: $1) }
+        AppActions.register(.featureShowCommunityView) { context, id in
+            _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> deliverOnMainQueue).start(next: { peer in
+                let community: TelegramCommunity? = if case let .community(value) = peer { value } else { nil }
+                LoomScreens.present("community.view", context: context, native: ["communityId": id, "title": community?.title as Any, "canAddChats": community?.hasPermission(.manageLinkedPeers) == true])
+            })
+        }
         AppActions.register(.featureCommunityViewSnapshot) { communityViewSnapshot(context: $0, communityId: $1.0, refresh: $1.1) }
     }
 }
@@ -120,17 +116,16 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         let peers = context.engine.peers, id = id, step: () -> Void
-        let review = { [context] (request: Signal<Never, CommunityPeerRequestApprovalError>) in
-            backend.complete(call, request |> afterCompleted { context.account.viewTracker.forceUpdateCachedPeerData(peerId: id) }, error: { String(describing: $0) })
+        let refresh = { [context] in context.account.viewTracker.forceUpdateCachedPeerData(peerId: id) }
+        let review = { (request: Signal<Never, CommunityPeerRequestApprovalError>) in
+            backend.complete(call, request |> afterCompleted(refresh), error: { String(describing: $0) })
         }
         switch write.fields {
         case let .setCommunityCollapsed(_, collapsed): step = { backend.complete(call, peers.toggleCommunityCollapsedInDialogs(communityId: id, collapsed: collapsed)) }
         case let .setCommunityLink(_, peerId, visible):
             guard let target = EnginePeer.Id(loomArgument: .string(peerId)) else { call.fail("invalid"); return true }
-            step = { [context] in
-                backend.complete(call, peers.toggleCommunityPeerLink(communityId: id, peerId: target, action: visible.map { .link(visible: $0) } ?? .unlink) |> afterCompleted {
-                    context.account.viewTracker.forceUpdateCachedPeerData(peerId: id)
-                })
+            step = {
+                backend.complete(call, peers.toggleCommunityPeerLink(communityId: id, peerId: target, action: visible.map { .link(visible: $0) } ?? .unlink) |> afterCompleted(refresh))
             }
         case let .linkCommunity(community, peerId, visible):
             guard backend.peerId(community) == id, let target = backend.peerId(peerId) else { call.fail("invalid"); return true }
@@ -228,7 +223,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     private static func admins(_ peer: EnginePeer?, _ page: LoomAppDataAccountHooks.MemberPage, _ limit: Int, _ visible: (EnginePeer.Id) -> Bool, _ backend: LoomAppDataAccountBackend) -> Value {
-        let canAdd: Bool = if case let .community(community)? = peer { community.hasPermission(.changeInfo) } else { false }
+        let canAdd: Bool = if case let .community(community)? = peer { community.hasPermission(.addAdmins) } else { false }
         var roles: [String: Value] = [:], ids: [Value] = []
         for item in page.participants.prefix(limit) where visible(item.peer.id) {
             let id = String(item.peer.id.toInt64())
@@ -290,7 +285,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
                     ])
                 }),
             ] } ?? .null,
-            "upload": upload, "limit": .int(limit), "localizationRevision": .int(ObjectIdentifier(appCurrentLanguage).hashValue),
+            "upload": upload, "limit": .int(limit),
         ], native: data.peers.values.map { $0._asPeer() } + [community].compactMap { $0 })
     }
 
