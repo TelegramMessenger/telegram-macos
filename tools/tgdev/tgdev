@@ -264,9 +264,15 @@ def main():
         print("tgdev: %s: %s" % (response.get("error"), response.get("message")), file=sys.stderr)
         sys.exit(1)
     if args.cmd == "shot":
-        png = base64.b64decode(response.pop("png"))
-        with open(args.output, "wb") as f:
-            f.write(png)
+        try:
+            png = base64.b64decode(response.pop("png"))
+        except (KeyError, TypeError, ValueError):
+            sys.exit("tgdev: unreadable response (no picture in it)")
+        try:
+            with open(args.output, "wb") as f:
+                f.write(png)
+        except OSError as error:
+            sys.exit("tgdev: cannot write %s (%s)" % (args.output, error))
         response["path"] = os.path.abspath(args.output)
     if args.cmd == "fling":
         samples = response.get("samples")
