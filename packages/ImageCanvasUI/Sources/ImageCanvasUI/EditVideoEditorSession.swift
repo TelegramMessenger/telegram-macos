@@ -15,6 +15,8 @@ final class EditVideoEditorSurfaceView: LoomHostView {
         didSet { (playerLayer as? LoomPlatformLayer).map { layer?.addSublayer($0) } }
     }
     var onWindowChange: ((HandlerWindow?) -> Void)?
+    override func viewDidHide() { onWindowChange?(nil) }
+    override func viewDidUnhide() { onWindowChange?(window as? HandlerWindow) }
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -258,7 +260,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     func openPaint() {
-        open("media.image_canvas", context: context, state: { _ in ["alone": true, "overClosing": true] }) {
+        open("media.image_canvas", context: context, state: { _ in ["alone": true] }) {
             EditImageCanvasSession(image: $0, actions: data.paintings, entities: data.entities, context: context, updatedImage: { [weak self] paintings, entities in
                 self?.data.paintings = paintings
                 self?.data.entities = entities
@@ -338,17 +340,13 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             self.pause()
         }
         timeline.onTrim = { [weak self] start, end, isEnd in
-            guard let self = self, self.isActive else {
-                return
-            }
+            guard let self, self.isActive else { return }
             self.data.trimStart = start
             self.data.trimEnd = end
             self.seekExact(isEnd ? end : start)
         }
         timeline.onEndTrimming = { [weak self] in
-            guard let self = self, self.isActive else {
-                return
-            }
+            guard let self, self.isActive else { return }
             self.applyRange()
             self.timeline.update(duration: self.duration, trimStart: self.data.trimStart, trimEnd: self.data.trimEnd, position: self.currentTime)
             if self.data.trimStart != startBeforeTrim, (self.data.tools[.enhance] ?? 0) > 0 {
@@ -361,9 +359,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             }
         }
         timeline.onBeginSeeking = { [weak self] in
-            guard let self = self, self.isActive else {
-                return
-            }
+            guard let self, self.isActive else { return }
             if !self.isSeeking {
                 self.isSeeking = true
                 self.resumeAfterSeek = self.isPlaying
@@ -371,15 +367,11 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             }
         }
         timeline.onSeek = { [weak self] position in
-            guard let self = self, self.isActive else {
-                return
-            }
+            guard let self, self.isActive else { return }
             self.seekExact(position)
         }
         timeline.onEndSeeking = { [weak self] in
-            guard let self = self, self.isActive else {
-                return
-            }
+            guard let self, self.isActive else { return }
             self.isSeeking = false
             if self.resumeAfterSeek {
                 self.player?.play()
