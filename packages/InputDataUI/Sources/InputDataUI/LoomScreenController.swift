@@ -171,7 +171,8 @@ public enum LoomScreenSource {
                         Self.releaseDefaultExport(key)
                         return
                     }
-                    if refreshDefaultExport || !resolver.exportDefault(id: id, source: text) {
+                    let succeeded = resolver.exportDefault(id: id, source: text)
+                    if refreshDefaultExport || !succeeded {
                         Self.releaseDefaultExport(key)
                     }
                 }
