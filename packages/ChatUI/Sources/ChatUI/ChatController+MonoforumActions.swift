@@ -71,7 +71,7 @@ extension ChatController {
                 return
             }
             let layout: MonoforumUIState = self.uiState.header.topicLayout == .vertical ? .horizontal : .vertical
-            FastSettings.setMonoforumState(peerId, account: context.peerId, state: layout)
+            AccountPreferences(context.account.id.int64).setMonoforumState(peerId, state: layout)
             self.mutateState { $0.header.savedTopicLayout = layout }
         }
 

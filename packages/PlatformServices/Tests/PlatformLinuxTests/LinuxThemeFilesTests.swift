@@ -9,12 +9,18 @@ final class LinuxThemeFilesTests: XCTestCase {
     private final class Bus: PortalAppearanceBus {
         var snapshot: PortalAppearanceSnapshot?
         var changed: ((PortalAppearanceSignal) -> Void)?
+        var poll: (() -> Void)?, changes = [0, 0], tokens: [PlatformObservation] = []
 
         func read(_ reply: @escaping (PortalAppearanceSnapshot?) -> Void) { reply(snapshot) }
 
         func observe(_ handler: @escaping (PortalAppearanceSignal) -> Void) -> PlatformObservation {
             changed = handler
             return PlatformBlockObservation {}
+        }
+
+        func send(_ snapshot: PortalAppearanceSnapshot?) {
+            self.snapshot = snapshot
+            changed?(snapshot == nil ? .invalidated : .changed)
         }
     }
 
@@ -29,6 +35,12 @@ final class LinuxThemeFilesTests: XCTestCase {
     }
 
     private func scheme(_ desktop: String, _ environment: [String: String] = [:]) -> Int? { files(desktop, environment)?.read().colorScheme }
+
+    private func follow(_ bus: Bus, _ desktop: String) -> PortalAppearance {
+        let appearance = PortalAppearance(bus: bus, themeFiles: files(desktop), timer: { [unowned bus] _, action in bus.poll = action; return PlatformBlockObservation {} }, watch: { _ in nil }, deliver: { $0() })
+        bus.tokens = [appearance.observeAppearance { [unowned bus] in bus.changes[0] += 1 }, appearance.observeDisplayOptions { [unowned bus] in bus.changes[1] += 1 }]
+        return appearance
+    }
 
     func testGTKSettingsChooseTheScheme() throws {
         XCTAssertEqual(files("sway")?.read(), PortalAppearanceSnapshot())
@@ -90,20 +102,17 @@ final class LinuxThemeFilesTests: XCTestCase {
         refresh()
         refresh()
         XCTAssertEqual(motions, [true])
-        bus.snapshot = PortalAppearanceSnapshot(enableAnimations: true)
-        bus.changed?(.changed)
+        bus.send(PortalAppearanceSnapshot(enableAnimations: true))
         XCTAssertTrue(appearance.reduceMotion)
         try write("[Settings]\ngtk-enable-animations=true", to: path)
         refresh()
         XCTAssertEqual(motions, [true, false])
-        bus.snapshot = PortalAppearanceSnapshot(enableAnimations: false)
-        bus.changed?(.changed)
+        bus.send(PortalAppearanceSnapshot(enableAnimations: false))
         try write("[Settings]\ngtk-interface-reduced-motion=no-preference", to: path)
         refresh()
         XCTAssertTrue(appearance.reduceMotion)
         try write("[Settings]\ngtk-enable-animations=0\ngtk-interface-reduced-motion=no-preference", to: path)
-        bus.snapshot = nil
-        bus.changed?(.invalidated)
+        bus.send(nil)
         XCTAssertTrue(appearance.reduceMotion)
         XCTAssertEqual(motions, [true, false, true])
     }
@@ -163,48 +172,39 @@ final class LinuxThemeFilesTests: XCTestCase {
         let path = ".config/kdeglobals"
         try write(selection + "51,102,153,0", to: path)
         let bus = Bus()
-        var poll: (() -> Void)?
-        let appearance = PortalAppearance(bus: bus, themeFiles: files("KDE"), timer: { _, action in poll = action; return PlatformBlockObservation {} }, watch: { _ in nil }, deliver: { $0() })
-        var changes = 0, displayChanges = 0
-        let tokens = [appearance.observeAppearance { changes += 1 }, appearance.observeDisplayOptions { displayChanges += 1 }]
-        defer { tokens.forEach { $0.cancel() } }
+        let appearance = follow(bus, "KDE")
         let first = PortalRGB(red: 0.2, green: 0.4, blue: 0.6)
         XCTAssertEqual(appearance.accentColorValue, first)
         XCTAssertEqual(appearance.platformAccentColor?.alpha, 1)
         try write(selection + "51,102,153,255", to: path)
-        poll?()
-        bus.snapshot = PortalAppearanceSnapshot(accentColor: first)
-        bus.changed?(.changed)
-        XCTAssertEqual(changes, 0)
+        bus.poll?()
+        bus.send(PortalAppearanceSnapshot(accentColor: first))
+        XCTAssertEqual(bus.changes[0], 0)
 
         let portal = PortalRGB(red: 1, green: 0, blue: 0)
-        bus.snapshot = PortalAppearanceSnapshot(accentColor: portal)
-        bus.changed?(.changed)
+        bus.send(PortalAppearanceSnapshot(accentColor: portal))
         try write(selection + "0,0,255", to: path)
-        poll?()
+        bus.poll?()
         XCTAssertEqual(appearance.accentColorValue, portal)
-        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(bus.changes[0], 1)
 
         for red in [Double.nan, .infinity, -1, 2] {
-            bus.snapshot = PortalAppearanceSnapshot(accentColor: PortalRGB(red: red, green: 0, blue: 0))
-            bus.changed?(.changed)
+            bus.send(PortalAppearanceSnapshot(accentColor: PortalRGB(red: red, green: 0, blue: 0)))
             XCTAssertEqual(appearance.accentColorValue, PortalRGB(red: 0, green: 0, blue: 1))
-            XCTAssertEqual(changes, 2)
+            XCTAssertEqual(bus.changes[0], 2)
         }
-        bus.snapshot = PortalAppearanceSnapshot()
-        bus.changed?(.changed)
-        bus.snapshot = nil
-        bus.changed?(.invalidated)
-        XCTAssertEqual(changes, 2)
+        bus.send(PortalAppearanceSnapshot())
+        bus.send(nil)
+        XCTAssertEqual(bus.changes[0], 2)
         try write(selection + "0,255,0", to: path)
-        poll?()
-        poll?()
+        bus.poll?()
+        bus.poll?()
         XCTAssertEqual(appearance.platformAccentColor?.green, 1)
-        XCTAssertEqual(changes, 3)
+        XCTAssertEqual(bus.changes[0], 3)
         try FileManager.default.removeItem(at: root.appendingPathComponent(path))
-        poll?()
+        bus.poll?()
         XCTAssertNil(appearance.platformAccentColor)
-        XCTAssertEqual([changes, displayChanges], [4, 0])
+        XCTAssertEqual(bus.changes, [4, 0])
     }
 
     func testPortalSwitchToLightUsesOnlyTheAvailablePlasmaAccent() throws {
@@ -212,16 +212,12 @@ final class LinuxThemeFilesTests: XCTestCase {
             if hasColor { try write("[Colors:Selection]\nBackgroundNormal=0,0,255", to: ".config/kdeglobals") }
             let bus = Bus()
             bus.snapshot = PortalAppearanceSnapshot(colorScheme: 1, accentColor: PortalRGB(red: 0.25, green: 0.5, blue: 1), enableAnimations: false)
-            let appearance = PortalAppearance(bus: bus, themeFiles: files("KDE"), timer: { _, _ in PlatformBlockObservation {} }, watch: { _ in nil }, deliver: { $0() })
-            var changes = 0, displayChanges = 0
-            let tokens = [appearance.observeAppearance { changes += 1 }, appearance.observeDisplayOptions { displayChanges += 1 }]
-            defer { tokens.forEach { $0.cancel() } }
-            bus.snapshot = PortalAppearanceSnapshot(colorScheme: 2)
-            bus.changed?(.changed)
+            let appearance = follow(bus, "KDE")
+            bus.send(PortalAppearanceSnapshot(colorScheme: 2))
             XCTAssertEqual(appearance.effectiveAppearance, .light)
             XCTAssertEqual(appearance.accentColorValue, hasColor ? PortalRGB(red: 0, green: 0, blue: 1) : nil)
             XCTAssertFalse(appearance.reduceMotion)
-            XCTAssertEqual([changes, displayChanges], [1, 1])
+            XCTAssertEqual(bus.changes, [1, 1])
         }
     }
 
@@ -232,35 +228,28 @@ final class LinuxThemeFilesTests: XCTestCase {
     func testFilesFillInForThePortalAndFollowChanges() throws {
         try write("[Settings]\ngtk-theme-name=Adwaita-dark\ngtk-enable-animations=0\n", to: ".config/gtk-3.0/settings.ini")
         let bus = Bus()
-        var poll: (() -> Void)?
-        let appearance = PortalAppearance(bus: bus, themeFiles: files("sway"), timer: { _, action in poll = action; return PlatformBlockObservation {} }, watch: { _ in nil }, deliver: { $0() })
-        var changes = 0, displayChanges = 0
-        let tokens = [appearance.observeAppearance { changes += 1 }, appearance.observeDisplayOptions { displayChanges += 1 }]
-        defer { tokens.forEach { $0.cancel() } }
+        let appearance = follow(bus, "sway")
         XCTAssertEqual(appearance.effectiveAppearance, .dark)
         XCTAssertTrue(appearance.reduceMotion)
 
-        bus.snapshot = PortalAppearanceSnapshot(colorScheme: 0, enableAnimations: true)
-        bus.changed?(.changed)
+        bus.send(PortalAppearanceSnapshot(colorScheme: 0, enableAnimations: true))
         XCTAssertEqual(appearance.effectiveAppearance, .dark)
         XCTAssertTrue(appearance.reduceMotion)
-        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(bus.changes[0], 0)
 
-        bus.snapshot = PortalAppearanceSnapshot(colorScheme: 2)
-        bus.changed?(.changed)
+        bus.send(PortalAppearanceSnapshot(colorScheme: 2))
         XCTAssertEqual(appearance.effectiveAppearance, .light)
-        poll?()
-        XCTAssertEqual(changes, 1)
+        bus.poll?()
+        XCTAssertEqual(bus.changes[0], 1)
 
-        bus.snapshot = nil
-        bus.changed?(.invalidated)
+        bus.send(nil)
         XCTAssertEqual(appearance.effectiveAppearance, .dark)
         try write("[Settings]\ngtk-theme-name=Adwaita\n", to: ".config/gtk-3.0/settings.ini")
-        poll?()
-        poll?()
+        bus.poll?()
+        bus.poll?()
         XCTAssertEqual(appearance.effectiveAppearance, .light)
         XCTAssertFalse(appearance.reduceMotion)
-        XCTAssertEqual([changes, displayChanges], [3, 1])
+        XCTAssertEqual(bus.changes, [3, 1])
     }
 
     #if os(Linux)
@@ -271,11 +260,8 @@ final class LinuxThemeFilesTests: XCTestCase {
     }
 
     func testAReplacedMissingOrLinkedThemeFileIsSeenAtOnce() throws {
-        let path = ".config/gtk-3.0/settings.ini"
-        var timers = 0
-        try FileManager.default.createDirectory(at: root.appendingPathComponent(".config"), withIntermediateDirectories: true)
-        let appearance = PortalAppearance(bus: Bus(), themeFiles: files("sway"), timer: { _, _ in timers += 1; return PlatformBlockObservation {} }, deliver: { $0() })
-        XCTAssertEqual(timers, 0)
+        let path = "missing/deep/gtk-3.0/settings.ini"
+        let appearance = PortalAppearance(bus: Bus(), themeFiles: files("sway", ["XDG_CONFIG_HOME": root.appendingPathComponent("missing/deep").path, "XDG_CONFIG_DIRS": "/nonexistent"]), timer: { _, _ in XCTFail("unexpected polling"); return PlatformBlockObservation {} }, deliver: { $0() })
         XCTAssertEqual(appearance.effectiveAppearance, .light)
         try write("[Settings]\ngtk-theme-name=Adwaita-dark\n", to: path)
         XCTAssertTrue(waitForScheme(appearance, true), "file created in a folder that was missing")

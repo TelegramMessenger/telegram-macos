@@ -67,10 +67,22 @@ test "group notices preserve declined, stale, and ended precedence" {
     expect(state("plan").title == "Missed Group Call")
     expect(state("plan").subtitle == "Incoming Call, 0 sec")
     expect(!state("plan").canCall)
-    handle("present", args: [["group": true, "incoming": true, "timestamp": 70, "now": 100, "missedTimeout": 30, "duration": 10]])
+    handle("present", args: [["group": true, "incoming": true, "timestamp": 70, "now": 100, "missedTimeout": 30, "duration": 0]])
     expect(state("plan").title == "Cancelled Group Call")
-    expect(state("plan").subtitle == "Incoming Call, 10 sec")
+    expect(state("plan").subtitle == "Incoming Call, 0 sec")
     expect(!state("plan").canCall)
+}
+
+test "a group call that took place is named by its direction, at once and later" {
+    handle("present", args: [["group": true, "outgoing": true, "timestamp": 1000, "now": 5000, "missedTimeout": 30, "duration": 1500]])
+    expect(plan.title == "Outgoing Group Call" && plan.subtitle == "Outgoing Call, 25 min")
+    expect(!plan.canCall)
+    handle("present", args: [["group": true, "incoming": true, "timestamp": 1000, "now": 5000, "missedTimeout": 30, "duration": 1500]])
+    expect(plan.title == "Incoming Group Call" && plan.subtitle == "Incoming Call, 25 min")
+    handle("present", args: [["group": true, "incoming": true, "timestamp": 1000, "now": 1010, "missedTimeout": 30, "duration": 10]])
+    expect(plan.title == "Incoming Group Call" && plan.subtitle == "Incoming Call, 10 sec")
+    handle("present", args: [["group": true, "incoming": true, "timestamp": 1000, "now": 5000, "missedTimeout": 30]])
+    expect(plan.title == "Missed Group Call" && plan.canCall)
 }
 
 test "call card retains measured offsets and legacy arrow positioning" {

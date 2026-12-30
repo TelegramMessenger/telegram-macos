@@ -23,9 +23,6 @@ extension ChatHistoryMediaModeTests {
                 flags: [.Incoming], author: author, text: text, attributes: paid ? [stars] : [], media: media.map { [$0] } ?? [], peers: peers
             )
         }
-        func entry(_ message: EngineRawMessage, _ render: ChatItemRenderType) -> ChatHistoryEntry {
-            .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
-        }
 
         let round = localTestFile(1, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
         let sticker = localTestFile(2, mime: "image/webp", attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))])
@@ -36,37 +33,37 @@ extension ChatHistoryMediaModeTests {
         let venue = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: MapVenue(title: "Cafe", address: "1 St", provider: nil, id: nil, type: nil))
 
         for render: ChatItemRenderType in [.bubble, .list] {
-            let photoPaid = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: entry(msg(10, media: localTestPhoto(10), paid: true), render), interaction: interaction, presentation: theme))
-            let photoPlain = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: entry(msg(11, media: localTestPhoto(11), paid: false), render), interaction: interaction, presentation: theme))
+            let photoPaid = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: bubbleTestEntry(msg(10, media: localTestPhoto(10), paid: true), render), interaction: interaction, presentation: theme))
+            let photoPlain = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: bubbleTestEntry(msg(11, media: localTestPhoto(11), paid: false), render), interaction: interaction, presentation: theme))
             XCTAssertEqual((render == .bubble ? photoPaid.mediaChrome?.marks?.paid : photoPaid.listChrome?.marks.paid)?.count.attributedString.string, "3", "photo \(render)")
             XCTAssertNil((render == .bubble ? photoPlain.mediaChrome?.marks?.paid : photoPlain.listChrome?.marks.paid)?.count)
 
             for (media, name) in [(round, "round"), (music, "music")] {
-                let paid = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(msg(12, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
-                let plain = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(msg(13, media: media, paid: false), render), interaction: interaction, presentation: theme))
+                let paid = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: bubbleTestEntry(msg(12, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
+                let plain = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: bubbleTestEntry(msg(13, media: media, paid: false), render), interaction: interaction, presentation: theme))
                 XCTAssertEqual((render == .bubble ? paid.mediaChrome?.marks?.paid : paid.listChrome?.marks.paid)?.count.attributedString.string, "3", "\(name) \(render)")
                 XCTAssertNil((render == .bubble ? plain.mediaChrome?.marks?.paid : plain.listChrome?.marks.paid)?.count)
             }
 
             for (media, name) in [(doc, "file"), (voice, "voice")] {
-                let paid = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(msg(14, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
-                let plain = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(msg(15, media: media, paid: false), render), interaction: interaction, presentation: theme))
+                let paid = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: bubbleTestEntry(msg(14, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
+                let plain = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: bubbleTestEntry(msg(15, media: media, paid: false), render), interaction: interaction, presentation: theme))
                 XCTAssertEqual((render == .bubble ? paid.mediaChrome?.marks?.paid : paid.listChrome?.marks.paid)?.count.attributedString.string, "3", "\(name) \(render)")
                 XCTAssertNil((render == .bubble ? plain.mediaChrome?.marks?.paid : plain.listChrome?.marks.paid)?.count)
             }
 
-            let stickerPaid = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(msg(16, media: sticker, paid: true), render), interaction: interaction, presentation: theme))
-            let stickerPlain = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(msg(17, media: sticker, paid: false), render), interaction: interaction, presentation: theme))
+            let stickerPaid = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: bubbleTestEntry(msg(16, media: sticker, paid: true), render), interaction: interaction, presentation: theme))
+            let stickerPlain = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: bubbleTestEntry(msg(17, media: sticker, paid: false), render), interaction: interaction, presentation: theme))
             XCTAssertEqual(stickerPaid.marks.paid?.count.attributedString.string, "3", "sticker \(render)")
             XCTAssertNil(stickerPlain.marks.paid)
             XCTAssertGreaterThan(stickerPaid.stampParts.size.width, stickerPlain.stampParts.size.width)
 
             for (media, name) in [(map, "map"), (venue, "venue")] {
-                let row = try XCTUnwrap(ChatCompactLocationItem.make(size, entry: entry(msg(18, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
+                let row = try XCTUnwrap(ChatCompactLocationItem.make(size, entry: bubbleTestEntry(msg(18, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
                 XCTAssertEqual(row.marks.paid?.count.attributedString.string, "3", "\(name) \(render)")
             }
 
-            let text = try XCTUnwrap(ChatCompactTextItem(size, entry: entry(msg(19, media: nil, paid: true, text: "Hello"), render), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            let text = try XCTUnwrap(ChatCompactTextItem(size, entry: bubbleTestEntry(msg(19, media: nil, paid: true, text: "Hello"), render), interaction: interaction, presentation: theme, channelCommentButton: nil))
             XCTAssertEqual(text.paid?.count.attributedString.string, "3", "text \(render)")
         }
 

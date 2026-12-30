@@ -106,6 +106,11 @@ test "the bar title follows the message kind" {
     expect(barTitle == "Business.GreetingMessage.Title")
 }
 
+test "An older away schedule keeps its starting clock" {
+    expect(contains(dateLabel(1799740800), ":"))
+    expect(dateLabel(1799740800) != dateLabel(1799744400))
+}
+
 test "equal away schedule endpoints move the opposite date" {
     set(kind: "away", draft: ["enabled": true, "shortcutId": 30, "recipientMode": "all", "include": [], "exclude": [], "schedule": "custom", "start": 1900000000, "end": 1900086400, "offline": true, "period": 7])
     handle("startPicked", args: [1900086400])
@@ -221,4 +226,17 @@ test "a long message is previewed inside its row" {
     expect(element("message-preview").frame.height > 16)
     expect(element("message-preview").frame.y >= element("message").frame.y)
     expect(element("message-preview").frame.y + element("message-preview").frame.height <= element("message").frame.y + element("message").frame.height)
+}
+
+test "reverting edits after a refused save disables Done in doneState" {
+    scenario("refused")
+    set(kind: "greetings")
+    set(draft: nil, data: ["saved": ["shortcutId": 30, "exclude": true, "ids": [], "period": 7], "shortcut": ["id": 30]])
+    handle("change", args: ["data"])
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(400)
+    expect(!saving.loading && changed && saving.enabled == true)
+    handle("toggle", args: ["enabled"])
+    expect(!changed && saving.enabled == false)
 }

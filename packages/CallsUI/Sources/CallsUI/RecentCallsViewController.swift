@@ -11,7 +11,6 @@ import TelegramUtils
 
 enum CallHistory {
     static func entry(_ message: EngineMessage, messages: [EngineMessage], peer: EnginePeer, id: String, messageIds: [String]) -> Value {
-        let rawPeer = peer._asPeer()
         let action: Value = switch (message.media.first as? TelegramMediaAction)?.action {
         case let .phoneCall(_, reason, _, _):
             .record(["kind": "phone", "discardReason": .optionalInt(reason.map(\.rawValue))])
@@ -30,7 +29,7 @@ enum CallHistory {
         if case let .phoneCall(_, _, duration, _)? = (first?.media.first as? TelegramMediaAction)?.action {
             firstDuration = duration
         }
-        return .record([
+        return .record(LoomPeerRecord.marks(peer._asPeer()).merging([
             "id": .string(id),
             "peerId": .peerKey(peer.id),
             "messageIds": .list(messageIds.map(Value.string)),
@@ -39,13 +38,7 @@ enum CallHistory {
             "action": action,
             "first": first.map { .record(["incoming": .bool($0.flags.contains(.Incoming)), "duration": .optionalInt(firstDuration)]) } ?? .null,
             "last": .record(["incoming": .bool(last.flags.contains(.Incoming)), "timestamp": .int(Int(last.timestamp))]),
-            "isVerified": .bool(rawPeer.isVerified),
-            "isScam": .bool(rawPeer.isScam),
-            "isFake": .bool(rawPeer.isFake),
-            "isPremium": .bool(rawPeer.isPremium),
-            "hasEmojiStatus": .bool(rawPeer.emojiStatus != nil),
-            "hasVerificationIcon": .bool(rawPeer.verificationIconFileId != nil),
-        ])
+        ]))
     }
 }
 
@@ -69,7 +62,7 @@ public func showNewCallModal(context: any AccountContextProtocol) {
     let signal = LoomPeerPicker.present(window: window, context: context, title: "", source: .contacts(topAction: ("newCallLink", createLink)), limit: limit, purpose: "newCall")
         |> castError(CreateConferenceCallError.self)
         |> mapToSignal { peerIds -> Signal<(GroupCallInfo, [EnginePeer.Id]), CreateConferenceCallError> in
-            context.engine.calls.createConferenceCall() |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue
+            pendingToast(context.engine.calls.createConferenceCall(), for: context.window) |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue
         }
     _ = signal.startStandalone(next: { info, peerIds in
         _ = context.sharedContext.callHost.joinConference(context, info, .id(id: info.id, accessHash: info.accessHash)).startStandalone(next: { callContext in

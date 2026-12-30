@@ -67,7 +67,15 @@ test "a name or a member counts as unsaved until the group is created" {
     set(name: "Trip", members: [3])
     expect(hasDraft())
     handle("primary")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("groupCreated", args: [["kind": "stopped"]])
+    expect(hasDraft())
+}
+
+test "a group name of only spaces is not an unsaved change" {
+    scenario("empty")
+    set(name: "   ")
+    expect(!hasDraft())
+    set(name: " Trip ")
     expect(hasDraft())
 }

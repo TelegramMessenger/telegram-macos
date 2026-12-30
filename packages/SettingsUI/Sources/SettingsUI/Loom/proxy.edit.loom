@@ -98,8 +98,8 @@ on input(id, value) {
     if id == "port" { port = text.digits(value) }
     if id == "secret" || id == "password" { secretLength = value; edits += 1 }
     if kind == "socks5" {
-        if username == nil { username = "" }
-        hasPassword = true
+        if id == "username" && value == "" { username = nil }
+        if id == "password" { hasPassword = value > 0 }
     }
 }
 on done() { proxy.check("checked", kind, host, port, username, hasPassword) }
@@ -179,7 +179,7 @@ component ProxyLinkCode() {
 component SocketInput(id, value, placeholder, limit) {
     DesktopFormField(focused: focusedField == id, placeholder: placeholder, filled: value != nil && value != "") {
         slot input(fill, hint) {
-            PlainTextInput(text: value, placeholder: hint, fill: fill).limit(limit).id(id).fillWidth()
+            PlainTextInput(text: value, placeholder: hint, fill: fill).limit(limit).id(id).fillWidth().accessibility(placeholder)
                 .onChange { emit("input", id, newValue) }.onTap { emit("submit", id) }
         }
     }
@@ -220,10 +220,11 @@ if measureButtons {
                         }.padding(h: 22).fillWidth()
                     }
                     let secretId = kind == "socks5" ? "password" : "secret"
+                    let secretName = l10n(kind == "socks5" ? "ProxySettings.Password" : "ProxySettings.Secret")
                     VStack(spacing: 0) {
-                        DesktopFormField(focused: focusedField == secretId, placeholder: l10n(kind == "socks5" ? "ProxySettings.Password" : "ProxySettings.Secret"), filled: secretLength > 0) {
+                        DesktopFormField(focused: focusedField == secretId, placeholder: secretName, filled: secretLength > 0) {
                             slot input(fill, hint) {
-                                FieldInput(placeholder: hint, fill: fill).secure(kind != "mtp").secretField("proxy." + secretId).limit(255).id(secretId).fillWidth()
+                                FieldInput(placeholder: hint, fill: fill).secure(kind != "mtp").secretField("proxy." + secretId).limit(255).id(secretId).fillWidth().accessibility(secretName)
                                     .onChange { emit("input", secretId, newValue.length) }.onTap { emit("submit", secretId) }
                             }
                         }

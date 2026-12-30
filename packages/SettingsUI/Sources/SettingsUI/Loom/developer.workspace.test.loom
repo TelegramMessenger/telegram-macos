@@ -387,3 +387,78 @@ test "a skin has an editable source tree, Save and MCP setup without the add-on 
     tap("pairedTools")
     expect(element("aiToolsSheet").exists)
 }
+
+test "a file from a chat is edited and previewed without access, assistant or saving" {
+    set(assistantOpen: true, ws: [
+        "project": ["key": "file:main.tabbar.loom", "kind": "file", "id": "main.tabbar.loom", "name": "main.tabbar.loom", "file": "main.tabbar.loom", "paths": ["main.tabbar.loom"], "phase": "stopped", "dirty": false],
+        "preview": ["available": true, "error": "", "blocked": "", "state": [], "events": [], "tree": []],
+        "diagnostics": [], "log": [], "journal": [], "notice": ""
+    ])
+    expect(element("schemeName").text == "main.tabbar.loom")
+    expect(element("schemeLevel").text == "File")
+    expect(element("previewPanel").exists && !element("run").disabled)
+    expect(!element("assistantToggle").exists && !element("assistant").exists && !element("save").exists)
+    handle("shortcut", args: ["assistant"])
+    handle("tool", args: ["scheme"])
+    expectCall("ui.menu", count: 0)
+    tap("run")
+    expectCall("loomdev.run")
+}
+
+test "the switch of AI Tools and the switch of a permission say their names" {
+    scenario("aiTools")
+    expect(element("aiToolsEnabled").exists)
+    expect(toolsSwitchName() == "Allow AI Tools")
+    expect(grantSwitchName(["id": "chats.read", "reason": "Show which chats have unread messages."]) == "chats.read, Show which chats have unread messages.")
+    expect(grantSwitchName(["id": "chats.read", "reason": ""]) == "chats.read")
+}
+
+test "the Screens tab of the navigator asks for the list of screens when it has none" {
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "name": "One", "file": "main.loom", "phase": "stopped", "access": "full"], "screens": [], "screensAvailable": true, "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    tap("nav:screens")
+    expectCall("loomdev.fetchScreens", args: [])
+}
+
+test "browsing to the screens from outside the page asks for their list" {
+    set(ws: ["templates": [], "projects": [], "project": [:], "screens": [], "screensAvailable": true, "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    handle("browse", args: ["screens"])
+    expectCall("loomdev.fetchScreens", args: [])
+}
+
+test "a manifest field being edited is not written into a project opened meanwhile" {
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "plugin.json", "manifestName": "One", "phase": "stopped", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    handle("editField", args: ["name", "One"])
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "plugin.json", "manifestName": "One", "phase": "running", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    handle("change", args: ["ws"])
+    expect(element("fieldEditor").visible)
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/two", "file": "plugin.json", "manifestName": "Two", "phase": "stopped", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    handle("change", args: ["ws"])
+    expect(!element("fieldEditor").exists)
+    handle("commitField")
+    expectCall("loomdev.setManifestField", count: 0)
+}
+
+test "Escape closes the manifest field without writing it" {
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "plugin.json", "manifestName": "One", "phase": "stopped", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    handle("editField", args: ["name", "One"])
+    handle("shortcut", args: ["escape"])
+    expect(!element("fieldEditor").exists)
+    expectCall("loomdev.setManifestField", count: 0)
+}
+
+test "a file name being typed does not rename a file of a project opened meanwhile" {
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "main.loom", "files": ["main.loom", "plugin.json"], "phase": "stopped", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    set(menuFile: "main.loom")
+    handle("fileMenu", args: ["rename"])
+    set(fileName: "other.loom", ws: ["templates": [], "projects": [], "project": ["key": "/tmp/two", "file": "main.loom", "files": ["main.loom", "plugin.json"], "phase": "stopped", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    handle("change", args: ["ws"])
+    handle("renameFile")
+    expectCall("loomdev.renameFile", count: 0)
+}
+
+test "the debug panel shows the log again when the file opened next has no preview" {
+    set(scope: "events", ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "plugin.json", "phase": "stopped", "access": "full"], "preview": ["available": false], "diagnostics": [], "log": [["time": 0, "text": "ready", "error": false]], "journal": [], "notice": ""])
+    expect(element("scope:all").exists && !element("noLog").exists)
+    handle("tool", args: ["clearLog"])
+    expectCall("loomdev.clearLog", args: [])
+}

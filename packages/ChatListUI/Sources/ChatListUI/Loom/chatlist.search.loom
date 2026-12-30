@@ -291,7 +291,7 @@ func hasPeerMark(row) = showsEmojiMark(row) || (row.verification ?? "") != ""
 component PeerMark(row, active) {
     ZStack {
         if showsEmojiMark(row) {
-            Media(active ? row.mark + ":selected" : row.mark).frame(width: row.markWidth, height: 16).accessibility(role: "none")
+            TintedMedia(name: row.mark, ink: active ? "listSelectionText" : "accent").frame(width: row.markWidth, height: 16).accessibility(role: "none")
         } else if (row.verification ?? "") != "" {
             Icon(name: active ? row.verification + "Active" : row.verification)
         }
@@ -376,6 +376,9 @@ component MessageResultCaptions(row, active) {
     }.fillWidth().fillHeight()
 }
 
+func dialogPreview(row, active) = !active ? row.preview :
+    map(row.previewActive ?? row.preview, run => run.color == "chatListService" ? [...run, "color": "listSelectionGray"] : run)
+
 component DialogMessageResult(row, active) {
     let size = tokens.chatRowAvatar ?? 46
     let leading = tokens.chatRowTextLeading ?? 68
@@ -403,7 +406,7 @@ component DialogMessageResult(row, active) {
                     ChatListText(text: ":", role: .sender, active: active).margin(trailing: 4)
                 }
                 if row.preview != nil {
-                    ChatListRichText(spans: active ? row.previewActive ?? row.preview : row.preview, role: .preview, active: active).lineLimit(1)
+                    ChatListRichText(spans: dialogPreview(row, active), role: .preview, active: active).lineLimit(1)
                 }
                 Spacer()
             }.frame(height: 20).fillWidth().clip()

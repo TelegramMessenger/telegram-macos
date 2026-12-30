@@ -1,7 +1,6 @@
 import LoomCore; import LoomUI
 import Foundation
 import TelegramCore
-import CurrencyFormat
 import ThemeSettings
 import ChatHistoryModel
 import ChatModeTypes
@@ -89,6 +88,21 @@ public enum ChatServicePayloads {
             public init(header: LoomCoreTextBackend.Label, headerAlignment: LoomTextAlignment = .leading, attributes: [Attribute], width: CGFloat = GiftData.textWidth) {
                 self.header = TelegramTextLayout(header, width: width, alignment: headerAlignment)
                 self.attributes = attributes
+            }
+
+            public init(suggestedPost notice: String, senderName: String?) {
+                let plan = ChatPresentationDocument.actions.record("suggestHeader", ["text": .string(notice), "sender": senderName.map(Value.string) ?? .null])
+                let color = theme.chatServiceItemTextColor, tableWidth: CGFloat = 140
+                func text(_ key: String) -> String { plan?[key]?.asString ?? "" }
+                self.init(
+                    header: ChatTextComposer(boldMarked: text("title"), color: color, font: .medium(.text), bold: .medium(.text)).label,
+                    headerAlignment: .center,
+                    attributes: ["price", "time"].map { key in
+                        .init(name: LoomCoreTextBackend.Label(text(key), font: .normal(.text), color: color.withAlphaComponent(0.7).cgColor),
+                              value: LoomCoreTextBackend.Label(text(key + "Value"), font: .medium(.text), color: color.cgColor), tableWidth: tableWidth)
+                    },
+                    width: tableWidth
+                )
             }
 
             public static func giftAttributes(_ gift: StarGift.UniqueGift, orderForPurchase: Bool = false) -> [Attribute] {
@@ -258,61 +272,6 @@ public enum ChatServicePayloads {
         }
     }
 
-    public struct SuggestpostHeader {
-        public let attributes: ChatServicePayloads.GiftData.UniqueAttributes
-        public init(text: String, senderName: String?) {
-            let components = text.components(separatedBy: ":")
-            let amount = components[1]
-            let timestamp = components[2]
-            let currency = CurrencyAmount.Currency(components[3])
-
-            let color = theme.chatServiceItemTextColor
-            
-            let timeString: String
-            if let int = Int32(timestamp), int > 0 {
-                timeString = stringForDate(timestamp: int)
-            } else {
-                timeString = L.chat.serviceSuggestPostHeaderTimeAnytime
-            }
-
-            let amountString: String
-            if let int = Int(amount), int > 0 {
-                switch currency {
-                case .stars:
-                    amountString = L.star.listItemCount(int)
-                case .ton:
-                    amountString = formatCurrencyAmount(Int64(int), currency: TON).prettyCurrencyNumberUsd + " " + TON
-                }
-            } else {
-                amountString = L.chat.serviceSuggestPostHeaderPriceFree
-            }
-
-            let tableWidth: CGFloat = 140
-            let labelColor = color.withAlphaComponent(0.7)
-            attributes = .init(
-                header: ChatTextComposer(boldMarked: senderName.map { L.chat.serviceSuggestPostHeaderTitle($0) } ?? L.chat.serviceSuggestPostHeaderTitleYou, color: color, font: .medium(.text), bold: .medium(.text)).label,
-                headerAlignment: .center,
-                attributes: [
-                    .init(
-                        name: LoomCoreTextBackend.Label(L.chat.serviceSuggestPostHeaderLabelPrice, font: .normal(.text), color: labelColor.cgColor),
-                        value: LoomCoreTextBackend.Label(amountString, font: .medium(.text), color: color.cgColor),
-                        tableWidth: tableWidth
-                    ),
-                    .init(
-                        name: LoomCoreTextBackend.Label(L.chat.serviceSuggestPostHeaderLabelTime, font: .normal(.text), color: labelColor.cgColor),
-                        value: LoomCoreTextBackend.Label(timeString, font: .medium(.text), color: color.cgColor),
-                        tableWidth: tableWidth
-                    )
-                ],
-                width: tableWidth
-            )
-        }
-        
-        public var height: CGFloat {
-            return attributes.height
-        }
-    }
-    
     public struct WallpaperData {
         public let wallpaper: Wallpaper
         public let isIncoming: Bool

@@ -41,20 +41,10 @@ final class ArgumentFormattingTests: XCTestCase {
     }
 
     func testPlainStringsDoNotAccumulateLayoutAllocations() {
-        func render(_ indices: Range<Int>) -> Int {
-            autoreleasepool {
-                var matches = 0
-                for index in indices {
-                    let text = "An unformatted localized label number \(index)"
-                    if applyArguments(text, []) == text {
-                        matches += 1
-                    }
-                }
-                return matches
-            }
+        checkLayoutAllocations { index in
+            let text = "An unformatted localized label number \(index)"
+            return applyArguments(text, []) == text
         }
-        XCTAssertEqual(render(0..<32), 32)
-        XCTAssertEqual(withHeapGrowth(blocks: 64) { render(32..<1056) }, 1024)
     }
 
     func testLargeFallbackLayoutsDoNotAccumulateWithOrdinaryLabels() {
@@ -155,18 +145,16 @@ final class ArgumentFormattingTests: XCTestCase {
     }
 
     private func checkLayoutAllocations(_ cases: [(String, String)]) {
+        checkLayoutAllocations { index in
+            let prefix = "Label \(index) with values "
+            let (format, expected) = cases[index % cases.count]
+            return applyArguments(prefix + format + "!", ["Bob", "Ann", "Zoë"]) == prefix + expected + "!"
+        }
+    }
+
+    private func checkLayoutAllocations(_ matches: (Int) -> Bool) {
         func render(_ indices: Range<Int>) -> Int {
-            autoreleasepool {
-                var matches = 0
-                for index in indices {
-                    let prefix = "Label \(index) with values "
-                    let (format, expected) = cases[index % cases.count]
-                    if applyArguments(prefix + format + "!", ["Bob", "Ann", "Zoë"]) == prefix + expected + "!" {
-                        matches += 1
-                    }
-                }
-                return matches
-            }
+            autoreleasepool { indices.count(where: matches) }
         }
         XCTAssertEqual(render(0..<32), 32)
         XCTAssertEqual(withHeapGrowth(blocks: 64) { render(32..<1056) }, 1024)

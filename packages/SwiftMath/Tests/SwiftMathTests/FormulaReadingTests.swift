@@ -10,12 +10,12 @@ final class FormulaReadingTests: XCTestCase {
 
     func testParserRejectsMalformedOptionsUnicodeNotAndUnclosedGroups() {
         for formula in [#"\cfrac[l{1}{2}"#, #"1\not α=2"#, #"\left({1\right)"#, #"\substack{1\\2"#] {
-            XCTAssertNil(MTMathRenderer.renderForAuthoring(latex: formula, fontSize: 20, fonts: FakeFormulaFonts()), formula)
+            XCTAssertNil(MTMathRenderer.render(latex: formula, fontSize: 20, fonts: FakeFormulaFonts(), isAuthoring: true), formula)
         }
     }
 
     func testSizedDelimitersKeepTheirHeightAndSide() throws {
-        let formula = try XCTUnwrap(MTMathRenderer.renderForAuthoring(latex: #"\big(\Bigl[\biggm|\Biggr)"#, fontSize: 20, fonts: Platform.headless().formulaFonts))
+        let formula = try XCTUnwrap(MTMathRenderer.render(latex: #"\big(\Bigl[\biggm|\Biggr)"#, fontSize: 20, fonts: Platform.headless().formulaFonts, isAuthoring: true))
         let signs = formula.drawing.marks.compactMap { mark -> String? in
             guard case let .glyphs(ids, _, _, _, _) = mark else { return nil }
             return ids.map(formula.drawing.font.name(of:)).joined()
@@ -233,7 +233,7 @@ final class FormulaReadingTests: XCTestCase {
         try check("\\substack{1\\\\[.2em]2}", drawnAs: "\\substack{1\\\\2}")
         XCTAssertEqual(try line("\\begin{matrix}1\\\\[2]\\end{matrix}"), "1[2]")
         XCTAssertEqual(try line("\\begin{matrix}1\\\\[2,3]\\end{matrix}"), "1[2,3]")
-        XCTAssertNil(MTMathRenderer.renderForAuthoring(latex: "1\\\\[4pt]2", fontSize: 20, fonts: FakeFormulaFonts()))
+        XCTAssertNil(MTMathRenderer.render(latex: "1\\\\[4pt]2", fontSize: 20, fonts: FakeFormulaFonts(), isAuthoring: true))
     }
 
     func testAStarredMatrixAlignsItsColumns() throws {

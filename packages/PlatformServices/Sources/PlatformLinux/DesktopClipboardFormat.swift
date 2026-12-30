@@ -11,27 +11,20 @@ struct DesktopClipboardLinks: Equatable {
     private static let mozilla = "text/x-moz-url"
     private static let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
     static let formats = [uri, uri + ";charset=utf-8", gnome, mozilla]
-    var files: [URL] = [], web: [URL] = []
+    var files: [URL] = [], web: [String] = []
 }
 
 extension DesktopClipboardLinks {
     init(_ data: Data, format: String) {
-        if DesktopClipboardFormat.normalized(format) == Self.mozilla {
-            guard data.count.isMultiple(of: 2), let text = String(data: data, encoding: .utf16LittleEndian) else { return }
-            let lines = text.drop(while: { $0 == "\u{FEFF}" }).prefix { $0 != "\0" }
-                .split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
-            for index in stride(from: 0, to: lines.count, by: 2) {
-                if let url = URL(string: String(lines[index])), Self.isWebURL(url) { web.append(url) }
-            }
-            return
-        }
-        for bytes in data.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
-            guard let line = String(data: bytes, encoding: .utf8) else { continue }
-            let uri = line.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0")))
-            if let file = DesktopFileURI.fileURL(uri, isDirectory: uri.hasSuffix("/")) {
-                files.append(file)
-            } else if let url = URL(string: uri), Self.isWebURL(url) {
-                web.append(url)
+        let browser = DesktopClipboardFormat.normalized(format) == Self.mozilla
+        let bytes = [UInt8](data)
+        guard let result = telegram_clipboard_links(browser ? 1 : 0, bytes, bytes.count).bytes else { return }
+        for item in result.split(separator: 0xff) {
+            let text = String(decoding: item.dropFirst(), as: UTF8.self)
+            if item.first == 2 {
+                web.append(text)
+            } else {
+                files.append(URL(fileURLWithPath: text, isDirectory: item.first == 1))
             }
         }
     }
@@ -39,20 +32,20 @@ extension DesktopClipboardLinks {
     var contents: [DesktopClipboardContent] {
         let fileURIs = files.map(\.absoluteString)
         let webURLs = files.isEmpty ? web : web.filter(Self.isWebURL)
-        let uris = fileURIs + webURLs.map(\.absoluteString)
+        let uris = fileURIs + webURLs
         guard !uris.isEmpty else { return [] }
         var result = [DesktopClipboardContent(format: Self.uri, data: Data(uris.map { $0 + "\r\n" }.joined().utf8))]
         if !fileURIs.isEmpty {
             result.append(DesktopClipboardContent(format: Self.gnome, data: Data((["copy"] + fileURIs).joined(separator: "\n").utf8)))
         }
-        if let url = webURLs.first, Self.isWebURL(url), let data = (url.absoluteString + "\n").data(using: .utf16LittleEndian) {
+        if let url = webURLs.first, Self.isWebURL(url), let data = (url + "\n").data(using: .utf16LittleEndian) {
             result.append(DesktopClipboardContent(format: Self.mozilla, data: data))
         }
         return result
     }
 
-    private static func isWebURL(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased() else { return false }
+    private static func isWebURL(_ text: String) -> Bool {
+        guard let url = URL(string: text), let scheme = url.scheme?.lowercased() else { return false }
         return ["http", "https"].contains(scheme) && url.host?.isEmpty == false
     }
 }

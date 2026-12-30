@@ -92,7 +92,6 @@ test "Channel admin can save to profile and delete" {
         ["destructive": false, "icon": "menu_hd", "id": "quality", "title": "Increase Quality"],
         ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
         ["destructive": false, "icon": "menu_save_to_profile", "id": "pin", "title": "Post to Profile"],
-        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
         ["destructive": false, "icon": "menu_archive", "id": "archive", "title": "Hide Stories"],
         ["separator": true],
         ["destructive": true, "icon": "menu_delete", "id": "delete", "title": "Delete"],
@@ -105,7 +104,6 @@ test "Own pinned channel story can be deleted" {
         ["destructive": false, "icon": "menu_hd_lock", "id": "premiumQuality", "title": "Increase Quality"],
         ["destructive": false, "icon": "menu_save_as", "id": "save", "title": "Save Media..."],
         ["destructive": false, "icon": "menu_clear_history", "id": "pin", "title": "Remove From Posts"],
-        ["destructive": false, "icon": "menu_eye_slash", "id": "stealth", "title": "Hide My View"],
         ["destructive": false, "icon": "menu_archive", "id": "archive", "title": "Hide Stories"],
         ["separator": true],
         ["destructive": true, "icon": "menu_delete", "id": "delete", "title": "Delete"],
@@ -1348,4 +1346,9 @@ test "recording keeps the current story until escape" {
     expectCall("ui.publish", count: 0)
     handle("escape")
     expectCall("ui.publish", args: [["stopRecording"]], count: 1)
+}
+
+test "a long tooltip button keeps its width and the text wraps" {
+    scenario("tooltipLongButton")
+    expect(element("tooltipText").frame.height > 20)
 }

@@ -4,7 +4,7 @@ mod currencies;
 mod plural;
 
 pub use currencies::{Currency, currency};
-pub use plural::{Form, language_hash, plural_form};
+pub use plural::{Form, language_code_hash, language_hash, language_prefix_hash, plural_form};
 
 pub fn append_grouped_unsigned_integer(mut value: u64, separator: &str, result: &mut String) {
     let mut digits = [0; 20];

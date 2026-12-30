@@ -44,6 +44,15 @@ test "picker derives preview vs apply, deletability, builtin colors and optimist
     expectCall("ui.ask", count: 0)
 }
 
+test "a chat isn't offered the built-in wallpaper, which only the app can wear" {
+    set(gallery: ["ready": true, "phase": 0, "items": [["id": "default", "kind": "default", "cloud": false, "selected": true, "colors": [], "rotation": 0, "thumb": ""], ["id": "cloud-builtin--0", "kind": "builtin", "cloud": true, "selected": false, "colors": [], "rotation": 0, "thumb": ""]]])
+    expect(element("default").exists && element("cloud-builtin--0").exists)
+    set(chat: true)
+    expect(element("default").exists && !element("cloud-builtin--0").exists)
+    set(gallery: ["ready": true, "phase": 0, "items": [["id": "default", "kind": "default", "cloud": false, "selected": false, "colors": [], "rotation": 0, "thumb": ""], ["id": "selection", "kind": "builtin", "cloud": true, "selected": true, "colors": [], "rotation": 0, "thumb": ""]]])
+    expect(element("default").exists && element("selection").exists)
+}
+
 test "a wallpaper stays until the answer is yes" {
     set(gallery: ["ready": true, "phase": 0, "items": [["id": "cloud-color-4090761-0", "kind": "color", "cloud": true, "selected": false, "colors": [4090761], "rotation": 0, "thumb": ""]]])
     handle("deleteWallpaper", args: ["cloud-color-4090761-0"])

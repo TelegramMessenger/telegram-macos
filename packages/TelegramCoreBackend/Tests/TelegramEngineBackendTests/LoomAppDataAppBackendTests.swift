@@ -1,5 +1,4 @@
 import AccountTestSupport
-import Foundation
 import InAppSettings
 import FoundationUtils; import Colors
 import LoomCore
@@ -121,17 +120,11 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         ), hostObject: hostObject)
     }
 
-    private func observe(_ setting: LoomAppSetting, until predicate: (Value) -> Bool) -> (values: () -> [Value], stop: () -> Void) {
+    private func observe(_ setting: LoomAppSetting, until predicate: (Value) -> Bool) throws -> (values: () -> [Value], stop: () -> Void) {
         var values: [Value] = []
         let stop = setting.observe { values.append($0) }
-        waitUntil { values.contains(where: predicate) }
+        try wait { values.contains(where: predicate) }
         return ({ values }, stop)
-    }
-
-    private func waitUntil(_ ready: () -> Bool) {
-        let deadline = Date().addingTimeInterval(10)
-        while !ready(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        XCTAssertTrue(ready())
     }
 
     private func read(_ backend: LoomAppDataAppBackend, _ source: LoomAppDataRead, change: (() -> Void)? = nil) -> [Value] {
@@ -176,10 +169,10 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         let backend = backend(systemProxy: SystemProxyFollower(service: system, network: system, url: try XCTUnwrap(URL(string: "https://149.154.167.50:443/")), settings: settings))
         var values: [Value] = []
         let stop = backend.start(LoomReadRequest(.systemProxy, [])!) { values.append($0.value) }
-        waitUntil { values == [true] }
+        try wait { values == [true] }
         for (on, heard) in [(false, [true, false]), (true, [true, false, true])] as [(Bool, [Value])] {
             backend.perform(try XCTUnwrap(LoomActionRequest(.useSystemProxy, [.bool(on)])), LoomCall(trust: .app) { _, _ in })
-            waitUntil { values == heard }
+            try wait { values == heard }
             XCTAssertEqual(SystemProxyFollower.isEnabled(in: settings), on)
         }
         stop()
@@ -190,13 +183,13 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         let backend = backend()
         var values: [Value] = []
         let stop = backend.start(LoomReadRequest(.shortcuts, [])!) { values.append($0.value) }
-        waitUntil { !values.isEmpty }
+        try wait { !values.isEmpty }
         XCTAssertEqual(values.last, ["overrides": [], "custom": [], "commands": []])
         backend.perform(try XCTUnwrap(LoomActionRequest(.setShortcuts, [[["id": "search", "key": "opt+cmd+J"], ["id": "bold", "key": ""]], [["command": "plugin.demo", "key": "ctrl+cmd+D"]]])), LoomCall { _, _ in })
-        waitUntil { values.count >= 2 }
+        try wait { values.count >= 2 }
         XCTAssertEqual(values.last, ["overrides": [["id": "bold", "key": ""], ["id": "search", "key": "opt+cmd+J"]], "custom": [["command": "plugin.demo", "key": "ctrl+cmd+D"]], "commands": []])
         let command = shortcuts.register(command: ShortcutCommand(id: "plugin.demo", section: "Plugins", title: "Demo", scope: "app"))
-        waitUntil { values.count >= 3 }
+        try wait { values.count >= 3 }
         guard case let .record(last)? = values.last else { return XCTFail("record") }
         XCTAssertEqual(last["commands"], [["id": "plugin.demo", "title": "Demo", "section": "Plugins", "scope": "app"]])
         command.dispose()
@@ -204,15 +197,15 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testSendKeyReportsOnlyAChange() throws {
-        let saved = FastSettings.sendingType
-        defer { FastSettings.changeSendingType(saved) }
-        FastSettings.changeSendingType(.enter)
+        let saved = DeviceSettings.sendingType
+        defer { DeviceSettings.changeSendingType(saved) }
+        DeviceSettings.changeSendingType(.enter)
         let sendWith = try XCTUnwrap(backend().setting("input.send_with"))
         sendWith.write(.string("enter"))
         sendWith.write(.string("cmd_enter"))
         sendWith.write(.string("cmd_enter"))
         XCTAssertEqual(sendKeys, ["cmd_enter"])
-        XCTAssertEqual(FastSettings.sendingType, .cmdEnter)
+        XCTAssertEqual(DeviceSettings.sendingType, .cmdEnter)
     }
 
     func testTheStartSwitchShowsWhatTheSystemHasAndTheCloseChoiceIsSaved() throws {
@@ -222,10 +215,10 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         let backend = backend(autostart: ({ isOn }, { isOn = $0 })), on = try XCTUnwrap(backend.setting("app.autostart")), close = try XCTUnwrap(backend.setting("app.close_action"))
         on.write(.bool(true))
         XCTAssertTrue(isOn)
-        let seen = observe(on) { _ in true }
+        let seen = try observe(on) { _ in true }
         isOn = false
         XCTAssertEqual(seen.values().first, .bool(true))
-        XCTAssertEqual(observe(on) { _ in true }.values().first, .bool(false), "an entry taken away by hand reads as off")
+        XCTAssertEqual(try observe(on) { _ in true }.values().first, .bool(false), "an entry taken away by hand reads as off")
         seen.stop()
         close.write(.string("quit"))
         XCTAssertEqual(PlatformCloseAction.current, .quit)
@@ -235,7 +228,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
 
     func testScaleStepsFromAutoAndClampsAtManualLimits() {
         for (selected, expected) in [(0, [110, 0, 150]), (100, [100, 100, 110]), (175, [150, 100, 200]), (200, [175, 100, 200])] {
-            XCTAssertEqual((-1...1).map { FastSettings.steppedScale(selected, displayed: 125, step: $0) }, expected)
+            XCTAssertEqual((-1...1).map { InterfaceRules.steppedScale(selected, displayed: 125, step: $0) }, expected)
         }
     }
     func testTheAllowListIsExactlyTheDocumentedKeys() {
@@ -252,18 +245,18 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     func testSharedSettingsDeliverWriteAndStopObserving() throws {
         let backend = backend()
         let battery = try XCTUnwrap(backend.setting("power.low_battery"))
-        let observed = observe(battery) { $0.asInt != nil }
+        let observed = try observe(battery) { $0.asInt != nil }
         let initial = try XCTUnwrap(observed.values().first?.asInt)
         let target = initial == 30 ? 40 : 30
         battery.write(.int(target))
-        waitUntil { observed.values().last == .int(target) }
-        waitUntil { liteModeChanges != 0 }
+        try wait { observed.values().last == .int(target) }
+        try wait { liteModeChanges != 0 }
         XCTAssertEqual(liteModeChanges, 1)
 
         let keys = try XCTUnwrap(backend.setting("power.keys"))
-        let keysObserved = observe(keys) { if case .list = $0 { return true } else { return false } }
+        let keysObserved = try observe(keys) { if case .list = $0 { return true } else { return false } }
         keys.write(.list([.string("gif"), .string("video")]))
-        waitUntil { keysObserved.values().last == .list([.string("video"), .string("gif")]) }
+        try wait { keysObserved.values().last == .list([.string("video"), .string("gif")]) }
         keysObserved.stop()
 
         observed.stop()
@@ -273,22 +266,22 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         XCTAssertEqual(observed.values().count, count)
 
         let preview = try XCTUnwrap(backend.setting("app.preview_chats"))
-        let previewObserved = observe(preview) { if case .bool = $0 { return true } else { return false } }
+        let previewObserved = try observe(preview) { if case .bool = $0 { return true } else { return false } }
         guard case let .bool(previewInitial)? = previewObserved.values().first else { return XCTFail("no preview value") }
         preview.write(.bool(!previewInitial))
-        waitUntil { previewObserved.values().last == .bool(!previewInitial) }
+        try wait { previewObserved.values().last == .bool(!previewInitial) }
         previewObserved.stop()
     }
 
     func testDefaultsBackedSettingsFollowTheirOwnWrites() throws {
-        let previous = FastSettings.canViewPeerId
-        defer { FastSettings.canViewPeerId = previous }
+        let previous = DeviceSettings.canViewPeerId
+        defer { DeviceSettings.canViewPeerId = previous }
         let ids = try XCTUnwrap(backend().setting("app.show_ids"))
-        let observed = observe(ids) { _ in true }
+        let observed = try observe(ids) { _ in true }
         XCTAssertEqual(observed.values(), [.bool(previous)])
         ids.write(.bool(!previous))
-        XCTAssertEqual(FastSettings.canViewPeerId, !previous)
-        waitUntil { observed.values().count >= 2 }
+        XCTAssertEqual(DeviceSettings.canViewPeerId, !previous)
+        try wait { observed.values().count >= 2 }
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(observed.values(), [.bool(previous), .bool(!previous)])
         observed.stop()
@@ -298,26 +291,21 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testDefaultsBackedSettingsFollowOutsideChanges() throws {
-        let previous = FastSettings.canViewPeerId
-        defer { FastSettings.canViewPeerId = previous }
+        let previous = DeviceSettings.canViewPeerId
+        defer { DeviceSettings.canViewPeerId = previous }
         let ids = try XCTUnwrap(backend().setting("app.show_ids"))
-        let observed = observe(ids) { _ in true }
+        let observed = try observe(ids) { _ in true }
         XCTAssertEqual(observed.values(), [.bool(previous)])
-        FastSettings.canViewPeerId = !previous
-        waitUntil { observed.values().last == .bool(!previous) }
+        DeviceSettings.canViewPeerId = !previous
+        try wait { observed.values().last == .bool(!previous) }
         ids.write(.bool(previous))
-        XCTAssertEqual(FastSettings.canViewPeerId, previous)
-        waitUntil { observed.values().last == .bool(previous) }
+        XCTAssertEqual(DeviceSettings.canViewPeerId, previous)
+        try wait { observed.values().last == .bool(previous) }
         observed.stop()
         let count = observed.values().count
-        FastSettings.canViewPeerId = !previous
+        DeviceSettings.canViewPeerId = !previous
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(observed.values().count, count)
-    }
-
-    private func field(_ value: Value?, _ key: String) -> Value? {
-        guard case let .record(record)? = value else { return nil }
-        return record[key]
     }
 
     func testAppFactsComeFromTheHooks() throws {

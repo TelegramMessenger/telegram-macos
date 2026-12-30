@@ -59,6 +59,9 @@ final class ModelPreviewLoaderTests: XCTestCase {
     func testEveryFailureTellsTheScreenWhetherToTryAgain() throws {
         let working = loader { $0 }
         XCTAssertEqual(outcome(working, as: "txt"), .failure(.unreadable))
+        var refusal: Outcome?
+        _ = working.importModel(path: file.path, fileExtension: "stl", trust: .plugin, deadline: nil) { result, _ in refusal = result }
+        XCTAssertEqual(refusal, .failure(.unreadable))
         XCTAssertEqual(outcome(working, file.path + ".missing"), .failure(.unreadable))
         XCTAssertEqual(outcome(loader { _ in nil }), .failure(.service(.malformedInput)))
         XCTAssertEqual(outcome(loader(nil), deadline: .now() + 0.2), .failure(.timeout))

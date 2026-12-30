@@ -20,6 +20,15 @@ test "A crop drag suppresses backdrop dismissal until release" {
     expectEvent("backdrop", count: 1)
 }
 
+test "A corner dragged past the smallest frame leaves the opposite corner in place" {
+    set(w: 400.0, h: 300.0, cw: 408.0, ch: 308.0, rx: 100.0, ry: 100.0, rw: 200.0, rh: 100.0, aspect: "none", initialized: true)
+    handle("cropDrag", args: [0, 0, false, 104, 104])
+    handle("cropDrag", args: [290, 190, false, 104, 104])
+    expect(state("rx") == 260 && state("ry") == 160 && state("rw") == 40 && state("rh") == 40)
+    handle("cropDrag", args: [290, 190, true, 104, 104])
+    expect(state("rx") == 260 && state("ry") == 160)
+}
+
 test "square circle crop survives corner drag, move drag, and double tap" {
     set(w: 600, h: 300, circle: true)
     handle("setRect", args: [180, 30, 200, 200, "square", true])
@@ -565,11 +574,25 @@ test "Rotating a flipped photo keeps the same corner in the saved crop" {
     expect(currentEdit().rect == rect(440, 0, 160, 140))
     handle("canvasCommand", args: ["rotate"])
     handle("canvasCommand", args: ["save"])
-    expect(rotation == "right" && mirrored)
-    expect(currentEdit().crop == rect(260, 440, 140, 160))
+    expect(rotation == "left" && mirrored)
+    expect(currentEdit().crop == rect(0, 0, 140, 160))
     handle("canvasCommand", args: ["flip"])
     handle("canvasCommand", args: ["save"])
-    expect(currentEdit().crop == rect(0, 440, 140, 160))
+    expect(currentEdit().crop == rect(260, 0, 140, 160))
+}
+
+test "Rotate turns a flipped photo the same way as an unflipped one" {
+    set(sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [608, 608])
+    handle("canvasCommand", args: ["flip"])
+    handle("canvasCommand", args: ["rotate"])
+    expect(rotation == "left")
+    handle("canvasCommand", args: ["rotate"])
+    expect(rotation == "down")
+    handle("canvasCommand", args: ["rotate"])
+    expect(rotation == "right")
+    handle("canvasCommand", args: ["rotate"])
+    expect(rotation == nil && mirrored)
 }
 
 test "Rotated preset keeps the same crop when the photo is reopened" {

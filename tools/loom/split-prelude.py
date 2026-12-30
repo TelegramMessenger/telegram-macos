@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import json
 import runpy
 import os
 import re
@@ -27,6 +28,7 @@ class Item:
     def __init__(self, kind, name, lines):
         self.kind = kind
         self.name = name
+        self.shader_family = ""
         while lines and not lines[-1].strip():
             lines.pop()
         self.text = "\n".join(lines)
@@ -69,7 +71,10 @@ def items_of(text, source):
     items = []
     current = None
     in_multiline = False
+    has_shaders = False
     for line in text.split("\n"):
+        if not in_multiline and line.startswith("shader "):
+            has_shaders = True
         match = None if in_multiline else DECLARATION.match(line)
         if match:
             current = [match.group(1), match.group(2), [line]]
@@ -79,20 +84,38 @@ def items_of(text, source):
         elif line.strip():
             raise SystemExit("%s: text before the first declaration: %r" % (source, line[:80]))
         in_multiline = _update_multiline(line, in_multiline)
-    return [Item(kind, name, lines) for kind, name, lines in items]
+    result = [Item(kind, name, lines) for kind, name, lines in items]
+    if has_shaders and source.startswith(FAMILIES + "/"):
+        for item in result:
+            item.shader_family = os.path.splitext(os.path.basename(source))[0]
+    return result
 
 
-def read(path):
-    with open(path, encoding="utf-8") as handle:
-        return handle.read()
+def reason(error):
+    if isinstance(error, UnicodeDecodeError):
+        return "not UTF-8 text"
+    if isinstance(error, OSError):
+        return error.strerror
+    if isinstance(error, json.JSONDecodeError):
+        return "not JSON: %s" % error
+    text = str(error)
+    return text[len("contracts.json: "):] if text.startswith("contracts.json: ") else text
+
+
+def read(root, name):
+    try:
+        with open(os.path.join(root, name), encoding="utf-8") as handle:
+            return handle.read()
+    except (OSError, UnicodeDecodeError) as error:
+        raise SystemExit("%s: %s" % (name, reason(error)))
 
 
 def load(root):
     families = os.path.join(root, FAMILIES)
-    sources = [(PRELUDE, read(os.path.join(root, PRELUDE)))]
+    sources = [(PRELUDE, read(root, PRELUDE))]
     for name in sorted(os.listdir(families)) if os.path.isdir(families) else []:
         if name.endswith(".loom"):
-            sources.append((FAMILIES + "/" + name, read(os.path.join(families, name))))
+            sources.append((FAMILIES + "/" + name, read(root, FAMILIES + "/" + name)))
     items = []
     seen = {}
     for path, text in sources:
@@ -102,7 +125,10 @@ def load(root):
             seen[item.name] = path
             items.append(item)
     tree = runpy.run_path(os.path.join(ROOT, "tools/skins/contracts.py"))
-    contracts = tree["components"](tree["read_contracts"](os.path.join(root, CONTRACTS)))
+    try:
+        contracts = tree["components"](tree["read_contracts"](os.path.join(root, CONTRACTS)))
+    except (OSError, ValueError) as error:
+        raise SystemExit("%s: %s" % (CONTRACTS, reason(error)))
     return items, contracts
 
 
@@ -128,7 +154,7 @@ def assign(items, contracts):
     module = {}
     for item in items:
         contract = contracts.get(item.name)
-        module[item.name] = module_of(contract["family"]) if contract and item.kind == "component" else ""
+        module[item.name] = module_of(contract["family"]) if contract and item.kind == "component" else item.shader_family
     pinned = set()
     changed = True
     while changed:
@@ -178,10 +204,10 @@ def main():
     existing = sorted(name for name in os.listdir(folder) if name.endswith(".loom")) if os.path.isdir(folder) else []
     wanted = {name + ".loom": text for name, text in families.items()}
     if arguments.check:
-        stale = [PRELUDE] if read(os.path.join(root, PRELUDE)) != core else []
+        stale = [PRELUDE] if read(root, PRELUDE) != core else []
         stale += [FAMILIES + "/" + name for name in existing if name not in wanted]
         stale += [FAMILIES + "/" + name for name, text in wanted.items()
-                  if not os.path.isfile(os.path.join(folder, name)) or read(os.path.join(folder, name)) != text]
+                  if not os.path.isfile(os.path.join(folder, name)) or read(root, FAMILIES + "/" + name) != text]
         if stale:
             print("split-prelude: run python3 -B tools/loom/split-prelude.py; these files differ: " + ", ".join(stale))
             return 1

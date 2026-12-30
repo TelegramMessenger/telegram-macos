@@ -260,7 +260,8 @@ func themeName(input) {
     return nearest == nil ? "" : adjective + " " + nearest.name
 }
 
-func hasDraft() = initialized && !created && !isEmpty(trim(name)) && name != themeName(suggestedName)
+func hasDraft() = initialized && !created && !isEmpty(trim(name)) && trim(name) != trim(themeName(suggestedName))
+func remainingNameUnits() = 100 - utf16(trim(name))
 
 on input(id, value) {
     if creating { name = submitted; return }
@@ -273,10 +274,10 @@ on primary() {
         if isEmpty(trim(name)) {
             invalid = true
             ui.shake("name")
-        } else if utf16(name) > 100 {
+        } else if remainingNameUnits() < 0 {
             ui.shake("name")
         } else {
-            submitted = name
+            submitted = trim(name)
             creating = true
             button = ["loading": true]
             try {
@@ -307,7 +308,7 @@ on change(slot) {
 
 FormPage(sections: [["id": "name", "footer": l10n("NewTheme.Desc")]]) {
     slot section(s) {
-        Card { InputRow(text: $name, id: "name", placeholder: l10n("NewTheme.Placeholder"), limit: 100, counter: true).busy(creating) }
+        Card { InputRow(text: $name, id: "name", placeholder: l10n("NewTheme.Placeholder"), limit: utf16(name) + remainingNameUnits(), counter: true).busy(creating) }
         if invalid { InputError(text: l10n("NewTheme.EmptyTextError")).padding(bottom: 1) }
     }
 }

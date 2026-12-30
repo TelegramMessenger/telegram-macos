@@ -682,7 +682,7 @@ enum ChatListLoomRows {
 
     static func record(_ entry: UIChatListEntry, key: String, next: String = "", groupId: EngineChatList.Group, savedMessages: Bool = false, context: any AccountContextProtocol, width: CGFloat = 0, dates: DateCache, topicsOverride: Bool? = nil,
                        previousFolderTagTopicWidth: CGFloat = 0, topicCache: @autoclosure () -> TopicPreviewCache? = nil,
-                       activityCache: @autoclosure () -> ActivityCache? = nil, ignoresDraft: Bool = false) -> Value? {
+                       activityCache: @autoclosure () -> ActivityCache? = nil, ignoresDraft: Bool = false, frames: RowFrames? = nil) -> Value? {
         guard case let .chat(item, activities, addition, _, _, selectedForum, appearMode, hideContent, _, _, canPreview, assistantReply) = entry else { return nil }
         let renderedPeer = item.renderedPeer
         guard let peer = renderedPeer.chatMainPeer?._asPeer() else {
@@ -717,7 +717,7 @@ enum ChatListLoomRows {
         if let thread {
             title = .string(thread.data.info.title)
             avatar = ""
-            topicIcon = ":\(thread.data.info.icon ?? 0):\(thread.data.info.iconColor):\(thread.id == 1 ? 1 : 0):" + thread.data.info.title
+            topicIcon = frames?.source(thread.data.info.icon, row: key, context: context, topic: true) ?? ":0:\(thread.data.info.iconColor):\(thread.id == 1 ? 1 : 0):" + thread.data.info.title
         } else if peer.id == context.peerId {
             title = .null
             myNotes = .bool(savedMessages)
@@ -833,7 +833,7 @@ enum ChatListLoomRows {
             }
         }
 
-        let peerStatus = peerStatusRecord(peer, accountPeerId: context.peerId)
+        let peerStatus = peerStatusRecord(peer, accountPeerId: context.peerId, source: isTopic ? nil : frames?.source(peer.emojiStatus?.fileId, row: key, context: context))
 
         let muted = item.isMuted
         let monoforumCaption = peer.isMonoForum ? ChatListMonoForumCaption() : nil
@@ -1099,10 +1099,10 @@ enum ChatListLoomRows {
         return .bool(isRead(peer: nil, message: message, readState: readState, context: context))
     }
 
-    private static func peerStatusRecord(_ peer: EngineRawPeer, accountPeerId: EnginePeer.Id) -> Value {
+    private static func peerStatusRecord(_ peer: EngineRawPeer, accountPeerId: EnginePeer.Id, source: String?) -> Value {
         guard peer.id != accountPeerId, PremiumStatusControl.hasControl(peer, left: false) else { return .null }
         return .record([
-            "emoji": .bool(peer.emojiStatus != nil), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
+            "source": .string(source ?? ""), "emoji": .bool(peer.emojiStatus != nil), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
             "premium": .bool(peer.isPremium), "width": .int(peer.emojiStatus == nil ? 16 : Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16)),
         ])
     }

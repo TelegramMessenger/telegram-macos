@@ -2,7 +2,7 @@ import ChatCore; import FeatureNavigation
 import ChatMessageContent
 import CurrencyFormat
 import InAppSettings
-import InlineStickerLayer
+import LottiePlayer
 import LoomCore
 import LoomUI
 import SceneEffects
@@ -55,16 +55,13 @@ final class ChatLoomDrawnStickerPlayer: LoomSlotLayer {
     private var shownSize: CGSize = .zero
     private var content: Content?
     private var playable = false
-    private weak var view: PlatformHost?
 
     private enum Content {
-        case sticker(Sticker)
         case dice(Dice)
         case slots(Slots)
 
         var layer: SimpleLayer {
             switch self {
-            case let .sticker(sticker): return sticker.layer
             case let .dice(dice): return dice.container
             case let .slots(slots): return slots.container
             }
@@ -72,15 +69,12 @@ final class ChatLoomDrawnStickerPlayer: LoomSlotLayer {
     }
 
     enum Kind: Equatable {
-        case sticker
         case dice
         case slots
     }
 
     static func kind(of media: EngineRawMedia?) -> Kind? {
-        if media is TelegramMediaFile {
-            return .sticker
-        } else if let dice = media as? TelegramMediaDice {
+        if let dice = media as? TelegramMediaDice {
             return dice.emoji == slotsEmoji ? .slots : .dice
         }
         return nil
@@ -99,38 +93,22 @@ final class ChatLoomDrawnStickerPlayer: LoomSlotLayer {
         apply(item, size: size)
     }
 
-    func attached(to host: LoomHost?) {
-        view = host as? PlatformHost
-        if case let .sticker(sticker) = content { sticker.layer.superview = view }
-    }
+    func attached(to host: LoomHost?) {}
 
     func setPlayable(_ playable: Bool) {
         self.playable = playable
         switch content {
-        case let .sticker(sticker): sticker.setPlayable(playable)
         case let .dice(dice): dice.setPlayable(playable)
         case .slots, .none: break
         }
     }
 
-    func playAgain() {
-        if case let .sticker(sticker) = content { sticker.layer.playAgain() }
-    }
-
     private func apply(_ item: ChatCompactStickerItem, size: CGSize) {
         shown = item
         shownSize = size
-        owner?.stickerPlayers.setObject(self, forKey: NSNumber(value: key))
         let synchronous = item.consumeSynchronousValue()
         let bounds = CGRect(origin: .zero, size: size)
         switch Self.kind(of: item.media) {
-        case .sticker:
-            guard let file = item.media as? TelegramMediaFile else { return }
-            if case let .sticker(current) = content, current.matches(file, size: size, item: item) {
-                current.layer.frame = current.frame(in: bounds)
-                return
-            }
-            replace(.sticker(Sticker(file: file, item: item, size: size, view: view)))
         case .slots:
             guard let dice = item.media as? TelegramMediaDice else { return }
             let current: Slots
@@ -167,58 +145,6 @@ final class ChatLoomDrawnStickerPlayer: LoomSlotLayer {
 }
 
 private extension ChatLoomDrawnStickerPlayer {
-    final class Sticker {
-        let file: TelegramMediaFile
-        let layer: InlineStickerItemLayer
-        private let mirror: Bool
-        private let size: CGSize
-        private let messageId: EngineMessage.Id
-        private weak var context: (any AccountContextProtocol)?
-        private let fetch = DisposableSet()
-
-        init(file: TelegramMediaFile, item: ChatCompactStickerItem, size: CGSize, view: PlatformHost?) {
-            self.file = file
-            self.size = size
-            self.messageId = item.parent.id
-            self.context = item.context
-            let parameters = item.parameters
-            self.mirror = parameters?.mirror ?? false
-            let colors = parameters?.colors ?? []
-            let loops = item.context.autoplayMedia.loopAnimatedStickers && !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended)
-            let policy: LottiePlayPolicy = loops ? .loop : .onceEnd
-            let fitted = file.dimensions?.size.aspectFitted(size) ?? size
-            layer = InlineStickerItemLayer(account: item.context.account, file: file, size: fitted, playPolicy: policy,
-                                           getColors: colors.isEmpty ? nil : { _ in colors })
-            layer.superview = view
-            layer.isPlayable = false
-            layer.frame = frame(in: CGRect(origin: .zero, size: size))
-            if mirror { layer.setAffineTransform(CGAffineTransform(scaleX: -1, y: 1)) }
-            let reference = FileMediaReference.message(message: MessageReference(item.parent), media: file)
-            for resource in [file.resource] + (file.premiumEffect.map { [$0.resource] } ?? []) {
-                fetch.add(item.context.engine.resources.fetch(reference: reference.resourceReference(resource), userLocation: reference.userLocation,
-                                                              userContentType: reference.userContentType).start())
-            }
-        }
-
-        deinit {
-            fetch.dispose()
-        }
-
-        func matches(_ file: TelegramMediaFile, size: CGSize, item: ChatCompactStickerItem) -> Bool {
-            self.file.fileId == file.fileId && self.size == size && messageId == item.parent.id && mirror == (item.parameters?.mirror ?? false)
-        }
-
-        func frame(in bounds: CGRect) -> CGRect {
-            let fitted = file.dimensions?.size.aspectFitted(bounds.size) ?? bounds.size
-            return CGRect(x: round((bounds.width - fitted.width) / 2), y: round((bounds.height - fitted.height) / 2),
-                          width: fitted.width, height: fitted.height)
-        }
-
-        func setPlayable(_ playable: Bool) {
-            layer.isPlayable = playable && context?.isLite(.stickers) == false
-        }
-    }
-
     final class Dice {
         let container = SimpleLayer()
         let messageId: EngineMessage.Id
@@ -485,7 +411,7 @@ enum ChatLoomDrawnStickerActions {
             pendingPremiumPacks.add(item)
         }
         if file.isPremiumSticker, !file.noPremium, !context.premiumIsBlocked {
-            player(for: item)?.playAgain()
+            list(for: item)?.replaySticker(item)
             item.parameters?.runPremiumScreenEffect(parent)
             return true
         }
@@ -502,13 +428,9 @@ enum ChatLoomDrawnStickerActions {
             } else {
                 item.parameters?.runEmojiScreenEffect(sticker)
             }
-            player(for: item)?.playAgain()
+            list(for: item)?.replaySticker(item)
         })
         return true
-    }
-
-    static func player(for item: ChatCompactStickerItem) -> ChatLoomDrawnStickerPlayer? {
-        list(for: item)?.drawnStickerPlayer(for: item)
     }
 
     private static func list(for item: ChatCompactStickerItem) -> ChatLoomHistoryList? {

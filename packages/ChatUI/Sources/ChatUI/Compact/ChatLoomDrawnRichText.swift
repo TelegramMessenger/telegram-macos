@@ -858,7 +858,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
                 }
             }
         } else if !isFile, let file = media.media as? TelegramMediaFile, Self.hostsSticker(file), item is ChatCompactTextItem {
-            pieces.append(.element(.media(id, kind: "rt", argument: "sticker.\(media.index)", frame)))
+            pieces.append(.element(.sticker(id, file, frame)))
         } else {
             rect(frame, color: theme.codeBlockBackgroundColor, radius: square ? 0 : .cornerRadius)
         }

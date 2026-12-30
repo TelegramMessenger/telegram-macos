@@ -69,11 +69,13 @@ func content() = option(item) == "b" ? "b" : item
 func swatchFor(id) = first(filter(gradientSwatches(), g => g.id == id))
 func patternFor(id) = startsWith(id, "p") ? ["key": substring(id, 0, count(id) - 2), "dark": endsWith(id, "-n")] : nil
 func currentFile() = item == "e" ? (emojiFile ?? defaultEmoji) : (item == "s" ? (stickerFile ?? defaultSticker) : nil)
-func currentText() = item == "m" && seeded ? monogram : nil
+func currentText() = item == "m" && (seeded || monogram != "") ? monogram : nil
 func limit() = 2 + (1 - zoom)
 func clamp(v) = min(limit(), max(0 - limit(), v))
 func previewScale() = floor(100 * (0.5 + 0.5 * zoom)) / 100.0
 func exportScale() = 0.5 + 0.3 * zoom
+func monogramSize() = 270 * previewSide() / 640
+func foregroundScale(file) = file == nil ? (2 + previewScale()) / 3 : (1 + 3 * previewScale()) / 4
 func previewExit() = "|shrink@0.01/0.2/easeOut"
 func previewPop() = motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437)
 func previewForegrounds() {
@@ -142,7 +144,7 @@ on request(args) {
 }
 
 func hasDraft() = !resolved && (color != "g1" || optionE != "e" || optionS != "s" || optionM != "t" || emojiFile != nil || stickerFile != nil
-    || (seeded && monogram != initials(data.names)) || zoom != 1.0 || ox != 0.0 || oy != 0.0)
+    || monogram != (seeded ? initials(data.names) : "") || zoom != 1.0 || ox != 0.0 || oy != 0.0)
 
 on change(name) {
     if name == "data" {
@@ -152,7 +154,7 @@ on change(name) {
         defaultEmoji = data.emojis[emoji]
         defaultSticker = source != nil ? data.stickers[source] : nil
         if data.ready && !seeded {
-            monogram = initials(data.names)
+            if monogram == "" { monogram = initials(data.names) }
             seeded = true
         }
     }
@@ -272,14 +274,14 @@ component PreviewForeground() {
     ZStack {
         for foreground in slice(previewForegrounds(), 0, 1) key foreground.id {
             if foreground.file == nil {
-                AvatarPreviewMonogram(text: foreground.text, size: 80 * previewSide() / 150).offset(y: 4 * previewSide() / 150).scale(previewScale())
+                AvatarPreviewMonogram(text: foreground.text, size: monogramSize()).offset(y: 4 * previewSide() / 150).scale(foregroundScale(nil))
                     .keyframes(opacity: [0, 1], scale: previewPop(), duration: 0.2, opacityCurve: "easeOut")
                     .transition(previewExit()).id(foreground.id)
             } else {
                 let size = foregroundFit(foreground.file, previewSide())
                 let offset = foregroundOffset(foreground.file, previewSide())
                 AvatarPreviewSticker(source: "avatarConstructor:" + foreground.file.key, width: size.width, height: size.height)
-                    .offset(x: offset.x, y: offset.y).scale(previewScale())
+                    .offset(x: offset.x, y: offset.y).scale(foregroundScale(foreground.file))
                     .keyframes(opacity: [0, 1], scale: previewPop(), duration: 0.2, opacityCurve: "easeOut")
                     .transition(previewExit()).id(foreground.id)
             }

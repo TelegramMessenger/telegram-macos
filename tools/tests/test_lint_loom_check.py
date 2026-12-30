@@ -130,6 +130,29 @@ class LoomCheckTests(unittest.TestCase):
         self.assertIn(f"{SCREEN}:2:1 boom", result.stdout)
         self.assertNotIn(f"sub/{SCREEN}", result.stdout)
 
+    def test_a_report_of_the_wrong_shape_fails_in_one_line_and_keeps_the_baseline(self):
+        self.assertEqual(self.lint((4, "warning", LOOP), options=["--update-baseline"])[0], 0)
+        baseline = self.root / "tools/lint-loom-check.baseline.json"
+        before = baseline.read_bytes()
+        issue = {"file": SCREEN, "line": 2, "column": 1, "severity": "warning", "message": LOOP}
+        reports = [[], None, "ok", 7, {"issues": {}}, {"issues": None}, {"issues": ["boom"]}, {"issues": [{**issue, "message": None}]}, {"issues": [{**issue, "line": "2"}, issue]},
+                   *({"issues": [{name: value for name, value in issue.items() if name != missing}]} for missing in ("file", "severity", "message"))]
+        for report in reports:
+            for option in ("--ci", "--update-baseline"):
+                with self.subTest(report=report, option=option):
+                    self.write("tools/loom/report.json", json.dumps(report))
+                    result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root, option], capture_output=True, encoding="utf-8", env=self.env)
+                    self.assertEqual(result.stderr, "")
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "error: tools/loom/loom check gave a report of the wrong shape\n")
+                    self.assertEqual(baseline.read_bytes(), before)
+
+    def test_a_root_that_is_not_a_folder_fails(self):
+        for name in ("absent", "tools/loom/loom"):
+            result = subprocess.run([sys.executable, "-B", TOOL, "--root", self.root / name, "--ci"], capture_output=True, encoding="utf-8", env=self.env)
+            self.assertEqual((result.returncode, result.stderr), (1, ""))
+            self.assertEqual(result.stdout, f"error: {os.path.abspath(self.root / name)} is not a folder\n")
+
 
 if __name__ == "__main__":
     unittest.main()

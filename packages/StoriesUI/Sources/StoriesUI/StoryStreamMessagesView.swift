@@ -36,45 +36,6 @@ func getEffectiveStarConfig(for value: Int64) -> StoryLiveStreamStarConfig {
     StoryLiveStreamStarConfig.tiers.first { value >= $0.minimum }?.config ?? .fallback
 }
 
-struct StoryStreamCaption {
-    let layout: LoomHostTextLayout?
-    var size: CGSize { layout?.size ?? .zero }
-
-    init(_ text: String, font: LoomFont, color: PlatformColor) {
-        layout = LoomCoreTextBackend.Label(text, font: font, color: color.cgColor).layout(width: .greatestFiniteMagnitude)
-    }
-}
-
-struct StoryStreamStarsText {
-    enum Style {
-        case amount
-        case badge
-
-        var color: PlatformColor { self == .amount ? .white : .white.withAlphaComponent(0.6) }
-        var iconOffset: CGPoint { self == .amount ? CGPoint(x: -1, y: 0) : CGPoint(x: 0, y: 1) }
-    }
-
-    let layout: LoomHostTextLayout
-    let iconFrame: CGRect
-    let style: Style
-
-    init?(amount: Int64, style: Style) {
-        let title = style == .amount ? String(amount) : amount.prettyNumber
-        let label = LoomCoreTextBackend.Label(spans: [
-            .init(clown, font: .normal(.text), color: .clear),
-            .init(title, font: .normal(style == .amount ? .text : .small), color: style.color.cgColor),
-        ])
-        guard let shaped = label.layout(width: .greatestFiniteMagnitude, lineLimit: 1), let line = shaped.lines.first,
-              let layout = label.hostLayout(lines: shaped.lines, origins: shaped.origins.map {
-                  CGPoint(x: $0.x + (style == .amount ? line.penOffset(flush: 0.5, width: shaped.size.width) : 0), y: $0.y)
-              }, size: shaped.size, lineHeight: shaped.lineHeight, paletteIdentity: 0),
-              let iconFrame = layout.embeddedRect(for: NSRange(location: 0, length: clown.utf16.count)) else { return nil }
-        self.layout = layout
-        self.iconFrame = iconFrame.offsetBy(dx: style.iconOffset.x, dy: style.iconOffset.y)
-        self.style = style
-    }
-}
-
 struct StoryStreamBodyText {
     static let rasterOutset = LoomCaptionBody.rasterOutset
 

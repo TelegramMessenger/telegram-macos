@@ -50,6 +50,10 @@ let package = Package(name: "SwiftTL", targets: [.executableTarget(name: "SwiftT
 let schema = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
 let output = URL(fileURLWithPath: CommandLine.arguments[2]).appendingPathComponent("Api.swift")
 try ("// {marker} " + schema).write(to: output, atomically: true, encoding: .utf8)
+if schema.hasPrefix("invalid") {{
+    FileHandle.standardError.write(Data("invalid schema".utf8))
+    exit(2)
+}}
 '''
         if broken:
             program += "\nthis is not valid Swift\n"
@@ -67,6 +71,7 @@ try ("// {marker} " + schema).write(to: output, atomically: true, encoding: .utf
              patch.object(module.files, "unpack", wraps=module.files.unpack) as unpack:
             output, companion = module.generated_api(cache)
         calls = [call.args for call in runner.call_args_list]
+        self.program = next((call[0] for call in calls if call[0] != "swift"), None)
         counts = {
             "archive": unpack.call_count,
             "show": sum(call[0] == "swift" and "--show-bin-path" in call for call in calls),
@@ -98,6 +103,25 @@ class GeneratorRevisionTests(unittest.TestCase):
         after = self.generate(self.fixture.new)
         self.assert_revision(after, "new")
         self.assertEqual(after[2], {"archive": 1, "show": 1, "build": 1, "generate": 1})
+
+    def test_restored_program_from_an_older_pin_is_rebuilt_before_regeneration(self):
+        self.assert_revision(self.generate(self.fixture.old), "old")
+        previous = self.fixture.root / "previous"
+        shutil.copy2(self.fixture.program, previous)
+        self.assert_revision(self.generate(self.fixture.new), "new")
+        program = self.fixture.program
+        built = program.stat()
+        previous.replace(program)
+        os.utime(program, ns=(built.st_atime_ns, built.st_mtime_ns))
+
+        warm = self.generate(self.fixture.new)
+        self.assert_revision(warm, "new")
+        self.assertEqual(warm[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
+        self.fixture.put(self.fixture.scheme, "b = B;\n")
+        repaired = self.generate(self.fixture.new)
+        self.assert_revision(repaired, "new", "b = B;\n")
+        self.assertEqual(repaired[2], {"archive": 0, "show": 1, "build": 1, "generate": 1})
+        self.assert_revision(self.generate(self.fixture.new), "new", "b = B;\n")
 
     def test_unchanged_pin_reuses_and_changed_scheme_regenerates(self):
         self.assert_revision(self.generate(self.fixture.old), "old")
@@ -190,6 +214,29 @@ class GeneratorRevisionTests(unittest.TestCase):
         self.assertFalse((self.cache / "generator/revision.stamp").exists())
         self.assertEqual((self.cache / "api.stamp").read_bytes(), stamp)
         self.assert_revision(self.generate(self.fixture.new), "new")
+
+    def test_failed_generation_keeps_previous_api_and_stamp(self):
+        pin = self.fixture.old
+        self.assert_revision(self.generate(pin), "old")
+        source = self.cache / "api/Api.swift"
+        stamp = self.cache / "api.stamp"
+        previous_source = source.read_bytes()
+        previous_stamp = stamp.read_bytes()
+
+        self.fixture.put(self.fixture.scheme, "invalid\n")
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            self.generate(pin)
+        self.assertEqual(failure.exception.returncode, 2)
+        self.assertEqual(source.read_bytes(), previous_source)
+        self.assertEqual(stamp.read_bytes(), previous_stamp)
+
+        self.fixture.put(self.fixture.scheme, "a = A;\n")
+        restored = self.generate(pin)
+        self.assert_revision(restored, "old")
+        self.assertEqual(restored[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
+
+        self.fixture.put(self.fixture.scheme, "b = B;\n")
+        self.assert_revision(self.generate(pin), "old", "b = B;\n")
 
 
 if __name__ == "__main__":

@@ -3,13 +3,9 @@ import PlatformServices
 import Foundation
 import InputDataUI
 import InputView
-import InlineStickerLayer
-import TelegramTheme
-import TelegramUtils
 import UniqueGiftBackground
 import LoomCore
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -39,33 +35,33 @@ func openGiftCraft(context: any AccountContextProtocol, gift: StarGift.UniqueGif
     }
 }
 
-func profileGiftPurpose(_ gift: ProfileGiftsContext.State.StarGift, sender: EnginePeer?, refunded: Bool) -> Star_TransactionPurpose {
+func profileGiftPurpose(_ gift: ProfileGiftsContext.State.StarGift, sender: EnginePeer?, refunded: Bool, upgraded: Bool = false) -> Star_TransactionPurpose {
     let unique = gift.gift.unique
     return .starGift(.init(
         gift: gift.gift,
-        convertStars: unique == nil ? gift.convertStars ?? 0 : gift.convertStars,
+        convertStars: unique == nil && !upgraded ? gift.convertStars ?? 0 : gift.convertStars,
         text: gift.text,
         entities: gift.entities,
-        nameHidden: unique == nil ? gift.fromPeer != nil : gift.nameHidden,
+        nameHidden: unique == nil && !upgraded ? gift.fromPeer != nil : gift.nameHidden,
         savedToProfile: gift.savedToProfile,
-        converted: unique == nil && gift.convertStars == nil,
-        fromProfile: true,
-        upgraded: false,
-        prepaidUpgradeHash: gift.prepaidUpgradeHash,
-        transferStars: unique == nil ? gift.convertStars : gift.transferStars,
+        converted: upgraded || (unique == nil && gift.convertStars == nil),
+        fromProfile: !upgraded,
+        upgraded: upgraded,
+        prepaidUpgradeHash: upgraded ? nil : gift.prepaidUpgradeHash,
+        transferStars: unique == nil && !upgraded ? gift.convertStars : gift.transferStars,
         canExportDate: gift.canExportDate,
         reference: gift.reference,
         sender: sender,
         saverId: nil,
-        canTransferDate: unique == nil ? nil : gift.canTransferDate,
-        canResaleDate: unique == nil ? nil : gift.canResaleDate,
+        canTransferDate: unique == nil && !upgraded ? nil : gift.canTransferDate,
+        canResaleDate: unique == nil && !upgraded ? nil : gift.canResaleDate,
         dropOriginalDetailsStars: gift.dropOriginalDetailsStars,
         canUpgrade: gift.canUpgrade,
         number: gift.number,
         isRefunded: refunded,
         canCraftAt: gift.canCraftAt,
         craftChancePermille: unique?.craftChancePermille,
-        upgradeStars: gift.upgradeStars
+        upgradeStars: upgraded ? nil : gift.upgradeStars
     ))
 }
 
@@ -89,6 +85,17 @@ public final class GiftSaleRequest: LoomScreenLibrary, LoomPageBackend {
         screen.state.merge(["sale": .record(sale), "restrictsTrading": .bool(StarGift.UniqueGift.resaleOnlyForStars), "confirmsListing": .bool(confirmation != nil)]) { $1 }
     }
 
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .resaleFloor(title) = read.fields else { return nil }
+        let signal = backend.engine.payments.cachedStarGifts() |> map { gifts -> LoomAppDataUpdate in
+            for case let .generic(gift) in gifts ?? [] where gift.title == title {
+                return LoomAppDataUpdate(gift.availability?.minResaleStars.map { .int(Int($0)) } ?? .null)
+            }
+            return .emptyUpdate
+        }
+        return (signal |> deliverOnMainQueue).start(next: emit).dispose
+    }
+
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .listForSale(amount, currency) = write.fields else { return false }
         let ton = currency == "ton", restricted = StarGift.UniqueGift.resaleOnlyForStars
@@ -110,11 +117,7 @@ public final class GiftSaleRequest: LoomScreenLibrary, LoomPageBackend {
 }
 
 func giftMessageComposer(_ gift: StarGift.UniqueGift, context: any AccountContextProtocol, text initialText: Updated_ChatTextInputState = .init(), isPublic: Bool = false, send: @escaping (Updated_ChatTextInputState, Bool) -> Void) -> LoomScreenModal? {
-    let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-    avatars.inlineEmoji = { [weak context] id, size, tint in
-        context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
-    }
-    let images = UniqueGiftLoomImages(context: context, fallback: avatars)
+    let images = UniqueGiftLoomImages(context: context, fallback: giftPeerAvatars(context: context))
     let backdrop = UniqueGiftBackgroundContent(gift: gift).map { images.backdrop($0, style: .message(patternCenterY: 98, cornerRadius: 20)) }
     let model = gift.file
     var draft: LoomRecord = ["giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),

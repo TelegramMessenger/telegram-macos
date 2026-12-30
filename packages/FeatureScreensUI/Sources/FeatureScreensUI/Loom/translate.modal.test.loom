@@ -98,6 +98,11 @@ test "editor tabs, style choices and emojify dispatch their own actions" {
     expect(data.mode == "fix")
 }
 
+test "the Hong Kong source is Traditional Chinese" {
+    set(data: [...data, "ready": true, "mode": "translate", "fromCode": "zh-HK", "toCode": "en", "text": "你好", "entities": [], "fromRevealed": true])
+    expect(element("from_header").text == "From: Chinese (Traditional)")
+}
+
 test "entities become spans in the document and the loading text keeps the previous translation" {
     set(data: [
         "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
@@ -361,6 +366,12 @@ test "a second tap during translation keeps the request in flight" {
     expectCall("translate.request", count: 1)
 }
 
+test "Filipino selects the Tagalog target" {
+    set(data: [...data, "ready": true, "mode": "translate", "toCode": "fil", "text": "Hello"])
+    expect(languageName("fil") == languageName("tl"))
+    expect(toMenuItems()[2].id == "lang:tl" && toMenuItems()[2].checked)
+}
+
 test "Show More reveals the original in the document and keeps it revealed when the data updates" {
     set(data: [
         "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
@@ -407,6 +418,31 @@ test "a failed translation shows an error without enabling copy or send" {
     handle("extraAction")
     expectCall("translate.apply", count: 0)
     expectCall("translate.copyTranslation", count: 0)
+}
+
+test "Try Again repeats the refused translation with the same choices" {
+    scenario("standalone")
+    handle("pickTo", args: ["lang:de"])
+    expect(!element("try_again").exists)
+    handle("translationFailed", args: [state("revision"), false])
+    expect(element("translated_text").exists && element("try_again").visible)
+    tap("try_again")
+    expectCall("translate.request", args: [2, "translate", "en", "de", "", nil, false])
+    expect(!element("try_again").exists && element("translated_loading").exists)
+    handle("translationFailed", args: [1, false])
+    expect(!element("try_again").exists)
+    handle("translated", args: [2, "Hallo", [], false, nil])
+    expect(data.translated == "Hallo" && !element("try_again").exists)
+}
+
+test "Try Again repeats a refused rewrite and stays away at the daily limit" {
+    scenario("style")
+    tap("tab_fix")
+    handle("translationFailed", args: [1, false])
+    tap("try_again")
+    expectCall("translate.request", args: [2, "fix", "en", "es", "", nil, false])
+    handle("translationFailed", args: [2, true])
+    expect(data.limitExceeded && !element("try_again").exists)
 }
 
 test "a delayed prompt does not replace a proofreading request" {
@@ -565,4 +601,37 @@ test "taking the typed instruction back lets the text be applied again" {
     set(data: mergeRecord(data, ["styleId": "formal"]))
     handle("primary")
     expectCall("translate.apply", args: [false], count: 1)
+}
+
+test "the languages in the menu are named and ordered in the language of the app" {
+    scenario("german")
+    set(data: [...data, "toCode": "de"])
+    expect(count(toMenuItems()) == 110 && count(where(toMenuItems(), "id", "lang:de")) == 1)
+    expect(toMenuItems()[2] == ["title": "🇩🇪 Deutsch", "id": "lang:de", "checked": true] && toMenuItems()[3].title == "🇿🇦 Afrikaans")
+    expect(where(toMenuItems(), "id", "lang:ja")[0].title == "🇯🇵 Japanisch")
+    expect(where(toMenuItems(), "id", "lang:zh-CN")[0].title == "🌐 Chinese (Simplified)")
+    expect(toMenuItems()[96].title == "🇨🇿 Tschechisch" && toMenuItems()[97].id == "lang:tr")
+    expect(toMenuItems()[100].title == "🇭🇺 Ungarisch" && toMenuItems()[99].id == "lang:uk")
+    tap("to_header")
+    expectCall("ui.menu", args: ["pickTo", toMenuItems()], count: 1)
+}
+
+test "a second press does not send the rewritten text again" {
+    set(data: ["isInputMode": true, "hasSend": true, "translated": "Hello", "isTranslating": false])
+    handle("extraAction")
+    handle("extraAction")
+    handle("primary")
+    expectCall("translate.apply", args: [true], count: 1)
+    expectCall("translate.apply", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a second press does not put the rewritten text in the field again" {
+    set(data: ["isInputMode": true, "hasSend": true, "translated": "Hello", "isTranslating": false])
+    handle("primary")
+    handle("primary")
+    handle("extraAction")
+    expectCall("translate.apply", args: [false], count: 1)
+    expectCall("translate.apply", count: 1)
+    expectCall("ui.done", count: 1)
 }

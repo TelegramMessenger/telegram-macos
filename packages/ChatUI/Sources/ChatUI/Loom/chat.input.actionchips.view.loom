@@ -11,7 +11,7 @@ func describeChip(chip) {
     return [
         "id": chip.id, "running": chip.running, "add": add,
         "text": caption,
-        "emoji": emoji ? "chatActionChipEmoji:" + chip.id + ":" + chip.media : "",
+        "emoji": emoji ? "frames:" + chip.media + ":loop:rate=30:tint" : "",
         "captionLimit": chipMetrics.captionLimit,
         "accent": accent,
         "fg": accent ? "accent" : "text",

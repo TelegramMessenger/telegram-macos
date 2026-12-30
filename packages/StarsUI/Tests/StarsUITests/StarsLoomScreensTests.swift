@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -9,18 +8,15 @@ import TelegramContext
 @testable import StarsUI
 
 final class StarsLoomScreensTests: EnglishTestCase {
-    override func tearDown() {
-        AppActions.unregister(.featureShowMultigift)
-        super.tearDown()
-    }
-
     func testRegistersItsAppActions() {
         StarsLoomScreens.register()
+        defer {
+            AppActions.unregister(.featureShowMultigift)
+        }
         XCTAssertTrue(AppActions.isRegistered(.featureShowMultigift))
     }
 
     func testGiftAddMessageRibbonUsesMarginAtTopRightOfCard() throws {
-        StarsLoomScreens.register()
         let entry = try XCTUnwrap(LoomScreenRegistry.entry("stars.app_examples"))
         guard case let .bundled(_, bundle) = entry.source,
               let url = bundle.url(forResource: "stars.gift.add_message", withExtension: "loomb", subdirectory: "Loom") else {

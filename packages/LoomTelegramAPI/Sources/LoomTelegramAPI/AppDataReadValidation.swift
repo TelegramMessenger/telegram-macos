@@ -1,4 +1,3 @@
-import Foundation
 import LoomCore
 
 extension LoomAppDataRead: AppDataOperation {

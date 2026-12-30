@@ -9,6 +9,36 @@ extension StarGift {
     }
 }
 
+extension StarsContext.State.Transaction {
+    static func giftPlaceholder(_ gift: StarGift, flags: Flags = [], amount: Int64 = 0, date: Int32 = 0, peer: Peer = .unsupported, description: String? = nil) -> Self {
+        .init(
+            flags: flags,
+            id: "",
+            count: .init(amount: .init(value: amount, nanos: 0), currency: .stars),
+            date: date,
+            peer: peer,
+            title: "",
+            description: description,
+            photo: nil,
+            transactionDate: nil,
+            transactionUrl: nil,
+            paidMessageId: nil,
+            giveawayMessageId: nil,
+            media: [],
+            subscriptionPeriod: nil,
+            starGift: gift,
+            floodskipNumber: nil,
+            starrefCommissionPermille: nil,
+            starrefPeerId: nil,
+            starrefAmount: nil,
+            paidMessageCount: nil,
+            premiumGiftMonths: nil,
+            adsProceedsFromDate: nil,
+            adsProceedsToDate: nil
+        )
+    }
+}
+
 func starsBundleStickerFile(_ name: String) -> TelegramMediaFile {
     let resource = LocalBundleResource(name: name, ext: "tgs")
     return TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: Int64(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])

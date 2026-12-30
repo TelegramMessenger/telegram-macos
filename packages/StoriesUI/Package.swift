@@ -30,7 +30,7 @@ let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .pa
 
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let whole = !portableOnly || !engine.isEmpty
-let engineModules: [Target.Dependency] = ["Postbox", "RangeSet", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
+let engineModules: [Target.Dependency] = ["RangeSet", "SwiftSignalKit", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
 let engineTests: [Target.Dependency] = [.product(name: "NetworkPrimitives", package: "TelegramEngine")]
 let content: [Target.Dependency] = portableOnly ? [.product(name: "Strings", package: "Strings"), .product(name: "FoundationUtils", package: "FoundationUtils")] + engineModules : [.product(name: "SharedCore", package: "SharedCore")]
 let screenPackages = [

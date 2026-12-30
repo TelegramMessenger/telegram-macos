@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--app", help="Telegram.app or TelegramHost executable")
     parser.add_argument("--count", type=int, default=300, help="Messages per history, 1–10000 (default 300)")
     parser.add_argument("--rate", type=int, help="Updates per second, 0–100 (default 10, or 0, 10 and 100 for measure)")
+    parser.add_argument("--photo-pool", type=int, metavar="N", help=f"Use N distinct photo fixtures (1-{fixtures.MAX_PHOTO_POOL}); default: repeat two")
     parser.add_argument("--channel", action="store_true")
     parser.add_argument("--night", action="store_true")
     parser.add_argument("--hard", action="store_true", help="Combined video albums, default rate 100")
@@ -31,6 +32,8 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.count <= 10000 or args.rate is not None and not 0 <= args.rate <= 100:
         parser.error("count must be 1–10000 and rate must be 0–100")
+    if args.photo_pool is not None and (args.action not in ("open", "glitches", "measure") or not 1 <= args.photo_pool <= fixtures.MAX_PHOTO_POOL):
+        parser.error(f"--photo-pool needs open, glitches or measure and a size from 1 to {fixtures.MAX_PHOTO_POOL}")
     if args.compare and args.action != "measure":
         parser.error("--compare needs measure")
     if args.replay and args.action != "glitches":

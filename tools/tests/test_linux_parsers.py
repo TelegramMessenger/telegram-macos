@@ -29,12 +29,26 @@ def target(name, *dependencies, kind="regular"):
 
 
 class NativePreflightTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux-only parser runner")
+    def test_empty_shard_completes_without_toolchain(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch)
+            summary = folder / "summary.md"
+            environment = dict(os.environ, PATH=scratch, GITHUB_STEP_SUMMARY=str(summary))
+            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "PreviewRangesTests",
+                       "--shard", "2", "--shards", "2"]
+            result = subprocess.run(command, env=environment, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
+            self.assertIn("No parser suites assigned to shard 2 of 2.", result.stdout)
+            self.assertEqual(summary.read_text(encoding="utf-8"), result.stdout)
+
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("swift"), "needs native Swift on Linux")
     def test_missing_compilers_are_reported_without_traceback(self):
         with tempfile.TemporaryDirectory() as scratch:
             folder = Path(scratch)
             environment = dict(os.environ, PATH=str(folder))
-            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "ContentDigestTests"]
+            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "BoundedMemoryTests"]
             for missing in ("swift", "clang"):
                 if missing == "clang":
                     (folder / "swift").symlink_to(shutil.which("swift"))
@@ -88,7 +102,7 @@ class ClosureTests(unittest.TestCase):
         self.assertEqual(tool.closure(manifest, "CoreTests", "linux"), (["Core", "CoreTests", "Native"], ["Payload"], ["Loom"]))
         self.assertEqual(tool.closure(manifest, "CoreTests", "windows"), (["Core", "CoreTests", "Native", "Pipe"], ["Payload"], ["Loom"]))
         for suite in ["Core", "Missing"]:
-            with self.assertRaises(SystemExit):
+            with self.assertRaisesRegex(tool.ManifestError, "not a test target of Demo"):
                 tool.closure(manifest, suite, "linux")
 
     def test_follows_build_tool_plugins(self):
@@ -401,7 +415,7 @@ args = sys.argv[2:]
 if args == ["--version"]:
     print("fixture tools")
 elif "dump-package" in args:
-    print(json.dumps({"targets": [{"name": "ContentDigestTests", "type": "test", "dependencies": []}]}))
+    print(json.dumps({"targets": [{"name": "BoundedMemoryTests", "type": "test", "dependencies": []}]}))
 elif args[0] == "test":
     report = Path(args[args.index("--xunit-output") + 1])
     for key, path in (("XCTEST_REPORT", report), ("SWIFT_REPORT", report.with_name(report.stem + "-swift-testing.xml"))):
@@ -413,7 +427,7 @@ else:
 """, encoding="utf-8")
             prefix = [sys.executable, str(fixture)]
             command = [sys.executable, "-B", str(runner), "--prefix",
-                       subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix), "ContentDigestTests"]
+                       subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix), "BoundedMemoryTests"]
             env = os.environ.copy()
             for key in ("GITHUB_STEP_SUMMARY", "XCTEST_REPORT", "SWIFT_REPORT", "CHILD_CODE"):
                 env.pop(key, None)
@@ -434,7 +448,80 @@ else:
                 with self.subTest(values=values):
                     result = subprocess.run(command, env=env | values, capture_output=True, text=True, timeout=15)
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
-                    self.assertRegex(result.stdout, rf"\| ContentDigestTests \| .* \| \d+ \| \d+ \| {verdict} \|")
+                    self.assertRegex(result.stdout, rf"\| BoundedMemoryTests \| .* \| \d+ \| \d+ \| {verdict} \|")
+
+    def test_manifest_and_report_failures_fail_only_their_suite(self):
+        with tempfile.TemporaryDirectory(prefix="parser malformed report ") as folder:
+            root = Path(folder)
+            runner = root / "tools/test-linux-parsers"
+            runner.parent.mkdir()
+            shutil.copyfile(TOOLS / "test-linux-parsers", runner)
+            shutil.copyfile(TOOLS / "native_bash.py", runner.with_name("native_bash.py"))
+            package = root / "packages/RichTextEditorViews"
+            package.mkdir(parents=True)
+            (package / "Package.swift").touch()
+            fixture = root / "fixture.py"
+            fixture.write_text("""
+import json
+import os
+import sys
+from pathlib import Path
+args = sys.argv[2:]
+if args == ["--version"]:
+    print("fixture tools")
+elif "dump-package" in args:
+    marker = Path(__file__).with_name("manifest.failed")
+    if os.environ["REPORT_KIND"] == "manifest" and not marker.exists():
+        marker.touch()
+        sys.exit(1)
+    targets = [{"name": name, "type": "test", "dependencies": []}
+               for name in ("EditorButtonColorsTests", "EditorButtonLayoutTests")]
+    if os.environ["REPORT_KIND"] == "missing":
+        targets.pop(0)
+    elif os.environ["REPORT_KIND"] == "regular":
+        targets[0]["type"] = "regular"
+    print(json.dumps({"name": "RichTextEditorViews", "targets": targets}))
+elif args[0] == "test":
+    report = Path(args[args.index("--xunit-output") + 1])
+    passed = '<testsuite><testcase name="control"/></testsuite>'
+    malformed = '<?xml version="1.0"?><testsuites><testsuite><testcase name="interrupted">'
+    if report.stem == "EditorButtonColorsTests":
+        if os.environ["REPORT_KIND"] == "swift":
+            report.write_text(passed)
+            report.with_name(report.stem + "-swift-testing.xml").write_text(malformed)
+        else:
+            report.write_text(malformed)
+        sys.exit(int(os.environ["CHILD_CODE"]))
+    report.write_text(passed)
+else:
+    sys.exit("unexpected fixture command")
+""", encoding="utf-8")
+            prefix = [sys.executable, str(fixture)]
+            command = [sys.executable, "-B", str(runner), "--prefix",
+                       subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix),
+                       "EditorButtonColorsTests", "EditorButtonLayoutTests"]
+            env = os.environ.copy()
+            summary = root / "summary.md"
+            for kind, code in (("xctest", "1"), ("xctest", "0"), ("swift", "0"),
+                               ("manifest", "0"), ("missing", "0"), ("regular", "0")):
+                with self.subTest(kind=kind, code=code):
+                    summary.unlink(missing_ok=True)
+                    result = subprocess.run(command, env=env | {"GITHUB_STEP_SUMMARY": str(summary),
+                                           "REPORT_KIND": kind, "CHILD_CODE": code}, capture_output=True,
+                                            text=True, timeout=15)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    if kind == "manifest":
+                        self.assertIn("EditorButtonColorsTests: cannot read", result.stderr)
+                        self.assertIn("Package.swift", result.stderr)
+                    elif kind in ("missing", "regular"):
+                        self.assertIn("EditorButtonColorsTests: not a test target of RichTextEditorViews", result.stderr)
+                    else:
+                        self.assertIn("cannot read EditorButtonColorsTests test report", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    verdict = "failed" if kind in ("xctest", "swift") else "failed: manifest"
+                    self.assertRegex(result.stdout, rf"\| EditorButtonColorsTests \| .* \| 0 \| \d+ \| {verdict} \|")
+                    self.assertRegex(result.stdout, r"\| EditorButtonLayoutTests \| .* \| 1 \| \d+ \| passed \|")
+                    self.assertIn("| EditorButtonLayoutTests |", summary.read_text(encoding="utf-8"))
 
 
 class OverlapTests(unittest.TestCase):
@@ -445,7 +532,7 @@ class OverlapTests(unittest.TestCase):
             runner.parent.mkdir()
             shutil.copyfile(TOOLS / "test-linux-parsers", runner)
             shutil.copyfile(TOOLS / "native_bash.py", runner.with_name("native_bash.py"))
-            package = root / "packages/BoundedInflate"
+            package = root / "packages/RichTextEditorViews"
             package.mkdir(parents=True)
             (package / "Package.swift").touch()
             gate = root / "release-child"
@@ -462,7 +549,7 @@ if command == ["--version"]:
     print("fixture tools")
 elif "dump-package" in command:
     print(json.dumps({"targets": [{"name": name, "type": "test", "dependencies": []}
-                                 for name in ("ContentDigestTests", "BoundedMemoryTests")]}))
+                                 for name in ("EditorButtonColorsTests", "EditorButtonLayoutTests")]}))
 elif command[0] == "test":
     report = Path(command[command.index("--xunit-output") + 1])
     report.write_text('<testsuite><testcase name="one"/></testsuite>')
@@ -479,18 +566,18 @@ else:
 """, encoding="utf-8")
             prefix = [sys.executable, str(fixture)]
             command = [sys.executable, "-B", str(runner), "--prefix", subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix)]
-            report = root / ".build" / f"{tool.PLATFORM}-parsers" / "ContentDigestTests.xml"
+            report = root / ".build" / f"{tool.PLATFORM}-parsers" / "EditorButtonColorsTests.xml"
             env = os.environ.copy()
             env.pop("PARSER_FIXTURE_GATE", None)
             env.pop("GITHUB_STEP_SUMMARY", None)
-            first = subprocess.Popen([*command, "ContentDigestTests"], env=env | {"PARSER_FIXTURE_GATE": str(gate)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            first = subprocess.Popen([*command, "EditorButtonColorsTests"], env=env | {"PARSER_FIXTURE_GATE": str(gate)}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 deadline = time.monotonic() + 10
                 while not ready.exists() and first.poll() is None and time.monotonic() < deadline:
                     time.sleep(0.01)
                 self.assertTrue(ready.exists(), "the first fixture did not reach its report")
                 old = report.read_bytes()
-                second = subprocess.run([*command, "ContentDigestTests"], env=env, capture_output=True, text=True, timeout=10)
+                second = subprocess.run([*command, "EditorButtonColorsTests"], env=env, capture_output=True, text=True, timeout=10)
                 self.assertNotEqual(second.returncode, 0)
                 self.assertTrue(report.is_file(), "the overlapping run removed the active report")
                 self.assertEqual(report.read_bytes(), old)
@@ -504,12 +591,12 @@ else:
                     first.communicate()
                     raise
             self.assertEqual(first.returncode, 0, stderr)
-            self.assertRegex(stdout, r"\| ContentDigestTests \| .* \| 1 \| \d+ \| passed \|")
-            self.assertFalse(package.with_name(f"BoundedInflate.{tool.PLATFORM}").exists())
-            next_suite = subprocess.run([*command, "BoundedMemoryTests"], env=env, capture_output=True, text=True, timeout=15)
+            self.assertRegex(stdout, r"\| EditorButtonColorsTests \| .* \| 1 \| \d+ \| passed \|")
+            self.assertFalse(package.with_name(f"RichTextEditorViews.{tool.PLATFORM}").exists())
+            next_suite = subprocess.run([*command, "EditorButtonLayoutTests"], env=env, capture_output=True, text=True, timeout=15)
             self.assertEqual(next_suite.returncode, 0, next_suite.stderr)
             self.assertEqual(report.read_bytes(), old)
-            self.assertTrue(report.with_name("BoundedMemoryTests.xml").is_file())
+            self.assertTrue(report.with_name("EditorButtonLayoutTests.xml").is_file())
 
 
 class SubmoduleTests(unittest.TestCase):
@@ -521,7 +608,7 @@ class SubmoduleTests(unittest.TestCase):
             nested.mkdir()
             (nested / "runner.py").write_text('print("Tool version 1")\n', encoding="utf-8")
             prefix = f'"{sys.executable}" nested\\runner.py'
-            args = ["test-linux-parsers", "--prefix", prefix, "ContentDigestTests"]
+            args = ["test-linux-parsers", "--prefix", prefix, "BoundedMemoryTests"]
             def suite(entry, scratch, command):
                 self.assertEqual(command, [sys.executable, r"nested\runner.py"])
                 self.assertEqual(subprocess.check_output([*command, "swift", "--version"], text=True).strip(), "Tool version 1")
@@ -541,10 +628,13 @@ class SubmoduleTests(unittest.TestCase):
                  (["ChatCompactRulesTests"], True),
                  (["DraftSavesTests", "ChatCompactRulesTests", "--shards", "2", "--shard", "1"], False),
                  (["DraftSavesTests", "ChatCompactRulesTests", "--shards", "2", "--shard", "2"], True),
-                 (["BoundedMemoryTests"], False), (["UpdateDeltaTests"], True), (["WalletBackupEnvelopesTests"], False),
+                 (["BoundedMemoryTests"], False), (["UpdateDeltaTests"], True), (["WalletBackupEnvelopesTests"], True),
+                 (["ContentDigestTests"], True), (["CallRulesTests"], True), (["LoomDeveloperBridgeTests"], True),
                  (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "1"], True),
-                 (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "2"], False),
-                 (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "1"], False),
+                 (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "2"], True),
+                 (["BoundedMemoryTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "1"], False),
+                 (["BoundedMemoryTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "2"], True),
+                 (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "1"], True),
                  (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "2"], True)]
         with mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("ran a command")):
             for args, needs in cases:
@@ -563,13 +653,15 @@ class SubmoduleTests(unittest.TestCase):
                     tool.main()
             crate.touch()
             script = root / "rust/app/build.sh"
-            cases = [(args, False, ["ContentDigestTests", "bridge", "BoundedInflateTests", "PictureCompressionTests"]),
+            cases = [(args, False, ["bridge", "ContentDigestTests", "BoundedInflateTests", "PictureCompressionTests"]),
                      ([*args[:3], "DraftSavesTests", "AlbumGeometryTests"], False, ["DraftSavesTests", "bridge", "AlbumGeometryTests"]),
-                     (args, True, ["ContentDigestTests", "bridge"]),
-                     ([*args[:3], "ContentDigestTests", "TextDetectionTests"], False, ["ContentDigestTests", "bridge", "TextDetectionTests"]),
+                     (args, True, ["bridge"]),
+                     ([*args[:3], "ContentDigestTests", "TextDetectionTests"], False, ["bridge", "ContentDigestTests", "TextDetectionTests"]),
                      ([*args[:3], "TextDetectionTests"], True, ["bridge"]),
                      ([*args[:3], "QrStudioModelTests"], False, ["QrStudioModelTests"]),
                      ([*args[:3], "LoomAudioPayloadTests"], False, ["bridge", "LoomAudioPayloadTests"])]
+            for name in ("ContentDigestTests", "WalletBackupEnvelopesTests", "CallRulesTests", "LoomDeveloperBridgeTests"):
+                cases.append(([*args[:3], name], False, ["bridge", name]))
             for selected, fail, expected in cases:
                 events = []
 

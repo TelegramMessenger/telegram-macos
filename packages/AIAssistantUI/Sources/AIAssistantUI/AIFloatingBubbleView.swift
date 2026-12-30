@@ -123,7 +123,7 @@ final class AIFloatingBubbleView {
             state: ["bubble": source.encoded],
             images: AIDuckImages(prefix: AIDuckFrost.imagePrefix, image: { [weak frost] in frost?.image(named: $0) }, fallback: images),
             layers: { [weak self] element in
-                self?.hostedLayer(named: element.style.image)
+                self?.hostedLayer(named: element.image)
             },
             prefetchImages: false
         ) else {

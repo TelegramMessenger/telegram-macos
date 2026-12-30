@@ -1,5 +1,4 @@
 import ChatModeTypes
-import Colors
 import InlineStickerLayer
 import HiddenChats
 import InputDataUI
@@ -26,13 +25,9 @@ private final class PeerMediaGiftsChipImages {
     }
 
     func update(collections: [StarGiftCollection]) {
-        var next: [Int32: TelegramMediaFile] = [:]
-        for item in collections {
-            if let icon = item.icon {
-                next[item.id] = icon
-            }
-        }
-        files = next
+        files = Dictionary(collections.compactMap { item in
+            item.icon.map { (item.id, $0) }
+        }, uniquingKeysWith: { _, last in last })
     }
 
     func source(fallback: LoomImageSource?) -> LoomImageSource {
@@ -46,7 +41,9 @@ private final class PeerMediaGiftsChipImages {
 
     private func loadChip(_ name: String, size: CGSize, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let chip: InlineStickerItemLayer
-        func show(_ image: LoomPixelImage) { update(image, false) }
+        func show(_ image: LoomPixelImage) {
+            update(image, false)
+        }
         if let context, name.hasPrefix(Self.collectionPrefix), let id = Int32(name.dropFirst(Self.collectionPrefix.count)), let file = files[id] {
             chip = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: .framesCount(1), contentDidUpdate: show)
         } else if let context, name.hasPrefix(Self.addPrefix), let tint = GiftCardsLoom.hexColor(name.dropFirst(Self.addPrefix.count)) {
@@ -118,7 +115,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
                                        "canManageGifts": .bool(model?.groupAccess.canManageGifts == true)]))
         chipImages.update(collections: items)
         giftCards.keep(keys)
-        return ["linkPrefix": .string(context.meUrlPrefix), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
+        return ["linkPrefix": .string(context.meUrlPrefix), "boostLevel": .optionalInt((model as? TelegramChannel)?.approximateBoostLevel), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
                 "profileCardColor": surface.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
                 "profileLabelColor": label.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
                 "cardInk": LoomColorComponents.rgbaRecord((surface.map { PlatformColor($0) } ?? theme.colors.accent).readableInk),
@@ -162,54 +159,24 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         LoomScreens.present(modal, for: context.hostWindow)
     }
 
-    private func presentGiftModal(_ controller: ModalPresentable, source: LoomModalSource) {
-        presentedGiftModal = controller
-        LoomScreens.present(controller, for: context.hostWindow, source: source)
-    }
-
     func openGift(_ option: Gift, _ giftKey: String, _ toPeer: EnginePeer, _ folder: ProfileGiftsContext, _ call: LoomCall) {
         guard presentedGiftModal?.modal == nil else { return }
         let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
         let view = call.origin as? LoomView
-        let elementId = "gift." + giftKey
-        let source = view.map { LoomModalSource.element(elementId, in: $0) } ?? .automatic
+        let source = view.map { LoomModalSource.element("gift." + giftKey, in: $0) } ?? .automatic
 
-        let transaction = StarsContext.State.Transaction(
-            flags: [],
-            id: "",
-            count: .init(amount: .init(value: option.gift.generic?.price ?? 0, nanos: 0), currency: .stars),
-            date: option.date,
-            peer: .peer(toPeer),
-            title: "",
-            description: nil,
-            photo: nil,
-            transactionDate: nil,
-            transactionUrl: nil,
-            paidMessageId: nil,
-            giveawayMessageId: nil,
-            media: [],
-            subscriptionPeriod: nil,
-            starGift: option.gift,
-            floodskipNumber: nil,
-            starrefCommissionPermille: nil,
-            starrefPeerId: nil,
-            starrefAmount: nil,
-            paidMessageCount: nil,
-            premiumGiftMonths: nil,
-            adsProceedsFromDate: nil,
-            adsProceedsToDate: nil
-        )
+        let transaction = StarsContext.State.Transaction.giftPlaceholder(option.gift, amount: option.gift.generic?.price ?? 0, date: option.date, peer: .peer(toPeer))
 
-        switch option.gift {
+        let modal = switch option.gift {
         case let .unique(gift):
-            if let controller = LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": option.gift, "source": StarGiftNftSource.quickLook(toPeer, gift), "transaction": transaction, "purpose": profileGiftPurpose(option, sender: fromPeer, refunded: false), "giftsContext": folder as Any, "pinnedInfo": option.reference.map { GiftPinnedInfo(pinnedInfo: option.pinnedToTop, reference: $0) } as Any]) {
-                presentGiftModal(controller, source: source)
-            }
+            LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": option.gift, "source": StarGiftNftSource.quickLook(toPeer, gift), "transaction": transaction, "purpose": profileGiftPurpose(option, sender: fromPeer, refunded: false), "giftsContext": folder as Any, "pinnedInfo": (album == -1 ? option.reference : nil).map { GiftPinnedInfo(pinnedInfo: option.pinnedToTop, reference: $0) } as Any])
         default:
-            if let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": fromPeer as Any, "transaction": transaction, "purpose": profileGiftPurpose(option, sender: nil, refunded: option.isRefunded), "reference": option.reference as Any, "profileContext": folder as Any]) {
-                presentGiftModal(modal, source: source)
-            }
+            LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": fromPeer as Any, "transaction": transaction, "purpose": profileGiftPurpose(option, sender: nil, refunded: option.isRefunded), "reference": option.reference as Any, "profileContext": folder as Any])
+        }
+        if let modal {
+            presentedGiftModal = modal
+            LoomScreens.present(modal, for: context.hostWindow, source: source)
         }
     }
 

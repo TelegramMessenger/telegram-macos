@@ -81,3 +81,15 @@ test "a call that was made leaves no question behind" {
     expectCall("account.nextResetCode", count: 1)
     expect(state("info").hash == "h2" && state("error") == "" && !element("askCode").exists)
 }
+
+test "Send and Return on an empty field ask Telegram nothing" {
+    handle("primary")
+    handle("fieldKey", args: ["return", "code", true])
+    advance(10)
+    expectCall("account.cancelReset", count: 0)
+    expectCall("ui.shake", args: ["code"], count: 2)
+    expect(state("checking") == false && state("error") == "")
+    handle("input", args: ["code", 5])
+    advance(10)
+    expectCall("account.cancelReset", args: ["h", "accountReset.code"], count: 1)
+}

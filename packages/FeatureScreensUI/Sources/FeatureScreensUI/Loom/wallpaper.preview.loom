@@ -49,6 +49,8 @@ state selectedColor = nil
 state forBoth = false
 state mode = "normal"
 state phase = 0
+state explicitlyNone = false
+state invertedPattern = false
 state hexText = ""
 state hexFor = ""
 state opened = nil
@@ -125,7 +127,10 @@ on dismiss() {
 }
 on discarded() { ui.done() }
 
+func incompleteColor() = mode == "color" && count(data.argb) > 0 && parseHex(hexText) == nil
+
 on share() {
+    if incompleteColor() { ui.shake("colors.hex"); return }
     let link = shareLink(data)
     if link != "" {
         ui.share(link)
@@ -152,7 +157,7 @@ on togglePattern() {
             mode = "normal"
         } else {
             mode = "pattern"
-            if !data.hasPattern && count(data.patterns) > 0 {
+            if !explicitlyNone && !data.hasPattern && count(data.patterns) > 0 {
                 wallpaperPreview.selectPattern(data.patterns[0].id)
             }
         }
@@ -218,7 +223,10 @@ on hex(id, text) {
 }
 
 on selectPattern(id) {
+    explicitlyNone = id == "none"
+    let angle = explicitlyNone && data.hasPattern && count(data.argb) == 2 ? data.rotation : nil
     wallpaperPreview.selectPattern(id)
+    if angle != nil { wallpaperPreview.rotate(angle) }
 }
 
 on sliderChange(id, value) {
@@ -228,11 +236,14 @@ on sliderChange(id, value) {
 }
 
 on setIntensity(value) {
-    wallpaperPreview.setIntensity(clamp(round(value), 0, 100))
+    let intensity = data.wallpaperIntensity ?? 0
+    if intensity != 0 { invertedPattern = intensity < 0 }
+    let strength = clamp(round(value), 0, 100)
+    wallpaperPreview.setIntensity(invertedPattern ? -strength : strength)
 }
 
 on apply() {
-    if mode == "color" && count(data.argb) > 0 && parseHex(hexText) == nil { ui.shake("colors.hex"); return }
+    if incompleteColor() { ui.shake("colors.hex"); return }
     if forBoth && !data.premium {
         navigate.premium("settings", true)
     } else {
@@ -386,12 +397,12 @@ ZStack(alignment: .topLeading) {
                         VStack(spacing: 3) {
                             Label(text: l10n("Chat.WP.Intensity"), role: .secondary)
                                 .accessibility(role: "none")
-                            LineSlider(id: "intensity-slider", value: data.intensity, step: 5, role: "preview")
+                            let strength = abs(data.wallpaperIntensity ?? 50)
+                            LineSlider(id: "intensity-slider", value: strength, step: 5, role: "preview", label: l10n("Chat.WP.Intensity"), spoken: "\(strength)%")
                                 .id("intensity-slider")
                                 .frame(height: 12)
                                 .fillWidth()
                                 .margin(h: 4)
-                                .accessibility(l10n("Chat.WP.Intensity"), value: "\(data.intensity)%")
                         }
                             .padding(h: 10, top: 10)
                             .fillWidth()

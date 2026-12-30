@@ -63,7 +63,7 @@ component CalendarMonthWheel(items, selected, id) {
                     .frame(width: 170, height: 44).opacity(distance == 0 ? 1 : abs(distance) == 1 ? 0.65 : 0.3)
                     .pressOpacity(1).pressScale(1).hoverColor("#00000000").ripple("#00000000")
                     .onTap { if valid { emit("wheelChoice", id, item.value) } }.disabled(!valid)
-                    .accessibility(item.title ?? "", role: "button").id(id + "." + str(index))
+                    .accessibility(item.title ?? "", role: valid ? "radioButton" : "none", value: distance == 0 ? 1 : 0).id(id + "." + str(index))
             }
         }
         VStack(spacing: 0) {

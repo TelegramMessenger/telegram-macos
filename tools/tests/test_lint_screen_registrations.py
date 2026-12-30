@@ -84,12 +84,50 @@ class ScreenRegistryLintTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("library toy is bound to ToyUI.Missing", output)
 
+    def test_a_duplicate_library_name_cannot_hide_a_missing_class(self):
+        missing = {"name": "toy", "binding": "ToyUI.Missing"}
+        bound = {"name": "toy", "binding": "ToyUI.ToySession"}
+        for entries in ([missing, bound], [bound, missing], [bound, bound], [{"name": "toy"}, bound]):
+            for catalog in (entries, {"libraries": entries}):
+                with self.subTest(catalog=catalog):
+                    self.catalog(catalog)
+                    self.assertEqual(self.run_lint("--ci"), (1, "error: %s entry 2: duplicate library 'toy'\n" % lint.CATALOG))
+
+    def test_different_libraries_can_share_a_bound_class(self):
+        self.catalog([{"name": name, "binding": "ToyUI.ToySession"} for name in ("toy", "other")])
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
     def test_a_document_host_must_name_a_bound_library_class(self):
         document = "packages/ToyUI/Sources/ToyUI/Loom/toy.home.loom"
         self.write(document, 'meta host = "ToyUI.ToySession"\n')
         self.assertEqual(self.run_lint("--ci")[0], 0)
         self.write(document, 'meta host = "ToyUI.Missing"\n')
         self.assertIn("meta host names ToyUI.Missing", self.run_lint("--ci")[1])
+
+    def test_a_broken_catalog_is_reported_without_a_traceback(self):
+        for text, reason in (("[{", "is not valid JSON"), ('{"libraries": {}}', "expected a list of libraries"),
+                             ('[{"binding": "ToyUI.ToySession"}]', "entry 1: needs a name"), ('["toy"]', "entry 1: needs a name")):
+            with self.subTest(text=text):
+                self.write(lint.CATALOG, text)
+                status, output = self.run_lint("--ci")
+                self.assertEqual(status, 1)
+                self.assertTrue(output.startswith("error: " + lint.CATALOG), output)
+                self.assertIn(reason, output)
+
+    def test_a_binding_that_is_not_a_class_name_is_reported_without_a_traceback(self):
+        for binding in (["ToyUI.ToySession"], {"class": "ToyUI.ToySession"}, 7, True, [], {}, 0, False):
+            with self.subTest(binding=binding):
+                self.catalog([{"name": "ui"}, {"name": "toy", "binding": binding}])
+                status, output = self.run_lint("--ci")
+                self.assertEqual(status, 1)
+                self.assertEqual(output, "error: %s entry 2: binding must be a class name\n" % lint.CATALOG)
+        self.catalog([{"name": "toy", "binding": None}, {"name": "ui", "binding": ""}])
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
+    def test_a_root_that_is_not_a_checkout_is_reported_without_a_traceback(self):
+        status, output = self.run_lint("--root", str(self.root / "missing"), "--ci")
+        self.assertEqual(status, 1)
+        self.assertTrue(output.startswith("error: git ls-files failed"), output)
 
     def test_comments_and_strings_are_masked_for_calls_and_bindings(self):
         self.write(SESSION, "/*\nfinal class ToySession: LoomBoundLibrary {\n}\n*/\n")

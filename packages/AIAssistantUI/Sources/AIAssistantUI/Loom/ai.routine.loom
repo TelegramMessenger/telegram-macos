@@ -38,8 +38,8 @@ func intervalMenu(kind, current) {
 
 func editorRoutineTitle(item) = routineTitle([...item, "chatCount": count(item.chats)])
 func includesEveryChat() = allChats ?? (routine.chats == nil)
-func fields() = [name, instructions, everyMinutes, nextRun, includesEveryChat(), map(chats, "id")]
-func hasDraft() = !saving && opened != nil && fields() != opened
+func fields() = [trim(name), trim(instructions), everyMinutes, nextRun, includesEveryChat(), map(chats, "id")]
+func hasDraft() = opened != nil && fields() != opened
 
 on appear() {
     heading = editorRoutineTitle(routine)

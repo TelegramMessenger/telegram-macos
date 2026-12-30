@@ -15,7 +15,6 @@ public struct LoomShareStyle: Equatable {
 
     public let kind: String
     public let colorId: Int32?, backdropId: Int32?
-    public let themeId: String?
     public let giftId: Int64?
     public let emoji: [Symbol]
     public let gifts: [Int64]
@@ -37,9 +36,7 @@ public struct LoomShareStyle: Equatable {
         giftId = fields["giftId"]?.asString.flatMap { Int64($0) }
         colorId = fields["colorId"]?.asInt.flatMap(Int32.init(exactly:))
         backdropId = fields["backdropId"]?.asInt.flatMap(Int32.init(exactly:))
-        themeId = fields["themeId"]?.asString
-        guard emoji.count == symbols.count, gifts.count == ids.count, (themeId?.utf8.count ?? 0) <= 256,
-              kind != "gift" || giftId != nil else { return nil }
+        guard emoji.count == symbols.count, gifts.count == ids.count, kind != "gift" || giftId != nil else { return nil }
         placeholder = fields["placeholder"] == true
         loaded = fields["loaded"] == true
         ready = fields["ready"] == true

@@ -409,7 +409,7 @@ struct ChatLoomDrawnAudio {
             return (id: id, layout: layout)
         }
         guard batch.count == entries.count else { return .unsupported }
-        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
+        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: images, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost) { admitted in
             var pictures: [LoomPixelImage] = []
             guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }

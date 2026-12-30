@@ -1,12 +1,9 @@
-import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
-import TelegramUtils
 
 final class GiftAlbums {
     private let engine: TelegramEngine
@@ -75,7 +72,7 @@ final class GiftAlbums {
             let key = "\(gift.gift.id)_\(gift.date)_\(index)"
             shown[key] = gift
             guard case let .record(card) = page.card(gift, key) else { return .null }
-            return .record(card.merging(["hasReference": .bool(gift.reference != nil), "isUnique": .bool(gift.gift.unique != nil),
+            return .record(card.merging(["hasReference": .bool(gift.reference != nil), "isUnique": .bool(gift.gift.unique != nil), "slug": .optionalString(gift.gift.unique?.slug),
                                          "collectionIds": .list((gift.collectionIds ?? []).map { .integer($0) })]))
         }
         let mine = peer?.id == engine.account.peerId

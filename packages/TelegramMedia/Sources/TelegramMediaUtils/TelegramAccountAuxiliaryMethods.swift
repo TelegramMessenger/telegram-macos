@@ -17,10 +17,16 @@ func removeAbandonedCopies(in store: EngineMediaBoxPlaintextLeaseStore) {
     store.removeAbandonedProcessDirectories()
 }
 
+private let mediaAccounts = Atomic<[ObjectIdentifier: () -> Account?]>(value: [:])
+
 public let telegramAccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResource: { postbox, resource, range, tag in
     switch resource {
     case let resource as LocalFileGifMediaResource: return fetchGifMediaResource(resource: resource)
-    case let resource as LocalFileArchiveMediaResource: return fetchArchiveMediaResource(resource: resource)
+    case let resource as LocalFileArchiveMediaResource:
+        let account = mediaAccounts.with { $0[ObjectIdentifier(postbox)] }
+        return fetchArchiveMediaResource(resource: resource) {
+            if let account = account?() { resource.finishStorage(in: TelegramEngine(account: account)) }
+        }
     case let resource as LocalFileVideoMediaResource: return fetchMovMediaResource(resource: resource)
     case let resource as LottieSoundMediaResource: return fetchLottieSoundData(resource: resource)
     case is LocalFileMediaResource: return .fail(.generic)
@@ -35,6 +41,11 @@ public let telegramAccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResour
 })
 
 public func setupMedia(_ account: Account) {
+    _ = mediaAccounts.modify {
+        var live = $0.filter { $0.value() != nil }
+        live[ObjectIdentifier(account.postbox)] = { [weak account] in account }
+        return live
+    }
     setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: { [weak account] _, _, ref, opp in
         account.map { transformOutgoingMessageMedia(engine: TelegramEngine(account: $0), reference: ref, opportunistic: opp) } ?? .single(nil)
     })

@@ -88,7 +88,7 @@ final class EditorWindow {
     var content: LoomHost? { window.root }
     func add(_ view: LoomHostView) { window.root.addSubview(view) }
     func focus(_ view: LoomView?) { _ = window.makeFirstResponder(view) }
-    func press(_ view: LoomView, at point: CGPoint) throws { window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.leftMouseDown.mask, kind: .leftMouseDown, hostWindow: window, clickCount: 1, location: view.convert(point, to: nil))) }
+    func press(_ view: LoomView, at point: CGPoint) throws { window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.mouseDown.mask, kind: .mouseDown, hostWindow: window, clickCount: 1, location: view.convert(point, to: nil))) }
 
     func pressShiftReturn(in view: LoomView) throws {
         XCTAssertTrue(window.makeFirstResponder(view))

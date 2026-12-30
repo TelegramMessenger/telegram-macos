@@ -67,8 +67,8 @@ final class ChatWindowsTests: WiringTestCase {
         Platform.install(Platform.headless(filePanels: DesktopFilePanels(startOpen: { _, _, panel in started(panel) })))
     }
 
-    private func addSheet(_ id: String) {
-        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
+    private func addSheet(_ id: String, _ meta: String = "") {
+        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\n\(meta)\nRect()"), header: LoomScreenHeader(id: id))
         addTeardownBlock { LoomScreenIndex.added[id] = nil }
     }
 
@@ -112,6 +112,19 @@ final class ChatWindowsTests: WiringTestCase {
         settle()
         XCTAssertFalse(OpenedScreen.opened.contains { $0.id == "input.password" })
         XCTAssertFalse(made[0].isVisible)
+    }
+
+    func testAPaymentKeepsItsConfirmationWhenTheWindowOfItsChatCloses() throws {
+        try open(accounts: 1)
+        request(friend)
+        let pages = try [("gift", ""), ("payment", "meta closable = false"), ("confirmation", "")].map { id, meta in
+            addSheet(id, meta)
+            return try XCTUnwrap(LoomScreens.present(id, context: parents[0], window: made[0]))
+        }
+        defer { pages.forEach { $0.close() } }
+        made[0].close()
+        XCTAssertFalse(made[0].isVisible)
+        XCTAssertEqual(pages.map { $0.modal?.isClosing == false }, [false, true, !PlatformShareMessage.isWindows], "Windows closes the pages of a window with it")
     }
 
     @available(macOS 12, *)

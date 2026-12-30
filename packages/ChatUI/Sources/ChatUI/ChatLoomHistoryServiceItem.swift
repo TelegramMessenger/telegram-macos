@@ -80,7 +80,11 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
             "w": .double(width), "text": Self.dimensions(textSize), "measured": .double(prepared.layout.size.height),
             "bubbled": .bool(isBubbled), "vertical": .bool(entry.additionalData.monoforumState == .vertical),
             "wallet": walletTransferData.map { Self.dimensions(CGSize(width: $0.width, height: $0.height)) } ?? .null,
-            "reactions": Self.dimensions(reactionsLayout?.size ?? .zero)
+            "reactions": Self.dimensions(reactionsLayout?.size ?? .zero),
+            "similar": .int(similar?.channels.count ?? 0),
+            "hidden": .bool(similar?.isHidden ?? false),
+            "total": .int(Int(similar?.count ?? 0)),
+            "premium": .bool(similar != nil && context.isPremium)
         ])])
     }
 
@@ -109,6 +113,29 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         guard chatInteraction.presentation.selectionState != nil, isSelectable else { return false }
         toggleSelect()
         return true
+    }
+
+    var similar: RecommendedChannels? { entry.additionalData.recommendedChannels.flatMap { $0.channels.isEmpty ? nil : $0 } }
+
+    func similarStrip(_ frame: CGRect, more: Value) -> LoomRecord {
+        [
+            "x": .double(frame.minX), "y": .double(frame.minY), "w": .double(frame.width), "h": .double(frame.height), "more": more,
+            "channels": .list((similar?.channels ?? []).map { channel in
+                .record(["id": .string(String(channel.peer.id.toInt64())), "image": .string(ChatLoomDrawnChromeAvatars.name(channel.peer._asPeer(), message: nil)),
+                         "title": .string(channel.peer._asPeer().displayTitle), "subscribers": .int(Int(channel.subscribers))])
+            })
+        ]
+    }
+
+    func openSimilar(_ target: String) {
+        guard let similar, let peerId = firstMessage?.id.peerId, chatInteraction.presentation.selectionState == nil else { return }
+        if target == "toggle" {
+            _ = context.engine.peers.toggleRecommendedChannelsHidden(peerId: peerId, hidden: !similar.isHidden).start()
+        } else if target == "premium" {
+            context.showPremium(.recommended_channels)
+        } else if let id = Int64(target) {
+            chatInteraction.openInfo(EnginePeer.Id(id), true, nil, nil)
+        }
     }
 
     var servicePill: Value {

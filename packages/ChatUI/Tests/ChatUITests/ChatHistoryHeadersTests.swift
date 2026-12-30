@@ -40,9 +40,7 @@ extension ChatHistoryMediaModeTests {
         applyMacEnglishStrings()
         let window = UITestBootstrap.window(size: size, deferred: false)
         let group = try resizeConversation(id: 773, title: "Headers")
-        let model = try ChatLoomHistoryModel(frame: XCTUnwrap(window.contentView).bounds)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: group.interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.contentView?.addSubview(model.container)
+        let (model, host) = try UITestBootstrap.historyHost(group.interaction.context, in: window, size: size)
         let overlay = try host.pinsInScene()
         let presentation = theme.new()
         func message(_ id: Int32) throws -> HostedRowItem {

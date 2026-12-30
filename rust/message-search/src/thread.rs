@@ -43,15 +43,12 @@ pub fn thread(messages: &[Answer<'_>], root: &str, most_depth: i64, most_nodes: 
         }
     }
     let Some(first) = found else { return Some(Thread::default()) };
-    for children in answers.values_mut() {
-        children.sort_by_key(|&index| (messages[index].timestamp, messages[index].id));
-    }
     let mut visited = HashSet::from([messages[first].id]);
     let mut queue = VecDeque::from([(first, None, 0)]);
     let mut thread = Thread { root: Some(first), ..Thread::default() };
     while let Some((message, parent, depth)) = queue.pop_front() {
         let id = messages[message].id;
-        let direct: Vec<usize> = answers
+        let mut direct: Vec<usize> = answers
             .get(id)
             .into_iter()
             .flatten()
@@ -62,7 +59,8 @@ pub fn thread(messages: &[Answer<'_>], root: &str, most_depth: i64, most_nodes: 
             answers.remove(id);
         }
         let mut admitted = Vec::new();
-        if depth < most_depth {
+        if depth < most_depth && visited.len() < most_nodes {
+            direct.sort_by_key(|&index| (messages[index].timestamp, messages[index].id));
             for &child in &direct {
                 if visited.len() >= most_nodes {
                     thread.truncated = true;

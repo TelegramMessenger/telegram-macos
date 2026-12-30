@@ -75,7 +75,12 @@ on toggle(id) {
     if id == "learnUsage" { ai.set(id, !learnUsageEnabled(), "memoryFailed") }
 }
 
-on input(id, length) { if id == "key" && checking { keyEdited = true } }
+on input(id, length) {
+    if id == "key" {
+        if checking { keyEdited = true }
+        error = ""
+    }
+}
 on link(url) { navigate.link(url) }
 on memoryFailed(failure) { ui.toast(settingsError(failure)) }
 on clearConfirmed() { ai.clearHistory() }

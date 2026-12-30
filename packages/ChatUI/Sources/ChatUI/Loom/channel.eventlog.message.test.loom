@@ -20,6 +20,10 @@ test "only finite active restrictions have a local short expiry" {
     expect(plainText(memberSpans(["kind": "restriction", "member": ["id": "9", "title": "Ana", "username": "a"], "flags": 5, "until": 1796000000])) == "Banned Ana (@a)")
 }
 
+test "a cleared member tag is a removal" {
+    expect(plainText(memberSpans(["kind": "rank", "member": ["id": "9", "title": "Ana"], "prevRank": "Host", "rank": nil])) == "Ana\n- Title")
+}
+
 test "rights use the original order and an unchanged rank has no diff" {
     expect(plainText(memberSpans(["kind": "promotion", "member": ["id": "9", "title": "Ana", "username": "a"], "prevRank": "Mod", "rank": "Mod", "prevFlags": 16, "flags": 9])) == "changed privileges for Ana (@a):\n+ Change Info\n+ Delete Messages\n- Ban Users")
     expect(plainText(memberSpans(["kind": "promotion", "member": ["id": "9", "title": "Ana", "username": "a"], "prevRank": "Mod", "prevFlags": 1, "flags": 1])) == "changed custom title for (@a): admin")
@@ -48,6 +52,10 @@ test "translated member links preserve placeholder order and exclude incidental 
 test "description mentions and hashtags after emoji keep separate targets" {
     expect(infoSpans("🐈 @maya #studio and @maya") == [["text": "🐈 "], ["text": "@maya", "link": "@maya"], ["text": " "], ["text": "#studio", "link": "#studio"], ["text": " and "], ["text": "@maya", "link": "@maya"]])
     expect(plainText(infoSpans("contact@telegram.org")) == "contact@telegram.org")
+}
+
+test "a public approval needs no invitation URL" {
+    expect(plainText(summarySpans([["kind": "approved", "actor": ["id": "5", "title": "Ana"], "member": ["id": "9", "title": "Max"]]], true, false, "99", "1")) == "Ana was accepted to the group")
 }
 
 test "the actor and identically named authors are linked by peer id" {
@@ -91,11 +99,21 @@ test "a change of the links names the ones that were switched on or off" {
     expect(last(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": [], "links": ["daily"]]], false, false, "99", "1")) == ["text": "@daily", "link": "@daily"])
 }
 
+test "simultaneous profile edits include the emoji" {
+    expect(plainText(summarySpans([["kind": "profileColor", "actor": ["id": "5", "title": "Ana"], "prevColor": 1, "color": 2, "icon": 8]], true, false, "99", "1")) == "Ana changed the profile color\nAna changed the background emoji of the profile")
+}
+
 test "a new volume names the person and the volume, a renewed subscription its end" {
     expect(plainText(summarySpans([["kind": "callVolume", "actor": ["id": "5", "title": "Ana"], "member": ["id": "9", "title": "Max"], "volume": 4950]], true, false, "99", "1")) == "Ana set the volume of Max in a video chat to 50%")
     expect(summarySpans([["kind": "callVolume", "actor": ["id": "5", "title": "Ana"], "volume": 4950]], true, false, "99", "1") == [])
     expect(plainText(summarySpans([["kind": "subscription", "actor": ["id": "5", "title": "Ana"]]], false, false, "99", "1")) == "Ana extended the subscription")
     expect(plainText(summarySpans([["kind": "subscription", "actor": ["id": "5", "title": "Ana"], "until": 1796000000]], false, false, "99", "1")) == "Ana extended the subscription until " + formatDate(1796000000, "shortDateTime"))
+}
+
+test "custom emoji among the allowed reactions are drawn, and copied by name" {
+    expect(summarySpans([["kind": "reactions", "actor": ["id": "5", "title": "Ana"], "reactions": ["👍", "custom:7", "custom:8", "stars"]]], true, false, "99", "1") ==
+        [["text": "Ana", "link": "peer:5"], ["text": " updated the list of allowed reactions to: "], ["text": "👍"], ["text": ", "], ["text": "🤡", "emoji": "7"], ["text": ", "], ["text": "🤡", "emoji": "8"], ["text": ", "], ["text": "⭐️"]])
+    expect(plainText([["text": "👍"], ["text": ", "], ["text": "🤡", "emoji": "7"]]) == "👍, Custom Emoji")
 }
 
 test "every change of a topic has a line of its own" {
@@ -108,4 +126,9 @@ test "every change of a topic has a line of its own" {
     expect(plainText(summarySpans([["kind": "topicDeleted", "actor": ["id": "5", "title": "Ana"], "value": "Plans"]], true, false, "99", "1")) == "Ana deleted the topic \"Plans\"")
     expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Ideas", "value": "Plans"]], true, false, "99", "1")) == "Ana pinned the topic \"Plans\"")
     expect(plainText(summarySpans([["kind": "topicPinned", "actor": ["id": "5", "title": "Ana"], "old": "Plans"]], true, false, "99", "1")) == "Ana unpinned the topic \"Plans\"")
+}
+
+test "the right to edit tags is named when it is given or taken" {
+    expect(rightsDiff(["flags": 262145, "prevFlags": 1], false) == "\n+ Edit Member Tags")
+    expect(rightsDiff(["flags": 1, "prevFlags": 262145], false) == "\n- Edit Member Tags")
 }

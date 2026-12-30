@@ -84,14 +84,18 @@ public final class WindowColumns: LoomSplitDelegate {
         if !host.isHiddenOrHasHiddenAncestor && (taken == nil || taken === holder) { host.window?.makeFirstResponder(field) }
     }
 
+    public func resizeList() {
+        let width = settings.width()
+        if split.state == .dual { split.updateStartSize(size: CGSize(width: width, height: width), pane: list()) }
+    }
+
     public func splitViewIsCanMinimisize() -> Bool { canFold() }
 
     public func splitViewShouldResize(at point: CGPoint) {
         guard !settings.isNarrow() else { return }
         let leading = split.fixedLeadingWidth, widest = split.bounds.width - Self.minimumSize.width - leading
-        let width = min(max(point.x - leading, Self.listMinimum), widest).rounded()
-        settings.setWidth(width)
-        split.updateStartSize(size: CGSize(width: width, height: width), pane: list())
+        settings.setWidth(min(max(point.x - leading, Self.listMinimum), widest).rounded())
+        resizeList()
     }
 
     public func splitResizeCursor(at point: CGPoint) -> LoomSplitCursor? {

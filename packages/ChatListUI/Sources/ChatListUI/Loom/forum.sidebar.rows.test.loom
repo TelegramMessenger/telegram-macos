@@ -21,3 +21,13 @@ test "the menu of a person in the direct messages of a channel reads that person
     handle("rowMenuPick", args: [["read"]])
     expectEvent("rowMenuPick", args: [["read"]])
 }
+
+test "the topic that is open shows its last message and the others their drafts" {
+    handle("update", args: [[["id": "t.5", "title": "Anna", "label": nil, "next": "", "avatar": "", "badge": "", "date": "", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Draft: see you"]], "withoutDraft": ["id": "t.5", "title": "Channel", "label": "Channel, 3", "avatar": "", "badge": "", "date": "12:04", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Nine o'clock"]]]],
+        ["id": "t.6", "title": "Anna", "label": nil, "next": "", "avatar": "", "badge": "", "date": "", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Draft: see you"]], "withoutDraft": ["id": "t.6", "title": "Channel", "label": "Channel, 3", "avatar": "", "badge": "", "date": "12:04", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Nine o'clock"]]]]], "t.5", false, false, 320])
+    expect(element("t.5").text == "Anna 12:04 Nine o'clock")
+    expect(element("t.6").text == "Anna Draft: see you")
+    handle("select", args: ["t.6"])
+    expect(element("t.5").text == "Anna Draft: see you")
+    expect(element("t.6").text == "Anna 12:04 Nine o'clock")
+}

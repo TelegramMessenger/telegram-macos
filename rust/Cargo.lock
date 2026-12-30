@@ -521,6 +521,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-digests"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-display-layout"
 version = "0.1.0"
 
@@ -602,6 +606,9 @@ dependencies = [
 [[package]]
 name = "telegram-export-archive"
 version = "0.1.0"
+dependencies = [
+ "telegram-digests",
+]
 
 [[package]]
 name = "telegram-export-text"
@@ -641,6 +648,14 @@ name = "telegram-frame-pixels"
 version = "0.1.0"
 dependencies = [
  "telegram-picture-filters",
+]
+
+[[package]]
+name = "telegram-frame-source"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+ "telegram-sticker-frames",
 ]
 
 [[package]]
@@ -1077,10 +1092,12 @@ dependencies = [
  "telegram-chat-changes",
  "telegram-chat-position",
  "telegram-clipboard-format",
+ "telegram-clipboard-links",
  "telegram-clipboard-pictures",
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",
+ "telegram-digests",
  "telegram-document-records",
  "telegram-document-text",
  "telegram-draft-blocks",
@@ -1099,6 +1116,7 @@ dependencies = [
  "telegram-formula-raster",
  "telegram-formulas",
  "telegram-frame-pixels",
+ "telegram-frame-source",
  "telegram-frost-mask",
  "telegram-gift-background",
  "telegram-h264-units",

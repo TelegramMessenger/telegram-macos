@@ -16,7 +16,7 @@ scenario "forwardProtected" {
 }
 
 scenario "edit" {
-    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "edit", "media": true, "inverted": true, "added": true]])
+    state(acc: ["width": 380, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": nil, "menu": ["kind": "edit", "media": true, "movesCaption": true, "inverted": true, "added": true]])
 }
 
 scenario "reply" {

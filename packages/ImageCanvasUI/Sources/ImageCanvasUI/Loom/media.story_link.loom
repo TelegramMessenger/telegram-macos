@@ -23,12 +23,13 @@ state below = false
 state large = true
 state valid = false
 state opened = nil
+state answered = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func url() = messages.linkAddress(address)
 func loaded() = preview != nil && preview.url == url() && url() != ""
 func rearranged(page) = page != nil && [visible, below, large] != [page.visible, page.below, page.large]
-func hasDraft() = opened != nil && ([address, label] != opened || rearranged(preview?.page))
+func hasDraft() = opened != nil && ([address, trim(label)] != [opened[0], trim(opened[1])] || rearranged(preview?.page))
 func link() = ["address": address, "title": label, "visible": visible, "below": below, "large": large]
 func previewLabel(image) = join(filter([image.site, image.headline, image.summary], part => part != ""), ". ")
 
@@ -69,7 +70,10 @@ on toggle(id) {
 
 on primary() {
     if valid {
-        ui.done(link())
+        if !answered {
+            answered = true
+            ui.done(link())
+        }
     } else {
         ui.shake("address")
     }

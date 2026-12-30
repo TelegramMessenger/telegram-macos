@@ -95,3 +95,22 @@ test "the current skin decides whether a person and a phone stand beside the fie
     expect(!desktop() || element("phoneIcon").frame.x == element("nameIcon").frame.x)
     expect(element("lastName").frame.x == element("firstName").frame.x && element("phone").frame.x == element("firstName").frame.x)
 }
+
+test "a saved contact clears unsaved state and saving without submitted keeps fields" {
+    scenario("done")
+    expect(!hasDraft())
+    set(saved: false, saving: true, submitted: nil, firstName: "Ada", lastName: "Lovelace", phone: "+1555", note: "Hi")
+    handle("input", args: ["firstName", "Changed", []])
+    expect(firstName == "Ada" && lastName == "Lovelace" && phone == "+1555" && note == "Hi")
+    set(saving: false)
+    handle("input", args: ["note", "Hi", nil])
+    expect(noteEntities == [])
+}
+
+test "a note of only spaces and empty lines is not a draft and is not saved with the contact" {
+    set(firstName: "", lastName: "", phone: "", note: "  \n ", noteEntities: [])
+    expect(!hasDraft())
+    set(firstName: "Anna", lastName: "Kovalenko", phone: "+380501234567")
+    handle("primary")
+    expectCall("contacts.import", args: [["firstName": "Anna", "lastName": "Kovalenko", "phone": "+380501234567", "note": "", "noteEntities": []]], count: 1)
+}

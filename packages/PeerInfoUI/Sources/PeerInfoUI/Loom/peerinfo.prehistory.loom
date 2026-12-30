@@ -35,8 +35,10 @@ on open(id) {
 func saveFailed(err) {
     saving = false
     bar = ["loading": false]
-    if group && upgraded == nil && err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
-    else { ui.info(l10n("UnknownError")) }
+    if err != "cancelled" {
+        if group && upgraded == nil && err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
+        else { ui.info(l10n("UnknownError")) }
+    }
 }
 
 on done() {
@@ -53,7 +55,11 @@ on done() {
             try {
                 if group {
                     bar = ["loading": true]
-                    if upgraded == nil { upgraded = await peers.upgradeGroup(peerId) }
+                    if upgraded == nil {
+                        let migrated = await peers.upgradeGroup(peerId)
+                        if migrated == nil || migrated == "" { saveFailed("failed"); return }
+                        upgraded = migrated
+                    }
                     let reply = await race(peers.setHistoryVisible(upgraded, selection), time.sleep(saveReplyTimeout))
                     if !saveReplyOutcome(reply).saved { saveFailed(reply); return }
                     ui.done(upgraded)
@@ -76,9 +82,7 @@ on done() {
                     ui.done()
                 }
             } catch err {
-                if err != "cancelled" {
-                    saveFailed(err)
-                }
+                saveFailed(err)
             }
         }
     }

@@ -241,7 +241,7 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
             var pending: Bool, topics: [Topic] = [], linked: [Linked] = []
         }
 
-        let id: Int64, title: String?, look: String?, now: Int32, time: Int32?, reacted, artwork: Bool, wrap, limit: Int?
+        let id: Int64, title: String?, look: String?, now: Int32, time: Int32?, reacted: Bool, artwork: String?, wrap, limit: Int?
         var name = "", shortName = "", mark: String?, moderate = false, locked = false, forward: Forward?
     }
 
@@ -267,7 +267,7 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
     private let message: EngineRawMessage?
     private let forward: Forward?
     private let open: () -> Void
-    private let artwork: LoomMenuLayerAccessory?
+    private let artwork: EmojiFrameRegistration?
     private var mark: LoomMenuLayerAccessory?
     private var peer: EngineRawPeer
     private var chat: EngineRawPeer?
@@ -291,11 +291,15 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
         self.message = message
         self.forward = forward
         self.open = moderates ? { origin.withChatPresentation(open) } : open
-        self.artwork = artwork.map { Self.artwork($0, context: context) }
+        self.artwork = switch artwork {
+        case let .builtin(file): EmojiFrames.register(file: file, context: context)
+        case let .custom(id, file): EmojiFrames.register(fileId: id, file: file, context: context)
+        case nil: nil
+        }
         self.peer = peer
         self.chat = message.flatMap { $0.peers[$0.id.peerId] }
         let look = selfSaved && peer.id == context.peerId ? LoomPeerAvatars.savedLookName(peer.id, accountPeerId: context.peerId) : nil
-        self.facts = Facts(id: peer.id.toInt64(), title: title, look: look, now: context.timestamp, time: time, reacted: artwork != nil, artwork: artwork != nil, wrap: wrap, limit: limit)
+        self.facts = Facts(id: peer.id.toInt64(), title: title, look: look, now: context.timestamp, time: time, reacted: artwork != nil, artwork: self.artwork?.source(.loop, still: context.isLite(.emoji)), wrap: wrap, limit: limit)
         super.init(document: "chat.peer.menu", bundle: .module, images: avatars)
         let isForum = peerIsChannelForum(peer) || (peer.isAdmin && peer.isMonoForum)
         facts.forward = forward.map { _ in .init(community: peer.isCommunity, pending: !peer.isCommunity && isForum) }
@@ -348,7 +352,6 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
         rendered = facts
         var natives: [String: Any] = [:]
         natives["peer.mark"] = mark
-        natives["peer.artwork"] = artwork
         update(facts.loomValue, natives: natives, custom: { [weak self] fields in
             self?.linkedRow(fields).map { [$0] } ?? []
         }, pick: { [weak self] id in self?.pick(id) })
@@ -464,16 +467,5 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
     private func threadPeer(_ item: EngineChatList.Item) -> EngineRawPeer? {
         guard peer.isMonoForum, case let .forum(id) = item.id else { return nil }
         return item.messages.first?.peers[EnginePeer.Id(id)]
-    }
-
-    private static func artwork(_ reaction: Reaction, context: any AccountContextProtocol) -> LoomMenuLayerAccessory {
-        let size = NSMakeSize(16, 16)
-        return LoomMenuLayerAccessory(size: size) {
-            let layer: InlineStickerItemLayer = switch reaction {
-            case let .builtin(file): .init(account: context.account, file: file, size: size)
-            case let .custom(fileId, file): .init(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size)
-            }
-            return LoomAnimatedEmoji(layer)
-        }
     }
 }

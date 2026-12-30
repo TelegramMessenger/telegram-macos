@@ -61,7 +61,7 @@ func usageProgress(u) = u == nil ? 0 : min(1, max(0.03, u / 100))
 func selectedBytes() = sum(filter(data.categories, c => !contains(unselected, c.id)), "bytes")
 func rowBytes(k, o) = k == "other" ? otherBytes(o) : bytes(k)
 func percentText(size, total) = size / total * 100 < 0.1 ? "<" + amounts.percent(0.001, 1) : amounts.percent(size / total, 1)
-func clearTitle(size) = size > 0 && count(unselected) == 0 ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Selected.ClearDisabled")
+func clearTitle(size) = data.peer == "" && size > 0 && count(unselected) == 0 ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Selected.ClearDisabled")
 
 func keepText(t) = t < 604800 ? l10n("Timer.Days_other", max(1, floor(t / 86400))) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
 func keepMenu(category, exceptions) {
@@ -137,8 +137,12 @@ on toggleCategory(k) {
 }
 on toggleOther() { otherRevealed = !otherRevealed }
 on clearAll() {
-    pending = ["kind": "all", "size": selectedBytes(), "ids": map(filter(data.categories, c => !contains(unselected, c.id)), "id"), "all": count(filter(unselected, k => k != "other")) == 0]
-    ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    let size = selectedBytes()
+    let ids = map(filter(data.categories, c => !contains(unselected, c.id)), "id")
+    if size > 0 && count(ids) > 0 {
+        pending = ["kind": "all", "size": size, "ids": ids, "all": count(filter(unselected, k => k != "other")) == 0]
+        ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), data.peer == "" && pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    }
 }
 on clearAllConfirmed() {
     let request = pending
@@ -170,8 +174,9 @@ on refreshed(cleared) {
 }
 on select(index, step) {
     let tabs = data.tabs ?? []
+    let limits = [5, 16, 32, 2147483647]
     if index == "limit" {
-        storageUsageScreen.limit([5, 16, 32, 2147483647][step])
+        if step >= 0 && step < count(limits) { storageUsageScreen.limit(limits[step]) }
     } else if index >= 0 && index < count(tabs) {
         let current = shownTab(tabs)
         if tabs[index] != current {
@@ -186,10 +191,14 @@ on keepSelect(id) {
     ui.menu("keepPicked", keepMenu(id, exceptionCount(id)))
 }
 on keepPicked(seconds) {
-    if seconds == -1 {
-        if menuCategory != "stories" { ui.open("storage.exceptions", ["category": menuCategory, "heading": exceptionsTitle(menuCategory)], "push") }
-    } else {
-        storageUsageScreen.keepMedia(menuCategory, seconds)
+    let category = menuCategory
+    menuCategory = ""
+    if category != "" {
+        if seconds == -1 {
+            if category != "stories" { ui.open("storage.exceptions", ["category": category, "heading": exceptionsTitle(category)], "push") }
+        } else {
+            storageUsageScreen.keepMedia(category, seconds)
+        }
     }
 }
 
@@ -225,6 +234,8 @@ component GlobalUsageHeader(header, text, progress, width) {
     }.pixelCenter("round").padding(h: 30).fillWidth().accessibility(header, role: "group", value: join(map(subtitle, span => span.text), ""))
 }
 
+func categoryCheckName(k, size) = "\(title(k)), \(sizeText(size))"
+
 component CategoryRow(k, sub, chevron, revealed, size, total, on) {
     let height = compactStorage ? 44 : 42
     let percentage = on && total > 0 ? round(100 * size / total) : 0
@@ -233,6 +244,7 @@ component CategoryRow(k, sub, chevron, revealed, size, total, on) {
         VStack(spacing: 0) { Spacer(); RowSeparator(inset: sub ? 32 : 0) }.frame(height: height).fillWidth()
         HStack(spacing: 0) {
             Checkbox(selected: on, selectedImage: "icon.storageUsage.check." + k).padding(leading: sub ? 32 : 0).onTap { emit("toggleCategory", k) }.focusable(chevron)
+                .accessibility(categoryCheckName(k, size), role: "checkBox", value: on).id("category." + k + ".check")
             if compactStorage {
                 Label(text: title(k), role: .primary).lineLimit(1).padding(leading: 14)
                 if percentage > 0 {
@@ -332,8 +344,8 @@ ZStack(alignment: .bottom) {
                                 }
                                 Surface(role: .accentGlass, shape: .capsule) {
                                     HStack(spacing: 4) {
-                                        Label(text: clearTitle(total), role: .title, tone: .onAccent).lineLimit(1)
-                                        if total > 0 { Label(text: sizeText(total), role: .listMedium, tone: .onAccent).opacity(0.6).lineLimit(1).contentTransition("textMorph") }
+                                        Label(text: clearTitle(total), role: .title, tone: .onAccent).id("clear.title").lineLimit(1)
+                                        if total > 0 { Label(text: sizeText(total), role: .listMedium, tone: .onAccent).id("clear.size").opacity(0.6).lineLimit(1).contentTransition("textMorph") }
                                     }.justify(.center).pixelCenter().frame(height: 40).fillWidth().opacity(total > 0 ? 1 : 0.5)
                                 }.fillWidth().pressScale(1.03).disabled(total == 0)
                                     .onTap { if total > 0 { emit("clearAll") } }
@@ -360,7 +372,7 @@ ZStack(alignment: .bottom) {
                     if data.peer == "" {
                         Header(text: l10n("StorageUsage.Limit.Header"))
                         Card(trailing: 0) {
-                            StepControl(variant: .quota, value: limitIndex(data.limit), steps: ["5GB", "16GB", "32GB", l10n("StorageUsage.Limit.NoLimit")], id: "limit").id("limit").accessibility(l10n("StorageUsage.Limit.Header"))
+                            StepControl(variant: .quota, value: limitIndex(data.limit), steps: ["5GB", "16GB", "32GB", l10n("StorageUsage.Limit.NoLimit")], id: "limit", label: l10n("StorageUsage.Limit.Header")).id("limit")
                         }
                         Footer(text: l10n("StorageUsage.Limit.InfoUpdated"))
                         SectionGap()

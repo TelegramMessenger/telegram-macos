@@ -59,7 +59,7 @@ let package = Package(
             .linkedLibrary("webp"),
             .linkedLibrary("sharpyuv"),
         ]),
-        .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation"]),
+        .target(name: "ImageDecodeCore", dependencies: ["ImageDecodeValidation", .product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "ImageDecodeWebP", dependencies: ["ImageDecodeCore", "ImageDecodeValidation", "ImageDecodeWebPNative"]),
         .target(name: "ImageDecodeNative", dependencies: ["ImageDecodeWebPNative"]),
         .target(name: "ImageDecodeServer", dependencies: [
@@ -159,7 +159,7 @@ if portableOnly {
         package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation"), .package(name: "Svg", path: "../Svg"), .package(name: "DocumentXPC", path: "../DocumentXPC")]
         let imageService = "ImageDecodeService"
         package.products.append(androidMedia == nil ? .executable(name: imageService, targets: [imageService]) : .library(name: imageService, type: .dynamic, targets: [imageService]))
-        let serviceParts: [Target.Dependency] = ["ImageDecodeCore", "ImageDecodeHEIF", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.linux, .windows])), .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "DocumentIcons", package: "DocumentXPC"), .product(name: "DocumentPDF", package: "DocumentXPC", condition: .when(platforms: [.linux]))] + tiles
+        let serviceParts: [Target.Dependency] = ["ImageDecodeCore", "ImageDecodeHEIF", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.linux, .windows])), .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "DocumentIcons", package: "DocumentXPC")] + (androidMedia == nil ? [.product(name: "DocumentPDF", package: "DocumentXPC", condition: .when(platforms: [.linux]))] : []) + tiles
         package.targets += [
             .target(name: "LoomMediaNative", cSettings: [.unsafeFlags(["-I" + root.appendingPathComponent("packages/Loom/Devkit/media/include").path])],
                     linkerSettings: [.unsafeFlags(["-L" + mediaPath]), .linkedLibrary(androidMedia == nil ? "loom_media" : "telegram_rust")] + ["ntdll", "userenv", "ws2_32", "dbghelp"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),

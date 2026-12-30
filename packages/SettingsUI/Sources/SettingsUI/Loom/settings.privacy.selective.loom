@@ -10,6 +10,8 @@ requires account
 import account
 import navigate
 import ui
+import time
+import "telegram:refusals"
 import counts from "telegram:counts"
 import "telegram:avatar"
 
@@ -97,7 +99,8 @@ func exceptionValue(users, premiumUsers, bots) = groupedExceptions ? groupedExce
 
 func allGiftsDisallowed(g) = g.unlimited && g.limited && g.unique && g.premium && !g.channel
 func modesEnabled() = !(data.kind == "gifts" && allGiftsDisallowed(gifts))
-func choices() = [setting, p2p, discovery, hideReadTime, gifts, showGiftButton, data.exceptionUsers, data.enableForPremium, data.enableForBots]
+func choices() = [setting, p2p, discovery, hideReadTime, gifts, showGiftButton, data.exceptionUsers, data.enableForPremium, data.enableForBots,
+    groupedExceptions ? data.exceptionsChanged : data.exceptionRevision]
 func hasDraft() = opened != nil && !saved && choices() != opened
 func modesLocked() = data.kind == "voiceMessages" && !data.premium
 func photoSection() = data.kind == "profilePhoto" && (setting == "contacts" || setting == "nobody" || count(data.exceptionUsers.disable) > 0)
@@ -158,11 +161,9 @@ on photo(id) { account.pickAvatar(id) }
 on removePhoto() {
     if busy == "" {
         busy = "removePhoto"
-        try {
-            await account.removeFallbackPhoto()
-        } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
+        var reply = nil
+        try { reply = await race(account.removeFallbackPhoto(), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
         busy = ""
     }
 }
@@ -172,7 +173,7 @@ func phoneWarning() {
     let link = phoneLink()
     return setting == "nobody" && discovery == false ? l10n("PrivacyPhoneNumberSettings.CustomDisabledHelp") : ruleInfo("phoneNumber", false) + (link == "" ? "" : "\n\n" + l10n("PrivacyRule.PhoneLink") + "\n[" + link + "](phone)")
 }
-func hideTimeOption() = hideReadTime != nil && (!groupedExceptions || setting != "everybody" || count(data.exceptionUsers.disable ?? []) > 0)
+func hideTimeOption() = hideReadTime != nil && (setting != "everybody" || count(data.exceptionUsers.disable ?? []) > 0)
 
 on link(url) {
     if groupedExceptions && data.kind == "phoneNumber" {
@@ -183,13 +184,10 @@ on link(url) {
 }
 
 on birthdayPicked(timestamp) {
-    try {
-        await account.setBirthday(timestamp)
-        ui.toast(l10n("Birthday.Alert.Added"))
-    } catch err {
-        if err == "flood" { ui.toast(l10n("Login.FloodWait")) }
-        else if err != "cancelled" { ui.toast(l10n("UnknownError")) }
-    }
+    var reply = nil
+    try { reply = await race(account.setBirthday(timestamp), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+    if reply == nil { ui.toast(l10n("Birthday.Alert.Added")) }
+    else if saveReplyMessage(reply) != "" { ui.toast(saveReplyMessage(reply)) }
 }
 
 on removed() { if !groupedExceptions { emit("finishRule") } }
@@ -197,10 +195,13 @@ on primary() { if groupedExceptions { emit("finishRule") } }
 on secondary() { if groupedExceptions && !saved { navigate.back() } }
 
 on finishRule() {
-    if !saved && setting != nil {
+    if hasDraft() {
+        opened = choices()
+        account.savePrivacyRule(["setting": setting, "p2p": p2p, "discovery": discovery, "hideReadTime": hideTimeOption() ? hideReadTime : nil, "gifts": gifts, "showGiftButton": showGiftButton])
+    }
+    if groupedExceptions && !saved && setting != nil {
         saved = true
-        account.savePrivacyRule(["setting": setting, "p2p": p2p, "discovery": discovery, "hideReadTime": hideReadTime, "gifts": gifts, "showGiftButton": showGiftButton])
-        if groupedExceptions { navigate.back() }
+        navigate.back()
     }
 }
 
@@ -278,7 +279,7 @@ component RuleBody() {
                 RowSeparator()
                 RuleChoice(title: l10n(groupedExceptions ? "PrivacyRule.MyContacts" : "PrivacySettingsController.MyContacts"), id: "discovery.contacts", on: discovery == false)
             }
-            if !groupedExceptions { Footer(text: l10n("PrivacyPhoneNumberSettings.CustomDisabledHelp"), tight: true).markdown(false) }
+            if !groupedExceptions { Footer(text: discovery == false ? l10n("PrivacyPhoneNumberSettings.CustomDisabledHelp") : ruleInfo(data.kind, data.premium), tight: true).markdown(false).id("discoveryInfo") }
             SectionGap()
         }
         if !modesLocked() {
@@ -398,5 +399,5 @@ if groupedExceptions {
         }.fillHeight().fillWidth()
     }
 } else {
-    SettingsScreen { RuleBody() }
+    SettingsScreen { RuleBody() }.onChange(of: choices()) { emit("finishRule") }
 }

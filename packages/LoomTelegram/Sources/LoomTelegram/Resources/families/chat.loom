@@ -1,5 +1,9 @@
-component BoxButton(title, color = "accent", enabled = true) {
-    TextButton(title: title, size: 14, weight: "semibold", color: enabled ? color : color + "@0.5", hover: color + "@0.08", highlight: color + "@0.14", radius: 4, height: 34, padH: 15, enabled: enabled)
+let messageShareAlways = 0
+let chatThemePanelHeight = 230
+let chatThemePreviewWidth = 70
+let chatThemePreviewHeight = 80
+component GlassButton(image, size = 40, width = 0, height = 0, tint = nil, tintAlpha = nil, appearance = nil, interactive = true, enabled = true) {
+    ImageButton(image: image, width: width > 0 ? width : size, height: height > 0 ? height : size, enabled: enabled, hardImage: true).glass(radius: 999, tint: tint, tintAlpha: tintAlpha, appearance: appearance, interactive: interactive)
 }
 component SuggestionLabel(row, width, variant = "plain") {
     ZStack {
@@ -15,9 +19,6 @@ component AssistantDuckFrost(image) {
 }
 component AssistantDraggedSection(width) {
     ZStack { content }.frame(width: width).background("card@0.92").cornerRadius(10, curve: "continuous").shadow(color: .black, radius: 8, x: 0, y: 2, opacity: 0.25)
-}
-component ShimmerBlock(radius = 4, background = nil, color = "#748391@0.2", shine = "#748391@0.35", fill = nil, band = nil, vertical = false, within = nil, at = nil) {
-    Rect().cornerRadius(radius).gradient(type: "shimmer", colors: [color, shine, fill != nil ? fill : background == nil ? "clear" : color], outside: background, band: band, vertical: vertical, within: within, at: at)
 }
 let chromeFillInks = ["card": "card", "rule": "separator", "surface": "surface"]
 component ChromeFill(role = "card") { ZStack { content }.background(chromeFillInks[role] ?? "card") }
@@ -103,6 +104,9 @@ component ReplyHeader(reply, key, selecting, ins = 0, upd = null) {
                 .id("reply-loading-\(key)").transition(.fade).animation(duration: 0.18, curve: "easeOut")
         }
         for part in reply.text key part.id {
+            if part.spans[0].em {
+                MessageEmojiFrames(s: part.spans, x: part.id == "title" ? titleX : excerptX, y: part.id == "title" ? titleY : excerptY)
+            }
             Text(spans: part.spans).lineLimit(part.lines).frame(width: part.fallbackWidth)
                 .offset(x: part.id == "title" ? titleX : excerptX, y: part.id == "title" ? titleY : excerptY).contentTransition("textMorph")
                 .transition(ins ? "none" : "fade").animation(duration: 0.18, curve: "easeOut")
@@ -289,7 +293,7 @@ component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
                     if badge.image {
                         Image(badge.image).tint(badge.tint ?? "").frame(width: badge.w, height: badge.h)
                     } else if badge.emoji {
-                        Media("chat-reaction-emoji:" + badge.emoji).frame(width: badge.w, height: badge.h)
+                        Media(startsWith(badge.emoji, "frames:") ? badge.emoji : "chat-reaction-emoji:" + badge.emoji).color(badge.color ?? "accent").frame(width: badge.w, height: badge.h)
                     } else if badge.fallback {
                         Text(badge.fallback).font(size: 10).lineLimit(1)
                     }
@@ -475,6 +479,7 @@ component CardCardLeaf(l) {
         CardCardMedia(l: l)
     } else if l.t == "text" {
         Text(spans: l.s).offset(x: l.x, y: l.y)
+        if l.s[0].em { MessageEmojiFrames(s: l.s, x: l.x, y: l.y) }
     } else if l.t == "img" {
         Image(l.s).contentMode(l.m ?? "stretch").frame(width: l.w, height: l.h).offset(x: l.x, y: l.y)
     } else if l.t == "tap" {
@@ -845,6 +850,7 @@ component StickerDrawnStickerPill(p) {
         }
         for t, pos in p.parts key pos {
             Text(spans: t.s).offset(x: t.x, y: t.y)
+            if t.s[0].em { MessageEmojiFrames(s: t.s, x: t.x, y: t.y) }
         }
         for m in p.marks key m.n {
             Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
@@ -867,6 +873,7 @@ component StickerDrawnStickerBox(x) {
         }
         for p, pos in x.parts key pos {
             Text(spans: p.s).offset(x: p.x, y: p.y)
+            if p.s[0].em { MessageEmojiFrames(s: p.s, x: p.x, y: p.y) }
         }
         for m in x.marks key m.n {
             Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
@@ -883,6 +890,7 @@ component StickerDrawnStickerBox(x) {
         }
         for p, pos in x.vt key pos {
             Text(spans: p.s).offset(x: p.x, y: p.y)
+            if p.s[0].em { MessageEmojiFrames(s: p.s, x: p.x, y: p.y) }
         }
     }.frame(width: x.w, height: x.h).background(x.c).cornerRadius(x.r, curve: "continuous").clip().offset(x: x.x, y: x.y)
 }
@@ -897,7 +905,12 @@ component StickerFrame(b, x, ins, hovered = false) {
                 Image(b.still.s).contentMode("stretch").frame(width: b.still.w, height: b.still.h).offset(x: b.still.x, y: b.still.y)
             }
             for m in b.media key m.s {
-                Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+                if startsWith(m.s, "frames:") {
+                    Media(m.s + (b.play ? ":play=" + str(b.play) : "")).color(m.ink ?? "text")
+                        .frame(width: m.w, height: m.h).scale(x: m.mirror ? -1 : 1, y: 1).offset(x: m.x, y: m.y)
+                } else {
+                    Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
+                }
             }
             if (x && (x.qh || x.sp)) || b.body || b.emoji || b.boxes || b.under || b.parts || b.marks {
                 if x && (x.qh || x.sp) {
@@ -905,6 +918,7 @@ component StickerFrame(b, x, ins, hovered = false) {
                 }
                 if b.body {
                     Text(spans: b.body).offset(x: b.bx, y: b.by)
+                    if b.body[0].em { MessageEmojiFrames(s: b.body, x: b.bx, y: b.by) }
                 }
                 for m in b.emoji key m.s {
                     Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
@@ -917,6 +931,7 @@ component StickerFrame(b, x, ins, hovered = false) {
                 }
                 for p, pos in b.parts key pos {
                     Text(spans: p.s).offset(x: p.x, y: p.y)
+                    if p.s[0].em { MessageEmojiFrames(s: p.s, x: p.x, y: p.y) }
                 }
                 for m in b.marks key m.n {
                     Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)
@@ -955,6 +970,8 @@ component MessageText(s, x, y, f, m = null, fade = false, ins = 0, above = false
                 } else {
                     Text(spans: s)
                 }
+                if s[0].em { MessageEmojiFrames(s: s) }
+                if f.em { content }
                 if f.ink {
                     ZStack(alignment: .topLeading) {
                         QuoteFoldArrow(color: f.ink, expanded: f.shown).offset(x: f.w - 15, y: f.h - 13).animation(m)
@@ -976,6 +993,8 @@ component MessageText(s, x, y, f, m = null, fade = false, ins = 0, above = false
     } else {
         Text(spans: s).offset(x: x, y: y).animation(m).contentTransition(f.immediate ? "" : "textMorph").id(f.block ?? f.id).transition(f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : "")
     }
+    if !f.h && s[0].em { MessageEmojiFrames(s: s, x: x, y: y, m: m, above: above) }
+    if !f.h && f.em { content }
 }
 component MediaVisualPlate(p) {
     if p.ultra {
@@ -1091,6 +1110,7 @@ component MediaBubble(b, hovered = false, x = null, ins = 0, upd = null) {
                 MessageText(s: p.s, x: p.x, y: p.y, f: p.f, m: upd, above: b.widget != null)
             } else {
                 Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition(p.immediate ? "" : "textMorph").aboveNatives(b.widget != null)
+                if p.s[0].em { MessageEmojiFrames(s: p.s, x: p.x, y: p.y, m: upd, above: b.widget != null) }
             }
         }
         for m, i in b.marks key i {
@@ -1128,6 +1148,7 @@ component ServiceMessage(l, ins = 0) {
                 Rect().background(l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y)
             }
         } else if l.t == "text" {
+            if l.s[0].em { MessageEmojiFrames(s: l.s, x: l.x, y: l.y) }
             if l.an > 0 && l.k == "text.c" {
                 Text(spans: l.s).offset(x: l.x, y: l.y).transition(.fade).animation(duration: l.an, curve: "easeOut")
             } else if l.an > 0 {
@@ -1152,7 +1173,9 @@ component ServiceMessage(l, ins = 0) {
             Image(l.s).contentMode("stretch").frame(width: l.w, height: l.h).cornerRadius(l.r).offset(x: l.x, y: l.y)
         } else if l.t == "topicIcon" {
             let source = l.s.animated ? l.s.media + (l.s.template ? ":template" : ":original") : nil
-            if source != nil {
+            if l.s.frames {
+                Media(l.s.frames).color(l.s.ink).frame(width: l.w, height: l.h).clip().offset(x: l.x, y: l.y).accessibility(role: "none")
+            } else if source != nil {
                 Media(source)
                     .frame(width: l.w, height: l.h).clip().offset(x: l.x, y: l.y).accessibility(role: "none")
             } else {
@@ -1324,7 +1347,7 @@ component ReactionChip(chip, row, selecting, tip = "", label = "", value = "", i
             Image(chip.image).tint(chip.tint ? ink : "").frame(width: chip.iw, height: chip.iw).offset(x: chip.ix, y: iconY)
                 .id("reaction-icon-" + chip.id)
         } else if chip.emoji {
-            Media("chat-reaction-emoji:" + chip.emoji).frame(width: chip.iw, height: chip.iw).offset(x: chip.ix, y: iconY)
+            Media(startsWith(chip.emoji, "frames:") ? chip.emoji : "chat-reaction-emoji:" + chip.emoji).color(ink).frame(width: chip.iw, height: chip.iw).offset(x: chip.ix, y: iconY)
                 .id("reaction-icon-" + chip.id)
         } else {
             ZStack(alignment: .center) {
@@ -1470,6 +1493,7 @@ component TranscribeButton(a, m = null) {
             }
         }.frame(width: a.tc.w, height: a.tc.h).margin(leading: a.tc.x, top: a.tc.y).animation(a.tc.round ? m : nil)
             .pressScale(1.03).onTap { emit("chatAudio", a.id, "transcribe") }
+            .accessibility(a.tc.label ?? "", role: "button", value: a.tc.value ?? "")
     }
     if a.dots {
         TypingDots(d: a.dots)
@@ -2284,7 +2308,7 @@ component HashtagIcon(inset) {
     }.frame(width: 28, height: 28).margin(leading: inset)
 }
 component StickerPreviewArtwork(layer, revision) {
-    Media(layer.name).frame(width: layer.frame.width, height: layer.frame.height)
+    Media(layer.source ?? layer.name).color("text").frame(width: layer.frame.width, height: layer.frame.height)
         .offset(x: layer.frame.x, y: layer.frame.y).value(revision).id(layer.name)
         .cornerRadius(layer.radius ?? 0, curve: "continuous")
 }
@@ -2301,6 +2325,11 @@ component ScrollToBottom(kind, count = 0) {
     }
         .frame(width: 40, height: 40)
         .glass(radius: 999, tint: "background@0.3", appearance: "chrome", shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
+        .focusable(false).onTap { emit("tap", kind) }
+        .onLongPress {
+            if kind == "mentions" { emit("tap", "clearMentions") }
+            if kind == "reactions" || kind == "pollVotes" { emit("tap", "clearReactions") }
+        }
 }
 component VoiceMessage(a, m = null, v) {
     let side = a.bs ?? 40
@@ -2865,7 +2894,7 @@ component EmojiCell(sectionId, packId, isBig, isRecent, item, order, carried, ce
             Rect().frame(width: mediaW, height: mediaH).cornerRadius(isBig ? 10 : 8, curve: "continuous")
                 .gradient(type: "shimmer", colors: [color(.grayIcon, opacity: 0.08), color(.grayIcon, opacity: 0.2), color(.grayIcon, opacity: 0.08)], band: 180, duration: 1.5)
         } else {
-            Media(item.media).frame(width: mediaW, height: mediaH).margin(trailing: popupReaction ? 1 : 0).color(animatedTint)
+            Media(item.media).id(item.previewKey ?? "").frame(width: mediaW, height: mediaH).margin(trailing: popupReaction ? 1 : 0).color(animatedTint)
                 .cornerRadius(selected ? 4 : 0, curve: "continuous").clip(!carried).scale(selected && !popupReaction ? 0.8 : 1)
         }
         if reactionIsLocked {
@@ -3104,7 +3133,7 @@ component StickerCategories(category, categoryOrder, selectionFill) {
                 if item.icon != nil {
                     Icon(item.icon, size: 23).contentMode("center")
                 } else {
-                    Media("stickerPanel:g:" + item.id).frame(width: 23, height: 23).color(.grayIcon, opacity: 0.8)
+                    Media(item.media ?? ("stickerPanel:g:" + item.id)).frame(width: 23, height: 23).color(.grayIcon, opacity: 0.8)
                 }
             }.frame(width: 30, height: 30).id("category." + item.id)
                 .accessibility(item.title, role: "button")
@@ -3173,9 +3202,9 @@ component StickerSectionHeader(section, height, sectionTitle, width, packPending
 component PinnedBotAdText(p, ns, panelBotAdTextY) {
     Group {
         if p.drawn == true {
-            Text(spans: p.text).font(.body).frame(maxWidth: max(p.textWidth, p.textConstrainedWidth)).margin(leading: 20, top: panelBotAdTextY).disabled(true)
+            Text(spans: p.text).font(.body).frame(maxWidth: max(p.textWidth, p.textConstrainedWidth)).margin(leading: 20, top: panelBotAdTextY).disabled(true).accessibility(role: "none")
         } else {
-            Media("ad:text").frame(width: p.textWidth, height: p.textHeight).margin(leading: 20, top: panelBotAdTextY)
+            Media("ad:text").frame(width: p.textWidth, height: p.textHeight).margin(leading: 20, top: panelBotAdTextY).accessibility(role: "none")
         }
     }
 }
@@ -3820,7 +3849,7 @@ component ComposerActionChip(key, c, chip) {
                     .accessibility(role: "none")
             } else {
                 if chip.emoji != "" {
-                    Media(chip.emoji)
+                    Media(chip.emoji).color(chip.fg)
                         .frame(width: chip.es, height: chip.es)
                         .margin(leading: chip.ex, top: chip.ey)
                         .accessibility(role: "none")
@@ -4653,7 +4682,7 @@ component ChatThemeSelectorHeader(peer, bubbled, tiles = 0) {
             VStack(spacing: 0, alignment: .leading) {
                 Label(text: l10n("ChatTheme.Theme"), role: .heading).lineLimit(1)
             }.justify(.end).frame(height: 29)
-            Label(text: l10n("ChatTheme.Theme.Info", peer), role: .callout, tone: .secondary)
+            Label(text: l10n("ChatTheme.Theme.Info", peer), role: .callout, tone: .secondary).lineLimit(1).margin(trailing: 40)
         }.alignSelf(.topLeading).margin(leading: 54, trailing: 22)
     }.fillWidth().frame(height: 50)
 }

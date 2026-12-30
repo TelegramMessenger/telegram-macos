@@ -13,7 +13,11 @@ args = parser.parse_args()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
-sources = crate.parents[1] / "packages" / "ImageDecodeXPC" / "Sources"
+sources = out / "reference" / "packages" / "ImageDecodeXPC" / "Sources"
+REFERENCE = "a12b576316b31f77e4b8670e3c0385fdd161de5f"
+archive = subprocess.run(["git", "archive", REFERENCE, "packages/ImageDecodeXPC/Sources"], cwd=crate.parents[1], stdout=subprocess.PIPE, check=True).stdout
+(out / "reference").mkdir(exist_ok=True)
+subprocess.run(["tar", "xf", "-", "-C", out / "reference"], input=archive, check=True)
 
 DRIVER = r"""
 import Foundation

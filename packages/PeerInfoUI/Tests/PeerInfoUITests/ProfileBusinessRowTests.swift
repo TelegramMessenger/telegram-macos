@@ -1,13 +1,24 @@
 import Foundation
-import InputView
-import Colors
+import PlatformServices
 import TelegramCore
-import TelegramTheme
-import TelegramUtils
 import XCTest
 @testable import PeerInfoUI
 
 final class ProfileBusinessRowTests: PeerInfoInstalledTestCase {
+    func testSundayOpeningAcrossNewYorkClockChanges() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        var cursor = Date(timeIntervalSince1970: 220_924_800)
+        for _ in 0..<100 {
+            let change = try XCTUnwrap(zone.nextDaylightSavingTimeTransition(after: cursor))
+            let saturday = change.addingTimeInterval(-6 * 3600)
+            let hours = zone.isDaylightSavingTime(for: saturday) ? 14 : 12
+            XCTAssertEqual(businessOpening(from: saturday, afterMinutes: 780, in: zone), saturday.addingTimeInterval(Double(hours * 3600)))
+            let ordinary = saturday.addingTimeInterval(-7 * 86400)
+            XCTAssertEqual(businessOpening(from: ordinary, afterMinutes: 780, in: zone), ordinary.addingTimeInterval(13 * 3600))
+            cursor = change.addingTimeInterval(86400)
+        }
+    }
+
     func testBusinessMapUsesTheProfileNameAndStreet() {
         let peer = testUser(firstName: "Workshop"), profile = testUserArgs(peerId: peer.id)
         let location = TelegramBusinessLocation(address: "Main St", coordinates: .init(latitude: 40.5, longitude: 10.5))

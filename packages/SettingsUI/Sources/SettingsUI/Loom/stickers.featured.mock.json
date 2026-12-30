@@ -6,6 +6,20 @@
   ]},
   "scenarios": {
     "empty": {"state": {"packs": []}},
-    "loading": {"state": {"packs": null}}
+    "loading": {"state": {"packs": null}},
+    "new": {"width": 400, "height": 270, "state": {"packs": [
+      {"id": "1", "title": "Pack 1", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack1", "installed": false, "unread": true},
+      {"id": "2", "title": "Pack 2", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack2", "installed": false, "unread": false},
+      {"id": "3", "title": "Pack 3", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack3", "installed": false, "unread": true},
+      {"id": "4", "title": "Pack 4", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack4", "installed": false, "unread": true},
+      {"id": "5", "title": "Pack 5", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack5", "installed": false, "unread": true},
+      {"id": "6", "title": "Pack 6", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack6", "installed": false, "unread": true},
+      {"id": "7", "title": "Pack 7", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack7", "installed": false, "unread": true},
+      {"id": "8", "title": "Pack 8", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack8", "installed": false, "unread": true},
+      {"id": "9", "title": "Pack 9", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack9", "installed": false, "unread": true},
+      {"id": "10", "title": "Pack 10", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack10", "installed": false, "unread": true},
+      {"id": "11", "title": "Pack 11", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack11", "installed": false, "unread": true},
+      {"id": "12", "title": "Pack 12", "count": 5, "stored": 5, "thumbnail": "", "shortName": "pack12", "installed": false, "unread": true}
+    ]}}
   }
 }

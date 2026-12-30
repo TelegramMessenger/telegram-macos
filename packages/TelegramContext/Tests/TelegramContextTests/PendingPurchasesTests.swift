@@ -1,0 +1,90 @@
+import XCTest
+import SwiftSignalKit
+import TelegramCore
+@testable import TelegramContext
+
+final class PendingPurchasesTests: XCTestCase {
+    func testCloseReopenLateReplyAndStaleCallback() throws {
+        let queue = PendingPurchases(), key = PendingPurchases.Key(accountID: 1, .slug("test"))
+        for paid in [true, false] {
+            var answers: [Bool?] = [], starts = 0, answer: ((Bool) -> Void)?
+            func pay() {
+                queue.run(key, receive: { answers.append($0) }) { starts += 1; answer = $0 }
+            }
+            pay()
+            let original = try XCTUnwrap(answer)
+            pay()
+            XCTAssertEqual(starts, 1)
+            original(paid)
+            XCTAssertEqual(answers, [paid, paid])
+            pay()
+            original(!paid)
+            XCTAssertEqual(starts, 2)
+            answer?(!paid)
+            XCTAssertEqual(answers, [paid, paid, !paid])
+        }
+    }
+
+    func testClosingGiftAndBidSubscriptionsDoesNotCancelThePurchase() {
+        let peer = EnginePeer.Id(1), queue = PendingPurchases()
+        let gift = BotPaymentInvoiceSource.starGift(hideName: false, includeUpgrade: false, peerId: peer, giftId: 2, text: nil, entities: nil)
+        let bid = BotPaymentInvoiceSource.starGiftAuctionBid(update: false, hideName: true, peerId: peer, giftId: 2, bidAmount: 7, text: nil, entities: nil)
+        for source in [gift, bid, .stars(option: .init(count: 5, storeProductId: nil, currency: "USD", amount: 1, isExtended: false), peerId: nil)] {
+            let pipe = ValuePipe<Int>(), key = PendingPurchases.Key(accountID: 1, source)
+            var starts = 0, values: [Int] = []
+            let pay = queue.payment(key, blocked: .single(-1)) { starts += 1; return pipe.signal() }
+            pay.start(next: { values.append($0) }).dispose()
+            let reopened = pay.start(next: { values.append($0) })
+            pipe.putNext(1)
+            XCTAssertEqual(values, [1])
+            XCTAssertEqual(starts, 1)
+            reopened.dispose()
+        }
+    }
+
+    private func topUp(_ count: Int64, account: Int64 = 1) -> PendingPurchases.Key {
+        .init(accountID: account, .stars(option: .init(count: count, storeProductId: nil, currency: "USD", amount: 1, isExtended: false), peerId: nil))
+    }
+
+    func testChangingTheOfferCannotStartOrClaimThePendingTopUp() {
+        let queue = PendingPurchases()
+        var finish: ((Bool) -> Void)?, results: [Bool?] = []
+        queue.run(topUp(1), receive: { results.append($0) }) { finish = $0 }
+        queue.run(topUp(2), receive: { results.append($0) }) { _ in XCTFail() }
+        queue.run(topUp(1, account: 2), receive: { results.append($0) }) { $0(false) }
+        finish?(true)
+        XCTAssertEqual(results, [nil, false, true])
+    }
+
+    func testUnansweredTopUpRefusesEveryOtherBundleUntilLateReply() {
+        let queue = PendingPurchases(), pipe = ValuePipe<String>()
+        var replies: [String] = [], starts = 0
+        func buy(_ count: Int64) -> Disposable {
+            queue.payment(topUp(count), blocked: .single("pending")) {
+                starts += 1
+                return pipe.signal()
+            }.start(next: { replies.append($0) })
+        }
+        buy(250).dispose()
+        let reopened = buy(250)
+        for count: Int64 in [500, 1000, 2500] { buy(count).dispose() }
+        XCTAssertEqual(replies, ["pending", "pending", "pending"])
+        XCTAssertEqual(starts, 1)
+        pipe.putNext("paid")
+        XCTAssertEqual(replies.last, "paid")
+        reopened.dispose()
+        buy(500).dispose()
+        XCTAssertEqual(starts, 2)
+        pipe.putNext("paid")
+    }
+
+    func testFreshCoordinatorCanStartAnUnansweredPurchaseAgain() {
+        let key = topUp(250), original = PendingPurchases(), restarted = PendingPurchases()
+        var starts = 0, results: [Bool?] = []
+        original.run(key, receive: { results.append($0) }) { _ in starts += 1 }
+        XCTAssertFalse(restarted.run(key, receive: { (_: Bool?) in XCTFail() }))
+        restarted.run(key, receive: { results.append($0) }) { starts += 1; $0(true) }
+        XCTAssertEqual(starts, 2)
+        XCTAssertEqual(results, [true])
+    }
+}

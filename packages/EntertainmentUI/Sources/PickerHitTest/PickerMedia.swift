@@ -24,18 +24,6 @@ package enum StickerGridSource<File, Pending> {
     }
 }
 
-package struct StickerPlaybackKey: Hashable {
-    let category: Bool
-    let liteStickers: Bool
-    let liteEmoji: Bool
-
-    package init(category: Bool, liteStickers: Bool, liteEmoji: Bool) {
-        self.category = category
-        self.liteStickers = liteStickers
-        self.liteEmoji = liteEmoji
-    }
-}
-
 package struct StickerPlayback<Animation> {
     package let animation: Animation
     private let attached: [[Bool]]

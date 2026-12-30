@@ -3,7 +3,6 @@ import FoundationUtils
 import Foundation
 import LockdownMode
 import TelegramCore
-import SettingsRules
 import TelegramEngineBackend
 import Localization
 import SwiftSignalKit

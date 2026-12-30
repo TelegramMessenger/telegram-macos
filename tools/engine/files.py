@@ -131,14 +131,15 @@ def mirror(source, target, kept=()):
         if new_is_dir:
             mirror(new, old, kept)
         elif info is None or info.st_size != new.stat().st_size or old.read_bytes() != new.read_bytes():
-            if info is not None and info.st_nlink > 1:
-                with tempfile.TemporaryDirectory(dir=old.parent) as scratch:
-                    pending = Path(scratch) / old.name
-                    shutil.copyfile(new, pending)
+            with tempfile.TemporaryDirectory(dir=old.parent) as scratch:
+                pending = Path(scratch) / old.name
+                shutil.copyfile(new, pending)
+                if info is not None:
                     shutil.copymode(old, pending)
-                    pending.replace(old)
-            else:
-                shutil.copyfile(new, old)
+                else:
+                    shutil.copymode(new, pending)
+                pending.replace(old)
+
 
 
 def listed(folder, *, onerror=None):
@@ -155,14 +156,17 @@ def lines(data):
     return re.findall(rb"[^\n]*\n|[^\n]+\Z", data)
 
 
-def sections(patch):
+def sections(patch: bytes) -> dict[str, bytes]:
     found = {}
     for section in re.split(rb"(?m)^(?=--- a/[^\n]*\n\+\+\+ b/[^\n]+\n@@ )", unix_newlines(patch)):
         if section:
             header = re.match(rb"--- a/([^\n]+)\n\+\+\+ b/\1\n(?=@@ )", section)
             if header is None:
                 raise ValueError(f"unreadable patch section {section[:80]!r}")
-            found[header.group(1).decode()] = section
+            name = header.group(1).decode()
+            if name in found:
+                raise ValueError(f"duplicate patch section for {name}")
+            found[name] = section
     return found
 
 

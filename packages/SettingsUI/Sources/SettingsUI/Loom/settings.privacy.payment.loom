@@ -13,22 +13,28 @@ import ui
 
 state replyTimer = nil
 state completed = false
+state closed = false
 state shipping = true
 state payment = true
 state confirming = false
 state button = ["enabled": true]
 
 on toggleOption(index) {
-    if !confirming {
+    if !confirming && !closed && !completed {
         if index == 0 { shipping = !shipping }
         if index == 1 { payment = !payment }
         button = ["enabled": shipping || payment]
     }
 }
 
-on cancel() { ui.done() }
+on cancel() {
+    if !closed && !completed && button.loading != true {
+        closed = true
+        ui.done()
+    }
+}
 exclusive on primary() {
-    if button.loading != true && (shipping || payment) {
+    if !closed && !completed && button.loading != true && (shipping || payment) {
         if !confirming {
             confirming = true
         } else {
@@ -36,6 +42,7 @@ exclusive on primary() {
             try {
                 await account.clearPaymentInfo(shipping, payment)
                 completed = true
+                closed = true
                 ui.done()
             } catch err {
                 button = ["enabled": true]

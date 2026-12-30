@@ -45,10 +45,10 @@ def version_number(text):
 
 def version(program):
     try:
-        found = subprocess.run([program, "--version"], capture_output=True, encoding="utf-8", errors="replace").stdout
+        found = subprocess.run([program, "--version"], capture_output=True, encoding="utf-8", errors="replace")
     except OSError:
         return None
-    return version_number(found)
+    return version_number(found.stdout) if found.returncode == 0 else None
 
 
 def compiled_flatc(folder, *, jobs=None):
@@ -67,6 +67,35 @@ def compiled_flatc(folder, *, jobs=None):
     return program.parent
 
 
+def download_archive(address, target, digest):
+    total = None
+    for _ in range(16):
+        start = target.tell()
+        request = urllib.request.Request(address)
+        if start:
+            request.add_header("Range", f"bytes={start}-")
+        with urllib.request.urlopen(request, timeout=LONGEST_PAUSE) as source:
+            if start:
+                if source.status != 206 or source.headers.get("Content-Range") != f"bytes {start}-{total - 1}/{total}":
+                    raise OSError(f"the server did not resume at byte {start}")
+            else:
+                total = getattr(source, "length", None)
+            try:
+                while block := source.read(1 << 20):
+                    digest.update(block)
+                    target.write(block)
+            except (TimeoutError, ConnectionError, http.client.IncompleteRead):
+                if total is None or target.tell() <= start or source.headers.get("Accept-Ranges") != "bytes":
+                    raise
+                continue
+            # HTTPResponse.read(size) can reach EOF before Content-Length.
+            if total is None or target.tell() == total:
+                return
+            if target.tell() <= start or target.tell() > total or source.headers.get("Accept-Ranges") != "bytes":
+                break
+    raise OSError(f"the response ended with {total - target.tell()} bytes still expected")
+
+
 def download(name, folder, *, jobs=None):
     system = platform.system()
     host = system if system == "Windows" else f"{system}-{platform.machine()}"
@@ -79,13 +108,8 @@ def download(name, folder, *, jobs=None):
         archive = Path(scratch) / "archive.zip"
         digest = hashlib.sha256()
         try:
-            with urllib.request.urlopen(address, timeout=LONGEST_PAUSE) as source, archive.open("wb") as target:
-                while block := source.read(1 << 20):
-                    digest.update(block)
-                    target.write(block)
-                # HTTPResponse.read(size) can reach EOF before Content-Length.
-                if remaining := getattr(source, "length", None):
-                    raise OSError(f"the response ended with {remaining} bytes still expected")
+            with archive.open("wb") as target:
+                download_archive(address, target, digest)
         except (OSError, http.client.HTTPException) as error:
             sys.exit(f"{address} could not be downloaded: {error}\nRun the command again, or put {name} {VERSIONS[name]} on PATH")
         if digest.hexdigest() != checksum:
@@ -111,7 +135,9 @@ def tool(name, cache, *, jobs=None):
     folder = cache / f"{name}-{VERSIONS[name]}"
     if not folder.exists():
         download(name, cache, jobs=jobs)
-    program = next(path for path in folder.rglob(name + EXE) if path.is_file())
+    program = next((path for path in folder.rglob(name + EXE) if path.is_file()), None)
+    if program is None:
+        sys.exit(f"{folder} has no {name}{EXE}: move this folder aside and run stage.py again")
     program.chmod(0o755)
     if version(program) != VERSIONS[name]:
         sys.exit(f"{program} does not start or is not version {VERSIONS[name]}")

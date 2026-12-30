@@ -1,5 +1,5 @@
 test "A private chat offers silent send, send when online and scheduling" {
-    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(state("items") == [
         ["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"],
         ["title": "Send When Online", "icon": "menu_online", "id": "online"],
@@ -8,21 +8,21 @@ test "A private chat offers silent send, send when online and scheduling" {
 }
 
 test "Saved Messages offers only a reminder" {
-    handle("rows", args: [["effect": false, "send": true, "isSelf": true, "mode": "history", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": false, "send": true, "isSelf": true, "mode": "history", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(state("items") == [["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "schedule"]])
 }
 
 test "A secret chat, a paid chat and the scheduled list offer only silent send" {
-    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": true, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": true, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(state("items") == [["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"]])
-    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "thread", "secret": false, "paid": true, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "thread", "secret": false, "paid": true, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(state("items") == [["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"]])
-    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "scheduled", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "scheduled", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(state("items") == [["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"]])
 }
 
 test "Without online status the group skips send when online" {
-    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": false, "paid": false, "whenOnline": false, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": false, "paid": false, "whenOnline": false, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(state("items") == [
         ["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"],
         ["title": "Schedule Message", "icon": "menu_schedule_message", "id": "schedule"],
@@ -30,7 +30,7 @@ test "Without online status the group skips send when online" {
 }
 
 test "Live dictation adds dictate and the shortcut submenu after a separator" {
-    handle("rows", args: [["effect": false, "send": true, "isSelf": true, "mode": "history", "secret": false, "paid": false, "whenOnline": false, "live": true, "transcriber": true, "recording": false, "shortcut": "record"]])
+    handle("rows", args: [["effect": false, "send": true, "isSelf": true, "mode": "history", "secret": false, "paid": false, "whenOnline": false, "live": true, "transcriber": true, "recording": false, "shortcut": "record", "shortcutKey": "cmd+R"]])
     expect(state("items") == [
         ["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "schedule"],
         ["separator": true],
@@ -46,9 +46,9 @@ test "Live dictation adds dictate and the shortcut submenu after a separator" {
 }
 
 test "The effect badge offers Remove in a chat and nothing in the scheduled list" {
-    handle("rows", args: [["effect": true, "isSelf": false, "mode": "thread", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": true, "isSelf": false, "mode": "thread", "secret": false, "paid": false, "whenOnline": true, "live": false, "transcriber": true, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(state("items") == [["title": "Remove", "icon": "menu_clear_history", "id": "removeEffect", "destructive": true]])
-    handle("rows", args: [["effect": true, "isSelf": false, "mode": "scheduled", "secret": false, "paid": false, "whenOnline": true, "live": true, "transcriber": true, "recording": false, "shortcut": "dictate"]])
+    handle("rows", args: [["effect": true, "isSelf": false, "mode": "scheduled", "secret": false, "paid": false, "whenOnline": true, "live": true, "transcriber": true, "recording": false, "shortcut": "dictate", "shortcutKey": "cmd+R"]])
     expect(state("items") == [
         ["title": "Dictate", "icon": "menu_voice", "id": "dictate", "key": "⌘R"],
         ["title": keyLabel("⌘R: Dictate"), "items": [
@@ -62,11 +62,11 @@ test "The effect badge offers Remove in a chat and nothing in the scheduled list
 }
 
 test "Dictation needs a transcriber and no recording, and nothing is offered without send facts" {
-    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": false, "recording": false, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": false, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(state("items") == [])
-    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": true, "recording": true, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": true, "recording": true, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(state("items") == [])
-    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": true, "recording": false, "shortcut": "automatic"]])
+    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": true, "recording": false, "shortcut": "automatic", "shortcutKey": "cmd+R"]])
     expect(count(state("items")) == 2)
     expect(state("items")[0] == ["title": "Dictate", "icon": "menu_voice", "id": "dictate", "key": "⌘R"])
 }
@@ -108,4 +108,12 @@ test "Auto-rewrite can be turned off without a leading separator" {
 test "A secret draft offers no rewrite" {
     handle("rows", args: [["effect": false, "send": true, "isSelf": false, "mode": "history", "secret": true, "paid": false, "live": false, "recording": false, "hasText": true]])
     expect(state("items") == [["title": "Send Without Sound", "icon": "menu_mute", "id": "silent", "key": "⇧⌘↩"]])
+}
+
+test "Dictate names no key when the action has another one or none" {
+    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": true, "recording": false, "shortcut": "dictate", "shortcutKey": "opt+cmd+J"]])
+    expect(state("items")[0] == ["title": "Dictate", "icon": "menu_voice", "id": "dictate"])
+    expect(state("items")[1].title == keyLabel("⌥⌘J: Dictate"))
+    handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": true, "recording": false, "shortcut": "dictate", "shortcutKey": ""]])
+    expect(state("items") == [["title": "Dictate", "icon": "menu_voice", "id": "dictate"]])
 }

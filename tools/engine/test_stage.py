@@ -113,7 +113,7 @@ class CopyTests(FolderTests):
 
         with patch.object(Path, "mkdir", record):
             files.copy(self.root / "from", target)
-        self.assertEqual(seen, [target])
+        self.assertEqual(seen, [files.extended(target)])
         self.assertEqual(len(files.listed(target)), 10)
         nested = self.root / "single/nested/f0.txt"
         files.copy(self.root / "from/f0.txt", nested)
@@ -223,6 +223,19 @@ class CopyTests(FolderTests):
         self.assertEqual(changed.stat().st_mtime_ns, before.st_mtime_ns)
         self.assertEqual((old / changed.name).stat().st_mode, changed.stat().st_mode)
         self.assertTrue(os.path.samefile(unchanged, old / unchanged.name))
+
+    def test_failed_copy_preserves_an_existing_regular_file(self):
+        old = self.put("old/a", b"before")
+        self.put("new/a", b"after")
+
+        def incomplete(source, destination):
+            Path(destination).write_bytes(b"partial")
+            raise OSError("no space left")
+
+        with patch.object(files.shutil, "copyfile", incomplete), self.assertRaisesRegex(OSError, "no space left"):
+            files.mirror(self.root / "new", self.root / "old")
+        self.assertEqual(old.read_bytes(), b"before")
+        self.assertEqual(list(old.parent.iterdir()), [old])
 
     def test_failed_mirror_copy_does_not_change_a_hard_link(self):
         original = self.put("original/a.swift", b"before")
@@ -403,6 +416,23 @@ class SaveTests(FolderTests):
             self.assertEqual(self.save(self.ONE), self.ONE)
         self.assertEqual(self.save(self.ONE.replace(b"\n", b"\r\n")), self.ONE)
 
+    def test_duplicate_sections_leave_patch_and_sources_unchanged(self):
+        recorded = self.ONE + self.ONE.replace(b"+FIVE", b"+V")
+        target = self.put("engine.patch", recorded)
+        source = self.put("base/Sources/one.swift", NUMBERS)
+        staged = self.put("tree/Sources/one.swift", CHANGED)
+        stamp = self.put("patch.stamp", stage.patch_stamp(recorded))
+        diagnostic = "cannot read engine.patch: duplicate patch section for Sources/one.swift"
+        with patch.object(stage, "PATCH", target), patch.object(stage, "REPO", self.root):
+            with self.assertRaisesRegex(SystemExit, diagnostic):
+                stage.save(self.root / "base", self.root / "tree", stamp=stamp)
+            with self.assertRaisesRegex(SystemExit, diagnostic):
+                stage.patch(self.root / "base")
+        self.assertEqual(target.read_bytes(), recorded)
+        self.assertEqual(stamp.read_bytes(), stage.patch_stamp(recorded))
+        self.assertEqual(source.read_bytes(), NUMBERS)
+        self.assertEqual(staged.read_bytes(), CHANGED)
+
     def test_new_edits_are_recorded_and_undone_ones_dropped(self):
         self.put("base/Sources/one.swift", NUMBERS)
         self.put("tree/Sources/one.swift", NUMBERS)
@@ -509,6 +539,23 @@ class EngineTests(FolderTests):
         self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "cache/patch.stamp", "cache/stage.lock", "tree/Package.swift", "notes.txt"})
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
+
+    def test_marker_directory_does_not_change_the_staged_engine(self):
+        source = self.NAMES[1]
+        for marker in ("unfinished", "patch.stamp"):
+            with self.subTest(marker=marker):
+                folder = f"engine-{marker}"
+                self.stage(*self.NAMES, folder=folder)
+                path = self.put(f"{folder}/{source}", b"local edit")
+                marker_path = self.root / folder / "cache" / marker
+                if marker_path.is_file():
+                    marker_path.unlink()
+                marker_path.mkdir()
+                kept = self.put(f"{folder}/cache/{marker}/keep", b"existing data")
+                with self.assertRaisesRegex(SystemExit, "is a directory: choose another folder"):
+                    self.stage(*self.NAMES, folder=folder)
+                self.assertEqual(path.read_bytes(), b"local edit")
+                self.assertEqual(kept.read_bytes(), b"existing data")
 
     def test_restaging_preserves_the_package_and_manifest_dates_until_the_manifest_changes(self):
         self.stage(*self.NAMES)
@@ -733,7 +780,7 @@ class EngineTests(FolderTests):
             with self.subTest(folder=folder):
                 with self.assertRaises(SystemExit) as caught:
                     self.stage(arguments=("--save",))
-                self.assertIn(str(files.extended(root.resolve())), str(caught.exception))
+                self.assertIn(repr(str(files.extended(root.resolve()))), str(caught.exception))
                 self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
             moved.rename(root)
 
@@ -939,19 +986,20 @@ class SchemeTests(FolderTests):
         self.commands = []
         (self.root / "cache/generator").mkdir(parents=True)
         self.put("cache/generator/revision.stamp", stage.generator_stamp(b"fixture"))
+        self.put("cache/generator/program.stamp", stage.generator_stamp(b"fixture"))
         self.put("cache/generator/build-system/SwiftTL/Package.swift", b"fixture")
         self.put("cache/generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift", b"fixture")
         self.program = self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
         self.program.chmod(0o755)
 
-    def generate(self, emit=True, jobs=None, executable=True):
+    def generate(self, emit=True, jobs=None, executable=True, empty=False):
         def run(*command, **options):
             if command[:2] == ("swift", "build"):
                 self.commands.append(command)
             if "--show-bin-path" in command:
                 return subprocess.CompletedProcess(command, 0, stdout=f"{self.root}\n")
             if command[:2] == ("swift", "build") and not os.path.lexists(self.program):
-                self.program.write_bytes(b"fixture")
+                self.program.write_bytes(b"" if empty else b"fixture")
                 if executable:
                     self.program.chmod(0o755)
             if command[0] != "swift":
@@ -991,6 +1039,50 @@ class SchemeTests(FolderTests):
         for command in self.commands:
             self.assertIn("--jobs", command)
             self.assertEqual(command[command.index("--jobs") + 1], 2)
+
+    def test_empty_build_keeps_the_previous_api(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        output = self.generate()
+        stamp = self.root / "cache/api.stamp"
+        saved = stamp.read_bytes()
+        self.program.unlink()
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        with self.assertRaisesRegex(SystemExit, "SwiftTL did not build its program"):
+            self.generate(empty=True)
+        self.assertEqual(self.seen, [b"a = A;\n"])
+        self.assertEqual(stamp.read_bytes(), saved)
+        self.assertEqual((output / "Api.swift").read_bytes(), b"api")
+        self.assertFalse((self.root / "cache/generator/revision.stamp").exists())
+
+    def test_a_legacy_program_is_checked_only_when_the_api_needs_regenerating(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        stamp = self.root / "cache/generator/program.stamp"
+        stamp.unlink()
+        self.commands.clear()
+        self.generate()
+        self.assertEqual(self.commands, [])
+        self.assertFalse(stamp.exists())
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        self.generate()
+        self.assertEqual(len(self.commands), 2)
+        self.assertEqual(stamp.read_bytes(), stage.generator_stamp(self.program.read_bytes()))
+
+    def test_empty_restored_swifttl_is_rebuilt_only_when_needed(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        self.program.write_bytes(b"")
+        self.commands.clear()
+        self.generate()
+        self.assertEqual(self.commands, [])
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        self.generate()
+        self.assertEqual(len(self.commands), 2)
+        self.assertGreater(self.program.stat().st_size, 0)
+        self.assertEqual(self.seen, [b"a = A;\n", b"b = B;\n"])
+        self.commands.clear()
+        self.generate()
+        self.assertEqual(self.commands, [])
 
     @unittest.skipIf(sys.platform == "win32", "needs POSIX execute bits")
     def test_restored_swifttl_is_rebuilt_only_when_the_scheme_changes(self):
@@ -1070,6 +1162,38 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_marker_directory_is_reported_by_the_cli(self):
+        for name in ("unfinished", "patch.stamp"):
+            for arguments in ((), ("--save",)):
+                with self.subTest(name=name, arguments=arguments):
+                    folder = self.root / name
+                    marker = self.put(f"{name}/cache/{name}/keep", b"existing data")
+                    result = subprocess.run([sys.executable, "-B", stage.__file__, str(folder), *arguments],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(f"{marker.parent} is a directory: choose another folder", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(marker.read_bytes(), b"existing data")
+
+    def test_lock_directory_is_reported_before_saving(self):
+        marker = self.put("engine/cache/stage.lock/marker", b"keep")
+        result = subprocess.run([sys.executable, "-B", stage.__file__, str(self.root / "engine"), "--save"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot open", result.stderr)
+        self.assertIn("stage.lock", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(marker.read_bytes(), b"keep")
+
+    def test_existing_cache_file_is_rejected_without_traceback(self):
+        cache = self.put("engine/cache", b"keep")
+        result = subprocess.run([sys.executable, "-B", stage.__file__, str(cache.parent)],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not a directory: choose another folder", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(cache.read_bytes(), b"keep")
+
     def test_file_ancestor_is_rejected_without_traceback(self):
         parent = self.put("parent", b"existing file")
         for options in ((), ("--save",)):
@@ -1092,6 +1216,16 @@ class ToolTests(FolderTests):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertEqual(output.read_bytes(), b"existing file")
 
+    def test_invalid_engine_manifest_is_reported_without_traceback(self):
+        manifest = self.put("engine/Package.swift", b"\xff")
+        result = subprocess.run([sys.executable, "-B", stage.__file__, str(manifest.parent)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"cannot read staged engine manifest {manifest.resolve()}:", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(manifest.read_bytes(), b"\xff")
+        self.assertFalse((manifest.parent / "cache").exists())
+
     def test_missing_checkout_is_named_with_its_command(self):
         for present, wanted in (((), "submodule update --init -- submodules/telegram-ios"), (("submodules/TelegramCore/Sources/a.swift",), "-C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine")):
             for name in present:
@@ -1106,6 +1240,27 @@ class ToolTests(FolderTests):
             stage.main()
         self.assertIn("swift is not on PATH", str(refused.exception))
         self.assertFalse((self.root / "out").exists())
+
+    def test_incomplete_cached_generator_names_the_folder_to_replace(self):
+        marker = self.put(f"flatc-{generated.FLATC}/partial", b"keep")
+        with patch.object(generated, "__file__", self.root / "tools/engine/generated.py"), \
+                patch("shutil.which", return_value=None), patch.object(generated, "download") as download:
+            with self.assertRaises(SystemExit) as refused:
+                generated.tool("flatc", self.root)
+            self.assertIn(str(marker.parent), str(refused.exception))
+            self.assertIn("move", str(refused.exception))
+            download.assert_not_called()
+        self.assertEqual(marker.read_bytes(), b"keep")
+
+    @unittest.skipIf(sys.platform == "win32", "starts a shell script")
+    def test_a_failed_version_probe_does_not_select_the_tool_on_path(self):
+        program = f"#!/bin/sh\necho 'flatc version {generated.FLATC}'\n"
+        broken = self.put("bin/flatc", (program + "exit 1\n").encode())
+        broken.chmod(0o755)
+        cached = self.put(f"flatc-{generated.FLATC}/flatc", program.encode())
+        with patch.object(generated, "__file__", self.root / "tools/engine/generated.py"), \
+                patch("shutil.which", return_value=str(broken)):
+            self.assertEqual(generated.tool("flatc", self.root), cached)
 
     @unittest.skipIf(sys.platform == "win32", "starts a shell script")
     def test_downloaded_tool_is_the_program_and_not_a_folder_of_that_name(self):
@@ -1148,6 +1303,10 @@ class PublicSourcesTests(unittest.TestCase):
                     expected = pattern.sub(replacement, expected)
                 self.assertNotEqual(expected, source)
                 self.assertEqual(stage.renamed(source, rules), expected)
+
+    def test_a_writer_parameter_and_a_system_write_in_the_same_file(self):
+        source = "func save(writtenBy write: @escaping (Transaction) -> Data) { let entry = write(transaction) }\nwrite(fd, bytes, count)"
+        self.assertEqual(stage.renamed(source, stage.RENAMES), source.replace("write(fd", "posix_write(fd"))
 
     def test_a_closure_with_the_name_of_a_system_call_keeps_its_name(self):
         for source in ("signal { _ in read() |> deliverOn(queue) }", "let close = { }; close()"):
@@ -1745,6 +1904,70 @@ printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
                     self.assertIn(f"{address} could not be downloaded", str(refused.exception))
                     self.assertIn("on PATH", str(refused.exception))
                     self.assertEqual(files.listed(self.root / "cache"), set())
+
+    def test_interrupted_generator_download_resumes_only_at_the_requested_byte(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as contents:
+            contents.writestr("flatc", b"compiler")
+        data = archive.getvalue()
+        requests = []
+
+        class Interrupted(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                offset = self.headers.get("Range")
+                requests.append(offset)
+                self.send_response(status if offset else 200)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(len(data) - (7 if offset else 0)))
+                if offset:
+                    self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+                self.end_headers()
+                self.wfile.write(data[7:] if offset else data[:7])
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.HTTPServer(("127.0.0.1", 0), Interrupted) as server:
+            worker = threading.Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                address = f"http://127.0.0.1:{server.server_port}/flatc.zip"
+                host = {"Linux-x86_64": (address, hashlib.sha256(data).hexdigest())}
+                cache = self.root / "cache"
+                for status, start in ((200, 7), (206, 6), (206, 7)):
+                    requests.clear()
+                    with self.subTest(status=status, start=start), patch.dict(generated.DOWNLOADS["flatc"], host), \
+                            patch("platform.system", return_value="Linux"), patch("platform.machine", return_value="x86_64"), contextlib.redirect_stderr(io.StringIO()):
+                        if status == 206 and start == 7:
+                            generated.download("flatc", cache)
+                            self.assertEqual((cache / f"flatc-{generated.FLATC}/flatc").read_bytes(), b"compiler")
+                        else:
+                            with self.assertRaisesRegex(SystemExit, "did not resume at byte 7"):
+                                generated.download("flatc", cache)
+                            self.assertEqual(files.listed(cache), set())
+                        self.assertEqual(requests, [None, "bytes=7-"])
+            finally:
+                server.shutdown()
+                worker.join()
+
+    def test_read_timeout_resumes_after_written_blocks(self):
+        import hashlib
+        from unittest.mock import MagicMock
+        first, second = MagicMock(), MagicMock()
+        first.__enter__.return_value = first
+        first.length = 6
+        first.headers = {"Accept-Ranges": "bytes"}
+        first.read.side_effect = [b"abc", TimeoutError("stalled")]
+        second.__enter__.return_value = second
+        second.status = 206
+        second.headers = {"Content-Range": "bytes 3-5/6"}
+        second.read.side_effect = [b"def", b""]
+        target, digest = io.BytesIO(), hashlib.sha256()
+        with patch.object(generated.urllib.request, "urlopen", side_effect=[first, second]) as opened:
+            generated.download_archive("https://example.invalid/tool", target, digest)
+        self.assertEqual(opened.call_args.args[0].get_header("Range"), "bytes=3-")
+        self.assertEqual(target.getvalue(), b"abcdef")
+        self.assertEqual(digest.digest(), hashlib.sha256(b"abcdef").digest())
 
     def test_short_download_reports_interruption_before_checksum_check(self):
         class ShortResponse(http.server.BaseHTTPRequestHandler):

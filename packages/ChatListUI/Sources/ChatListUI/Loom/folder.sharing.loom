@@ -24,6 +24,7 @@ func visibleLinks() = filter(invitations, link => !contains(deleting, link.id))
 state modalTitle = ""
 state button = ["enabled": false]
 state joining = false
+state left = false
 state creating = false
 state linkToDelete = nil
 
@@ -103,7 +104,7 @@ on primary() {
                     }
                 }
             }
-        } else if folder.mode == "remove" {
+        } else if folder.mode == "remove" && !left {
             if folder.hasSharedLinks {
                 ui.confirm("removeConfirmed", l10n("SharedFolder.Confirm.Delete"), l10n("SharedFolder.Confirm.Delete.Text"), l10n("Confirm.Delete"), true)
             } else {
@@ -114,16 +115,19 @@ on primary() {
 }
 
 on removeConfirmed() {
-    folders.leave(selected)
-    ui.done()
+    if !left {
+        left = true
+        folders.leave(selected)
+        ui.done()
+    }
 }
 
 on joined(result) {
     ui.done()
     if folder.mode == "join" {
-        let title = replace(markdown.plain(l10n("SharedFolder.Tooltip.Added.Title", "{{name}}")), "{{name}}", result.name)
+        let title = replace(markdown.plain(l10n(folderExists() ? "SharedFolder.Tooltip.Updated.Title" : "SharedFolder.Tooltip.Added.Title", "{{name}}")), "{{name}}", result.name)
         if result.joinedCount > 0 {
-            ui.toast(l10n("SharedFolder.Tooltip.Added.Text_other", result.joinedCount), title)
+            ui.toast(l10n(folderExists() ? "SharedFolder.Tooltip.Updated.Text_other" : "SharedFolder.Tooltip.Added.Text_other", result.joinedCount), title)
         } else {
             ui.toast(title)
         }
@@ -157,29 +161,34 @@ on created(error, linkId) {
     creating = false
     if error == "" {
         ui.publish(["open", linkId])
-    } else {
+    } else if error != "cancelled" {
         emit("failed", error)
     }
 }
 
 on linkMenu(item) {
     if item.action == "copy" {
-        ui.toast(l10n("Share.Link.Copied"))
-        ui.copy(first(visibleLinks(), link => link.id == item.id).url)
-    } else {
+        let link = first(visibleLinks(), link => link.id == item.id)
+        if link != nil {
+            ui.toast(l10n("Share.Link.Copied"))
+            ui.copy(link.url)
+        }
+    } else if any(visibleLinks(), link => link.id == item.id) {
         linkToDelete = item.id
         ui.confirm("deleteConfirmed", nil, l10n("ChatList.Filter.InviteLink.Delete.Confirm"), l10n("ChatList.Filter.InviteLink.Delete"))
     }
 }
 
 on deleteConfirmed() {
-    if linkToDelete != nil {
-        let id = linkToDelete
-        linkToDelete = nil
+    let id = linkToDelete
+    linkToDelete = nil
+    if id != nil && any(visibleLinks(), link => link.id == id) {
         deleting.append(id)
         try {
             await folders.removeLink(id)
-        } catch error { ui.info(l10n("UnknownError")) }
+        } catch error {
+            if error != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
         deleting = filter(deleting, other => other != id)
     }
 }

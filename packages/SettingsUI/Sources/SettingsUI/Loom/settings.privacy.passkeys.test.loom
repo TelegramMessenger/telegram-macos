@@ -37,3 +37,18 @@ test "a pending registration cannot resume after closing" {
     expectCall("ui.info", count: 0)
     expectCall("ui.done", count: 1)
 }
+
+test "creation and deletion do not run concurrently and nil created passkey is ignored" {
+    scenario("deleting")
+    handle("primary")
+    expect(createAttempt == 0 && createEnabled)
+    set(busy: "", createEnabled: false, createAttempt: 1)
+    handle("deletePicked", args: ["phone"])
+    expectCall("ui.confirm", count: 0)
+    set(deleteCandidate: "phone")
+    handle("deleteConfirmed")
+    expectCall("passkeys.delete", count: 0)
+    set(creation: ["attempt": 1, "status": "created", "passkey": nil])
+    handle("change", args: ["creation"])
+    expect(createEnabled && count(items) == 2)
+}

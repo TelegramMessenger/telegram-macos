@@ -6,10 +6,12 @@ import re
 import subprocess
 import sys
 import time
+from itertools import islice
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
+from l10n_source import loom_token_groups
 from lint_common import EXCLUDED, SWIFT_ROOTS, production_swift
 from swift_masking import mask_source
 
@@ -20,7 +22,7 @@ class Pattern:
     def __init__(self, name, needle, regex, suffix, scope=None):
         self.name = name
         self.needle = needle
-        self.regex = re.compile(regex)
+        self.regex = re.compile(regex) if regex is not None else None
         self.suffix = suffix
         self.scope = scope
 
@@ -36,7 +38,7 @@ PATTERNS = (
     Pattern("runStickerProgress", "runStickerProgress", r"\brunStickerProgress\b", ".swift"),
     Pattern("withProgress", "withProgress", r"\bwithProgress\b", ".swift", "packages/CallsUI/"),
     Pattern("ProgressModalExternal.presentProgress", "presentProgress", r"\bProgressModalExternal\s*\.\s*presentProgress\b", ".swift"),
-    Pattern("ui.progress", "ui.progress", r"\bui\.progress\b", ".loom"),
+    Pattern("ui.progress", "progress", None, ".loom"),
 )
 
 
@@ -44,6 +46,19 @@ def linted(path):
     if path.endswith(".swift"):
         return production_swift(path)
     return path.endswith(".loom") and not path.startswith(EXCLUDED) and not path.endswith((".test.loom", ".mock.loom"))
+
+
+def loom_progress_spans(source):
+    if not re.search(r"\bui\b", source):
+        return []
+    spans = []
+    for tokens in loom_token_groups(source):
+        for receiver, separator, member in zip(tokens, islice(tokens, 1, None), islice(tokens, 2, None)):
+            if (receiver.kind == "word" and receiver.text == "ui"
+                    and separator.kind == "symbol" and separator.text == "."
+                    and member.kind == "word" and member.text == "progress"):
+                spans.append((receiver.start, member.end))
+    return sorted(spans)
 
 
 def scan(root):
@@ -60,15 +75,17 @@ def scan(root):
             continue
         with open(os.path.join(root, path), encoding="utf-8", errors="replace") as handle:
             source = handle.read()
+        patterns = [pattern for pattern in PATTERNS if pattern.applies(path) and pattern.needle in source]
+        if not patterns:
+            continue
         searchable = mask_source(source) if path.endswith(".swift") else source
-        for pattern in PATTERNS:
-            if not pattern.applies(path):
-                continue
-            for match in pattern.regex.finditer(searchable):
-                start = source.rfind("\n", 0, match.start()) + 1
-                end = source.find("\n", match.end())
+        for pattern in patterns:
+            spans = (match.span() for match in pattern.regex.finditer(searchable)) if pattern.regex else loom_progress_spans(source)
+            for first, last in spans:
+                start = source.rfind("\n", 0, first) + 1
+                end = source.find("\n", last)
                 text = " ".join(source[start:end if end >= 0 else len(source)].split())
-                number = source.count("\n", 0, match.start()) + 1
+                number = source.count("\n", 0, first) + 1
                 uses.setdefault(path, {}).setdefault(pattern.name, []).append((number, text))
     return uses
 

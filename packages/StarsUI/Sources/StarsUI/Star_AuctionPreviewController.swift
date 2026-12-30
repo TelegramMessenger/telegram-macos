@@ -31,12 +31,17 @@ public final class GiftUpgradePreview: LoomScreenLibrary, LoomPageBackend {
     }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-        guard case let .giftVariants(giftId) = read.fields else { return nil }
-        emit(LoomAppDataUpdate(["ready": true, "isLoading": true, "attributes": []]))
-        return (backend.engine.payments.getStarGiftUpgradeAttributes(giftId: Int64(giftId)) |> deliverOnMainQueue).start(next: { [self] traits in
-            guard let traits, id == Int64(giftId), prepare(traits) else { return }
-            emit(LoomAppDataUpdate(["ready": true, "isLoading": false, "attributes": .list(traits.map(LoomAppDataAccountBackend.variant))]))
-        }).dispose
+        switch read.fields {
+        case let .giftVariants(giftId):
+            emit(LoomAppDataUpdate(["ready": true, "isLoading": true, "attributes": []]))
+            return (backend.engine.payments.getStarGiftUpgradeAttributes(giftId: Int64(giftId)) |> deliverOnMainQueue).start(next: { [self] traits in
+                guard let traits, id == Int64(giftId), prepare(traits) else { return }
+                emit(LoomAppDataUpdate(["ready": true, "isLoading": false, "attributes": .list(traits.map(LoomAppDataAccountBackend.variant))]))
+            }).dispose
+        case let .auction(giftId):
+            return observeGiftAuction(Int64(giftId), backend, emit)
+        default: return nil
+        }
     }
 
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
@@ -54,8 +59,48 @@ public final class GiftUpgradePreview: LoomScreenLibrary, LoomPageBackend {
                 return ["giftId": .int(giftId), "active": .bool(auction.isActive), "hasVariants": .bool(gift.upgradeVariantsCount != nil),
                         "bidPeerId": auction.currentBidPeerId.map { .peerKey($0) } ?? .null]
             })
+        case let .acquiredGifts(giftId):
+            loadAcquiredGifts(giftId, call, backend)
         default: return false
         }
         return true
     }
+}
+
+func loadAcquiredGifts(_ id: Int, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) {
+    call.complete(backend.engine.payments.getGiftAuctionAcquiredGifts(giftId: Int64(id)), value: { gifts in
+        .list(gifts.map { ["round": .integer($0.round), "position": .integer($0.position), "number": .optionalInt($0.number), "peerId": .peerKey($0.peer.id), "date": .integer($0.date), "bidAmount": .integer($0.bidAmount)] })
+    })
+}
+
+func observeGiftAuction(_ id: Int64, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+    let signal = (backend.hooks.context?.giftAuctionsManager.auctionContext(for: .giftId(id)) ?? .single(nil)) |> mapToSignal { [hooks = backend.hooks] auction -> AppDataSignal in
+        guard let auction, case let .generic(gift) = auction.gift else { return .single(LoomAppDataUpdate(["ready": true, "hasGift": false])) }
+        return auction.state |> map { state in
+            let linked: StarGift.Gift? = if case let .generic(value)? = state?.gift { value } else { nil }
+            var record: [String: Value] = [
+                "ready": true, "hasGift": true, "title": .optionalString(gift.title), "artwork": .string(gift.file.stickerName), "slug": .string(gift.auctionSlug ?? ""),
+                "prefix": .string(hooks.context?.meUrlPrefix ?? "https://t.me/"), "timeDifference": .double(hooks.context?.timeDifference ?? 0), "auctionStart": .integer(gift.auctionStartDate ?? 0),
+                "availability": gift.availability.map { ["remains": .integer($0.remains), "total": .integer($0.total)] } ?? .null,
+                "colors": gift.background.map { [.integer($0.centerColor), .integer($0.edgeColor)] } ?? .null,
+                "footerGift": linked.map { .string($0.file.stickerName) } ?? .null, "variantCount": .optionalInt(linked?.upgradeVariantsCount),
+                "dropSize": .optionalInt(gift.auctionGiftsPerRound), "acquiredCount": .integer(state?.myState.acquiredCount ?? 0),
+                "finished": false, "rounds": [], "totalRounds": 0, "currentRound": 0, "averagePrice": 0]
+            switch state?.auctionState {
+            case let .ongoing(_, start, end, _, _, _, _, remaining, current, total, rounds, _):
+                record.merge(["startDate": .integer(start), "endDate": .integer(end), "giftsLeft": .integer(remaining),
+                              "currentRound": .integer(current), "totalRounds": .integer(total)]) { $1 }
+                record["rounds"] = .list(rounds.map { round in
+                    var item: [String: Value] = ["num": .integer(round.num), "duration": .integer(round.duration)]
+                    if case let .extendable(_, _, top, window) = round { (item["extendTop"], item["extendWindow"]) = (.integer(top), .integer(window)) }
+                    return .record(item)
+                })
+            case let .finished(start, end, average, _, _, _):
+                record.merge(["finished": true, "startDate": .integer(start), "endDate": .integer(end), "averagePrice": .integer(average)]) { $1 }
+            case nil: break
+            }
+            return LoomAppDataUpdate(.record(record), native: [gift.file, linked?.file].compactMap { $0 })
+        }
+    }
+    return (signal |> deliverOnMainQueue).start(next: emit).dispose
 }

@@ -38,6 +38,7 @@
         }
     },
     "scenarios": {
+        "lastSecond": {"libraries": {"time.now": {"sequence": [{"value": 1700000059}, {"value": 1700000059}, {"value": 1700000060}]}}},
         "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
         "pricing": {
             "libraries": {

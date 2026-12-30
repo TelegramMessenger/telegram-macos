@@ -16,8 +16,10 @@ class GateTests(unittest.TestCase):
         run = subprocess.run
 
         def loom(command, **kwargs):
+            self.assertEqual(command, gate.wrapper_command(gate.ROOT / "tools/loom/loom", command[-3], file, "--json"))
+            self.assertEqual(kwargs["env"]["LOOM_BIN"], "loom")
             kwargs.setdefault("encoding", "cp1252")
-            output = '{"findings":[{"detail":"Привет"}]}' if command[1] == "validate" else '{"error":"Привет"}'
+            output = '{"findings":[{"detail":"Привет"}]}' if command[-3] == "validate" else '{"error":"Привет"}'
             script = f"import sys; sys.stdout.buffer.write({output.encode('utf-8')!r})"
             return run([sys.executable, "-c", script], **kwargs)
 
@@ -71,7 +73,9 @@ class GateTests(unittest.TestCase):
         run.return_value.stdout = '{"findings":[]}'
         root = Path("/previous")
         gate.render("loomc-telegram", root / "auth.phone.loom", "desktop-base", root)
+        self.assertEqual(run.call_args.args[0], gate.wrapper_command(gate.ROOT / "tools/loom/loom", "validate", root / "auth.phone.loom", "--json"))
         env = run.call_args.kwargs["env"]
+        self.assertEqual(env["LOOM_BIN"], "loomc-telegram")
         self.assertEqual(env["LOOM_SKIN_SOURCE"], str(root / "skins/desktop-base"))
         self.assertEqual(env["LOOM_LAYOUT_RESOURCES"], str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources"))
 
@@ -167,6 +171,37 @@ class GateTests(unittest.TestCase):
         for skin in ("builtin", "desktop-base", "tdesktop"):
             self.assertFalse(gate.compare_shot("input.text", skin, "input.text-default", [issue]))
             self.assertTrue(gate.compare_shot("input.text", skin, "input.text-default-dark", [issue]))
+
+    def test_a_broken_baseline_is_named_before_anything_is_rendered(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "layout-baseline.json")
+            name = "tools/loom/layout-baseline.json"
+            for content, reason in (
+                (None, "No such file or directory"),
+                (b"", "not JSON: Expecting value: line 1 column 1 (char 0)"),
+                (b"\xff\xfe", "not UTF-8 text"),
+                (b"\xef\xbb\xbf{}", "not JSON: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)"),
+                (b"[]", "expected an object of finding counts for each shot"),
+                (b"null", "expected an object of finding counts for each shot"),
+                (b'{"builtin/a/a-default": 1}', "expected an object of finding counts for each shot"),
+                (b'{"builtin/a/a-default": {"contrast/close": "1"}}', "expected an object of finding counts for each shot"),
+            ):
+                if content is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_bytes(content)
+                with self.subTest(content=content), patch.object(gate, "BASELINE", path), patch.object(
+                    gate, "loom_binary", return_value="loom"
+                ), patch.object(gate, "is_module", side_effect=AssertionError("rendered")), patch.object(
+                    sys, "argv", ["layout_gate.py", "--update-baseline", "sample.loom"]
+                ):
+                    with self.assertRaises(ValueError) as raised:
+                        gate.main()
+                    self.assertEqual(str(raised.exception), f"{name}: {reason}")
+                    self.assertEqual(path.read_bytes() if content is not None else None, content)
+            path.write_bytes(b'{"builtin/a/a-default": {"contrast/close": 1}}\r\n')
+            with patch.object(gate, "BASELINE", path):
+                self.assertEqual(gate.baseline(), {"builtin/a/a-default": {"contrast/close": 1}})
 
 
 if __name__ == "__main__":

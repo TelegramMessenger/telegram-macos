@@ -25,7 +25,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testChatCoordinatorMountsTheStockScreenAndUnreadIndicators() throws {
-        UITestBootstrap.install()
         let context = try makeLoomContext()
         let frame = NSRect(x: 16, y: 20, width: 600, height: 420)
         let window = UITestBootstrap.window(size: CGSize(width: 640, height: 480)); defer { window.close() }
@@ -108,8 +107,10 @@ extension ChatHistoryMediaModeTests {
             }
         }
         XCTAssertEqual(hits, ["mention tap", "mention hold", "reaction tap", "reaction hold", "poll tap", "reaction hold"])
+        chat.view.onHostLayout = nil
         chat.show(unread: .init(messages: 5, mentions: 2, reactions: 4, pollVotes: 6))
         nav.updateNow()
+        XCTAssertTrue(chat.isPlaced, "new buttons over the chat are not a new layout of the chat")
         for (id, button) in zip(ids, buttons) { XCTAssertTrue(nav.element(id: id) === button) }
         chat.show(unread: .init())
         nav.updateNow()
@@ -147,7 +148,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testCancelMemberTokenAndHeaderStackKeyStability() throws {
-        UITestBootstrap.install()
         let search = ChatSearchView(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
         var requests: [String] = []
         search.searchInteractions = SearchInteractions({ _, _ in }, { requests.append($0.request) })
@@ -219,7 +219,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testPaidMessagesPanelFollowsTheOpenDirectMessagesTopic() throws {
-        UITestBootstrap.install()
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
         let window = UITestBootstrap.window(size: bounds.size)
         context.playbackWindow = window

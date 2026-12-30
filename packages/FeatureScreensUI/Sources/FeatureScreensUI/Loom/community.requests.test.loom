@@ -87,3 +87,44 @@ test "a single decision blocks bulk and duplicate reviews until it finishes" {
     handle("declineAllConfirmed")
     expectCall("peers.reviewAllCommunityRequests", args: ["9", false], count: 1)
 }
+
+test "a request that gets no answer comes back after 30 seconds and says so" {
+    scenario("silent")
+    tap("add-2")
+    advance(29999)
+    expect(!element("request-2").exists && button.collapsed)
+    advance(1)
+    expect(element("request-2").exists && !button.collapsed)
+    expectCall("ui.info", args: ["Something went wrong."], count: 1)
+}
+
+test "all requests come back when Add All gets no answer for 30 seconds" {
+    scenario("silent")
+    handle("addAllConfirmed")
+    advance(30000)
+    expect(element("request-1").exists && element("request-3").exists && !button.collapsed)
+    expectCall("ui.info", args: ["Something went wrong."], count: 1)
+}
+
+test "empty requester id is ignored and opening a public chat closes once" {
+    handle("messageRequester", args: [""])
+    handle("messageRequester", args: [nil])
+    expectCall("navigate.chat", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("preview", args: ["1"])
+    handle("preview", args: ["1"])
+    handle("link", args: ["settings"])
+    expectCall("navigate.chat", args: ["1"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a private chat without a requester id has only one cancel button" {
+    set(data: [...data, "requests": [["id": "2", "requester": ["id": ""], "members": 0, "visible": false]]])
+    handle("preview", args: ["2"])
+    expectCall("ui.modal", args: ["community.private_chat", ["chat": nil, "memberCount": 0, "requestedById": "", "canMessage": false], "messageRequester"], count: 1)
+}
+
+test "a long member count takes a second line" {
+    scenario("longStatus")
+    expect(element("request-1").frame.height > element("request-2").frame.height)
+}

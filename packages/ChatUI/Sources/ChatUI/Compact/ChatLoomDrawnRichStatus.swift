@@ -504,11 +504,11 @@ enum ChatLoomDrawnRichMediaStatus {
             }
         }
         guard let archive else { return transfer |> map { ChatLoomDrawnRichSnapshot($0) } }
-        return combineLatest(transfer, archiver.archive(.resource(archive))) |> map { status, archive in
+        return combineLatest(transfer, archiver.archive(.resource(archive)), status) |> map { status, archive, stored in
             if case let .progress(progress) = archive {
                 return ChatLoomDrawnRichSnapshot(.Fetching(isActive: true, progress: Float(progress)), archive: archive)
             }
-            return ChatLoomDrawnRichSnapshot(status, archive: archive)
+            return ChatLoomDrawnRichSnapshot(status, archive: archive == .none && stored == .Local ? nil : archive)
         }
     }
 

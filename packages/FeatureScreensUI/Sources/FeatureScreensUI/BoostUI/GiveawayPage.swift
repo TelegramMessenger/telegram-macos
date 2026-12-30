@@ -191,7 +191,7 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         let randomId = Int64.random(in: .min ..< .max)
         let finish: (String) -> Void = { [weak self] result in
             guard let self, purchasing else { return }
-            purchasing = false
+            purchasing = result == "pending"
             purchase.set(nil)
             call.send(event, [.string(result)])
         }
@@ -226,45 +226,40 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         } else { return finish("failed") }
         #if APP_STORE
         if let (product, quantity, purpose) = store {
-            purchase.set(buy(product, quantity, purpose, call, finish))
+            purchase.set(buy(product, quantity, purpose, call, invoice, finish))
             return
         }
         #endif
         var received = false
-        purchase.set((engine.payments.fetchBotPaymentInvoice(source: invoice) |> deliverOnMainQueue).start(next: { [context] result in
+        purchase.set((engine.payments.fetchBotPaymentInvoice(source: invoice) |> take(1) |> deliverOnMainQueue).start(next: { [context] result in
             received = true
-            let sheet = LoomScreens.present("payments.checkout", context: context, native: ["source": invoice, "invoice": result], window: call.window(in: context), onResult: { finish($0 == "paid" ? "paid" : "cancelled") })
+            let sheet = LoomScreens.present("payments.checkout", context: context, native: ["source": invoice, "invoice": result, "onPending": { finish("pending") } as () -> Void], window: call.window(in: context), onResult: { finish($0 == "paid" ? "paid" : "cancelled") })
             if sheet == nil { finish("cancelled") }
         }, error: { _ in finish("invoiceMissing") }, completed: { if !received { finish("cancelled") } }))
     }
 
     #if APP_STORE
-    private func buy(_ product: InAppPurchaseProduct, _ quantity: Int32, _ purpose: AppStoreTransactionPurpose, _ call: LoomCall, _ finish: @escaping (String) -> Void) -> Disposable {
+    private func buy(_ product: InAppPurchaseProduct, _ quantity: Int32, _ purpose: AppStoreTransactionPurpose, _ call: LoomCall, _ invoice: BotPaymentInvoiceSource, _ finish: @escaping (String) -> Void) -> Disposable {
         let manager = context.inAppPurchaseManager, window = call.window(in: context)
-        let lockDelay = MetaDisposable(), storeDisp = MetaDisposable(), req = MetaDisposable()
+        let lockDelay = MetaDisposable(), req = MetaDisposable()
         var lock: ModalPresentable?
-        let cleanup = { lockDelay.dispose(); storeDisp.dispose(); req.dispose(); lock?.close(); lock = nil }
-        lockDelay.set((Signal<NoValue, NoError>.complete() |> delay(0.2, queue: .mainQueue())).start(completed: { [weak window] in
+        let cleanup = { lockDelay.dispose(); req.dispose(); lock?.close(); lock = nil }
+        lockDelay.set((Signal<NoValue, NoError>.complete() |> delay(0.2, queue: .mainQueue())).start(completed: { [weak window, context] in
             guard let window, let modal = LoomScreens.modal("premium.lock", context: context) else { return }
             lock = modal; LoomScreens.present(modal, for: window)
         }))
-        var received = false
-        req.set((combineLatest(context.engine.payments.canPurchasePremium(purpose: purpose) |> take(1), manager.availableProducts |> take(1)) |> deliverOnMainQueue).start(next: { allowed, products in
-            received = true
-            guard allowed, let current = products.first(where: { $0.id == product.id }) else { cleanup(); finish("cancelled"); return }
-            storeDisp.set((manager.buyProduct(current, quantity: quantity, purpose: purpose) |> take(1) |> deliverOnMainQueue).start(next: { _ in
-                manager.finishAllTransactions(); _ = updatePremiumPromoConfigurationOnce(account: context.account).start(); cleanup(); finish("paid")
-            }, error: { error in
-                manager.finishAllTransactions(); cleanup()
-                switch error {
-                case .generic, .assignFailed: finish("unknown")
-                case .network: finish("network")
-                case .notAllowed: finish("notAllowed")
-                case .cantMakePayments: finish("cantMakePayments")
-                case .cancelled: finish("storeCancelled")
-                }
-            }, completed: { cleanup(); finish("cancelled") }))
-        }, completed: { if !received { cleanup(); finish("cancelled") } }))
+        let key = PendingPurchases.Key(context.account, invoice)
+        let allowed = context.engine.payments.canPurchasePremium(purpose: purpose)
+        let buy = combineLatest(allowed, manager.availableProducts) |> take(1) |> deliverOnMainQueue
+            |> mapToSignal { allowed, products -> Signal<String, NoError> in
+                guard allowed, let current = products.first(where: { $0.id == product.id }) else { return .single("cancelled") }
+                return manager.purchase(current, quantity: quantity, purpose: purpose, key: key)
+            }
+        req.set(buy.start(next: { [context] result in
+            if result == "paid" { _ = updatePremiumPromoConfigurationOnce(account: context.account).startStandalone() }
+            cleanup()
+            finish(result)
+        }, completed: { cleanup(); finish("cancelled") }))
         return ActionDisposable(action: cleanup)
     }
     #endif

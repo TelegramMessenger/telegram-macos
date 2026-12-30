@@ -19,12 +19,14 @@ import gifts
 import navigate
 import format
 import "telegram:timer"
+import waitClock from "telegram:countdown"
 import text
 import time
 import ui
 import "telegram:starbadge"
 import "./stars.shared.loom"
 import amounts from "telegram:amounts"
+import "telegram:refusals"
 
 state request = nil
 state custom = false
@@ -46,6 +48,7 @@ state estimate = nil
 state rankedBidders = []
 state submitting = false
 state canClose = true
+state limit = nil
 state opening = ""
 state sweepTick = 0 from time.tick(100, 1, opening, opening != "")
 state submittedDropSize = 0
@@ -82,7 +85,7 @@ func early() = data.start != nil && data.start > timestamp()
 func beforeStart() = data.giftStart != nil && data.giftStart > timestamp()
 func remaining() = max(0, (isBeforeStart ? data.giftStart : data.nextDrop) - timestamp())
 func heading() = isEarly ? l10n("Star.Auction.Bid.PlaceEarlyBid") : l10n("Star.Auction.PlaceBid")
-func countdownText(seconds) = timerText(seconds)
+func countdownText(seconds) = seconds > 86400 && seconds % 86400 != 0 ? waitClock.hms(seconds) : timerText(seconds)
 func rankWidth(place) = max(24, text.measure(str(place), ["size": 13, "weight": "bold", "design": "rounded"])[0] + 7)
 
 on appear() {
@@ -115,6 +118,7 @@ on change(name) {
                 sliderMaximum = maximum()
                 slider = floor(max(0, min(amount, sliderMaximum) - sliderMinimum - 1) * sliderMaximum / (sliderMaximum - sliderMinimum - 1))
             }
+            if estimate != nil { estimate = estimatedBid(amount) }
             round = data.round
             bidDate = data.bidDate
             emit("updateButton")
@@ -133,7 +137,7 @@ on updateButton() {
 }
 
 on close() {
-    if !submitting {
+    if canClose {
         ui.done()
     }
 }
@@ -152,7 +156,7 @@ on bidSliderMove(position) {
 on sliderChanged(value) {
     if data.round != nil {
         if value.custom {
-            ui.publish(["custom": true, "customText": str(data.myMinimum), "customDropSize": data.dropSize])
+            ui.publish(["custom": true, "customText": str(max(amount, data.myMinimum)), "customDropSize": data.dropSize])
         } else {
             let fraction = max(0, min(1, value.progress ?? value))
             let snap = value.snap && fraction > progress()
@@ -182,6 +186,7 @@ on input(id, raw) {
 on submit(id) { if id == "customAmount" { emit("primary") } }
 
 on primary() {
+    if submitting && canClose { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if data.round != nil && !submitting {
         let bid = custom ? amounts.wholeStars(customText) : amount
         if bid == nil || bid <= 0 {
@@ -195,10 +200,12 @@ on primary() {
         } else {
             submitting = true
             canClose = false
+            limit = after(saveReplyTimeout / 1000) { canClose = true }
             submittedDropSize = data.dropSize
             button = bidButton()
             try {
                 await gifts.submitBid(bid)
+                limit.cancel()
                 canClose = true
                 if custom {
                     ui.toast(l10n("Star.Auction.Bid.CustomDescription", customDropSize), l10n("Star.Auction.Bid.Placed.Title"))
@@ -210,10 +217,12 @@ on primary() {
                     ui.toast(l10n("Star.Auction.Bid.BelowTop", submittedDropSize), l10n("Star.Auction.Bid.Placed.Title"))
                 }
             } catch err {
-                submitting = false
+                submitting = err == "pending"
+                limit.cancel()
                 canClose = true
                 button = bidButton()
-                if err != "cancelled" && err != "busy" {
+                if submitting { ui.info(l10n("Monetization.Transaction.Pending")) }
+                else if err != "cancelled" && err != "busy" {
                     let detail = isText(err) ? l10n("UnknownError") : err.message ?? l10n(err.key ?? "UnknownError")
                     if custom { error = detail; ui.shake("customAmount") } else { ui.toast(detail) }
                 }

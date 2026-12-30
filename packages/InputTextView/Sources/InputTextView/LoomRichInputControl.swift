@@ -106,6 +106,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     private var showsCounter = false
     private var selectsOnShake = true
     private var placeholder: String?
+    private var spokenName = ""
     private struct Palette: Equatable {
         var text: LoomColor?
         var card: LoomColor?
@@ -203,7 +204,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             return true
         }
         textView.placeholderFontSize = 13
-        textView.placeholderMaxLines = 1
         textView.knownEmojiFile = { [weak self] fileId in
             guard let self else { return nil }
             return LoomStickerFiles.owner(of: self.view)?.file(id: fileId)
@@ -217,7 +217,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         }
         textView.interactions.processEnter = { [weak self] event in
             guard let self, self.textView.interactions.canMutateContent,
-                  self.plainGrowing || FastSettings.checkSendingAbility(for: event) else { return false }
+                  self.plainGrowing || InterfaceRules.checkSendingAbility(for: event) else { return false }
             self.onSubmit?(self.textView.string())
             return true
         }
@@ -372,18 +372,14 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     }
 
     private func showEmojiPicker(in surface: LoomView, delay: Double) {
-        let anchor: () -> NSRect? = { [weak surface] in
-            guard let surface, let rect = surface.pageRect(id: "rich-input-emoji") else { return nil }
-            return rect.isEmpty ? nil : rect
-        }
-        guard anchor() != nil, textView.interactions.canMutateContent, let context = textView.context,
+        guard textView.interactions.canMutateContent, let context = textView.context,
               let picker = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true, "glassSurface": true]) as? LoomScreenController else { return }
         picker.onResult = { [weak self, weak picker] result in
             if case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") {
                 self?.insert(.animated(file, text: file.customEmojiText ?? file.stickerText ?? clown))
             } else if let text = result.asString { self?.insert(Updated_ChatTextInputState(string: text)) }
         }
-        LoomPopovers.show(picker, in: surface, rect: anchor, hoverDelay: delay)
+        LoomPopovers.show(picker, in: surface, element: "rich-input-emoji", hoverDelay: delay)
     }
 
     public func insert(_ string: Updated_ChatTextInputState, at location: Int? = nil) {
@@ -531,16 +527,16 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             applying = false
             placeholder = nil
         }
-        let placeholderMaxLines = Int32(clamping: field["placeholderLines"]?.asInt ?? 1)
-        if textView.placeholderMaxLines != placeholderMaxLines {
-            textView.placeholderMaxLines = placeholderMaxLines
-            placeholder = nil
-        }
+        textView.placeholderMaxLines = Int32(clamping: field["placeholderLines"]?.asInt ?? 1)
         let emojiTint = palette.emoji.map { PlatformColor($0) } ?? theme.colors.grayIcon
         updateEmoji(field["emojiPicker"]?.isTruthy == true, paletteChanged: paletteChanged, tint: emojiTint)
-        if placeholder != style.placeholder {
+        if placeholder != style.placeholder || spokenName != style.accessibilityLabel {
             placeholder = style.placeholder
+            spokenName = style.accessibilityLabel
             textView.placeholder = style.placeholder
+            if !spokenName.isEmpty {
+                textView.setEditorAccessibilityLabel(spokenName)
+            }
         }
         let entities = options["entities"] ?? .list([])
         isSecret = !style.secretField.isEmpty

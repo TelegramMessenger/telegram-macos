@@ -66,6 +66,30 @@ class OptionTests(unittest.TestCase):
                 self.assertEqual(main(["--changed", option]), 2)
             run.assert_not_called()
 
+    def test_changed_reports_a_named_target_that_does_not_exist(self):
+        main = tgcheck["main"]
+        check = Mock(return_value=(0, []))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "packages/Demo"
+            (package / "Sources/Demo").mkdir(parents=True)
+            (package / "Sources/Demo/Keep.swift").touch()
+            (package / "Package.swift").write_text('let package = Package(name: "Demo", targets: [.target(name: "Demo")])', encoding="utf-8")
+            for changes in ([], ["packages/Demo/Sources/Demo/Keep.swift", "tools/Loose.swift"]):
+                with self.subTest(changes=changes), \
+                        patch.dict(main.__globals__, ROOT=directory, typecheck=check, changed_files=lambda base: list(changes)), \
+                        patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"")), \
+                        patch("sys.stdout", new_callable=StringIO) as output:
+                    check.reset_mock()
+                    self.assertEqual(main(["--changed", "Demmo"]), 2)
+                    self.assertEqual(output.getvalue().splitlines()[:1], ["no package, target or file named 'Demmo'"])
+                    self.assertNotIn("Loose.swift", output.getvalue())
+                    self.assertEqual([call.args[0]["name"] for call in check.call_args_list], ["Demo"] if changes else [])
+                    output.seek(0)
+                    output.truncate()
+                    self.assertEqual(main(["--changed"]), 0)
+                    self.assertNotIn("Loose.swift", output.getvalue())
+
 
 class ToolchainTests(unittest.TestCase):
     def test_unavailable_sdk_stops_before_invoking_swiftc(self):

@@ -57,7 +57,21 @@ final class LoomScreenResizeTests: XCTestCase {
         let empty = LoomScreenModal(try screen("title \"\"\nSpacer().frame(width: 340, height: 100)"))
         for modal in [written, empty] { XCTAssertTrue(LoomScreens.present(modal, for: window, style: .overlay.animated(false), replacesSameClass: false)) }
 
-        LoomModals.dismissAll(in: window)
+        final class Draft: LoomScreenModal {
+            var discard: (() -> Void)?
+            override func modalBackgroundClick() { discard = takeNavigationAfterDismissal() }
+        }
+        let draft = Draft(try screen("title \"\"\nSpacer().frame(width: 340, height: 100)"))
+        XCTAssertTrue(LoomScreens.present(draft, for: window, style: .overlay.animated(false), replacesSameClass: false))
+        var opened = [String]()
+        LoomModals.dismissAll(in: window) { opened.append("cancelled") }
+        XCTAssertNotNil(draft.discard)
+        draft.discard = nil
+        LoomModals.dismissAll(in: window) { opened.append("confirmed") }
+        XCTAssertTrue(opened.isEmpty)
+        draft.closeDirectly()
+        try XCTUnwrap(draft.discard)()
+        XCTAssertEqual(opened, ["confirmed"])
         XCTAssertEqual(LoomModals.controllers(in: window).map { $0 === written }, [true])
     }
 }

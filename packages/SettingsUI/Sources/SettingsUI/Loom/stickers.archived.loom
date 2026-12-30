@@ -19,6 +19,7 @@ state removing = ""
 func visiblePacks(packs) = filter(packs, pack => !(pack.installed ?? false) && !(removedIds[pack.id] ?? false))
 func listLoadDelay() = archive == nil ? 20 : 0
 func archiveUnavailable() = archive == nil && listTimedOut
+func removePackName(title) = l10n("VoiceOver.Common.Remove") + ", " + title
 
 on change(name) {
     if name == "archive" { emit("refresh") }
@@ -74,6 +75,7 @@ if data == nil {
                         let inFlight = removingIds[pack.id] ?? false
                         StickerPackRow(pack: pack, enabled: !inFlight) {
                             Icon("icon.stickersRemove").id("remove-" + pack.id).onTap { if !inFlight { emit("removePack", pack.id) } }
+                                .accessibility(removePackName(pack.title), role: "button")
                         }
                     }
                 }

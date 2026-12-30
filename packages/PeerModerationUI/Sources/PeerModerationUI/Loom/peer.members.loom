@@ -47,7 +47,7 @@ func otherRows() = otherRowsCache
 func sectionRows(section) = section == "contacts" ? contactRows() : otherRows()
 func memberStatus(r) = dates.userPresence(r.presence, now, data.timeDifference ?? 0) ?? (r.isBot ? l10n("Presence.bot") : "")
 func barState() = moderationBarState(editing, false, false)
-func showHideMembers() = data.canAddMembers == true && data.isChannel != true && data.membersHidden != nil && minimumToHide != false && (data.memberCount ?? 1) >= (text.number(str(minimumToHide ?? 1)) ?? 1)
+func showHideMembers() = data.canBanMembers == true && data.isChannel != true && data.membersHidden != nil && minimumToHide != false && (data.memberCount ?? 1) >= (text.number(str(minimumToHide ?? 1)) ?? 1)
 func mayEditTag(r, members) = members.isChannel != true && (members.canManageRanks == true || (r.id == members.accountId && members.canEditOwnRank == true))
 func canEditTag(r) = mayEditTag(r, data)
 func isRemovable(r) = r.removable == true

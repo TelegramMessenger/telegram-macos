@@ -15,7 +15,7 @@ on imageSizes(prevWidth, prevHeight, nextWidth, nextHeight) {
     arrows = [...arrows, "prevWidth": prevWidth, "prevHeight": prevHeight, "nextWidth": nextWidth, "nextHeight": nextHeight]
 }
 on pointer(x, width, prev, next, animated) { showArrows(prev, next, prev && x <= 80, next && x >= width - 80, animated) }
-on availability(prev, next) { showArrows(prev, next, arrows.showPrev, arrows.showNext, false) }
+on availability(prev, next) { showArrows(prev, next, prev && arrows.showPrev, next && arrows.showNext, false) }
 on controlsChanged(value) { controls = value }
 on reset() { showArrows(arrows.prev, arrows.next, false, false, false) }
 
@@ -31,7 +31,7 @@ ZStack(alignment: .topTrailing) {
         }
         .frame(width: 60).fillHeight()
         .hitThrough()
-        .onTap { emit("prev") }
+        .onTap { if arrows.prev { emit("prev") } }
         .accessibility(arrows.prev ? l10n("VoiceOver.Common.Previous") : "", role: arrows.prev ? "button" : "none")
         .id("navigationPrev")
         Spacer()
@@ -45,7 +45,7 @@ ZStack(alignment: .topTrailing) {
         }
         .frame(width: 60).fillHeight()
         .hitThrough()
-        .onTap { emit("next") }
+        .onTap { if arrows.next { emit("next") } }
         .accessibility(arrows.next ? l10n("VoiceOver.Common.Next") : "", role: arrows.next ? "button" : "none")
         .id("navigationNext")
     }

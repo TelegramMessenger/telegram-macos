@@ -27,6 +27,16 @@ final class StoryRecordingOwnerTests: XCTestCase {
         }
     }
 
+    func testTheHoldLockStandsAboveTheMicrophoneAndStaysWhenItIsDraggedUp() {
+        let bar = CGRect(x: 0, y: 430, width: 403, height: 50)
+        let rest = StoryRecorderOverlayWindowController.frames(over: bar)
+        let dragged = StoryRecorderOverlayWindowController.frames(over: bar, rise: 40)
+        XCTAssertEqual(rest.mic, CGRect(x: 318, y: 395, width: 120, height: 120))
+        XCTAssertEqual(rest.lock, CGRect(x: 365.5, y: 305, width: 26, height: 50))
+        XCTAssertEqual(dragged.mic, rest.mic.offsetBy(dx: 0, dy: -40))
+        XCTAssertEqual(dragged.lock, rest.lock)
+    }
+
     func testDelayedRecordingIsDiscarded() throws {
         let interaction = StoryInteraction(presentation: .init(focusedStoryId: .init(peerId: .init(1), id: 1)))
         let deliver = interaction.recordingSender { _, _ in XCTFail("Sent to the next story") }

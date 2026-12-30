@@ -23,7 +23,9 @@ SUB = IOS / "submodules"
 SERVICES = REPO / "packages/PlatformServices"
 WALLET_ENGINE = REPO / "packages/WalletEngine" / ("wallet_engineFFI.xcframework" if sys.platform == "darwin" else "Sources/wallet_engineFFI")
 PATCH = HERE / "Patches/engine.patch"
-GENERATOR_REVISION = "52a7bbfe55^"
+GENERATOR_CHANGE = "52a7bbfe556a16a4d1f94b7f1f655c329ba38bf1"
+GENERATOR_REVISION = GENERATOR_CHANGE[:10] + "^"
+GENERATOR_FETCH = f"git -C submodules/telegram-ios fetch --depth=2 --filter=blob:none origin {GENERATOR_CHANGE}"
 GENERATOR_COMPANION = "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
 TOOLS = {"git": "install Git", "swift": "install Swift 6.2 or newer from swift.org"}
 
@@ -86,7 +88,7 @@ POSIX_VALUES = "O_RDONLY O_WRONLY O_RDWR O_APPEND O_CREAT O_TRUNC O_EXCL S_IFMT 
 POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit", "PasscodeCore"}
 
 RENAMES = [
-    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?!(?<!getpid)(?<!getuid)\(\))(?=\((?!\w+:))"), r"posix_\1"),
+    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?!(?<!getpid)(?<!getuid)\(\))(?!\(transaction\))(?=\((?!\w+:))"), r"posix_\1"),
     (("Darwin.",), re.compile(r"(?<![\w.])Darwin\.(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
     (("stat()", "statfs()", "tm()"), re.compile(r"(?<![\w.])(?<!func )(stat|statfs|tm)\(\)"), r"posix_\1()"),
     (("stat(", "statfs("), re.compile(r"(?<![\w.])(?<!func )(stat|statfs)(?=\([^)])"), r"posix_\1Path"),
@@ -117,6 +119,9 @@ def renamed(text, rules):
     for literals, pattern, replacement in rules:
         if any(literal in text for literal in literals):
             text = pattern.sub(replacement, text)
+    if "posix_" in text:
+        for name in re.findall(r"\b(read|write):\s*(?:@escaping\s+)?\([^)]*\)\s*->", text):
+            text = re.sub(rf"\bposix_{name}(?=\(\w+\))", name, text)
     return text
 
 
@@ -168,7 +173,7 @@ def generator_current(revision, companion):
     try:
         pinned = files.git(IOS, "cat-file", "blob", f"{GENERATOR_REVISION}:{GENERATOR_COMPANION}")
     except subprocess.CalledProcessError:
-        sys.exit(f"cannot restore {GENERATOR_COMPANION} from {GENERATOR_REVISION}: the telegram-ios history is missing")
+        sys.exit(f"cannot restore {GENERATOR_COMPANION} from {GENERATOR_REVISION}: the telegram-ios history is missing. From the repository root run:\n{GENERATOR_FETCH}")
     with tempfile.TemporaryDirectory(dir=revision.parent) as scratch:
         for path, old, data in ((companion, current, pinned), (revision, saved, generator_stamp(pinned))):
             if old == data:
@@ -201,14 +206,19 @@ def generated_api(cache, *, jobs=None):
         try:
             files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", GENERATOR_COMPANION)
         except subprocess.CalledProcessError:
-            sys.exit("the pure-Swift generator is missing from the telegram-ios history")
+            sys.exit(f"the pure-Swift generator is missing from the telegram-ios history. From the repository root run:\n{GENERATOR_FETCH}")
     build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
 
     def runnable():
-        return not program.is_symlink() and program.is_file() and (sys.platform == "win32" or os.access(program, os.X_OK))
+        return (not program.is_symlink() and program.is_file() and program.stat().st_size > 0
+                and (sys.platform == "win32" or os.access(program, os.X_OK)))
 
-    ready = runnable()
+    program_stamp = extended(tree / "program.stamp")
+    try:
+        ready = runnable() and matches_stamp(program_stamp, generator_stamp(program.read_bytes()))
+    except OSError:
+        ready = False
     if changed or not ready:
         if not ready and os.path.lexists(program):
             if not program.is_symlink() and not program.is_file():
@@ -218,18 +228,22 @@ def generated_api(cache, *, jobs=None):
         run(*build, stdout=subprocess.DEVNULL)
         if not runnable():
             sys.exit("SwiftTL did not build its program")
+        publish_stamp(program_stamp, generator_stamp(program.read_bytes()))
         revision.write_bytes(generator_stamp(extended(companion).read_bytes()))
     if saved is None or saved != (source_stamp(inputs, output) if changed else current):
-        stamp.unlink(missing_ok=True)
-        shutil.rmtree(output, ignore_errors=True)
-        output.mkdir(parents=True)
-        source = cache / "swift_scheme.tl"
-        write(source, scheme)
-        run(program, source, output, stdout=subprocess.DEVNULL)
-        if not any(path.stat().st_size for path in output.glob("*.swift")):
-            sys.exit("SwiftTL did not generate the TelegramApi sources")
-        write(source, source_stamp(inputs, output))
-        files.rename(source, stamp)
+        with tempfile.TemporaryDirectory(dir=extended(cache), ignore_cleanup_errors=True) as scratch:
+            source = Path(scratch) / "swift_scheme.tl"
+            made = Path(scratch) / "api"
+            made.mkdir()
+            write(source, scheme)
+            run(program, source, made, stdout=subprocess.DEVNULL)
+            if not any(path.stat().st_size for path in made.glob("*.swift")):
+                sys.exit("SwiftTL did not generate the TelegramApi sources")
+            pending = Path(scratch) / stamp.name
+            write(pending, source_stamp(inputs, made))
+            stamp.unlink(missing_ok=True)
+            files.mirror(made, output)
+            files.rename(pending, stamp)
     return output, companion
 
 
@@ -332,6 +346,13 @@ def publish_stamp(path, digest):
             pending.replace(path)
 
 
+def patch_sections(recorded: Path, data: bytes) -> dict[str, bytes]:
+    try:
+        return files.sections(data)
+    except ValueError as error:
+        sys.exit(f"cannot read {recorded.name}: {error}")
+
+
 def save(pristine, tree, *, stamp=None):
     def listing_failed(error):
         sys.exit(f"cannot save {PATCH.name}: {error}")
@@ -341,7 +362,7 @@ def save(pristine, tree, *, stamp=None):
         original = previous.read()
     if stamp is not None and not matches_stamp(stamp, patch_stamp(original)):
         sys.exit(f"cannot save {PATCH.name}: {tree} has no matching patch.stamp. Back up your edits, run stage.py without --save, then reapply your edits")
-    recorded = files.sections(original)
+    recorded = patch_sections(target, original)
     kept = []
     names = {f"{part}/{name}" for part in EDITED for root in (pristine, tree)
              for name in files.listed(root / part, onerror=listing_failed)}
@@ -374,7 +395,7 @@ def patch(base, pristine=None, recorded=None):
     changes = {}
     recorded = recorded or PATCH
     original = recorded.read_bytes()
-    for name, section in files.sections(original).items():
+    for name, section in patch_sections(recorded, original).items():
         path = extended(base / name)
         try:
             changes[path] = files.applied(path.read_bytes() if path.exists() else None, section)
@@ -402,8 +423,16 @@ def manifest():
 def check_folder(output):
     package = extended(output / "Package.swift")
     taken = [name for name in ("Package.swift", *PARTS) if os.path.lexists(extended(output / name))]
-    if taken and not (package.is_file() and re.search(re.escape(SERVICES_PACKAGE) + '[^"]', read(package))):
-        sys.exit(f"{output} holds {taken[0]}, which is not from an earlier run: choose another folder")
+    if not taken:
+        return
+    if package.is_file():
+        try:
+            content = read(package)
+        except (OSError, UnicodeDecodeError) as error:
+            sys.exit(f"cannot read staged engine manifest {package}: {error}")
+        if re.search(re.escape(SERVICES_PACKAGE) + '[^"]', content):
+            return
+    sys.exit(f"{output} holds {taken[0]}, which is not from an earlier run: choose another folder")
 
 
 def check_tools():
@@ -438,7 +467,11 @@ def stage_lock(cache):
     lock = extended(cache / "stage.lock")
     if lock.is_symlink():
         sys.exit(f"{lock} is a symbolic link: choose another folder")
-    with lock.open("a+b") as handle:
+    try:
+        handle = lock.open("a+b")
+    except OSError as error:
+        sys.exit(f"cannot open {lock}: {error.strerror}")
+    with handle:
         handle.seek(0)
         try:
             if sys.platform == "win32":
@@ -485,8 +518,14 @@ def main():
             files.check_mirror_target(target)
     except ValueError as error:
         sys.exit(f"{error}: choose another folder")
+    if cache.exists() and not cache.is_dir():
+        sys.exit(f"{cache} is not a directory: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
     with stage_lock(cache):
+        for name in ("unfinished", "patch.stamp"):
+            marker = extended(cache / name)
+            if marker.is_dir():
+                sys.exit(f"{marker} is a directory: choose another folder")
         if options.save:
             if not (cache / "base").is_dir() or not (output / "Sources").is_dir():
                 sys.exit(f"{output} has no staged engine: run stage.py without --save first")

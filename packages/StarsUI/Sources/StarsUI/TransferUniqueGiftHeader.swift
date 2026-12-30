@@ -1,7 +1,5 @@
-import Foundation
 import InputDataUI
 import LoomCore
-import LoomUI
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -22,10 +20,9 @@ public enum TransferUniqueGiftHeader {
         context: any AccountContextProtocol,
         transferType: TransferType = .transfer,
         buyForSelected: CurrencyAmount.Currency = .stars,
-        close: (() -> Void)? = nil,
         onBuyChanged: @escaping (CurrencyAmount.Currency) -> Void = { _ in }
     ) -> ModalAlertData.Header {
-        return ModalAlertData.Header(id: "header", loom: region(gift: gift, toPeer: toPeer, context: context, transferType: transferType, buyForSelected: buyForSelected, close: close, onBuyChanged: onBuyChanged))
+        return ModalAlertData.Header(id: "header", loom: region(gift: gift, toPeer: toPeer, context: context, transferType: transferType, buyForSelected: buyForSelected, onBuyChanged: onBuyChanged))
     }
 
     public static func region(
@@ -65,10 +62,14 @@ public enum TransferUniqueGiftHeader {
             },
             onEvent: { event, arguments in
                 switch (event, arguments.first?.asString) {
-                case ("close", _): close?()
-                case ("buy", "stars") where buyForSelected != .stars: onBuyChanged(.stars)
-                case ("buy", "ton") where buyForSelected != .ton: onBuyChanged(.ton)
-                default: break
+                case ("close", _):
+                    close?()
+                case ("buy", "stars") where buyForSelected != .stars:
+                    onBuyChanged(.stars)
+                case ("buy", "ton") where buyForSelected != .ton:
+                    onBuyChanged(.ton)
+                default:
+                    break
                 }
             }
         )

@@ -49,9 +49,11 @@ public func notificationBelongs(_ userInfo: [AnyHashable: Any], to peerIds: Set<
     userInfo["accountId"] as? Int64 == accountId.int64 && notificationPeerId(userInfo).map(peerIds.contains) ?? false
 }
 
-public func notificationIsRead(_ userInfo: [AnyHashable: Any], in peerId: EnginePeer.Id, upTo maxId: EngineMessage.Id, accountId: AccountRecordId) -> Bool {
-    guard userInfo["accountId"] as? Int64 == accountId.int64, let id = getNotificationMessageId(userInfo: userInfo, for: "reply") else { return false }
-    return id.peerId == peerId && id <= maxId
+public func notificationIsRead(_ userInfo: [AnyHashable: Any], in peerId: EnginePeer.Id, threadId: Int64? = nil, upTo maxId: EngineMessage.Id, accountId: AccountRecordId) -> Bool {
+    guard userInfo["accountId"] as? Int64 == accountId.int64, let id = getNotificationMessageId(userInfo: userInfo, for: "reply"), id.peerId == peerId, id <= maxId else { return false }
+    guard let threadId else { return true }
+    if let topic = userInfo["threadId"] as? Int64 { return topic == threadId }
+    return getNotificationMessageId(userInfo: userInfo, for: "thread").map { $0.peerId == peerId && Int64($0.id) == threadId } ?? false
 }
 
 public func readNotifications(_ notifications: [PlatformDeliveredNotification], accountId: AccountRecordId, isRead: (EngineMessage.Id, Bool) -> Bool) -> [PlatformDeliveredNotification] {

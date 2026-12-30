@@ -33,7 +33,9 @@ func paddedClock(zone, prefix) = prefix + (zone.utcOffset < 0 ? "-" : "+") + pad
 func found() {
     let typed = names.typed(quarterHourOffset(halfHourOffset(query)))
     let prefix = l10n("Business.Hours.UTC")
-    return filter(data.timezones, zone => names.fits(zone.title + ", " + utc(zone, prefix, true) + " " + paddedClock(zone, prefix), typed))
+    let matches = filter(data.timezones, zone => names.fits(zone.title + ", " + utc(zone, prefix, true) + " " + paddedClock(zone, prefix), typed))
+    let offset = lower(trim(quarterHourOffset(halfHourOffset(query))))
+    return startsWith(offset, lower(prefix)) ? sortBy(matches, zone => lower(utc(zone, prefix, true)) == offset ? 0 : 1) : matches
 }
 
 on key(name, modifiers, repeated) {

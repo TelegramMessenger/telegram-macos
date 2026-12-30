@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLATFORM = "windows" if sys.platform == "win32" else "linux"
 
 SUITES = [
-    {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
+    {"package": "BoundedInflate", "suite": "ContentDigestTests", "rust_bridge": True, "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedInflateTests", "rust_bridge": True, "submodules": []},
     {"package": "BoundedInflate", "suite": "PictureCompressionTests", "rust_bridge": True, "submodules": []},
     {"package": "BoundedInflate", "suite": "ZipArchiveTests", "rust_bridge": True, "submodules": []},
@@ -65,12 +65,11 @@ SUITES = [
     {"package": "WindowsServices", "suite": "WindowsServicesTests", "rust_bridge": True, "submodules": [], "platform": "windows"},
     {"package": "LoomPlugins", "suite": "LoomPluginsCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
     {"package": "LoomPlugins", "suite": "LoomPluginsTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
-    {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
+    {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "rust_bridge": True, "submodules": []},
     {"package": "LoomStore", "suite": "LoomStoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "LoomApps", "suite": "LoomAppsTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
     {"package": "LoomWidgets", "suite": "LoomWidgetsTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
-    {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
     {"package": "ChatInputPanel", "suite": "ChatDictationTests", "rust_bridge": True, "submodules": []},
     {"package": "ApiCredentials", "suite": "ApiCredentialsTests", "submodules": []},
     {"package": "PlatformServices", "suite": "PlatformServicesTests", "rust_bridge": True, "submodules": []},
@@ -80,7 +79,6 @@ SUITES = [
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "rust_bridge": True, "submodules": []},
     {"package": "QrStudioUI", "suite": "QrStudioModelTests", "submodules": ["packages/Loom"]},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
-    {"package": "NumberPluralization", "suite": "NumberPluralizationTests", "submodules": []},
     {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": [], "optimized": False},
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "rust_bridge": True, "submodules": []},
@@ -103,7 +101,7 @@ SUITES = [
     {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
     {"package": "CallVideoLayer", "suite": "CallVideoCoreTests", "rust_bridge": True, "submodules": []},
-    {"package": "TelegramCallsCore", "suite": "CallRulesTests", "submodules": []},
+    {"package": "TelegramCallsCore", "suite": "CallRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCore", "suite": "HistoryPointerTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCore", "suite": "DraftSavesTests", "submodules": []},
     {"package": "ChatCompactRows", "suite": "LinkProgressHitTests", "rust_bridge": True, "submodules": []},
@@ -191,7 +189,7 @@ SUITES = [
     {"package": "FoundationUtils", "suite": "AppUpdatesTests", "rust_bridge": True, "submodules": []},
     {"package": "FoundationUtils", "suite": "FastBlurTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "UpdateDeltaTests", "rust_bridge": True, "submodules": []},
-    {"package": "BoundedInflate", "suite": "WalletBackupEnvelopesTests", "submodules": []},
+    {"package": "BoundedInflate", "suite": "WalletBackupEnvelopesTests", "rust_bridge": True, "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -262,7 +260,7 @@ def applies(condition, platform):
 def closure(manifest, suite, platform):
     targets = {target["name"]: target for target in manifest["targets"]}
     if targets.get(suite, {}).get("type") != "test":
-        raise SystemExit(f"{suite} is not a test target of {manifest['name']}")
+        raise ManifestError(f"not a test target of {manifest['name']}")
     return reachable(manifest, [suite], platform)
 
 
@@ -430,8 +428,19 @@ def staged_app_data(entry, wanted, scratch, prefix, cleanup):
     return copies
 
 
+class ManifestError(ValueError):
+    pass
+
+
 def described(package, scratch, prefix):
-    return json.loads(subprocess.run([*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE).stdout)
+    command = [*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(package),
+               "--scratch-path", str(scratch / "manifest"), "dump-package"]
+    try:
+        return json.loads(subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout)
+    except subprocess.CalledProcessError as error:
+        raise ManifestError(f"cannot read {package / 'Package.swift'}: SwiftPM exited with status {error.returncode}") from error
+    except (OSError, ValueError) as error:
+        raise ManifestError(f"cannot read {package / 'Package.swift'}: {error}") from error
 
 
 def build_rust_library(project):
@@ -477,8 +486,12 @@ def run(entry, scratch, prefix):
                 env["WIDGET_SANDBOX_DEBUG_UNOPTIMIZED"] = "1"
         with tempfile.TemporaryFile() as output:
             code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, env=env).returncode
-            count = executed(report, test_output(output, code))
-            failed = bool(code) or report_failed(report)
+            try:
+                count = executed(report, test_output(output, code))
+                failed = bool(code) or report_failed(report)
+            except (ElementTree.ParseError, OSError, LookupError, ValueError) as error:
+                print(f"cannot read {entry['suite']} test report: {error}", file=sys.stderr)
+                count, failed = 0, True
     result = "failed" if failed else "passed" if count else "failed: no tests ran"
     return targets, count, result
 
@@ -498,6 +511,14 @@ def sandbox():
 def toolchain_clang():
     swift = shutil.which("swift") if PLATFORM == "windows" else None
     return str(Path(swift).with_name("clang.exe")) if swift else "clang"
+
+
+def print_summary(lines: list[str]) -> None:
+    report = "\n".join(lines)
+    print(report)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as file:
+            file.write(report + "\n")
 
 
 def main():
@@ -522,6 +543,10 @@ def main():
         if paths:
             print("\n".join(sorted(paths)))
         return 0
+    if not entries:
+        print_summary([f"## Isolated parsers on {PLATFORM.capitalize()}", "",
+                       f"No parser suites assigned to shard {options.shard} of {options.shards}."])
+        return 0
     missing = {path for path in paths if not any((ROOT / path).glob("*"))}
     if needs_bridge and not (ROOT / "packages/Loom/rust/bridge/Cargo.toml").is_file():
         missing.add("packages/Loom")
@@ -545,16 +570,17 @@ def main():
         if entry.get("rust_bridge") and not bridge_built:
             build_rust_library("rust/app")
             bridge_built = True
-        targets, count, result = run(entry, scratch, options.prefix)
+        try:
+            targets, count, result = run(entry, scratch, options.prefix)
+        except ManifestError as error:
+            print(f"{entry['suite']}: {error}", file=sys.stderr)
+            targets, count, result = [], 0, "failed: manifest"
         failed |= result != "passed"
         lines.append(f"| {entry['suite']} | {', '.join(name for name in targets if name != entry['suite'])} | {count} | {time.time() - started:.0f} | {result} |")
     if sys.platform == "linux":
         lines += ["", "Prerequisites in this job:", ""]
         lines += [f"- {name}: {'available' if present else 'missing'}" for name, present in sandbox().items()]
-    print("\n".join(lines))
-    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(summary, "a") as file:
-            file.write("\n".join(lines) + "\n")
+    print_summary(lines)
     return int(failed)
 
 

@@ -47,6 +47,14 @@ test "An administrator record with only a number keeps the number" {
     expect(adminTitle(["deleted": true, "title": "", "phone": "+1555"]) == "+1555")
 }
 
+test "recent action filters protect the selection but not expansion" {
+    handle("appear")
+    tap("messages")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    tap("deletedMessages")
+    expectCall("ui.unsaved", args: [true])
+}
+
 test "channel settings keep invite links when the log is narrowed" {
     scenario("channel")
     expect(element("invites").exists)
@@ -114,4 +122,17 @@ test "reopening keeps exclusions for admins still listed and drops unavailable e
     handle("primary")
     expectCall("ui.done", args: [["events": ["invites"], "expanded": [], "full": false, "selectedEvents": ["invites"],
         "allAdmins": ["100", "101"], "excludedAdmins": ["101"], "selectedAdmins": ["100"]]], count: 1)
+}
+
+test "unavailable events, unknown groups or admins, and repeat submit are ignored" {
+    scenario("channel")
+    handle("toggleGroup", args: ["unknown"])
+    handle("toggleEvent", args: ["restrictions"])
+    handle("toggleEvent", args: ["unknown"])
+    expect(!contains(chosenEvents(), "restrictions") && !contains(chosenEvents(), "unknown"))
+    handle("toggleAdmin", args: ["404"])
+    expect(excludedAdmins == [])
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", count: 1)
 }

@@ -51,9 +51,9 @@ final class StoryInteractionTests: XCTestCase {
     }
 
     func testSwitchingTheSoundOnBringsBackTheLevelFromBefore() {
-        let keys = ["kStoryVolumeRate", "kStoryMuted"]
-        let saved = keys.map { UserDefaults.settings.object(forKey: $0) }
-        defer { zip(keys, saved).forEach { UserDefaults.settings.set($1, forKey: $0) } }
+        let settings = DesktopSettingsBackend.device, key = "kStoryVolumeRate"
+        let saved = settings.value(key, as: Float.self), muted = settings.value("kStoryMuted", as: Bool.self)
+        defer { settings.set(saved, for: key); settings.set(muted, for: "kStoryMuted") }
         let first = StoryInteraction()
         first.setVolume(0.3)
         first.keepVolume(0.3)
@@ -68,8 +68,8 @@ final class StoryInteractionTests: XCTestCase {
         XCTAssertTrue(StoryInteraction().presentation.isMuted)
         next.toggleMuted()
         XCTAssertEqual(next.presentation.volume, 0.3)
-        UserDefaults.settings.set(Float(0), forKey: keys[0])
-        UserDefaults.settings.set(true, forKey: keys[1])
+        settings.set(Float(0), for: key)
+        DeviceSettings.storyIsMuted = true
         let old = StoryInteraction()
         old.toggleMuted()
         XCTAssertEqual(old.presentation.volume, 0.8)

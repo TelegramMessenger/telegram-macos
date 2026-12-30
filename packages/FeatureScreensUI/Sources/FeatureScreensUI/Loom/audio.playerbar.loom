@@ -62,13 +62,15 @@ func glyphMotion(motion, track, animated, clock) {
 
 func trackLabels(track) = (track.title ?? "") == "" ? ["title": track.artist ?? "", "artist": ""] : ["title": track.title, "artist": track.artist ?? ""]
 
+func orderValue(track) = playlist.orderLabel(track.order)
+
 func playerBar(track) {
     let playlist = track.canRepeat == true && track.hasList == true
     let muted = track.volume == 0
     let modeImage = playlist ? "theme:Icon_AudioPlayer_List:darkGrayText"
         : track.repeat == "one" ? "theme:Icon_InlinePlayer_RepeatOne:text"
         : track.repeat == "circle" ? "theme:Icon_InlinePlayer_Repeat:text" : "theme:Icon_InlinePlayer_Repeat:darkGrayText"
-    let modeValue = playlist ? "" : track.repeat == "one" ? l10n("VoiceOver.Common.RepeatOne")
+    let modeValue = playlist && !compact ? "" : track.repeat == "one" ? l10n("VoiceOver.Common.RepeatOne")
         : track.repeat == "circle" ? l10n("VoiceOver.Common.RepeatAll") : l10n("DateSelector.Schedule.Repeat.Never")
     let modeLabel = playlist ? l10n("VoiceOver.Common.Playlist") : l10n("DateSelector.Schedule.Repeat")
     let volumeImage = muted ? "theme:Icon_InlinePlayer_VolumeOff:darkGrayText" : "theme:Icon_InlinePlayer_VolumeOn:text"
@@ -364,7 +366,7 @@ component CompactTransport(bar, view, w) {
     let rate = boost ?? bar.rate ?? 1
     let rateText = str(round(rate * 10) / 10) + "X"
     let played = player.timeline.played
-    let time = player.timeline.fetching == true ? string(round(progress * 100)) + "%" : timer.clock(scrubbing || played == nil ? (bar.duration ?? 0) * progress : played)
+    let time = player.timeline.fetching == true ? string(progress < 1 ? min(99, round(progress * 100)) : 100) + "%" : timer.clock(scrubbing || played == nil ? (bar.duration ?? 0) * progress : played)
     let timeWidth = expanded && volumeX - nameX >= 100 ? text.measure(time, 13, 80, 1)[0] + 12 : 0
     let available = max(0, (expanded ? volumeX : w - 39) - nameX - 8 - timeWidth)
     ZStack(alignment: .topLeading) {
@@ -404,7 +406,7 @@ component CompactTransport(bar, view, w) {
         PlayerTransport(part: "play", view: view, style: "compact").onHover { emit("transportPointer", hovering) }.margin(leading: skips ? 34 : 9).id("play")
         if expanded && bar.canRepeat {
             MusicToggleButton(image: bar.order == "random" ? "shuffle" : "icon.playlist.order." + (bar.order ?? "normal"), on: bar.order == "random" || bar.order == "reversed", palette: ["transport": true])
-                .accessibility(l10n("VoiceOver.Common.PlaybackOrder"), role: "button").onTap { emit("openMenu", "order") }
+                .accessibility(l10n("VoiceOver.Common.PlaybackOrder"), role: "button", value: orderValue(bar)).onTap { emit("openMenu", "order") }
                 .onHover {
                     emit("transportPointer", hovering)
                     if hovering { emit("openPanel", "order", "audio.rate.menu") }

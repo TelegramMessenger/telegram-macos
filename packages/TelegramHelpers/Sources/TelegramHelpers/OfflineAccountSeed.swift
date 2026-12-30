@@ -18,20 +18,15 @@ public enum OfflineAccountSeed {
         guard started != fixtures else { return }
         started = fixtures
         let deadProxy = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
-        let proxy = updateProxySettingsInteractively(accountManager: accountManager, { _ in
-            return ProxySettings(enabled: true, servers: [deadProxy], activeServer: deadProxy, useForCalls: false)
-        })
+        let proxy = updateProxySettingsInteractively(accountManager: accountManager) { _ in ProxySettings(enabled: true, servers: [deadProxy], activeServer: deadProxy, useForCalls: false) }
         let stress = StressChat.load(fixtures)
         let engine = TelegramEngineUnauthorized(account: account)
-        let seed = Signal<Void, NoError> { subscriber in
-            OfflineAccountSeed.storeMedia(engine: engine, fixtures: fixtures, items: items + (stress == nil ? [] : StressChat.extras))
-            subscriber.putNext(Void())
-            subscriber.putCompletion()
-            return EmptyDisposable
+        let seed = Signal<Void, NoError>.single(()) |> map {
+            OfflineAccountSeed.storeMedia(engine: engine, fixtures: fixtures, items: items + (stress.map { StressChat.extras + $0.photos } ?? faces))
         } |> runOn(Queue.concurrentDefaultQueue())
         let populate: Signal<Void, NoError> = engine.debugSeedOfflineAccount { transaction, firstHoles in
             transaction.setState(AuthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: 2, peerId: selfId, state: nil, invalidatedChannels: []))
-            populateStickers(transaction: transaction)
+            populateStickers(transaction: transaction, samples: stress?.stickerSamples ?? [])
             if let stress {
                 transaction.updatePeersInternal([user(selfId, "Orbit", "Lab")], update: { _, updated in updated })
                 storeReactions(transaction: transaction)
@@ -44,9 +39,7 @@ public enum OfflineAccountSeed {
             }
         } |> map { _ in }
         let switchAccount = accountManager.transaction { transaction -> Void in
-            transaction.updateRecord(account.id, { _ in
-                return AccountRecord(id: account.id, attributes: [.environment(AccountEnvironmentAttribute(environment: account.testingEnvironment ? .test : .production)), .sortOrder(AccountSortOrderAttribute(order: 1))], temporarySessionId: nil)
-            })
+            transaction.updateRecord(account.id) { _ in AccountRecord(id: account.id, attributes: [.environment(AccountEnvironmentAttribute(environment: account.testingEnvironment ? .test : .production)), .sortOrder(AccountSortOrderAttribute(order: 1))], temporarySessionId: nil) }
             transaction.setCurrentId(account.id)
             transaction.removeAuth()
         }
@@ -65,25 +58,19 @@ public enum OfflineAccountSeed {
     }
 
     struct Item {
-        let id: Int64
-        let fixture: String
+        let id: Int64, fixture: String
+        var stickerMime: String { fixture.hasSuffix(".webm") ? "video/webm" : fixture.hasSuffix(".webp") ? "image/webp" : "application/x-tgsticker" }
     }
 
     static let voiceItem = Item(id: 9_101, fixture: "voice.ogg")
     static let documentItem = Item(id: 9_102, fixture: "readings.csv")
     static let waveform = Data((0 ..< 63).map { UInt8(truncatingIfNeeded: $0 * 37 + 11) })
-    static let items: [Item] = [
-        Item(id: 9_001, fixture: "photo.jpg"),
-        Item(id: 9_002, fixture: "photo.png"),
-        Item(id: 9_003, fixture: "video.mp4"),
-        Item(id: 9_004, fixture: "animation.mp4"),
-        Item(id: 9_005, fixture: "document.pdf"),
-        Item(id: 9_006, fixture: "audio.m4a"),
-        Item(id: 9_007, fixture: "sticker.tgs"),
-        Item(id: 9_104, fixture: "round.mp4")
-    ]
+    private static let faces = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_PHONE"] == "1" ? StressChat.extras.filter { $0.fixture.hasPrefix("face") } : []
+    static let items = ["photo.jpg", "photo.png", "video.mp4", "animation.mp4", "document.pdf", "audio.m4a", "sticker.tgs"].enumerated().map {
+        Item(id: 9_001 + Int64($0.offset), fixture: $0.element)
+    } + [Item(id: 9_104, fixture: "round.mp4")]
 
-    static func resource(_ item: Item) -> LocalFileMediaResource { LocalFileMediaResource(fileId: item.id) }
+    static func resource(_ item: Item, bytes: Int? = nil) -> LocalFileMediaResource { LocalFileMediaResource(fileId: item.id, size: bytes.map(Int64.init)) }
 
     private static func storeMedia(engine: TelegramEngineUnauthorized, fixtures: String, items: [Item]) {
         for item in items {
@@ -125,9 +112,8 @@ public enum OfflineAccountSeed {
         if let folder {
             let downloads = folder + "/lab-downloads"
             try? FileManager.default.createDirectory(atPath: downloads, withIntermediateDirectories: true)
-            transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings, { _ in
-                return EnginePreferencesEntry(AutomaticMediaDownloadSettings.defaultSettings.with(\.downloadFolder, downloads))
-            })
+            transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings) { _ in
+                EnginePreferencesEntry(AutomaticMediaDownloadSettings.defaultSettings.with(\.downloadFolder, downloads)) }
         }
 
         let now = Int32(Date().timeIntervalSince1970)
@@ -188,20 +174,26 @@ public enum OfflineAccountSeed {
         }
         populateGroup(transaction: transaction, timestamp: now)
         populateChannel(transaction: transaction, timestamp: now)
-        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_MESSAGES"] == "1" {
-            populateMessageGroup(transaction: transaction, timestamp: now)
-        }
-        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STORIES"] == "1" {
-            populateStoryChats(transaction: transaction, timestamp: now)
-        }
-        if let chats = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_CHATS"].flatMap(Int.init) { populateLongList(chats, transaction: transaction, timestamp: now - 3600) }
+        let environment = ProcessInfo.processInfo.environment
+        if environment["TG_OFFLINE_SEED_MESSAGES"] == "1" { populateMessageGroup(transaction: transaction, timestamp: now) }
+        if environment["TG_OFFLINE_SEED_STORIES"] == "1" { populateStoryChats(transaction: transaction, timestamp: now) }
+        if let chats = environment["TG_OFFLINE_SEED_CHATS"].flatMap(Int.init) { populateLongList(chats, transaction: transaction, timestamp: faces.isEmpty ? now - 3600 : now, samples: faces.isEmpty ? [] : messages.flatMap(\.media)) }
     }
 
-    private static func populateLongList(_ count: Int, transaction: EngineTestTransaction, timestamp: Int32) {
+    private static func populateLongList(_ count: Int, transaction: EngineTestTransaction, timestamp: Int32, samples: [EngineRawMedia]) {
         let words = "The samples are ready and the rig works again, so come over when you have a minute and bring the notes from last week".split(separator: " ")
-        let peers = (0 ..< count).map { user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_780_000 + Int64($0))), String(words[$0 % 23]).capitalized, "Number \($0)") }
+        var peers = (0 ..< count).map { user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_780_000 + Int64($0))), String(words[$0 % 23]).capitalized, "Number \($0)") }
+        for i in peers.indices where !faces.isEmpty {
+            var peer = peers[i].withUpdatedPhoto([representation(faces[i % faces.count], size: PixelDimensions(width: 160, height: 160))])
+            if i % 3 == 0 { peer = peer.withUpdatedFlags([.isPremium]) }
+            if i % 6 == 0 { peer = peer.withUpdatedEmojiStatus(PeerEmojiStatus(content: .emoji(fileId: 8_820_001), expirationDate: nil)) }
+            if i % 4 == 1 { transaction.updatePeerPresencesInternal(presences: [peer.id: TelegramUserPresence(status: .present(until: timestamp + 7200), lastActivity: timestamp)], merge: { _, new in new }) }
+            peers[i] = peer
+        }
         func line(_ index: Int, from author: EnginePeer.Id, in chat: EnginePeer.Id, id: Int, date: Int) -> EngineTestStoreMessage {
-            EngineTestStoreMessage(id: EngineMessage.Id(peerId: chat, namespace: Namespaces.Message.Cloud, id: Int32(id)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: timestamp - Int32(date), flags: author == selfId ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: words.prefix(3 + index * 7 % 21).joined(separator: " "), attributes: [], media: [])
+            let spoiler = !faces.isEmpty && id == 1000
+            let media: [EngineRawMedia] = spoiler ? [picture(items[0])] : samples.indices.contains(999 - id) ? [samples[999 - id]] : []
+            return EngineTestStoreMessage(id: EngineMessage.Id(peerId: chat, namespace: Namespaces.Message.Cloud, id: Int32(id)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: timestamp - Int32(date), flags: author == selfId ? [] : [.Incoming], tags: spoiler ? [.photoOrVideo, .photo] : [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: media.isEmpty ? words.prefix(3 + index * 7 % 21).joined(separator: " ") : "", attributes: spoiler ? [MediaSpoilerMessageAttribute()] : [], media: media)
         }
         transaction.updatePeersInternal(peers, update: { _, updated in updated })
         peers.forEach { transaction.updatePeerChatListInclusion($0.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil)) }
@@ -213,15 +205,15 @@ public enum OfflineAccountSeed {
 
     private static let stickerPackId = 8_800_001 as Int64, emojiPackId = 8_800_002 as Int64
 
-    static func stickerFile(_ id: Int64, _ emoji: String, pack: StickerPackReference, premium: Bool = false) -> TelegramMediaFile {
+    static func stickerFile(_ id: Int64, _ emoji: String, pack: StickerPackReference, premium: Bool = false, item: Item = items[6]) -> TelegramMediaFile {
         let effects = premium ? [TelegramMediaFile.VideoThumbnail(dimensions: PixelDimensions(width: 512, height: 512), resource: CloudDocumentSizeMediaResource(datacenterId: 2, documentId: id, accessHash: 1, sizeSpec: "f", fileReference: nil))] : []
-        return file(items[6], id: id, mimeType: "application/x-tgsticker", size: 4_096, effects: effects,
-                    attributes: [.Sticker(displayText: emoji, packReference: pack, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
+        return file(item, id: id, mimeType: item.stickerMime, size: 4_096, effects: effects,
+                    attributes: [.Sticker(displayText: emoji, packReference: pack, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: item.fixture)])
     }
 
-    private static func customEmojiFile(_ id: Int64, _ alt: String, pack: StickerPackReference) -> TelegramMediaFile {
-        return file(items[6], id: id, mimeType: "application/x-tgsticker", size: 4_096,
-                    attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack), .ImageSize(size: PixelDimensions(width: 100, height: 100)), .FileName(fileName: "emoji.tgs")])
+    private static func customEmojiFile(_ id: Int64, _ alt: String, pack: StickerPackReference, item: Item) -> TelegramMediaFile {
+        file(item, id: id, mimeType: item.stickerMime, size: 4_096,
+                    attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack), .ImageSize(size: PixelDimensions(width: 100, height: 100)), .FileName(fileName: item.fixture.replacingOccurrences(of: "sticker", with: "emoji"))])
     }
 
     private static func savedGif(_ id: Int64) -> TelegramMediaFile {
@@ -229,13 +221,14 @@ public enum OfflineAccountSeed {
                     attributes: [.Animated, .Video(duration: 2, size: PixelDimensions(width: 400, height: 400), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil), .FileName(fileName: "animation.mp4")])
     }
 
-    private static func populateStickers(transaction: EngineTestTransaction) {
+    private static func populateStickers(transaction: EngineTestTransaction, samples: [Item]) {
         let stickers = EngineItemCollectionId(namespace: Namespaces.ItemCollection.CloudStickerPacks, id: stickerPackId), emoji = EngineItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: emojiPackId)
         let stickerPack = StickerPackReference.id(id: stickerPackId, accessHash: 1), emojiPack = StickerPackReference.id(id: emojiPackId, accessHash: 1)
-        let faces = ["😀", "🎂", "👍", "🔥", "🎉", "❤️"]
-        let files = faces.enumerated().map { stickerFile(8_810_001 + Int64($0.offset), $0.element, pack: stickerPack, premium: $0.offset == faces.count - 1) }
-        let emojis = faces.prefix(4).enumerated().map { customEmojiFile(8_820_001 + Int64($0.offset), $0.element, pack: emojiPack) }
-        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil {
+        let faces = ["😀", "🎂", "👍", "🔥", "🎉", "❤️"] + Array(repeating: "😀", count: max(0, min(samples.count, 120) - 6))
+        func sample(_ index: Int) -> Item { samples.indices.contains(index) ? samples[index] : items[6] }
+        let files = faces.enumerated().map { stickerFile(8_810_001 + Int64($0.offset), $0.element, pack: stickerPack, premium: $0.offset == faces.count - 1, item: sample($0.offset)) }
+        let emojis = faces.prefix(4).enumerated().map { customEmojiFile(8_820_001 + Int64($0.offset), $0.element, pack: emojiPack, item: sample($0.offset)) }
+        if !Self.faces.isEmpty || ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil {
             for emoji in emojis {
                 transaction.storeMediaIfNotPresent(media: TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: emoji.fileId.id), partialReference: nil,
                     resource: emoji.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: emoji.mimeType, size: emoji.size,
@@ -339,12 +332,12 @@ public enum OfflineAccountSeed {
                                   isPublic: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, authorId: peerId, folderIds: nil))
     }
 
-    static func representation(_ item: Item, size: PixelDimensions = PixelDimensions(width: 640, height: 360), video: Bool = false) -> TelegramMediaImageRepresentation {
-        TelegramMediaImageRepresentation(dimensions: size, resource: resource(item), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: video, isPersonal: false)
+    static func representation(_ item: Item, size: PixelDimensions = PixelDimensions(width: 640, height: 360), bytes: Int? = nil, video: Bool = false) -> TelegramMediaImageRepresentation {
+        TelegramMediaImageRepresentation(dimensions: size, resource: resource(item, bytes: bytes), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: video, isPersonal: false)
     }
 
-    static func picture(_ item: Item, id: Int64? = nil, size: PixelDimensions = PixelDimensions(width: 640, height: 360), video: TelegramMediaFile? = nil) -> TelegramMediaImage {
-        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id ?? item.id), representations: [representation(item, size: size)],
+    static func picture(_ item: Item, id: Int64? = nil, size: PixelDimensions = PixelDimensions(width: 640, height: 360), bytes: Int? = nil, video: TelegramMediaFile? = nil) -> TelegramMediaImage {
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id ?? item.id), representations: [representation(item, size: size, bytes: bytes)],
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [], video: video)
     }
 

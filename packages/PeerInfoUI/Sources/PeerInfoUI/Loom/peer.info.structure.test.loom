@@ -2434,6 +2434,20 @@ test "Contact edits submit both name fields together and note edits separately" 
     expect(result.invalid)
 }
 
+test "A contact's note over 128 characters is refused until it is shortened" {
+    handle("userChanges", args: [["originalFirst": "Ada", "first": "Ada", "noteChanged": true, "typedNote": padStart("", 129, "a")]])
+    expect(result.invalid && result.refused == "note")
+    handle("userChanges", args: [["originalFirst": "Ada", "first": "Ada", "noteChanged": true, "typedNote": padStart("", 128, "a")]])
+    expect(!result.invalid && result.refused == nil && result.changed && result.note)
+    handle("userChanges", args: [["originalFirst": "Ada", "first": "", "noteChanged": true, "typedNote": padStart("", 129, "a")]])
+    expect(result.invalid && result.refused == "firstName")
+}
+
+test "A long note that was not changed doesn't hold back a new name" {
+    handle("userChanges", args: [["originalFirst": "Ada", "contactFirst": "Ada", "first": "Grace", "noteChanged": false, "typedNote": padStart("", 129, "a")]])
+    expect(!result.invalid && result.changed && result.first == "Grace" && !result.note)
+}
+
 test "A contact with only a last name never sends an empty first name" {
     handle("userChanges", args: [["originalFirst": "", "first": "", "originalLast": "Smith", "last": "Jones", "noteChanged": false]])
     expect(result.changed && !result.invalid && result.first == "Jones" && result.last == "")
@@ -2680,6 +2694,13 @@ test "Affiliate terms drop a whole percent's zero and name months, years or a li
     expect(affiliateTerms(["commission": 125, "programMonths": 1]) == replace("12.5%, 1 month", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(affiliateTerms(["commission": 125, "programMonths": 6]) == replace("12.5%, 6 months", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
     expect(affiliateTerms(["commission": 125, "programMonths": 24]) == replace("12.5%, 2 years", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+}
+
+test "An affiliate program of 18 months is not called one year" {
+    expect(affiliateTerms(["commission": 100, "programMonths": 18]) == "10%, 18 months")
+    expect(affiliateTerms(["commission": 100, "programMonths": 30]) == "10%, 30 months")
+    expect(affiliateTerms(["commission": 100, "programMonths": 12]) == "10%, 1 year")
+    expect(affiliateTerms(["commission": 100, "programMonths": 36]) == "10%, 3 years")
 }
 
 test "A person's rows carry their labels, copy titles and warnings" {

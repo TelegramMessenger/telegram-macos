@@ -14,7 +14,7 @@ import LoomTelegram
 
 enum ChatInputActionsShared {
     static func needsUpdate(_ value: ChatPresentationInterfaceState, _ oldValue: ChatPresentationInterfaceState, animated: Bool, document: ChatInputDocumentHost?) -> Bool {
-        if value.interfaceState != oldValue.interfaceState || !animated || value.inputQueryResult != oldValue.inputQueryResult || value.inputContext != oldValue.inputContext || value.sidebarEnabled != oldValue.sidebarEnabled || value.sidebarShown != oldValue.sidebarShown || value.layout != oldValue.layout || value.slowMode != oldValue.slowMode || value.hasScheduled != oldValue.hasScheduled || value.messageSecretTimeout != oldValue.messageSecretTimeout || value.boostNeed != oldValue.boostNeed || value.restrictedByBoosts != oldValue.restrictedByBoosts || value.interfaceState.messageEffect != oldValue.interfaceState.messageEffect || value.sendPaidMessageStars != oldValue.sendPaidMessageStars || value.hasGift != oldValue.hasGift || value.allowPostSuggestion != oldValue.allowPostSuggestion || value.interfaceState.suggestPost != oldValue.interfaceState.suggestPost {
+        if value.interfaceState != oldValue.interfaceState || !animated || value.inputQueryResult != oldValue.inputQueryResult || value.inputContext != oldValue.inputContext || value.sidebarShown != oldValue.sidebarShown || value.layout != oldValue.layout || value.slowMode != oldValue.slowMode || value.hasScheduled != oldValue.hasScheduled || value.messageSecretTimeout != oldValue.messageSecretTimeout || value.boostNeed != oldValue.boostNeed || value.restrictedByBoosts != oldValue.restrictedByBoosts || value.interfaceState.messageEffect != oldValue.interfaceState.messageEffect || value.sendPaidMessageStars != oldValue.sendPaidMessageStars || value.hasGift != oldValue.hasGift || value.allowPostSuggestion != oldValue.allowPostSuggestion || value.interfaceState.suggestPost != oldValue.interfaceState.suggestPost {
             return true
         }
         let keyboard = ChatInputReplyKeyboardAppearance(value, document: document)
@@ -22,7 +22,7 @@ enum ChatInputActionsShared {
         return keyboard.toggle != oldKeyboard.toggle || keyboard.shown != oldKeyboard.shown
     }
 
-    static func toggleMute(_ chatInteraction: ChatInteraction) { FastSettings.toggleChannelMessagesMuted(chatInteraction.peerId, account: chatInteraction.context.peerId) }
+    static func toggleMute(_ chatInteraction: ChatInteraction) { AccountPreferences(chatInteraction.context.account.id.int64).toggleChannelMessagesMuted(chatInteraction.peerId) }
 
     static func keyboardClosed(_ value: ChatPresentationInterfaceState) -> Bool {
         guard let keyboardMessage = value.keyboardButtonsMessage else { return false }
@@ -177,7 +177,7 @@ final class ChatInputActionsModel {
             canSetTimer: chatInteraction.hasSetDestructiveTimer,
             hasTimer: presentation.messageSecretTimeout != nil, secretChat: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat,
             emoji: presentation.isEmojiSection || presentation.state == .editing, keyboardClosed: ChatInputActionsShared.keyboardClosed(presentation),
-            muted: FastSettings.isChannelMessagesMuted(chatInteraction.peerId, account: chatInteraction.context.peerId), timerDuration: presentation.messageSecretTimeout?.timeout?.effectiveValue
+            muted: AccountPreferences(chatInteraction.context.account.id.int64).isChannelMessagesMuted(chatInteraction.peerId), timerDuration: presentation.messageSecretTimeout?.timeout?.effectiveValue
         ).loomValue
     }
 

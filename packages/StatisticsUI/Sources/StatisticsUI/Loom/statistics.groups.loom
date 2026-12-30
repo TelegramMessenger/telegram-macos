@@ -57,22 +57,25 @@ on change(name) {
         startStatisticsDeadline()
     }
     let current = displayedStatistics(statisticsFailed, data, lastStatistics)
-    rankings = current == nil ? nil : ["posters": current.posters, "admins": current.admins, "inviters": current.inviters]
+    rankings = !hasStatistics(current) ? nil : ["posters": current.posters, "admins": current.admins, "inviters": current.inviters]
 }
 
 func hasStatistics(value) = value.dates != nil
 
-func rankedPosters(stats) = filter(stats.posters, member => member.hasTitle && member.messageCount > 0)
-func rankedAdmins(stats) = filter(stats.admins, member => member.hasTitle && (member.deletedCount > 0 || member.kickedCount > 0 || member.bannedCount > 0))
-func rankedInviters(stats) = filter(stats.inviters, member => member.hasTitle && member.inviteCount > 0)
+func countablePosters(stats) = filter(stats.posters, member => member.messageCount > 0)
+func countableAdmins(stats) = filter(stats.admins, member => member.deletedCount > 0 || member.kickedCount > 0 || member.bannedCount > 0)
+func countableInviters(stats) = filter(stats.inviters, member => member.inviteCount > 0)
 
 func rankedIds(stats) {
-    let ids = unique(map(rankedPosters(stats), "id") + map(rankedAdmins(stats), "id") + map(rankedInviters(stats), "id"))
+    let ids = unique(map(countablePosters(stats), "id") + map(countableAdmins(stats), "id") + map(countableInviters(stats), "id"))
     return sortBy(ids, id => parseInt(id))
 }
 
 func rankingPeerIds(stats) = stats == nil || (count(stats.posters) == 0 && count(stats.admins) == 0 && count(stats.inviters) == 0) ? [] : rankedIds(stats)
-func known(ranking, peers) = filter(ranking, member => peers[member.id] != nil)
+func titled(peers, member) = peers[member.id] != nil && peers[member.id][0].hasTitle == true
+func rankedPosters(stats, peers) = filter(countablePosters(stats), member => titled(peers, member))
+func rankedAdmins(stats, peers) = filter(countableAdmins(stats), member => titled(peers, member))
+func rankedInviters(stats, peers) = filter(countableInviters(stats), member => titled(peers, member))
 func metricText(key, value) = value > 0 ? numbers.grouped(l10n(key, value), value) : nil
 
 func status(id, member) {
@@ -116,6 +119,7 @@ func groupGraphs(charts, loading) {
         ["id": "topWeekdaysGraph", "titleKey": "Stats.GroupTopWeekdaysTitle"]
     ]
     let candidates = loading ? slice(graphs, 0, 2) : graphs
+    if loading && charts == nil { return candidates }
     return filter(candidates, graph => charts[graph.id] != nil && charts[graph.id].state != "empty")
 }
 
@@ -189,12 +193,12 @@ component StatisticsContent(current) {
                     DatedHeader(text: l10n("Stats.GroupOverview"), dates: dates)
                 }
                 StatisticsOverview(overview: groupOverview(current, loading)).id("overview")
-                for graph in groupGraphs(current.charts, loading) key graph.id { ChartSection(graph: graph, chart: current.charts[graph.id]) }
+                for graph in groupGraphs(current.charts, loading) key graph.id { ChartSection(graph: graph, chart: overviewChart(current.charts, graph.id)) }
                 if !loading && count(members) > 0 {
                     let peerIndex = groupBy(members, "id")
-                    let posters = known(rankedPosters(rankings), peerIndex)
-                    let admins = known(rankedAdmins(rankings), peerIndex)
-                    let inviters = known(rankedInviters(rankings), peerIndex)
+                    let posters = rankedPosters(rankings, peerIndex)
+                    let admins = rankedAdmins(rankings, peerIndex)
+                    let inviters = rankedInviters(rankings, peerIndex)
                     if count(posters) > 0 {
                         Ranking(id: "posters", title: l10n("Stats.GroupTopPostersTitle"), dates: dates, entries: posters, peers: peerIndex)
                     }

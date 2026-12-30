@@ -149,3 +149,55 @@ test "an old edit menu cannot open the replacement quick reply" {
     handle("rowAction", args: [["editName", "hours", 22]])
     expectCall("ui.modal", count: 1)
 }
+
+test "missing shortcuts, edit-mode open, and non-editing reorder are ignored" {
+    set(source: [["id": 11, "shortcut": "hours", "preview": ["text": "Open", "marks": []], "total": 1], ["id": 12, "shortcut": "price", "preview": ["text": "Cost", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("openReply", args: ["missing"])
+    handle("menu", args: ["missing", true])
+    handle("askName", args: ["missing"])
+    handle("reordered", args: [0, 1])
+    set(editing: true)
+    handle("openReply", args: ["hours"])
+    expectCall("navigate.quickReply", count: 0)
+    expectCall("ui.menu", count: 0)
+    expectCall("ui.modal", count: 0)
+    expectCall("business.reorderQuickReplies", count: 0)
+}
+
+test "the menu of a quick reply offers to delete it" {
+    set(source: [["id": 5, "shortcut": "price", "preview": ["text": "Hi", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("menu", args: ["price", true])
+    expectCall("ui.menu", args: ["rowAction", [
+        ["title": "Edit Name", "id": ["editName", "price", 5], "icon": "menu_edit"],
+        ["separator": true],
+        ["title": "Delete", "id": ["remove", "price", 5], "destructive": true, "icon": "menu_clear_history"]
+    ]], count: 1)
+}
+
+test "Delete in the menu asks and deletes nothing without a yes" {
+    set(source: [["id": 5, "shortcut": "price", "preview": ["text": "Hi", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("rowAction", args: [["remove", "price", 5]])
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.modal", count: 0)
+    expectCall("business.deleteQuickReplies", count: 0)
+}
+
+test "Delete in the menu deletes the chosen quick reply after a yes" {
+    scenario("confirmed")
+    set(source: [["id": 5, "shortcut": "price", "preview": ["text": "Hi", "marks": []], "total": 1], ["id": 6, "shortcut": "hours", "preview": ["text": "Open", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("rowAction", args: [["remove", "hours", 6]])
+    expectCall("business.deleteQuickReplies", args: [[6]], count: 1)
+}
+
+test "an old menu cannot delete the replacement quick reply" {
+    scenario("confirmed")
+    set(source: [["id": 22, "shortcut": "hours", "preview": ["text": "Closed", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("rowAction", args: [["remove", "hours", 11]])
+    expectCall("ui.ask", count: 0)
+    expectCall("business.deleteQuickReplies", count: 0)
+}

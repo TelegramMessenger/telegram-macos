@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-import SwiftSignalKit
 import InputView
 @testable import TelegramCore
 import TelegramUtils
@@ -8,31 +7,24 @@ import TelegramUtils
 
 final class ChatHistoryModelCompactionTests: XCTestCase {
     private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
-    private let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
 
-    private func msgId(_ id: Int32, peer: EnginePeer.Id? = nil) -> EngineMessage.Id {
-        EngineMessage.Id(peerId: peer ?? peerId, namespace: Namespaces.Message.Cloud, id: id)
+    private func msgId(_ id: Int32) -> EngineMessage.Id {
+        EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
     }
 
     private func makeMessage(
         _ id: Int32,
-        peer: EnginePeer.Id? = nil,
         timestamp: Int32 = 1_700_000_000,
-        flags: EngineMessage.Flags = [.Incoming],
-        author: EngineRawPeer? = nil,
         text: String = "hello",
         attributes: [EngineMessage.Attribute] = [],
-        media: [EngineRawMedia] = [],
-        peers: [EnginePeer.Id: EngineRawPeer] = [:],
-        groupingKey: Int64? = nil,
-        groupInfo: EngineMessage.GroupInfo? = nil
+        media: [EngineRawMedia] = []
     ) -> EngineRawMessage {
         EngineRawMessage(
-            stableId: UInt32(id), stableVersion: 0, id: msgId(id, peer: peer),
-            globallyUniqueId: nil, groupingKey: groupingKey, groupInfo: groupInfo, threadId: nil,
-            timestamp: timestamp, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [],
-            forwardInfo: nil, author: author, text: text, attributes: attributes, media: media,
-            peers: EngineSimpleDictionary(peers), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [],
+            stableId: UInt32(id), stableVersion: 0, id: msgId(id),
+            globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
+            timestamp: timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [],
+            forwardInfo: nil, author: nil, text: text, attributes: attributes, media: media,
+            peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [],
             associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]
         )
     }
@@ -138,9 +130,16 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertTrue(withMedia.invertMedia)
         XCTAssertNotEqual(editState, withMedia)
         let input = ChatTextInputState(inputText: "Wednesday", selectionRange: 3 ..< 6, attributes: [.bold(0 ..< 9)])
-        let typed = editState.withUpdated(state: input).withUpdatedDisableUrlPreview("https://example.com").withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true)
-        XCTAssertTrue(typed.hasUnsavedChanges)
-        XCTAssertEqual(typed.withUpdatedMedia(image).withoutAddedMedia(), typed)
+        let page = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 3), content: .Pending(0, nil))
+        for draft in [editState, ChatEditState(message: message.withUpdatedMedia([page]))] {
+            let typed = draft.withUpdated(state: input).withUpdatedDisableUrlPreview("https://example.com").withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true)
+            XCTAssertTrue(typed.hasUnsavedChanges)
+            let attached = typed.withUpdatedMedia(image)
+            let restored = attached.withoutAddedMedia()
+            XCTAssertEqual(restored, typed)
+            XCTAssertEqual([typed, attached, restored].map { [$0.takesNewMedia, $0.canEditMedia, $0.addedMedia] }, [[true, false, false], [false, true, true], [true, false, false]])
+            XCTAssertTrue([typed, attached, restored].allSatisfy { ($0.message.media.last as? TelegramMediaWebpage) === (draft.message.media.last as? TelegramMediaWebpage) })
+        }
         XCTAssertEqual(ChatInterfaceHistoryScrollState(messageIndex: EngineMessage.Index(id: m1, timestamp: 1), relativeOffset: 1.5),
                        ChatInterfaceHistoryScrollState(messageIndex: EngineMessage.Index(id: m1, timestamp: 1), relativeOffset: 1.5))
         XCTAssertNotEqual(ChatInterfaceHistoryScrollState(messageIndex: EngineMessage.Index(id: m1, timestamp: 1), relativeOffset: 1.5),
@@ -189,6 +188,8 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertFalse(Sender.canHaveSpoiler(voice))
 
         let voiceMsg = makeMessage(9, attributes: [AudioTranscriptionMessageAttribute(id: 1, text: "hi", isPending: false, didRate: false, error: nil)], media: [voice])
+        let paid = makeMessage(10, media: [TelegramMediaPaidContent(amount: 1, extendedMedia: [])])
+        XCTAssertEqual([voiceMsg, paid].map { ChatEditState(message: $0) }.map { [$0.takesNewMedia, $0.canEditMedia] }, [[false, false], [false, false]])
         XCTAssertNotNil(LocalVoiceTranscript.voiceFile(in: voiceMsg))
         XCTAssertEqual(LocalVoiceTranscript.finishedCloud(in: voiceMsg, resourceId: "r1")?.text, "hi")
         XCTAssertTrue(MessageEntryAdditionalData(localVoiceTranscription: .revealed(.init(resourceId: "r1", text: "hi", words: []))).showsTranscript)

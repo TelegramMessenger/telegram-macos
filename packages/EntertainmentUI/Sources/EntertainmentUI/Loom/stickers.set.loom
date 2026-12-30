@@ -38,6 +38,7 @@ state chat = [:] from chats.composer()
 state isPremium = false from account.isPremium()
 state packs = []
 state installedLocally = []
+state answered = false
 state header = ""
 state renamed = ""
 state editing = false
@@ -115,7 +116,8 @@ func packMenu(pack) = [["id": "share", "title": l10n("Modal.Share"), "icon": "me
         : mode == "install" && count(packs) == 1 && installed(pack) ? [removeItem("remove")] : [])
 func canSchedule() = chat.hasChat && chat.canSchedule == true
 func canSendSticker(file, scheduled) = chat.hasChat && !file.mask && (!file.premium || isPremium) && (!scheduled || canSchedule())
-func canInsertEmoji(file) = chat.hasChat && (isPremium || !file.premiumEmoji) && chat.normalState == true
+func emojiLocked(file) = file.premiumEmoji && !isPremium && chat.isSelfChat != true
+func canInsertEmoji(file) = chat.hasChat && !emojiLocked(file) && chat.normalState == true
 func stickerMenu(pack, file) = file.premium && !isPremium ? []
     : (chat.hasChat && !file.mask ? picker.pickerSendItems(chat.isSelfChat == true, canSchedule()) : [])
     + (ownPack(pack) ? [["id": "replace", "title": l10n("StickerPack.PreviewModalController.ReplaceSticker"), "icon": "menu_replace"]]
@@ -174,15 +176,17 @@ on key(name) {
 }
 
 on primary() {
-    if premium == nil && !deleting && count(packs) > 0 {
+    if premium == nil && !deleting && !answered && count(packs) > 0 {
         let pack = packs[0]
         if mode != "install" {
+            answered = true
             ui.done(true)
         } else if ownPack(pack) && installed(pack) {
             setEditing(!editing)
         } else {
             let remaining = filter(packs, item => !installed(item))
             if count(remaining) > 0 {
+                answered = true
                 stickers.install(map(remaining, "id"))
                 if count(packs) == 1 { emit("notice", "Added", pack) }
                 ui.done(true)
@@ -276,7 +280,7 @@ on stickerPressed(pack, file) {
 
 on emojiPressed(pack, file) {
     if chat.hasChat {
-        if file.premiumEmoji && !isPremium {
+        if emojiLocked(file) {
             ui.alert(l10n("EmojiPack.PremiumAlert"), "", "unlockEmoji")
         } else if !sending && canInsertEmoji(file) {
             sending = true
@@ -387,7 +391,9 @@ on dragSticker(pack, file, dx, dy, ended) {
 }
 
 component PackMedia(sourceName, w, h, preview = false, emoji = false) {
-    TintedMedia(name: sourceName).frame(width: w, height: h).clip().playback(mediaPlayback(!preview, emoji))
+    let sample = editing && !preview && !emoji ? badgeRevision : 0
+    TintedMedia(name: app.rowContent(sourceName, sample, w) ?? sourceName).id(sourceName)
+        .frame(width: w, height: h).clip().playback(mediaPlayback(!preview, emoji))
 }
 
 component StickerCell(pack, file) {

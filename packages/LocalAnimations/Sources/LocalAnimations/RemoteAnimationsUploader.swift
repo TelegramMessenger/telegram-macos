@@ -159,12 +159,8 @@ private final class RemoteAnimationsUploadJob {
             return .staleManifest
         }
 
-        let channel: TelegramChannel
-        switch self.resolveChannel() {
-        case let .success(value):
-            channel = value
-        case let .failure(code):
-            return code
+        guard let channel = self.resolveChannel() else {
+            return .notAdmin
         }
         let channelId = channel.id.id._internalGetInt64Value()
         if manifest.channelId != 0 && manifest.channelId != channelId {
@@ -262,33 +258,12 @@ private final class RemoteAnimationsUploadJob {
             }
             return nil
         }
-        func scanAll() -> (found: Int32?, readable: Bool) {
-            var from: Int32 = 0
-            var emptyWindows = 0
-            while emptyWindows < 3 {
-                guard let messages = self.messages(peerId: peerId, from: from) else {
-                    return (nil, false)
-                }
-                if let found = check(messages) {
-                    return (found, true)
-                }
-                emptyWindows = messages.isEmpty ? emptyWindows + 1 : 0
-                from += 100
-            }
-            return (nil, true)
-        }
-        func scanRecent() -> Int32? {
-            guard let messages = self.messages(peerId: peerId, from: max(0, newestId - 10)) else {
-                return nil
-            }
-            return check(messages)
-        }
-        let existing = scanAll()
-        guard existing.readable else {
+        var existing: Int32?
+        guard self.scan(peerId: peerId, until: { existing = check($0); return existing != nil }) else {
             self.write("\(fileName): cannot read the channel history, not posting")
             return .incomplete
         }
-        if let found = existing.found {
+        if let found = existing {
             self.write("\(fileName): already posted as \(found)")
             return .done
         }
@@ -301,7 +276,7 @@ private final class RemoteAnimationsUploadJob {
             if attempt > 0 {
                 Thread.sleep(forTimeInterval: 10.0)
             }
-            if let messageId = scanRecent() {
+            if let messageId = self.messages(peerId: peerId, from: max(0, newestId - 10)).flatMap(check) {
                 self.write("\(fileName): posted and verified as \(messageId)")
                 return .done
             }
@@ -328,12 +303,7 @@ private final class RemoteAnimationsUploadJob {
         return bytes
     }
 
-    private enum ChannelResult {
-        case success(TelegramChannel)
-        case failure(UploadExit)
-    }
-
-    private func resolveChannel() -> ChannelResult {
+    private func resolveChannel() -> TelegramChannel? {
         let resolved = self.wait(self.engine.peers.resolvePeerByName(name: self.username, referrer: nil, ageLimit: 0)
         |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
             if case let .result(peer) = result {
@@ -343,13 +313,13 @@ private final class RemoteAnimationsUploadJob {
         }, timeout: 60)
         guard let peer = resolved.flatMap({ $0 }), case let .channel(channel) = peer, case .broadcast = channel.info else {
             self.write("@\(self.username) is not a channel this account can see")
-            return .failure(.notAdmin)
+            return nil
         }
         guard channel.flags.contains(.isCreator) || (channel.adminRights?.rights.contains(.canPostMessages) ?? false) else {
             self.write("this account cannot post in @\(self.username)")
-            return .failure(.notAdmin)
+            return nil
         }
-        return .success(channel)
+        return channel
     }
 
     private func messages(peerId: EnginePeer.Id, from: Int32) -> [EngineRawMessage]? {
@@ -392,17 +362,27 @@ private final class RemoteAnimationsUploadJob {
         return code.rawValue
     }
 
-    private func allMessages(peerId: EnginePeer.Id) -> [EngineRawMessage]? {
-        var all: [EngineRawMessage] = []
+    private func scan(peerId: EnginePeer.Id, until found: ([EngineRawMessage]) -> Bool) -> Bool {
         var from: Int32 = 0
         var emptyWindows = 0
         while emptyWindows < 3 {
             guard let messages = self.messages(peerId: peerId, from: from) else {
-                return nil
+                self.write("cannot read the channel history after \(from)")
+                return false
             }
-            all.append(contentsOf: messages)
+            if found(messages) {
+                return true
+            }
             emptyWindows = messages.isEmpty ? emptyWindows + 1 : 0
             from += 100
+        }
+        return true
+    }
+
+    private func allMessages(peerId: EnginePeer.Id) -> [EngineRawMessage]? {
+        var all: [EngineRawMessage] = []
+        guard self.scan(peerId: peerId, until: { all.append(contentsOf: $0); return false }) else {
+            return nil
         }
         return all.filter { $0.id.peerId == peerId && $0.id.namespace == Namespaces.Message.Cloud }.sorted(by: { $0.id.id < $1.id.id })
     }
@@ -428,12 +408,8 @@ private final class RemoteAnimationsUploadJob {
             self.write("cannot read \(manifestPath)")
             return .staleManifest
         }
-        let channel: TelegramChannel
-        switch self.resolveChannel() {
-        case let .success(value):
-            channel = value
-        case let .failure(code):
-            return code
+        guard let channel = self.resolveChannel() else {
+            return .notAdmin
         }
         let channelId = channel.id.id._internalGetInt64Value()
         guard manifest.channelId == channelId else {
@@ -542,12 +518,8 @@ private final class RemoteAnimationsUploadJob {
 
     func inspect() -> Int32 {
         self.write("inspecting @\(self.username) without posting, output \(self.output)")
-        let channel: TelegramChannel
-        switch self.resolveChannel() {
-        case let .success(value):
-            channel = value
-        case let .failure(code):
-            return code.rawValue
+        guard let channel = self.resolveChannel() else {
+            return UploadExit.notAdmin.rawValue
         }
         var hashes: [String: String] = [:]
         let manifest = (try? Data(contentsOf: self.manifestURL)).flatMap { try? JSONDecoder().decode(RemoteAnimationManifest.self, from: $0) }
@@ -558,16 +530,8 @@ private final class RemoteAnimationsUploadJob {
             }
         }
         var all: [EngineRawMessage] = []
-        var from: Int32 = 0
-        var emptyWindows = 0
-        while emptyWindows < 3 {
-            guard let messages = self.messages(peerId: channel.id, from: from) else {
-                self.write("cannot read the channel history after \(from)")
-                return UploadExit.incomplete.rawValue
-            }
-            all.append(contentsOf: messages)
-            emptyWindows = messages.isEmpty ? emptyWindows + 1 : 0
-            from += 100
+        guard self.scan(peerId: channel.id, until: { all.append(contentsOf: $0); return false }) else {
+            return UploadExit.incomplete.rawValue
         }
         let newest = all.sorted(by: { $0.id.id > $1.id.id }).prefix(100)
         var report: [[String: Any]] = []

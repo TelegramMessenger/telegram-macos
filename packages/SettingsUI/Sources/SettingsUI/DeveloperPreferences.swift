@@ -9,9 +9,7 @@ import TelegramUtils
 import AccountResetSupport
 import InAppSettings
 import LoomCore; import LoomTools
-#if canImport(LoomToolsGallery)
-import LoomToolsGallery
-#endif
+import AssistantStudio
 import LoomUpdates; import LoomTelegramAPI
 
 #if DEBUG
@@ -29,7 +27,6 @@ public enum DeveloperLoomUpdates {
 public enum DeveloperLoomTools {
     public static var showsDeveloper = false, showsInGeneralSettings = false
     public static var openMockups, resetOverrides: (() -> Void)?
-    fileprivate static var recheckPermissions: (() -> Void)?
     public static var recordingEnabled = false { didSet { if !recordingEnabled { stopRecording?() } } }
     public static var stopRecording: (() -> Void)?
     public static var inspector: (() -> (enabled: Bool, input: Bool))?
@@ -65,21 +62,21 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             let status: [String: Value] = [
                 "ready": .bool(true),
                 "logs": .bool(logging.logToFile),
-                "animateInputEmoji": .bool(FastSettings.animateInputEmoji),
-                "nativeGraphicContext": .bool(FastSettings.useNativeGraphicContext),
+                "animateInputEmoji": .bool(DeviceSettings.animateInputEmoji),
+                "nativeGraphicContext": .bool(DeviceSettings.useNativeGraphicContext),
                 "freshLogin": .bool(DeveloperFreshLogin.isEnabled),
-                "debugWebApp": .bool(FastSettings.debugWebApp),
+                "debugWebApp": .bool(DeviceSettings.debugWebApp),
                 "downloads": networkSettings.useExperimentalDownload.map(Value.bool) ?? .null,
-                "showPeerId": .bool(FastSettings.canViewPeerId),
+                "showPeerId": .bool(DeviceSettings.canViewPeerId),
                 "showRedraws": .bool(LoomView.showsRedraws),
-                "newsSkipReadHistory": .bool(FastSettings.newsSkipReadHistory),
-                "accessibilityTree": .bool(FastSettings.accessibilityTreeEnabled),
+                "newsSkipReadHistory": .bool(DeviceSettings.newsSkipReadHistory),
+                "accessibilityTree": .bool(DeviceSettings.accessibilityTreeEnabled),
                 "newsFeed": .bool(newsFeedApiIsAvailable),
                 "debug": .bool(developerIsDebugBuild), "simulateSpeedLimit": .bool(simulatesSpeedLimit),
                 "loomTools": .bool(DeveloperLoomTools.showsDeveloper),
                 "loomMockups": .bool(DeveloperLoomTools.openMockups != nil),
                 "loomOverrides": .bool(DeveloperLoomTools.resetOverrides != nil),
-                "loomPermissions": .bool(DeveloperLoomTools.recheckPermissions != nil),
+                "loomPermissions": .bool(LoomEditorConsent.installed != nil),
                 "recording": .bool(DeveloperLoomTools.recordingEnabled),
                 "inspector": inspector.map { Value.record(["enabled": .bool($0.enabled), "input": .bool($0.input)]) } ?? .null,
                 "loomUpdates": updates.map { status in .record([
@@ -102,12 +99,12 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             _ = updateLoggingSettings(accountManager: context.sharedContext.accountManager) { $0.withUpdatedLogToFile(on) }.start()
             Logger.shared.logToConsole = false
             Logger.shared.logToFile = on
-        case "animateInputEmoji": if FastSettings.animateInputEmoji != on { FastSettings.toggleAnimateInputEmoji() }
-        case "nativeGraphicContext": if FastSettings.useNativeGraphicContext != on { FastSettings.toggleNativeGraphicContext() }
+        case "animateInputEmoji": if DeviceSettings.animateInputEmoji != on { DeviceSettings.toggleAnimateInputEmoji() }
+        case "nativeGraphicContext": if DeviceSettings.useNativeGraphicContext != on { DeviceSettings.toggleNativeGraphicContext() }
         case "remoteVideo", "remoteAudio", "compactMemory":
             defaults[key] = on
             UserDefaults.settings.set(on, forKey: Self.defaultsKeys[key] ?? "")
-        case "debugWebApp": if FastSettings.debugWebApp != on { FastSettings.toggleDebugWebApp() }
+        case "debugWebApp": if DeviceSettings.debugWebApp != on { DeviceSettings.toggleDebugWebApp() }
         #if DEBUG
         case "simulateSpeedLimit":
             if on { context.account.network.resetNetworkSpeedLimitToasts() }
@@ -115,9 +112,9 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         #endif
 
         case "downloads": break
-        case "showPeerId": FastSettings.canViewPeerId = on
+        case "showPeerId": DeviceSettings.canViewPeerId = on
         case "showRedraws": LoomView.showsRedraws = on
-        case "newsSkipReadHistory": FastSettings.newsSkipReadHistory = on
+        case "newsSkipReadHistory": DeviceSettings.newsSkipReadHistory = on
         case "recording" where developerIsDebugBuild: DeveloperLoomTools.recordingEnabled = on
         case "inspector", "inspectorInput":
             guard developerIsDebugBuild, let current = DeveloperLoomTools.inspector?() else { return }
@@ -126,8 +123,8 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             if !enabled { DeveloperLoomTools.recordingEnabled = false }
             DeveloperLoomTools.setInspector?(enabled, input)
         case "accessibilityTree":
-            FastSettings.accessibilityTreeEnabled = on
-            Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
+            DeviceSettings.accessibilityTreeEnabled = on
+            Platform.accessibilityTreeEnabled = DeviceSettings.accessibilityTreeEffective
         default: return
         }
         changed()
@@ -353,8 +350,7 @@ extension DeveloperLoomTools {
     private static let approvals = NSMapTable<AnyObject, Approval>.weakToStrongObjects()
     private static var session = Set<String>()
 
-    public static func installPermissions(present: @escaping (LoomConsentSubject, [String: Value], @escaping () -> Void) -> Void, recheck: @escaping () -> Void) {
-        recheckPermissions = recheck
+    public static func installPermissions(present: @escaping (LoomConsentSubject, [String: Value], @escaping () -> Void) -> Void) {
         LoomEditorConsent.installed = LoomEditorConsent(check: check, review: { editor, document, source, approved in
             let found = capabilities(document)
             let required = Set(found.filter(\.triggers))
@@ -417,7 +413,7 @@ extension DeveloperLoomTools {
     }
 
     private static func origin(_ configuration: LoomEditorConfiguration) -> String {
-        if configuration.consentKey != nil { return L.loomDeveloper.consentOriginDemo(LoomDemoCatalog.repository) }
+        if configuration.consentKey != nil { return L.loomDeveloper.consentOriginDemo(LoomDeveloperDemoRunner.repository) }
         if configuration.trustedSource != nil { return L.loomDeveloper.consentOriginScreen }
         return L.loomDeveloper.consentOriginTyped
     }
@@ -425,6 +421,8 @@ extension DeveloperLoomTools {
     private static func key(_ source: String, _ capabilities: Set<Capability>) -> String {
         LoomUpdateFormat.sha256(Data(source.utf8)) + "|" + capabilities.sorted { ($0.order, $0.id) < ($1.order, $1.id) }.map { $0.kind + ":" + $0.id }.joined(separator: ",")
     }
+
+    static func forgetApproval(of editor: LoomConsentSubject) { approvals.removeObject(forKey: editor) }
 
     private static func isApproved(_ key: String, consentKey: String?) -> Bool {
         session.contains(key) || consentKey.map { persisted[$0] == key } == true
@@ -457,10 +455,9 @@ extension DeveloperLoomTools {
     }
 
     fileprivate static func resetPermissions() {
-        guard let recheckPermissions else { return }
         session.removeAll()
         approvals.removeAllObjects()
         UserDefaults.settings.removeObject(forKey: persistedKey)
-        recheckPermissions()
+        LoomDeveloperWindow.recheckPreview()
     }
 }

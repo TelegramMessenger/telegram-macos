@@ -192,7 +192,7 @@ A late `call.reply` or `call.fail` arriving after cancellation, timeout, or deal
 
 - `LoomSyntax.keywords` highlights `async`, `await`, `try`, `catch`, and `exclusive`.
 - `LoomCompletion` suggests those keywords and async library functions; after `await lib.`, async overloads of `lib` are ranked directly with their async signatures.
-- Using `await` outside an action produces an inline diagnostic underlined at the `await` token in `LoomEditorView`.
+- Using `await` outside an action produces an inline diagnostic underlined at the `await` token in the code editor.
 - `LoomGallery` includes the **Async & Await** page under Basics demonstrating `await ui.confirm`, a simulated async fetch with a `Spinner` and `try`/`catch` timeout handling, and sequential `for`-loop awaits.
 
 ## Await groups (format version 8)

@@ -1,3 +1,16 @@
+component TileBorderProgress(width = 80, height = 55, radius = 10, reduceMotion = false, variant = "tile") {
+    let w = width - 2
+    let h = height - 2
+    let r = clamp(radius - 1, 0, min(w, h) / 2)
+    let c = r * 0.448
+    let length = 2 * (w + h) - 1.7168 * r
+    let outline = "M\(r) 0 H\(w - r) C\(w - c) 0 \(w) \(c) \(w) \(r) V\(h - r) C\(w) \(h - c) \(w - c) \(h) \(w - r) \(h) H\(r) C\(c) \(h) 0 \(h - c) 0 \(h - r) V\(r) C0 \(c) \(c) 0 \(r) 0 Z"
+    ZStack {
+        Path(outline).border(color(.accent, 0.24), 2).frame(width: w, height: h)
+        Path(outline).border(.accent, 2).lineCap("round").dash([length * 0.32, length * 0.68]).frame(width: w, height: h)
+            .keyframes(lineDashPhase: reduceMotion ? [] : [0, -length], duration: 1.1, repeat: true, curve: "linear")
+    }.frame(width: width, height: height).margin(leading: variant == "themeCard" ? 10 : 0).hitThrough().accessibility(role: "none")
+}
 component EditablePhoto(image, size = 90, radius = -1, progress = nil, upload = "", camera = "icon.profileEditPhoto", id = "photo", label = "", overlay = "#00000099", press = 0.8) {
     let r = radius < 0 ? size / 2 : radius
     let uploading = progress != nil
@@ -182,7 +195,7 @@ component TranscriptionGlyph(kind) {
     } else if kind == "pause" {
         Svg("""<svg width="12" height="20" viewBox="0 0 12 20" fill="currentColor"><path d="M3 4C3.55228 4 4 4.44772 4 5V14C4 14.5523 3.55228 15 3 15C2.44772 15 2 14.5523 2 14V5C2 4.44772 2.44772 4 3 4ZM9 4C9.55228 4 10 4.44772 10 5V14C10 14.5523 9.55228 15 9 15C8.44772 15 8 14.5523 8 14V5C8 4.44772 8.44772 4 9 4Z"/></svg>""").color(.accent)
     } else if kind == "learnMore" {
-        Svg("""<svg width="7" height="12" viewBox="0 0 7 12" fill="none"><path d="M1.2 1.2L5.8 6L1.2 10.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>""").color(.accent)
+        Svg("""<svg width="7" height="12" viewBox="0 0 7 12" fill="none"><path d="M1.2 1.2L5.8 6L1.2 10.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>""").color(.accent).flipsForRightToLeft()
     } else {
         Svg("""<svg width="9" height="14" viewBox="0 0 9 14" fill="none"><path d="M1.2 5.2L4.5 1.7L7.8 5.2M1.2 8.8L4.5 12.3L7.8 8.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>""").color(.secondary)
     }
@@ -889,12 +902,10 @@ component LanguagePackList(placeholder, focused, filled, savedCount, resultCount
     }
     if resultCount == 0 && recentMatches == 0 && filled { EmptyState().padding(top: 51) }
 }
-
 component FlatSettingsRow(id, height = 39, enabled = true) {
     HStack(spacing: 0) { content }.padding(h: 22).frame(minHeight: height).fillWidth().background(.card)
         .hoverColor(enabled ? "highlight" : "clear").ripple("track").disabled(!enabled).id(id)
 }
-
 component FlatSettingsBand(text, footer = false) {
     if text == "" {
         Rect().frame(height: 8).fillWidth().background(.highlight)
@@ -906,11 +917,9 @@ component FlatSettingsBand(text, footer = false) {
         Text(title).font(size: 14, weight: "semibold").color(.accent).padding(leading: 22, top: 13, bottom: 9, trailing: 22).fillWidth().background(.card)
     }
 }
-
 component FlatSettingsLabel(text, trailing = false, enabled = true) {
     Text(text).font(size: 14).color(enabled ? (trailing ? "accent" : "text") : "secondary").lineLimit(1).padding(leading: trailing ? 16 : 0)
 }
-
 component FlatSettingsIcon(name) {
     let glyphs = [
         "icon.privacy.sessions": "td_menu_devices",
@@ -927,7 +936,6 @@ component FlatSettingsIcon(name) {
     ZStack { Image(glyph).tint("text").frame(width: side, height: side).accessibility(role: "none") }
         .frame(width: 24, height: 24).offset(x: side == 24 ? 2 : -2).margin(trailing: 14)
 }
-
 component DesktopSwitch(on, enabled = true) {
     ZStack(alignment: .topLeading) {
         Rect().frame(width: 28, height: 14).background(on ? "#40A7E3|#5288C1" : "#999999|#6C7883").cornerRadius(7).margin(leading: 3, top: 3)

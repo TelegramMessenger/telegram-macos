@@ -15,18 +15,16 @@ public struct LoomPluginPanelPlacement: Codable, Equatable {
 
     static func fit(_ frame: CGRect, within screen: CGRect,
                     configuration: LoomPluginManifest.Entry.WindowConfiguration? = nil) -> CGRect {
-        let configuredMinWidth = CGFloat(configuration?.minWidth ?? 250)
-        let configuredMinHeight = CGFloat(configuration?.minHeight ?? 200)
-        let configuredMaxWidth = CGFloat(configuration?.maxWidth ?? 1000)
-        let configuredMaxHeight = CGFloat(configuration?.maxHeight ?? 900)
-        let minimumWidth = min(configuredMinWidth, screen.width)
-        let minimumHeight = min(configuredMinHeight, screen.height)
-        let maximumWidth = max(minimumWidth, min(configuredMaxWidth, screen.width))
-        let maximumHeight = max(minimumHeight, min(configuredMaxHeight, screen.height))
-        let defaultWidth = CGFloat(configuration?.width ?? (frame.width.isFinite ? frame.width : 340))
-        let defaultHeight = CGFloat(configuration?.height ?? (frame.height.isFinite ? frame.height : 420))
-        let w = min(max(minimumWidth, defaultWidth), maximumWidth)
-        let h = min(max(minimumHeight, defaultHeight), maximumHeight)
+        func dimension(_ value: CGFloat, within available: CGFloat, initial: Double, minimum: Double, maximum: Double) -> CGFloat {
+            let lower = min(CGFloat(minimum), available)
+            guard configuration?.resizable != false else { return lower }
+            let upper = max(lower, min(CGFloat(maximum), available))
+            return min(max(lower, value.isFinite ? value : CGFloat(initial)), upper)
+        }
+        let w = dimension(frame.width, within: screen.width, initial: configuration?.width ?? 340,
+                          minimum: configuration?.minWidth ?? 250, maximum: configuration?.maxWidth ?? 1000)
+        let h = dimension(frame.height, within: screen.height, initial: configuration?.height ?? 420,
+                          minimum: configuration?.minHeight ?? 200, maximum: configuration?.maxHeight ?? 900)
         let x = frame.minX.isFinite ? min(max(screen.minX, frame.minX), screen.maxX - w) : screen.midX - w / 2
         let y = frame.minY.isFinite ? min(max(screen.minY, frame.minY), screen.maxY - h) : screen.midY - h / 2
         return CGRect(x: x.rounded(), y: y.rounded(), width: w.rounded(), height: h.rounded())

@@ -351,6 +351,19 @@ test "delete removes the empty option that has the keyboard and keeps the others
     expectCall("messages.removePollMedia", args: ["opt_3"], count: 1)
 }
 
+test "a poll with one answer can be sent and its hint asks for no more" {
+    set(configuredLimit: 3)
+    handle("fieldInput", args: ["question", "Lunch?", []])
+    handle("fieldInput", args: ["opt_1", "Pizza", []])
+    expect(contains(element("optionsHint").text, "You can add 1 more"))
+    handle("fieldKey", args: ["delete", "opt_2"])
+    expect(count(state("options")) == 1 && canSubmit())
+    expect(contains(element("optionsHint").text, "You can add 2 more"))
+    handle("addOption")
+    handle("addOption")
+    expect(contains(element("optionsHint").text, "maximum number of options"))
+}
+
 test "Backspace keeps an answer with a sticker until the sticker is removed" {
     handle("fieldInput", args: ["opt_1", "Pizza", []])
     set(attachments: ["opt_2": ["isSticker": true, "image": "media:sticker"]])
@@ -848,4 +861,11 @@ test "spaces around the description and the explanation of a quiz are not sent" 
     expect(pollDraft().explanation == "")
     handle("fieldInput", args: ["explanation", " It scatters ", []])
     expect(pollDraft().explanation == "It scatters")
+}
+
+test "a question and a description of only spaces are not an unsaved change" {
+    set(question: "   ", description: " \n ")
+    expect(!hasDraft())
+    set(question: " Why? ")
+    expect(hasDraft())
 }

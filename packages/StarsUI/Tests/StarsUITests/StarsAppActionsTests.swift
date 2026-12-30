@@ -8,18 +8,6 @@ import TelegramCore
 @testable import StarsUI
 
 final class StarsAppActionsTests: EnglishTestCase {
-    override func tearDown() {
-        AppActions.unregister(.starsGiftTransferBlockchainOption)
-        AppActions.unregister(.starsCanManageOnchainGift)
-        AppActions.unregister(.starsCanMakeOnchainGiftOffer)
-        AppActions.unregister(.starsOpenMarketplaceWallet)
-        AppActions.unregister(.starsDepositForOnchainGiftOffer)
-        AppActions.unregister(.starsSendOnchainGiftOffer)
-        AppActions.unregister(.starsPerformOnchainGiftAction)
-        AppActions.unregister(.starsGiftMoveToGiftsAction)
-        super.tearDown()
-    }
-
     func testStarsAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<(PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext, MetaDisposable), (title: String, icon: String, action: () -> Void)?>.starsGiftTransferBlockchainOption.name, "stars.giftTransferBlockchainOption")
         XCTAssertEqual(AppAction<StarGift.UniqueGift, Bool>.starsCanManageOnchainGift.name, "stars.canManageOnchainGift")
@@ -31,6 +19,10 @@ final class StarsAppActionsTests: EnglishTestCase {
         XCTAssertEqual(AppAction<(PlatformWindow, StarGift.UniqueGift), (() -> Void)?>.starsGiftMoveToGiftsAction.name, "stars.giftMoveToGiftsAction")
         AppActions.register(.starsCanManageOnchainGift) { _, _ in false }
         AppActions.register(.starsPerformOnchainGiftAction) { _, _ in }
+        defer {
+            AppActions.unregister(.starsCanManageOnchainGift)
+            AppActions.unregister(.starsPerformOnchainGiftAction)
+        }
         XCTAssertTrue(AppActions.isRegistered(.starsCanManageOnchainGift))
         XCTAssertTrue(AppActions.isRegistered(.starsPerformOnchainGiftAction))
     }

@@ -60,14 +60,11 @@ test "channel" {
     handle("storyMenuItems", args: [["archived": false, "channel": true, "owner": false, "service": false, "supergroup": false]])
     expectCall("ui.menu", args: ["storyMenuPick", [
         ["icon": "menu_channel", "id": 0, "title": "Open Channel"],
-        ["icon": "menu_eye_slash", "id": 1, "title": "Hide My View"],
-        ["icon": "menu_archive", "id": 2, "title": "Hide Stories"],
+        ["icon": "menu_archive", "id": 1, "title": "Hide Stories"],
     ]])
     handle("storyMenuPick", args: [0])
     expectEvent("storyMenuSelection", args: ["openChat"])
     handle("storyMenuPick", args: [1])
-    expectEvent("storyMenuSelection", args: ["stealth"])
-    handle("storyMenuPick", args: [2])
     expectEvent("storyMenuSelection", args: ["archive"])
 }
 
@@ -76,16 +73,13 @@ test "archived supergroup" {
     expectCall("ui.menu", args: ["storyMenuPick", [
         ["icon": "menu_read", "id": 0, "title": "Send Message"],
         ["icon": "menu_create_group", "id": 1, "title": "View Profile"],
-        ["icon": "menu_eye_slash", "id": 2, "title": "Hide My View"],
-        ["icon": "menu_unarchive", "id": 3, "title": "Unhide Stories"],
+        ["icon": "menu_unarchive", "id": 2, "title": "Unhide Stories"],
     ]])
     handle("storyMenuPick", args: [0])
     expectEvent("storyMenuSelection", args: ["openChat"])
     handle("storyMenuPick", args: [1])
     expectEvent("storyMenuSelection", args: ["openProfile"])
     handle("storyMenuPick", args: [2])
-    expectEvent("storyMenuSelection", args: ["stealth"])
-    handle("storyMenuPick", args: [3])
     expectEvent("storyMenuSelection", args: ["unarchive"])
 }
 
@@ -276,6 +270,41 @@ test "a vertical gesture, a mouse wheel and a gesture beside the strip pull noth
     handle("resize", args: [300, 48, 0.5, false])
     handle("windowInput", args: ["scroll", 80, 0, "began", true, true, false])
     expect(pull == nil)
+}
+
+test "a mouse wheel stops at the ends of the open row" {
+    scenario("crowd")
+    handle("windowInput", args: ["scroll", 0, 1, "", false, true, false])
+    expect(holdsWheel)
+    handle("windowInput", args: ["scroll", 0, -1, "", false, true, false])
+    expect(!holdsWheel)
+    scroll(600, id: "story-strip")
+    handle("windowInput", args: ["scroll", 0, -1, "", false, true, false])
+    expect(!holdsWheel)
+    scroll(to: 2110, id: "story-strip")
+    handle("windowInput", args: ["scroll", 0, -1, "", false, true, false])
+    expect(holdsWheel)
+    handle("windowInput", args: ["scroll", -1, 0, "", false, true, false])
+    expect(holdsWheel)
+    handle("windowInput", args: ["scroll", 0, 1, "", false, true, false])
+    expect(!holdsWheel)
+    handle("windowInput", args: ["scroll", 1, 0, "", false, true, false])
+    expect(!holdsWheel)
+}
+
+test "the wheel goes past a closed row, a row that fits, a trackpad and the space beside the row" {
+    scenario("crowd")
+    handle("windowInput", args: ["scroll", 0, 1, "", false, false, false])
+    expect(!holdsWheel)
+    handle("windowInput", args: ["scroll", 0, 1, "began", true, true, false])
+    expect(!holdsWheel)
+    handle("resize", args: [300, 30, 0, false])
+    handle("windowInput", args: ["scroll", 0, 1, "", false, true, false])
+    expect(!holdsWheel)
+    handle("resize", args: [300, 66, 1, false])
+    handle("show", args: [[stories[0], stories[1]], false])
+    handle("windowInput", args: ["scroll", 0, 1, "", false, true, false])
+    expect(!holdsWheel)
 }
 
 test "the hole for the plus lies under it in both directions" {

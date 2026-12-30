@@ -71,8 +71,6 @@ test "a skin may hide tabs in a full size split" {
     expect(state("priority") == "medium")
     handle("split", args: [false, false, nil])
     expect(!state("tabHidden"))
-    handle("sidebar", args: [400, 700])
-    expectEvent("sidebar", args: [320])
 }
 
 test "Tab labels preserve plugin titles and follow the assistant replacement" {

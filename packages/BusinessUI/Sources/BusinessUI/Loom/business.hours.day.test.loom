@@ -117,3 +117,19 @@ test "a set added to a closed day does not bring the old sets back" {
     handle("add")
     expectCall("ui.publish", args: [["open": true, "hours": [["id": 0, "from": 540, "to": 1080]]]], count: 1)
 }
+
+test "stale, cancelled, or closed-day picks and edits do not publish" {
+    set(day: ["open": false, "hours": [["id": 0, "from": 600, "to": 720]]])
+    handle("edit", args: [0])
+    expectCall("ui.pickTimeRange", count: 0)
+    set(day: ["open": true, "hours": [["id": 0, "from": 600, "to": 720]]])
+    handle("edit", args: [0])
+    handle("picked", args: [nil, nil])
+    handle("picked", args: [480, 600])
+    expectCall("ui.publish", count: 0)
+    expect(day.hours[0].from == 600 && day.hours[0].to == 720)
+    handle("edit", args: [0])
+    tap("remove.0")
+    handle("picked", args: [480, 600])
+    expectCall("ui.publish", count: 1)
+}

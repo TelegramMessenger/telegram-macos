@@ -8,15 +8,7 @@ final class PeerNameRuleTests: XCTestCase {
     private let records = LoomAppDataRecords(accountPeerId: EnginePeer.Id(1))
 
     private func user(_ first: String?, _ last: String?, phone: String? = nil, id: Int64 = 7) -> TelegramUser {
-        TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: last,
-                     username: nil, phone: phone, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [],
-                     storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-                     subscriberCount: nil, verificationIconFileId: nil)
-    }
-
-    private func field(_ value: Value, _ key: String) -> Value? {
-        guard case let .record(record) = value else { return nil }
-        return record[key]
+        PickerPeers.user(id, first, last: last, phone: phone)
     }
 
     private var people: [(String, TelegramUser, String, String)] {

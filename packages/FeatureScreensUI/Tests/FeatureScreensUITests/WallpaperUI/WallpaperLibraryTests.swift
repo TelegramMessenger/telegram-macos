@@ -9,7 +9,8 @@ import XCTest
 
 final class WallpaperLibraryTests: OfflinePageTestCase {
     func testOnlyTheSameWallpaperFromAMessageIsSentAsThatMessage() throws {
-        let server = ChannelAdminsPageTests.RequestServer(-1879389471), user = testUser(7, accessHash: .personal(1)), id = EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 67)
+        let server = ChannelAdminsPageTests.Server(), user = testUser(7, accessHash: .personal(1)), id = EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 67)
+        server.captureMethod = -1879389471
         try open(server, peers: [user])
         _ = context.account.postbox.transaction {
             $0.addMessages([.init(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: user.id, text: "", attributes: [], media: [])], location: .UpperHistoryBlock)
@@ -19,8 +20,8 @@ final class WallpaperLibraryTests: OfflinePageTestCase {
         for (source, color, request) in [(WallpaperSource.message(id), UInt32(2), words(14) + peer + settings + words(67)), (.message(id), 3, new), (.chat(EnginePeer(user)), 2, new)] {
             let page = try XCTUnwrap(WallpaperPreviewHost(LoomScreenArguments(account: context, native: ["wallpaper": Wallpaper.color(color), "source": source])))
             for action in try [XCTUnwrap(LoomActionRequest(.wallpaperPreviewSetColors, [[2], .null])), XCTUnwrap(LoomActionRequest(.wallpaperPreviewApply, [true]))] { page.perform(action, call: .init { _, _ in }) }
-            try wait { !server.sent.with { $0 }.isEmpty }
-            XCTAssertEqual(server.sent.swap([]).map(\.request), [request])
+            try wait { !server.saved.with { $0 }.isEmpty }
+            XCTAssertEqual(server.saved.swap([]), [request])
         }
     }
 

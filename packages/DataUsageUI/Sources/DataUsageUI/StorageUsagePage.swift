@@ -336,7 +336,7 @@ final class StorageUsageTab: LoomAppDataHost, LoomScreenLibrary {
             guard tag == "music" || tag == "voice", let message = message(key), let file = message.media.first as? TelegramMediaFile else { return }
             let track = file.isVoice ? (L.storageUsage.mediaVoice, message.author?.displayTitle ?? "") : file.isInstantVideo ? (L.storageUsage.mediaVideoMessage, message.author?.displayTitle ?? "") : file.musicText
             APController.playOrToggle(message, in: context) {
-                APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: file.resource, name: track.0, performer: track.1, duration: file.duration, id: APEntryId.message(message)), streamable: true, volume: FastSettings.volumeRate)
+                APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: file.resource, name: track.0, performer: track.1, duration: file.duration, id: APEntryId.message(message)), streamable: true, volume: DeviceSettings.volumeRate)
             }?.start()
         case .storageMediaShowInChat(let key):
             guard let message = message(key), let peer = message.peers[message.id.peerId] else { return }

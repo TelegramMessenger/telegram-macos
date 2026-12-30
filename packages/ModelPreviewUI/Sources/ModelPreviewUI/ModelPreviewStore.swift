@@ -196,7 +196,7 @@ public final class ModelPreviewStore {
             return
         }
         let limits = self.limits
-        let requestID = remote.importModel(path: source.path, fileExtension: ext, deadline: loading[key]?.deadline, consume: { [weak self] result, release in
+        let requestID = remote.importModel(path: source.path, fileExtension: ext, trust: .standard, deadline: loading[key]?.deadline, consume: { [weak self] result, release in
             guard let self else { release(); return }
             if case .failure(.busy) = result {
                 release()

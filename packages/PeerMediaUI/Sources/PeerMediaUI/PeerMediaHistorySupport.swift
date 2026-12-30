@@ -132,7 +132,7 @@ class PeerMediaScope {
 
     func messageAction(_ action: String, on message: EngineRawMessage, grid: Bool) {
         switch action {
-        case "select" where !grid || chatInteraction.presentation.isSelecting:
+        case "select":
             chatInteraction.update { $0.withToggledSelectedMessage(message.id) }
         case "forward" where grid || canForwardMessage(message, chatInteraction: chatInteraction):
             chatInteraction.forwardMessages([message])

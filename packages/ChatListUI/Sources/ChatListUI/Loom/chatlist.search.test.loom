@@ -298,6 +298,15 @@ test "hidden chats move matching public peers to global and filter private space
     expect(state("results")[1].id == "recent.10")
 }
 
+test "Recent has no heading when only Saved Messages was opened" {
+    handle("applyRaw", args: [["mode": "recent", "target": "common", "query": "", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"], "topPeers": [["id": "12", "title": "Lin"]], "recentPeers": [["id": "1", "title": "Me"]]]])
+    expect(count(state("results")) == 1 && state("results")[0].kind == "popular" && !startEmpty())
+    handle("applyRaw", args: [["mode": "recent", "target": "common", "query": "", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"], "topPeers": [], "recentPeers": [["id": "1", "title": "Me"]]]])
+    expect(startEmpty())
+    handle("applyRaw", args: [["mode": "recent", "target": "common", "query": "", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"], "topPeers": [["id": "12", "title": "Lin"]], "recentPeers": [["id": "1", "title": "Me"], ["id": "13", "title": "Bob"]]]])
+    expect(count(state("results")) == 3 && state("results")[1].section == "recent" && state("results")[2].id == "recent.13")
+}
+
 test "directory bots and channels match base fixtures" {
     handle("applyRaw", args: [[
         "mode": "directoryBots",
@@ -341,6 +350,8 @@ test "directory bots and channels match base fixtures" {
         ],
         "recommendedBots": []
     ]])
+    expect(count(state("results")) == 3 && state("results")[0].section == "appsYouUse" && state("results")[0].buttonState == nil && state("results")[1].id == "recent.101")
+    handle("applyRaw", args: [["mode": "directoryBots", "target": "common", "query": "", "accountPeerId": "1", "recentBots": [], "recommendedBots": []]])
     expect(count(state("results")) == 1 && state("results")[0].id == "empty.bots" && state("results")[0].emptyType == "bots")
 
     handle("applyRaw", args: [[
@@ -355,10 +366,11 @@ test "directory bots and channels match base fixtures" {
         ],
         "recommendedChannels": []
     ]])
-    expect(count(state("results")) == 3)
-    expect(state("results")[0].id == "recent.8589934893" && state("results")[0].status == "54,321 subscribers")
-    expect(state("results")[1].id == "recent.8589934894" && state("results")[1].status == "channel")
-    expect(state("results")[2].id == "recent.8589934895" && state("results")[2].status == "0 subscribers")
+    expect(count(state("results")) == 4)
+    expect(state("results")[0].id == "separator.-1" && state("results")[0].section == "channelsJoined" && state("results")[0].buttonState == nil)
+    expect(state("results")[1].id == "recent.8589934893" && state("results")[1].status == "54,321 subscribers")
+    expect(state("results")[2].id == "recent.8589934894" && state("results")[2].status == "channel")
+    expect(state("results")[3].id == "recent.8589934895" && state("results")[3].status == "0 subscribers")
 }
 
 test "hashtag stories, public posts, global posts approval and tokens behave identically" {
@@ -658,6 +670,13 @@ test "message facts supply the spoken preview and selected ink" {
     expect(searchMessage(results[0]).previewRTL == false)
 }
 
+test "the name of a medium in a chosen message has the ink of the chosen row" {
+    set(results: [["id": "m1", "kind": "message", "title": "Team", "chatNameWidth": 220, "previewTop": 25, "previewWidth": 180, "previewModel": ["text": "Photo, hello", "marks": [["kind": "service", "offset": 0, "length": 5]]], "height": 70]])
+    expect(searchMessage(results[0]).previewActive[0].color == "chatListService")
+    expect(dialogPreview(searchMessage(results[0]), true)[0].color == "listSelectionGray")
+    expect(dialogPreview(searchMessage(results[0]), false)[0].color == "chatListService")
+}
+
 test "five and six global peers expand and collapse by section" {
     handle("applyRaw", args: [[
         "mode": "active",
@@ -716,9 +735,10 @@ test "five and six joined channels expand and collapse by section" {
         ],
         "recommendedChannels": []
     ]])
-    expect(count(state("results")) == 5)
-    expect(state("results")[0].id == "recent.31")
-    expect(state("results")[4].id == "recent.35")
+    expect(count(state("results")) == 6)
+    expect(state("results")[0].section == "channelsJoined" && state("results")[0].buttonState == nil && !element("separator.-1.button").exists)
+    expect(state("results")[1].id == "recent.31")
+    expect(state("results")[5].id == "recent.35")
 
     handle("applyRaw", args: [[
         "mode": "directoryChannels",
@@ -770,9 +790,11 @@ test "five and six recent apps expand and collapse by section" {
             ["id": "200", "title": "Grossing Bot", "hasWebApp": true]
         ]
     ]])
-    expect(count(state("results")) == 3)
-    expect(state("results")[0].id == "separator.0" && state("results")[0].section == "appsPopular")
-    expect(state("results")[1].id == "recent.200")
+    expect(count(state("results")) == 9)
+    expect(state("results")[0].section == "appsYouUse" && state("results")[0].buttonState == nil && !element("separator.-1.button").exists)
+    expect(state("results")[1].id == "recent.101" && state("results")[5].id == "recent.105")
+    expect(state("results")[6].id == "separator.5" && state("results")[6].section == "appsPopular")
+    expect(state("results")[7].id == "recent.200" && state("results")[8].id == "disclaimer")
 
     handle("applyRaw", args: [[
         "mode": "directoryBots",

@@ -31,11 +31,13 @@ func finish(result) {
     }
 }
 
+func canSend() = canMessage && requestedById != nil && requestedById != ""
+
 on appear() {
-    if requestedById == nil { button = ["title": "Modal.Cancel"] }
+    if !canSend() { button = ["title": "Modal.Cancel"] }
 }
 
-on primary() { finish(requestedById) }
+on primary() { finish(canSend() ? requestedById : nil) }
 on cancel() { finish(nil) }
 
 func subtitle() = (memberCount ?? 0) > 0 ? counts.grouped(l10n("Community.Members_other", memberCount ?? 0), memberCount) : ""

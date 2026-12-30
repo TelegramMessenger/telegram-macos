@@ -3,9 +3,7 @@ import SwiftSignalKit
 import InAppSettings
 import TelegramTheme
 import TelegramContext
-import TelegramUtils
 import TelegramMedia
-import TelegramMediaImages
 import UniqueGiftBackground
 import InlineStickerLayer
 import InputDataUI
@@ -30,7 +28,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     init(_ context: any AccountContextProtocol, _ gift: StarGift.UniqueGift, _ profile: ProfileGiftsContext, _ pickFirst: Bool, _ demo: Bool, _ outcome: @escaping (StarGift.UniqueGift?) -> Void) {
         (self.context, self.gift, self.profile, self.pickFirst, self.demo, self.outcome) = (context, gift, profile, pickFirst, demo, outcome)
         craft = CraftGiftsContext(account: context.account, giftId: gift.giftId)
-        introCount = demo || pickFirst ? 3 : Int(FastSettings.craftAboutShownCountAndIncrement())
+        introCount = demo || pickFirst ? 3 : Int(DeviceSettings.craftAboutShownCountAndIncrement())
         backdrops = UniqueGiftLoomImages(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
 
@@ -121,8 +119,9 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     }
 
     public func models(_ call: LoomCall) {
+        guard let modal = LoomScreens.modal("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)]) else { return }
         let source = (call.origin as? LoomView).map { LoomModalSource.element("craft.viewModels", in: $0) }
-        LoomScreens.present("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)], source: source ?? .automatic, window: call.window(in: context))
+        LoomScreens.present(modal, for: call.window(in: context), source: source ?? .automatic)
     }
 
     public func pick(_ slot: Int, _ ids: [String], _ demo: Bool, _ call: LoomCall) {
@@ -144,10 +143,11 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             guard let value = self?.record(picked, demoOnly: demo && picked.reference == nil) else { return }
             call.send("picked", [.int(slot), value])
         }
-        LoomScreens.present("stars.marketplace", context: context, state: ["craftPickerMode": demo ? "demo" : ""], native: [
+        guard let marketplace = LoomScreens.modal("stars.marketplace", context: context, state: ["craftPickerMode": demo ? "demo" : ""], native: [
             "gift": collection, "craftContext": craft, "excluded": excluded,
             "validate": validate, "select": select,
-        ], source: view.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic, window: window)
+        ]) else { return }
+        LoomScreens.present(marketplace, for: window, source: view.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
     }
 
     private func state(_ owned: CraftGiftsContext.State?, _ attributes: [StarGift.UniqueGift.Attribute]?, _ collection: StarGift.Gift?) -> Value {
@@ -165,12 +165,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         let candidates: [Value] = (attributes ?? []).compactMap { attribute in
             guard case let .model(name, file, rarity, crafted) = attribute, crafted else { return nil }
             prefetch(file)
-            return .record([
-                "name": .string(name),
-                "rarity": rarity.craftValue,
-                "sticker": .string(sticker(file)),
-                "image": .string("giftCraft:model:\(file.fileId.id):512"),
-            ])
+            return modelRecord(name, file, rarity)
         }
         let collectionValue: Value = collection.map { collection in
             .record([
@@ -195,6 +190,17 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         ])
     }
 
+    private func modelRecord(_ name: String, _ file: TelegramMediaFile, _ rarity: StarGift.UniqueGift.Attribute.Rarity, crafted: Bool? = nil) -> Value {
+        var fields: [String: Value] = [
+            "name": .string(name),
+            "rarity": LoomAppDataAccountBackend.rarity(rarity),
+            "sticker": .string(sticker(file)),
+            "image": .string("giftCraft:model:\(file.fileId.id):512"),
+        ]
+        if let crafted { fields["crafted"] = .bool(crafted) }
+        return .record(fields)
+    }
+
     private func record(_ owned: OwnedGift, demoOnly: Bool = false) -> Value? {
         guard let unique = owned.gift.unique else { return nil }
         var model: Value = .null
@@ -203,13 +209,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         for attribute in unique.attributes {
             switch attribute {
             case let .model(name, file, rarity, crafted):
-                model = .record([
-                    "name": .string(name),
-                    "rarity": rarity.craftValue,
-                    "crafted": .bool(crafted),
-                    "sticker": .string(sticker(file)),
-                    "image": .string("giftCraft:model:\(file.fileId.id):512"),
-                ])
+                model = modelRecord(name, file, rarity, crafted: crafted)
             case .backdrop:
                 backdrop = backdropRecord(attribute) ?? .null
             case .pattern:
@@ -245,14 +245,14 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         return .record([
             "id": .int(Int(id)),
             "name": .string(name),
-            "rarity": rarity.craftValue,
-            "center": StarGift.UniqueGift.rgb(innerColor),
-            "edge": StarGift.UniqueGift.rgb(outerColor),
+            "rarity": LoomAppDataAccountBackend.rarity(rarity),
+            "center": colorValue(innerColor),
+            "edge": colorValue(outerColor),
             "shownCenter": shownColorValue(innerColor),
             "shownEdge": shownColorValue(outerColor),
             "ribbonColors": ribbonColors(outerColor),
-            "pattern": StarGift.UniqueGift.rgb(patternColor),
-            "text": StarGift.UniqueGift.rgb(textColor),
+            "pattern": colorValue(patternColor),
+            "text": colorValue(textColor),
         ])
     }
 
@@ -263,10 +263,14 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         return .record([
             "id": .string(String(file.fileId.id)),
             "name": .string(name),
-            "rarity": rarity.craftValue,
+            "rarity": LoomAppDataAccountBackend.rarity(rarity),
             "emoji": .string(LoomMessageImages.name(emoji: file.fileId.id)),
             "image": .string("giftCraft:symbol:\(file.fileId.id)"),
         ])
+    }
+
+    private func colorValue(_ color: Int32) -> Value {
+        .int(Int(UInt32(bitPattern: color) & 0xffffff))
     }
 
     private func shownColorValue(_ color: Int32) -> Value {
@@ -303,7 +307,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     }
 
     public var audioAssetScope: String { "stars.giftCraft" }
-    public var audioAllowed: Bool { FastSettings.inAppSounds }
+    public var audioAllowed: Bool { DeviceSettings.inAppSounds }
     public func audioPayloadData(named name: String) -> Data? {
         guard audioAllowed, name.hasPrefix("giftCraft:") else { return nil }
         let sound = String(name.dropFirst("giftCraft:".count))

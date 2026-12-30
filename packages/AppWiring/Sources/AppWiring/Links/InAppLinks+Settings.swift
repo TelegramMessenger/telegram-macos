@@ -96,9 +96,9 @@ extension LinkResolver {
         case .privacy(.auto_delete):
             loaded(context.engine.privacy.requestAccountPrivacySettings()) { _ in LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation) }
         case let .privacy(section?):
-            guard let kind = selectivePrivacyKind(for: section) else { break }
+            guard let kind = selectivePrivacyKind(for: section).flatMap(SelectivePrivacySettingsKind.init(rawValue:)) else { break }
             loaded(context.engine.privacy.requestAccountPrivacySettings()) {
-                LoomScreens.open("settings.privacy.selective", context: context, native: ["kind": kind, "settings": $0], presentation: .push, navigation: navigation)
+                LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: $0)], presentation: .push, navigation: navigation)
             }
         case .enable_log:
             if !Logger.shared.logToFile {

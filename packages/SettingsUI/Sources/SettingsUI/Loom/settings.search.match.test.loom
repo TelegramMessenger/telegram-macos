@@ -14,6 +14,23 @@ test "search texts resolve localization keys, keep raw texts and split synonym l
     expect(state("displayed") == [["title": "Deutsch", "breadcrumbs": ["Language"]]])
 }
 
+test "headings in capitals read as ordinary names in the results" {
+    expect(resultText(["key": "AppearanceSettings.TextSize.Header"], "en") == "Text size")
+    expect(resultText(["key": "AccountSettings.Language"], "en") == "Language")
+    expect(resultText(["text": "FAQ"], "en") == "FAQ")
+    expect(resultPath(["breadcrumbs": [["key": "AccountSettings.DataAndStorage"], ["key": "DataAndStorage.Autoplay.Header"]]], "en") == "Data and Storage > Autoplay media")
+    expect(resultPath(["breadcrumbs": []], "en") == "")
+    expect(indexedText(["title": ["key": "AppearanceSettings.TextSize.Header"], "alternate": [], "breadcrumbs": []]) == "TEXT SIZE")
+}
+
+test "the case of a result follows the language and spares names" {
+    expect(sentence("YAZI BOYUTU", "tr") == "Yazı boyutu" && sentence("BU CİHAZDA", "tr") == "Bu cihazda")
+    expect(sentence("AUTOMATISCHER MEDIEN-DOWNLOAD", "de") == "AUTOMATISCHER MEDIEN-DOWNLOAD")
+    expect(sentence("ЗВУКОВЫЕ ЭФФЕКТЫ", "ru") == "Звуковые эффекты")
+    expect(sentence("GIF", "es") == "GIF" && sentence("קובצי GIF", "he") == "קובצי GIF" && sentence("GIFs", "en") == "GIFs")
+    expect(sentence("ABOUT TELEGRAM PREMIUM", "en") == "About Telegram Premium" && sentence("THE API ID", "en") == "The API ID")
+}
+
 test "every query word must prefix a locale-normalized indexed word" {
     expect(matchesSettingsTokens([[112, 117, 115, 104], [97, 108, 101, 114, 116, 115]], [[112, 117], [97, 108]]))
     expect(matchesSettingsTokens([[112, 117, 115, 104], [97, 108, 101, 114, 116, 115]], [[97, 108], [112, 117]]))

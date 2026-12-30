@@ -54,7 +54,7 @@ final class NotificationExceptions {
 
     private let context: any AccountContextProtocol, list = Promise<NotificationExceptionsList?>(nil), peerIds = ValuePromise<[EnginePeer.Id]>([], ignoreRepeated: true)
     private let disposable = MetaDisposable()
-    let inAppSounds = ValuePromise(FastSettings.inAppSounds, ignoreRepeated: true)
+    let inAppSounds = ValuePromise(DeviceSettings.inAppSounds, ignoreRepeated: true)
     private var currentList: NotificationExceptionsList?, currentIds: [EnginePeer.Id] = [], changes = 0, refused = false
 
     static func shared(_ context: any AccountContextProtocol) -> NotificationExceptions {
@@ -164,8 +164,9 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
     private func changeInApp(_ f: @escaping (InAppNotificationSettings) -> InAppNotificationSettings) {
         _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, f).start()
     }
+    private static let inherited = TelegramPeerNotificationSettings(muteState: .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
     private func peerSettings(_ id: EnginePeer.Id) -> Signal<TelegramPeerNotificationSettings, NoError> {
-        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: id)) |> map { $0._asNotificationSettings() }
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.StoredNotificationSettings(id: id)) |> map { $0?._asNotificationSettings() ?? Self.inherited }
     }
 
     func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -238,8 +239,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         case .resetNotifications:
             exceptions.removeAll()
             change { $0 = .defaultSettings }
-            let unset = TelegramPeerNotificationSettings(muteState: .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
-            _ = context.engine.peers.resetAllPeerNotificationSettings(to: EnginePeer.NotificationSettings(unset)).start()
+            _ = context.engine.peers.resetAllPeerNotificationSettings(to: EnginePeer.NotificationSettings(Self.inherited)).start()
         case .toggleNotificationCategory("stories"): change { $0.privateChats.storySettings.mute = $0.privateChats.storySettings.mute == .unmuted ? .default : .unmuted }
         case let .toggleNotificationCategory(category): change { $0[keyPath: Self.settings(category)].enabled.toggle() }
         case .toggleImportantStories: change { $0.privateChats.storySettings.mute = $0.privateChats.storySettings.mute == .muted ? .default : .muted }
@@ -307,8 +307,8 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         case "channels": toggleTag(.channel)
         case "countMessages": changeInApp { $0.with(\.totalUnreadCountDisplayCategory, $0.totalUnreadCountDisplayCategory == .messages ? .chats : .messages) }
         case "inAppSounds":
-            FastSettings.toggleInAppSouds(!FastSettings.inAppSounds)
-            exceptions.inAppSounds.set(FastSettings.inAppSounds)
+            DeviceSettings.toggleInAppSouds(!DeviceSettings.inAppSounds)
+            exceptions.inAppSounds.set(DeviceSettings.inAppSounds)
         case "contactsJoined": change { $0.contactsJoined.toggle() }
         case "secretChats": exceptions.toggle(.acceptsSecretChats)
         case "calls": exceptions.toggle(.acceptsIncomingCalls)

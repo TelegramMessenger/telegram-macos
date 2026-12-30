@@ -2,6 +2,7 @@
   "libraries": {"language.apply": {"value": null}},
   "state": {"code": "de", "name": "Deutsch", "platformUrl": "https://translations.telegram.org/de/"},
   "scenarios": {
+    "noAnswer": {"libraries": {"language.apply": {"value": null, "delayMs": 45000}}},
     "unofficial": {"state": {"code": "tlh", "name": "Klingon", "official": false, "totalStringCount": 3000, "translatedStringCount": 1931}},
     "empty": {"state": {"code": "x", "name": "Test", "official": false, "totalStringCount": 0, "translatedStringCount": 0}},
     "pending": {"state": {"applying": true, "button": {"loading": true}}},

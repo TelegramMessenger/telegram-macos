@@ -132,7 +132,7 @@ final class ChatListLoomFolders {
     }
 
     private func forwardStoryScrollIfTracking(_ event: PlatformInputEvent) -> Bool {
-        guard let state = item?.getCurrentStoriesState(), case .progress = state, let forwardListScroll else {
+        guard case .moving = item?.storyReveal?.presentation, let forwardListScroll else {
             return false
         }
         forwardListScroll(event)

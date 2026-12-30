@@ -4,25 +4,21 @@ import PlatformServices
 
 public protocol ModelPreviewLoader: AnyObject {
     var isAvailable: Bool { get }
-    func importModel(path: String, fileExtension: String, deadline: DispatchTime?, consume: @escaping ModelPreviewRemote.Consumer) -> UUID
+    func importModel(path: String, fileExtension: String, trust: ModelPreviewTrust, deadline: DispatchTime?, consume: @escaping ModelPreviewRemote.Consumer) -> UUID
     func cancel(_ id: UUID)
 }
 
 public extension ModelPreviewLoader {
     @discardableResult
     func importModel(path: String, fileExtension: String, completion: @escaping (Result<Data, ModelPreviewRemoteError>) -> Void) -> UUID {
-        importModel(path: path, fileExtension: fileExtension, deadline: nil) { result, release in
+        importModel(path: path, fileExtension: fileExtension, trust: .standard, deadline: nil) { result, release in
             defer { release() }
             completion(result)
         }
     }
 }
 
-extension ModelPreviewRemote: ModelPreviewLoader {
-    public func importModel(path: String, fileExtension: String, deadline: DispatchTime?, consume: @escaping Consumer) -> UUID {
-        importModel(path: path, fileExtension: fileExtension, trust: .standard, deadline: deadline, consume: consume)
-    }
-}
+extension ModelPreviewRemote: ModelPreviewLoader {}
 
 public final class ModelPreviewHelperLoader: ModelPreviewLoader {
     private let client: ModelPreviewClient
@@ -34,10 +30,10 @@ public final class ModelPreviewHelperLoader: ModelPreviewLoader {
 
     public var isAvailable: Bool { Platform.current.modelPreview != nil && Platform.current.isolatedService(ModelPreviewRequest.helper).isInstalled }
 
-    public func importModel(path: String, fileExtension: String, deadline: DispatchTime?, consume: @escaping ModelPreviewRemote.Consumer) -> UUID {
+    public func importModel(path: String, fileExtension: String, trust: ModelPreviewTrust = .standard, deadline: DispatchTime?, consume: @escaping ModelPreviewRemote.Consumer) -> UUID {
         let id = UUID()
         lock.withLock { running[id] = .some(nil) }
-        let observation = client.loadEncoded(URL(fileURLWithPath: path), fileExtension: fileExtension, deadline: deadline) { [self] result, release in
+        let observation = client.loadEncoded(URL(fileURLWithPath: path), fileExtension: fileExtension, trust: trust, deadline: deadline) { [self] result, release in
             let isFirstLoss = lock.withLock { () -> Bool in
                 running[id] = nil
                 return result == .failure(.lost) && lost.insert(path).inserted

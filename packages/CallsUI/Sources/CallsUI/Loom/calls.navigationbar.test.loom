@@ -22,6 +22,35 @@ test "terminated calls disable mute and leave while the call window can still op
     expectEvent("leave", count: 0)
 }
 
+test "the microphone of a group call can be pressed only when it would change something" {
+    handle("resize", args: [380, 47])
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": true, "muted": true, "canUnmute": false], false, 0])
+    expect(element("mute").disabled && !element("leave").disabled)
+    tap("mute")
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": false, "muted": true, "canUnmute": true], false, 0])
+    expect(element("mute").disabled && !element("leave").disabled)
+    tap("mute")
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": false, "schedule": 50, "muted": true, "canUnmute": true], false, 0])
+    expect(element("mute").disabled && !element("leave").disabled)
+    tap("mute")
+    expectEvent("mute", count: 0)
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": true, "muted": true, "canUnmute": true], false, 0])
+    expect(!element("mute").disabled)
+    tap("mute")
+    handle("call", args: [["group": true, "chatTitle": "Design", "top": [], "count": 4, "isStream": false, "connected": true, "muted": false, "canUnmute": true], false, 0])
+    expect(!element("mute").disabled)
+    tap("mute")
+    expectEvent("mute", count: 2)
+}
+
+test "the microphone of a private call can be pressed before the call is connected" {
+    handle("resize", args: [380, 47])
+    handle("call", args: [["chatTitle": "Alex", "phase": "connecting", "muted": false], false, 0])
+    expect(!element("mute").disabled)
+    tap("mute")
+    expectEvent("mute")
+}
+
 test "duration and active speaker updates keep mute and leave geometry stable" {
     handle("resize", args: [380, 47])
     handle("call", args: [["chatTitle": "Design", "phase": "requesting", "reached": true, "muted": true], false, 0])
@@ -56,7 +85,7 @@ test "elapsed call presentation shows hours from the first full hour and skips u
 
 test "scheduled calls localize long waits and preserve the signed countdown" {
     handle("call", args: [["group": true, "connected": false, "schedule": 100000], false, 1000])
-    expect(clockText() == "Starts in 1 day")
+    expect(clockText() == "Starts in 27:30:00")
     handle("callVisibility", args: [true])
     handle("callTick", args: [96399.9])
     expect(clockText() == "Starts in 1:00:01")
@@ -99,6 +128,11 @@ test "the microphone and end buttons keep the artwork's size, and the end button
     handle("call", args: [["chatTitle": "Alex", "phase": "active", "start": 0, "muted": true], false, 0])
     expect(element("mute").frame.width == 20 && element("mute").frame.height == 22)
     expect(element("leave").frame.width == 31 && element("leave").frame.height == 17)
+}
+
+test "The call bar keeps the hour remainder" {
+    handle("call", args: [["group": true, "connected": false, "schedule": 127000], false, 1000])
+    expect(clockText() == "Starts in 35:00:00")
 }
 
 test "a private call names its status from the raw phase and end reason" {
@@ -202,4 +236,9 @@ test "a group call without a title and its status are worded when the bar is dra
     expect(element("title").text == "Group Call" && element("status").text == "Connecting...")
     handle("call", args: [["group": true, "chatTitle": "Design", "connected": true, "top": [], "count": 4, "isStream": false], false, 0])
     expect(element("title").text == "Design" && element("status").text == "4 participants")
+}
+
+test "a live stream without viewers keeps the capital of a German noun" {
+    set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
+    expect(callStatusAt(["kind": "participants", "count": 0, "isStream": true], 0) == "Live Stream")
 }

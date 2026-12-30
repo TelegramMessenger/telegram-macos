@@ -11,6 +11,7 @@ func permissionTitle(id, group, restricted, bot) = id == "changeInfo" ? l10n(gro
     : id == "anonymous" ? l10n("Channel.EditAdmin.PermissionAnonymous")
     : id == "manageCalls" ? l10n("Channel.EditAdmin.ManageCalls")
     : id == "manageTopics" ? l10n("Channel.EditAdmin.ManageTopics")
+    : id == "manageRanks" ? l10n("Channel.EditAdmin.ManageRanks")
     : id == "postStories" ? l10n("Channel.EditAdmin.PostStories")
     : id == "deleteStories" ? l10n("Channel.EditAdmin.DeleteStories")
     : id == "editStories" ? l10n("Channel.EditAdmin.EditStories")

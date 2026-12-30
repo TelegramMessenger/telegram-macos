@@ -19,45 +19,43 @@ struct ComplicatedReport: Equatable {
     var title: String
 }
 
+typealias ReportAnswer = (Value) -> Signal<ComplicatedReport?, NoError>?
+
 func showComplicatedReport(context: any AccountContextProtocol, title: String, info: String?, header: String, data: ComplicatedReport, report: @escaping (ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>, window: PlatformWindow? = nil) {
     _ = LoomScreens.present(
         "report.complicated",
         context: context,
         state: ["title": .string(header), "heading": .string(title), "info": info.map(Value.string) ?? .null, "page": encodeReportPage(data)],
-        native: ["title": header, "report": report],
+        native: ["title": header, "report": { decodeReportOption($0).map(report) } as ReportAnswer],
         window: window
     )
 }
 
 final class ComplicatedReportSession: LoomBoundLibrary {
     private let context: any AccountContextProtocol
-    private let report: (ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>
+    private let report: ReportAnswer
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let report = arguments.native("report", as: ((ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>).self) else { return nil }
+        guard let context = arguments.context, let report = arguments.native("report", as: ReportAnswer.self) else { return nil }
         self.context = context
         self.report = report
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.libraries = complicatedReportRequests(context: context, report: report)
-    }
-}
-
-private func complicatedReportRequests(context: any AccountContextProtocol, report: @escaping (ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>) -> LoomLibraries {
-    LoomTelegramLibraries.requests { [weak context] command, args, call in
-        let noReply: Value = .record(["received": .bool(false)])
-        guard command == "choose", let context, let screen = call.ownerScreen, screen.account === context,
-              let selection = args.first.flatMap(decodeReportOption) else { return call.reply(noReply) }
-        call.waiveTimeout()
-        let reply = report(selection) |> map { page in
-            (page != nil, Value.record(["received": .bool(true), "page": page.map(encodeReportPage) ?? .null]))
+        screen.libraries = LoomTelegramLibraries.requests { [weak context, report] command, args, call in
+            let noReply: Value = .record(["received": .bool(false)])
+            guard command == "choose", let context, let screen = call.ownerScreen, screen.account === context,
+                  let answer = args.first.flatMap(report) else { return call.reply(noReply) }
+            call.waiveTimeout()
+            let reply = answer |> map { page in
+                (page != nil, Value.record(["received": .bool(true), "page": page.map(encodeReportPage) ?? .null]))
+            }
+            call.onCancel((reply |> then(.single((false, noReply))) |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] opensPage, value in
+                guard let screen, let modal = screen.pageHost ?? screen.hostModal, let window = screen.window,
+                      LoomModals.controllers(in: window).contains(where: { $0 === modal }) else { return }
+                call.reply(opensPage && modal.currentPage !== screen ? noReply : value)
+            }).dispose)
         }
-        call.onCancel((reply |> then(.single((false, noReply))) |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] opensPage, value in
-            guard let screen, let modal = screen.pageHost ?? screen.hostModal, let window = screen.window,
-                  LoomModals.controllers(in: window).contains(where: { $0 === modal }) else { return }
-            call.reply(opensPage && modal.currentPage !== screen ? noReply : value)
-        }).dispose)
     }
 }
 

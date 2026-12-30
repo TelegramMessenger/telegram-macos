@@ -282,15 +282,16 @@ final class ShareExtensionImages: LoomImageSource {
     }
 }
 
-private final class ShareExtensionTopicMediaControl: LoomNativeControl {
-    private let playerView = ShareLottieView(frame: NSMakeRect(0, 0, 24, 24))
+private final class ShareExtensionTopicMediaControl: LoomHostedControl {
+    private let playerView: ShareLottieView
     private let resolveDisposable = MetaDisposable()
     private let dataDisposable = MetaDisposable()
 
-    var view: NSView { playerView }
-
     init(fileId: Int64, context: AccountContext) {
         let size = NSMakeSize(24, 24)
+        let playerView = ShareLottieView(frame: CGRect(origin: .zero, size: size))
+        self.playerView = playerView
+        super.init(playerView, opacity: true)
         let resolve = context.engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0.first?.value } |> deliverOnMainQueue
         resolveDisposable.set(resolve.start(next: { [weak self] file in
             guard let self, let file else { return }
@@ -313,15 +314,19 @@ private final class ShareExtensionTopicMediaControl: LoomNativeControl {
         }))
     }
 
-    var followsAncestorOpacity: Bool { true }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-    }
-
     deinit {
         resolveDisposable.dispose()
         dataDisposable.dispose()
     }
+}
+
+private struct ShareAccount: LoomEncodableRecord {
+    var id, title, avatar: String
+}
+
+private struct ShareAccounts: LoomEncodableRecord {
+    var primary: String
+    var accounts: [ShareAccount]
 }
 
 private struct ShareRow: LoomEncodableRecord {
@@ -428,7 +433,7 @@ final class ShareExtensionLoomLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension, LoomTelegramLibraries.ui]).merged(with: .standard)
 
         libraries.bind.shareExtension.accounts { [weak self] emit in
-            self?.subscribeAccounts(emit.update) ?? {}
+            self?.subscribeAccounts(emit) ?? {}
         }
         libraries.bind.shareExtension.folders { [weak self] emit in
             self?.subscribeFolders(emit) ?? {}
@@ -466,10 +471,7 @@ final class ShareExtensionLoomLibrary {
             self.context.sharedContext.switchToAccount(id: recordId, action: nil)
         }
         libraries.bind.shareExtension.scrollTop { [weak self] call in
-            let view = (call.origin as? LoomView) ?? self?.loomView
-            if let view, let scroll = view.element(id: "listScroll") ?? view.firstScroll(), scroll.scrollOffset.y != 0 {
-                view.scroll(scroll, by: -scroll.scrollOffset.y)
-            }
+            _ = ((call.origin as? LoomView) ?? self?.loomView)?.scroll(id: "listScroll", toOffset: 0, animated: false)
         }
         libraries.bind.shareExtension.clearSearchField { [weak self] animated, call in
             let view = (call.origin as? LoomView) ?? self?.loomView
@@ -495,26 +497,19 @@ final class ShareExtensionLoomLibrary {
         }
     }
 
-    private func subscribeAccounts(_ update: @escaping (Value) -> Void) -> () -> Void {
+    private func subscribeAccounts(_ emit: LoomEmit) -> () -> Void {
         let signal = context.sharedContext.activeAccountsWithInfo |> deliverOnMainQueue
         let disposable = signal.start(next: { [weak self] result in
             guard let self else { return }
             self.images.updateAccounts(result.accounts)
             var recordIds: [String: AccountRecordId] = [:]
-            let accounts: [Value] = result.accounts.map { info in
+            let accounts = result.accounts.map { info -> ShareAccount in
                 let id = String(info.account.id.int64)
                 recordIds[id] = info.account.id
-                return [
-                    "id": id,
-                    "title": info.peer.displayTitle,
-                    "avatar": ShareExtensionImages.accountName(id),
-                ].loomValue
+                return ShareAccount(id: id, title: info.peer.displayTitle, avatar: ShareExtensionImages.accountName(id))
             }
             self.accountRecordIds = recordIds
-            update([
-                "primary": .string(result.primary.map { String($0.int64) } ?? ""),
-                "accounts": accounts.loomValue,
-            ].loomValue)
+            emit(ShareAccounts(primary: result.primary.map { String($0.int64) } ?? "", accounts: accounts))
         })
         return { disposable.dispose() }
     }

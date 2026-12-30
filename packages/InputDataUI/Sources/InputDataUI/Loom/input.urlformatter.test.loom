@@ -334,3 +334,36 @@ test "an address from the clipboard is not unsaved text" {
     advance(0)
     expect(url != "" && !hasDraft())
 }
+
+test "a second press does not apply the link again" {
+    scenario("clipboard")
+    handle("appear")
+    advance(0)
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", args: [["text": "Label", "url": "https://example.com/"]], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a text of only spaces or line breaks shakes and can be retried" {
+    scenario("clipboard")
+    handle("appear")
+    advance(0)
+    set(text: "  \n ")
+    handle("primary")
+    expectCall("ui.shake", args: ["text"])
+    expectCall("ui.done", count: 0)
+    expect(element("text").text == "  \n ")
+    set(text: "Label")
+    handle("primary")
+    expectCall("ui.done", args: [["text": "Label", "url": "https://example.com/"]], count: 1)
+}
+
+test "padding around a text that says something is kept" {
+    scenario("clipboard")
+    handle("appear")
+    advance(0)
+    set(text: "  Label  ")
+    handle("primary")
+    expectCall("ui.done", args: [["text": "  Label  ", "url": "https://example.com/"]], count: 1)
+}

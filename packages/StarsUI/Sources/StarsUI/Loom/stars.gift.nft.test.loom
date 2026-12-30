@@ -678,6 +678,45 @@ test "unpinning from the menu shows Unpinned" {
     expectCall("ui.toast", args: ["Gift Unpinned"])
 }
 
+test "a seventh gift is not pinned" {
+    fixture("owned")
+    set(data: [...state("data"), "menu": [...state("data").menu, "pinnedOthers": 6]])
+    handle("headerMenu", args: ["pin"])
+    expectCall("gifts.togglePin", count: 0)
+    expectCall("ui.toast", args: ["You can pin up to 6 gifts. Unpin one first."], count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a sixth gift is still pinned" {
+    fixture("owned")
+    set(data: [...state("data"), "menu": [...state("data").menu, "pinnedOthers": 5]])
+    handle("headerMenu", args: ["pin"])
+    expectCall("gifts.togglePin", args: ["current"], count: 1)
+    expectCall("ui.toast", args: ["Gift Pinned"], count: 1)
+}
+
+test "the pin limit comes from the server and never blocks unpinning" {
+    fixture("owned")
+    set(pinnedLimit: 3)
+    set(data: [...state("data"), "menu": [...state("data").menu, "pinnedOthers": 3]])
+    handle("headerMenu", args: ["pin"])
+    expectCall("gifts.togglePin", count: 0)
+    expectCall("ui.toast", args: ["You can pin up to 3 gifts. Unpin one first."], count: 1)
+    set(data: [...state("data"), "menu": [...state("data").menu, "pinned": true, "pinnedOthers": 9]])
+    handle("headerMenu", args: ["pin"])
+    expectCall("gifts.togglePin", count: 1)
+    expectCall("ui.toast", args: ["Gift Unpinned"], count: 1)
+}
+
+test "the link of a gift is the address Telegram gave it, not its title" {
+    fixture("owned")
+    set(data: [...state("data"), "header": [...state("data").header, "uniqueTitle": "B-Day Candle", "uniqueNumber": 1, "uniqueSlug": "BDayCandle-1"]])
+    handle("headerMenu", args: ["copyLink"])
+    expectCall("ui.copy", args: ["https://t.me/nft/BDayCandle-1", "Copied to Clipboard"])
+    handle("tileAction", args: ["share"])
+    expectCall("ui.share", args: ["https://t.me/nft/BDayCandle-1"])
+}
+
 test "copying the link shows Copied" {
     fixture("owned")
     handle("headerMenu", args: ["copyLink"])

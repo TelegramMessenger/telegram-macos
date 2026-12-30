@@ -21,7 +21,7 @@ extension ChatController {
             let events = context.account.pendingMessageManager.deliveredMessageEvents(peerId: peerId)
             var lastSound: TimeInterval?
             subscriptions.add((events |> deliverOn(Queue.concurrentDefaultQueue())).start(next: { pending in
-                guard FastSettings.inAppSounds, pending.contains(where: { !$0.isSilent && !$0.isPendingProcessing }) else { return }
+                guard DeviceSettings.inAppSounds, pending.contains(where: { !$0.isSilent && !$0.isPendingProcessing }) else { return }
                 let now = PlatformClock.now
                 if let lastSound, now - lastSound < 0.5 { return }
                 lastSound = now

@@ -1,4 +1,3 @@
-import InlineStickerLayer
 import LocalAnimations
 import Foundation; import PlatformServices
 import LoomCore
@@ -106,20 +105,15 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: EngineRaw
             if let image { _ = ApplyDustAnimation(in: window, frame: view.convert(rect, to: nil), image: image) }
         }
         let layers: LoomHostedLayerFactory = { element in
-            guard let file, allowed(), !player.released else { return nil }
-            if element.style.image == "viewOnce:video" {
-                if video == nil { video = ChatLoomDrawnAudioLive.protectedVideo(context: context, message: message, file: file, size: element.frame.size, resources: resources.get()) }
-                return video?.layer
-            }
-            guard element.style.image == "viewOnce:fire" else { return nil }
-            let flame = InlineStickerItemLayer(account: context.account, file: LocalAnimatedSticker.single_voice_fire.file, size: element.frame.size, getColors: { _ in
-                [.init(keyPath: "", color: theme.chat.bubble(false, true).activityForeground)]
-            })
-            return LoomAnimatedEmoji(flame, respectsLiteMode: false)
+            guard let file, allowed(), !player.released, element.style.image == "viewOnce:video" else { return nil }
+            if video == nil { video = ChatLoomDrawnAudioLive.protectedVideo(context: context, message: message, file: file, size: element.frame.size, resources: resources.get()) }
+            return video?.layer
         }
         let palette = theme.chat.bubble(false, true)
         var state: [String: Value] = ["activity": .string(palette.activityForeground.loomSRGBHex), "fill": .string(palette.activityBackground.loomSRGBHex), "bubble": .string(palette.bubbleBackground.loomSRGBHex), "heldDeadline": .double(.infinity)]
+        let flame = file?.isVoice == true && allowed() ? EmojiFrames.register(file: LocalAnimatedSticker.single_voice_fire.monochromeFile, context: context) : nil
         if let file, allowed(), file.isVoice {
+            state["flame"] = flame.map { .string($0.key) } ?? .null
             let bytes = file.attributes.compactMap { attribute -> Data? in
                 if case let .Audio(_, _, _, _, data) = attribute { return data }
                 return nil
@@ -129,6 +123,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: EngineRaw
         }
         guard let modal = LoomScreens.make(.bundled(id: "chat.view_once", bundle: .module), environment: environment, account: context,
                                            state: state, layers: layers) as? LoomScreenModal else { return }
+        if let flame { _ = modal.screen.hostObject("media.flame") { flame.registration } }
         _ = modal.screen.hostObject("playback.media") { player }
         _ = modal.screen.hostObject("page") { page }
         LoomScreens.present(modal, for: context.window, style: .background)

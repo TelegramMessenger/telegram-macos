@@ -48,10 +48,6 @@ extension ChatHistoryMediaModeTests {
                                    timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: text, attributes: attributes, media: [file], peers: EngineSimpleDictionary([peer.id: peer]))
     }
 
-    private func modelEntry(_ message: EngineRawMessage, _ render: ChatItemRenderType = .bubble) -> ChatHistoryEntry {
-        .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
-    }
-
     private func showingModels<Row>(_ make: () throws -> Row) rethrows -> Row {
         ChatModelPreviewHooks.canPreview = { name, _, size in name?.hasSuffix(".stl") == true && size == 4096 }
         defer { ChatModelPreviewHooks.canPreview = { _, _, _ in false } }
@@ -60,7 +56,7 @@ extension ChatHistoryMediaModeTests {
 
     private func modelRow(_ message: EngineRawMessage, _ interaction: ChatInteraction, _ render: ChatItemRenderType = .bubble, width: CGFloat = 460) throws -> ChatCompactAttachmentItem {
         try XCTUnwrap(showingModels {
-            ChatCompactAttachmentItem.make(CGSize(width: width, height: 0), entry: modelEntry(message, render), interaction: interaction, presentation: theme)
+            ChatCompactAttachmentItem.make(CGSize(width: width, height: 0), entry: bubbleTestEntry(message, render), interaction: interaction, presentation: theme)
         })
     }
 
@@ -76,15 +72,12 @@ extension ChatHistoryMediaModeTests {
 
     private func withModelChat(_ context: MediaModeTestContext, _ interaction: ChatInteraction, _ files: ModelFiles = .init(),
                                _ body: (_ show: (EngineRawMessage) throws -> ChatCompactAttachmentItem) throws -> Void) throws {
-        let frame = CGRect(x: 0, y: 0, width: 460, height: 400), environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: .direct))
-        let window = UITestBootstrap.window(size: frame.size, deferred: false)
-        window.mount(list.view)
+        let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 400))
         defer { window.close() }
         try withModelTiles(context, files) {
             try body { message in
                 let row = try modelRow(message, interaction)
-                list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
+                list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: 460, epoch: 1, isSettled: true))
                 list.view.updateNow()
                 return row
             }
@@ -156,7 +149,7 @@ extension ChatHistoryMediaModeTests {
             for width in stride(from: CGFloat(150), through: 300, by: 10) {
                 let rows = showingModels {
                     ["ring.stl", "ring.zip"].compactMap {
-                        ChatCompactAttachmentItem.make(CGSize(width: width, height: 0), entry: modelEntry(modelMessage($0, attributes: edited, hasPicture: true, peer: peer)), interaction: interaction, presentation: theme)
+                        ChatCompactAttachmentItem.make(CGSize(width: width, height: 0), entry: bubbleTestEntry(modelMessage($0, attributes: edited, hasPicture: true, peer: peer)), interaction: interaction, presentation: theme)
                     }
                 }
                 guard rows.count == 2, rows[0].contentFrame.width == rows[1].contentFrame.width else { continue }
@@ -169,7 +162,7 @@ extension ChatHistoryMediaModeTests {
 
     func testModelsOfAnAlbumStayFiles() throws {
         try cardContext { _, peer, interaction in
-            let group = EngineMessage.GroupInfo(stableId: 77), entries = [31, 32].map { modelEntry(modelMessage(id: $0, file: $0, group: group, peer: peer)) }
+            let group = EngineMessage.GroupInfo(stableId: 77), entries = [31, 32].map { bubbleTestEntry(modelMessage(id: $0, file: $0, group: group, peer: peer)) }
             let album = try XCTUnwrap(showingModels {
                 ChatCompactGroupedAudioItem.make(CGSize(width: 460, height: 0), entry: .groupedPhotos(entries, groupInfo: group), interaction: interaction, presentation: theme)
             })

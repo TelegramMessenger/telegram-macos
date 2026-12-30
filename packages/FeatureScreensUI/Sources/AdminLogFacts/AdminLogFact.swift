@@ -56,7 +56,7 @@ package struct AdminLogFact: Encodable {
     var hasMessage: Bool?, media: Bool?, hadMedia: Bool?, equalMedia: Bool?, groupCall: Bool?
     var prevColor: Int32?, color: Int32?, prevIcon: Int64?, icon: Int64?, prevClosed: Bool?, closed: Bool?, prevHidden: Bool?, hidden: Bool?
 
-    package init(_ event: AdminLogItem, media anyMedia: (EngineRawMessage) -> EngineMedia?) {
+    package init(_ event: AdminLogItem, media anyMedia: (EngineRawMessage) -> EngineMedia?, reactionId: (MessageReaction.Reaction) -> String) {
         (id, date, actorId) = (String(event.id), event.date, String(event.peerId.toInt64()))
         func peer(_ p: EngineRawPeer?) -> EventPeer? { p.map { EventPeer(EnginePeer($0)) } }
         actor = peer(event.peers[event.peerId])
@@ -91,7 +91,7 @@ package struct AdminLogFact: Encodable {
         case let .changeHistoryTTL(_, v): kind = "historyTTL"; seconds = v
         case .changeAvailableReactions(_, .all): kind = "allReactions"
         case .changeAvailableReactions(_, .empty): kind = "noReactions"
-        case let .changeAvailableReactions(_, .limited(a)): kind = "reactions"; reactions = a.map { if case let .builtin(emoji) = $0 { emoji } else { "" } }
+        case let .changeAvailableReactions(_, .limited(a)): kind = "reactions"; reactions = a.map(reactionId)
         case let .createTopic(info): kind = "topicCreated"; value = info.title
         case let .editTopic(p, n): kind = "topicEdited"; old = p.info.title; value = n.info.title; prevIcon = p.info.icon; icon = n.info.icon
             prevClosed = p.isClosed; closed = n.isClosed; prevHidden = p.isHidden; hidden = n.isHidden

@@ -7,9 +7,9 @@ import TelegramTheme
 import XCTest
 @testable import ImageCanvasUI
 
-func canvasFixture(_ image: LoomPixelImage, _ entities: [EditImageCanvasEntity]) -> EditImageCanvasSession {
+func canvasFixture(_ image: LoomPixelImage, _ entities: [EditImageCanvasEntity], options: EditImageCanvasOptions = EditImageCanvasOptions()) -> EditImageCanvasSession {
     EditImageCanvasSession(image: image, actions: [], entities: entities, context: nil, updatedImage: { _, _ in },
-        closeHandler: {}, options: EditImageCanvasOptions(), initialToolSettings: .init(),
+        closeHandler: {}, options: options, initialToolSettings: .init(),
         persistToolSettings: false)
 }
 
@@ -22,6 +22,20 @@ extension EditImageCanvasSession {
 }
 
 final class ImageCanvasCompactionTests: XCTestCase {
+    func testTheReactionToolOfAStoryAddsAHeartUpToTheLimit() throws {
+        try skipWithoutCanvasPainter()
+        let options = EditImageCanvasOptions(initialTool: "reaction", embeddedInStory: true, maximumStoryReactions: 2)
+        let screen = canvasFixture(try canvasBitmap(90, 160), [], options: options)
+        for count in [1, 2, 2] {
+            screen.handleAppear()
+            XCTAssertEqual(screen.state.entities.count, count)
+        }
+        for entity in screen.state.entities {
+            guard case let .reaction(_, reaction, _)? = entity.storyMediaArea else { return XCTFail("Expected an area with a reaction") }
+            XCTAssertEqual(reaction, .builtin("\u{2764}"))
+        }
+    }
+
     func testDrawingActionsUseTheBundledHandlers() throws {
         let image = try canvasBitmap(80, 60)
         let screen = canvasFixture(image, [])

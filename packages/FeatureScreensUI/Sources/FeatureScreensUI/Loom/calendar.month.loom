@@ -63,6 +63,7 @@ func years(today, options) = today == nil || options == nil || options.onlyFutur
     (options.canBeNoYear ? [["title": "—", "id": noYear]] : [])
         + (today.year >= options.lowYear ? map(reverse(range(options.lowYear, today.year + 1)), year => ["title": str(year), "id": year]) : [])
 )
+func yearItems(today, options, shown) = map(years(today, options), year => [...year, "checked": year.id == shown || (hiddenYear(year.id) && hiddenYear(shown))])
 
 func stepMonth(year, month, delta) {
     let nextMonth = month + delta

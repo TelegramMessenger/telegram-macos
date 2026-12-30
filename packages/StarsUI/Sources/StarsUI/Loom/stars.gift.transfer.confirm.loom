@@ -16,6 +16,7 @@ state peerId = ""
 state stars = 0
 state starFunds = nil from account.stars()
 state peer = false from peers.peer(peerId)
+state accepted = false
 
 func transfer() = transferRecord(giftRecord, peer == false ? nil : peer, stars)
 
@@ -26,7 +27,10 @@ func buttonTitle() = paid() ? l10n("Gift.Transfer.Confirmation.Transfer") + " " 
 
 on done() {
     if paid() && starFunds.available && starFunds.balance < stars { ui.publish("topup") }
-    else { ui.publish(true) }
+    else if !accepted {
+        accepted = true
+        ui.publish(true)
+    }
 }
 
 component TransferArtwork(h) {

@@ -24,12 +24,10 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         pushViewController(page)
     }
 
-    func openPostSuggestions() { pushLoomScreen("channel.suggestpost", state: ["peerId": .int(Int(peerId.toInt64()))]) }
-
     override func perform(_ key: String, _ role: LoomRecord) {
         switch key {
         case "link": visibilitySetup()
-        case "postSuggestion": openPostSuggestions()
+        case "postSuggestion": pushLoomScreen("channel.suggestpost", state: ["peerId": .int(Int(peerId.toInt64()))])
         case "affiliate": pushLoomScreen("affiliate.programs", state: ["peerId": .string(String(peerId.toInt64()))])
         case "reportChannel": report()
         case "viewChannel": viewChannel()
@@ -37,18 +35,14 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         case "stats": stats(Int32(role["datacenter"]?.asInt ?? 0), monetization: role["ton"] == .bool(true), stars: role["stars"] == .bool(true))
         case "autotranslate":
             let value = role["on"] != .bool(true)
-            if role["enabled"] == .bool(false) { openBoostInfo() }
+            if role["enabled"] == .bool(false) { showBoostModal(infoOnly: true, autotranslationLevel: context.appConfiguration.channelAutotranslationLevel) }
             else if role["draft"] == .bool(true) { updateDraft { $0.autoTranslate = $0.autoTranslate == nil ? value : nil } }
-            else { toggleAutoTranslate(value: value) }
+            else { _ = context.sayIfRefused(autoTranslation(value)) }
         default: super.perform(key, role)
         }
     }
 
     override func shareAddress(_ link: String) { share() }
-
-    func toggleAutoTranslate(value: Bool) { _ = context.engine.peers.toggleAutoTranslation(peerId: peerId, enabled: value).start() }
-
-    func openBoostInfo() { showBoostModal(infoOnly: true, autotranslationLevel: context.appConfiguration.channelAutotranslationLevel) }
 
     override func openReactions(_ allowed: PeerAllowedReactions?, available: AvailableReactions?, maximum: Int32?, paid: Bool?) {
         manageStep?(.openReactions)
@@ -83,10 +77,8 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         ) |> deliverOnMainQueue
         _ = peerData.start(next: { peer, invitation in
             guard let peer = peer?._asPeer() else { return }
-            var exportedLink: String?
-            if case let .link(link, _, _, _, _, _, _, _, _, _, _, _, _)? = invitation { exportedLink = link }
             let link = PeerInfoRowPolicy.shareLink(prefix: context.meUrlPrefix, address: peer.addressName,
-                                                   peer: "\(peer.id.id)", invitation: exportedLink)
+                                                   peer: "\(peer.id.id)", invitation: invitation?.link)
             LoomScreens.present("share.modal", context: context, state: ["link": .string(link)])
         })
     }
@@ -167,7 +159,7 @@ func channelInfoEntries<Context: AccountContextProtocol>(
         "welcome": .bool(channel?.hasPermission(.manageWelcomeMessages) == true),
         "scam": .bool(channel?.isScam == true), "fake": .bool(channel?.isFake == true),
         "about": cached?.about.map(Value.string) ?? .null, "usernames": .bool(channel.map { !peerInfoProfileUsernames($0).isEmpty } == true),
-        "showId": .bool(FastSettings.canViewPeerId), "verified": .bool(channel != nil && (channel?.isVerified == true || cached?.verification != nil)),
+        "showId": .bool(DeviceSettings.canViewPeerId), "verified": .bool(channel != nil && (channel?.isVerified == true || cached?.verification != nil)),
         "stats": .bool(cached?.flags.contains(.canViewStats) == true),
         "tonAllowed": .bool(canSeeTon), "starsAllowed": .bool(canSeeStars), "hasRevenue": .bool(stars != nil || ton != nil),
         "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)

@@ -18,6 +18,7 @@ func themeLink(preview) = preview.linkPrefix + "addtheme/" + preview.slug
 func previewStatus() = preview.prepared == nil ? preview.status : preview.prepared ? "ready" : preview.finished ? "failed" : "loading"
 func previewRevision() = preview.revision ?? (preview.prepared ? 1 : 0)
 func rgbHex(rgb) = "#" + padStart(hex(rgb), 6, "0")
+func patternInverted() = preview.dark == true
 func previewImageName(mode) = "\(preview.imagePrefix)\(mode):\(previewRevision())"
 
 func shownChat() = [bubbled, chatPreview.sample()]
@@ -53,7 +54,7 @@ FillScreen(bottom: 0) {
             let colors = map(wallpaper.colors ?? [], rgb => rgbHex(rgb))
             let pattern = wallpaper.hasPattern ? previewImageName("pattern") : ""
             let fill = count(colors) == 0 && pattern == "" ? ["card"] : colors
-            Wallpaper(colors: fill, rotation: wallpaper.rotation ?? 0, pattern: pattern, intensity: wallpaper.intensity ?? 50, invert: false)
+            Wallpaper(colors: fill, rotation: wallpaper.rotation ?? 0, pattern: pattern, intensity: wallpaper.intensity ?? 50, invert: patternInverted())
                 .frame(height: 350).fillWidth()
                 .accessibility("", role: "none")
             Media(previewImageName(bubbled ? "bubbles" : "list"), state: chatPreview.sample()).frame(height: 286).fillWidth()

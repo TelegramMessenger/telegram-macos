@@ -105,6 +105,14 @@ pub fn eviction_indices(
     if excess == 0 {
         return Some(0);
     }
+    if excess == 1 {
+        return evict_one(entries, output);
+    }
+    evict_many(entries, excess, output)
+}
+
+#[inline(never)]
+fn evict_many(entries: &[u64], excess: usize, output: &mut [usize]) -> Option<usize> {
     let mut candidates: Vec<_> = entries
         .iter()
         .enumerate()
@@ -123,4 +131,18 @@ pub fn eviction_indices(
         *to = index;
     }
     Some(count)
+}
+
+#[inline(never)]
+fn evict_one(entries: &[u64], output: &mut [usize]) -> Option<usize> {
+    let oldest = entries
+        .iter()
+        .enumerate()
+        .filter_map(|(index, &stamp)| (stamp & KEPT == 0).then_some((stamp, index)))
+        .min();
+    if let Some((_, index)) = oldest {
+        *output.first_mut()? = index;
+        return Some(1);
+    }
+    Some(0)
 }

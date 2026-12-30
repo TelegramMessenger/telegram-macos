@@ -1,4 +1,5 @@
 import "./peer.info.member-rows.loom"
+import "./peer.info.member-menu.loom"
 import peers
 import ui
 import dates from "telegram:dates"
@@ -46,32 +47,7 @@ func leftMark(row) = peerStatus.markWidth(row, true)
 func rightMark(row) = peerStatus.markWidth(row, false)
 func lastSeen(row) = row.botAccess == nil && row.presence != nil
     ? dates.userStatus(["status": row.presence, "timestamp": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], data.now ?? 0, data.timeDifference ?? 0) : nil
-func menuItem(peer, action, title, icon, destructive) = ["id": ["peer": peer, "action": action], "title": l10n(title), "icon": icon, "destructive": destructive]
-func editItem(peer) = menuItem(peer, "editTag", "Channel.Member.EditTag", "menu_tag_rename", false)
-func canEditTag(row) = row.channelParticipant && (data.channelRights.manageRanks || (row.id == data.accountId && data.channelRights.editRank))
-func canRemoveBasic(row) = row.id != data.accountId && (data.basicRole == "owner"
-    || (row.role == "member" && (data.basicRole == "admin" || row.invitedBy == data.accountId)))
-func canManage(row) = row.channelParticipant && row.id != data.accountId && row.role != "owner"
-    && (row.role == "member" || data.channelRights.isCreator || row.promotedBy == data.accountId)
-func canRestrict(row) = canManage(row) && data.channelRights.banMembers
-func canPromote(row) = canManage(row) && data.channelRights.addAdmins
-func canRemove(row) = data.basicGroup ? canRemoveBasic(row) : canRestrict(row)
-func canPerform(row, action) = action == "editTag" ? canEditTag(row)
-    : action == "restrict" ? canRestrict(row)
-    : action == "promote" ? canPromote(row)
-    : action == "remove" ? canRemove(row)
-    : false
-func memberMenu(row) {
-    let restrict = canRestrict(row)
-    let promote = canPromote(row)
-    let remove = canRemove(row)
-    return (canEditTag(row) ? [editItem(row.id)] : [])
-        + (restrict ? [menuItem(row.id, "restrict", "Channel.Member.Restrict", "menu_restrict", false)] : [])
-        + (promote ? [menuItem(row.id, "promote", row.role == "admin" ? "Channel.AddBot.AdminRights" : "Channel.Member.Promote", "menu_promote", false)] : [])
-        + (restrict ? [["separator": true]] : [])
-        + (remove ? [menuItem(row.id, "remove", "PeerInfo.Group.Menu.Delete", "menu_delete", true)] : [])
-}
-
+func memberStoryName(title) = l10n("VoiceOver.Common.Stories") + ", " + title
 component MemberStory(row, opacity) {
     let story = row.story
     ZStack(alignment: .topLeading) {
@@ -81,6 +57,7 @@ component MemberStory(row, opacity) {
         Avatar(image: row.avatar + ":letters:10.8333", size: 30).margin(leading: 3, top: 3).id("storyAvatar:" + row.id)
     }.frame(width: 36, height: 36).opacity(opacity).pressScale(1.03)
         .id("story:" + row.id).onTap { ui.publish([row.id, "story"]) }
+        .accessibility(memberStoryName(row.title), role: "button")
 }
 
 component MemberRow(row) {
@@ -140,7 +117,7 @@ component MemberRow(row) {
         }
     }.padding(h: 18).pixelCenter().frame(height: 52).fillWidth().id(row.id)
         .onTap { if enabled && !(data.editing && row.deletable) { ui.publish([row.id, "profile"]) } }
-        .onMenu { if enabled { let items = memberMenu(row); if count(items) > 0 { ui.menu("picked", items) } } }
+        .onMenu { if enabled { let items = memberMenu(row, data); if count(items) > 0 { ui.menu("picked", items) } } }
         .accessibilityAction(data.editing && row.deletable && enabled ? l10n("VoiceOver.Common.Remove") : "") {
             if data.editing && row.deletable && enabled { emit("remove", row.id) }
         }
@@ -201,7 +178,7 @@ on picked(choice) {
     let peer = choice.peer
     let action = choice.action
     let row = member(peer)
-    if row != nil && !data.removing[peer] && canPerform(row, action) {
+    if row != nil && !data.removing[peer] && canPerform(row, data, action) {
         if action == "remove" { emit("remove", peer) }
         else { ui.publish([peer, action]) }
     }
@@ -210,7 +187,7 @@ on picked(choice) {
 on tag(id) {
     let row = member(id)
     if row != nil && !data.removing[id] {
-        if canEditTag(row) {
+        if canEditTag(row, data) {
             ui.menu("picked", [editItem(id)])
         } else if row.channelParticipant && data.highlightAdmins && rankText(row.role, row.rank) != "" {
             ui.publish([id, "tagInfo", rankText(row.role, row.rank)])

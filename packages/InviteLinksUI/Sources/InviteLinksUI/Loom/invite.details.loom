@@ -34,7 +34,10 @@ state heading = nil
 func peopleText(key, n) = numbers.grouped(l10n(key, n), n)
 func subscribersText(price, n) = replace(numbers.grouped(l10n("InviteLink.SubFee.Monthly", "{price}", n), n), "{price}", price)
 func expired() = details.invite.expires != nil && details.invite.expires <= now
-func exhausted() = invite.exhausted(max(details.invite.joined ?? 0, details.joinedCount ?? 0), details.invite.limit)
+func joined() = max(details.invite.joined ?? 0, details.joinedCount ?? 0)
+func exhausted() = invite.exhausted(joined(), details.invite.limit)
+func linkStatus() = details.invite.revoked || (details.invite.expires == nil ? details.invite.limit == nil || joined() == 0 : now == 0) ? nil
+    : invite.usage([...details.invite, "joined": joined()], now)
 func canShare() = !details.invite.revoked && !expired() && !exhausted()
 func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : formatDate(peer.date, "dateTime", appLocale.language)
 func peerTitle(peer) = invite.peerTitle(peer)
@@ -84,7 +87,7 @@ on linkAction(id) {
 }
 
 on revoke() {
-    if !revoking {
+    if details != nil && !details.invite.revoked && !details.admin.bot && !revoking {
         revoking = true
         try {
             await peers.revokeInviteLink(peerId, link)
@@ -144,6 +147,7 @@ Screen {
                     .busy(revoking)
             }.padding(h: rowInset, v: 12)
         }.onMenu { emit("linkMenu") }.id("linkMenu")
+        if linkStatus() != nil { Footer(text: linkStatus()).id("linkStatus") }
 
         if details.admin != nil {
             if details.invite.price != nil {

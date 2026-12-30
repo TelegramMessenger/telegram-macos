@@ -258,7 +258,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
         }
         return ["prepared": .bool(prepared != nil), "finished": .bool(finished), "imagePrefix": .string(prefix),
                 "wallpaper": wallpaper, "chatBackground": .int(Int(value.colors.chatBackground.rgb)), "slug": .string(cloud.slug),
-                "linkPrefix": .string(context.meUrlPrefix), "glass": .bool(System.liquidGlass)]
+                "linkPrefix": .string(context.meUrlPrefix), "glass": .bool(System.liquidGlass), "dark": .bool(value.colors.isDark)]
     }
 }
 

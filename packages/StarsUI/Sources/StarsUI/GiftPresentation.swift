@@ -1,7 +1,6 @@
 import ChatModeTypes
 import PlatformServices
 import Foundation; import FeatureNavigation
-import Colors
 import UniqueGiftBackground
 import TelegramCore
 import SwiftSignalKit
@@ -72,6 +71,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         var isTonOwner: Bool = false
         var accountPeerId: EnginePeer.Id
         var pinnedInfo: GiftPinnedInfo?
+        var pinnedOthers = 0
         var droppedInfo = false
 
         var takeNextUpgradeGift: ProfileGiftsContext.State.StarGift? { canUpgradeNext ? nextGift : nil }
@@ -115,17 +115,18 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             return peer._asPeer().groupAccess.canManageGifts || peer.id == accountPeerId
         }
 
-        var headerGiftMessage: (text: String, entities: [MessageTextEntity]?, sender: EnginePeer?)? {
+        var headerGiftSender: EnginePeer? {
             guard case .quickLook = source, gift.unique != nil, let details = purpose?.giftDetails,
                   let text = details.text, !text.isEmpty else {
                 return nil
             }
-            if details.nameHidden {
-                return (text, details.entities, nil)
-            }
-            return details.sender.map { (text, details.entities, $0) }
+            return details.nameHidden ? nil : details.sender
         }
 
+        mutating func show(_ gift: StarGift.UniqueGift) {
+            self.gift = .unique(gift)
+            attributes = gift.attributes
+        }
     }
 
     let context: any AccountContextProtocol
@@ -181,21 +182,18 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             $0.isListedOnchain && AppActions.perform(.starsCanManageOnchainGift, context, $0) == true
         } == true
 
-        var initial = State(
+        self.state = State(
             source: source,
             gift: gift,
-            ignoreUpgradeGifts: [],
             transaction: arguments.native("transaction"),
             converted: source.isQuickLook,
             purpose: purpose,
             attributes: source.attributes,
+            acceptsOnchainGift: arguments.state["acceptsOnchainGift"]?.isTruthy == true,
+            isBuyingForAnotherPeer: resolvedToPeerId != context.peerId,
             accountPeerId: context.peerId,
             pinnedInfo: pinnedInfo
         )
-        initial.acceptsOnchainGift = arguments.state["acceptsOnchainGift"]?.isTruthy == true
-        initial.isBuyingForAnotherPeer = resolvedToPeerId != context.peerId
-        self.state = initial
-
 
         let fallback = (context as? LoomUIContextProviding)?.loomImages
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: fallback)
@@ -248,13 +246,17 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     var refreshRelated: (() -> Void)?
     var refreshing: MetaDisposable?
 
-    func profile(_ unique: StarGift.UniqueGift?, _ next: ProfileGiftsContext.State.StarGift?) {
+    func profile(_ items: ProfileGiftsContext.State?, _ next: ProfileGiftsContext.State.StarGift?) {
         updateState { current in
             current.nextGift = next
-            if let unique, !opensManagedListing, current.gift.unique?.isMySale != true, case let .quickLook(peer, _) = current.source {
-                current.gift = .unique(unique)
+            guard let items else { return }
+            if let pin = current.pinnedInfo {
+                current.pinnedOthers = items.gifts.lazy.filter { $0.pinnedToTop && $0.reference != pin.reference }.count
+            }
+            if let unique = items.gifts.lazy.compactMap(\.gift.unique).first(where: { $0.slug == self.initialGiftSlug }),
+               !opensManagedListing, current.gift.unique?.isMySale != true, case let .quickLook(peer, _) = current.source {
                 current.source = .quickLook(peer, unique)
-                current.attributes = unique.attributes
+                current.show(unique)
             }
         }
     }
@@ -318,12 +320,12 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func updateAvatarCache() {
-        let sender = state.headerGiftMessage?.sender
+        let sender = state.headerGiftSender
         let wearer = state.source.isWearing ? state.source.peer : nil
         avatars.update([state.owner, sender, wearer].compactMap { $0?._asPeer() })
     }
 
-    private func resolveScreen(_ call: LoomCall?) -> LoomScreenController? {
+    func resolveScreen(_ call: LoomCall?) -> LoomScreenController? {
         if let screen = call?.ownerScreen {
             screenRef = screen
             return screen
@@ -332,10 +334,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func resolveWindow(_ call: LoomCall?) -> PlatformWindow {
-        if let screen = resolveScreen(call), let win = screen.window {
-            return win
-        }
-        return context.hostWindow
+        resolveScreen(call)?.window ?? context.hostWindow
     }
 
     func notice(_ kind: String, _ value: Value = .null) {
@@ -365,34 +364,27 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
 
     func dismiss(event: String, call: LoomCall) {
         _ = resolveScreen(call)
-        switch state.source {
-        case let .previewWear(owner, gift):
-            wearAction.reset()
-            updateState { current in
-                current.source = .quickLook(owner, gift)
-                current.converted = true
-            }
-        default:
+        guard case let .previewWear(owner, gift) = state.source else {
             call.send(event, [])
+            return
         }
+        wearAction.reset()
+        showWearPreview(false, owner, gift)
     }
 
     func openCraftAboutFromCurrent(call: LoomCall) {
         guard let gift = state.gift.unique else { return }
-        openCraftAbout(gift: gift, window: resolveWindow(call))
-    }
-
-    private func openCraftAbout(gift: StarGift.UniqueGift, window: PlatformWindow) {
-        if state.craftUsesDemo(gift) {
-            guard gift.craftChancePermille != nil else { return }
-            openCraftWindow(gift: gift, pickFirst: false, demo: true, window: window, source: screenRef?.loomView.map { .element("craftMorphSource", in: $0) } ?? .automatic)
+        let window = resolveWindow(call)
+        let demo = state.craftUsesDemo(gift)
+        if demo && gift.craftChancePermille == nil {
             return
         }
-        if !gift.canStartCraft(context) {
+        if !demo && !gift.canStartCraft(context) {
             notice("craftFirstSlot")
             return
         }
-        openCraftWindow(gift: gift, pickFirst: false, window: window)
+        let view = demo ? screenRef?.loomView : nil
+        openCraftWindow(gift: gift, pickFirst: false, demo: demo, window: window, source: view.map { .element("craftMorphSource", in: $0) } ?? .automatic)
     }
 
     private func openCraftWindow(gift: StarGift.UniqueGift, pickFirst: Bool, demo: Bool = false, window: PlatformWindow, source: LoomModalSource = .automatic) {
@@ -403,8 +395,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             guard let crafted else { self?.closeModal(); return }
             self?.updateState { current in
                 current.source = .craftSuccess(crafted)
-                current.gift = .unique(crafted)
-                current.attributes = crafted.attributes
+                current.show(crafted)
             }
         }
     }
@@ -421,13 +412,12 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             return
         }
         updateState { current in
-            current.gift = .unique(gift)
-            current.attributes = gift.attributes
             switch current.source {
             case let .quickLook(peer, _): current.source = .quickLook(peer, gift)
             case let .previewWear(peer, _): current.source = .previewWear(peer, gift)
             default: break
             }
+            current.show(gift)
         }
     }
 
@@ -443,10 +433,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                 case .changePrice: self.notice("priceChanged")
                 case .cancel:
                     if relist, self.screenRef?.window != nil {
-                        showFragmentGiftPrice(context: self.context, window: window, initialAmount: gift.resell(.ton)?.amount.value) { [weak self, weak window] amount in
-                            guard let self, let window else { return }
-                            self.performOnchainGiftAction(updated, action: .list(amount: amount), window: window)
-                        }
+                        self.showFragmentGiftPrice(updated, window: window, initialAmount: gift.resell(.ton)?.amount.value)
                     } else { self.notice("unlisted") }
                 }
             })
@@ -458,6 +445,19 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             default: break
             }
         }))
+    }
+
+    private func showFragmentGiftPrice(_ gift: StarGift.UniqueGift, window: PlatformWindow, initialAmount: Int64?, title: String? = nil, isChangingPrice: Bool = false) {
+        var state: [String: Value] = ["changing": .bool(isChangingPrice), "initialAmount": initialAmount.map { .int(Int($0)) } ?? .null]
+        if let title { state["titleKey"] = .string(title) }
+        LoomScreens.present("stars.fragment_price", context: context, state: state, window: window, onResult: { [weak self, weak window] value in
+            guard let amount = value.asInt.map(Int64.init), amount > 0, let self, let window,
+                  !isChangingPrice || amount != initialAmount else {
+                return
+            }
+            let action: StarGiftOnchainSaleAction = isChangingPrice ? .changePrice(amount: amount) : .list(amount: amount)
+            self.performOnchainGiftAction(gift, action: action, window: window)
+        })
     }
 
     func showNext(_ next: ProfileGiftsContext.State.StarGift, _ attributes: StarGiftUpgradePreview, _ form: BotPaymentForm?) {
@@ -476,8 +476,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     func primary(event: String, call: LoomCall) {
         let screen = resolveScreen(call)
         let window = resolveWindow(call)
-        guard wearAction.isActive, !state.isConfirmingOnchainSale else { return }
-        do {
+        if active {
             let morphSource = LoomModalMorphContext.current
             switch state.source {
             case let .quickLook(_, gift):
@@ -533,15 +532,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     func applyUpgrade(_ converted: ProfileGiftsContext.State.StarGift, reference: StarGiftReference) {
         updateState { current in
             current.gift = converted.gift
-            current.purpose = .starGift(.init(
-                gift: converted.gift, convertStars: converted.convertStars, text: converted.text, entities: converted.entities,
-                nameHidden: converted.nameHidden, savedToProfile: converted.savedToProfile, converted: true, fromProfile: false,
-                upgraded: true, prepaidUpgradeHash: nil, transferStars: converted.transferStars, canExportDate: converted.canExportDate,
-                reference: converted.reference, sender: nil, saverId: nil, canTransferDate: converted.canTransferDate,
-                canResaleDate: converted.canResaleDate, dropOriginalDetailsStars: converted.dropOriginalDetailsStars,
-                canUpgrade: converted.canUpgrade, number: converted.number, isRefunded: false, canCraftAt: converted.canCraftAt,
-                craftChancePermille: converted.gift.unique?.craftChancePermille, upgradeStars: nil
-            ))
+            current.purpose = profileGiftPurpose(converted, sender: nil, refunded: false, upgraded: true)
             current.canUpgradeNext = true
             current.converted = true
             current.upgradeForm = nil
@@ -568,10 +559,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             guard let self else { return }
             switch outcome {
             case .applied:
-                self.updateState { current in
-                    current.source = .quickLook(peer, gift)
-                    current.converted = true
-                }
+                self.showWearPreview(false, peer, gift)
                 call.reply(.string("applied"))
             case .failed:
                 call.fail(.string("failed"))
@@ -598,8 +586,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
 
     func offer(_ call: LoomCall) {
         let window = resolveWindow(call)
-        guard let uniqueGift = state.gift.unique else { return }
-        do {
+        if let uniqueGift = state.gift.unique {
             if !StarGift.UniqueGift.resaleOnlyForStars, AppActions.perform(.starsCanMakeOnchainGiftOffer, context, uniqueGift) == true {
                 StarGiftOnchainOfferFundingForm.present(context, window, uniqueGift)
             } else if let peer = state.owner {
@@ -617,6 +604,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                             "minOfferStars": uniqueGift.minOfferStars.map { .int(Int($0)) } ?? .null, "debug": .bool(context.debug),
                         ],
                     ],
+                    native: ["page": GiftOfferRequest()],
                     window: window
                 )
             }
@@ -638,27 +626,28 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    private func finish(_ event: String, _ call: LoomCall) {
-        guard event.isEmpty else { return call.send(event, []) }
-        closeModal()
+    private static func finish(_ event: String, _ call: LoomCall, closing presentation: GiftPresentation?) {
+        if !event.isEmpty {
+            call.send(event, [])
+        } else {
+            presentation?.closeModal()
+        }
     }
 
     func performTransfer(event: String, call: LoomCall) {
         let window = resolveWindow(call)
         let inherited = screenRef?.analyticsContext
-        let captured = { [context] in
-            Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: inherited ?? Analytics.shared.unresolvedContext())
+        let beginNotice = { [context] in
+            Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: inherited ?? Analytics.shared.unresolvedContext()).beginPresentation()
         }
         if let gift = state.gift.unique, gift.hostPeerId != nil, gift.giftAddress != nil {
-            let lockedPresentation = captured().beginPresentation()
-            showLockedGiftAction(window: window, onDeinit: { lockedPresentation.end() })
+            showLockedGiftAction(window: window, onDeinit: beginNotice().end)
             return
         }
 
         let details = state.purpose?.giftDetails
         if let canTransferDate = details?.canTransferDate, canTransferDate > context.timestamp {
-            let unavailablePresentation = captured().beginPresentation()
-            LoomAppUI.info(L.gift.transferUnavailableText(stringForFullDate(timestamp: canTransferDate)), title: L.gift.transferUnavailableTitle, for: window) { _ in unavailablePresentation.end() }
+            LoomAppUI.info(L.gift.transferUnavailableText(stringForFullDate(timestamp: canTransferDate)), title: L.gift.transferUnavailableTitle, for: window) { [presentation = beginNotice()] _ in presentation.end() }
             return
         }
 
@@ -669,7 +658,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             canExportDate: details?.canExportDate, transferStars: details?.transferStars,
             transfer: { [giftsContext] in giftsContext.transferStarGift(prepaid: $0, reference: reference, peerId: $1) },
             transferred: { [weak self] in
-                self?.finish(event, call)
+                Self.finish(event, call, closing: self)
             }
         )
     }
@@ -677,88 +666,73 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     private func performSell(_ gift: StarGift.UniqueGift, updatePrice: Bool, window: PlatformWindow) {
         if gift.usesOnchainSale {
             guard !state.isConfirmingOnchainSale, !StarGift.UniqueGift.resaleOnlyForStars else { return }
-            guard AppActions.perform(.starsCanManageOnchainGift, context, gift) == true else {
+            guard manages(gift) else {
                 showLockedGiftAction(window: window)
                 return
             }
-            if gift.isListedOnchain {
-                if gift.canChangeOnchainSalePrice, updatePrice {
-                    let title = L.starGift.nftControllerChangePrice
-                    showFragmentGiftPrice(context: context, window: window, initialAmount: gift.resell(.ton)?.amount.value, title: title, isChangingPrice: true) { [weak self, weak window] amount in
-                        guard let self, let window, amount != gift.resell(.ton)?.amount.value else { return }
-                        self.performOnchainGiftAction(gift, action: .changePrice(amount: amount), window: window)
-                    }
-                } else {
-                    performOnchainGiftAction(gift, action: .cancel, relist: updatePrice, window: window)
-                }
-            } else {
-                let title = L.starGift.nftControllerListOnBlockchain
-                showFragmentGiftPrice(context: context, window: window, initialAmount: nil, title: title) { [weak self, weak window] amount in
-                    guard let self, let window else { return }
-                    self.performOnchainGiftAction(gift, action: .list(amount: amount), window: window)
-                }
+            let listed = gift.isListedOnchain
+            if listed && !(updatePrice && gift.canChangeOnchainSalePrice) {
+                performOnchainGiftAction(gift, action: .cancel, relist: updatePrice, window: window)
+                return
             }
+            let title = listed ? L.starGift.nftControllerChangePrice : L.starGift.nftControllerListOnBlockchain
+            let previous = listed ? gift.resell(.ton)?.amount.value : nil
+            showFragmentGiftPrice(gift, window: window, initialAmount: previous, title: title, isChangingPrice: listed)
             return
         }
 
-        if AppActions.perform(.starsCanManageOnchainGift, context, gift) == true {
-            if gift.resell != nil, !updatePrice {
-                screenRef?.handle("confirmUnlist")
-            } else if let controller = LoomScreens.modal("stars.gift.sell", context: context, native: ["request": GiftSaleRequest(gift: gift, reference: .slug(slug: gift.slug), profile: nil, refresh: { [weak self, weak window] in
-                if window != nil { self?.refreshGift(gift, nil, nil, nil) }
-            }, confirmation: nil)]) {
-                LoomScreens.present(controller, for: window)
-            }
-            return
-        }
-
-        guard state.canManage else { return }
-        if let unique = state.gift.unique, unique.hostPeerId != nil, unique.giftAddress != nil {
+        let managed = manages(gift)
+        guard let reference = managed ? .slug(slug: gift.slug) : reference else { return }
+        if !managed, gift.hostPeerId != nil, gift.giftAddress != nil {
             showLockedGiftAction(window: window)
             return
         }
-
-        if let details = state.purpose?.giftDetails {
-            let reference = details.reference
-            let canResaleDate = details.canResaleDate
-            if gift.resellStars(context) != nil, !updatePrice, reference != nil {
-                screenRef?.handle("confirmUnlist")
-            } else if let reference {
-                if let canResaleDate, canResaleDate > context.timestamp {
-                    notice("resaleUnavailable", .int(Int(canResaleDate)))
-                    return
-                }
-                let giftsContext = self.giftsContext
-                let confirmation: ((CurrencyAmount) -> ModalAlertData)? = updatePrice ? nil : { [context] value in
-                    ModalAlertData(
-                        title: nil,
-                        info: L.gift.sellConfirmText(gift.title, value.fullyFormatted),
-                        description: nil,
-                        ok: L.gift.sellConfirmTitle,
-                        options: [],
-                        mode: .confirm(text: L.modal.cancel, isThird: false),
-                        header: TransferUniqueGiftHeader.header(gift: gift, toPeer: context.myPeer.map(EnginePeer.init), context: context, transferType: .sell),
-                        footer: makeStarGiftAttributesFooter(gift: gift)
-                    )
-                }
-                LoomScreens.present("stars.gift.sell", context: context, state: ["notice": .string(updatePrice ? "priceUpdated" : "listed")], native: ["request": GiftSaleRequest(gift: gift, reference: reference, profile: giftsContext, refresh: {}, confirmation: confirmation)], window: window)
-            }
+        if !updatePrice, managed ? gift.resell != nil : gift.resellStars(context) != nil {
+            screenRef?.handle("confirmUnlist")
+            return
         }
+
+        let request: GiftSaleRequest
+        let notice: [String: Value]
+        if managed {
+            request = GiftSaleRequest(gift: gift, reference: reference, profile: nil, refresh: { [weak self, weak window] in
+                if window != nil { self?.refreshGift(gift, nil, nil, nil) }
+            }, confirmation: nil)
+            notice = [:]
+        } else {
+            if let date = state.purpose?.giftDetails?.canResaleDate, date > context.timestamp {
+                self.notice("resaleUnavailable", .int(Int(date)))
+                return
+            }
+            let confirmation: ((CurrencyAmount) -> ModalAlertData)? = updatePrice ? nil : { [context] value in
+                ModalAlertData(
+                    info: L.gift.sellConfirmText(gift.title, value.fullyFormatted),
+                    ok: L.gift.sellConfirmTitle,
+                    mode: .confirm(text: L.modal.cancel, isThird: false),
+                    header: TransferUniqueGiftHeader.header(gift: gift, toPeer: context.myPeer.map(EnginePeer.init), context: context, transferType: .sell),
+                    footer: makeStarGiftAttributesFooter(gift: gift)
+                )
+            }
+            request = GiftSaleRequest(gift: gift, reference: reference, profile: giftsContext, refresh: {}, confirmation: confirmation)
+            notice = ["notice": .string(updatePrice ? "priceUpdated" : "listed")]
+        }
+        LoomScreens.present("stars.gift.sell", context: context, state: notice, native: ["request": request], window: window)
     }
 
     func toggleWear(_ gift: StarGift.UniqueGift) {
         wearAction.reset()
-        let weared = state.weared
-        let owner = state.owner
-        if weared, let owner, let file = gift.file {
+        guard let owner = state.owner else { return }
+        if state.weared, let file = gift.file {
             context.sayIfRefused(context.reactions.setStatus(file, peer: owner._asPeer(), timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: gift))
-        } else if let owner {
-            updateState { current in
-                var wearing = current.weared
-                if case .previewWear = current.source { wearing = true }
-                current.source = wearing ? .quickLook(owner, gift) : .previewWear(owner, gift)
-                current.converted = wearing
-            }
+        } else {
+            showWearPreview(!state.weared && !state.source.isWearing, owner, gift)
+        }
+    }
+
+    private func showWearPreview(_ preview: Bool, _ owner: EnginePeer, _ gift: StarGift.UniqueGift) {
+        updateState { current in
+            current.source = preview ? .previewWear(owner, gift) : .quickLook(owner, gift)
+            current.converted = !preview
         }
     }
 
@@ -766,30 +740,27 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         guard let gift = state.gift.unique else { return }
         let window = resolveWindow(call)
         _ = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectChat, limit: 1, confirmation: { [context, weak window] peerIds in
-            if gift.themePeerId == peerIds.first {
+            guard let previous = gift.themePeerId, previous != peerIds.first else {
                 return .single(true)
-            } else if let themePeerId = gift.themePeerId {
-                return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: themePeerId))
-                |> deliverOnMainQueue
-                |> mapToSignal { [weak window] peer in
-                    guard let peer, let window else { return .single(false) }
-                    return LoomAppUI.confirmed(
-                        L.chatTheme.uniqueGiftReplaceConfirm(peer._asPeer().displayTitle),
-                        title: nil,
-                        ok: L.modal.yes,
-                        header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context, transferType: .resetTheme),
-                        for: window
-                    )
-                }
-            } else {
-                return .single(true)
+            }
+            return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: previous))
+            |> deliverOnMainQueue
+            |> mapToSignal { [weak window] peer in
+                guard let peer, let window else { return .single(false) }
+                return LoomAppUI.confirmed(
+                    L.chatTheme.uniqueGiftReplaceConfirm(peer._asPeer().displayTitle),
+                    title: nil,
+                    ok: L.modal.yes,
+                    header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context, transferType: .resetTheme),
+                    for: window
+                )
             }
         }).start(next: { [weak self] peerIds in
             guard let self, let peerId = peerIds.first else { return }
             let signal = context.engine.themes.setChatTheme(peerId: peerId, chatTheme: .gift(.unique(gift), [])) |> deliverOnMainQueue
             self.actionsDisposable.add(signal.start(completed: { [weak self] in
                 guard let self else { return }
-                self.finish(event, call)
+                Self.finish(event, call, closing: self)
                 self.context.pushChat(peerId)
             }))
         })
@@ -799,10 +770,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         let window = resolveWindow(call)
         let gift = state.gift
         let rarity = gift.unique?.attributes.first(where: { $0.attributeType == .model })?.rarity
-        var onlyCraftedModels = true
-        if case .permille = rarity {
-            onlyCraftedModels = false
-        }
+        let onlyCraftedModels = rarity?.isPermille != true
         LoomScreens.present("stars.gift_model_builder", context: context, state: ["sectionName": .string(sectionName), "onlyCrafted": .bool(onlyCraftedModels)], native: ["gift": gift], window: window)
     }
 
@@ -817,80 +785,54 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         }, completed: { call.send(event, []) })
     }
 
-    private func openPeer(_ peer: EnginePeer, toChat: Bool) {
-        closeModal(noMorph: true)
-        if toChat {
-            context.pushChat(peer.id)
+    func openGiftProfile(_ target: String? = nil, call: LoomCall) {
+        _ = resolveScreen(call)
+        let peer: EnginePeer?
+        if let target {
+            let id = target.hasPrefix("peer:") ? Int64(target.dropFirst(5)) : nil
+            peer = target == "owner" ? state.owner : id.flatMap { state.peerMap[EnginePeer.Id($0)] }
         } else {
-            context.openProfile(peer.id)
+            peer = state.headerGiftSender
         }
+        guard let peer else { return }
+        closeModal(noMorph: true)
+        context.openProfile(peer.id)
     }
 
-    func openSender(call: LoomCall) {
-        _ = resolveScreen(call)
-        if let sender = state.headerGiftMessage?.sender {
-            openPeer(sender, toChat: false)
-        }
-    }
-
-    func authorMenu(_ peer: EnginePeer, _ about: EnginePeerCachedInfoItem<String?>, _ call: LoomCall) {
-        guard let screen = resolveScreen(call) else { return }
-        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
-        screen.loomView?.showMenu(giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { [weak self] in
-            self?.openPeer(peer, toChat: true)
-        })
-    }
-
-    func openTablePeer(target: String, call: LoomCall) {
-        _ = resolveScreen(call)
-        if target == "owner", let owner = state.owner {
-            openPeer(owner, toChat: false)
-        } else if target.hasPrefix("peer:"), let raw = Int64(target.dropFirst(5)), let peer = state.peerMap[EnginePeer.Id(raw)] {
-            openPeer(peer, toChat: false)
-        }
+    func openGiftAuthor(_ peer: EnginePeer) {
+        closeModal(noMorph: true)
+        context.pushChat(peer.id)
     }
 
     func deleteOriginalInfo(_ details: Value, call: LoomCall) {
         guard !removingOriginalInfo, let price = state.dropDetailsStars, let reference else { return }
         let window = resolveWindow(call)
-        do {
-            let data = ModalAlertData(
-                title: L.starGift.removeDescriptionTitle,
-                info: L.starGift.removeDescriptionInfo,
-                description: nil,
-                ok: L.starGift.removeDescriptionConfirm(L.star.listItemCount(Int(price))),
-                options: [],
-                mode: .confirm(text: L.modal.cancel, isThird: false),
-                footer: .init(id: "footer", loom: .init(source: .bundled(id: "stars.gift.remove_original_details_footer", bundle: .module), state: ["info": details], account: context))
-            )
-            showModalAlert(for: window, data: data, completion: { [weak self, weak window] _ in
-                guard let self, window != nil, !self.removingOriginalInfo else { return }
-                self.removingOriginalInfo = true
-                _ = starGiftOriginalDetailsRemovalOutcome(self.context.engine.payments.dropStarGiftOriginalDetails(reference: reference)).startStandalone(next: { [weak self] removed in
-                    guard let self else { return }
-                    self.removingOriginalInfo = false
-                    guard removed else {
-                        self.notice("failed")
-                        return
-                    }
-                    self.updateState { current in
-                        current.droppedInfo = true
-                    }
-                    self.notice("originalInfoDeleted")
-                })
+        let data = ModalAlertData(
+            title: L.starGift.removeDescriptionTitle,
+            info: L.starGift.removeDescriptionInfo,
+            ok: L.starGift.removeDescriptionConfirm(L.star.listItemCount(Int(price))),
+            mode: .confirm(text: L.modal.cancel, isThird: false),
+            footer: .init(id: "footer", loom: .init(source: .bundled(id: "stars.gift.remove_original_details_footer", bundle: .module), state: ["info": details], account: context))
+        )
+        showModalAlert(for: window, data: data, completion: { [weak self, weak window] _ in
+            guard let self, window != nil, !removingOriginalInfo else { return }
+            removingOriginalInfo = true
+            let request = context.engine.payments.dropStarGiftOriginalDetails(reference: reference)
+            _ = starGiftOriginalDetailsRemovalOutcome(request).startStandalone(next: { [weak self] removed in
+                guard let self else { return }
+                removingOriginalInfo = false
+                guard removed else {
+                    notice("failed")
+                    return
+                }
+                updateState { current in
+                    current.droppedInfo = true
+                }
+                notice("originalInfoDeleted")
             })
-        }
+        })
     }
 
-    var hasGiftPurpose: Bool {
-        if case .starGift = state.purpose { return true }
-        return false
-    }
-
-    var upgradePreview: StarGiftUpgradePreview? {
-        if case let .upgrade(_, preview, _) = state.source { return preview }
-        return nil
-    }
     var headerAssets: LoomRecord {
         let backdrop = state.gift.unique?.backdrop
         let tint = state.isStandaloneOnchainPreview ? backdrop?.last : backdrop?.first
@@ -898,7 +840,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             "craftGlassTint": .string(backdrop?.first.map { LoomColorHex.clampedSRGB($0) } ?? ""),
             "tintLightness": .double(Double(tint?.sRGB.lightness ?? 1)),
             "backdropLightness": backdrop?.first.map { .double(Double($0.lightness)) } ?? .null]
-        if let generic = state.gift.generic, generic.upgradeVariantsCount != nil, upgradePreview != nil {
+        if let generic = state.gift.generic, generic.upgradeVariantsCount != nil, case .upgrade = state.source {
             assets["variants"] = ["emoji": .string(files.register(generic.file))]
         }
         if case let .giftUpgrade(peer, _, _) = state.source { assets["infoPeerName"] = .string(peer._asPeer().compactDisplayTitle) }

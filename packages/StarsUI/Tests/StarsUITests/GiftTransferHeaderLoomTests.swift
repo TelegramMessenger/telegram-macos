@@ -11,21 +11,14 @@ final class GiftTransferHeaderLoomTests: XCTestCase {
             "kind": "transfer", "peerId": "42", "peerTitle": "Alice", "isSelf": false,
             "currency": "stars", "restricted": false, "tonOnly": false, "close": false, "glass": false,
         ]
-        for (key, value) in overrides {
-            fields[key] = value
-        }
+        fields.merge(overrides) { _, value in value }
         return .record(fields)
-    }
-
-    private final class Strings: LoomEnvironment {
-        func localized(_ key: String) -> String {
-            ["Gift.Transfer.Confirmation.Title": "Transfer Gift", "StarGift.Sell.Alert.OnlyTon": "Only TON"][key] ?? key
-        }
     }
 
     private func runtime(_ header: Value, libraries: LoomLibraries = LoomTelegramLibraries.registry()) throws -> LoomRustSession {
         let document = try LoomScreenSource.bundled(id: "stars.gift.transfer.header", bundle: .module).bundledDocument()
-        let runtime = LoomRustSession(document: document, environment: Strings(), initialState: ["header": header], libraries: libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: ["Gift.Transfer.Confirmation.Title": "Transfer Gift", "StarGift.Sell.Alert.OnlyTon": "Only TON"])
+        let runtime = LoomRustSession(document: document, environment: environment, initialState: ["header": header], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime

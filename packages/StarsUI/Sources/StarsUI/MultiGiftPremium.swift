@@ -1,4 +1,3 @@
-import FeatureNavigation
 import LoomUI
 import TelegramCore
 import TelegramEngineBackend

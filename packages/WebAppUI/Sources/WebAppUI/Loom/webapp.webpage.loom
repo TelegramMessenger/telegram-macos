@@ -34,22 +34,6 @@ state view = [
     "attachMenuState": "none"
 ] from webApps.page(session)
 
-on webRequest(operation, ticket) {
-    if operation == "webApps.biometry" { webApps.biometry(session, ticket) }
-    if operation == "webApps.setBiometry" { webApps.setBiometry(session, ticket) }
-    if operation == "webApps.activeAttachment" { webApps.activeAttachment(session, ticket) }
-    if operation == "webApps.requestedButton" { webApps.requestedButton(session, ticket) }
-    if operation == "webApps.readStorage" { webApps.readStorage(session, ticket) }
-    if operation == "webApps.writeStorage" { webApps.writeStorage(session, ticket) }
-    if operation == "webApps.clearStorage" { webApps.clearStorage(session, ticket) }
-    if operation == "webApps.canSend" { webApps.canSend(session, ticket) }
-    if operation == "webApps.allowSend" { webApps.allowSend(session, ticket) }
-    if operation == "webApps.blocked" { webApps.blocked(session, ticket) }
-    if operation == "webApps.shareContact" { webApps.shareContact(session, ticket) }
-    if operation == "webApps.customMethod" { webApps.customMethod(session, ticket) }
-    if operation == "webApps.sendData" { webApps.sendData(session, ticket) }
-    if operation == "webApps.enableSensitive" { webApps.enableSensitive(session, ticket) }
-}
 let lightFills = [[1, 1, 1, 1], [0.9372549019607843, 0.9372549019607843, 0.9529411764705882, 1]]
 state themeFills = [[1, 1, 1, 1], [0.9372549019607843, 0.9372549019607843, 0.9529411764705882, 1]] from theme.components([.card, .background])
 

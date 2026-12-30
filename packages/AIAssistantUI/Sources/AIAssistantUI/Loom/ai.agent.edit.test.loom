@@ -59,7 +59,16 @@ test "a changed name, instructions or avatar counts as unsaved until it is put b
     set(emoji: "🔎", name: "Scout")
     expect(hasDraft())
     tap("save")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"], nil])
+    expect(hasDraft())
+}
+
+test "spaces added around the name or the instructions of an agent are not an unsaved change" {
+    set(name: "Scout", instructions: "Find sources.")
+    handle("appear")
+    set(name: " Scout ", instructions: "Find sources.\n ")
+    expect(!hasDraft())
+    set(name: "Scout 2")
     expect(hasDraft())
 }

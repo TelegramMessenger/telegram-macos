@@ -72,7 +72,6 @@ package = Package(
             name: "StarsUITests",
             dependencies: [
                 .product(name: "LockdownMode", package: "LockdownMode"),
-                .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 "StarsUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
@@ -82,6 +81,9 @@ package = Package(
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+                .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/StarsUITests",

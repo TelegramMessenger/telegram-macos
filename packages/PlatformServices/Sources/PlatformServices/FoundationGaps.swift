@@ -167,3 +167,7 @@ public func CFAbsoluteTimeGetCurrent() -> CFAbsoluteTime { Date.timeIntervalSinc
 public func CACurrentMediaTime() -> CFTimeInterval { PlatformClock.now }
 public func autoreleasepool<Result>(invoking body: () throws -> Result) rethrows -> Result { try body() }
 #endif
+
+public func pinnedList<T: Equatable>(current: [T], shown: [T], requested: [T]) -> [T] {
+    current.filter { !shown.contains($0) || requested.contains($0) } + requested.filter { !shown.contains($0) && !current.contains($0) }
+}

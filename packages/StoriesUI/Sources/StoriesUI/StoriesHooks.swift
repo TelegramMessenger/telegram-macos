@@ -35,18 +35,11 @@ public protocol StoryCameraInsetEdits: StoryCanvasEdits {
     func placingCameraInset(_ transform: StoryCameraInsetTransform) -> any StoryCanvasEdits
 }
 
-public enum StoryCreationTool {
-    case draw
-    case text
-    case stickers
-    case link
-    case preview(CGPoint)
-}
-
 public struct StoryCanvasSetup {
     public final class Output { public var edits: (any StoryCanvasEdits)? }
     public let output = Output()
-    public let tool: StoryCreationTool
+    public let tool: String?
+    public let previewPoint: CGPoint?
     public let sourceLocation: PlatformCoordinate?
     public let legacyLink: StoryCreationLink?
     public let previewFrame: (CGSize) -> CGRect

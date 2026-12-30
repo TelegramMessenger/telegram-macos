@@ -233,7 +233,7 @@ on fieldKey(name, id) {
 on country() {
     let choices = countryMenu(data.countries)
     if count(choices) > 0 {
-        ui.menu("countryPicked", choices)
+        ui.menu("countryPicked", choices, "", ["glassAnchor": "country"])
     }
 }
 

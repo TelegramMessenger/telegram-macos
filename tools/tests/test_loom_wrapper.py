@@ -64,22 +64,34 @@ PY
         with tempfile.TemporaryDirectory() as folder:
             root, path = self.prepare_wrapper(folder)
             target = root / "target"
-            write_script(self.prepare_cargo(root, path) / "release/loomc", 'echo "rust $*"\n')
-            write_script(path / "loomc-telegram", '''
-if [ "$1" = export-profile ]; then
-    mkdir -p "$2" && echo '{}' > "$2/profile.json"
-else
-    echo "swift $*"
-fi
+            write_script(self.prepare_cargo(root, path) / "release/loomc", '''
+for profile do :; done
+[ -f "$profile/profile.json" ] || exit 8
+echo "rust $*"
 ''')
-            env = dict(PATH=str(path), HOME=str(root), CARGO_TARGET_DIR=str(target))
-            for args, expected in [(("check", "--json"), "check --json"), (("compile", "page.loom"), "page.loom --host-prelude")]:
-                cli = [str(root / "tools/loom/loom"), *args]
-                rust = subprocess.run(cli, env=env, capture_output=True, text=True, check=True)
-                self.assertTrue(rust.stdout.startswith("rust " + expected), rust.stdout)
-                self.assertIn("--profile", rust.stdout)
-                override = subprocess.run(cli, env=dict(env, LOOM_BIN=str(path / "loomc-telegram")), capture_output=True, text=True, check=True)
-                self.assertEqual(override.stdout, "swift " + expected + "\n")
+            write_script(path / "rustc", "echo x86_64-unknown-linux-gnu")
+            modules = root / "packages/LoomTelegram/Sources/LoomTelegram/Resources/modules"
+            commands = [(("check", "--json"), f"check --json --repo {root}"),
+                        (("compile", "page.loom"), f"page.loom --host-prelude --modules {modules}")]
+            for host in ("loomc-telegram", "custom-host"):
+                write_script(path / host, '''
+echo "$0 $*" >&2
+[ "$1" = export-profile ] || exit 9
+mkdir -p "$2" && echo '{}' > "$2/profile.json"
+''')
+                env = dict(PATH=str(path), HOME=str(root), CARGO_TARGET_DIR=str(target))
+                if host == "custom-host":
+                    env["LOOM_BIN"] = str(path / host)
+                for index, (args, expected) in enumerate(commands):
+                    cli = [str(root / "tools/loom/loom"), *args]
+                    result = subprocess.run(cli, env=env, capture_output=True, text=True, check=True)
+                    self.assertTrue(result.stdout.startswith(f"rust {expected} --profile "), result.stdout)
+                    self.assertEqual("cargo build" in result.stderr, index == 0)
+                    if index and "LOOM_BIN" not in env:
+                        self.assertEqual(result.stderr, "")
+                    else:
+                        self.assertIn(f"{path / host} export-profile ", result.stderr)
+                        self.assertTrue(result.stderr.endswith(" --host-prelude\n"), result.stderr)
 
     def test_compile_uses_the_native_target_even_with_an_old_compiler_beside_it(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -132,7 +144,7 @@ fi
 
     def run_wrapper(self, root, path, **environment):
         return subprocess.run(
-            [str(path / "bash"), str(root / "tools/loom/loom"), "docs"],
+            [str(path / "bash"), str(root / "tools/loom/loom"), "contracts"],
             env=dict(environment, PATH=str(path), HOME=str(root)), capture_output=True, text=True)
 
     def test_builds_and_reuses_the_cli_without_shasum(self):
@@ -141,7 +153,47 @@ fi
             for environment in ({}, {"LOOM_CLI_NO_BUILD": "1"}):
                 with self.subTest(environment):
                     result = self.run_wrapper(root, path, **environment)
-                    self.assertEqual((result.returncode, result.stdout), (0, "ran docs\n"), result.stderr)
+                    self.assertEqual((result.returncode, result.stdout), (0, "ran contracts\n"), result.stderr)
+
+    def test_invalid_cached_swift_host_is_not_reported_ready(self):
+        for damage in ("empty", "directory", "not executable", "missing"):
+            with self.subTest(damage=damage), tempfile.TemporaryDirectory() as folder:
+                root, path = self.prepare_wrapper(folder)
+                program = path / "loomc-telegram"
+                cli = [str(path / "bash"), str(root / "tools/loom/loom")]
+                env = dict(PATH=str(path), HOME=str(root))
+
+                def run(command, **flags):
+                    return subprocess.run(cli + [command], env=dict(env, **flags), capture_output=True, text=True)
+
+                self.assertEqual(run("contracts").returncode, 0)
+                self.assertEqual(run("--print-bin-path", LOOM_CLI_NO_BUILD="1").stdout.strip(), str(program))
+                cache = root / "packages/LoomTelegram/.build/devtools"
+                stamp, key = cache / "loomc-telegram.stamp", cache / "loomc-telegram.stamp.key"
+                bridge = cache / "bridge/libloom_bridge.a"
+                saved = [file.read_bytes() for file in (stamp, key, bridge)]
+                if damage == "empty":
+                    program.write_bytes(b"")
+                elif damage == "not executable":
+                    program.chmod(0o644)
+                else:
+                    program.unlink()
+                    if damage == "directory":
+                        program.mkdir()
+
+                for command in ("--print-bin-path", "contracts"):
+                    checked = run(command, LOOM_CLI_NO_BUILD="1")
+                    self.assertEqual((checked.returncode, checked.stdout), (3, ""), checked.stderr)
+                self.assertEqual([file.read_bytes() for file in (stamp, key, bridge)], saved)
+
+                self.assertEqual(run("--print-bin-path").returncode, 1)
+                self.assertFalse(stamp.exists())
+                self.assertEqual(key.read_text(), "")
+                if damage == "directory":
+                    program.rmdir()
+                write_script(program, 'echo "ran $*"\n')
+                self.assertEqual(run("contracts").returncode, 0)
+                self.assertEqual(run("--print-bin-path", LOOM_CLI_NO_BUILD="1").stdout.strip(), str(program))
 
     def test_cache_follows_the_effective_rust_flags(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -192,6 +244,21 @@ fi
             self.assertEqual(bridge.read_text(), "built\nbuilt\n")
             self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 3)
 
+    def test_forced_swift_build_failure_removes_even_a_matching_stamp(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, path = self.prepare_wrapper(folder)
+            self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+            self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 0)
+            cache = root / "packages/LoomTelegram/.build/devtools"
+            stamp = cache / "loomc-telegram.stamp"
+            self.assertEqual(stamp.read_text(), str(path / "loomc-telegram"))
+            write_script(path / "swift", "exit 1\n")
+            self.assertEqual(self.run_wrapper(root, path, LOOM_FORCE_BUILD="1").returncode, 1)
+            self.assertFalse(stamp.exists())
+            self.assertEqual((cache / "loomc-telegram.stamp.key").read_text(), "")
+            self.assertFalse(list(cache.glob("loomc-telegram.stamp.[0-9]*")))
+            self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 3)
+
     def test_rust_comparison_scripts_do_not_invalidate_the_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             root, path = self.prepare_wrapper(folder)
@@ -206,7 +273,7 @@ fi
 
             def check_cached():
                 result = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")
-                self.assertEqual((result.returncode, result.stdout), (0, "ran docs\n"), result.stderr)
+                self.assertEqual((result.returncode, result.stdout), (0, "ran contracts\n"), result.stderr)
 
             script.write_text("second\n", encoding="utf-8")
             check_cached()
@@ -233,6 +300,9 @@ fi
     def test_only_standalone_rust_example_edits_reuse_the_cli(self):
         self.check_standalone("examples/compare.rs", "x86_64-unknown-linux-gnu")
 
+    def test_bridge_dependencies_without_a_hash(self):
+        self.check_standalone("tests/request.rs", "aarch64-apple-darwin")
+
     def test_nested_rust_modules_reuse_the_cli_only_when_unused(self):
         for relative in ("tests/position_suite/change_location_tests.rs", "examples/compare/speed.rs",
                          "tests/position_suite/support/mod.rs"):
@@ -241,13 +311,17 @@ fi
 
     def check_standalone(self, relative, target=""):
         with tempfile.TemporaryDirectory(prefix="Cargo workspace ") as folder:
-            root, path = self.prepare_wrapper(folder)
+            darwin = target.endswith("-apple-darwin")
+            if darwin:
+                root, path = self.prepare_wrapper(folder, "Darwin", "libloom_bridge.dylib")
+            else:
+                root, path = self.prepare_wrapper(folder)
             test = root / "rust/widget-wire" / relative
             nested = test.parent / "common/mod.rs"
             source = root / "rust/app/src/lib.rs"
             deps = root / "rust/target" / target / "release/libtelegram_rust.d"
             bridge = root / "packages/Loom/rust/bridge/src/lib.rs"
-            archive = deps.with_suffix(".a")
+            archive = deps.with_suffix(".dylib" if darwin else ".a")
             for file in (test, nested, source, deps, bridge):
                 file.parent.mkdir(parents=True, exist_ok=True)
             (root / "rust/.gitignore").write_text("/target/\n")
@@ -265,7 +339,7 @@ fi
 
             module = source.with_name("module.rs")
             module.write_text("module")
-            rustc = deps.parent / "deps/telegram_rust-1.d"
+            rustc = deps.parent / "deps" / ("telegram_rust.d" if darwin else "telegram_rust-1.d")
             rustc.parent.mkdir()
             write_script(path / "cargo", 'echo telegram_rust; echo loom_bridge\n')
             rustc.write_text(rule(source))
@@ -299,6 +373,17 @@ fi
                 cached(3)
             deps.write_text(complete)
             cached(0)
+            if darwin:
+                hashed = rustc.with_name("telegram_rust-1.d")
+                for extra_input in (None, rustc, hashed):
+                    with self.subTest(extra_input=extra_input):
+                        for record in (rustc, hashed):
+                            record.write_text(rule(source, test) if record == extra_input else rule(source))
+                        self.assertEqual(self.run_wrapper(root, path, LOOM_FORCE_BUILD="1").returncode, 0)
+                        test.write_text("third")
+                        cached(3 if extra_input else 0)
+                        test.write_text("second")
+                hashed.unlink()
             test.unlink()
             cached(3)
             test.symlink_to(source)
@@ -326,12 +411,43 @@ fi
                     test.write_text("third")
                     cached(3)
 
+    def test_cache_follows_the_native_mac_color_target(self):
+        for system, library, environment, native in (
+            ("Darwin", "libloom_bridge.dylib", {}, True),
+            ("Darwin", "libloom_bridge.dylib", dict(LOOM_PORTABLE="1"), False),
+            ("Darwin", "libloom_bridge.dylib", dict(LOOM_PORTABLE="1", TELEGRAM_ENGINE="engine"), True),
+            ("Linux", "libloom_bridge.a", {}, False),
+            ("MINGW64_NT", "loom_bridge.lib", {}, False),
+        ):
+            with self.subTest(system=system, environment=environment), tempfile.TemporaryDirectory() as folder:
+                root, path = self.prepare_wrapper(folder, system, library)
+
+                def run(expected=0, **flags):
+                    result = self.run_wrapper(root, path, **environment, **flags)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+
+                for name, needed in (("Package.swift", native), ("Sources/PlatformColorMac/Color.swift", native),
+                                     ("Sources/PlatformAudioMac/Audio.swift", False)):
+                    with self.subTest(source=name):
+                        source = root / "packages/PlatformMac" / name
+                        source.parent.mkdir(parents=True, exist_ok=True)
+                        source.write_text("first\n", encoding="utf-8")
+                        subprocess.run(["git", "-C", str(root), "add", "--", str(source)], check=True)
+                        run()
+                        run(LOOM_CLI_NO_BUILD="1")
+                        source.write_text("second\n", encoding="utf-8")
+                        run(3 if needed else 0, LOOM_CLI_NO_BUILD="1")
+                        run()
+                        run(LOOM_CLI_NO_BUILD="1")
+                        source.unlink()
+                        run(3 if needed else 0, LOOM_CLI_NO_BUILD="1")
+
     def test_invalidates_cache_after_edits_and_deletions(self):
         names = ("Words.swift", "Space File.swift", "Слово.swift",
                  "Line\nBreak.swift", "Текст с пробелами.swift")
         cases = [("Loom", name) for name in names]
         cases += [(package, "Sample.swift") for package in
-                  ("NumberPluralization", "PlatformServices", "Strings", "LoomCompilerXPC")]
+                  ("PlatformServices", "Strings", "LoomCompilerXPC")]
         cases += [("Strings", "Слово.swift"), ("PlatformServices", "Line\nBreak.swift")]
         for package, name in cases:
             for tracked in (True, False):
@@ -348,12 +464,12 @@ fi
                         subprocess.run(["git", "-C", str(repository), "add", "--", str(relative)], check=True)
                     source.write_text("second\n", encoding="utf-8")
                     built = self.run_wrapper(root, path)
-                    self.assertEqual((built.returncode, built.stdout), (0, "ran docs\n"), built.stderr)
+                    self.assertEqual((built.returncode, built.stdout), (0, "ran contracts\n"), built.stderr)
                     unchanged = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")
                     source.write_text("third\n", encoding="utf-8")
                     changed = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")
                     rebuilt = self.run_wrapper(root, path)
-                    self.assertEqual((rebuilt.returncode, rebuilt.stdout), (0, "ran docs\n"), rebuilt.stderr)
+                    self.assertEqual((rebuilt.returncode, rebuilt.stdout), (0, "ran contracts\n"), rebuilt.stderr)
                     after_rebuild = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")
                     source.unlink()
                     deleted = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")

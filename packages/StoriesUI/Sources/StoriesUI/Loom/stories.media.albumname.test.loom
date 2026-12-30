@@ -134,3 +134,36 @@ test "discarding a pending album title ignores late replies" {
     expectCall("ui.done", count: 1)
     expectCall("ui.info", count: 0)
 }
+
+test "an over-limit album title shakes and cancel after finish is ignored" {
+    handle("appear")
+    set(name: padEnd("", 17, "a"))
+    tap("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.publish", count: 0)
+    expect(!saving)
+    set(name: "Trips", finished: true)
+    tap("secondary")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "spaces around an album name are not sent and do not count to its limit" {
+    handle("appear")
+    type("name", " Summer trip 2026 ")
+    handle("submit", args: ["name"])
+    expectCall("ui.shake", count: 0)
+    expectCall("ui.publish", args: ["Summer trip 2026"], count: 1)
+    handle("saved")
+    expectCall("ui.done", args: ["Summer trip 2026"], count: 1)
+}
+
+test "the original album name with a space added is not sent as a rename" {
+    scenario("renaming")
+    handle("appear")
+    type("name", " ")
+    expect(!hasDraft())
+    handle("submit", args: ["name"])
+    expectCall("ui.publish", count: 0)
+    expectCall("ui.done", args: [], count: 1)
+}

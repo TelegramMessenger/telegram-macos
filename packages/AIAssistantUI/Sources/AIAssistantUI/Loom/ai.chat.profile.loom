@@ -14,10 +14,12 @@ state id = 0
 state chat = ["ready": false, "title": "", "mainTitle": "", "main": true, "project": "", "projects": [], "pinned": false, "chatList": false, "peer": false, "agents": [], "custom": []] from aiProfile.chat(id)
 
 func agentDetail(agent) = join(filter(agent.hooks ?? [], t => t != ""), ", ")
-func candidates() = profileCandidates(chat.custom, map(chat.agents, "id"))
+func candidates() = profileCandidates(chat.custom, map(chat.agents, "id") + changing)
+func canRemove(agent) = any(chat.agents, a => a.id == agent) && !contains(changing, agent)
 func otherProjects() = map(filter(chat.projects, p => p != chat.project), p => ["title": p, "id": p])
 func pickedAgentName() = first(filterEq(chat.agents, "id", picked)).name != "" ? first(filterEq(chat.agents, "id", picked)).name : l10n("AIConversation.ProfileController.Agent")
 state picked = 0
+state changing = []
 
 func confirmDeleteChat() {
     ui.confirm("deleteChat", l10n("AIConversation.ProfileController.DeleteChat"), l10n("AIConversation.ProfileController.DeleteChatConfirm", chat.title), l10n("AIConversation.ProfileController.Delete"))
@@ -32,16 +34,27 @@ on project(choice) {
     if choice == "__new" { aiProfile.newProject(id) } else { aiProfile.move(id, choice == "__none" ? "" : choice) }
 }
 on addAgent(agent) {
-    try { await aiProfile.addAgent(id, agent) }
-    catch error { if error != "cancelled" { ui.info(error) } }
+    if !contains(changing, agent) {
+        changing = changing + [agent]
+        try { await aiProfile.addAgent(id, agent) }
+        catch error { if error != "cancelled" { ui.info(error) } }
+        changing = filter(changing, a => a != agent)
+    }
 }
 on agentMenu(choice) {
-    let name = pickedAgentName()
-    ui.confirm("removeAgent", l10n("AIConversation.ProfileController.RemoveAgent", name), l10n("AIConversation.ProfileController.RemoveAgentInfo", name, chat.title), l10n("AIConversation.ProfileController.Remove"))
+    if canRemove(picked) {
+        let name = pickedAgentName()
+        ui.confirm("removeAgent", l10n("AIConversation.ProfileController.RemoveAgent", name), l10n("AIConversation.ProfileController.RemoveAgentInfo", name, chat.title), l10n("AIConversation.ProfileController.Remove"))
+    }
 }
 on removeAgent() {
-    try { await aiProfile.removeAgent(id, picked) }
-    catch error { if error != "cancelled" { ui.info(error) } }
+    let agent = picked
+    if canRemove(agent) {
+        changing = changing + [agent]
+        try { await aiProfile.removeAgent(id, agent) }
+        catch error { if error != "cancelled" { ui.info(error) } }
+        changing = filter(changing, a => a != agent)
+    }
 }
 
 on open(row) {

@@ -98,7 +98,7 @@ final class StoryInputBar {
         guard let arguments else { return }
         let recording = recordings.last.flatMap { $0.removing ? nil : $0 }
         if let recorder = state.inputRecording {
-            guard recording == nil, let parent = arguments.context.hostWindow as? RecorderWindow,
+            guard recording == nil, let parent = arguments.context.hostWindow as? HandlerWindow,
                   let overlay = StoryRecorderOverlayWindowController(bar: self, recorder: recorder, arguments: arguments, parent: parent, animated: animated) else { return }
             recordings.append(overlay)
         } else if let recording {
@@ -189,14 +189,12 @@ final class StoryInputBar {
     }
 
     func inputFrame(id: String) -> CGRect? {
-        guard id == "reply.action" || id == "reply.attach" || id == "live.action" || id == "live.like" else { return nil }
+        guard id == "reply.action" || id == "reply.attach" || id == "reply.like" || id == "live.action" || id == "live.like" else { return nil }
         let path = id.split(separator: ".")
         guard case let .record(bar)? = screen.view.value(of: "bar"), bar["ready"]?.isTruthy == true,
               case let .record(mode)? = bar[String(path[0])],
-              case let .record(frame)? = mode[String(path[1])],
-              let x = frame["x"]?.asDouble, let y = frame["y"]?.asDouble,
-              let w = frame["w"]?.asDouble, let h = frame["h"]?.asDouble else { return nil }
-        return CGRect(x: x + (mode["shift"]?.asDouble ?? 0), y: y, width: w, height: h)
+              let frame = StoryStagePlacement.rect(mode[String(path[1])]) else { return nil }
+        return frame.offsetBy(dx: CGFloat(mode["shift"]?.asDouble ?? 0), dy: 0)
     }
 
     func show(_ action: String, anchor id: String) {
@@ -317,6 +315,8 @@ final class StoryInputBar {
         if let selected {
             setReaction(selected, state: state, appear: true, animated: true)
             StoryInputReactionEffect.play(like, in: likeAnchor, context: arguments.context)
+        } else {
+            likeAnchor.removeFromSuperview()
         }
         if kind == .reply {
             composer?.updateInputState(animated: true)
@@ -334,7 +334,7 @@ final class StoryInputBar {
     }
 
     var likeAnchor: LoomPresentationHost {
-        controlAnchor(id: kind == .reply ? "reply.likeLayer" : "channel.likeLayer")
+        controlAnchor(id: kind == .reply ? "reply.like" : "channel.like")
     }
 
     func updateReaction(_ story: StoryContentItem, state: StoryInteraction.State, animated: Bool) {

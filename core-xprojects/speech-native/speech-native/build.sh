@@ -76,6 +76,10 @@ cp "$SOURCE_DIR/src/lib.rs" "$ENGINE_CARGO_DIR/src/"
 fetch_source() {
     local name="$1" revision="$2" checkout="$ENGINE_CARGO_DIR/upstream/$1"
     if [ -d "$checkout/.git" ] && [ "$(git -C "$checkout" rev-parse HEAD)" = "$revision" ]; then
+        if [ ! -f "$checkout/Cargo.toml" ] || [ ! -f "$checkout/src/lib.rs" ]; then
+            git -C "$checkout" ls-files --deleted -z -- Cargo.toml include src |
+                git -C "$checkout" checkout-index --stdin -z
+        fi
         return
     fi
 

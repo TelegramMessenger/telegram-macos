@@ -264,7 +264,8 @@ Text(title).onTap { emit("Separator()") }''')
         qualified = self.screen("qualified", 'import parts from "./other.loom"\nparts.Row()')
         self.assertEqual(self.screens(), {plain: ("Label",), qualified: ("Icon",)})
 
-    def test_protection_follows_importer_for_tests_and_shots(self):
+    @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
+    def test_protection_follows_importer_for_tests_and_shots(self, _):
         folder = self.root / "packages/LoomAppKit/Sources/LoomAppKit/Loom"
         self.screen("part", "component Part() { Page() }", folder)
         protected = self.screen("modal.chrome", 'import "./part.loom"\nPart()', folder)
@@ -404,7 +405,8 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertCountEqual(profiles.values(), [self.root, root])
         self.assertCountEqual(calls, [self.root, root] * 2)
 
-    def test_shot_trees_are_staged_on_the_cache_volume(self):
+    @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
+    def test_shot_trees_are_staged_on_the_cache_volume(self, _):
         file = self.screen("plain", "Page()")
         digest = verify.hashlib.sha256(b"fixture").hexdigest()
         cached = verify.tree_cache(digest)
@@ -438,7 +440,8 @@ Text(title).onTap { emit("Separator()") }''')
             self.assertIn("incomplete", verify.explain_pixels(before, after))
 
     @patch.dict(verify.packer, test_contracts=lambda: [])
-    def test_empty_shot_keeps_goldens(self):
+    @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
+    def test_empty_shot_keeps_goldens(self, _):
         self.screen("plain", "Page()").with_suffix(".mock.loom").touch()
         verify.GOLDENS.mkdir()
         path = verify.golden_path("builtin")
@@ -451,7 +454,7 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertEqual(path.read_text(), "original")
 
     def fake_desktop_runner(self):
-        runner = self.root / "LoomDesktop"
+        runner = self.root / "LoomDesktop.exe"
         runner.write_text("#!/bin/sh\nexit 0\n")
         runner.chmod(0o755)
         return runner
@@ -464,13 +467,13 @@ Text(title).onTap { emit("Separator()") }''')
 
         def run(command, env):
             seen.append((command, env.get("LOOM_HEADLESS")))
-            self.assertEqual(command[1], "--test")
-            self.assertEqual(command[2], screen)
-            self.assertEqual(command[3], "--prelude")
+            self.assertEqual(command, ["native-bash", str(self.root / "tools/loom/loom"), "test", screen,
+                                       "--repo", self.root, "--profile", self.prelude])
             self.assertNotIn("--strings", command)
             return 1, "FAIL assertion expected 1 == 2"
 
-        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run):
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner)), patch.object(verify, "run", side_effect=run), \
+                patch("native_bash.sys.platform", "win32"), patch("native_bash.bridge_bash", return_value="native-bash"):
             problems, shots = verify.check_test(screen, "tdesktop", None, {False: self.prelude, True: self.prelude})
         self.assertEqual(shots, {})
         self.assertEqual(len(problems), 1)
@@ -483,10 +486,11 @@ Text(title).onTap { emit("Separator()") }''')
         screen.with_suffix(".test.loom").touch()
         screen.with_suffix(".mock.loom").touch()
         missing = self.root / "missing-LoomDesktop"
-        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(missing)):
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(missing)), patch.object(verify, "run", return_value=(0, "")) as run:
             test_errors, _ = verify.check_test(screen, "builtin", None, {})
             shot_errors, _ = verify.check_shots(screen, "builtin", None, {})
-        self.assertTrue(any("LoomDesktop runner is unavailable" in e for e in test_errors))
+        self.assertEqual(test_errors, [])
+        self.assertEqual(run.call_args.args[0], verify.loom_command("test", screen, "--repo", self.root))
         self.assertTrue(any("LoomDesktop runner is unavailable" in e for e in shot_errors))
 
     def test_desktop_report_keeps_the_first_failed_assertion_after_runner_output(self):
@@ -524,10 +528,12 @@ Text(title).onTap { emit("Separator()") }''')
         seen_themes = []
 
         def run_changed_layout(command, env):
-            is_prior = Path(command[1]).is_relative_to(prior_root)
-            if "--validate" in command:
+            if "validate" in command:
+                self.assertIn("--json", command)
+                is_prior = command[command.index("--repo") + 1] == prior_root
                 issues = [] if is_prior else [{"rule": "clipping", "element": "Title", "detail": "overflow", "theme": "dark"}]
-                return 0, json.dumps(issues)
+                return 0, json.dumps({"ok": True, "findings": issues})
+            is_prior = Path(command[1]).is_relative_to(prior_root)
             if is_prior:
                 self.assertEqual(command[command.index("--strings") + 1], prior_strings)
             else:
@@ -550,7 +556,7 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertTrue(any(t == f"{themes}:Night" for t in seen_themes))
 
         def run_missing_night(command, env):
-            if "--validate" in command:
+            if "validate" in command:
                 return 0, "[]"
             theme = command[command.index("--theme") + 1]
             if theme.endswith(":Day"):
@@ -563,7 +569,7 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertTrue(any("missing or empty tree plain-default.png.json" in p for p in missing_problems), missing_problems)
 
         def run_unreadable_validate(command, env):
-            if "--validate" in command:
+            if "validate" in command:
                 return 0, "[warning] GPU fallback active\nnot json"
             Path(command[command.index("--shot") + 1]).write_bytes(b"png")
             return 0, ""
@@ -590,17 +596,24 @@ Text(title).onTap { emit("Separator()") }''')
         def run(command, env):
             if command[:2] == ["loomc-telegram", "export-profile"]:
                 command[2].mkdir()
+                (command[2] / "profile.json").write_text("{}")
                 (command[2] / "prelude.loom").write_text(f"{Path(env['LOOM_SKIN_SOURCE']).name} {env.get('LOOM_SKIN_PROTECTED')}")
                 return 0, ""
-            option = next(name for name in ("--test", "--validate", "--shot") if name in command)
-            file = command[2] if option == "--test" else command[1]
-            prelude = command[command.index("--prelude") + 1]
+            option = next(name for name in ("test", "validate", "--shot") if name in command)
+            file = command[1] if option == "--shot" else command[command.index(option) + 1]
+            if option == "--shot":
+                prelude = command[command.index("--prelude") + 1]
+            else:
+                self.assertEqual(command[:command.index(option) + 1], verify.loom_command(option))
+                self.assertEqual(command[command.index("--repo") + 1], self.root)
+                prelude = command[command.index("--profile") + 1] / "prelude.loom"
+                manifest = json.loads((prelude.parent / "profile.json").read_text())
+                self.assertEqual(manifest["modules"], {"telegram:shared": "modules/shared.loom"})
             self.assertTrue((prelude.parent / "TelegramLibraries.json").is_file() and (prelude.parent / "modules/shared.loom").is_file())
             drawn.add((option, file, prelude.read_text()))
-            self.assertEqual(command.count("--strings"), 0 if option == "--validate" else 1)
-            if option != "--validate":
-                self.assertEqual(command[command.index("--strings") + 1], strings)
+            self.assertEqual(command.count("--strings"), int(option == "--shot"))
             if option == "--shot":
+                self.assertEqual(command[command.index("--strings") + 1], strings)
                 command[command.index("--shot") + 1].write_bytes(b"png")
                 command[command.index("--tree") + 1].write_text("[]")
             return 0, "[]"
@@ -608,8 +621,8 @@ Text(title).onTap { emit("Separator()") }''')
         with patch.dict(os.environ, LOOM_DESKTOP_BIN=str(runner), LOOM_BIN="loomc-telegram"), \
                 patch.object(verify, "compose", return_value=([], {})), patch.object(verify, "run", side_effect=run):
             problems = verify.verify("tdesktop", False, None, self.screens())
-        self.assertFalse([problem for problem in problems if "LoomDesktop" in problem], problems)
-        self.assertEqual(drawn, {("--test", protected, "tdesktop 1"), *((option, ordinary, "tdesktop None") for option in ("--test", "--validate", "--shot"))})
+        self.assertEqual(problems, [])
+        self.assertEqual(drawn, {("test", protected, "tdesktop 1"), *((option, ordinary, "tdesktop None") for option in ("test", "validate", "--shot"))})
 
     def test_relative_desktop_runner_keeps_the_directory_it_was_found_in(self):
         relative = str(Path("bin") / "LoomDesktop")
@@ -618,9 +631,12 @@ Text(title).onTap { emit("Separator()") }''')
 
     def test_desktop_runner_is_found_by_the_name_the_system_gives_it(self):
         executable = str(self.root / "LoomDesktop.exe")
-        environment = {key: value for key, value in os.environ.items() if key != "LOOM_DESKTOP_BIN"}
+        environment = dict(os.environ, LOOM_BIN="loomc-telegram")
+        environment.pop("LOOM_DESKTOP_BIN", None)
         with patch.dict(os.environ, environment, clear=True), \
                 patch("shutil.which", side_effect=lambda name: executable if name == "LoomDesktop" else None):
+            with patch.object(platform, "mac_ver", return_value=("", (), "")):
+                self.assertTrue(verify.use_desktop_runner())
             self.assertEqual(verify.desktop_runner_path(), Path(executable))
 
     def test_mock_scenarios_parses_mock_loom_and_keeps_default_for_both_formats(self):
@@ -642,7 +658,7 @@ Text(title).onTap { emit("Separator()") }''')
         validated = []
 
         def run(command, env):
-            if "--validate" in command:
+            if "validate" in command:
                 validated.append(command[command.index("--scenario") + 1] if "--scenario" in command else "default")
                 return 0, "[]"
             command[command.index("--shot") + 1].write_bytes(b"image")
@@ -706,7 +722,7 @@ Text(title).onTap { emit("Separator()") }''')
         path.write_text('[{"id":"previous"}]')
 
         def run(command, env):
-            if "--validate" in command:
+            if "validate" in command:
                 return 0, "[]"
             shot = command[command.index("--shot") + 1]
             dark = shot.stem.endswith("-dark")

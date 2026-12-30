@@ -10,20 +10,13 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private func historyHost(in window: TestWindow, interaction: ChatInteraction) throws -> ChatLoomHistoryListHost {
-        let model = ChatLoomHistoryModel(frame: CGRect(origin: .zero, size: window.frame.size))
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.mount(model.container)
-        return host
-    }
-
     private func history(width: CGFloat = 460, height: CGFloat, count: Int, groupId: Int64 = 772, title: String = "History",
                          text: @escaping (Int) -> String = { "History message \($0) with text that wraps in a narrow window" })
         throws -> (TestWindow, ChatLoomHistoryListHost, (Int, CGFloat) throws -> ChatCompactTextItem, [CGFloat]) {
         applyMacEnglishStrings()
         let window = UITestBootstrap.window(size: CGSize(width: width, height: height), deferred: false)
         let group = try resizeConversation(id: groupId, title: title)
-        let host = try historyHost(in: window, interaction: group.interaction), presentation = theme.new()
+        let host = try UITestBootstrap.historyHost(group.interaction.context, in: window, size: window.frame.size).host, presentation = theme.new()
         func row(_ id: Int, _ width: CGFloat) throws -> ChatCompactTextItem {
             let message = group.message(Int32(id), incoming: id % 3 != 0, text: text(id))
             let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: width, height: height), entry: bubbleTestEntry(message, isRead: false), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
@@ -61,7 +54,7 @@ extension ChatHistoryMediaModeTests {
                 for split in [rows.count, 40] {
                     let window = UITestBootstrap.window(size: CGSize(width: 460, height: 500), deferred: false)
                     defer { window.close() }
-                    let host = try historyHost(in: window, interaction: group.interaction), view = host.surfaceView
+                    let host = try UITestBootstrap.historyHost(group.interaction.context, in: window, size: window.frame.size).host, view = host.surfaceView
                     host.model.contentInsets = PlatformEdgeInsets(top: 48, left: 0, bottom: 56, right: 0)
                     host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.prefix(split).enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
                     view.set("rows", .list(host.list.rows.enumerated().map { index, value in
@@ -94,7 +87,7 @@ extension ChatHistoryMediaModeTests {
             let frame = CGRect(x: 0, y: 0, width: 460, height: 300)
             let window = UITestBootstrap.window(size: frame.size, deferred: false)
             defer { window.close() }
-            let host = try historyHost(in: window, interaction: interaction)
+            let host = try UITestBootstrap.historyHost(interaction.context, in: window, size: window.frame.size).host
             let view = try XCTUnwrap(host.list.loomView)
             let original = plainTextMessage(chat: peer, text: "Meet on Saturday")
             let quote = EngineMessageReplyQuote(text: "Saturday", offset: 8, entities: [], media: nil)
@@ -162,7 +155,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(view.renderPasses, passes)
         let emptyWin = UITestBootstrap.window(size: CGSize(width: 460, height: 300), deferred: false)
         defer { emptyWin.close() }
-        let emptyHost = try historyHost(in: emptyWin, interaction: try resizeConversation(id: 773, title: "Empty").interaction)
+        let emptyHost = try UITestBootstrap.historyHost(resizeConversation(id: 773, title: "Empty").interaction.context, in: emptyWin, size: emptyWin.frame.size).host
         emptyHost.surfaceLayout(frame: NSRect(x: 0, y: 0, width: 520, height: 300), insets: emptyHost.model.contentInsets)
         XCTAssertFalse(emptyHost.hasPendingDrawnResizeRefresh)
     }

@@ -95,7 +95,9 @@ on fieldKey(name, id, send) {
 }
 
 on primary() {
-    if !checking {
+    if codeLength == 0 {
+        ui.shake("code")
+    } else if !checking {
         checking = true
         button = ["loading": true]
         try {

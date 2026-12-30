@@ -77,7 +77,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
         let comments: ChatCompactChrome.Comments?
         if bubbled {
             guard var layout = ChatCompactChrome.layout(parent, itemType: itemType, interaction: interaction, presentation: presentation, isIncoming: isIncoming) else { return nil }
-            if let info = parent.forwardInfo,
+            if let info = parent.shownForward,
                files[0].2 != .music || (info.source?.isChannel == true && info.author?.id == info.source?.id) {
                 layout.forward = ChatCompactForward.source(parent, entry: first, interaction: interaction, presentation: presentation, incoming: isIncoming)
                 guard layout.forward != nil else { return nil }

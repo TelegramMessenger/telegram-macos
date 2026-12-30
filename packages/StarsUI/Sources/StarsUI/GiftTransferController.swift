@@ -3,7 +3,6 @@ import AppAnalytics
 import Foundation
 import LoomUI
 import TelegramUtils
-import FeatureNavigation
 import HiddenChats
 import InputDataUI
 import SwiftSignalKit
@@ -168,7 +167,11 @@ public func giftTransferBlockchainOption(context: any AccountContextProtocol, wi
         let presentation = analyticsContext.beginPresentation()
         let data = ModalAlertData(title: nil, info: L.gift.withdrawText(gift.title + " #\(gift.number)"), description: nil, ok: L.gift.withdrawProceed, options: [], header: TransferUniqueGiftHeader.header(gift: gift, toPeer: context.myPeer.map(EnginePeer.init), context: context), footer: makeStarGiftAttributesFooter(gift: gift), width: 340, showCloseButton: true)
         showModalAlert(for: window, data: data, completion: { _ in
-            let withdrawal = { context.engine.payments.requestStarGiftWithdrawalUrl(reference: reference, password: $0) |> deliverOnMainQueue |> afterNext { LinkHooks.openExternalLink($0, false) } }
+            let withdrawal = { (password: String?) in
+                context.engine.payments.requestStarGiftWithdrawalUrl(reference: reference, password: password)
+                |> deliverOnMainQueue
+                |> afterNext { LinkHooks.openExternalLink($0, false) }
+            }
             let needsPassword: Signal<String, RequestStarGiftWithdrawalError> = .fail(.requestPassword)
             let availability = context.engine.payments.checkStarGiftWithdrawalAvailability(reference: reference)
                 |> map { _ in "" }
@@ -180,7 +183,9 @@ public func giftTransferBlockchainOption(context: any AccountContextProtocol, wi
             request.set(analyticsContext.preservingPresentation(pendingToast(answer, for: window)).start(error: { error in
                 presentGiftWithdrawalError(context: context, window: window, error: error, requestPassword: {
                     requestGiftPassword(context: context, window: window, title: L.gift.withdrawTitle, analyticsContext: analyticsContext) { password in
-                        withdrawal(password) |> ignoreValues |> mapError(\.passwordPageText)
+                        withdrawal(password)
+                        |> ignoreValues
+                        |> mapError(\.passwordPageText)
                     }
                 }, analyticsContext: analyticsContext, floodText: L.login.floodWait)
             }))
@@ -192,12 +197,18 @@ extension RequestStarGiftWithdrawalError {
     var passwordPageText: String {
         let rules = L.gift.withdrawSecurityRequirements.replacingOccurrences(of: "**", with: "")
         switch self {
-        case .invalidPassword: return "wrong"
-        case .limitExceeded: return L.login.floodWait
-        case let .serverProvided(text): return text
-        case .requestPassword, .generic: return ""
-        case .twoStepAuthMissing: return rules
-        case .twoStepAuthTooFresh, .authSessionTooFresh: return rules + L.gift.withdrawComeBackLater
+        case .invalidPassword:
+            return "wrong"
+        case .limitExceeded:
+            return L.login.floodWait
+        case let .serverProvided(text):
+            return text
+        case .requestPassword, .generic:
+            return ""
+        case .twoStepAuthMissing:
+            return rules
+        case .twoStepAuthTooFresh, .authSessionTooFresh:
+            return rules + L.gift.withdrawComeBackLater
         }
     }
 }
@@ -223,8 +234,9 @@ private func presentGiftWithdrawalError(context: any AccountContextProtocol, win
             let presentController: (LoomScreenHost, Bool, Bool) -> Void = { controller, _, animated in
                 controller.analyticsContext = analyticsContext
                 let navigation = context.bindings.rootNavigation()
-                if animated { navigation.push(controller) }
-                else { navigation.stackInsert(controller, at: navigation.stack.count) }
+                if !animated {
+                    navigation.stackInsert(controller, at: navigation.stack.count)
+                } else { navigation.push(controller) }
             }
             if let controller = LoomScreens.controller("settings.twostep", context: context, native: ["presentController": presentController]) as? LoomScreenHost {
                 presentController(controller, false, true)

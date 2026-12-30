@@ -104,6 +104,33 @@ test "a prepaid launch spins in the button and keeps the modal open until it ans
     expectCall("ui.alert", count: 1)
 }
 
+test "a prepaid launch without an answer can be closed after 30 seconds and is not started twice" {
+    scenario("prepaid")
+    handle("launch")
+    advance(29999)
+    expect(!closable)
+    advance(1)
+    expect(closable && button.loading)
+    handle("launch")
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("giveaway.purchase", count: 1)
+}
+
+test "a prepaid launch that failed and is started again waits its own 30 seconds" {
+    scenario("prepaid")
+    handle("launch")
+    advance(10000)
+    handle("purchaseResult", args: ["failed"])
+    expect(closable)
+    handle("launch")
+    advance(20000)
+    expect(!closable)
+    advance(9999)
+    expect(!closable)
+    advance(1)
+    expect(closable && button.loading)
+}
+
 test "a paid launch spins in the button while the invoice loads and can still be closed" {
     set(setup: [
         "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
@@ -225,4 +252,36 @@ test "an unavailable prize combination explains why Start did nothing" {
     handle("primary")
     expectCall("giveaway.purchase", count: 0)
     expectCall("ui.alert", count: 1)
+}
+
+test "spaces around an additional prize are not sent with the giveaway" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    set(additionalPrizes: true, quantity: 5, months: 6, prize: "  Tesla \n")
+    expect(draft().prize == "Tesla")
+}
+
+test "a giveaway whose payment is still on its way stays busy and is not paid twice" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    handle("launch")
+    handle("purchaseResult", args: ["pending"])
+    expect(button.loading && closable && !canSubmit)
+    handle("launch")
+    expectCall("giveaway.purchase", count: 1)
+    expectCall("ui.alert", count: 0)
+}
+
+test "a failed pending giveaway can be retried after its answer" {
+    set(buying: true, canSubmit: false, button: ["loading": true])
+    handle("purchaseResult", args: ["pending"])
+    expect(!canSubmit && buying && button.loading)
+    handle("purchaseResult", args: ["cancelled"])
+    expect(canSubmit && !buying && !button.loading)
 }

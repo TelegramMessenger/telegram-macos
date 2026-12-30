@@ -1,3 +1,4 @@
+import InAppSettings
 import AppWiring
 import InputDataUI
 import ChatListUI
@@ -83,6 +84,7 @@ if let root = ApiEnvironment.containerURL?.path {
     DeveloperFreshLogin.prepareAccounts(rootPath: root)
 }
 #endif
+if let folder = ApiEnvironment.containerURL { DeviceSettings.prepareWindow(in: folder) }
 if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }
 
 if let groupURL = ApiEnvironment.legacyContainerURL {

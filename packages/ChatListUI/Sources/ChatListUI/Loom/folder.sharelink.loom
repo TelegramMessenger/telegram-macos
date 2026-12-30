@@ -132,8 +132,10 @@ on linkAction(action) {
 }
 
 on renamed(name) {
-    draftTitle = name
-    modalTitle = name == "" ? "ShareFolder.Title" : name
+    if !pending && name != nil {
+        draftTitle = trim(name)
+        modalTitle = draftTitle == "" ? "ShareFolder.Title" : draftTitle
+    }
 }
 
 on primary() {
@@ -141,7 +143,7 @@ on primary() {
         let selected = selectedIds()
         if count(selected) == 0 {
             emit("confirmDelete")
-        } else if draftTitle != link.title || count(selected) != count(link.peers) || !all(selected, id => contains(link.peers, id)) {
+        } else if draftTitle != (link.title ?? "") || count(selected) != count(link.peers) || !all(selected, id => contains(link.peers, id)) {
             pending = true
             emit("refreshButton")
             try {

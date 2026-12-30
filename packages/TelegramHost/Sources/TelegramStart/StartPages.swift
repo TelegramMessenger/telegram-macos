@@ -173,7 +173,7 @@ final class StartPages {
         isLoading = true
         _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peer)) |> deliverOnMainQueue).start(next: { [weak self] in
             self?.isLoading = false
-            self?.open(next.id, next.state, next.path, $0.map { ["peer": $0._asPeer()] } ?? [:])
+            self?.open(next.id, next.state, next.path, $0.map { ["peer": $0] } ?? [:])
         })
     }
 

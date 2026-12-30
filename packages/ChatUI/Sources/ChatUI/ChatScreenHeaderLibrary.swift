@@ -75,7 +75,7 @@ enum ChatScreenHeaderLibrary {
             search: interfaceState.searchMode.inSearch, hidePin: interfaceState.hidePinnedMessage,
             photo: interfaceState.managedBotNeedsPhoto, promo: promo != nil, translate: interfaceState.translateState?.canTranslate == true,
             fee: fee != nil, tags: interfaceState.savedMessageTags?.tags.count, requests: interfaceState.inviteRequestsPending,
-            requesters: interfaceState.inviteRequestsPendingPeers?.count,
+            requesters: interfaceState.header.inviteRequestsPendingPeers?.count,
             channel: channel.map { .init(admin: $0.adminRights != nil, creator: $0.flags.contains(.isCreator)) },
             topic: interfaceState.threadInfo.map { .init(closed: $0.isClosed, owned: $0.isOwnedByMe) },
             call: call?.data.map { .init(participants: $0.participantCount, joined: $0.groupCall != nil, scheduled: call?.activeCall.scheduleTimestamp != nil) },
@@ -90,7 +90,7 @@ enum ChatScreenHeaderLibrary {
             let translation = pinnedMessageId.message.flatMap {
                 interfaceState.translateState?.pinnedTranslationResult(for: $0, accountPeerId: chatInteraction.interactionContext.peerId)
             }
-            return .pinned(pinnedMessageId, translation, doNotChangeTable: interfaceState.chatLocation.threadId != nil)
+            return .pinned(pinnedMessageId, translation, unpins: chatInteraction.peerId.namespace == Namespaces.Peer.CloudUser || interfaceState.canPinMessageInPeer)
         }
 
         let value: ChatHeaderState.Value
@@ -104,7 +104,7 @@ enum ChatScreenHeaderLibrary {
         case "photo":
             value = .setBotPhoto
         case "requests":
-            guard let count = interfaceState.inviteRequestsPending, let peers = interfaceState.inviteRequestsPendingPeers else { return nil }
+            guard let count = interfaceState.inviteRequestsPending, let peers = interfaceState.header.inviteRequestsPendingPeers else { return nil }
             value = .pendingRequests(Int(count), peers)
         case "promo":
             guard let promo else { return nil }

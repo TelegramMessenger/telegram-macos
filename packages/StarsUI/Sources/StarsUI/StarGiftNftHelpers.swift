@@ -2,11 +2,14 @@ import Colors; import FoundationUtils
 import PlatformServices
 import TelegramCore
 import TelegramTheme
+import TelegramContext
+import InlineStickerLayer
 import InputDataUI
 import CurrencyFormat
 import LoomCore
 import LoomUI
 import LoomTelegram
+import SwiftSignalKit
 
 extension StarGift.UniqueGift.Attribute.Rarity {
     fileprivate var badge: (text: String, color: PlatformColor?) {
@@ -25,9 +28,6 @@ extension StarGift.UniqueGift.Attribute.Rarity {
             return (L.gift.uniqueRarityUncommon, PlatformColor(0x22B447))
         }
     }
-
-    public var badgeText: String { badge.text }
-    public var badgeColor: PlatformColor? { badge.color }
 }
 
 extension ProfileGiftsContext.State.StarGift {
@@ -84,7 +84,32 @@ func giftAuthorMenuItems(title: String, username: String?, about: EnginePeerCach
     }) { if $0.text == "open" { open() } }
 }
 
+func showGiftAuthorMenu(_ id: EnginePeer.Id?, _ context: any AccountContextProtocol, call: LoomCall, anchor: String? = nil, open: @escaping (EnginePeer) -> Void) {
+    typealias Item = TelegramEngine.EngineData.Item.Peer
+    guard let id else { return }
+    let details = context.engine.data.subscribe(Item.Peer(id: id), Item.AboutText(id: id))
+    _ = (details |> take(1) |> deliverOnMainQueue).startStandalone(next: { peer, about in
+        guard let peer, let view = (call.origin as? LoomView) ?? call.ownerScreen?.loomView else { return }
+        let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
+        let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { open(peer) }
+        if let anchor {
+            guard let popover = view.popoverAnchor(id: anchor), let event = Platform.current.input.currentEvent else { return }
+            LoomMenuHost.present(items, event: event, for: popover)
+        } else {
+            view.showMenu(items)
+        }
+    })
+}
+
 func collectibleRibbonHex(edge: Int32) -> [String] {
     let outer = theme.contentFilter.apply(PlatformColor(UInt32(bitPattern: edge) & 0xffffff))
     return GiftRibbonPalette.collectible(outer: outer).map { LoomColorHex.clampedSRGB($0) }
+}
+
+func giftPeerAvatars(context: any AccountContextProtocol, fallback: LoomImageSource? = nil, placeholderFont: @escaping (CGSize) -> LoomFont = { _ in .avatar(.text) }) -> any LoomPeerAvatarSource {
+    let avatars = LoomPeerAvatars.make(account: context.account, fallback: fallback ?? (context as? LoomUIContextProviding)?.loomImages, placeholderFont: placeholderFont)
+    avatars.inlineEmoji = { [weak context] id, size, tint in
+        context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
+    }
+    return avatars
 }

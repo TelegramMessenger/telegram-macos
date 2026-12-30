@@ -1,0 +1,56 @@
+test "The page measures the title it is given and centres it in the button" {
+    set(content: ["title": "Open Channel"])
+    expect(element("sponsoredTitle").exists)
+    expect(titleSpans() == [["text": "Open Channel", "size": 13, "weight": "medium", "color": "#ffffff"]])
+    expect(titleSize()[0] > 0 && titleSize()[0] < 300 && titleSize()[1] > 0 && titleSize()[1] < 40)
+    expect(element("sponsoredTitle").frame.width == titleSize()[0] && element("sponsoredTitle").frame.height == titleSize()[1])
+    expect(element("sponsoredTitle").frame.x == round((300 - titleSize()[0]) / 2))
+    expect(element("sponsoredTitle").frame.y == floor((40 - titleSize()[1]) / 2))
+}
+
+test "A longer title takes more room and stays on one line" {
+    set(content: ["title": "Open"])
+    expect(element("sponsoredTitle").frame.width == titleSize()[0] && titleSize()[0] < 60)
+    set(content: ["title": "Open the channel of the advertiser"])
+    expect(titleSize()[2] == 1)
+    expect(element("sponsoredTitle").frame.width == titleSize()[0] && titleSize()[0] > 150)
+}
+
+test "A title wider than the button starts at its leading edge" {
+    set(content: ["title": "Open the channel of the advertiser and read everything that was ever written in it"])
+    expect(titleSize()[0] > 300)
+    expect(element("sponsoredTitle").frame.x == 0)
+}
+
+test "Without a title the button draws no text" {
+    set(content: ["title": ""])
+    expect(!element("sponsoredTitle").exists)
+    expect(titleSpans() == [] && titleSize()[0] == 0)
+}
+
+test "A tap reaches the host, leaving fades the button and reports when it is gone" {
+    set(content: ["title": "Open Channel"])
+    tap("sponsoredButton")
+    expectEvent("activate", count: 1)
+    handle("leave")
+    expect(state("leaving"))
+    advance(200)
+    expectEvent("left", count: 1)
+}
+
+test "leaving ignores taps and duplicate leave calls, and an empty button does not activate" {
+    set(content: ["title": ""])
+    tap("sponsoredButton")
+    expectEvent("activate", count: 0)
+
+    set(content: ["title": "Open Channel"])
+    focus("sponsoredButton")
+    key("space")
+    expectEvent("activate", count: 1)
+    handle("leave")
+    handle("leave")
+    key("space")
+    advance(200)
+    expectEvent("activate", count: 1)
+    expectEvent("left", count: 1)
+}

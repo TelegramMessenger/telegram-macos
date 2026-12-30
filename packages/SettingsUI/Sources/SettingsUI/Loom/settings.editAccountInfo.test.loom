@@ -436,3 +436,57 @@ test "a missing save reply gives the inline bio editor back after 30 seconds" {
     advance(15000)
     expectCall("account.updateProfile", count: 2)
 }
+
+test "spaces after an unchanged bio send nothing on Done" {
+    set(about: "Mathematician  ")
+    handle("done")
+    expectCall("account.updateProfile", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a new bio is saved on Done without blank edges" {
+    set(about: "  Analyst \n")
+    handle("done")
+    expectCall("account.updateProfile", args: [nil, nil, "Analyst"], count: 1)
+}
+
+test "spaces added around the name or the bio are not an unsaved change" {
+    set(layout: 0)
+    expect(!hasDraft())
+    set(firstName: " " + firstName, lastName: lastName + "  ")
+    expect(!hasDraft())
+    set(about: about + "  ")
+    expect(!hasDraft())
+    handle("done")
+    expectCall("account.updateProfile", count: 0)
+    set(lastName: lastName + "x")
+    expect(hasDraft())
+}
+
+test "Return in the overview saves only the bio and stays, as Return in its field does" {
+    set(layout: 1)
+    handle("willAppear")
+    handle("input", args: ["about", "An analyst"])
+    handle("done")
+    expectCall("account.updateProfile", args: [nil, nil, "An analyst"], count: 1)
+    expectCall("ui.success", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(profileBar().hidden)
+}
+
+test "Return in an untouched overview does not close it" {
+    set(layout: 1)
+    handle("willAppear")
+    expect(profileBar().hidden)
+    handle("done")
+    expectCall("account.updateProfile", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a birthday with no answer gives the row back after 30 seconds" {
+    scenario("noAnswer")
+    handle("saveBirthday", args: ["birthday", 978307200])
+    advance(30000)
+    expect(savingBirthday == "")
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+}

@@ -1,5 +1,4 @@
 import Foundation
-import Strings
 import SwiftSignalKit
 import TelegramCore
 

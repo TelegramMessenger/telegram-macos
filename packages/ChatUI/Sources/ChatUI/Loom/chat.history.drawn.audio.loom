@@ -89,9 +89,26 @@ func audioRoundState(v) {
         "d": timer.clock(seconds < 0 ? ceil(seconds) : floor(seconds)), "mute": !playing, "unread": !v.consumed]
 }
 
+func transcribeTitle(tc) = tc.state == "collapsed" ? l10n("Chat.Voice.ShowTranscript")
+    : startsWith(tc.state ?? "", "expanded") ? l10n("VoiceOver.Common.Collapse") + " — " + l10n("AIAssistant.BuiltInCard.Transcript")
+    : l10n("ChatRecorder.OverlayWindow.ConvertToText")
+
+func transcribeValue(tc) = tc.pending ? l10n("VoiceOver.Common.Loading") : tc.state == "locked" ? l10n("VoiceOver.Common.Locked") : ""
+
+func namedTranscribe(a) = a.tc ? [...a, "tc": [...a.tc, "label": transcribeTitle(a.tc), "value": transcribeValue(a.tc)]] : a
+
+func transcriptActions(a) = a == nil || !a.tc ? []
+    : (a.transcript.preview ? [["title": l10n("Chat.Voice.ShowTranscript"), "audio": a.id, "part": "expandTranscript"]] : [])
+    + (a.tc.state == "possiblePending" ? [] : [["title": transcribeTitle(a.tc) + (a.tc.state == "locked" ? ", " + transcribeValue(a.tc) : ""), "audio": a.id, "part": "transcribe"]])
+
+func transcriptSpoken(b) = b.audio == nil || !b.audio.tc ? "" : join(filter([
+    join(map(filter(b.texts ?? [], p => p.k == "tr"), p => join(map(p.s ?? [], span => span.text ?? ""), "")), "\n"),
+    b.audio.tc.pending ? l10n("ChatRecorder.OverlayWindow.ConvertToText") + ", " + transcribeValue(b.audio.tc) : ""
+], part => part != ""), "\n")
+
 component AudioVoice(a, live, m = null, fl = nil, ft = false) {
     let v = audioVoicePresentation(a, live)
-    VoiceMessage(a: a.tc ? [...a, "ch": a.bs ?? 40] : a, m: m, v: fl || ft ? voiceFlight(v, fl, ft) : v)
+    VoiceMessage(a: a.tc ? [...namedTranscribe(a), "ch": a.bs ?? 40] : a, m: m, v: fl || ft ? voiceFlight(v, fl, ft) : v)
 }
 
 func voiceFlight(v, fl, ft) = [...v, "fl": fl, "ft": ft && v.transfer.unsent && !v.transfer.failed, "rv": fl ? fl.since : v.rv]
@@ -104,12 +121,13 @@ component AudioMusic(a, live) {
 component AudioFile(a, live) {
     let v = audioFilePresentation(a, live)
     DocumentFile(a: a, v: v)
+        .onTap { emit("chatAudio", a.id, "thumb") }.id("document.\(a.id)")
 }
 
 component AudioRound(a, live, ins = 0, m = null) {
     let v = audioRoundPresentation(live)
     let frame = videoMessageFrameAt(a.layout, live.eventIndex)
-    RoundVideoPlayer(a: a, v: frame == nil ? v : [...v, "frame": frame], ins: ins, m: m)
+    RoundVideoPlayer(a: namedTranscribe(a), v: frame == nil ? v : [...v, "frame": frame], ins: ins, m: m)
 }
 
 component AudioSlot(a, v) {

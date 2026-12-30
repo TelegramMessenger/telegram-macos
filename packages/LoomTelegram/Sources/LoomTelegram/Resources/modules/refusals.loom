@@ -13,3 +13,5 @@ export func refusal(reason) = (reason ?? "") == "" ? "" : l10n(sentences[reason]
 export let saveReplyTimeout = 30000
 
 export func saveReplyOutcome(reply) = ["saved": reply == nil, "showError": reply != nil && reply != "cancelled"]
+
+export func saveReplyMessage(reply) = reply == true ? refusal("timeout") : reply == "flood" ? refusal("flood") : saveReplyOutcome(reply).showError ? l10n("UnknownError") : ""

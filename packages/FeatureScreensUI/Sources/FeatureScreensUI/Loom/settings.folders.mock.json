@@ -80,6 +80,7 @@
   }
  },
  "scenarios": {
+  "tight": {"width": 280, "state": {"viewportWidth": 280}},
   "suggested": {
    "state": {
     "data": {

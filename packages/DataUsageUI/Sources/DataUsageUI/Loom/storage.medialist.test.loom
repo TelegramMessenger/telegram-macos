@@ -38,6 +38,11 @@ test "storage grid preserves adjacent tiles and the one point row gutter" {
     expect(dragIndex(nil, 3, 97) == nil)
 }
 
+test "Untagged cached music has a spoken and visible name" {
+    expect(rowTitle(["kind": "music", "name": ""]) == "Untitled")
+    expect(rowTitle(["kind": "music", "name": "Theme"]) == "Theme")
+}
+
 test "storage rows write their date in the tab's style" {
     set(tab: "files")
     expect(dateLabel(["timestamp": 1_766_000_000]) == formatDate(1_766_000_000, "shortDateTime"))
@@ -63,4 +68,18 @@ test "the menu of a selected file offers to deselect it" {
     expectCall("storageMedia.select", args: ["picked", "toggle"], count: 1)
     handle("menuPicked", args: [["action": "select", "message": "other"]])
     expectCall("storageMedia.select", args: ["other", "select"], count: 1)
+}
+
+test "context menu actions ignore items that left the list" {
+    set(tab: "files", width: 600, data: ["ready": true, "editing": false, "items": [
+        ["id": "present", "kind": "file", "art": "media:present", "name": "Report.pdf", "bytes": 2_000_000, "timestamp": 1_766_000_000, "picked": false]
+    ]])
+    handle("menuPicked", args: [["action": "preview", "message": "gone"]])
+    handle("menuPicked", args: [["action": "show", "message": "gone"]])
+    handle("menuPicked", args: [["action": "select", "message": "gone"]])
+    handle("menuPicked", args: [["action": "clear", "message": "gone"]])
+    expectCall("storageMedia.preview", count: 0)
+    expectCall("storageMedia.showInChat", count: 0)
+    expectCall("storageMedia.select", count: 0)
+    expectCall("ui.confirm", count: 0)
 }

@@ -296,7 +296,7 @@ public final class InputContextHelper {
                 for row in makeStickerEntries(stickers, initialSize: NSMakeSize(initialSize.width, 100), scale: System.backingScale) { entries.append(.sticker(row)) }
             case let .emoji(clues, animated, firstWord):
                 if !clues.isEmpty || !animated.isEmpty {
-                    entries.append(.emoji(clues, FastSettings.suggestSwapEmoji ? animated : [], firstWord))
+                    entries.append(.emoji(clues, DeviceSettings.suggestSwapEmoji ? animated : [], firstWord))
                 }
             case let .searchMessages(messages, suggestPeers, _):
                 entries = suggestPeers.map(InputContextEntry.peer) + messages.0.map(InputContextEntry.message)

@@ -160,33 +160,24 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         guard let attempt = purchase.begin() else { return finish(false) }
         let window = call.window(in: context)
         action { [self, weak window] in
-            let sheet = LoomScreens.modal("payments.checkout", context: context, native: ["source": source, "invoice": invoice, "analyticsContext": analytics], onResult: { [weak self, weak window] status in
-                guard status == "paid", let self, self.purchase.finish(attempt, paid: true) else { return }
-                self.action { self.paid(count, window, delay: 0); finish(true) }()
+            var detached = false
+            let sheet = LoomScreens.modal("payments.checkout", context: context, native: ["source": source, "invoice": invoice, "analyticsContext": analytics, "onPending": { detached = true } as () -> Void], onResult: { [self, weak window] status in
+                let success = status == "paid"
+                guard purchase.finish(attempt, paid: success) else { return }
+                if success { analytics.withPresentation { paid(count, window, delay: 0) } }
+                finish(success)
             })
-            present(sheet, call) { [weak self] in if self?.purchase.finish(attempt) == true { finish(false) } }
+            purchase.markPaying(attempt)
+            present(sheet, call) { [purchase] in if !detached && purchase.finish(attempt) { finish(false) } }
         }()
     }
 
-    func purchase(_ product: String, _ purpose: AppStoreTransactionPurpose, _ count: Int64, _ call: LoomCall) -> Signal<String, NoError> {
+    func purchase(_ product: String, _ purpose: AppStoreTransactionPurpose, _ count: Int64, _ call: LoomCall, _ source: BotPaymentInvoiceSource) -> Signal<String, NoError> {
         #if APP_STORE
         let manager = context.inAppPurchaseManager, window = call.window(in: context)
         guard active, let item = storeProducts[product] else { return .single("cancelled") }
-        return self.analytics.preservingPresentation(manager.buyProduct(item, purpose: purpose) |> take(1) |> deliverOnMainQueue)
-        |> map { [weak self, weak window] _ in
-            manager.finishAllTransactions()
-            self?.paid(count, window, delay: 0.2)
-            return "paid"
-        } |> `catch` { error in
-            manager.finishAllTransactions()
-            switch error {
-            case .network: return .single("network")
-            case .notAllowed: return .single("notAllowed")
-            case .cantMakePayments: return .single("cantMakePayments")
-            case .cancelled: return .single("storeCancelled")
-            case .generic, .assignFailed: return .single("unknown")
-            }
-        }
+        return analytics.preservingPresentation(manager.purchase(item, purpose: purpose, key: .init(context.account, source)))
+            |> afterNext { [self, weak window] result in if result == "paid" { paid(count, window, delay: 0.2) } }
         #else
         return .single("cancelled")
         #endif

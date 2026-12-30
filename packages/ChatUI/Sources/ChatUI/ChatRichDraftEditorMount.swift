@@ -105,7 +105,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
             _ = InputPasteboardParser.proccess(pasteboard: Platform.current.pasteboard, chatInteraction: chat, window: chat.interactionContext.window)
         }
         editor.canvas.onReturnKey = { [weak self] in
-            guard let self, let event = Platform.current.input.currentEvent, FastSettings.checkSendingAbility(for: event) else { return false }
+            guard let self, let event = Platform.current.input.currentEvent, InterfaceRules.checkSendingAbility(for: event) else { return false }
             self.onSend?()
             return true
         }

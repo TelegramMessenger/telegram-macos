@@ -206,8 +206,6 @@ private final class Harness {
         self.manager = InAppPurchaseManager(environment: InAppPurchaseEnvironment(
             accountPeerId: accountPeerId,
             store: queue,
-            saveDebugReceipt: { _ in
-            },
             sendReceipt: { receipt, purpose in
                 return server.send(receipt, purpose)
             },
@@ -450,6 +448,20 @@ final class InAppPurchaseManagerTests: XCTestCase {
         XCTAssertNil(harness.pending.state(annual))
         XCTAssertEqual(errors, [])
         disposable.dispose()
+    }
+
+    func testAnotherOrderCannotReplaceTheBuyerBeforeTheStoreAnswers() {
+        let harness = Harness(), product = InAppPurchaseProduct(storeProduct(annual))
+        harness.loadProducts([annual])
+        var paid = false, refused = false
+        let first = harness.manager.buyProduct(product, purpose: .subscription).start(next: { _ in paid = true })
+        let second = harness.manager.buyProduct(product, purpose: .upgrade).start(error: { refused = $0 == .notAllowed })
+        harness.deliver([FakeTransaction("T1", .purchased, product: annual)])
+        XCTAssertTrue(refused && paid)
+        XCTAssertEqual(harness.queue.addedPayments.current.count, 1)
+        XCTAssertTrue(isSubscription(harness.server.requests[0].purpose))
+        first.dispose()
+        second.dispose()
     }
 
     func testOlderPurchaseRedeliveryCannotCompleteNewBuyerOfSameProduct() {

@@ -65,3 +65,18 @@ test "an unknown fault is not blamed on the code" {
     advance(10)
     expect(error == "An error occurred, please try again later.")
 }
+
+test "email validation rejects embedded spaces, trims valid addresses, and locks after verification" {
+    expect(!validEmail("not an email ada@example.test"))
+    set(email: "  fixture@example.test  ")
+    handle("primary")
+    expectCall("account.sendLoginEmailCode", args: ["fixture@example.test"], count: 1)
+    advance(10)
+    handle("codeInput", args: [["kind": "submit"]])
+    advance(10)
+    expect(closed)
+    handle("codeInput", args: [["kind": "submit"]])
+    handle("primary")
+    expectCall("account.verifyLoginEmail", count: 1)
+    expect(stage == "code")
+}

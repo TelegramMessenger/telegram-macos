@@ -5,6 +5,7 @@
   "scenarios": {
     "saveDeadline": {"libraries": {"peers.editForumTopic": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
     "emoji": {"state": {"purpose": "edit", "threadId": "7", "name": "Design", "originalName": "Design", "originalIcon": "88"}},
+    "rtl": {"direction": "rtl"},
     "general": {"state": {"purpose": "edit", "threadId": "1", "name": "General", "originalName": "General", "general": true}},
     "slowEdit": {"libraries": {"peers.editForumTopic": {"value": null, "delayMs": 500}}},
     "retryEdit": {"libraries": {"peers.editForumTopic": {"sequence": [{"error": "failed", "delayMs": 500}, {"value": null}]}}},

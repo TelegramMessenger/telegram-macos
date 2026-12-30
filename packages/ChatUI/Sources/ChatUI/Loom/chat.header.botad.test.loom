@@ -126,3 +126,9 @@ test "body entities and wrapping set the full panel height" {
     expect(botAdLayout(panel).textHeight > botAdLayout(panel).adHeight)
     expect(botAdLayout(panel).height == panelBotAdTextY(botAdLayout(panel)) + botAdLayout(panel).textHeight + 10)
 }
+
+test "a screen reader hears the whole ad" {
+    expect(botAdSpoken(panel) == "Ad. Try the new bot")
+    expect(botAdSpoken(["ad": "Ad", "text": [["text": "Try "], ["text": "this"]]]) == "Ad. Try this")
+    expect(botAdSpoken(["ad": "Ad"]) == "Ad")
+}

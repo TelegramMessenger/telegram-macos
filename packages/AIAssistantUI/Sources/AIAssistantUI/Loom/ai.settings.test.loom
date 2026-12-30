@@ -17,3 +17,16 @@ test "memory and credentials failures preserve separate feedback" {
     expect(state("error") == "")
     expectCall("navigate.back")
 }
+
+test "the refused key takes its error away when another one is typed" {
+    scenario("paired")
+    set(provider: "openai", providerEdited: true)
+    handle("saveCredentials", args: [false])
+    handle("credentialsSaved", args: [["kind": "transport", "message": "Disconnected"]])
+    expect(state("error") == "Could not reach the local agent: Disconnected")
+    handle("input", args: ["other", 3])
+    expect(state("error") == "Could not reach the local agent: Disconnected")
+    handle("input", args: ["key", 12])
+    expect(state("error") == "")
+    expect(!state("keyEdited"))
+}

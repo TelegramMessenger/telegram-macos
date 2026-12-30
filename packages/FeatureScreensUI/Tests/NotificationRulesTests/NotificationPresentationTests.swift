@@ -18,12 +18,8 @@ final class NotificationPresentationTests: XCTestCase {
     private func readFromTestPostbox<Value>(_ read: @escaping (EngineTestTransaction) -> Value) throws -> Value {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { OfflineAccount.removeAccountDirectory(root) }
-        let done = expectation(description: "Read the database"), postbox = try OfflineAccount.database(at: root.path)
-        var value: Value?
-        let request = (postbox.transaction(read) |> deliverOnMainQueue).start(next: { value = $0; done.fulfill() })
-        defer { request.dispose() }
-        wait(for: [done], timeout: 20)
-        return try XCTUnwrap(value)
+        let database = try OfflineAccount.database(at: root.path)
+        return try OfflineAccount.first(database.transaction(read), timeout: 20)
     }
 
     func testRemotelyReadNotificationsAreSelectedPerChatAndTopic() throws {

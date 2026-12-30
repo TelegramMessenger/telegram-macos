@@ -14,6 +14,7 @@ meta autoFocus = false
 meta noSwipe = "packTabs,searchBar"
 meta popoverBackgroundState = "popoverBackground"
 
+import app
 import stickers
 import account
 import emojiPanel
@@ -229,6 +230,8 @@ on willAppear() {
 }
 on willDisappear() {
     cursor = nil
+    inserting = false
+    inserted = false
     hoveredCell = ""
     emojiPanel.mediaVisibility("willDisappear")
 }
@@ -415,12 +418,19 @@ on unicodeTap(item, elementId) {
     emojiPanel.insertEmoji(item.emoji, elementId)
 }
 
+func recentItems() = [
+    ["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "destructive": true, "icon": "menu_delete"],
+    ["id": "clearRecent", "title": l10n("Emoji.ClearRecent"), "destructive": true, "icon": "menu_delete"]
+]
+on clearRecentEmoji() {
+    if (await ui.ask(removals.question(l10n("Emoji.ClearRecent"), l10n("Emoji.ClearRecent.Confirm"), l10n("Stickers.Confirm.ClearRecentOK")))).ok { stickers.clearRecentEmoji() }
+}
+
 on unicodeMenu(item, isRecent) {
     let variants = glyphs.skinVariants(item.unmodified)
     let skinItems = map(range(count(variants)), i => ["id": "skin_" + str(i), "title": variants[i].emoji])
     let skins = map(range(count(variants)), i => ["id": "skin_" + str(i), "modifier": variants[i].modifier])
-    let recentItems = isRecent ? (count(skinItems) > 0 ? [["separator": true]] : []) + [["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "destructive": true, "icon": "menu_delete"]] : []
-    let choices = skinItems + recentItems
+    let choices = skinItems + (isRecent ? (count(skinItems) > 0 ? [["separator": true]] : []) + recentItems() : [])
     if count(choices) > 0 {
         menuTarget = ["kind": "unicode", "unmodified": item.unmodified, "source": item.source, "isRecent": isRecent, "skins": skins]
         ui.menu("unicodeMenuAction", choices)
@@ -431,6 +441,8 @@ on unicodeMenuAction(action) {
     if menuTarget != nil && menuTarget.kind == "unicode" {
         if action == "removeRecent" {
             stickers.forgetEmoji(menuTarget.source)
+        } else if action == "clearRecent" {
+            emit("clearRecentEmoji")
         } else {
             let hit = first(filterEq(menuTarget.skins, "id", action))
             if hit != nil {
@@ -485,7 +497,7 @@ on animatedMenu(packId, isRecent, item, elementId) {
                 ? devItems + (item.isBundle ? [] : map(itemRules.statusTimers(), sec => ["id": "timer_" + str(sec), "title": l10n("CustomStatus.Menu.Timer", duration.formatInterval(sec))]) + (data.debugFocusFilter ? [["separator": true], ["id": "focusFilter", "title": "Apply for Focus Filter"]] : []))
                 : devItems
                     + (data.userIsPremium && item.isCustomEmoji && (data.mode == "emoji" || data.mode == "stories" || data.mode == "selectAvatar") ? [["id": "setStatus", "title": l10n("Emoji.Context.SetStatus"), "icon": "menu_smile"]] : [])
-                    + (isRecent && (data.mode == "emoji" || data.mode == "stories") ? [["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "destructive": true, "icon": "menu_delete"]] : [])
+                    + (isRecent && (data.mode == "emoji" || data.mode == "stories") ? recentItems() : [])
                     + (packId != "" && (data.mode == "emoji" || data.mode == "stories" || data.mode == "selectAvatar") ? [
                         ["id": "viewSet", "title": l10n("Context.ViewEmojiSet"), "icon": "menu_view_sticker_set"],
                         ["id": "copy", "title": l10n("Context.Copy"), "icon": "menu_copy"]
@@ -513,6 +525,8 @@ on animatedMenuAction(action) {
             account.setEmojiStatus("statusUpdated", menuTarget.itemId)
         } else if action == "removeRecent" {
             stickers.forgetAnimatedEmoji(menuTarget.itemId)
+        } else if action == "clearRecent" {
+            emit("clearRecentEmoji")
         } else if action == "viewSet" {
             emojiPanel.openEmojiSet(menuTarget.packId)
         } else if action == "focusFilter" {
@@ -619,7 +633,8 @@ on key(name, modifiers, repeated) {
 component PackTabButton(tab, removable) {
     let selected = activeTab == "pack_" + tab.id
     let badge = packTabBadge(tab)
-    EmojiPackTab(tab: tab, removable: removable, selected: selected, badge: badge, selectionFill: selectionFill(), tabHighlightSize: tabHighlightSize(), isPopup: isPopup(), appearScale: appearScale(), appearAt: appearAt)
+    let source = app.rowContent(tab.media, 0, 26)
+    EmojiPackTab(tab: source == nil ? tab : [...tab, "media": source], removable: removable, selected: selected, badge: badge, selectionFill: selectionFill(), tabHighlightSize: tabHighlightSize(), isPopup: isPopup(), appearScale: appearScale(), appearAt: appearAt)
 }
 
 component TabsBar(footer, entries) {
@@ -725,7 +740,7 @@ component SearchBar() {
                             if cat.icon != "" {
                                 TintedIcon(name: cat.icon, ink: tints().icon, size: 22)
                             } else if cat.media != "" {
-                                TintedMedia(name: cat.media, ink: tints().media).frame(width: 23, height: 23)
+                                TintedMedia(name: app.rowContent(cat.media, 0, 23) ?? cat.media, ink: tints().media).frame(width: 23, height: 23)
                             }
                         }.frame(width: 30, height: 30).pixelCenter().id("cat." + cat.id)
                             .pressScale(1.03).pressOpacity(1)
@@ -767,7 +782,13 @@ component UnicodeCell(item, isRecent, cellW) {
 func giftTint(item) = item.giftColors != nil && count(item.giftColors) > 0 ? item.giftColors[0] : nil
 func animatedTint(item, isCollectibles) = giftTint(item) ?? (isCollectibles ? "text" : data.customTint ?? "text")
 
-func animatedCells(section, start, end) = map(packs.cells(section, start, end), item => [...item, "label": itemRules.itemLabel(item), "media": itemRules.itemMedia(item)])
+func animatedCell(section, item) {
+    let name = itemRules.itemMedia(item)
+    let hosted = item.placeholder || item.isBundle || item.giftColors != nil || (popupMaterial != "" && section.id == "reactions_popular")
+    let media = hosted ? nil : app.rowContent(name, 0, 34)
+    return [...item, "label": itemRules.itemLabel(item), "media": media ?? name, "previewKey": media == nil ? "" : name]
+}
+func animatedCells(section, start, end) = map(packs.cells(section, start, end), item => animatedCell(section, item))
 
 component AnimatedSectionHeader(section, title) {
     let action = packAction(section)
@@ -911,7 +932,7 @@ component PickerBody(footer) {
                                     }.frame(width: 24, height: 24).pixelCenter().pressScale(1.03).pressOpacity(1)
                                         .id("clearRecentReactions")
                                         .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
-                                        .onTap { stickers.clearReactions() }
+                                        .onTap { if (await ui.ask(removals.recentReactions())).ok { stickers.clearReactions() } }
                                 }
                             }.padding(leading: sectionHeaderLeading(), trailing: isPopup() ? 8 : 16).frame(height: 30).fillWidth() }
                                 .id(section.id)

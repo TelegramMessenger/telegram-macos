@@ -22,8 +22,11 @@ POLICY = ("A Loom screen is known from its document (issue #939): `requires acco
 
 
 def tracked(root, *patterns):
-    out = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns],
-                         check=True, capture_output=True).stdout.decode()
+    result = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns],
+                            capture_output=True)
+    if result.returncode:
+        raise RuntimeError("git ls-files failed: " + result.stderr.decode("utf-8", "replace").strip())
+    out = result.stdout.decode()
     return [path for path in out.split("\0") if path and os.path.isfile(os.path.join(root, path))]
 
 
@@ -71,8 +74,23 @@ def scan(root):
 
 def bindings(root):
     with open(os.path.join(root, CATALOG), encoding="utf-8") as file:
-        catalog = json.load(file)
-    entries = catalog["libraries"] if isinstance(catalog, dict) else catalog
+        try:
+            catalog = json.load(file)
+        except ValueError as error:
+            raise ValueError("%s is not valid JSON: %s" % (CATALOG, error))
+    entries = catalog.get("libraries") if isinstance(catalog, dict) else catalog
+    if not isinstance(entries, list):
+        raise ValueError("%s: expected a list of libraries" % CATALOG)
+    names = set()
+    for index, entry in enumerate(entries, 1):
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            raise ValueError("%s entry %d: needs a name" % (CATALOG, index))
+        if entry.get("binding") is not None and not isinstance(entry["binding"], str):
+            raise ValueError("%s entry %d: binding must be a class name" % (CATALOG, index))
+        name = entry["name"]
+        if name in names:
+            raise ValueError("%s entry %d: duplicate library %r" % (CATALOG, index, name))
+        names.add(name)
     return {entry["name"]: entry["binding"] for entry in entries if entry.get("binding")}
 
 
@@ -103,8 +121,12 @@ def main(arguments=None):
     parser.add_argument("--ci", action="store_true", help="accepted for symmetry with the other lints; any problem fails")
     parser.add_argument("--root", default=ROOT)
     options = parser.parse_args(arguments)
-    calls, classes = scan(options.root)
-    found = problems(calls, bindings(options.root), hosts(options.root), classes)
+    try:
+        calls, classes = scan(options.root)
+        found = problems(calls, bindings(options.root), hosts(options.root), classes)
+    except (RuntimeError, ValueError, OSError) as error:
+        print("error: %s" % error)
+        return 1
     print("%d hand registrations in %d files" % (sum(calls.values()), len(calls)))
     if found:
         print("\n".join(found + [POLICY]))

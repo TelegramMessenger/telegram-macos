@@ -31,6 +31,36 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testSimilarChannelsStandUnderTheJoinRowUntilTheyAreHidden() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, _, _ in
+            let channels = (1 ... 3).map { makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value($0)), title: "Channel \($0)", info: .broadcast(.init(flags: []))) }
+            let interaction = ChatInteraction(chatLocation: .peer(channels[0].id), context: context, mode: .history)
+            var opened: [EnginePeer.Id] = []
+            interaction.openInfo = { id, _, _, _ in opened.append(id) }
+            func row(hidden: Bool) throws -> ChatLoomHistoryServiceItem {
+                let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: channels[0].id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 2_100_000_000, flags: [.Incoming], author: channels[0], media: [TelegramMediaAction(action: .joinedChannel)], peers: EngineSimpleDictionary([channels[0].id: channels[0]]))
+                let similar = RecommendedChannels(channels: channels.dropFirst().map { .init(peer: EnginePeer($0), subscribers: 1200) }, count: 7, isHidden: hidden)
+                let entry = ChatHistoryEntry.MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(recommendedChannels: similar)))
+                return try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, anyAction: true))
+            }
+            let shown = try row(hidden: false), hidden = try row(hidden: true)
+            let strip = try XCTUnwrap(ChatLoomDrawnService.service(shown, width: 460)?.similar)
+            let titles = strip["channels"]?.asList?.map { channel -> String? in
+                guard case let .record(channel) = channel else { return nil }
+                return channel["title"]?.asString
+            }
+            XCTAssertEqual(titles, ["Channel 2", "Channel 3"])
+            XCTAssertEqual(strip["more"]?.asInt, 5)
+            XCTAssertNil(ChatLoomDrawnService.service(hidden, width: 460)?.similar)
+            XCTAssertGreaterThan(shown.height, hidden.height + 100)
+            shown.openSimilar(String(channels[1].id.toInt64()))
+            interaction.update { $0.withToggledSelectedMessage(EngineMessage.Id(peerId: channels[0].id, namespace: Namespaces.Message.Cloud, id: 1)) }
+            shown.openSimilar(String(channels[2].id.toInt64()))
+            XCTAssertEqual(opened, [channels[1].id])
+        }
+    }
+
     private func checkMembers(_ names: [String?], _ strings: [String: String], _ text: String, _ links: [(String, Int64)], line: UInt = #line, _ action: ([EnginePeer.Id]) -> TelegramMediaActionType) throws {
         applyMacEnglishStrings(macEnglishStrings().merging(strings) { $1 })
         try cardContext { context, _, _ in

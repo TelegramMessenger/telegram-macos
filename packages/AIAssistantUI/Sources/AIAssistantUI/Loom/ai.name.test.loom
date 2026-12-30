@@ -24,3 +24,10 @@ test "return in the name saves it as Save does" {
     key("return")
     expectCall("ui.done", args: ["Trip"], count: 1)
 }
+
+test "spaces added around the name are not an unsaved change" {
+    set(text: "Research notes")
+    handle("appear")
+    type("name", "  ")
+    expect(text == "Research notes  " && !hasDraft())
+}

@@ -13,8 +13,10 @@ func startStarGiftTransfer(_ transfer: Signal<Never, TransferStarGiftError>, ana
             let presentation = analytics?.beginPresentation()
             LoomAppUI.success(for: window(), seconds: 1.5)
             delay(1.5) { presentation?.end() }
-        case .failed(.disallowedStarGift): LoomAppUI.info(L.gift.sendDisallowError, for: window())
-        case .failed(.generic): LoomAppUI.info(L.unscoped.unknownError, for: window())
+        case .failed(.disallowedStarGift):
+            LoomAppUI.info(L.gift.sendDisallowError, for: window())
+        case .failed(.generic):
+            LoomAppUI.info(L.unscoped.unknownError, for: window())
         }
     })
 }

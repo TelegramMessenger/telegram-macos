@@ -503,6 +503,7 @@ final class StoryListView {
 
         let totalCount = entry.item.dayCounters?.totalCount ?? entry.totalCount
         let sameStory = current.map { $0.mediaId == entry.mediaId && $0.isHighQuality == entry.additionalPeerData.preferHighQualityStories } ?? false
+        chrome?.put("protected", .bool(entry.item.storyItem.isForwardingDisabled && entry.mediaPeer.id != context.peerId))
         chrome?.handle("storyCount", [.int(totalCount), .bool(sameStory)])
 
         let peer = entry.peer._asPeer()

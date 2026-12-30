@@ -180,7 +180,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         #endif
         window.removeAllHandlers(for: chat.navigation)
         LoomPopovers.closeAll(in: window)
-        LoomModals.controllers(in: window).filter(\.closable).forEach { $0.modal?.close(animationType: .noneDelayed(duration: 0)) }
+        LoomModals.controllers(in: window).prefix(while: \.closable).forEach { $0.modal?.close(animationType: .noneDelayed(duration: 0)) }
         #if os(Windows)
         window.performClose(nil)
         #else

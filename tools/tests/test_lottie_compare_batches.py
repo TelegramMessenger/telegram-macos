@@ -21,10 +21,6 @@ class LottieCompareBatchesTests(unittest.TestCase):
         env["generated"] = lambda seed, n: iter(cases)
         env["BATCH_CASES"] = limit
         env["BATCH_BYTES"] = byte_limit
-        hashes = iter(("7d950b255cbcb5434c2f2bb6526f3dd73c766467eb094eabed198a5ded85964f",
-                       "221d1325bfc5415afe591caeb5a596c843d0257152434184c37777920d635336",
-                       "27852343485536c8265ee3bd567f4d5462c5bf279973b5bb423594b17585b9c7",
-                       "0a23442f9971ea1b61ced885b32d89a14c0a225364707c804b81642a7698e357"))
         calls = []
         builds = []
 
@@ -33,7 +29,7 @@ class LottieCompareBatchesTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0)
 
         def reply(args, *, input):
-            side = "swift" if Path(args[0]).name == "reference" else "rust"
+            side = "swift" if Path(args[0]).stem == "reference" else "rust"
             rows = input.splitlines()
             calls.append((side, rows))
             batch = "first" if sum(who == side for who, _ in calls) == 1 else "later"
@@ -67,9 +63,8 @@ class LottieCompareBatchesTests(unittest.TestCase):
                 file.write_bytes(b"stub")
             stdout = io.StringIO()
             with patch.object(sys, "argv", [str(script), str(out), "--reference", str(ref), "--record", "--count", str(len(cases) if count is None else count)]), \
-                    patch.object(env["hashlib"], "sha256") as hash_mock, patch.object(subprocess, "run", side_effect=build), \
+                    patch.object(subprocess, "run", side_effect=build), \
                     patch.object(subprocess, "check_output", side_effect=reply), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
-                hash_mock.return_value.hexdigest.side_effect = lambda: next(hashes)
                 try:
                     main()
                     code = 0

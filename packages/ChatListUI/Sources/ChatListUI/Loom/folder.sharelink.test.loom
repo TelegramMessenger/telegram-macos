@@ -113,3 +113,30 @@ test "a link that is being deleted has no edits to keep" {
     handle("deleteConfirmed")
     expect(!hasDraft())
 }
+
+test "Done on an unnamed link without changes closes without saving" {
+    set(link: ["url": "https://t.me/addlist/AbCdEfGh123", "title": nil, "peers": ["101", "102"]])
+    handle("appear")
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("folders.editLink", count: 0)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.success", count: 0)
+}
+
+test "rename ignores nil or late results while a request is pending" {
+    handle("appear")
+    handle("renamed", args: [nil])
+    expect(draftTitle == "Team chats" && modalTitle == "Team chats")
+    set(pending: true)
+    handle("renamed", args: ["Late name"])
+    expect(draftTitle == "Team chats" && modalTitle == "Team chats")
+}
+
+test "a link name of only spaces is taken as no name, and spaces around a name are dropped" {
+    handle("appear")
+    handle("renamed", args: ["   "])
+    expect(draftTitle == "" && modalTitle == "ShareFolder.Title")
+    handle("renamed", args: [" Work "])
+    expect(draftTitle == "Work" && modalTitle == "Work")
+}

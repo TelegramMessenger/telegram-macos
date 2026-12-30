@@ -27,3 +27,13 @@ test "Return does nothing while the mode cools down" {
     key("return")
     expectCall("ui.done", count: 0)
 }
+
+test "a pending cooldown starts the clock before the first timestamp arrives and stops on enable" {
+    set(stealth: ["cooldownUntil": 1765802745, "timeDifference": 0], premium: true, timestamp: nil, clockRunning: false, finished: false)
+    handle("change", args: ["stealth"])
+    expect(clockRunning)
+    set(timestamp: 1765802746)
+    handle("primary")
+    expect(finished && !clockRunning)
+    expectCall("ui.done", args: [true], count: 1)
+}

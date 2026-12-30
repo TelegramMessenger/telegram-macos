@@ -13,6 +13,14 @@ import LoomUI
 
 private let businessCardInsets = PlatformEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
 
+func businessOpening(from date: Date, afterMinutes minutes: Int, in zone: TimeZone) -> Date? {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone
+    var wallTime = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+    wallTime.minute = (wallTime.minute ?? 0) + minutes
+    return calendar.date(from: wallTime)
+}
+
 private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Date, deviceZone: TimeZone,
                                        displayLocalTimezone: Bool, revealed: Bool) -> LoomRecord {
     let businessZone = FoundationTimeZone.zone(identifier: hours.timezoneId) ?? deviceZone
@@ -21,20 +29,15 @@ private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Dat
     guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.business-hours",
                                                           environment: LoomStrings.shared) else { return [:] }
     let intervals = hours.weeklyTimeIntervals.map { Value.record(["start": .int($0.startMinute), "end": .int($0.endMinute)]) }
-    let data: Value = .record([
+    guard case let .record(plan)? = runtime.run("schedule", [.record([
         "today": .int(now.dayIndex), "weekMinute": .int(now.weekMinute), "intervals": .list(intervals),
         "localOffset": .int(localOffset), "local": .bool(displayLocalTimezone), "revealed": .bool(revealed),
-    ])
-    guard case let .record(plan)? = runtime.run("schedule", [data], reading: "result") else { return [:] }
-    var clock: LoomRecord = [:]
-    for minute in (plan["clockMinutes"]?.asList ?? []).compactMap(\.asInt) {
-        let key = String(minute)
-        if clock[key] == nil {
-            clock[key] = .string(stringForShortTimestamp(hours: Int32(minute / 60), minutes: Int32(minute % 60)))
-        }
-    }
-    let openingDate = plan["openingSeconds"]?.asInt.map { offset in
-        let opening = date.addingTimeInterval(Double(offset))
+    ])], reading: "result") else { return [:] }
+    let clock = LoomRecord(pairs: Set((plan["clockMinutes"]?.asList ?? []).compactMap(\.asInt)).map { minute in
+        (String(minute), .string(stringForShortTimestamp(hours: Int32(minute / 60), minutes: Int32(minute % 60))))
+    })
+    let openingDate = plan["openingSeconds"]?.asInt.flatMap { offset -> String? in
+        guard let opening = businessOpening(from: date, afterMinutes: offset / 60, in: businessZone) else { return nil }
         let shift = plan["shiftOpeningDate"] == .bool(true) ? businessZone.secondsFromGMT(for: opening) - deviceZone.secondsFromGMT(for: opening) : 0
         return stringForRelativeSymbolicTimestamp(relativeTimestamp: Int32(opening.timeIntervalSince1970) + Int32(shift),
                                                   relativeTo: Int32(date.timeIntervalSince1970))
@@ -47,32 +50,18 @@ final class PeerInfoLocationRowItem: PeerInfoButtonRowItem {
     let context: any AccountContextProtocol
     let location: TelegramBusinessLocation
     let title: String
-    let arguments: TransformImageArguments?
+    static let imageSize = NSMakeSize(50, 50)
     let media: TelegramMediaImage?
     let resource: MapSnapshotMediaResource?
     init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, location: TelegramBusinessLocation, viewType: PeerInfoViewType, open:@escaping()->Void) {
         self.context = context
         self.location = location
         self.title = L.peerInfo.businessLocation.localizedLowercase
-
-        if let coordinates = location.coordinates {
-            let resource = MapSnapshotMediaResource(latitude: coordinates.latitude, longitude: coordinates.longitude, width: 320 * 2, height: 120 * 2, zoom: 15)
-
-            self.resource = resource
-
-            let imageSize = NSMakeSize(50, 50)
-
-            let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(imageSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
-
-            self.media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id((resource.latitude * resource.longitude).hashValue)), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-
-            self.arguments = TransformImageArguments(corners: LoomImageOptions(radius: 8), imageSize: imageSize, boundingSize: imageSize)
-        } else {
-            self.resource = nil
-            self.media = nil
-            self.arguments = nil
+        resource = location.coordinates.map { MapSnapshotMediaResource(latitude: $0.latitude, longitude: $0.longitude, width: 640, height: 240, zoom: 15) }
+        media = resource.map { resource in
+            let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(PeerInfoLocationRowItem.imageSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+            return TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id((resource.latitude * resource.longitude).hashValue)), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
-
         super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), action: open)
     }
 

@@ -11,7 +11,9 @@ component BubbleBackdrop(b, m = null) {
 
 func deliveryCheckScale(ins, previous, key) = !ins && previous && !previous[key] ? [0.1, 1] : []
 
-component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil, fk = nil, now = 0) {
+func textBlockFlags(f, rm, ld) = f && f.em ? [...f, "rm": rm, "ld": ld] : f
+
+component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil, fk = nil, now = 0, rm = false, ld = nil) {
     let selected = x != nil && x.ck != nil && x.ck.s == true
     ZStack(alignment: .topLeading) {
         if !b.list && !b.hosted && !(b.x5 && b.x5[0].k == "tornBackdrop") {
@@ -35,7 +37,7 @@ component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil
             }
         }
         if !b.hb && !b.tf.block {
-            HostTextBlock(s: b.text, x: b.tx, y: b.ty, f: b.tf, m: upd, fade: !b.tf, ins: ins)
+            HostTextBlock(s: b.text, x: b.tx, y: b.ty, f: textBlockFlags(b.tf, rm, ld), m: upd, fade: !b.tf || (!b.tf.h && !b.tf.rd && !b.tf.th && !b.tf.sm), ins: ins)
         } else if b.au {
             AppUpdateBody(u: b.au.u).frame(width: b.au.w, height: b.au.h).offset(x: b.au.x, y: b.au.y).animation(upd)
         }
@@ -44,10 +46,10 @@ component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil
                 Icon(name: m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd)
             }
             for p in b.blocks key p.f.block {
-                HostTextBlock(s: p.s, x: p.x, y: p.y, f: p.f, m: upd, ins: ins)
+                HostTextBlock(s: p.s, x: p.x, y: p.y, f: textBlockFlags(p.f, rm, ld), m: upd, ins: ins)
             }
             for p, i in b.parts key (p.f.mf ?? i) {
-                HostTextBlock(s: p.s, x: p.x, y: p.y, f: p.f, m: upd)
+                HostTextBlock(s: p.s, x: p.x, y: p.y, f: textBlockFlags(p.f, rm, ld), m: upd)
             }
             for e in b.x6 ?? [] key e.i {
                 RichElement(e: e, tk: tk)
