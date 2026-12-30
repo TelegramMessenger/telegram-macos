@@ -1225,12 +1225,30 @@ class RegistrySelectionTests(unittest.TestCase):
     def test_disjoint_or_equivalent_headers_keep_all_pages(self):
         fresh = [{"id": "settings.root", "requires": ["account"]}]
         for older in (None, [{"id": "settings.language"}],
-                      [{"id": "settings.root", "requires": ["account"], "libraries": []}, {"id": "settings.language"}],
-                      [{"id": "settings.root", "requires": ["peer"]}, {"id": "settings.root", "requires": ["account"]}]):
+                      [{"id": "settings.root", "requires": ["account"], "libraries": []}, {"id": "settings.language"}]):
             with self.subTest(older=older):
                 status, visited, report, errors = self.survey(fresh, older)
                 expected = sorted(page for page in {entry["id"] for entry in fresh + (older or [])} for _ in range(2))
                 self.assertEqual((status, sorted(visited), errors), (0, expected, ""))
+
+    def test_conflicting_entries_in_one_registry_are_never_surveyed(self):
+        entries = [{"id": "settings.root", "requires": ["peer"]},
+                   {"id": "settings.root", "requires": ["account"]}, {"id": "settings.language"}]
+        for click in (False, True):
+            with self.subTest(click=click):
+                status, visited, report, errors = self.survey(entries, None, click=click, output=True)
+                self.assertEqual((status, visited), (1, ["settings.language"] * 2))
+                self.assertIn("conflicting page entries in SettingsUI_SettingsUI.bundle", report)
+                self.assertIn("settings.root: conflicting page entries", errors)
+                status, visited, _, errors = self.survey(entries, None, only=["settings.language"], click=click)
+                self.assertEqual((status, visited, errors), (0, ["settings.language"] * 2, ""))
+
+    def test_equivalent_entries_in_one_registry_remain_usable(self):
+        entries = [{"id": "settings.root", "requires": ["account", "peer"]},
+                   {"id": "settings.root", "requires": ["peer", "account", "peer"]}]
+        status, visited, report, errors = self.survey(entries, None)
+        self.assertEqual((status, visited, errors), (0, ["settings.root"] * 2, ""))
+        self.assertIn("settings.root", report)
 
 
 class PageSelectionTests(unittest.TestCase):
