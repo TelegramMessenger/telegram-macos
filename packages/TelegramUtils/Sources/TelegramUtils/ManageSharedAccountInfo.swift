@@ -4,8 +4,8 @@ import SwiftSignalKit
 import TelegramCore
 
 private func accountInfo(account: Account) -> Signal<StoredAccountInfo, NoError> {
-    let peerName = account.postbox.transaction { transaction -> String in
-        guard let peer = transaction.getPeer(account.peerId) else { return "" }
+    let peerName = TelegramEngine(account: account).data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> map { peer -> String in
+        guard let peer = peer?._asPeer() else { return "" }
         return peer.addressName ?? peer.displayTitle
     }
     let primaryDatacenterId = Int32(account.network.datacenterId)
