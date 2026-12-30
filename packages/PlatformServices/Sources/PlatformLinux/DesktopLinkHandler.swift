@@ -26,9 +26,9 @@ public struct DesktopLinkHandler {
     func register(scheme: String) {
         guard environment["SNAP"]?.isEmpty != false, !files.fileExists(atPath: flatpakInfo) else { return }
         let type = "x-scheme-handler/" + scheme
-        guard let id = installedDesktopFile ?? writeDesktopFile(Self.entryName(scheme), type: type) else { return }
         let path = listPath, exists = (try? files.attributesOfItem(atPath: path)) != nil
         guard !exists || files.isWritableFile(atPath: path), let contents = exists ? files.contents(atPath: path) : Data() else { return }
+        guard let id = installedDesktopFile ?? writeDesktopFile(Self.entryName(scheme), type: type) else { return }
         var list = DesktopAssociations(contents)
         let defaults = list.applications(for: type, in: .defaults), added = list.applications(for: type, in: .added)
         let wasRegistered = added.contains(id)

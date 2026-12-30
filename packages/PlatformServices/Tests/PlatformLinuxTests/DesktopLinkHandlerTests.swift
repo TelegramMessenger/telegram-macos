@@ -209,6 +209,15 @@ final class DesktopLinkHandlerTests: XCTestCase {
         XCTAssertFalse(files.fileExists(atPath: root + "/data") || files.fileExists(atPath: list))
     }
 
+    func testAnUnavailableListDoesNotLeaveAHandlerEntry() throws {
+        try files.createDirectory(atPath: list, withIntermediateDirectories: true)
+
+        handler().register(scheme: "tg")
+
+        XCTAssertFalse(files.fileExists(atPath: entry))
+        XCTAssertTrue(files.fileExists(atPath: list))
+    }
+
     func testALinkedListIsUpdatedInPlaceAndAProtectedOneIsLeftAlone() throws {
         try files.createDirectory(atPath: root + "/dotfiles", withIntermediateDirectories: true)
         try files.createSymbolicLink(atPath: list, withDestinationPath: "../dotfiles/list")
