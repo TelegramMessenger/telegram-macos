@@ -45,7 +45,7 @@ on change(name) {
 }
 
 func blank() = trim(text) == ""
-func buttonFor() = blank() && originalText != ""
+func buttonFor() = !unchanged() && blank() && originalText != ""
     ? ["title": "Modal.Remove", "enabled": true, "destructive": true]
     : ["title": "Modal.Done", "enabled": !unchanged() && !blank(), "destructive": false]
 

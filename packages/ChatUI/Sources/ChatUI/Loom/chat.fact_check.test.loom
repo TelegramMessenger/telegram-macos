@@ -143,3 +143,18 @@ test "a loaded fact check replaced by spaces is removed, not saved blank" {
     expectCall("messages.setFactCheck", count: 0)
     expectCall("messages.removeFactCheck", args: ["-1001234567890", 42], count: 1)
 }
+
+test "an existing whitespace-only fact check must be edited before removal" {
+    scenario("filled")
+    set(message: [...message, "factCheck": ["text": "   ", "entities": []]])
+    handle("change", args: ["message"])
+    expect(text == "   " && unchanged())
+    expect(state("button") == ["title": "Modal.Done", "enabled": false, "destructive": false])
+    handle("primary")
+    expectCall("messages.removeFactCheck", count: 0)
+    set(text: "")
+    handle("input", args: ["factCheck", "", []])
+    expect(state("button") == ["title": "Modal.Remove", "enabled": true, "destructive": true])
+    handle("primary")
+    expectCall("messages.removeFactCheck", args: ["-1001234567890", 42], count: 1)
+}
