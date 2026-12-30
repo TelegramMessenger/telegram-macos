@@ -1186,12 +1186,14 @@ def said(run):
 def smoke(package, program, arguments):
     with tempfile.TemporaryDirectory(prefix="Telegram package ", ignore_cleanup_errors=True) as scratch:
         folder = Path(scratch)
+        unpacked = folder / "unpacked"
+        unpacked.mkdir()
         if package.is_dir():
-            shutil.copytree(package, folder / package.name)
+            shutil.copytree(package, unpacked / package.name)
         else:
-            shutil.unpack_archive(package, folder)
+            shutil.unpack_archive(package, unpacked)
         try:
-            program = next(folder.iterdir()) / program
+            program = next(unpacked.iterdir()) / program
         except StopIteration:
             sys.exit(f"{package.name} has no package folder")
         environment = linux_package_environment() if SYSTEM == "Linux" else dict(os.environ)

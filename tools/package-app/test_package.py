@@ -2949,6 +2949,20 @@ class SmokeTests(unittest.TestCase):
         rows = b"".join(b"\0" + bytes(range(row * 32, row * 32 + 32)) for row in range(8))
         self.assertIn("64 colours in 8x8", self.smoke('[ "$3" = --sample ] && cp "$(dirname "$0")/ready.png" "$7"', rows))
 
+    def test_archive_name_cannot_occupy_the_profile_or_screenshot(self):
+        rows = b"".join(b"\0" + bytes(range(row * 32, row * 32 + 32)) for row in range(8))
+        (self.folder / "ready.png").write_bytes(png(8, 8, 6, rows))
+        program = self.folder / "App"
+        program.write_text('#!/bin/sh\n[ ! -e "$2" ] && [ ! -e "$4" ] && cp "$(dirname "$0")/ready.png" "$4"\n')
+        program.chmod(0o755)
+        for name in ("data", "shot.png"):
+            with self.subTest(name=name):
+                self.folder = self.folder.rename(self.folder.with_name(name))
+                archive = package.archive_package(self.folder, "gztar")
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    package.smoke(archive, "App", [])
+                self.assertIn("64 colours in 8x8", output.getvalue())
+
     @unittest.skipUnless(sys.platform == "linux", "starts the Linux package wrapper")
     def test_smoke_of_an_archive_does_not_move_the_installed_menu_entry(self):
         root = self.folder.parent
