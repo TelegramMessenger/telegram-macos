@@ -385,6 +385,89 @@ test "the same video chat title with spaces added is not sent as a rename" {
     expectCall("calls.setGroupTitle", count: 0)
 }
 
+test "closing after adding spaces does not undo another admin's rename" {
+    type("title", "  ")
+    set(call: [...call, "title": "Tuesday"])
+    handle("change", args: ["call"])
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", count: 0)
+    expect(title == "Tuesday")
+}
+
+test "Return follows a title cleared by another admin after a space was typed" {
+    focus("title")
+    type("title", " ")
+    set(call: [...call, "title": nil])
+    handle("change", args: ["call"])
+    key("return")
+    expectCall("ui.done", count: 1)
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", count: 0)
+    expect(title == "")
+}
+
+test "saving a blank edit of an untitled call keeps the new title" {
+    set(call: [...call, "title": nil])
+    handle("change", args: ["call"])
+    type("title", " ")
+    set(call: [...call, "title": "Tuesday"])
+    handle("change", args: ["call"])
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", count: 0)
+}
+
+test "another setting changing between words keeps the space and a rename keeps the draft" {
+    type("title", " ")
+    set(call: [...call, "noise": false])
+    handle("change", args: ["call"])
+    expect(title == "Weekly sync ")
+    type("title", "Wednesday")
+    set(call: [...call, "title": "Tuesday"])
+    handle("change", args: ["call"])
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", args: ["Weekly sync Wednesday", true], count: 1)
+}
+
+test "a rename matching the trimmed draft lets the next title through" {
+    handle("input", args: ["title", " Wednesday "])
+    set(call: [...call, "title": "Wednesday"])
+    handle("change", args: ["call"])
+    set(call: [...call, "title": "Thursday"])
+    handle("change", args: ["call"])
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", count: 0)
+    expect(title == "Thursday")
+}
+
+test "a draft shortened to the old title with a space does not undo a rename" {
+    type("title", " X")
+    set(call: [...call, "title": "Tuesday"])
+    handle("change", args: ["call"])
+    handle("input", args: ["title", "Weekly sync "])
+    expect(title == "Weekly sync ")
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", count: 0)
+}
+
+test "after following a rename the previous title can be chosen again" {
+    type("title", " ")
+    set(call: [...call, "title": "Tuesday"])
+    handle("change", args: ["call"])
+    handle("input", args: ["title", "Weekly sync"])
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", args: ["Weekly sync", true], count: 1)
+}
+
+test "losing permission prevents a draft from replacing a new title" {
+    handle("input", args: ["title", "Wednesday"])
+    set(call: [...call, "title": "Tuesday", "canManage": false])
+    handle("change", args: ["call"])
+    handle("willDisappear")
+    expectCall("calls.setGroupTitle", count: 0)
+}
+
 test "a link reset without an answer gives the page back after 30 seconds and a late success is still told" {
     scenario("silentReset")
     tap("resetLink")
