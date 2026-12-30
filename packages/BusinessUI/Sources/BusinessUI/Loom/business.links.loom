@@ -20,12 +20,14 @@ state me = ["ready": false, "prefix": "", "displayPrefix": "", "phone": "", "use
 state creating = false
 state removing = ""
 state renaming = ""
+state given = nil
 
 func displayPrefix(p) = count(split(p, "://") ?? []) > 1 ? join(slice(split(p, "://"), 1, count(split(p, "://"))), "://") : p
 func derivedMe() = ["ready": owner != nil, "prefix": businessUrlPrefix(prefixConfig), "displayPrefix": displayPrefix(businessUrlPrefix(prefixConfig)),
     "phone": owner == nil ? "" : owner.phone, "username": owner == nil ? "" : owner.username]
 func simpleLink(path) = "[\(me.displayPrefix)\(path)](\(me.prefix)\(path))"
 func info() = !me.ready || me.phone == "" ? "" : (me.username != "" ? l10n("Business.Links.CreateInfo.Full", simpleLink(me.username), simpleLink("+" + me.phone)) : l10n("Business.Links.CreateInfo.Phone", simpleLink("+" + me.phone)))
+func named(items) = given == nil ? items : map(items, l => l.link == given.link ? mergeRecord(l, ["name": given.name]) : l)
 func linkMenu(link) = [
     ["title": l10n("Business.Links.Item.Copy"), "id": ["action": "copy", "link": link], "icon": "menu_copy"],
     ["title": l10n("Business.Links.Item.Share"), "id": ["action": "share", "link": link], "icon": "menu_share"],
@@ -36,7 +38,8 @@ func linkMenu(link) = [
 
 on change(slot) {
     if slot == "source" || slot == "limitConfig" {
-        links = ["ready": source != nil, "limit": limitConfig ?? 5, "items": source ?? []]
+        if given != nil && any(source ?? [], l => l.link == given.link && !any(given.old, n => n == l.name)) { given = nil }
+        links = ["ready": source != nil, "limit": limitConfig ?? 5, "items": named(source ?? [])]
     } else if slot == "owner" || slot == "prefixConfig" {
         me = derivedMe()
     }
@@ -83,11 +86,14 @@ on renamed(name) {
     let link = renaming
     renaming = ""
     if link != "" && name != nil && any(links.items, l => l.link == link) {
-        links["items"] = map(links.items, l => l.link == link ? mergeRecord(l, ["name": name]) : l)
+        let old = given != nil && given.link == link ? given.old + [given.name] : [first(source ?? links.items, l => l.link == link)?.name ?? ""]
+        given = ["link": link, "name": name, "old": old]
+        links["items"] = named(links.items)
         business.renameLink(link, name)
     }
 }
 on renameRefused(link) {
+    if given != nil && given.link == link { given = nil }
     let saved = first(source ?? [], l => l.link == link)
     if saved != nil { links["items"] = map(links.items, l => l.link == link ? mergeRecord(l, ["name": saved.name]) : l) }
     ui.info(l10n("UnknownError"))

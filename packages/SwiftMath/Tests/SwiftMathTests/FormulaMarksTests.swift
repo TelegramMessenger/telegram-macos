@@ -248,7 +248,7 @@ final class FormulaMarksTests: XCTestCase {
     }
 
     func testRendersNothingWithoutAFont() {
-        XCTAssertNil(MTMathRenderer.renderForAuthoring(latex: "1", fontSize: 20, fonts: NoFormulaFonts()))
+        XCTAssertNil(MTMathRenderer.render(latex: "1", fontSize: 20, fonts: NoFormulaFonts(), isAuthoring: true))
         XCTAssertNil(MTMathRenderer.render(latex: "1", fontSize: 20, fonts: NoFormulaFonts()))
     }
 }

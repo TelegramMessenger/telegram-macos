@@ -692,9 +692,7 @@ extension ChatInputTextView {
         updateTextElements()
     }
 
-    public func updateTextElements() { updateTextElements(duringInsertion: false) }
-
-    private func updateTextElements(duringInsertion: Bool) {
+    public func updateTextElements(duringInsertion: Bool = false) {
         let normalFont = LoomFont.normal(theme.fontSize)
         if LoomFont.attribute(textView.defaultAttributes[.font]) != normalFont { textView.defaultAttributes[.font] = normalFont }
         if customTextStorage.length == 0, LoomFont.attribute(textView.typingAttributes[.font]) != normalFont { textView.typingAttributes[.font] = normalFont }

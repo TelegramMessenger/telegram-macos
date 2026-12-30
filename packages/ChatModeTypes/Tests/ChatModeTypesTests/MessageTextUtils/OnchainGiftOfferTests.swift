@@ -8,7 +8,7 @@ import TelegramCore
 final class OnchainGiftOfferTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        applyStrings([
+        MessageTextTestFixtures.applyStrings([
             .string(key: "StarGift.OnchainOffer.AwaitingExpiryConfirmation", value: "Offer deadline passed. Waiting for on-chain confirmation."),
             .string(key: "StarGift.OnchainOffer.AwaitingGiftDelivery", value: "Payment settled. Waiting for gift delivery."),
             .string(key: "StarGift.OnchainOffer.BuyerRefund", value: "Buyer refund: %1$@"),
@@ -23,7 +23,7 @@ final class OnchainGiftOfferTests: XCTestCase {
     }
 
     override func tearDown() {
-        applyStrings([])
+        MessageTextTestFixtures.applyStrings([])
         super.tearDown()
     }
 
@@ -163,9 +163,5 @@ final class OnchainGiftOfferTests: XCTestCase {
         let separator = walletDecimalSeparator
         XCTAssertTrue(details.contains("Buyer refund: 2\(separator)000000001 Gram"), details)
         XCTAssertTrue(details.contains("Cancellation fee: 0\(separator)5 Gram"), details)
-    }
-
-    private func applyStrings(_ entries: [LocalizationEntry]) {
-        MessageTextTestFixtures.applyStrings(entries)
     }
 }

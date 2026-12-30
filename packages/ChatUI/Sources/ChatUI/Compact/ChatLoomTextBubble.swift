@@ -489,12 +489,8 @@ final class ChatLoomBubbleImages {
         }
     }
 
-    static func render(_ data: ImageDataTransformation, arguments: TransformImageArguments) -> Signal<TransformImageResult?, NoError> {
-        render(data, arguments: arguments, schedule: LoomImagePipeline.background)
-    }
-
     static func render(_ data: ImageDataTransformation, arguments: TransformImageArguments,
-                       schedule: @escaping (@escaping () -> Void) -> Void) -> Signal<TransformImageResult?, NoError> {
+                       schedule: @escaping (@escaping () -> Void) -> Void = LoomImagePipeline.background) -> Signal<TransformImageResult?, NoError> {
         Signal { subscriber in
             let cancelled = Atomic(value: false)
             let draw = {

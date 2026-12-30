@@ -149,11 +149,7 @@ public final class LoomMenuHost: ContextMenuSource {
         }
     }
 
-    public static func items(_ rows: Value, custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> [ContextMenuItem] {
-        items(rows, natives: [:], images: nil, custom: custom, pick: pick)
-    }
-
-    static func items(_ rows: Value, natives: [String: Any], images: LoomImageSource?, custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> [ContextMenuItem] {
+    public static func items(_ rows: Value, natives: [String: Any] = [:], images: LoomImageSource? = nil, custom: (LoomRecord) -> [ContextMenuItem] = { _ in [] }, pick: @escaping (Value) -> Void) -> [ContextMenuItem] {
         (rows.asList ?? []).flatMap { row -> [ContextMenuItem] in
             if case let .string(title) = row { return [ContextMenuItem(title)] }
             guard case let .record(fields) = row else { return [] }
