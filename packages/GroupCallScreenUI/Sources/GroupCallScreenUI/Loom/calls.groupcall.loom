@@ -1691,7 +1691,7 @@ component SendMessageOverlay(sidebar = false) {
                     .onTap { emit("openMessageEmoji") }
                     .id("message-emoji-btn")
                     .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
-                ImageButton(image: "theme:Icon_SendMessage:accent", width: 25, height: 25, scale: 1.03).morphRadius(12.5)
+                ImageButton(image: "theme:Icon_SendMessage:accent", width: 25, height: 25, scale: 1.03).morphRadius(12.5).flipsForRightToLeft()
                     .onTap { emit("sendMessage") }
                     .id("send-message-btn")
                     .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
