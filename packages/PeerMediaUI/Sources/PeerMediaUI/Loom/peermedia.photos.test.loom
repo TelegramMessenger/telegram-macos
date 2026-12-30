@@ -42,6 +42,7 @@ test "standardQuality matches Swift roundToStandardQuality across all boundaries
     ])
     menu("v1")
     expectCall("ui.menu", args: ["menuPicked", [
+        ["id": ["action": "select", "message": "v1", "quality": nil], "title": "Select", "icon": "menu_select_messages", "destructive": false],
         ["id": ["action": "showMessage", "message": "v1", "quality": nil], "title": "Show Message", "icon": "menu_show_message", "destructive": false],
         ["title": "Save Video", "icon": "menu_save_as", "items": [
             ["id": ["action": "save", "message": "v1", "quality": -1], "title": "Original (12 MB)"],
@@ -107,6 +108,7 @@ test "missing-bytes HLS variants do not change the saved height" {
     ])
     menu("v2")
     expectCall("ui.menu", args: ["menuPicked", [
+        ["id": ["action": "select", "message": "v2", "quality": nil], "title": "Select", "icon": "menu_select_messages", "destructive": false],
         ["id": ["action": "showMessage", "message": "v2", "quality": nil], "title": "Show Message", "icon": "menu_show_message", "destructive": false],
         ["title": "Save Video", "icon": "menu_save_as", "items": [
             ["id": ["action": "save", "message": "v2", "quality": 1080], "title": "1080p (2 KB)"]
@@ -503,13 +505,13 @@ test "resizing shared photos keeps the same visible tile when the measured frame
 
 test "grid menus omit save on copy-protected or processing files and delete on expanded media" {
     set(data: ["id": "photo", "forward": true, "delete": true, "hasImage": true, "rich": false])
-    expect(count(photoMenu(data)) == 5)
-    expect(photoMenu(data)[0].id.action == "forward" && photoMenu(data)[1].id.action == "showMessage")
-    expect(photoMenu(data)[2].id.action == "save" && photoMenu(data)[3].separator && photoMenu(data)[4].id.action == "delete")
-    expect(count(photoMenu([...data, "rich": true])) == 3)
-    expect(count(photoMenu([...data, "delete": false])) == 3)
-    expect(count(photoMenu([...data, "copyProtected": true])) == 4)
-    expect(count(photoMenu([...data, "processing": true])) == 4)
+    expect(count(photoMenu(data)) == 6)
+    expect(photoMenu(data)[0].id.action == "select" && photoMenu(data)[1].id.action == "forward" && photoMenu(data)[2].id.action == "showMessage")
+    expect(photoMenu(data)[3].id.action == "save" && photoMenu(data)[4].separator && photoMenu(data)[5].id.action == "delete")
+    expect(count(photoMenu([...data, "rich": true])) == 4)
+    expect(count(photoMenu([...data, "delete": false])) == 4)
+    expect(count(photoMenu([...data, "copyProtected": true])) == 5)
+    expect(count(photoMenu([...data, "processing": true])) == 5)
     expect(!photoCanSave([...data, "hasImage": false]))
     expect(photoCanSave([...data, "hasImage": false, "hasFile": true]))
 }
@@ -519,9 +521,17 @@ test "grid menu actions keep the picked message and ignore list-only commands" {
     handle("menuPicked", args: [["action": "showMessage", "message": "b"]])
     handle("menuPicked", args: [["action": "delete", "message": "c"]])
     handle("menuPicked", args: [["action": "goto", "message": "d"]])
-    handle("menuPicked", args: [["action": "select", "message": "e"]])
     expectCall("ui.publish", args: [["action": "forward", "id": "a"]], count: 1)
     expectCall("ui.publish", args: [["action": "showMessage", "id": "b"]], count: 1)
     expectCall("ui.publish", args: [["action": "delete", "id": "c"]], count: 1)
     expectCall("ui.publish", count: 3)
+}
+
+test "a photo can be selected and unselected from its menu" {
+    set(data: [...data, "selected": nil])
+    expect(photoMenu(["id": "a"])[0].title == "Select")
+    handle("menuPicked", args: [photoMenu(["id": "a"])[0].id])
+    expectCall("ui.publish", args: [["action": "select", "id": "a"]], count: 1)
+    set(data: [...data, "selected": ["a": true]])
+    expect(photoMenu(["id": "a"])[0].title == "Deselect" && photoMenu(["id": "b"])[0].title == "Select")
 }
