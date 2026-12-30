@@ -37,8 +37,10 @@ on toggle(id) {
 }
 func sizeChoices() = data.fileSize == nil || contains(sizeLimits, data.fileSize) ? sizeLimits : sortBy(sizeLimits + [data.fileSize], size => size)
 on select(id, index) {
-    if id == "size" && data.fileSize != nil && !(groupedDownloads && sourceField != "") && index >= 0 && index < count(sizeChoices()) {
-        autoDownload.setSize(category, sizeChoices()[index])
+    if id != "size" || data.fileSize == nil || (groupedDownloads && sourceField != "") { return }
+    let limits = sizeChoices()
+    if index >= 0 && index < count(limits) {
+        autoDownload.setSize(category, limits[index])
     }
 }
 
@@ -74,7 +76,6 @@ SettingsPage(ready: data.ready, sections: [
     ["id": "size", "hidden": data.fileSize == nil || (groupedDownloads && sourceField != "")]
 ]) {
     slot section(s) {
-        let sizeIndex = max(0, count(filter(sizeChoices(), size => size <= data.fileSize)) - 1)
         if groupedDownloads {
             HStack(spacing: 0) {
                 ListSectionCaption(text: l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
@@ -90,8 +91,10 @@ SettingsPage(ready: data.ready, sections: [
                 LineSlider(id: "size", value: limitPosition(data.fileSize), min: 0, max: limitSteps - 1, step: 1)
                     .frame(height: 15).fillWidth().margin(h: 22, v: 8).id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"), value: sizeLabel(data.fileSize))
             } else {
+                let limits = sizeChoices()
+                let sizeIndex = max(0, findIndex(limits, size => size == data.fileSize))
                 ZStack(alignment: .top) {
-                    StepSliderRow(value: sizeIndex, steps: map(sizeChoices(), size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
+                    StepSliderRow(value: sizeIndex, steps: map(limits, size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))
                     Label(text: sizeLabel(data.fileSize), role: .callout, tone: .secondary).lineLimit(1).padding(top: 12)
                 }
             }
