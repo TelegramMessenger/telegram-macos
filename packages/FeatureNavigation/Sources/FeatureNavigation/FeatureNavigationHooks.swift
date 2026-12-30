@@ -198,8 +198,8 @@ public extension AccountContextProtocol {
         AppActions.perform(.featureOpenProfile, self, (peerId, navigation, animated, shake))
     }
 
-    func addBirthday(height: Int, from source: LoomModalSource = .automatic, picked: @escaping () -> Void = {}) {
-        LoomScreens.open("calendar.picker", context: self, state: ["height": .int(height), "lowYear": 1900, "canBeNoYear": true], source: source) { [weak self] result in
+    func addBirthday(height: Int, suggested: Date? = nil, from source: LoomModalSource = .automatic, picked: @escaping () -> Void = {}) {
+        LoomScreens.open("calendar.picker", context: self, state: ["height": .int(height), "lowYear": 1900, "canBeNoYear": true, "suggested": .bool(suggested != nil), "initialDate": .int(Int((suggested ?? Date()).timeIntervalSince1970))], source: source) { [weak self] result in
             guard let self, let seconds = result.asDouble else { return }
             let toast: (String) -> Void = { [weak window] text in if let window { LoomAppUI.toast(text, for: window) } }
             DispatchQueue.main.async { [engine] in
