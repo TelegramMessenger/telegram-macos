@@ -162,6 +162,19 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
                 for linux, name in ((False, "Mac"), (True, "Portable")):
                     self.assertEqual(self.originals[1](os.path.join(self.root, folder), linux, self.cache)["name"], name, folder)
 
+    @unittest.skipUnless(shutil.which("swift"), "reads the CLI manifest with a real Swift toolchain")
+    def test_telegram_cli_uses_the_portable_loom_tools(self):
+        graph = lint.Graph(self.root, self.cache)
+        package = "packages/LoomTelegramCLI"
+        source = (TOOLS.parent / package / "Package.swift").read_text()
+        folder = os.path.dirname(self.write(package + "/Package.swift", source))
+        with unittest.mock.patch.object(lint, "dump", self.originals[1]):
+            manifest = graph.read(folder, self.cache)
+        cli = next(target for target in manifest["targets"] if target["name"] == "loomc-telegram")
+        products = {item["product"][0] for item in cli["dependencies"] if "product" in item}
+        self.assertIn("LoomTools", products)
+        self.assertNotIn("LoomCommandLine", products)
+
     def test_records_the_modules_that_compile_and_fails_when_one_stops(self):
         self.two_packages()
         code, _ = self.run_lint("--update-baseline")

@@ -44,10 +44,13 @@ test "leaving ignores taps and duplicate leave calls, and an empty button does n
     expectEvent("activate", count: 0)
 
     set(content: ["title": "Open Channel"])
+    focus("sponsoredButton")
+    key("space")
+    expectEvent("activate", count: 1)
     handle("leave")
     handle("leave")
-    tap("sponsoredButton")
+    key("space")
     advance(200)
-    expectEvent("activate", count: 0)
+    expectEvent("activate", count: 1)
     expectEvent("left", count: 1)
 }

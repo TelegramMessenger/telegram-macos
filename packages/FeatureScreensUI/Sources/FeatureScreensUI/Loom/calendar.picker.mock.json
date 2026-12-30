@@ -9,5 +9,12 @@
     "selectedMonth": 2,
     "selectedDayNumber": 7,
     "now": 1770897600
+  },
+  "scenarios": {
+    "suggested": {
+      "height": 394,
+      "state": {"suggested": true, "height": 394, "initialDate": 612316800, "now": 1770897600, "lowYear": 1900, "canBeNoYear": true},
+      "actions": [{"handle": {"name": "appear"}}]
+    }
   }
 }

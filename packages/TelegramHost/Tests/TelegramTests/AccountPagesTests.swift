@@ -6,6 +6,7 @@ import ChatModeTypes
 @testable import FeatureScreensUI
 import Foundation
 import HiddenChats
+@testable import InAppSettings
 import InputDataUI
 import LockdownMode
 import LoomCore
@@ -365,6 +366,21 @@ final class AccountPagesTests: AccountPageTestCase {
         LoomSkinHost.split = LoomRecord(["navigationTabHeight": .int(0)])
         NotificationCenter.default.post(name: LoomSkinHost.changed, object: nil)
         XCTAssertTrue(shell.tabController.tabBarHidden && shell.tabController.current === shell.navigation)
+    }
+
+    func testTheListKeepsTheWidthAPersonGaveItInALookWithAWidthOfItsOwn() throws {
+        let context = try context, window = Self.start.window, shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())), split = LoomSkinHost.split
+        func wear(_ look: LoomRecord?) {
+            LoomSkinHost.split = look
+            NotificationCenter.default.post(name: LoomSkinHost.changed, object: nil)
+        }
+        defer { DeviceSettings.store.set(Double?.none, for: "kLeftColumnWidth"); wear(split); window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
+        wear(LoomRecord(["sidebarWidth": .int(328)]))
+        for (width, layout, list) in [(TelegramStart.size.width, .dual, 328), (500, .single, nil), (TelegramStart.size.width, .dual, 460)] as [(CGFloat, SplitViewState, CGFloat?)] {
+            window.setFrame(CGRect(x: 0, y: 0, width: width, height: 600), display: true)
+            XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == layout && (list == nil || shell.bounds.width == list) }, "\(context.layout) \(shell.bounds.width)")
+            DeviceSettings.updateLeftColumnWidth(460)
+        }
     }
 
     func testAnAdminOfAGroupOpensFromTheListOfAdmins() throws {

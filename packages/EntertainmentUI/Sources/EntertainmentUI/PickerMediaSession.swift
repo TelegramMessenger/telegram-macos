@@ -59,7 +59,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
             if inputSaved {
                 _ = toggleGifSaved(account: context.account, fileReference: .savedGif(media: file), saved: true).startStandalone()
             } else {
-                _ = removeSavedGif(postbox: context.account.postbox, mediaId: file.fileId).startStandalone()
+                _ = context.engine.stickers.removeSavedGif(id: file.fileId).startStandalone()
             }
         case .cancelGifSearch(let inputKey):
             self.request(inputKey, nil)

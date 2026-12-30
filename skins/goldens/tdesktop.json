@@ -657,6 +657,8 @@
     "calendar.modal/calendar.modal-selection.png": "c55535f00148e3d43176f33ac8d64c19a115f8bf1b8c26f4637ed76d75ee78f1",
     "calendar.picker/calendar.picker-default-dark.png": "47b29c229640cc932d27a8e57097652e1ddcff0400e3a66b0f963de6f27fe174",
     "calendar.picker/calendar.picker-default.png": "c9056141f2a0e5b0d4965fa2471208d9007077eff62ebd0ac0654ceac2d59798",
+    "calendar.picker/calendar.picker-suggested-dark.png": "fc1606f8a981a064a8a9023a705a3eb96b3c17df00c9c1015d0b3c2e9e535722",
+    "calendar.picker/calendar.picker-suggested.png": "52078d89a29e7566c100e0f1367b58859c0e101eb41eb409649a488769e3defb",
     "call.peer/call.peer-accepted-dark.png": "4866e6b23ade0d4a247bc444d8cc59f95be781667f1c2622fc134c1eb03c3cf7",
     "call.peer/call.peer-accepted.png": "5d4fabeb71396422890f926ad542b4a634e2976118c55a72d7cdc71849f15eb1",
     "call.peer/call.peer-busy-dark.png": "f8e9919c337fe81a81b7cd591f661f6c4aa4a531456477695f5d9b1e098223b3",

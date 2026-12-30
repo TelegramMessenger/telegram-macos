@@ -69,8 +69,8 @@ public final class DesktopFilePanelRegistry {
     }
     public func isOpen(over window: AnyObject) -> Bool { !panels(over: window).isEmpty }
 
-    fileprivate func panels(over window: AnyObject?) -> some Collection<PlatformPanel> {
-        lock.withLock { active.values }.lazy.filter { window == nil || $0.window() === window }.map(\.panel)
+    fileprivate func panels(over window: AnyObject?) -> AnyCollection<PlatformPanel> {
+        AnyCollection(lock.withLock { active.values }.lazy.filter { window == nil || $0.window() === window }.map(\.panel))
     }
 
     public func present<Value>(host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,

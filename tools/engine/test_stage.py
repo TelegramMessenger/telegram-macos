@@ -523,6 +523,23 @@ class EngineTests(FolderTests):
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
 
+    def test_marker_directory_does_not_change_the_staged_engine(self):
+        source = self.NAMES[1]
+        for marker in ("unfinished", "patch.stamp"):
+            with self.subTest(marker=marker):
+                folder = f"engine-{marker}"
+                self.stage(*self.NAMES, folder=folder)
+                path = self.put(f"{folder}/{source}", b"local edit")
+                marker_path = self.root / folder / "cache" / marker
+                if marker_path.is_file():
+                    marker_path.unlink()
+                marker_path.mkdir()
+                kept = self.put(f"{folder}/cache/{marker}/keep", b"existing data")
+                with self.assertRaisesRegex(SystemExit, "is a directory: choose another folder"):
+                    self.stage(*self.NAMES, folder=folder)
+                self.assertEqual(path.read_bytes(), b"local edit")
+                self.assertEqual(kept.read_bytes(), b"existing data")
+
     def test_restaging_preserves_the_package_and_manifest_dates_until_the_manifest_changes(self):
         self.stage(*self.NAMES)
         output = self.root / "out"
@@ -1128,6 +1145,19 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_marker_directory_is_reported_by_the_cli(self):
+        for name in ("unfinished", "patch.stamp"):
+            for arguments in ((), ("--save",)):
+                with self.subTest(name=name, arguments=arguments):
+                    folder = self.root / name
+                    marker = self.put(f"{name}/cache/{name}/keep", b"existing data")
+                    result = subprocess.run([sys.executable, "-B", stage.__file__, str(folder), *arguments],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(f"{marker.parent} is a directory: choose another folder", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(marker.read_bytes(), b"existing data")
+
     def test_lock_directory_is_reported_before_saving(self):
         marker = self.put("engine/cache/stage.lock/marker", b"keep")
         result = subprocess.run([sys.executable, "-B", stage.__file__, str(self.root / "engine"), "--save"],

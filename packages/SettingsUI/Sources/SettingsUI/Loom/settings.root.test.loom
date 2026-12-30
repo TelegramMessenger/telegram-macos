@@ -897,7 +897,10 @@ test "a found setting shows the way to it step by step" {
     set(data: ["ready": true], searching: true, query: "gif", results: ["recentIds": nil, "faq": [], "items": [
         ["id": "1", "title": ["key": "AppearanceSettings.TextSize.Header"], "icon": "appearance", "breadcrumbs": [["key": "AccountSettings.DataAndStorage"], ["key": "DataAndStorage.Autoplay.Header"]]]
     ]])
-    expect(contains(element("1").text, "Text size") && contains(element("1").text, "Data and Storage > Autoplay media"))
+    expect(element("1-title").text == "Text size")
+    expect(element("1-path").text == "Data and Storage > Autoplay media")
+    expect(element("1").frame.y <= element("1-title").frame.y && element("1-title").frame.y < element("1-path").frame.y)
+    expect(element("1-path").frame.y + element("1-path").frame.height <= element("1").frame.y + element("1").frame.height)
 }
 
 test "a found power saving setting has the icon of General and one a section" {

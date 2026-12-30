@@ -169,3 +169,10 @@ test "a scheduled call says who will be notified" {
     set(data: [...data, "isSupergroup": true])
     expect(startsWith(element("schedule-desc").text, "Members of the group will be notified that the video chat starts in "))
 }
+
+test "the time field of a scheduled video chat has a name beside the date" {
+    scenario("tenSeconds")
+    tap("schedule")
+    expect(element("schedule-day").exists && element("schedule-time").exists)
+    expect(scheduleTimeName() == "Time")
+}

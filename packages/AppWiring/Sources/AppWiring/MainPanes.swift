@@ -97,7 +97,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     public init(_ context: Context, frame: CGRect, shell: AppShell<Context>, pages: LoomNavigationHost, cursor: @escaping (PlatformCursorShape) -> LoomSplitCursor?) {
         columns = WindowColumns(frame: frame, list: { shell.root }, content: pages,
-                                settings: .init(width: { DeviceSettings.leftColumnWidth }, setWidth: DeviceSettings.updateLeftColumnWidth, isNarrow: { DeviceSettings.isMinimisize }, setNarrow: { DeviceSettings.isMinimisize = $0 }),
+                                settings: .init(width: { DeviceSettings.leftColumnWidth ?? MainSplitLoomLayout.current.sidebarWidth ?? 300 }, setWidth: DeviceSettings.updateLeftColumnWidth, isNarrow: { DeviceSettings.isMinimisize }, setNarrow: { DeviceSettings.isMinimisize = $0 }),
                                 cursor: cursor)
         (self.context, self.shell, self.pages) = (context, shell, pages)
         split.layoutTokens = LoomSkinHost.tokens
@@ -257,6 +257,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         split.updateSidebarLayout(animated: true) {
             self.layout = layout
             split.sidebarSide = layout.sidebarSide
+            columns.resizeList()
             placeFolders()
             updateChrome(for: split.state.legacy, animated: true)
         }

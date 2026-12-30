@@ -165,6 +165,8 @@ on rtmpOpened(opened) {
     }
 }
 
+func scheduleTimeName() = l10n("VoiceOver.Common.Time")
+
 component SchedulePicker(moment) {
     ZStack {
         HStack(spacing: 15) {
@@ -172,7 +174,7 @@ component SchedulePicker(moment) {
                 .onTap { ui.pickDay("scheduleDayPicked", "schedule-day", moment.start, 7) }
             Label(text: l10n("ScheduleController.at"), role: .row).lineLimit(1).accessibility(role: "none")
             GlassTimeField(time: ["hours": moment.hours, "minutes": moment.minutes, "seconds": moment.seconds], width: 124)
-                .id("schedule-time").onChange { emit("scheduleTimePicked", newValue) }
+                .id("schedule-time").accessibility(scheduleTimeName()).onChange { emit("scheduleTimePicked", newValue) }
         }.pixelCenter("round").frame(height: 30).id("schedule-pickers")
     }.frame(height: 48).fillWidth().accessibility(l10n("GiftLink.Row.Date")).id("schedule-picker")
 }

@@ -19,6 +19,7 @@ import gifts
 import navigate
 import format
 import "telegram:timer"
+import waitClock from "telegram:countdown"
 import text
 import time
 import ui
@@ -82,7 +83,7 @@ func early() = data.start != nil && data.start > timestamp()
 func beforeStart() = data.giftStart != nil && data.giftStart > timestamp()
 func remaining() = max(0, (isBeforeStart ? data.giftStart : data.nextDrop) - timestamp())
 func heading() = isEarly ? l10n("Star.Auction.Bid.PlaceEarlyBid") : l10n("Star.Auction.PlaceBid")
-func countdownText(seconds) = timerText(seconds)
+func countdownText(seconds) = seconds > 86400 && seconds % 86400 != 0 ? waitClock.hms(seconds) : timerText(seconds)
 func rankWidth(place) = max(24, text.measure(str(place), ["size": 13, "weight": "bold", "design": "rounded"])[0] + 7)
 
 on appear() {

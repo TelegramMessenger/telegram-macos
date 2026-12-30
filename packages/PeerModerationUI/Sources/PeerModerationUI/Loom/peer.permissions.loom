@@ -305,6 +305,8 @@ on rightsEdited(result) {
     }
 }
 
+func permissionSwitchName(title, countText) = countText == "" ? title : "\(title), \(countText)"
+
 component PermissionRow(bit, kind) {
     let id = "perm." + str(bit)
     let title = permissionTitle(kind)
@@ -317,10 +319,10 @@ component PermissionRow(bit, kind) {
         ModerationPermissionTitle(title: title, countText: countText)
         Spacer()
         if deferChanges {
-            PermissionSettingSwitch(on: selected, enabled: enabled).id(id + ".switch")
+            PermissionSettingSwitch(on: selected, enabled: enabled).id(id + ".switch").accessibility(permissionSwitchName(title, countText))
                 .onTap { emit("requestPermission", bit, enabled) }.focusable(reveal)
         } else {
-            RequestedPermissionSwitch(selected: selected, enabled: enabled, id: id + ".switch")
+            RequestedPermissionSwitch(selected: selected, enabled: enabled, id: id + ".switch").accessibility(permissionSwitchName(title, countText))
                 .offset(y: -1).onChange { emit("requestPermission", bit, enabled) }.focusable(reveal)
         }
     }.padding(h: rowInset).frame(height: listRowHeight).fillWidth()

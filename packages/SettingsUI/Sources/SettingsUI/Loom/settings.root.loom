@@ -884,9 +884,9 @@ component ResultRow(id, title, desc, thumb, same) {
     Surface(role: marked == id ? "selection" : "plain") {
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0, alignment: .leading) {
-                Label(text: title, role: .row).lineLimit(1).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 10, bottom: 1, trailing: same ? 12 : (thumb != "" ? 46 : 35))
+                Label(text: title, role: .row).id("\(id)-title").lineLimit(1).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 10, bottom: 1, trailing: same ? 12 : (thumb != "" ? 46 : 35))
                 if desc != "" {
-                    Label(text: desc, role: .secondary).lineLimit(4).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 6, bottom: 5, trailing: same ? 12 : (thumb != "" ? 46 : 35))
+                    Label(text: desc, role: .secondary).id("\(id)-path").lineLimit(4).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 6, bottom: 5, trailing: same ? 12 : (thumb != "" ? 46 : 35))
                 } else {
                     Spacer().frame(height: 11)
                 }
@@ -925,8 +925,8 @@ component SearchDirectory() {
                         SettingsSectionRowFrame(selected: marked == item.id) {
                             if icon != nil { ZStack { SettingsSectionIcon(image: icon, name: thumbs[item.icon] ?? "") }.frame(width: 38).id("\(item.id)-icon") }
                             VStack(spacing: 0, alignment: .leading) {
-                                Label(text: title, role: .row).lineLimit(1)
-                                if desc != "" { Label(text: desc, role: .secondary).lineLimit(1) }
+                                Label(text: title, role: .row).id("\(item.id)-title").lineLimit(1)
+                                if desc != "" { Label(text: desc, role: .secondary).id("\(item.id)-path").lineLimit(1) }
                             }.fillWidth()
                             if opening == item.id { RowSpinner() }
                         }.onTap { emit("searchOpen", item.id) }.accessibility(title, role: "button", help: desc).busy(opening == item.id).id(item.id)
