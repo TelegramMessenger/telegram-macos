@@ -416,7 +416,7 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         return true
     }
 
-    private weak var screen: LoomScreenController?
+    private(set) weak var screen: LoomScreenController?
 
     func resetToLatest() {
         paging = nil

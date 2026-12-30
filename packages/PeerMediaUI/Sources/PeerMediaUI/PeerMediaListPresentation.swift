@@ -116,7 +116,7 @@ final class PeerMediaListPresentation {
         fields["rows"] = .list(rows)
         fields["selected"] = interface.presentation.selectionState.map { PeerMediaScope.selected($0.selectedIds, indexed: data.messages).loomValue }
         fields["onStage"] = .bool(onStage)
-        fields["plain"] = .bool(PeerMediaRowPosition.isPlainMode)
+        fields["plain"] = .bool(theme.colors.listBackground == theme.colors.background)
         rowCache = nextCache
         let removed = artwork.finish()
         if !removed.isEmpty {
@@ -275,7 +275,7 @@ struct PeerMediaListChromeCache {
         theme: TelegramPresentationTheme,
         profile: ProfileColors?,
         tags: EngineMessage.Tags,
-        scale: CGFloat = System.backingScale,
+        scale: CGFloat = Platform.current.screens.main?.backingScaleFactor ?? 2,
         artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>
     ) -> (changed: Bool, revision: Int, baseRecord: [String: Value]) {
         if lastTheme === theme, lastProfile == profile, lastScale == scale {

@@ -9,7 +9,7 @@ import TelegramContext
 import TelegramTheme
 import ChatModeTypes
 import ChatHistoryModel
-import LoomCore
+import LoomApp
 import InputDataUI
 
 public protocol PeerMediaChatRowsHost: AnyObject {

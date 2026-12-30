@@ -37,12 +37,13 @@ let package = Package(
     targets: [
         .target(name: "PeerMediaPaging", dependencies: pagingModules),
         .testTarget(name: "PeerMediaPagingTests", dependencies: ["PeerMediaPaging"] + pagingModules),
-        .target(name: "SharedMediaRows", dependencies: ["SharedCore", .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"), "TelegramRust"]),
-        .testTarget(name: "SharedMediaRowsTests", dependencies: ["SharedMediaRows", "SharedCore", .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom")]),
+        .target(name: "SharedMediaRows", dependencies: ["SharedCore", .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomApp", package: "Loom"), "TelegramRust"]),
+        .testTarget(name: "SharedMediaRowsTests", dependencies: ["SharedMediaRows", "SharedCore", .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomApp", package: "Loom")]),
         .target(
             name: "PeerMediaUI",
             dependencies: [
                 "PeerMediaPaging", "SharedMediaRows",
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "PlatformServices", package: "PlatformServices"),
@@ -55,7 +56,6 @@ let package = Package(
             dependencies: [
                 "PeerMediaUI",
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
