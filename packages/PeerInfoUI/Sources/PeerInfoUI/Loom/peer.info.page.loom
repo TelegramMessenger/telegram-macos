@@ -1080,7 +1080,8 @@ ZStack(alignment: .topLeading) {
         if header != nil && (hasPinned ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
             let identity = hasPinned ? pinnedHeaderIdentity : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
             HeaderIdentity(record: identity, width: header.width, height: header.viewportH ?? header.height,
-                           visible: hasPinned || headerOverlays, scroll: pageScroll, home: header.top, anchor: hasPinned ? pinnedHeaderIdentity : inlineHeaderIdentity)
+                           visible: hasPinned || headerOverlays, scroll: pageScroll, home: header.top, anchor: hasPinned ? pinnedHeaderIdentity : inlineHeaderIdentity,
+                           titleX: navigationBackdrop.titleX)
         }
     }.fillWidth().fillHeight().aboveNatives()
     if giftOrbit && header != nil {
