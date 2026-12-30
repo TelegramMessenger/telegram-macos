@@ -11,7 +11,6 @@ public extension ColorPalette {
             "text": colors.text, "secondary": colors.grayText, "listGray": colors.listGrayText, "muted": colors.listGrayText, "darkGrayText": colors.darkGrayText, "accent": colors.accent,
             "linkBubble_incoming": colors.linkBubble_incoming, "linkBubble_outgoing": colors.linkBubble_outgoing, "selectMessageBubble": colors.selectMessageBubble,
             "accentText": colors.underSelectedColor, "greenText": colors.greenUI.readableInk, "redText": colors.redUI.readableInk, "premiumAccent": Self.premiumGradient[1], "background": colors.listBackground, "groupedBackground": colors.listBackground, "card": colors.background,
-            "premium": colors.premium,
             "elevatedBackground": colors.elevatedBackground,
             "chatBadge": colors.badge, "chatBadgeMuted": colors.badgeMuted,
             "chatListBannerPress": colors.grayForeground.withAlphaComponent(0.1), "pickerSearch": colors.vibrant.blended(withFraction: 0.1, of: PlatformColor(0x000000)),

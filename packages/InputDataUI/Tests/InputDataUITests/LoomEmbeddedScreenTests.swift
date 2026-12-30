@@ -22,7 +22,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     private let id = "test.embedded"
     private let bundledSource = "Screen { Text(\"Embedded\") }"
     private let textNode = Node(kind: .text, props: [Prop(.text, .constant(.string("Embedded")))])
-    private var plainSource: LoomScreenSource { .binary(Document(nodes: [textNode]).encoded()) }
+    private lazy var plainSource = LoomScreenSource.binary(Document(nodes: [textNode]).encoded())
     override func setUp() { UITestBootstrap.install() }
     override func tearDown() {
         try? FileManager.default.removeItem(at: root)
@@ -501,9 +501,9 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     }
 
     private final class AppearanceFeed {
-        let promise: ValuePromise<Appearance>
+        let initial = appAppearance
+        lazy var promise = ValuePromise<Appearance>(initial, ignoreRepeated: false)
         private(set) var subscriberCount = 0
-        init(_ initial: Appearance) { promise = ValuePromise(initial, ignoreRepeated: false) }
         var signal: Signal<Appearance, NoError> {
             Signal { [self] subscriber in
                 subscriberCount += 1
@@ -584,9 +584,8 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertNotEqual(before, window.backingScaleFactor)
     }
     func testAppearanceRefreshesThemeAndLanguageIndependently() throws {
-        let initial = appAppearance
-        let feed = AppearanceFeed(initial)
-        let changedTheme = initial.presentation.withUpdatedFontSize(16)
+        let feed = AppearanceFeed()
+        let changedTheme = feed.initial.presentation.withUpdatedFontSize(16)
         let language = TelegramLocalization(primaryLanguage: Language(languageCode: "fr", customPluralizationCode: nil, strings: [:]), secondaryLanguage: nil, localizedName: "French")
         var themeKey = 0
         var activeTheme = LoomTheme.dark
@@ -597,7 +596,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         themeKey = 1
         let document = Document(exprs: [Expr(code: [.push(.string("key")), .call(.l10n, 1)])],
                                 nodes: [Node(kind: .text, props: [Prop(.text, .expr(0))])])
-        let screen = try XCTUnwrap(LoomEmbeddedScreen(.binary(document.encoded()), environment: environment, account: nil, frame: frame, initialAppearance: initial, appearance: feed.signal))
+        let screen = try XCTUnwrap(LoomEmbeddedScreen(.binary(document.encoded()), environment: environment, account: nil, frame: frame, initialAppearance: feed.initial, appearance: feed.signal))
         assertOwnLibraryOnly(screen.document, allowed: [])
         XCTAssertEqual(feed.subscriberCount, 1)
         XCTAssertEqual(environment.contextBuilds, 1)
@@ -607,7 +606,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(screen.view.runtime.root.style.text, "Before")
         themeKey = 2
         activeTheme = .light
-        feed.promise.set(Appearance(language: initial.language, presentation: changedTheme))
+        feed.promise.set(Appearance(language: feed.initial.language, presentation: changedTheme))
         XCTAssertEqual(environment.themeBuilds, 2)
         XCTAssertEqual(environment.contextBuilds, 1)
         XCTAssertFalse(screen.view.theme.isDark)
@@ -628,11 +627,13 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     }
     #endif
     func testLeakAfterStatePushesAndThemeChange() throws { try assertReleased(in: nil) }
-    func testLeakAfterRemovingViewFromWindow() throws { try assertReleased(in: UITestBootstrap.window(frame.width, frame.height)) }
+    func testLeakAfterRemovingViewFromWindow() throws {
+        let window = UITestBootstrap.window(frame.width, frame.height)
+        defer { window.close() }
+        try assertReleased(in: window)
+    }
     private func assertReleased(in window: Window?) throws {
-        defer { window?.close() }
-        let initial = appAppearance
-        let feed = AppearanceFeed(initial)
+        let feed = AppearanceFeed()
         let document = Document(state: [StateSlot(name: "count", initial: .int(0))],
                                 exprs: [Expr(code: [.slot(0), .call(.str, 1)])],
                                 nodes: [Node(kind: .text, props: [Prop(.text, .expr(0))])])
@@ -644,7 +645,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             let environment = makeEnvironment()
             let libraries = LoomLibraries()
             var account: Account? = Account(environment: environment)
-            let screen = try XCTUnwrap(LoomEmbeddedScreen(.binary(document.encoded()), environment: environment, account: account, frame: frame, libraries: libraries, initialAppearance: initial, appearance: feed.signal))
+            let screen = try XCTUnwrap(LoomEmbeddedScreen(.binary(document.encoded()), environment: environment, account: account, frame: frame, libraries: libraries, initialAppearance: feed.initial, appearance: feed.signal))
             assertOwnLibraryOnly(screen.document, allowed: [])
             releasedScreen = screen
             releasedView = screen.view
@@ -661,7 +662,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
                 screen.view.updateNow()
             }
             XCTAssertEqual(screen.view.runtime.value(of: "count"), .int(50))
-            feed.promise.set(Appearance(language: initial.language, presentation: initial.presentation.withUpdatedFontSize(16)))
+            feed.promise.set(Appearance(language: feed.initial.language, presentation: feed.initial.presentation.withUpdatedFontSize(16)))
             #if os(macOS)
             XCTAssertEqual(screen.view.themeStats.switches, 1)
             #endif
@@ -681,14 +682,13 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             return LoomUIEnvironment { LoomUIContext(theme: .dark, localize: { $0 }) }
         }
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
-        let initial = appAppearance
+        let feed = AppearanceFeed()
         let secondLang = TelegramLocalization(
-            primaryLanguage: initial.language.primaryLanguage,
-            secondaryLanguage: initial.language.secondaryLanguage,
-            localizedName: initial.language.localizedName
+            primaryLanguage: feed.initial.language.primaryLanguage,
+            secondaryLanguage: feed.initial.language.secondaryLanguage,
+            localizedName: feed.initial.language.localizedName
         )
-        let feed = AppearanceFeed(initial)
-        let screen = try XCTUnwrap(LoomEmbeddedScreen(plainSource, environment: makeEnvironment(), account: nil, frame: frame, initialAppearance: initial, appearance: feed.signal))
+        let screen = try XCTUnwrap(LoomEmbeddedScreen(plainSource, environment: makeEnvironment(), account: nil, frame: frame, initialAppearance: feed.initial, appearance: feed.signal))
         screen.presentationOverride = presentation
         XCTAssertEqual(buildCount, 1)
         feed.promise.set(Appearance(language: secondLang, presentation: appAppearance.presentation))
