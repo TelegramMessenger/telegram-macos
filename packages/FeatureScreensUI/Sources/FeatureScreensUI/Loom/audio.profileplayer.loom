@@ -98,10 +98,11 @@ func edgeWidth() = lerp(1, (380 - narrowed()) / (340 - narrowed()), band(collaps
 func fadeOut(until) = 1 - band(collapse(), 0, until)
 func midY(box, fallback) = box == nil ? fallback : box.rootY + box.height / 2
 func ratio(hero, bar, expected) = matches(hero, bar, expected) ? bar.width / hero.width : expected
-func titleDX() = (barTitleBox.rootX ?? 108) - (titleBox.rootX ?? 14)
+func leadingInset(box) = box == nil || !env.rtl ? box.rootX : 380 - narrowed() - box.rootX - box.width
+func titleDX() = (leadingInset(barTitleBox) ?? 108) - (leadingInset(titleBox) ?? 14)
 func titleDY() = midY(barTitleBox, 20) - midY(titleBox, 218)
 func titleRatio() = ratio(titleBox, barTitleBox, 0.69)
-func artistDX() = (barArtistBox.rootX ?? 108) - (artistBox.rootX ?? 14)
+func artistDX() = (leadingInset(barArtistBox) ?? 108) - (leadingInset(artistBox) ?? 14)
 func artistDY() = midY(barArtistBox, 36.5) - midY(artistBox, 242.5)
 func artistRatio() = ratio(artistBox, barArtistBox, 0.92)
 func overflows(n) = n > 0 && 56 * n + 31 > max(0, playerHeight() - 402)
