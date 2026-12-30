@@ -288,3 +288,15 @@ test "the owner gives an admin of a forum what is missing and can then transfer 
     tap("manageRanks")
     expect(element("transfer").exists)
 }
+
+test "the forum story switch changes only the visible choices" {
+    set(info: ["ready": true, "kind": "forum", "creator": false, "canAddAdmins": true, "mine": ["postStories", "addAdmins"], "mask": ["postStories", "editStories", "deleteStories", "manageRanks", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "member", "admin": true, "editable": true, "rights": ["deleteStories"]])
+    expect(!element("manageRanks").exists)
+    tap("stories")
+    expect(element("sub.postStories").exists)
+    expect(!element("sub.editStories").exists && !element("sub.deleteStories").exists)
+    tap("stories.switch")
+    expect(sameSet(rights(), ["postStories", "deleteStories"]))
+    tap("stories.switch")
+    expect(rights() == ["deleteStories"])
+}

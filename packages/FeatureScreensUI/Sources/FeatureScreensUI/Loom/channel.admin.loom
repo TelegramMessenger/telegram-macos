@@ -66,7 +66,7 @@ func known() = info.kind != "" && info.admin.id != ""
 func joinRequestsOn() = joinRequests ?? info.guardBot
 func guardBotOn() = joinRequestsOn() && info.admin.guardBot
 func one(id) = ["id": id, "subs": []]
-func group(id, subs) = ["id": id, "subs": subs]
+func group(id, subs) = ["id": id, "subs": editable() ? within(subs, myRights()) : subs]
 func messages() = group("messages", ["postMessages", "editMessages", "deleteMessages"])
 func stories() = group("stories", ["postStories", "editStories", "deleteStories"])
 func order() = info.kind == "broadcast" ? [one("changeInfo"), messages(), stories(), one("manageDirect"), one("inviteUsers"), one("manageCalls"), one("manageWelcomeMessages"), one("addAdmins")]
@@ -175,13 +175,13 @@ on input(id, raw) {
 }
 
 on right(id) {
-    if !updating { edits = setAll(rights(), [id], !contains(rights(), id)) }
+    if !updating && editable() && contains(myRights(), id) { edits = setAll(rights(), [id], !contains(rights(), id)) }
 }
 
 on rightGroup(id) {
-    if !updating {
-        let subs = first(filter(order(), x => x.id == id)).subs
-        edits = setAll(rights(), subs, !all(subs, s => contains(rights(), s)))
+    if !updating && editable() {
+        let subs = first(visible(), x => x.id == id)?.subs ?? []
+        if count(subs) > 0 { edits = setAll(rights(), subs, !all(subs, s => contains(rights(), s))) }
     }
 }
 
