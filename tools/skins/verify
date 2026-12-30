@@ -17,7 +17,9 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/loom"))
+import compiler
 import layout_gate
+from native_bash import wrapper_command
 GOLDENS = ROOT / "skins/goldens"
 coverage = runpy.run_path(str(ROOT / "tools/lint-skin-coverage"))
 packer = runpy.run_path(str(ROOT / "skins/pack.py"))
@@ -250,6 +252,10 @@ def golden_path(skin):
     return GOLDENS / f"{skin}.json"
 
 
+def loom_command(*args):
+    return wrapper_command(ROOT / "tools/loom/loom", *args)
+
+
 def screen_arguments(file, profiles, root=None):
     args = ["--repo", root or ROOT]
     if profiles:
@@ -266,7 +272,7 @@ def screen_environment(file):
 def use_desktop_runner():
     if os.environ.get("LOOM_DESKTOP_BIN"):
         return True
-    return not platform.mac_ver()[0] and not os.environ.get("LOOM_BIN")
+    return not platform.mac_ver()[0]
 
 
 def desktop_runner_path():
@@ -392,6 +398,8 @@ def readable_tree(file):
 def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
     screen = file.stem
     env = desktop_environment(skin, screen)
+    if root:
+        env["LOOM_LAYOUT_RESOURCES"] = str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources")
     prelude = desktop_prelude(file, profiles, root)
     strings = desktop_strings(root)
     failures = []
@@ -404,14 +412,15 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
         return [f"{skin}/{screen}: conflicting scenario shot names"]
     for scenario in scenarios:
         scenario_args = [] if scenario == "default" else ["--scenario", scenario]
-        code, validate_out = run([runner, file, "--validate", "--prelude", prelude, *scenario_args], env)
+        command = loom_command("validate", file, *screen_arguments(file, profiles, root), *scenario_args)
+        code, validate_out = run(command, env)
         if code:
-            failures.append(f"{skin}/{screen}: LoomDesktop --validate ({scenario}) failed\n{validate_out.strip()[-800:]}")
+            failures.append(f"{skin}/{screen}: loomc validate ({scenario}) failed\n{validate_out.strip()[-800:]}")
             issues = None
         else:
             issues = parse_validation_issues(validate_out)
             if issues is None:
-                failures.append(f"{skin}/{screen}: LoomDesktop --validate ({scenario}) returned unreadable output\n{validate_out.strip()[-400:]}")
+                failures.append(f"{skin}/{screen}: loomc validate ({scenario}) returned unreadable output\n{validate_out.strip()[-400:]}")
         for theme, suffix in (("Day", ""), ("Night", "-dark")):
             stem = f"{screen}-{scenario}{suffix}"
             png = folder / f"{stem}.png"
@@ -439,17 +448,13 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
 
 def check_test(file, skin, out, profiles):
     if use_desktop_runner():
-        runner = desktop_runner_path()
-        if runner is None:
-            return [f"{skin}/{file.stem}: LoomDesktop runner is unavailable (set LOOM_DESKTOP_BIN or build LoomDesktop)"], {}
-        env = desktop_environment(skin, file.stem)
-        prelude = desktop_prelude(file, profiles)
-        code, output = run([runner, "--test", file, "--prelude", prelude, *desktop_strings()], env)
+        command = loom_command("test", file, *screen_arguments(file, profiles))
+        code, output = run(command, desktop_environment(skin, file.stem))
         if not code:
             return [], {}
         summary = re.search(r"^\d+ passed, \d+ failed$", output, re.M)
         detail = output[summary.start():].strip() if summary else output.strip()[-800:]
-        return [f"{skin}/{file.stem}: LoomDesktop test failed\n{detail}"], {}
+        return [f"{skin}/{file.stem}: loomc test failed\n{detail}"], {}
     env = screen_environment(file)
     code, output = run([env["LOOM_BIN"], "test", file, *screen_arguments(file, profiles)], env)
     return ([f"{file.stem}: loom test failed\n{output.strip()[-800:]}"] if code else []), {}
@@ -581,7 +586,7 @@ def export_profiles(skin, screens, scratch, report, root=None):
         if use_desktop_runner():
             resources = ((root or ROOT) / coverage["PRELUDE"]).parent
             shutil.copy(resources / "TelegramLibraries.json", profile)
-            shutil.copytree(resources / "modules", profile / "modules")
+            compiler.add_modules(profile, resources / "modules")
         profiles[protected] = profile
     return [], report, profiles
 
@@ -631,7 +636,7 @@ def explain_trees(paths):
     loom_bin = os.environ.get("LOOM_BIN")
     if not loom_bin:
         return " (semantic diff unavailable without LOOM_BIN)"
-    code, output = run([loom_bin, "diff", *paths, "--json"], dict(os.environ, LOOM_DEVELOPER_CLI="1"))
+    code, output = run(loom_command("diff", *paths, "--json"))
     if code:
         return " (tree comparison failed)"
     changes = json.loads(output)["changes"]

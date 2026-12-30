@@ -16,8 +16,10 @@ class GateTests(unittest.TestCase):
         run = subprocess.run
 
         def loom(command, **kwargs):
+            self.assertEqual(command, gate.wrapper_command(gate.ROOT / "tools/loom/loom", command[-3], file, "--json"))
+            self.assertEqual(kwargs["env"]["LOOM_BIN"], "loom")
             kwargs.setdefault("encoding", "cp1252")
-            output = '{"findings":[{"detail":"Привет"}]}' if command[1] == "validate" else '{"error":"Привет"}'
+            output = '{"findings":[{"detail":"Привет"}]}' if command[-3] == "validate" else '{"error":"Привет"}'
             script = f"import sys; sys.stdout.buffer.write({output.encode('utf-8')!r})"
             return run([sys.executable, "-c", script], **kwargs)
 
@@ -71,7 +73,9 @@ class GateTests(unittest.TestCase):
         run.return_value.stdout = '{"findings":[]}'
         root = Path("/previous")
         gate.render("loomc-telegram", root / "auth.phone.loom", "desktop-base", root)
+        self.assertEqual(run.call_args.args[0], gate.wrapper_command(gate.ROOT / "tools/loom/loom", "validate", root / "auth.phone.loom", "--json"))
         env = run.call_args.kwargs["env"]
+        self.assertEqual(env["LOOM_BIN"], "loomc-telegram")
         self.assertEqual(env["LOOM_SKIN_SOURCE"], str(root / "skins/desktop-base"))
         self.assertEqual(env["LOOM_LAYOUT_RESOURCES"], str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources"))
 

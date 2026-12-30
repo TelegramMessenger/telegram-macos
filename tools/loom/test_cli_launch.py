@@ -8,11 +8,30 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import compiler
 import drive
 import layout_gate as gate
 
 
 class NativeCliLaunchTests(unittest.TestCase):
+    def test_telegram_commands_receive_the_repository_and_one_profile(self):
+        for name in ("ast", "bench", "budget", "check", "contract-test", "docs", "find", "graph", "lsp",
+                     "profile", "query", "run", "shot", "test", "tool", "tools", "tree", "validate"):
+            with self.subTest(name=name):
+                self.assertEqual(compiler.arguments([name], "root", "modules"), ([name, "--repo", "root"], True))
+                supplied = [name, "--repo", "elsewhere", "--profile", "skin"]
+                self.assertEqual(compiler.arguments(supplied, "root", "modules"), (supplied, False))
+        self.assertEqual(compiler.arguments(["docs", "--prelude-telegram"], "root", "modules"),
+                         (["docs", "--host-prelude", "--repo", "root"], True))
+
+    def test_standalone_commands_and_compilation_keep_their_own_options(self):
+        for name in ("new", "diff", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"):
+            self.assertEqual(compiler.arguments([name], "root", "modules"), ([name], False))
+        self.assertEqual(compiler.arguments(["page.loom"], "root", "modules"),
+                         (["page.loom", "--modules", "modules"], False))
+        supplied = ["page.loom", "--host-prelude", "--modules", "custom"]
+        self.assertEqual(compiler.arguments(supplied, "root", "modules"), (supplied, True))
+
     def prepare(self, directory):
         root = Path(directory)
         wrapper = root / "tools/loom/loom"
