@@ -11,18 +11,26 @@ import ui
 
 state language = ""
 state openedLanguage = nil
+state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = openedLanguage != nil && language != openedLanguage
+func hasDraft() = !submitted && openedLanguage != nil && language != openedLanguage
 
-on appear() { openedLanguage = language }
+on appear() { if openedLanguage == nil { openedLanguage = language } }
 
 on submit(id) {
     if id == "language" { emit("primary") }
 }
 
 on primary() {
-    ui.done(language)
+    if !submitted {
+        if utf16(language) > 30 {
+            ui.shake("language")
+        } else {
+            submitted = true
+            ui.done(language)
+        }
+    }
 }
 
 FormPage(sections: [

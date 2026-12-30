@@ -110,3 +110,16 @@ test "a new text of a fact check counts as unsaved until it is sent" {
     set(text: "Checked by us", submitted: true)
     expect(!hasDraft())
 }
+
+test "a nil entities list stays empty and late input after submit is ignored" {
+    set(originalText: "Verified", text: "Verified", originalEntities: [], entities: [])
+    handle("input", args: ["factCheck", "Verified", nil])
+    expect(entities == [] && unchanged() && !hasDraft())
+    expect(state("button").enabled == false)
+    set(text: "Updated")
+    handle("input", args: ["factCheck", "Updated", []])
+    handle("primary")
+    expectCall("messages.setFactCheck", args: ["-1001234567890", 42, "Updated", []], count: 1)
+    handle("input", args: ["factCheck", "Late", [["type": "bold", "offset": 0, "length": 4]]])
+    expect(entities == [])
+}
