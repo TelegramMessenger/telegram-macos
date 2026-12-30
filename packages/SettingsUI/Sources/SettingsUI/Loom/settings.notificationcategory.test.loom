@@ -188,3 +188,8 @@ test "category sound picks from its own current files before the separate picker
     set(settings: [...settings, "tone": "default"])
     expect(soundTitle() == "Default (Raindrop)")
 }
+
+test "the switches of enabling and of the sound each have an id to carry their name" {
+    set(settings: ["ready": true, "loaded": true, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "tone": "default", "appTone": "modern.1", "defaultCloud": "", "file": nil, "now": 1000, "exceptions": [["id": "101", "kind": "user", "title": "Ada", "muteUntil": 0, "mute": "unmuted", "tone": "default", "previews": "default", "storyMute": "default", "hideSender": "default"]], "automatic": []])
+    expect(element("enabled.switch").exists == separateSound() && element("audible.switch").exists == separateSound())
+}

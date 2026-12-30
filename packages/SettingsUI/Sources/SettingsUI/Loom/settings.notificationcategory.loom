@@ -175,7 +175,7 @@ SettingsPage(ready: settings.ready, sections: [
                 RowIcon(name: "icon.notify." + r.id)
                 RowTitle(text: r.title)
                 Spacer()
-                RowSwitch(on: r.on, controlled: true)
+                RowSwitch(on: r.on, controlled: true).accessibility(r.title, role: "switch", value: r.on).id(r.id + ".switch")
             }.onTap { emit("toggle", r.id) }
         } else if r.kind == "categoryTone" {
             Row(id: r.id) {
