@@ -6,11 +6,11 @@ import Darwin
 #elseif canImport(Glibc)
 import Glibc
 #endif
+import LoomApp
 @testable import LoomAppsBridge
 @testable import LoomAppsCore
 import LoomCompilerServer
 import LoomCompilerXPC
-import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
