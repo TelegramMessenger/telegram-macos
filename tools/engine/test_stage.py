@@ -1156,6 +1156,16 @@ class ToolTests(FolderTests):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertEqual(output.read_bytes(), b"existing file")
 
+    def test_invalid_engine_manifest_is_reported_without_traceback(self):
+        manifest = self.put("engine/Package.swift", b"\xff")
+        result = subprocess.run([sys.executable, "-B", stage.__file__, str(manifest.parent)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"cannot read staged engine manifest {manifest.resolve()}:", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(manifest.read_bytes(), b"\xff")
+        self.assertFalse((manifest.parent / "cache").exists())
+
     def test_missing_checkout_is_named_with_its_command(self):
         for present, wanted in (((), "submodule update --init -- submodules/telegram-ios"), (("submodules/TelegramCore/Sources/a.swift",), "-C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine")):
             for name in present:

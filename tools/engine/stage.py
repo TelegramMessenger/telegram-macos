@@ -411,8 +411,16 @@ def manifest():
 def check_folder(output):
     package = extended(output / "Package.swift")
     taken = [name for name in ("Package.swift", *PARTS) if os.path.lexists(extended(output / name))]
-    if taken and not (package.is_file() and re.search(re.escape(SERVICES_PACKAGE) + '[^"]', read(package))):
-        sys.exit(f"{output} holds {taken[0]}, which is not from an earlier run: choose another folder")
+    if not taken:
+        return
+    if package.is_file():
+        try:
+            content = read(package)
+        except (OSError, UnicodeDecodeError) as error:
+            sys.exit(f"cannot read staged engine manifest {package}: {error}")
+        if re.search(re.escape(SERVICES_PACKAGE) + '[^"]', content):
+            return
+    sys.exit(f"{output} holds {taken[0]}, which is not from an earlier run: choose another folder")
 
 
 def check_tools():
