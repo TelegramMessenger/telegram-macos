@@ -75,6 +75,26 @@ test "power saving keeps its own autoplay results alongside data and storage" {
     expect(filterEq(dataEntries(), "id", entryId("data", 9))[0].route == spot("settings.data_storage", "autoplayVideos"))
 }
 
+test "rows of the settings are found by their own names" {
+    expect(contains(indexedText(filterEq(stickerEntries(), "id", entryId("stickers", 0))[0]), "Quick Reaction"))
+    expect(contains(indexedText(filterEq(stickerEntries(), "id", entryId("stickers", 0))[0]), "Loop Animated Stickers"))
+    expect(contains(indexedText(filterEq(stickerEntries(), "id", entryId("stickers", 0))[0]), "Dynamic Pack Order"))
+    expect(contains(indexedText(filterEq(stickerEntries(), "id", entryId("stickers", 0))[0]), "Custom Emoji"))
+    expect(contains(indexedText(filterEq(appearanceEntries(), "id", entryId("appearance", 7))[0]), "Bubble Mode"))
+    expect(contains(indexedText(filterEq(dataEntries(), "id", entryId("data", 11))[0]), "Files"))
+    expect(contains(indexedText(filterEq(dataEntries(), "id", entryId("data", 11))[0]), "Photos"))
+    expect(contains(indexedText(filterEq(dataEntries(), "id", entryId("data", 11))[0]), "Videos"))
+    expect(contains(indexedText(filterEq(generalEntries(), "id", entryId("general", 7))[0]), "Output Device"))
+    expect(contains(indexedText(filterEq(generalEntries(), "id", entryId("general", 7))[0]), "Input device"))
+    expect(contains(indexedText(filterEq(generalEntries(), "id", entryId("general", 5))[0]), "Suggest Emoji"))
+    expect(contains(indexedText(filterEq(dataEntries(), "id", entryId("data", 1))[0]), "MAXIMUM CACHE SIZE"))
+    expect(contains(indexedText(filterEq(notificationEntries(1), "id", entryId("notifications", 0))[0]), "WHEN APP IS IN FOCUS"))
+    expect(contains(indexedText(filterEq(dataEntries(), "id", entryId("data", 4))[0]), "Reset Statistics"))
+    expect(contains(indexedText(filterEq(appearanceEntries(), "id", entryId("appearance", 0))[0]), "Monochrome"))
+    expect(contains(indexedText(filterEq(appearanceEntries(), "id", entryId("appearance", 5))[0]), "Use Local Sunset & Sunrise"))
+    expect(contains(indexedText(filterEq(privacyEntries(), "id", entryId("privacy", 23))[0]), "Set Custom Time"))
+}
+
 test "single rows of General, Data and Appearance are found and open at the row" {
     handle("catalog", args: [["canAddAccount": false, "accountCount": 1, "proxyKinds": [], "languages": []]])
     expect(filterEq(entries, "id", entryId("general", 18))[0].route == spot("settings.general", "sendEnter"))
