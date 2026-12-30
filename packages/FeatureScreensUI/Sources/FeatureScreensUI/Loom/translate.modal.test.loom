@@ -98,6 +98,11 @@ test "editor tabs, style choices and emojify dispatch their own actions" {
     expect(data.mode == "fix")
 }
 
+test "the Hong Kong source is Traditional Chinese" {
+    set(data: [...data, "ready": true, "mode": "translate", "fromCode": "zh-HK", "toCode": "en", "text": "你好", "entities": [], "fromRevealed": true])
+    expect(element("from_header").text == "From: Chinese (Traditional)")
+}
+
 test "entities become spans in the document and the loading text keeps the previous translation" {
     set(data: [
         "ready": true, "isInputMode": false, "dismissOnly": false, "hasSend": false,
@@ -359,6 +364,12 @@ test "a second tap during translation keeps the request in flight" {
     tap("tab_translate")
     tap("tab_translate")
     expectCall("translate.request", count: 1)
+}
+
+test "Filipino selects the Tagalog target" {
+    set(data: [...data, "ready": true, "mode": "translate", "toCode": "fil", "text": "Hello"])
+    expect(languageName("fil") == languageName("tl"))
+    expect(toMenuItems()[2].id == "lang:tl" && toMenuItems()[2].checked)
 }
 
 test "Show More reveals the original in the document and keeps it revealed when the data updates" {

@@ -111,13 +111,14 @@ let catalog = [
 
 func entries(code) = code == nil ? [] : catalog
 
-func matches(entry, code) = entry.id == code || (code == "zh" && entry.id == "zh-CN") || (code == "iw" && entry.id == "he")
+func matches(entry, code) = entry.id == code || (code == "zh" && entry.id == "zh-CN") || (code == "iw" && entry.id == "he") || (code == "fil" && entry.id == "tl")
 
 func normalizeCode(code) {
     let raw = code ?? ""
     let exact = first(entries(raw), e => matches(e, raw))
     let parts = split(lower(raw), "-")
-    let base = exact != nil ? raw : (parts[0] == "zh" && contains(parts, "hant") ? "zh-TW" : (contains(raw, "-") ? split(raw, "-")[0] : raw))
+    let traditional = parts[0] == "zh" && !contains(parts, "hans") && any(["hant", "tw", "hk", "mo"], part => contains(parts, part))
+    let base = exact != nil ? raw : (traditional ? "zh-TW" : (contains(raw, "-") ? split(raw, "-")[0] : raw))
     return base == "nb" ? "no" : base
 }
 
