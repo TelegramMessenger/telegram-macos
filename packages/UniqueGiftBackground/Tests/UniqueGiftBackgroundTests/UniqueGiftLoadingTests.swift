@@ -89,10 +89,10 @@ final class UniqueGiftLoadingTests: XCTestCase {
         let glyph = try XCTUnwrap(UniqueGiftGlyph(image: .white(8, 8)))
         for (signal, hasPicture) in [(Signal<UniqueGiftGlyph, NoError>.complete(), false), (.single(glyph), true)] {
             var answers: [Bool] = []
-            _ = UniqueGiftLoomImages { _ in signal }.loadImage("uniqueGiftGlyph:503", size: size, scale: 1) { image, _ in answers.append(image != nil) }
+            let request = UniqueGiftLoomImages { _ in signal }.loadImage("uniqueGiftGlyph:503", size: size, scale: 1) { image, _ in answers.append(image != nil) }
             drainMainQueue()
             drainMainQueue()
-            XCTAssertEqual(answers, [hasPicture])
+            withExtendedLifetime(request) { XCTAssertEqual(answers, [hasPicture]) }
         }
     }
 
