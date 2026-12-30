@@ -497,6 +497,8 @@ test "Preview matching ignores host case but preserves the path" {
     tap("preview")
     expectCall("navigate.link", args: ["https://EXAMPLE.org/Guide"], count: 1)
     expect(!matchesPage(["url": "https://example.org/guide"], "https://example.org/Guide"))
+    expect(matchesPage(["url": "https://Person@EXAMPLE.org/Guide"], "https://Person@example.org/Guide"))
+    expect(!matchesPage(["url": "https://Person@example.org/Guide"], "https://person@example.org/Guide"))
 }
 
 test "month headers format the section timestamp at render time with stable ids" {

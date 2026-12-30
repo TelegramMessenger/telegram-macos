@@ -267,8 +267,10 @@ func pageAddress(url) {
 }
 func comparablePage(url) {
     let address = pageAddress(url)
-    let host = first(split(first(split(address, "/")), "?")) ?? ""
-    return lower(host) + substring(address, count(host))
+    let userInfo = regexExtract(address, "^[^/?]*@", 0) ?? ""
+    let hostAndTail = substring(address, count(userInfo))
+    let host = regexExtract(hostAndTail, "^[^/?%]+", 0) ?? ""
+    return userInfo + lower(host) + substring(hostAndTail, count(host))
 }
 func matchesPage(link, pageURL) = pageURL != nil && (link.webURL == pageURL || comparablePage(link.url) == comparablePage(pageURL))
 
