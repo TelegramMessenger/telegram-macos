@@ -270,7 +270,7 @@ def _start_locked(args, rate, profile, rows=None):
     if rows is None:
         rows = fixtures.history(args.count, args.only, args.without, args.hard)
     _stop_locked()
-    fixtures.prepare(SEED, rows)
+    fixtures.prepare(SEED, rows, getattr(args, "photo_pool", None) or 0)
     profile, home, peer, env = isolated(args, rate, profile)
     process = None
     try:

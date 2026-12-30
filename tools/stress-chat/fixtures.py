@@ -1,4 +1,5 @@
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -143,9 +144,58 @@ def media(folder):
         pending.replace(manifest)
 
 
-def prepare(folder, rows):
+MAX_PHOTO_POOL = 512
+PHOTO_POOL = "photo-pool-v1"
+
+
+def photo_assets(folder, count):
+    if type(count) is not int or not 1 <= count <= MAX_PHOTO_POOL:
+        raise ValueError(f"Photo pool must contain 1-{MAX_PHOTO_POOL} images")
+    pool = folder / PHOTO_POOL
+    pool.mkdir(exist_ok=True)
+    names = [f"{i}.jpg" for i in range(count)]
+    index = pool / "sha256.json"
+
+    def hashes(root):
+        result = []
+        for name in names:
+            data = (root / name).read_bytes()
+            if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+                raise ValueError(f"Incomplete stress photo: {name}")
+            result.append(hashlib.sha256(data).hexdigest())
+        return result
+
+    try:
+        cached = json.loads(index.read_bytes())
+        if isinstance(cached, list) and cached[:count] == hashes(pool) and len(set(cached[:count])) == count:
+            return
+    except (FileNotFoundError, ValueError):
+        pass
+    with tempfile.TemporaryDirectory(dir=pool) as directory:
+        temp = Path(directory)
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-filter_threads", "1",
+                        "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=1,hue=h=n*137.5077", "-frames:v", str(count),
+                        "-c:v", "mjpeg", "-q:v", "4", "-threads", "1", "-flags:v", "+bitexact",
+                        "-start_number", "0", str(temp / "%d.jpg")], check=True)
+        digests = hashes(temp)
+        if len(set(digests)) != count:
+            raise ValueError("ffmpeg produced duplicate stress photos")
+        for name in names:
+            (temp / name).replace(pool / name)
+        (temp / index.name).write_text(json.dumps(digests))
+        (temp / index.name).replace(index)
+
+
+def prepare(folder, rows, photo_pool=0):
     media(folder)
     sizes = {item.name: item.stat().st_size for item in folder.iterdir() if item.is_file()}
+    plan = {"rows": rows, "sizes": sizes, "content": CONTENT}
+    if photo_pool:
+        photo_assets(folder, photo_pool)
+        plan["photoPool"] = photo_pool
+        for i in range(photo_pool):
+            name = f"{PHOTO_POOL}/{i}.jpg"
+            sizes[name] = (folder / name).stat().st_size
     with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as file:
-        json.dump({"rows": rows, "sizes": sizes, "content": CONTENT}, file)
+        json.dump(plan, file)
     os.replace(file.name, folder / "stress.json")
