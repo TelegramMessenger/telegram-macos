@@ -8,6 +8,8 @@ meta priority = "medium"
 import tones from "./notification.tones.loom"
 import notifications
 import ui
+import time
+import "telegram:refusals"
 
 state target = ["kind": "app"]
 state sounds = ["ready": false, "tone": "default", "maxSavedCount": 0, "cloud": nil] from notifications.sounds(target)
@@ -53,11 +55,9 @@ on menu(id) { if busy == "" && any(sounds.cloud, c => c.id == id) { ui.menu("rem
 on remove(id) {
     if busy == "" && (await ui.ask(tones.removal())).ok && busy == "" && any(sounds.cloud, c => c.id == id) {
         busy = id
-        try {
-            await notifications.removeTone(id)
-        } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
+        var reply = nil
+        try { reply = await race(notifications.removeTone(id), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
         busy = ""
     }
 }

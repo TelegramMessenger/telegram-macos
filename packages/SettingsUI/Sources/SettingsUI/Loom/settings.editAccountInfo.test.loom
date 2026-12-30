@@ -482,3 +482,11 @@ test "Return in an untouched overview does not close it" {
     expectCall("account.updateProfile", count: 0)
     expectCall("ui.done", count: 0)
 }
+
+test "a birthday with no answer gives the row back after 30 seconds" {
+    scenario("noAnswer")
+    handle("saveBirthday", args: ["birthday", 978307200])
+    advance(30000)
+    expect(savingBirthday == "")
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+}

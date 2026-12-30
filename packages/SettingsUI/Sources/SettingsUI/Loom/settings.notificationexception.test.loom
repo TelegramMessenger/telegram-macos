@@ -282,3 +282,12 @@ test "chat tone capacity appears only when the saved sounds are full" {
     expect(!element("capacity").exists)
     expect(element("upload").exists)
 }
+
+test "removing a sound of one chat gives the list back after 30 seconds without an answer" {
+    scenario("noAnswer")
+    set(menuId: "cloud.7", settings: ["ready": true, "cloud": [["id": "cloud.7", "fileName": "Night.m4a"]]])
+    handle("toneMenu", args: ["remove"])
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}

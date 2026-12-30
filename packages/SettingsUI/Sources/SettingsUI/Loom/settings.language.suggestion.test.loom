@@ -10,6 +10,7 @@ test "OK keeps the spinner in the button and closes once when the language is ap
 test "a failed apply gives OK back with the error" {
     scenario("applyFails")
     handle("primary")
+    advance(1)
     expect(state("button").loading == false)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 0)
@@ -18,6 +19,7 @@ test "a failed apply gives OK back with the error" {
 test "A refused download does not dismiss the language suggestion" {
     scenario("applyFails")
     handle("primary")
+    advance(1)
     expectCall("language.dismissSuggestion", count: 0)
     expect(!applying)
 }
@@ -33,4 +35,13 @@ test "Other marks the suggestion as seen and opens the language list" {
     expectCall("ui.done", count: 1)
     expectCall("ui.open", args: ["settings.language", nil, "push"], count: 1)
     expectCall("language.apply", count: 0)
+}
+
+test "the suggested language gives OK back after 30 seconds without an answer" {
+    scenario("noAnswer")
+    handle("primary")
+    advance(30000)
+    expect(!applying && !state("button").loading)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("language.dismissSuggestion", count: 0)
 }

@@ -57,13 +57,17 @@ test "birthday privacy saves the selected date, reports failures and stays silen
     handle("link", args: [""])
     expectCall("account.pickBirthday", count: 1)
     handle("birthdayPicked", args: [978307200])
+    advance(1)
     expectCall("account.setBirthday", args: [978307200], count: 1)
     expectCall("ui.toast", args: ["Birthday added."], count: 1)
     handle("birthdayPicked", args: [978307200])
+    advance(1)
     expectCall("ui.toast", args: ["Attempts exceeded, please try again later."], count: 1)
     handle("birthdayPicked", args: [978307200])
+    advance(1)
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
     handle("birthdayPicked", args: [978307200])
+    advance(1)
     expectCall("account.setBirthday", count: 4)
     expectCall("ui.toast", count: 3)
 }
@@ -165,4 +169,19 @@ test "Hide Read Time is saved while it is offered" {
     handle("finishRule")
     expectCall("account.savePrivacyRule", args: [["setting": "nobody", "p2p": nil, "discovery": nil, "hideReadTime": true,
         "gifts": ["unlimited": false, "limited": false, "unique": false, "premium": false, "channel": false], "showGiftButton": false]])
+}
+
+test "removing the public photo gives the row back after 30 seconds without an answer" {
+    scenario("noAnswer")
+    handle("removePhoto")
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
+
+test "a birthday added here says so when there is no answer" {
+    scenario("noAnswerBirthday")
+    handle("birthdayPicked", args: [978307200])
+    advance(30000)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
 }

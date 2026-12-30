@@ -182,3 +182,13 @@ test "terminating other sessions is ignored when no other sessions exist" {
     handle("terminateOthersConfirmed")
     expectCall("sessions.terminateOthers", count: 0)
 }
+
+test "ending all other sessions gives the row back after 30 seconds without an answer" {
+    scenario("noAnswer")
+    handle("terminateOthersConfirmed")
+    advance(29999)
+    expect(busy == "terminateOthers")
+    advance(1)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
