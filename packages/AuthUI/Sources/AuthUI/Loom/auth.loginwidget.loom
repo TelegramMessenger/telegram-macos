@@ -6,6 +6,7 @@ requires account
 import ui
 import app
 import text
+import theme
 import navigate
 import loginWidget
 import markdown from "telegram:markdown"
@@ -23,6 +24,7 @@ state askingPhone = false
 state closing = false
 state attempt = 0
 state request = nil
+state scale = 2 from theme.scale()
 
 func verifyFirst() = urlAuth && prompt.codeFirst
 func choosingCode() = count(prompt.codes) > 0 && (verifyFirst() ? !verified : code == nil)
@@ -38,6 +40,9 @@ func phoneConsentRuns(appName, phone) {
     let runs = markdown.spans(l10n("LoginWidget.PhoneAccessInfo", nameMarker, phoneMarker), ["base": ["bold": false], "bold": ["bold": true]])
     return map(runs, run => ["text": replace(replace(run.text, nameMarker, appName), phoneMarker, phone), "bold": run.bold])
 }
+func avatar(name, letters) = name == "" ? "" : "\(name):letters:\(letters)"
+func accountTitle(name) = count(name) > 20 ? substring(name, 0, 17) + "..." : name
+func accountMenu(selected) = map(accounts.items, item => ["title": accountTitle(item.name), "image": avatar(item.avatar, 13 / scale), "checked": item.id == selected, "id": item.id])
 func accountPhone(id) {
     let phone = (find(accounts.items, item => item.id == id) ?? [:]).phone ?? ""
     return phone == "" ? "" : app.formatPhone(phone)
@@ -216,7 +221,7 @@ FillScreen(bottom: 10) {
     VStack(spacing: 0, alignment: .leading) {
         ZStack(alignment: .top) {
             if !selecting {
-                Picture(name: prompt.avatar).frame(width: 80, height: 80).margin(top: 10)
+                Picture(name: avatar(prompt.avatar, 24)).frame(width: 80, height: 80).margin(top: 10)
                     .accessibility(prompt.bot, role: "image")
             }
             HStack(spacing: 0, alignment: .top) {
@@ -225,10 +230,10 @@ FillScreen(bottom: 10) {
                     .onTap { emit("close") }.id("dismiss")
                 Spacer()
                 if count(accounts.items) > 1 {
-                    AuthAccountPill(avatar: selected.avatar)
+                    AuthAccountPill(avatar: avatar(selected.avatar, 14))
                         .disabled(askingPhone || (request != nil && request.kind != "refresh"))
                         .accessibility(selected.name, role: "button")
-                        .onTap { loginWidget.chooseAccount("accountPicked", selected.id) }.id("account")
+                        .onTap { ui.menu("accountPicked", accountMenu(selected.id)) }.id("account")
                 }
             }.padding(leading: 10, trailing: 10, top: 10).fillWidth()
         }.frame(height: selecting ? 50 : 100).fillWidth()
