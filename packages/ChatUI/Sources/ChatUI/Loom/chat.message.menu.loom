@@ -113,6 +113,15 @@ func zeroBlock(m) {
     ])
 }
 
+func ratingBlock(m) = m.ratesTranscription && !service(m) ? [[
+    "title": l10n("Chat.Context.RateTranscription"),
+    "icon": "menu_voice",
+    "items": [
+        ["title": l10n("Chat.Context.RateTranscription.Good"), "id": ["rateTranscription", "good"]],
+        ["title": l10n("Chat.Context.RateTranscription.Bad"), "id": ["rateTranscription", "bad"]]
+    ]
+]] : []
+
 func quotes(m) = m.canReply && !m.ephemeralNoReply && m.textSelected && m.mode != "pinned" && m.mode != "scheduled" && !m.saved && m.customContents == nil
     && !m.translating && !m.summarizing && !m.log
 
@@ -288,9 +297,9 @@ func compactActions(m) {
 }
 
 export func generalMenu(m) = withPlugins(m, m.messageMenuLayout ? groups([
-    timeBlock(m), compactActions(m), fourthBlock(m), sixBlock(m), sevenBlock(m)
+    timeBlock(m), ratingBlock(m), compactActions(m), fourthBlock(m), sixBlock(m), sevenBlock(m)
 ]) : groups([
-    timeBlock(m), zeroBlock(m), firstBlock(m), pollBlock(m), thirdBlock(m), secondBlock(m),
+    timeBlock(m), ratingBlock(m), zeroBlock(m), firstBlock(m), pollBlock(m), thirdBlock(m), secondBlock(m),
     fourthBlock(m), fifthBlock(m), sixBlock(m), sevenBlock(m)
 ]))
 
