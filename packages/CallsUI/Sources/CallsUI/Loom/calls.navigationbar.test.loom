@@ -85,7 +85,7 @@ test "elapsed call presentation shows hours from the first full hour and skips u
 
 test "scheduled calls localize long waits and preserve the signed countdown" {
     handle("call", args: [["group": true, "connected": false, "schedule": 100000], false, 1000])
-    expect(clockText() == "Starts in 1 day")
+    expect(clockText() == "Starts in 27:30:00")
     handle("callVisibility", args: [true])
     handle("callTick", args: [96399.9])
     expect(clockText() == "Starts in 1:00:01")
@@ -128,6 +128,11 @@ test "the microphone and end buttons keep the artwork's size, and the end button
     handle("call", args: [["chatTitle": "Alex", "phase": "active", "start": 0, "muted": true], false, 0])
     expect(element("mute").frame.width == 20 && element("mute").frame.height == 22)
     expect(element("leave").frame.width == 31 && element("leave").frame.height == 17)
+}
+
+test "The call bar keeps the hour remainder" {
+    handle("call", args: [["group": true, "connected": false, "schedule": 127000], false, 1000])
+    expect(clockText() == "Starts in 35:00:00")
 }
 
 test "a private call names its status from the raw phase and end reason" {

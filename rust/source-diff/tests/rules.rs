@@ -63,3 +63,23 @@ fn a_very_large_rewrite_is_replaced_as_a_whole_and_the_output_is_cut() {
 fn a_path_that_no_package_admits_is_refused() {
     assert_eq!(unified(&[("caf\u{e9}", b"a")], &[]), None);
 }
+
+#[test]
+fn unmatched_lines_do_not_disturb_the_stable_edit_path() {
+    use telegram_source_diff::{Kind, edits};
+    let removed: Vec<_> = (0..129).map(|i| format!("old {i}")).collect();
+    let added: Vec<_> = (0..129).map(|i| format!("new {i}")).collect();
+    let mut before: Vec<_> = removed.iter().map(String::as_str).collect();
+    let mut after: Vec<_> = added.iter().map(String::as_str).collect();
+    let all_removed: Vec<_> = before.iter().map(|&line| (Kind::Removed, line)).chain(after.iter().map(|&line| (Kind::Added, line))).collect();
+    assert_eq!(edits(&before, &after), all_removed);
+    before[64] = "caf\u{e9}";
+    after[64] = "cafe\u{301}";
+    let expected: Vec<_> = before[..64].iter().map(|&line| (Kind::Removed, line))
+        .chain(after[..64].iter().map(|&line| (Kind::Added, line)))
+        .chain([(Kind::Same, before[64])])
+        .chain(before[65..].iter().map(|&line| (Kind::Removed, line)))
+        .chain(after[65..].iter().map(|&line| (Kind::Added, line)))
+        .collect();
+    assert_eq!(edits(&before, &after), expected);
+}

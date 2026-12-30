@@ -172,3 +172,19 @@ test "spaces around a button label are not saved and do not count to its limit" 
     expectCall("ui.shake", count: 0)
     expectCall("ui.done", args: [["label": padEnd("", 64, "a"), "actionKind": "disabled", "actionText": "", "profileId": "", "style": style]], count: 1)
 }
+
+test "a new button without a label is not made" {
+    set(actionText: "https://example.org")
+    handle("primary")
+    expectCall("ui.shake", args: ["label"], count: 1)
+    set(label: "  ", actionKind: "copyText", actionText: "1234")
+    handle("primary")
+    expectCall("ui.shake", args: ["label"], count: 2)
+    set(actionKind: "userProfile", profileId: "42")
+    handle("primary")
+    expectCall("ui.shake", args: ["label"], count: 3)
+    expectCall("ui.done", count: 0)
+    set(label: "Alice")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}

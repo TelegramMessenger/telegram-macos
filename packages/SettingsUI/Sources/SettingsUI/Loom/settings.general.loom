@@ -91,7 +91,7 @@ SettingsPage(ready: ready == true, sections: [
         ["kind": "switch", "id": "smartQuotes", "title": l10n("hQb-2v-fYv.title"), "on": smartQuotes]]],
     ["header": l10n("GeneralSettings.Emoji"), "rows": [
         ["kind": "switch", "id": "emojiReplacements", "title": l10n("GeneralSettings.EmojiReplacements"), "on": emojiReplacements],
-        ["kind": "switch", "id": "predictEmoji", "title": l10n("GeneralSettings.EmojiPrediction"), "on": predictEmoji, "hidden": predictEmoji],
+        ["kind": "switch", "id": "predictEmoji", "title": l10n("GeneralSettings.EmojiPrediction"), "on": predictEmoji],
         ["kind": "switch", "id": "bigEmoji", "title": l10n("GeneralSettings.BigEmoji"), "on": bigEmoji]]],
     ["header": l10n("GeneralSettings.InterfaceHeader"), "footer": l10n("GeneralSettings.PreviewChats.Info"), "rows": [
         ["kind": "switch", "id": "contactsTab", "title": l10n("GeneralSettings.ShowContactsTab"), "on": contactsTab, "hidden": tabsHidden || features.assistantTab],

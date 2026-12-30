@@ -428,8 +428,19 @@ def staged_app_data(entry, wanted, scratch, prefix, cleanup):
     return copies
 
 
+class ManifestError(ValueError):
+    pass
+
+
 def described(package, scratch, prefix):
-    return json.loads(subprocess.run([*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE).stdout)
+    command = [*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(package),
+               "--scratch-path", str(scratch / "manifest"), "dump-package"]
+    try:
+        return json.loads(subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout)
+    except subprocess.CalledProcessError as error:
+        raise ManifestError(f"cannot read {package / 'Package.swift'}: SwiftPM exited with status {error.returncode}") from error
+    except (OSError, ValueError) as error:
+        raise ManifestError(f"cannot read {package / 'Package.swift'}: {error}") from error
 
 
 def build_rust_library(project):
@@ -547,7 +558,11 @@ def main():
         if entry.get("rust_bridge") and not bridge_built:
             build_rust_library("rust/app")
             bridge_built = True
-        targets, count, result = run(entry, scratch, options.prefix)
+        try:
+            targets, count, result = run(entry, scratch, options.prefix)
+        except ManifestError as error:
+            print(f"{entry['suite']}: {error}", file=sys.stderr)
+            targets, count, result = [], 0, "failed: manifest"
         failed |= result != "passed"
         lines.append(f"| {entry['suite']} | {', '.join(name for name in targets if name != entry['suite'])} | {count} | {time.time() - started:.0f} | {result} |")
     if sys.platform == "linux":

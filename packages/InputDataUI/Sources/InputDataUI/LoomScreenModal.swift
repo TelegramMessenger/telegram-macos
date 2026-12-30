@@ -363,6 +363,16 @@ open class LoomScreenModal: ModalPresentable {
     open var redirectMouseAfterClosing: Bool { false }
     public var handleAllEvents = true
     open var canBecomeResponder: Bool { handleAllEvents }
+    private var afterDismissal: (() -> Void)?
+    public func takeNavigationAfterDismissal() -> (() -> Void)? {
+        defer { afterDismissal = nil }
+        return afterDismissal
+    }
+    func dismissForNavigation(then proceed: @escaping () -> Void) {
+        afterDismissal = proceed
+        modalBackgroundClick()
+        takeNavigationAfterDismissal()?()
+    }
     open func modalBackgroundClick() {
         if !currentPage.handle("backdropClick") { _ = modal?.route("defaultBackground") }
     }

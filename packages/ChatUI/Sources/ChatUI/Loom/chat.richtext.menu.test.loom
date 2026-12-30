@@ -206,3 +206,9 @@ test "Media tiles offer image editing, video spoilers and safe file actions" {
         ["title": "Delete", "icon": "menu_delete", "destructive": true, "id": "delete"]
     ])
 }
+
+test "the heading levels are named in the language of the app" {
+    scenario("russian")
+    handle("formatMenu", args: [["premium": true, "style": "body", "bold": false, "italic": false, "underline": false, "strikethrough": false, "code": false, "spoiler": false, "inlineButton": false, "buttonRow": false]])
+    expect(state("items")[0].items[0].title == "Заголовок 1" && state("items")[0].items[5].spans[0].text == "Заголовок 6")
+}

@@ -377,3 +377,8 @@ test "a yes clears the recent reactions once" {
     tap("clearRecent")
     expectCall("stickers.clearReactions", count: 1)
 }
+
+test "removing an emoji pack is a dangerous row of its menu" {
+    handle("packMenu", args: ["pack.7"])
+    expectCall("ui.menu", args: ["packMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_delete", "destructive": true]]], count: 1)
+}

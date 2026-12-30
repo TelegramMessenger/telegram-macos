@@ -44,7 +44,7 @@ test "One pin has a dismiss action" {
     expectEvent("openPinned", args: [""])
     menu("open", x: 5, y: 20)
     advance(25)
-    expectCall("ui.menu", args: [[["title": "Hide pinned message", "id": "hide", "icon": "menu_unpin"]]], count: 1)
+    expectCall("ui.menu", args: [[["title": "Hide pinned message", "id": "hide", "icon": "menu_hide"]]], count: 1)
     expectEvent("hidePinned", args: [""], count: 1)
     tap("dismiss")
     expectEvent("dismissPinned", args: [""])

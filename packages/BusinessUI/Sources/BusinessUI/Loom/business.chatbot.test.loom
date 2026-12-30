@@ -216,3 +216,10 @@ test "a click on the text of Manage Stories switches it like its switch" {
     tap("stories")
     expect(cfg.rights == ["reply"])
 }
+
+test "the switch of a group of rights says its group and how many are on" {
+    scenario("connected")
+    expect(element("message.switch").exists && element("gifts.switch").exists && element("stories.switch").exists)
+    expect(rightsSwitchName("Manage Messages", "4/4") == "Manage Messages, 4/4")
+    expect(rightsSwitchName("Manage Stories", "") == "Manage Stories")
+}

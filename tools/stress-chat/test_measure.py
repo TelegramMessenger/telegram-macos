@@ -116,18 +116,48 @@ class MeasurementTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "separate file"):
                 measure.report_path(None, baseline)
 
+    def test_compare_requires_matching_photo_workloads(self):
+        history = dict(count=8, only=["photos"], without=[], channel=False, hard=False, night=False)
+        phase = dict(p95_ms=10, window_size=[800, 600], endpoint_seen=True)
+        runs = {"0": {action: phase for action in ("rest", "up", "down")}}
+        with tempfile.TemporaryDirectory() as folder, patch.object(measure.launcher, "MAC", True), \
+             patch.object(measure.launcher, "session") as session, patch.object(measure.time, "sleep"), \
+             patch.object(measure, "run_phase", side_effect=lambda *args: phase.copy()):
+            base, out = Path(folder) / "base.json", Path(folder) / "new.json"
+            args = SimpleNamespace(**history, app=folder, rate=0, compare=base, output=out)
+            for original, current in ((0, None), (2, 2), (0, 2), (2, None), (2, 8), (None, None), (None, 2)):
+                with self.subTest(original=original, current=current):
+                    saved = dict(history, runs=runs)
+                    if original is not None:
+                        saved["photo_pool"] = original
+                    base.write_text(json.dumps(saved))
+                    out.write_text("keep")
+                    args.photo_pool = current
+                    session.reset_mock()
+                    if original == (current or 0):
+                        measure.measure(args)
+                        report = json.loads(out.read_text())
+                        self.assertEqual(report["photo_pool"], original)
+                        for action in ("rest", "up", "down"):
+                            self.assertEqual(report["runs"]["0"][action]["comparison"], "unchanged")
+                    else:
+                        with self.assertRaisesRegex(ValueError, "photo"):
+                            measure.measure(args)
+                        session.assert_not_called()
+                        self.assertEqual(out.read_text(), "keep")
+
     def test_compare_rejects_interrupted_report_before_launch(self):
         history = dict(count=300, only=[], without=[], channel=False, hard=False, night=False)
         with tempfile.TemporaryDirectory() as folder:
             baseline = Path(folder) / "old.json"
-            baseline.write_text(json.dumps(dict(history, runs={"10": {"rest": {"p95_ms": 10}}})))
+            baseline.write_text(json.dumps(dict(history, photo_pool=0, runs={"10": {"rest": {"p95_ms": 10}}})))
             args = SimpleNamespace(**history, app=Path(folder), compare=baseline, output=Path(folder) / "new.json", rate=10)
             with patch.object(measure.launcher, "MAC", True), patch.object(measure.launcher, "stop"), \
                  patch.object(measure.launcher, "launch", side_effect=AssertionError("unexpected launch")):
                 with self.assertRaisesRegex(ValueError, "rate 10.*up"):
                     measure.measure(args)
                 run = {action: {"p95_ms": 10} for action in ("rest", "up", "down")}
-                baseline.write_text(json.dumps(dict(history, runs={"10": run})))
+                baseline.write_text(json.dumps(dict(history, photo_pool=0, runs={"10": run})))
                 with self.assertRaisesRegex(ValueError, "window size"):
                     measure.measure(args)
 
@@ -142,7 +172,7 @@ class MeasurementTests(unittest.TestCase):
             baseline, output = Path(folder) / "old.json", Path(folder) / "new.json"
             for rate, old, new, expected in ((10, 301, 300, "incomplete"), (100, 300, 301, "incomplete"),
                                              (10, 301, 302, "faster"), (0, 300, 300, "faster")):
-                baseline.write_text(json.dumps(dict(history, runs={str(rate): run(old, 20)})))
+                baseline.write_text(json.dumps(dict(history, photo_pool=0, runs={str(rate): run(old, 20)})))
                 args = SimpleNamespace(**history, app=Path(folder), compare=baseline, output=output, rate=rate)
                 with self.subTest(rate=rate, old=old, new=new), patch.object(measure, "run_phase", side_effect=run(new, 10).values()):
                     measure.measure(args)

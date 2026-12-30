@@ -245,6 +245,8 @@ component ChatsCard(list, title, chats, peers) {
     }
 }
 
+func rightsSwitchName(title, counter) = counter == "" ? title : "\(title), \(counter)"
+
 component PermissionRow(title, on, counter, open, id) {
     Row(id: id) {
         RowTitle(text: title).lineLimit(1)
@@ -252,6 +254,7 @@ component PermissionRow(title, on, counter, open, id) {
         Icon(name: open ? "theme:Icon_Small_Chevron_Up:text" : "theme:Icon_Small_Chevron_Down:text", role: .primary).padding(leading: 3).offsetY(-1)
         Spacer()
         Switch(on: on).controlled().onChange { emit("right", id) }
+            .accessibility(rightsSwitchName(title, counter), role: "switch", value: on).id(id + ".switch")
     }.onTap { emit("expand", id) }
 }
 
@@ -324,6 +327,7 @@ SettingsPage(ready: cfg.ready, sections: [
                 Row(id: "stories") {
                     RowTitle(text: l10n("Business.ChatBot.ManageStories")); Spacer()
                     Switch(on: contains(cfg.rights, "stories")).controlled().onChange { emit("right", "stories") }
+                        .accessibility(rightsSwitchName(l10n("Business.ChatBot.ManageStories"), ""), role: "switch", value: contains(cfg.rights, "stories")).id("stories.switch")
                 }.onTap { emit("right", "stories") }
             }
         }

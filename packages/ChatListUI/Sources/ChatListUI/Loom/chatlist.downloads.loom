@@ -103,7 +103,7 @@ component FileRow(f, captionTop, canShow = f.status == "local" && !f.copyProtect
         if f.status == "fetching" {
             ProgressMeter(variant: .download, value: f.progress)
         }
-    }.fillWidth().onTap { if f.status != "local" { controlFile(f) } }.onMenu { menuFor = f.id; ui.menu("rowMenu", menuItems(f)) }
+    }.fillWidth().onTap { controlFile(f) }.onMenu { menuFor = f.id; ui.menu("rowMenu", menuItems(f)) }
         .accessibility(fileTitle(f), role: "button", value: fileMetadata(f)).id(f.id)
         .onAccessibilityPress { controlFile(f) }
         .accessibilityAction(canShow ? l10n("Context.ShowInFinder") : "") {

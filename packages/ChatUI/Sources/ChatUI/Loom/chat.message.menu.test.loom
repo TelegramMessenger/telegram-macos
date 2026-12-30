@@ -45,7 +45,7 @@ test "A quiz lets the vote go only where voting again is allowed" {
 }
 
 test "An answer can be deleted only while the poll is open" {
-    expect(pollItems([:], ["closed": false, "canDeleteOption": true]) == [["title": "Delete Option", "icon": "menu_delete", "id": "deleteOption"]])
+    expect(pollItems([:], ["closed": false, "canDeleteOption": true]) == [["title": "Delete Option", "icon": "menu_delete", "id": "deleteOption", "destructive": true]])
     expect(pollItems([:], ["closed": true, "canDeleteOption": true]) == [])
 }
 

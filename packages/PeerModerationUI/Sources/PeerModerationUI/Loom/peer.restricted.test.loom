@@ -446,3 +446,9 @@ test "a restriction without an end is called the same in the row and in its menu
     handle("durationPicked", args: [2147483647])
     expect(contains(element("timeout").text, "Навсегда"))
 }
+
+test "the switch of a restriction says its name, and Send Media how many kinds are allowed" {
+    expect(element("toggle_right_4").exists && element("toggle_right_32768").exists)
+    expect(restrictionSwitchName("Send Media", "9/10") == "Send Media, 9/10")
+    expect(restrictionSwitchName("Add Members", "") == "Add Members")
+}

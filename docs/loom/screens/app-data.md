@@ -207,6 +207,7 @@ A write is `kind: "async"`: `await` it in a `try`, show the wait in the button t
 | `stickers.remove(kind, id, archive?)` | Removes an installed pack, or archives it when `archive` is true. Also an action |
 | `stickers.reorder(kind, ids)` | Puts the installed packs in the order of `ids`; packs left out keep their order after them. Also an action |
 | `stickers.removeArchived(kind, id)` | Deletes an archived pack; `stickers.archived` reloads without it |
+| `stickers.markFeaturedSeen(ids)` | Marks these trending packs as seen, so `stickers.featured` stops reporting them as unread. An action |
 | `language.apply(code)` | Downloads the interface language pack and switches to it; fails with `failed` when the pack can't be downloaded |
 | `messages.setFactCheck(peerId, id, text, entities?)`, `messages.removeFactCheck(peerId, id)` | Saves or removes a channel post's fact check. Also declared as actions |
 | `chats.setPinnedTopics(peerId, threadIds)` | Replaces the forum’s pinned topics in order. IDs must be positive and unique. |

@@ -206,7 +206,9 @@ func photoCanSave(item) = !item.copyProtected && !item.processing && (item.hasFi
 
 func photoMenu(item) {
     let removable = mediaCanDelete(item)
+    let marked = data.selected != nil && data.selected[item.id] == true
     return filter([
+        menuItem(item, "select", marked ? "AudioPicker.Deselect" : "Message.Context.Select", "menu_select_messages", false),
         item.forward ? menuItem(item, "forward", "Message.Context.Forward", "menu_forward", false) : nil,
         menuItem(item, "showMessage", "Message.Context.Goto", "menu_show_message", false),
         photoCanSave(item) ? saveItem(item) : nil,
@@ -222,7 +224,7 @@ on menu(item) {
 on menuPicked(picked) {
     if picked.action == "save" {
         save(picked)
-    } else if mediaMessageCommand(picked.action, true) {
+    } else if picked.action == "select" || mediaMessageCommand(picked.action, true) {
         ui.publish(["action": picked.action, "id": picked.message])
     }
 }

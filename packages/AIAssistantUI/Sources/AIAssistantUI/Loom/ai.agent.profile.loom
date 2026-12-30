@@ -70,12 +70,15 @@ func routineNextRun(routine) = routine.nextRun == nil || (routine.everyMinutes >
     : routine.everyMinutes <= 0 ? dates.dayAndTime(routine.nextRun, now) : formatDate(routine.nextRun, "time")
 func routineSeparatorInset(routine) = (imageSize(routineIcon(routine)) ?? [16])[0] + 10
 
+func routineSwitchName(routine) = routineTitle(routine)
+
 component RoutineRow(routine) {
     Row(id: "routine." + routine.key, height: 48) {
         Icon(name: routineIcon(routine)).offset(y: 1).padding(trailing: 10)
         RowTitleDesc(title: routineTitle(routine), desc: routineDescription([...routine, "nextRunText": routineNextRun(routine)])).padding(trailing: 8)
         Spacer()
         HStack(spacing: 0) { RowSwitch(on: !routine.paused) }.onTap { aiAgentProfile.toggleRoutine("actionFailed", routine.key) }.id("routine." + routine.key + ".switch")
+            .accessibility(routineSwitchName(routine), role: "switch", value: !routine.paused)
     }
 }
 

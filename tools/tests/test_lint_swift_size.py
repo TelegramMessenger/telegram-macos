@@ -44,6 +44,32 @@ class LintSwiftSizeTests(unittest.TestCase):
             self.assertEqual(report["total"], 1)
             self.assertEqual(report["units"], baseline["units"])
 
+    @unittest.skipUnless(sys.platform == "linux", "требуется ограничение размера файла Linux")
+    def test_write_failure_preserves_existing_baseline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "tools").mkdir()
+            (root / "Demo.swift").write_bytes(b"let a = 1\nlet b = 2\n")
+            args = [sys.executable, "-B", str(TOOL), "--update-baseline"]
+            subprocess.run(args, cwd=root, capture_output=True, check=True)
+            baseline = root / "tools/lint-swift-size.baseline.json"
+            original = baseline.read_bytes()
+            (root / "Demo.swift").write_bytes(b"let a = 1\n")
+
+            result = subprocess.run(
+                ["bash", "-c", 'ulimit -f 1 && exec "$@"', "bash", *args],
+                cwd=root, capture_output=True,
+                env=dict(os.environ, POSIXLY_CORRECT="1"),
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"cannot update tools/lint-swift-size.baseline.json", result.stderr)
+            self.assertEqual(baseline.read_bytes(), original)
+            self.assertEqual(list(baseline.parent.iterdir()), [baseline])
+
+            subprocess.run(args, cwd=root, capture_output=True, check=True)
+            self.assertEqual(json.loads(baseline.read_bytes())["total"], 1)
+
     def test_non_ascii_checkout_root(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "Проект"

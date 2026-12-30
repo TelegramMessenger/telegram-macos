@@ -7,6 +7,7 @@ import app
 import casing from "telegram:casing"
 import counts from "telegram:counts"
 import "./calls.clock.loom"
+import waitClock from "telegram:countdown"
 import time
 import text
 import timer from "telegram:timer"
@@ -33,8 +34,10 @@ func speakerName(name) = count(name) > 12 ? substring(name, 0, 9) + "..." : name
 func participantsText(count, isStream) =
     isStream && count == 0 ? casing.small(l10n("VoiceChat.Status.Stream"), appLocale.language) : counts.grouped(l10nPlural("VoiceChat.Status.Members", count), count)
 
+func scheduledWait(seconds) = seconds > 86400 && seconds % 86400 != 0 ? waitClock.hms(seconds) : countdown(seconds)
+
 func callStatusAt(status, now) =
-    status.kind == "scheduled" ? l10n("Chat.Header.VoiceChat.StartsIn", countdown(status.start - wholeSeconds(now))) :
+    status.kind == "scheduled" ? l10n("Chat.Header.VoiceChat.StartsIn", scheduledWait(status.start - wholeSeconds(now))) :
     status.kind == "duration" ? timer.clock(wholeSeconds(now - status.start)) :
     status.kind == "phase" ? callPhaseText(status.phase, status.account) :
     status.kind == "speaker" ? speakerName(status.name) :

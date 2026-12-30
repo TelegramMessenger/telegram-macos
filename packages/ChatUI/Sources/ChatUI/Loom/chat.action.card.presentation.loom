@@ -3,6 +3,7 @@ meta acceptsFocus = false
 
 import amounts from "telegram:amounts"
 import timer from "telegram:timer"
+import countdown from "telegram:countdown"
 
 state layout = nil
 
@@ -37,10 +38,12 @@ func offerText(f) = f.onchain ? onchainText(f)
 
 func pending(f) = !f.accepted && !f.declined && f.expires > f.now
 
+func offerWait(seconds) = seconds > 86400 && seconds % 86400 != 0 ? countdown.hms(seconds) : timer.timerText(seconds)
+
 func offerStatus(f) = f.onchain ? f.status
     : f.accepted ? l10n("Chat.Service.Offer.Accepted")
     : f.declined ? l10n("Chat.Service.Offer.Rejected")
-    : pending(f) ? l10n("Chat.Service.Offer.ExpiresIn", timer.timerText(f.expires - f.now))
+    : pending(f) ? l10n("Chat.Service.Offer.ExpiresIn", offerWait(f.expires - f.now))
     : l10n("Chat.Service.Offer.Expired")
 
 func button(region, title) = ["region": region, "title": caption(title)]
