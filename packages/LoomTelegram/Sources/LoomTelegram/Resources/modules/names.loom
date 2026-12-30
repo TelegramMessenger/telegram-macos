@@ -46,8 +46,10 @@ func latinKey(key) {
 
 func onLatinKeys(text) = join(map(range(count(text)), i => latinKey(substring(text, i, i + 1))), "")
 
+func searchable(text) = replace(lower(text ?? ""), "ß", "ss")
+
 export func typed(query) {
-    let text = lower(query ?? "")
+    let text = searchable(query)
     let latin = onLatinKeys(text)
     let texts = latin != text && contains(latin, "ю") ? [text, latin, replace(latin, "ю", ".")] : [text, latin]
     return unique(map(texts + map(texts, text => plain(text, accents(text))), text => splitWhitespace(text)))
@@ -58,14 +60,14 @@ func holds(text, typed) = any(typed, words => all(words, word => contains(text, 
 func fitsPlain(text, accents, typed) = !isEmpty(accents) && holds(plain(text, accents), typed)
 
 export func fits(name, typed) {
-    let text = lower(name ?? "")
+    let text = searchable(name)
     return holds(text, typed) || fitsPlain(text, accents(text), typed)
 }
 
 export func matching(items, field, query) {
     let words = typed(query)
     let rows = items ?? []
-    return count(rows) > 1000 ? filter(rows, item => holds(lower(item[field] ?? ""), words)) : filter(rows, item => fits(item[field], words))
+    return count(rows) > 1000 ? filter(rows, item => holds(searchable(item[field]), words)) : filter(rows, item => fits(item[field], words))
 }
 
 export func savedMessages(query) {
