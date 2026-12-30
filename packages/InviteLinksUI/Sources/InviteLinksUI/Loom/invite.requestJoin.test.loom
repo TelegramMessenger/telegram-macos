@@ -32,3 +32,14 @@ test "closing while the request is pending closes the screen" {
     expect(phase == "cancelled")
 }
 
+
+test "the description calls a supergroup a group and a channel a channel" {
+    set(participants: 42, channel: true, broadcast: false)
+    expect(statusText() == "42 members")
+    expect(element("description").text == "This group accepts new members only after they are approved by its admins.")
+    set(broadcast: true)
+    expect(statusText() == "42 subscribers")
+    expect(element("description").text == "This channel accepts new subscribers only after they are approved by its admins.")
+    set(channel: false, broadcast: false)
+    expect(element("description").text == "This group accepts new members only after they are approved by its admins.")
+}
