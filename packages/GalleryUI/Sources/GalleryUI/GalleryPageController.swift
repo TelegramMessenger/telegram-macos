@@ -96,9 +96,9 @@ final class GMagnifyView: HostedPage {
 
     private let fillFrame: (GMagnifyView) -> CGRect
     fileprivate weak var pager: GalleryPageController?
-    private let navigation: GalleryNavigationArrows?
+    private let navigation: LoomScreenController?
 
-    init(_ contentView: LoomHost, contentSize: CGSize, progressContext: LoomUIContextProviding?, navigation: GalleryNavigationArrows?, fillFrame: @escaping (GMagnifyView) -> CGRect) {
+    init(_ contentView: LoomHost, contentSize: CGSize, progressContext: LoomUIContextProviding?, navigation: LoomScreenController?, fillFrame: @escaping (GMagnifyView) -> CGRect) {
         self.view = GMagnifyView.makeMagnifyView(contentView, contentSize: contentSize)
         self.progressContext = progressContext
         self.fillFrame = fillFrame
@@ -111,7 +111,7 @@ final class GMagnifyView: HostedPage {
                 self?.recognition?.cancelSelection()
             }
         }
-        navigation?.reset()
+        navigation?.handle("reset")
     }
 
     var contentSize: CGSize {
@@ -139,22 +139,18 @@ final class GMagnifyView: HostedPage {
     func hideOrShowControls(hasPrev: Bool, hasNext: Bool, animated: Bool) {
         guard let window = view.hostWindow, let navigation else { return }
         let point = view.convert(window.pointerLocation, from: nil)
-        navigation.update(pointerX: point.x, width: view.frame.width, hasPrev: hasPrev, hasNext: hasNext, animated: animated)
+        navigation.handle("pointer", [.double(Double(point.x)), .double(Double(view.frame.width)), .bool(hasPrev), .bool(hasNext), .bool(animated)])
     }
 }
 
 enum GalleryControlsOverlayLayout {
-    static func place(badge: PlatformHost?, caption: PlatformHost?, in pager: LoomLayerSlot, above controls: PlatformHost?,
-                      isPhotoCaption: Bool = true, stripCount: Int = 0, sponsored: GallerySponsoredButton? = nil, policy: GalleryInteractionPolicy = GalleryInteractionPolicy()) {
+    static func place(caption: PlatformHost, in pager: LoomLayerSlot, above controls: PlatformHost?, hasBadge: Bool = false,
+                      isPhotoCaption: Bool = true, stripCount: Int = 0, policy: GalleryInteractionPolicy = GalleryInteractionPolicy()) {
         let host = pager.view
         let controlsBottom = controls.map { Value.double(host.measuredFromBottom($0.rect($0.bounds, toHost: host)).maxY) } ?? .null
-        let size = GalleryInteractionPolicy.sizeValue
-        guard case let .record(plan) = policy.decide("pagerOverlays", .double(host.frame.width), controlsBottom,
-            badge.map { size($0.frame.size) } ?? .null, caption.map { size($0.frame.size) } ?? .null, .bool(isPhotoCaption),
-            sponsored.map { size($0.view.frame.size) } ?? .null, .int(stripCount)) else { return }
-        badge?.frame.origin = host.measuredFromBottom(plan.frame("badge")).origin
-        caption?.frame.origin = host.measuredFromBottom(plan.frame("caption")).origin
-        sponsored?.view.setFrameOrigin(host.measuredFromBottom(plan.frame("sponsored")).origin)
+        guard case let .record(plan) = policy.decide("pagerOverlays", .double(host.frame.width), controlsBottom, .bool(hasBadge),
+            GalleryInteractionPolicy.sizeValue(caption.frame.size), .bool(isPhotoCaption), .int(stripCount)) else { return }
+        caption.frame.origin = host.measuredFromBottom(plan.frame("caption")).origin
     }
 }
 
@@ -182,9 +178,6 @@ public final class GalleryPageController: PageStripSource {
     private let pager = GalleryPageController.makePager()
     public private(set) lazy var view = pager.view
     private(set) var captionPanel: GalleryCaptionPanel?
-    private var publicPhotoBadge: GalleryPublicPhotoBadge?
-    private var adButton: GallerySponsoredButton?
-    private var livePhotoButton: GalleryLivePhotoBadge?
     private let livePhotoButtonDisposable = MetaDisposable()
     private var livePhotoHoldTimer: SwiftSignalKit.Timer?
     private var livePhotoHoldLocation: CGPoint?
@@ -206,7 +199,8 @@ public final class GalleryPageController: PageStripSource {
     private let indexDisposable = MetaDisposable()
     fileprivate let reversed: Bool
     private let navigationFrame: CGRect
-    private(set) var navigation: GalleryNavigationArrows?
+    private var avatars: (any LoomPeerAvatarSource)?
+    private(set) var navigation: LoomScreenController?
     private var navigationInstalled = false
     private var hasInited = false
     fileprivate let interactions: GalleryInteractions
@@ -252,7 +246,6 @@ public final class GalleryPageController: PageStripSource {
                 if drag.asString == "consume" { return .invoked }
             }
 
-            let point = self.view.convert(event.locationInWindow, from: nil)
             let hitTestView = self.window.host(at: event.locationInWindow)
             if let hitTestView, [self.controlsView, self.navigation?.view].contains(where: { $0.map { hitTestView === $0 || hitTestView.isWithin($0) } == true }) {
                 return .invokeNext
@@ -261,8 +254,6 @@ public final class GalleryPageController: PageStripSource {
                 panel.view.deliver(event)
                 return .invoked
             }
-            let isOnButton = self.publicPhotoBadge?.view.frame.contains(point) == true || self.adButton?.view.frame.contains(point) == true
-            if isOnButton || self.livePhotoButton.map({ !$0.view.isHidden && $0.view.frame.contains(point) }) == true { return .invokeNext }
             if view.recognition?.hitsControl(at: event.locationInWindow) == true { return .rejected }
             if let window = view.view.hostWindow, self.view._mouseInside() {
                 let control = hitTestView is LoomAttributedText || view.hitsProgress(at: event.locationInWindow)
@@ -329,11 +320,17 @@ public final class GalleryPageController: PageStripSource {
         controller.install(in: pager.view, source: self, cacheLimit: 10)
     }
 
-    private func ensureNavigation(context: (any AccountContextProtocol)?) -> GalleryNavigationArrows? {
+    private func ensureNavigation(context: (any AccountContextProtocol)?) -> LoomScreenController? {
         if let navigation { return navigation }
-        guard let context, let navigation = GalleryNavigationArrows(context: context, frame: navigationFrame) else { return nil }
-        navigation.onEvent = { [weak self] in $0 == "close" ? self?.interactions.close() : $0 == "prev" ? self?.prev() : self?.next() }
-        navigation.updateAvailability(hasPrev: hasPrev, hasNext: hasNext)
+        guard let context, let navigation = LoomScreens.controller("gallery.navigation", context: context,
+            state: ["controlsHeight": controlsView.map { .double(Double($0.frame.height)) } ?? .null], native: ["presentation": darkAppearance]) as? LoomScreenController else { return nil }
+        avatars = LoomPeerAvatars.make(account: context.account, placeholderFont: { _ in .avatar(10) })
+        navigation.images = avatars
+        navigation.onEvent = { [weak self] name, _ in self?.navigate(name) }
+        navigation.loadViewIfNeeded(navigationFrame)
+        if let root = navigation.view as? LoomHostView { (root.autoresizingMask, root.isEventLess) = ([.width, .height], true) }
+        navigation.loomView?.passesThroughUnpainted = true
+        navigation.handle("availability", [.bool(hasPrev), .bool(hasNext)])
         self.navigation = navigation
         if navigationInstalled, let content = window.contentHost, navigation.view.superview == nil {
             content.attachSlot(navigation.view, below: nil)
@@ -341,11 +338,22 @@ public final class GalleryPageController: PageStripSource {
         return navigation
     }
 
+    private func navigate(_ name: String) {
+        switch name {
+        case "close": interactions.close()
+        case "prev": prev()
+        case "next": next()
+        case "publicPhoto": movePage(to: items.count - 1, animated: true)
+        case "sponsored": if let message = selectedItem?.entry.message, let ad = message.adAttribute { interactions.invokeAd(message.id.peerId, ad) }
+        case "livePhoto": (selectedItem as? MGalleryPhotoItem)?.toggleLivePlayback()
+        default: break
+        }
+    }
+
     private func configureTextAutohide() {
-        let caption = captionPanel.flatMap { $0.hasContent && $0.view.superview != self.view ? $0.view : nil }
-        for overlay in [caption, publicPhotoBadge?.view, adButton?.view, livePhotoButton?.view].compactMap({ $0 }) where overlay === caption || overlay.superview != nil {
-            overlay.removeFromSuperview()
-            self.view.addSubview(overlay)
+        if let panel = captionPanel, panel.hasContent, panel.view.superview != view {
+            panel.view.removeFromSuperview()
+            view.addSubview(panel.view)
         }
         _ = captionPanel?.view.handle("waitForIdle", [.bool(selectedMagnifyView?.mouseInContent == true)])
     }
@@ -414,7 +422,7 @@ public final class GalleryPageController: PageStripSource {
             }
         }
         if let item = selectedItem { selectedMagnifyView?.updateStatus(item.status) }
-        navigation?.updateAvailability(hasPrev: hasPrev, hasNext: hasNext)
+        navigation?.handle("availability", [.bool(hasPrev), .bool(hasNext)])
         afterTransaction?()
         return items.isEmpty
     }
@@ -509,9 +517,13 @@ public final class GalleryPageController: PageStripSource {
                 controllerView.hideOrShowControls(hasPrev: hasPrev, hasNext: hasNext, animated: !force)
                 if hasInited { appearSelectedItem(for: controllerView.contentView) }
                 controllerView.view.frame = pagerLayout().presentation
+                var magnified: Bool?
                 magnifyDisposable.set(controllerView.magnifyUpdaterValue.start(next: { [weak self] value in
                     self?.captionPanel?.view.isHidden = value > 1.0
-                    self?.livePhotoButton?.view.isHidden = value > 1.0
+                    if magnified != (value > 1.0) {
+                        magnified = value > 1.0
+                        self?.navigation?.handle("zoom", [.bool(value > 1.0)])
+                    }
                     (self?.selectedMagnifyView?.contentView as? SVideoView)?.refreshCaptions()
                 }))
             }
@@ -542,54 +554,24 @@ public final class GalleryPageController: PageStripSource {
             panel.clear()
         }
 
+        var overlays: LoomRecord = [:]
         if !item.isPublicPhotoDeleted, let photo = item.entry.publicPhoto, let peer = item.entry.peer as? TelegramUser {
-            if publicPhotoBadge == nil, let badge = GalleryPublicPhotoBadge(context: item.context) {
-                publicPhotoBadge = badge
-                view.addSubview(badge.view)
-                badge.onActivate = { [weak self] in if let self { self.movePage(to: self.items.count - 1, animated: true) } }
-            }
-            publicPhotoBadge?.update(image: photo, peer: peer)
-        } else if let badge = publicPhotoBadge {
-            badge.leave()
-            publicPhotoBadge = nil
+            avatars?.update([EnginePeer.user(peer.withUpdatedPhoto(photo.representations))])
+            overlays["publicPhoto"] = .string(LoomPeerAvatars.name(peer.id))
         }
-
-        if let message = item.entry.message, let adAttribute = message.adAttribute {
-            if adButton == nil, !adAttribute.buttonText.isEmpty, let button = GallerySponsoredButton(context: item.context) {
-                adButton = button
-                view.addSubview(button.view)
-            }
-            if let button = adButton {
-                button.onActivate = { [weak self] in self?.interactions.invokeAd(message.id.peerId, adAttribute) }
-                button.update(title: adAttribute.buttonText)
-            }
-        } else {
-            adButton?.leave()
-            adButton = nil
+        if let ad = item.entry.message?.adAttribute { overlays["sponsored"] = .string(ad.buttonText) }
+        let livePhoto = (item as? MGalleryPhotoItem).flatMap { $0.isLivePhoto ? $0 : nil }
+        if livePhoto != nil { overlays["media"] = Self.morphRect(view.measuredFromBottom(pagerLayout(for: item.sizeValue).presentation)) }
+        navigation?.handle("overlays", [.record(overlays)])
+        livePhotoButtonDisposable.set(livePhoto?.livePlayingValue.start(next: { [weak self] in self?.navigation?.handle("playback", [.bool($0)]) }))
+        if nextHasCaption, let panel {
+            GalleryControlsOverlayLayout.place(caption: panel.view, in: pager, above: controlsView, hasBadge: overlays["publicPhoto"] != nil,
+                                               isPhotoCaption: item.photoCaption != nil, stripCount: thumbsControl.items.count, policy: interactionPolicy)
         }
-        GalleryControlsOverlayLayout.place(badge: publicPhotoBadge?.view, caption: nextHasCaption ? panel?.view : nil,
-                                           in: pager, above: controlsView, isPhotoCaption: item.photoCaption != nil, stripCount: thumbsControl.items.count, sponsored: adButton, policy: interactionPolicy)
         if let video = item as? MGalleryVideoItem, let player = video.singleView() as? SVideoView {
             player.messageCaption = nextHasCaption ? panel : nil
         }
 
-        if let item = item as? MGalleryPhotoItem, item.isLivePhoto {
-            if livePhotoButton == nil, let badge = GalleryLivePhotoBadge(context: item.context) {
-                livePhotoButton = badge
-                view.addSubview(badge.view)
-            }
-            if let badge = livePhotoButton {
-                badge.onActivate = { [weak item] in item?.toggleLivePlayback() }
-                badge.update(isPlaying: item.isLivePlaying)
-                livePhotoButtonDisposable.set(item.livePlayingValue.start(next: { [weak badge] in badge?.update(isPlaying: $0) }))
-                let rect = pagerLayout(for: item.sizeValue).presentation
-                badge.view.setFrameOrigin(interactionPolicy.liveBadgeOrigin(frame: rect, size: badge.view.frame.size, in: view))
-            }
-        } else {
-            livePhotoButtonDisposable.set(nil)
-            livePhotoButton?.leave()
-            livePhotoButton = nil
-        }
         configureTextAutohide()
     }
 
@@ -602,7 +584,7 @@ public final class GalleryPageController: PageStripSource {
         let hitTestView = window.host(at: event.locationInWindow)
         if hitTestView is LoomAttributedText || magnify.hitsProgress(at: event.locationInWindow) { return }
         if let hitTestView {
-            let overlays: [PlatformHost?] = [controlsView, captionPanel?.view, adButton?.view, livePhotoButton?.view, publicPhotoBadge?.view]
+            let overlays: [PlatformHost?] = [controlsView, captionPanel?.view, navigation?.view]
             for case let overlay? in overlays where hitTestView === overlay || hitTestView.isWithin(overlay) { return }
         }
         livePhotoHoldLocation = event.locationInWindow
@@ -818,10 +800,7 @@ public final class GalleryPageController: PageStripSource {
         _ = captionPanel?.view.handle("show", [0])
         _ = finishLivePhotoHold()
         livePhotoButtonDisposable.set(nil)
-        publicPhotoBadge?.leave()
-        adButton?.leave()
-        livePhotoButton?.leave()
-        (publicPhotoBadge, adButton, livePhotoButton) = (nil, nil, nil)
+        navigation?.handle("leave")
 
         let fade: (AnyHashable?) -> Void = { [view] id in
             LoomHostMotion.host.play("fade", [1, 0, 0.2], [.hold("fade", on: view.layer)]) { completion?((false, id)) }

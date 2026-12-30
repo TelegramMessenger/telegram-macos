@@ -313,7 +313,7 @@ public class GalleryViewer {
         }
         self.controlsController = controller
         controller?.onEvent = { [weak pager] name, args in
-            if name == "captionBar" { [pager?.captionPanel?.view, pager?.navigation?.view].forEach { _ = $0?.handle("controlsChanged", args) } }
+            if name == "captionBar" { [pager?.captionPanel?.view, pager?.navigation?.loomView].forEach { _ = $0?.handle("controlsChanged", args) } }
         }
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }

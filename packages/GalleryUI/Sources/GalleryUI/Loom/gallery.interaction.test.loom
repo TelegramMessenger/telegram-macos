@@ -61,14 +61,11 @@ test "pager chrome places photo badges and captions above controls" {
     expect(galleryOverlayPositions(160.5, nil) == ["badge": 170.5, "photoCaption": 170.5, "messageCaption": 100, "sponsored": 30])
     expect(galleryOverlayPositions(nil, 30) == ["badge": 100, "photoCaption": 140, "messageCaption": 100, "sponsored": 30])
     expect(galleryOverlayPositions(nil, nil) == ["badge": 100, "photoCaption": 100, "messageCaption": 100, "sponsored": 30])
-    handle("pagerOverlays", args: [901, 160.5, ["w": 120, "h": 30], ["w": 600, "h": 50], true, nil, 0])
-    expect(decision.badge == [391, 170.5, 120, 30])
+    handle("pagerOverlays", args: [901, 160.5, true, ["w": 600, "h": 50], true, 0])
     expect(decision.caption == [151, 210.5, 600, 50])
-    expect(decision.sponsored == nil)
-    handle("pagerOverlays", args: [320, nil, nil, ["w": 301, "h": 80], false, ["w": 220, "h": 40], 1])
-    expect(decision.badge == nil && decision.caption == [10, 100, 301, 80])
-    expect(decision.sponsored == [50, 30, 220, 40])
-    handle("pagerOverlays", args: [901, 150, nil, ["w": 600, "h": 50], false, nil, 4])
+    handle("pagerOverlays", args: [320, nil, false, ["w": 301, "h": 80], false, 1])
+    expect(decision.caption == [10, 100, 301, 80])
+    handle("pagerOverlays", args: [901, 150, false, ["w": 600, "h": 50], false, 4])
     expect(decision.caption == [151, 160, 600, 50])
     handle("pagerProgress", args: [901, 601])
     expect(decision.progress == [431, 281, 40, 40])
@@ -76,8 +73,6 @@ test "pager chrome places photo badges and captions above controls" {
     expect(decision == 440)
     handle("pagerCaptionWidth", args: [1920, 1200])
     expect(decision == 600)
-    handle("pagerLiveBadge", args: [["x": 29, "y": 95, "w": 863, "h": 485], 30])
-    expect(decision == ["x": 45, "y": 540])
 }
 
 test "sponsored text uses the compact, capped, and picture-in-picture card widths" {

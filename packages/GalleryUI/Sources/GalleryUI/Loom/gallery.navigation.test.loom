@@ -49,15 +49,13 @@ test "availability changes without animation and keeps the visibility" {
     expect(state("arrows").showPrev && !state("arrows").animated)
 }
 
-test "images take the sizes the host passes" {
-    handle("imageSizes", args: [20, 30, 22, 32])
+test "the arrows are drawn in the size of their icons" {
     handle("availability", args: [true, true])
-    expect(element("navigationPrevImage").frame.width == 20 && element("navigationPrevImage").frame.height == 30)
-    expect(element("navigationNextImage").frame.width == 22 && element("navigationNextImage").frame.height == 32)
+    expect(element("navigationPrevImage").frame.width == 60 && element("navigationPrevImage").frame.height == 60)
+    expect(element("navigationNextImage").frame.width == 60 && element("navigationNextImage").frame.height == 60)
 }
 
 test "each visible edge sends its own navigation event" {
-    handle("imageSizes", args: [60, 60, 60, 60])
     handle("pointer", args: [0, 320, true, true, false])
     tap("navigationPrev")
     expectEvent("prev")
@@ -84,4 +82,79 @@ test "unavailable edges do not navigate and hide stale arrows" {
     tap("navigationNext")
     expectEvent("prev", count: 0)
     expectEvent("next", count: 0)
+}
+
+test "The page measures the title it is given and centres it in the button" {
+    handle("overlays", args: [["sponsored": "Open Channel"]])
+    expect(element("sponsoredTitle").exists)
+    expect(titleSpans() == [["text": "Open Channel", "size": 13, "weight": "medium", "color": "#ffffff"]])
+    expect(titleSize()[0] > 0 && titleSize()[0] < 300 && titleSize()[1] > 0 && titleSize()[1] < 40)
+    expect(element("sponsoredTitle").frame.width == titleSize()[0] && element("sponsoredTitle").frame.height == titleSize()[1])
+    expect(element("sponsoredTitle").frame.x - element("sponsoredButton").frame.x == round((300 - titleSize()[0]) / 2))
+    expect(element("sponsoredTitle").frame.y - element("sponsoredButton").frame.y == floor((40 - titleSize()[1]) / 2))
+}
+
+test "A longer title takes more room and stays on one line" {
+    handle("overlays", args: [["sponsored": "Open"]])
+    expect(element("sponsoredTitle").frame.width == titleSize()[0] && titleSize()[0] < 60)
+    handle("overlays", args: [["sponsored": "Open the channel of the advertiser"]])
+    expect(titleSize()[2] == 1)
+    expect(element("sponsoredTitle").frame.width == titleSize()[0] && titleSize()[0] > 150)
+}
+
+test "A title wider than the button starts at its leading edge" {
+    handle("overlays", args: [["sponsored": "Open the channel of the advertiser and read everything that was ever written in it"]])
+    expect(titleSize()[0] > 300)
+    expect(element("sponsoredTitle").frame.x - element("sponsoredButton").frame.x == 0)
+}
+
+test "Without a title the button draws no text" {
+    handle("overlays", args: [["sponsored": ""]])
+    expect(!element("sponsoredTitle").exists)
+    expect(titleSpans() == [] && titleSize()[0] == 0)
+}
+
+test "a tap on the button of an ad reaches the host until the button leaves" {
+    handle("overlays", args: [["sponsored": ""]])
+    expect(!element("sponsoredButton").exists)
+    handle("overlays", args: [["sponsored": "Open Channel"]])
+    tap("sponsoredButton")
+    expectEvent("sponsored", count: 1)
+    focus("sponsoredButton")
+    key("space")
+    expectEvent("sponsored", count: 2)
+    handle("leave")
+    handle("leave")
+    key("space")
+    advance(200)
+    expectEvent("sponsored", count: 2)
+    expect(!element("sponsoredButton").exists)
+}
+
+test "the badges stand where the pager puts them" {
+    let frame = element("navigation").frame
+    set(controlsHeight: 160)
+    handle("overlays", args: [["publicPhoto": "peer:1", "sponsored": "Open Channel", "media": ["x": 29, "y": 95, "w": 863, "h": 485]]])
+    let photo = element("publicPhotoBadge").frame
+    expect(photo.height == 30 && photo.y + photo.height == frame.height - 170)
+    expect(abs(photo.x + photo.width / 2 - frame.width / 2) <= 1)
+    let ad = element("sponsoredButton").frame
+    expect(ad.width == 300 && ad.height == 40 && ad.y + ad.height == frame.height - 30)
+    expect(abs(ad.x + ad.width / 2 - frame.width / 2) <= 1)
+    let live = element("livePhotoBadge").frame
+    expect(live.x == 45 && live.height == 30 && live.y + live.height == frame.height - 540)
+    tap("publicPhotoBadge")
+    expectEvent("publicPhoto", count: 1)
+    tap("livePhotoBadge")
+    expectEvent("livePhoto", count: 1)
+}
+
+test "the live badge says whether the photo plays and hides while it is magnified" {
+    handle("overlays", args: [["media": ["x": 0, "y": 0, "w": 400, "h": 300]]])
+    handle("playback", args: [true])
+    expect(state("playing") && element("livePhotoBadge").visible)
+    handle("zoom", args: [true])
+    expect(!element("livePhotoBadge").visible)
+    handle("zoom", args: [false])
+    expect(element("livePhotoBadge").visible)
 }
