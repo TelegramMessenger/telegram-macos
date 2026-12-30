@@ -200,7 +200,8 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     private var emojiPackLoadDisposable = MetaDisposable()
     private var currentGifts: [StarGift.UniqueGift] = []
     private var revision = 0
-    private var previewCache: (rev: Int, width: CGFloat, themePtr: ObjectIdentifier, sample: Value, item: HostedRowItem)?
+    private var preview: (any ChatPagePreview)?
+    private var shownPreview: (rev: Int, theme: ObjectIdentifier, sample: Value)?
     private var previewThemeCache: (source: TelegramPresentationTheme, preview: TelegramPresentationTheme)?
     private var wallpaperModeCache: (theme: TelegramPresentationTheme, mode: LoomWallpaperMode?)?
     private var loomEnvironment: LoomUIEnvironment?
@@ -321,11 +322,11 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let analytics: AnalyticsScreen = source == "account" ? .settingsAccountColor : .peerInfoColor
         screen.media = { [weak self] element, _ in
             guard let self, element.style.image.hasPrefix("selectColorPreview:") else { return nil }
-            return SelectColorPreviewControl(session: self)
+            return self.namePreview(sample: element.style.embedState)?.makeControl()
         }
         screen.mediaMeasure = { [weak self] element, width in
-            guard let self, element.style.image.hasPrefix("selectColorPreview:"), let item = self.previewItem(width: width, sample: element.style.embedState) else { return nil }
-            return CGSize(width: width, height: item.height)
+            guard let self, width.isFinite, width > 0, element.style.image.hasPrefix("selectColorPreview:"), let preview = self.namePreview(sample: element.style.embedState) else { return nil }
+            return CGSize(width: width, height: preview.height(width: width))
         }
         screen.meta["analytics"] = .string(analytics.rawValue)
     }
@@ -421,7 +422,6 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         avatars.update([state.peer._asPeer()])
         syncEmojiPack()
         revision += 1
-        previewCache = nil
         updateStateCallback?(record())
         if old.wallpaper != state.wallpaper || (state.wallpaper != nil && old.theme !== state.theme) {
             if let loomEnvironment, let view = hostView {
@@ -592,12 +592,12 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         }
     }
 
-    fileprivate func previewItem(width: CGFloat, sample: Value) -> HostedRowItem? {
-        guard let context, width > 0 else { return nil }
+    private func namePreview(sample: Value) -> (any ChatPagePreview)? {
+        guard let context else { return nil }
         let previewTheme = sizedPreviewTheme()
         let themePtr = ObjectIdentifier(previewTheme)
-        if let cached = previewCache, cached.rev == revision, cached.width == width, cached.themePtr == themePtr, cached.sample == sample {
-            return cached.item
+        if let shown = shownPreview, shown.rev == revision, shown.theme == themePtr, shown.sample == sample {
+            return preview
         }
         let fakePeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
         let previewPeer: EnginePeer?
@@ -608,17 +608,14 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         } else {
             previewPeer = nil
         }
-        guard let previewPeer, case let .record(fields) = sample,
-              let message = settingsPreviewMessages(sample, author: previewPeer, webpage: { link in
-                  TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: link["type"]?.text, websiteName: appName, title: link["title"]?.text, text: link["text"]?.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
-              }).first else { return nil }
-        var gradient = CGRect.zero
-        let item = SelectColorHooks.makeChatPreviewItem(width, context, message, previewTheme) { gradient }
-        _ = item.makeSize(max(1, width - CGFloat(fields["textInset"]?.asDouble ?? 0)), oldWidth: 0)
-        let rowHeight = item.height + CGFloat(fields["backdropPadding"]?.asDouble ?? 0)
-        gradient = CGRect(x: 0, y: rowHeight, width: width, height: rowHeight)
-        previewCache = (revision, width, themePtr, sample, item)
-        return item
+        guard let previewPeer else { return nil }
+        let messages = settingsPreviewMessages(sample, author: previewPeer, webpage: { link in
+            TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: link["type"]?.text, websiteName: appName, title: link["title"]?.text, text: link["text"]?.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
+        })
+        preview = preview ?? AppActions.perform(.chatPreview, context, .sender)
+        preview?.update(messages: messages, bubbled: previewTheme.bubbled, presentation: previewTheme)
+        shownPreview = (revision, themePtr, sample)
+        return preview
     }
 
     func showEmojiPanel(scope: String, anchorId: String, call: LoomCall) {
@@ -890,57 +887,5 @@ private final class SelectColorProfileBgHost: LoomSlotArtwork {
             pattern.patternCenter = CGPoint(x: x, y: y)
             pattern.set(fileId: emojiId, tint: color, context: context, inlinePacksContext: context.inlinePacksContext, animated: false)
         }
-    }
-}
-
-private final class SelectColorPreviewControl: LoomSlotView {
-    private weak var session: SelectColorSession?
-    private var rowView: HostedRowView?
-    private var directPreview: (any HostedRowPreviewMount)?
-    private weak var boundItem: HostedRowItem?
-    private var lastKey = ""
-    private var lastWidth: CGFloat = 0
-
-    init(session: SelectColorSession) {
-        self.session = session
-        super.init(LoomHostView())
-    }
-
-    override func updateSlot(_ slot: any LoomMediaSlot, theme loomTheme: LoomTheme, animated: Bool) {
-        let width = slot.frame.width
-        guard width > 0, let item = session?.previewItem(width: width, sample: slot.embedState) else { return }
-        let key = slot.image
-        let rowFrame = CGRect(x: 0, y: 0, width: width, height: item.height)
-        if directPreview != nil || rowView != nil, boundItem === item, lastKey == key, lastWidth == width {
-            directPreview?.place(in: rowFrame)
-            rowView?.view.frame = rowFrame
-            return
-        }
-        lastKey = key
-        lastWidth = width
-
-        if let directPreview, directPreview.bind(item, in: rowFrame, animated: false) {
-            boundItem = item
-            directPreview.updateBackground(animated: false, rotated: true)
-            return
-        }
-        directPreview?.view.removeFromSuperview()
-        directPreview = nil
-        if let mounted = (item as? HostedRowPreviewItem)?.mountPreview(in: rowFrame) {
-            rowView?.view.removeFromSuperview()
-            rowView = nil
-            directPreview = mounted
-            boundItem = item
-            view.attachSlot(mounted.view, below: nil)
-            mounted.updateBackground(animated: false, rotated: true)
-            return
-        }
-
-        guard item.hostsRowView, let current = rowView ?? HostedRowView(frame: rowFrame) else { return rowView?.view.removeFromSuperview() ?? () }
-        view.attachSlot(current.view, below: nil)
-        rowView = current
-        current.view.frame = rowFrame
-        current.set(item: item, animated: false)
-        boundItem = item
     }
 }

@@ -10,7 +10,7 @@ public protocol ChatPagePreview: AnyObject {
 }
 
 public enum ChatPreviewLayout {
-    case settings, accent, wallpaper, theme, editor
+    case settings, accent, wallpaper, theme, editor, sender
 }
 
 public extension AppAction {

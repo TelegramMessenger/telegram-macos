@@ -20,6 +20,7 @@ import InputDataUI
 final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow, ChatLoomWebpageHost {
     enum Preview {
         case message
+        case sender
         case news
     }
 
@@ -141,8 +142,9 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard isList, ChatCompactTextEntry.newsPreviewEligible(message, contentSettings: context.contentSettings) else { return nil }
             chatKind = nil
         } else if isPreview {
-            guard ChatCompactTextEntry.previewEligible(entry, message: message, context: context) else { return nil }
-            if interaction.isMemberTagPreview {
+            guard ChatCompactTextEntry.previewEligible(entry, message: message, context: context, linkCard: preview == .sender) else { return nil }
+            // A sender preview shows the message as a group does, with the name of who sent it.
+            if interaction.isMemberTagPreview || preview == .sender {
                 chatKind = .group
             } else if isList || message.peers[message.id.peerId] is TelegramUser {
                 chatKind = .user

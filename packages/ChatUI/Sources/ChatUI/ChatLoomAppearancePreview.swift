@@ -17,6 +17,8 @@ import HostedRows
 
 public final class ChatLoomAppearancePreview: ChatPagePreview {
     private var scrollsPreview: Bool { layout == .accent || layout == .theme }
+    /// A card of one message in a page of settings.
+    private var isCard: Bool { layout == .settings || layout == .sender }
     private var offersSampleMenus: Bool { layout == .accent || layout == .theme || layout == .editor || layout == .wallpaper }
 
     private static let document = try? LoomScreenSource.bundled(id: "chat.settings.preview", bundle: .module).bundledDocument()
@@ -30,7 +32,8 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
     private var revision = 0
 
     public init(context: any AccountContextProtocol, layout: ChatPreviewLayout) {
-        interaction = ChatInteraction(chatLocation: .peer(layout == .settings ? context.peerId : EnginePeer.Id(0)), context: context, isLogInteraction: layout == .settings, disableSelectAbility: true)
+        let isCard = layout == .settings || layout == .sender
+        interaction = ChatInteraction(chatLocation: .peer(isCard ? context.peerId : EnginePeer.Id(0)), context: context, isLogInteraction: isCard, disableSelectAbility: true)
         self.layout = layout
     }
 
@@ -60,13 +63,13 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
     }
 
     private func rows(width: CGFloat) -> [HostedRowItem] {
-        let inset: CGFloat = layout == .settings ? 28 : 0
+        let inset: CGFloat = isCard ? 28 : 0
         guard width.isFinite, width > inset, let presentation else { return [] }
         if measuredWidth == width { return measuredRows }
         let size = CGSize(width: width, height: 0)
         measuredRows = entries.compactMap { entry in
             if let item = ChatCompactTextItem(size, entry: entry, interaction: interaction, presentation: presentation,
-                                             channelCommentButton: nil, preview: .message) {
+                                             channelCommentButton: nil, preview: layout == .sender ? .sender : .message) {
                 _ = item.makeSize(width - inset, oldWidth: 0)
                 return item
             }
@@ -99,7 +102,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             let families: ChatLoomBubbleFamilies = preview.layout == .wallpaper ? .all : .configured
             let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: families))
             self.owner = owner
-            let state: [String: Value] = ["accent": .bool(preview.scrollsPreview), "padded": .bool(preview.layout == .settings)]
+            let state: [String: Value] = ["accent": .bool(preview.scrollsPreview), "padded": .bool(preview.isCard)]
             let loom = LoomView(document: document, initialState: state, frame: .zero,
                                 images: owner.imageChain(context: preview.interaction.context, base: nil),
                                 media: { [weak owner] element, _ in
@@ -223,7 +226,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                     box["c"] = .string("settingsPreviewReply\(index)")
                     bubble["boxes"] = .list(Array(boxes.dropLast()) + [.record(box)])
                 }
-                let inset = preview.layout == .settings && (!item.isBubbled || !item.isIncoming) ? size.width - item.width : 0
+                let inset = preview.isCard && (!item.isBubbled || !item.isIncoming) ? size.width - item.width : 0
                 if inset > 0 {
                     for field in item.isBubbled ? ["x", "tx", "dx", "ex", "sx", "rx"] : ["dx", "ex", "sx", "rx"] {
                         bubble[field] = .double((bubble[field]?.asDouble ?? 0) + inset)
