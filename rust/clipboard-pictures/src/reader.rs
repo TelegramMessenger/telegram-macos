@@ -1,12 +1,14 @@
 use crate::bands::paint_bands;
 use crate::channel::Channel;
+use crate::palette::Palette;
 use crate::{HEADER_BYTES, MAXIMUM_PASTED_BITMAP_BYTES, MAXIMUM_SIDE};
 
 const MOST_COLORS: u32 = 256;
 const EVEN_BYTES: u32 = 0xff_00ff;
 const RGB: [u32; 3] = [0xff_0000, 0xff00, 0xff];
 
-enum Format {
+enum Format<'a> {
+    Indexed(Palette<'a>),
     Rgb,
     Bytes([u32; 3]),
     BytesAndAlpha([u32; 3], u32),
@@ -20,7 +22,7 @@ pub struct Bitmap<'a> {
     source_width: usize,
     row_bytes: usize,
     is_top_down: bool,
-    format: Format,
+    format: Format<'a>,
     pixels: &'a [u8],
 }
 
@@ -42,6 +44,9 @@ impl<'a> Bitmap<'a> {
             return None;
         }
         let bits = match word(12)? {
+            0x01_0001 => 1,
+            0x04_0001 => 4,
+            0x08_0001 => 8,
             0x18_0001 => 24,
             0x20_0001 => 32,
             _ => return None,
@@ -70,10 +75,19 @@ impl<'a> Bitmap<'a> {
             }
             _ => return None,
         }
-        let palette = word(32)?;
-        if palette > MOST_COLORS {
+        let declared = word(32)?;
+        let indexed = bits <= 8;
+        // Sparse 1-bit input must not make decoding more expensive than a full 32-bit DIB at the byte limit.
+        if indexed
+            && (!matches!(header, 40 | 108 | 124) || source_width * source_height > MAXIMUM_PASTED_BITMAP_BYTES / 4)
+        {
             return None;
         }
+        let palette = if indexed && declared == 0 { 1 << bits } else { declared };
+        if palette > MOST_COLORS || indexed && palette > 1 << bits {
+            return None;
+        }
+        let table = bytes.get(offset..)?.get(..palette as usize * 4)?.as_chunks::<4>().0;
         offset += palette as usize * 4;
         let row_bytes = (source_width * bits).div_ceil(32) * 4;
         let pixels = bytes.get(offset..)?.get(..row_bytes.checked_mul(source_height)?)?;
@@ -82,6 +96,7 @@ impl<'a> Bitmap<'a> {
         let shifts = colors.each_ref().map(|channel| channel.shift);
         let are_bytes = colors.iter().chain(&alpha).all(Channel::is_byte);
         let format = match alpha {
+            _ if indexed => Format::Indexed(Palette::new(bits, table, pixels, row_bytes, source_width)?),
             _ if bits == 24 => Format::Rgb,
             None if compression == 0 && has_alpha(pixels) => Format::BytesAndAlpha(shifts, 24),
             None if are_bytes => Format::Bytes(shifts),
@@ -145,6 +160,7 @@ impl<'a> Bitmap<'a> {
         let row = if self.is_top_down { row } else { rows - 1 - row };
         let input = &self.pixels[row * self.row_bytes..][..self.row_bytes];
         match &self.format {
+            Format::Indexed(palette) => palette.paint(input, output),
             Format::Rgb => each(input, output, |[blue, green, red]| [red, green, blue, 255]),
             Format::Bytes(shifts) => opaque(input, output, *shifts),
             Format::BytesAndAlpha(shifts, alpha) if is_opaque(input, *alpha) => opaque(input, output, *shifts),
