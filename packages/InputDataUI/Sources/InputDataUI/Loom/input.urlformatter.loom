@@ -85,7 +85,7 @@ on primary() {
     if count(hosts) > 0 && candidate != "" && !any(hosts, host => lower(host) == link.host) {
         ui.alert(l10n("URL.Link.OnlyAllowed", join(hosts, ", ")))
         ui.shake("url")
-    } else if text == "" {
+    } else if trim(text) == "" {
         ui.shake("text")
     } else if candidate != "" && link.url == nil {
         ui.shake("url")
