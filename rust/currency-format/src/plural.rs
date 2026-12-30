@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Form {
     Zero,
@@ -48,6 +49,40 @@ pub fn language_hash(code: &str) -> u32 {
     code.bytes().take_while(|&b| b != 0).fold(0u32, |hash, b| (hash << 8).wrapping_add_signed(i32::from(b as i8)))
 }
 
+fn regional_prefix(code: &str) -> Option<&str> {
+    let (language, rest) = code.split_once('-')?;
+    if !(2..=3).contains(&language.len()) || !language.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return None;
+    }
+    let tag = rest.split_once('-').map_or_else(
+        || rest.strip_suffix("\r\n").or_else(|| rest.strip_suffix(['\r', '\n', '\u{85}', '\u{2028}', '\u{2029}'])).unwrap_or(rest),
+        |(tag, _)| tag,
+    );
+    match tag.len() {
+        2 | 4 if tag.bytes().all(|b| b.is_ascii_alphabetic()) => Some(language),
+        3 if tag.bytes().all(|b| b.is_ascii_digit()) => Some(language),
+        _ => None,
+    }
+}
+
+pub fn language_code_hash(code: &str, region: &str) -> u32 {
+    let explicit = if code.is_ascii() {
+        code.split_once('_').or_else(|| code.strip_suffix("-raw").and_then(|_| code.split_once('-')))
+    } else {
+        None
+    };
+    let language = explicit.map(|(prefix, _)| prefix).or_else(|| regional_prefix(code)).unwrap_or(code);
+    language_prefix_hash(language, region)
+}
+
+pub fn language_prefix_hash(language: &str, region: &str) -> u32 {
+    if language.eq_ignore_ascii_case("pt") && matches!(region, "AO" | "CH" | "CV" | "FR" | "GQ" | "GW" | "LU" | "MO" | "MZ" | "PT" | "ST" | "TL") {
+        language_hash("pt-pt")
+    } else {
+        language_hash(&language.to_lowercase())
+    }
+}
+
 static RULES: LazyLock<HashMap<u32, Rule>> = LazyLock::new(|| {
     use Rule::*;
     [
@@ -85,6 +120,12 @@ static RULES: LazyLock<HashMap<u32, Rule>> = LazyLock::new(|| {
     .flat_map(|(codes, rule)| codes.split_ascii_whitespace().map(move |code| (language_hash(code), rule)))
     .collect()
 });
+
+#[test]
+fn every_language_has_one_rule() {
+    assert_eq!(RULES.len(), 188);
+    assert_eq!(plural_form(0, 1), Form::Other);
+}
 
 pub fn plural_form(language: u32, n: i32) -> Form {
     use Form::*;

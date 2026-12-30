@@ -1,10 +1,38 @@
 use loom_bridge::border;
-use telegram_currency_format::currency;
+use telegram_currency_format::{currency, language_code_hash, language_prefix_hash, plural_form};
 
 border! {
+    fill telegram_language_code_hash = language;
+    fill telegram_plural_form = plural;
     fill telegram_currency_digits = digits;
     fill telegram_currency_price = price;
     fill telegram_currency_short_price = short_price;
+}
+
+fn language(options: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let region = (options as u16).to_be_bytes();
+    let (Ok(code), Ok(region), 4) = (
+        std::str::from_utf8(input),
+        std::str::from_utf8(&region),
+        output.len(),
+    ) else {
+        return false;
+    };
+    let hash = match options >> 16 {
+        0 => language_code_hash(code, region),
+        1 => language_prefix_hash(code, region),
+        _ => return false,
+    };
+    output.copy_from_slice(&hash.to_le_bytes());
+    true
+}
+
+fn plural(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let ([], [form]) = (input, output) else {
+        return false;
+    };
+    *form = plural_form((id >> 32) as u32, id as i32) as u8;
+    true
 }
 
 fn digits(_: u64, code: &[u8], output: &mut [u8]) -> bool {
@@ -56,6 +84,30 @@ mod tests {
             trim_zeros
         ));
         String::from_utf8(output[usize::from(output[0])..].to_vec()).unwrap()
+    }
+
+    #[test]
+    fn language_and_signed_counts() {
+        let mut hash = [0; 4];
+        let mut form = [0];
+        for (code, options, count, expected) in [
+            ("pt_AO", 0x414f, 0_i32, 5),
+            ("pt-BR", 0x4252, 0, 1),
+            ("ru-RU", 0, 2, 3),
+            ("ru", 0x10000, -10, 4),
+            ("ru", 0, i32::MIN, 5),
+            ("ar", 0, 0, 0),
+            ("cy", 0, 2, 2),
+        ] {
+            assert!(language(options, code.as_bytes(), &mut hash));
+            let id = (u64::from(u32::from_le_bytes(hash)) << 32) | u64::from(count.cast_unsigned());
+            assert!(plural(id, &[], &mut form));
+            assert_eq!(form, [expected]);
+        }
+        assert!(!language(0, &[0xff], &mut hash));
+        assert!(!language(0, b"ru", &mut form));
+        assert!(!plural(0, &[], &mut hash));
+        assert!(!plural(0, b"ru", &mut form));
     }
 
     #[test]
