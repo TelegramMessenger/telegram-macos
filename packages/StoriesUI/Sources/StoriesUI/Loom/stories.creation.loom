@@ -789,7 +789,7 @@ func draggedBlur(drag, point) {
 }
 
 on blurDragged(x, y, dx, dy, ended) {
-    if ended || s.blurGuide == nil {
+    if s.blurGuide == nil || (ended && blurDrag == nil) {
         blurDrag = nil
     } else {
         let geometry = blurGeometry(s.blurGuide)
@@ -797,9 +797,12 @@ on blurDragged(x, y, dx, dy, ended) {
             let start = blurSourcePoint(geometry, x, y)
             blurDrag = ["x": x, "y": y, "start": start, "handle": blurHandle(geometry, start), "guide": geometry]
         }
-        if blurDrag.handle != nil {
+        if blurDrag.handle != nil && (!ended || blurDrag.dx != dx || blurDrag.dy != dy) {
+            blurDrag["dx"] = dx
+            blurDrag["dy"] = dy
             ui.publish(["applyBlurGuide", draggedBlur(blurDrag, blurSourcePoint(geometry, x + dx, y + dy))])
         }
+        if ended { blurDrag = nil }
     }
 }
 
