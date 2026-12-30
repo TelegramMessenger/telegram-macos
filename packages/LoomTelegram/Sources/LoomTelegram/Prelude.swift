@@ -61,7 +61,7 @@ public enum LoomPrelude {
             }
         }
         guard !families.isEmpty else { return core }
-        return LoomPreludeBundle(core: core + "\n" + LoomSkinContracts.forwarding, families: families).text
+        return LoomPreludeBundle(core: core, families: families + [.init(name: "contracts", text: LoomSkinContracts.forwarding)]).text
     }
 
     public static func expand(_ text: String) -> String {
