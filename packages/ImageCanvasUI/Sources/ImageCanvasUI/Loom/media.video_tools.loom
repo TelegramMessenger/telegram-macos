@@ -78,6 +78,14 @@ on appear() {
 }
 
 func renderPreview() {
+    if original {
+        original = false
+        hud = ""
+    }
+    publishPreview()
+}
+
+func publishPreview() {
     previewRevision += 1
     ui.publish(["tools": tools, "tint": tint, "original": original])
 }
@@ -85,7 +93,7 @@ func renderPreview() {
 on preview(value) {
     original = value
     hud = value ? l10n("EditVideo.ToolsController.Original") : ""
-    renderPreview()
+    publishPreview()
 }
 
 on slide(id, title, value) {

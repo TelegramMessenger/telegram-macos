@@ -65,6 +65,13 @@ test "Tint palettes match the native swatch order and selection" {
     expect(state("tint").shadowsColor == "81d281" && state("tint").highlightsColor == "2e8bc8")
 }
 
+test "Editing leaves original comparison mode" {
+    handle("preview", args: [true])
+    handle("adjustChange", args: ["slider.exposure", 30])
+    expect(tools.exposure == 30 && !original)
+    expectCall("ui.publish", args: [["tools": tools, "tint": tint, "original": false]])
+}
+
 test "Preview size matches aspectFitted fixtures and tracks original state" {
     set(width: 800, height: 770, previewWidth: 1200, previewHeight: 800)
     expect(element("preview").frame.width == 648 && element("preview").frame.height == 432)
