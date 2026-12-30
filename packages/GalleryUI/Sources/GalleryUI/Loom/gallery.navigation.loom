@@ -38,13 +38,13 @@ func endPress() {
     press = nil
 }
 
-on pressed(x, y, width) {
+on pressed(x, y, width, photo) {
     endPress()
     if live && x > 80 && x < width - 80 {
         press = ["x": x, "y": y]
         holdTimer = after(0.3) {
             press = nil
-            if live { emit("hold") }
+            if live { emit("hold", photo) }
         }
     }
 }

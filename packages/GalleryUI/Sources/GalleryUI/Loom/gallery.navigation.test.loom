@@ -188,11 +188,11 @@ test "the live badge says whether the photo plays and hides while it is magnifie
 
 test "holding a live photo for three tenths of a second starts it once" {
     scenario("live")
-    handle("pressed", args: [450, 300, 900])
+    handle("pressed", args: [450, 300, 900, "photo-1"])
     advance(299)
     expectEvent("hold", count: 0)
     advance(1)
-    expectEvent("hold", count: 1)
+    expectEvent("hold", args: ["photo-1"], count: 1)
     handle("dragged", args: [510, 300])
     advance(1000)
     expectEvent("hold", count: 1)

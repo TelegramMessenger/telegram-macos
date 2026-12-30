@@ -323,7 +323,7 @@ public final class GalleryPageController: PageStripSource {
         guard let context, let navigation = LoomScreens.controller("gallery.navigation", context: context) as? LoomScreenController else { return nil }
         avatars = LoomPeerAvatars.make(account: context.account, placeholderFont: { _ in .avatar(10) })
         (navigation.images, navigation.presentationOverride) = (avatars, darkAppearance)
-        navigation.onEvent = { [weak self] name, _ in self?.navigate(name) }
+        navigation.onEvent = { [weak self] name, arguments in self?.navigate(name, arguments.first) }
         navigation.loadViewIfNeeded(navigationFrame)
         if let root = navigation.view as? LoomHostView { (root.autoresizingMask, root.isEventLess) = ([.width, .height], true) }
         navigation.loomView?.passesThroughUnpainted = true
@@ -335,7 +335,7 @@ public final class GalleryPageController: PageStripSource {
         return navigation
     }
 
-    private func navigate(_ name: String) {
+    private func navigate(_ name: String, _ argument: Value?) {
         switch name {
         case "close": interactions.close()
         case "prev": prev()
@@ -343,7 +343,7 @@ public final class GalleryPageController: PageStripSource {
         case "publicPhoto": movePage(to: items.count - 1, animated: true)
         case "sponsored": if let message = selectedItem?.entry.message, let ad = message.adAttribute { interactions.invokeAd(message.id.peerId, ad) }
         case "livePhoto": (selectedItem as? MGalleryPhotoItem)?.toggleLivePlayback()
-        case "hold":
+        case "hold" where !isClosing && selectedItem?.identifier == argument?.asString:
             livePhotoHoldItem = selectedItem as? MGalleryPhotoItem
             livePhotoHoldItem?.setLivePlayback(true)
         default: break
@@ -577,7 +577,7 @@ public final class GalleryPageController: PageStripSource {
 
     private func startLivePhotoHold(_ event: PlatformInputEvent) {
         _ = finishLivePhotoHold()
-        guard (selectedItem as? MGalleryPhotoItem)?.isLivePlaybackActive == false, !LoomModals.has(in: window),
+        guard !isClosing, let item = selectedItem as? MGalleryPhotoItem, item.isLivePhoto, !item.isLivePlaybackActive, !LoomModals.has(in: window),
               let magnify = selectedMagnifyView, magnify.magnify == 1.0, magnify.recognition?.hasRecognition != true, magnify.mouseInContent else { return }
         let hitTestView = window.host(at: event.locationInWindow)
         if hitTestView is LoomAttributedText || magnify.hitsProgress(at: event.locationInWindow) { return }
@@ -585,7 +585,7 @@ public final class GalleryPageController: PageStripSource {
             let overlays: [PlatformHost?] = [controlsView, captionPanel?.view, navigation?.view]
             for case let overlay? in overlays where hitTestView === overlay || hitTestView.isWithin(overlay) { return }
         }
-        navigation?.handle("pressed", [.double(Double(event.locationInWindow.x)), .double(Double(event.locationInWindow.y)), .double(Double(window.frame.width))])
+        navigation?.handle("pressed", [.double(Double(event.locationInWindow.x)), .double(Double(event.locationInWindow.y)), .double(Double(window.frame.width)), .string(item.identifier)])
     }
 
     private func finishLivePhotoHold() -> Bool {
