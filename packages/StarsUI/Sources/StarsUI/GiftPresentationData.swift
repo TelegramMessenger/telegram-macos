@@ -7,6 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
+import TelegramUtils
 
 final class GiftOfferRequest: LoomScreenLibrary, LoomPageBackend {
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
@@ -26,10 +27,6 @@ final class GiftOfferRequest: LoomScreenLibrary, LoomPageBackend {
         |> deliverOnMainQueue).startStandalone(error: { _ in call.fail("failed") }, completed: { call.reply(.null) })
         return true
     }
-}
-
-private func listingPrice(_ gift: StarGift.UniqueGift) -> CurrencyAmount? {
-    gift.resellAmounts?.first { $0.currency == (gift.resellForTonOnly ? .ton : .stars) }
 }
 
 extension GiftPresentation {
@@ -81,7 +78,7 @@ extension GiftPresentation {
         if mode == "upgrade" || mode == "giftUpgrade" {
             var pricing: LoomRecord = [:]
             if let item = state.gift.generic { pricing["stars"] = .optionalInt(item.upgradeStars) }
-            if let preview = upgradePreview {
+            if case let .upgrade(_, preview, _) = state.source {
                 pricing["prepaidStars"] = .optionalInt(input?.upgradeStars)
                 pricing["next"] = .list(preview.nextPrices.map { ["date": .integer($0.date), "stars": .integer($0.stars)] })
                 pricing["last"] = .optionalInt(preview.prices.last?.stars)
@@ -128,14 +125,14 @@ extension GiftPresentation {
                 table["originalInfo"] = originalGiftInfo(gift)
             }
             let manages = manages(gift)
-            let prices = gift.resellAmounts ?? [], price = listingPrice(gift)
+            let prices = gift.resellAmounts ?? [], price = gift.resell
+            let listing = gift.usesOnchainSale ? prices.first { $0.currency == .ton } : price
             if reference != nil || (gift.isListedOnchain && manages),
-               let sale = gift.usesOnchainSale ? prices.first(where: { $0.currency == .ton }) : price {
+               let sale = listing {
                 header["onSale"] = .record(["ton": .bool(sale.currency == .ton), "value": .int(Int(sale.amount.value)), "nanos": .int(Int(sale.amount.nanos))])
             }
             let owner = state.owner
-            if data["mode"]?.text == "quickLook" {
-                let listing = gift.usesOnchainSale ? prices.first { $0.currency == .ton } : price
+            if mode == "quickLook" {
                 data["listing"] = listing.map { ["currency": .string($0.currency == .ton ? "ton" : "stars"), "value": .integer($0.amount.value)] } ?? .null
                 data["allowsListing"] = .bool(!gift.usesOnchainSale && listing != nil && gift.allowsResaleListing())
                 data["fixedSale"] = .bool(gift.flags.contains(.isFixedSale))
@@ -146,7 +143,7 @@ extension GiftPresentation {
                     "peerIsAccount": .bool(owner?.id == id),
                     "peerIsHost": .bool(owner != nil && owner?.id == gift.hostPeerId),
                     "canManagePeer": .bool(owner.map(canHost) ?? false),
-                    "hasGiftPurpose": .bool(hasGiftPurpose),
+                    "hasGiftPurpose": .bool(input != nil),
                     "restrictsResale": .bool(restrictsResale),
                     "hasStarsListing": .bool(prices.contains { $0.currency == .stars || $0.currency == .ton }),
                     "weared": .bool(state.weared),
@@ -154,7 +151,7 @@ extension GiftPresentation {
                     "liquidGlass": .bool(Platform.current.glass.enabled)
                 ])
             }
-            if data["mode"]?.text != "previewWear" {
+            if mode != "previewWear" {
                 let peer = gift.owner?.peerId
                 data["menu"] = .record([
                     "ownerIsAccount": .bool(peer == id), "market": .bool(resaleContext != nil), "minOfferStars": .optionalInt(gift.minOfferStars),
@@ -327,10 +324,10 @@ extension GiftPresentation {
         case .trackGiftMode(let key): trackMode(key, call: call)
         case .dismissGift(let key): dismiss(event: key, call: call)
         case .acceptGiftDetail(let key): accept(key, call)
-        case .giftPeer(let key): openTablePeer(target: key, call: call)
+        case .giftPeer(let key): openGiftProfile(key, call: call)
         case .giftTheme(let key): theme(key, call)
         case .craftGift: openCraftAboutFromCurrent(call: call)
-        case .giftSender: openSender(call: call)
+        case .giftSender: openGiftProfile(call: call)
         case .dropOriginal:
             if let gift = state.gift.unique, let details = originalGiftInfo(gift) { deleteOriginalInfo(details, call: call) }
         case .giftSale: editSale(true, call)
@@ -351,7 +348,7 @@ extension GiftPresentation {
         case .giftValue(let key): showValue(key, call)
         case .giftAuthor:
             _ = resolveScreen(call)
-            showGiftAuthorMenu(state.gift.releasedBy, context, call: call) { [weak self] in self?.openPeer($0, toChat: true) }
+            showGiftAuthorMenu(state.gift.releasedBy, context, call: call) { [weak self] in self?.openGiftAuthor($0) }
         default: return false
         }
         return true
@@ -424,25 +421,22 @@ extension GiftPresentation {
 
     func wearSignal(_ peer: EnginePeer, _ gift: StarGift.UniqueGift) -> Signal<GiftWearAction.Outcome, NoError> {
         let engine = context.engine
-        func acknowledged<E>(_ request: Signal<Never, E>) -> Signal<GiftWearAction.Outcome, NoError> {
-            request |> map { _ in .failed } |> then(.single(.applied)) |> `catch` { _ in .single(.failed) }
-        }
         guard (gift.owner?.peerId ?? gift.hostPeerId) == peer.id else { return .single(.failed) }
         if case let .channel(channel) = peer {
             if channel.approximateBoostLevel ?? 0 < context.appConfiguration.getExactInt32Value("channel_emoji_status_level_min", orElse: 8) {
                 return combineLatest(engine.peers.getChannelBoostStatus(peerId: channel.id), engine.peers.getMyBoostStatus())
                 |> take(1) |> map { stats, mine in stats.map { .boostRequired(channel, $0, mine) } ?? .failed } |> then(.single(.failed)) |> take(1)
             }
-            return acknowledged(engine.peers.updatePeerStarGiftStatus(peerId: channel.id, starGift: gift, expirationDate: nil))
+            return starGiftOutcome(engine.peers.updatePeerStarGiftStatus(peerId: channel.id, starGift: gift, expirationDate: nil), .applied) { _ in .failed }
         }
         guard case .user = peer, peer.id == context.peerId else { return .single(.failed) }
         guard context.isPremium else { return .single(.premiumRequired) }
-        return acknowledged(engine.accountData.setStarGiftStatusWithResult(starGift: gift, expirationDate: nil))
+        return starGiftOutcome(engine.accountData.setStarGiftStatusWithResult(starGift: gift, expirationDate: nil), .applied) { _ in .failed }
     }
 
     private func unlist(_ call: LoomCall) {
         guard let gift = state.gift.unique, !gift.usesOnchainSale else { return call.fail("cancelled") }
-        if listingPrice(gift) != nil, manages(gift) {
+        if gift.resell != nil, manages(gift) {
             call.waiveTimeout()
             let request = context.engine.payments.updateStarGiftResalePrice(reference: .slug(slug: gift.slug), price: nil)
             _ = (request |> deliverOnMainQueue).startStandalone(error: { _ in call.fail("failed") }, completed: { [weak self] in

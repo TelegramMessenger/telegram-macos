@@ -7,24 +7,16 @@ import LoomTelegram
 import TelegramContext
 @testable import StarsUI
 
-final class StarsLoomScreensTests: XCTestCase {
-    override class func setUp() {
-        super.setUp()
-        EnglishCatalog.install()
-    }
-
-    override func tearDown() {
-        AppActions.unregister(.featureShowMultigift)
-        super.tearDown()
-    }
-
+final class StarsLoomScreensTests: EnglishTestCase {
     func testRegistersItsAppActions() {
         StarsLoomScreens.register()
+        defer {
+            AppActions.unregister(.featureShowMultigift)
+        }
         XCTAssertTrue(AppActions.isRegistered(.featureShowMultigift))
     }
 
     func testGiftAddMessageRibbonUsesMarginAtTopRightOfCard() throws {
-        StarsLoomScreens.register()
         let entry = try XCTUnwrap(LoomScreenRegistry.entry("stars.app_examples"))
         guard case let .bundled(_, bundle) = entry.source,
               let url = bundle.url(forResource: "stars.gift.add_message", withExtension: "loomb", subdirectory: "Loom") else {

@@ -38,7 +38,6 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     let mediaImages: LoomMediaImages
     let avatars: any LoomPeerAvatarSource
     var giftFrame: EmojiFrameRegistration?
-    var currentUniqueContent: UniqueGiftBackgroundContent?
     weak var backdropImages: UniqueGiftLoomImages?
     static let backdropStyle: UniqueGiftBackgroundStyle = .header(patternCenterY: 91)
 
@@ -61,18 +60,14 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
         transaction = tx
         self.peer = peer
         avatars.replacePeers(peers.map { $0._asPeer() })
-        if case let .unique(unique) = tx.starGift {
-            currentUniqueContent = UniqueGiftBackgroundContent(gift: unique)
-        } else {
-            currentUniqueContent = nil
-        }
+        let content = tx.starGift?.unique.flatMap(UniqueGiftBackgroundContent.init(gift:))
         giftFrame = EmojiFrames.register(file: giftFile(), context: context)
 
         var items: [String: LoomMediaImages.Item] = [:]
         items["paid"] = starsTransactionMediaItem(account: context.account, transaction: tx, side: 80)
         items["webPhoto"] = tx.photo.map { starsWebPhotoItem(account: context.account, photo: $0, side: 80) }
         if !items.isEmpty { mediaImages.update(items) }
-        return currentUniqueContent.flatMap { backdropImages?.backdrop($0, style: Self.backdropStyle) } ?? ""
+        return content.flatMap { backdropImages?.backdrop($0, style: Self.backdropStyle) } ?? ""
     }
 
     private func giftFile() -> TelegramMediaFile {
@@ -91,8 +86,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     func openLink(_ url: String, call: LoomCall) {
         guard !url.isEmpty else { return }
         let win = call.window(in: self.context)
-        let context = self.context
-        context.openLink(url) { _, _, messageId, _ in
+        context.openLink(url) { [context] _, _, messageId, _ in
             if let messageId {
                 _ = pendingToast(context.engine.messages.loadChatMessage(messageId), for: win).startStandalone(next: { message in
                     guard message != nil else { return call.send("messageNotExist", [false]) }
@@ -127,12 +121,8 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
             purpose = self.purpose
         }
         let win = call.window(in: self.context)
-        let context = self.context
-        let profileContext = self.profileContext
-        return { attributes in
-            if let controller = LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": gift, "source": source(attributes), "transaction": tx, "purpose": purpose, "giftsContext": profileContext as Any]) {
-                LoomScreens.present(controller, for: win)
-            }
+        return { [context, profileContext] attributes in
+            LoomScreens.present("stars.gift.nft", context: context, native: ["gift": gift, "source": source(attributes), "transaction": tx, "purpose": purpose, "giftsContext": profileContext as Any], window: win)
         }
     }
 
@@ -142,21 +132,18 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
               let details = purpose.giftDetails else {
             return
         }
-        let context = self.context
         presentGiftTransfer(
             context: context, window: call.window(in: context), analyticsPeerId: context.peerId, inherited: call.ownerScreen?.analyticsContext,
             gift: gift, reference: reference,
             giftsContext: profileContext ?? ProfileGiftsContext(account: context.account, peerId: context.peerId),
             canExportDate: details.canExportDate, transferStars: details.transferStars,
-            transfer: { context.engine.payments.transferStarGift(prepaid: $0, reference: reference, peerId: $1) },
+            transfer: { [context] in context.engine.payments.transferStarGift(prepaid: $0, reference: reference, peerId: $1) },
             transferred: { call.send(event, []) }
         )
     }
 
     func changeFee() {
-        let context = self.context
-        let privacySignal = context.privacy |> take(1) |> deliverOnMainQueue
-        _ = (privacySignal |> deliverOnMainQueue).startStandalone(next: { info in
+        _ = (context.privacy |> take(1) |> deliverOnMainQueue).startStandalone(next: { [context] info in
             if let info {
                 LoomScreens.open("settings.privacy.messages", context: context, native: [
                     "noPaidMessages": info.noPaidMessages,
