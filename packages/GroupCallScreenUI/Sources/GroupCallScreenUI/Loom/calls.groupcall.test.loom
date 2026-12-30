@@ -3325,6 +3325,21 @@ test "scrubbing the volume row keeps the change local until the slider is let go
     expectCall("calls.setVolume", args: ["101", 5000, true], count: 1)
 }
 
+test "dragging the volume through zero mutes nobody until the slider is let go there" {
+    fixture("live-facts")
+    handle("peerMenuPicked", args: [["volume", "sliderStart", nil], "101"])
+    handle("peerMenuPicked", args: [["volume", "slider", 0], "101"])
+    expect(state("data").members[0].volume == 0)
+    handle("peerMenuPicked", args: [["volume", "slider", 0.5], "101"])
+    handle("peerMenuPicked", args: [["volume", "sliderEnd", nil], "101"])
+    expectCall("calls.setVolume", args: ["101", 5000, true], count: 1)
+    expectCall("calls.mutePeer", count: 0)
+    handle("peerMenuPicked", args: [["volume", "sliderStart", nil], "101"])
+    handle("peerMenuPicked", args: [["volume", "slider", 0], "101"])
+    handle("peerMenuPicked", args: [["volume", "sliderEnd", nil], "101"])
+    expectCall("calls.mutePeer", args: ["101", true], count: 1)
+}
+
 test "muting with the volume slider drops the dragged volume and restores the audio for a manager" {
     fixture("live-facts")
     handle("peerVolume", args: ["101", 0.03, false])
