@@ -1,4 +1,3 @@
-import Foundation
 import ChatModeTypes
 import InputView
 import SwiftSignalKit

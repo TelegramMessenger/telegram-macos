@@ -1,7 +1,6 @@
 @_spi(Testing) import AccountTestSupport
 import ChatCore
 import ChatModeTypes
-import Foundation
 import HiddenChats
 import InputDataUI
 import LoomCore
@@ -69,10 +68,13 @@ final class SharePriceTests: OfflinePageTestCase {
             peers: EngineSimpleDictionary([user.id: user]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    func testTheChatListSaysWhetherOlderChatsFollowIt() throws {
-        let people = (100 ..< 160).map { testUser($0) }
+    func testTheChatListSaysWhetherOlderChatsFollowItAndWhoIsOnline() throws {
+        let people = (100 ..< 160).map { testUser($0) }, group = ShareListTests.group([], members: 3)
         context.offline = try OfflineAccount.open(at: root.path) { transaction in
-            transaction.updatePeersInternal(people + [testUser(1)], update: { _, updated in updated })
+            transaction.updatePeersInternal(people + [testUser(1), group], update: { _, updated in updated })
+            transaction.updatePeerChatListInclusion(group.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: 1, minTimestamp: nil))
+            transaction.updatePeerCachedData(peerIds: [group.id]) { _, _ in CachedGroupData().withUpdatedParticipants(.init(participants: people.prefix(3).map { .member(id: $0.id, invitedBy: $0.id, invitedAt: 0, rank: nil) }, version: 1)) }
+            transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: people.prefix(3).map { ($0.id, EnginePeer.Presence(status: .present(until: .max), lastActivity: 0)._asPresence()) }), merge: { $1 })
             for (index, person) in people.enumerated() {
                 transaction.updatePeerChatListInclusion(person.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: Int32(index + 1)))
             }
@@ -80,7 +82,8 @@ final class SharePriceTests: OfflinePageTestCase {
         let host = ShareHost(share: ShareLinkObject(context, link: "https://example.com"), presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
         defer { host.close() }
         XCTAssertEqual(try items(host, ["", false, 0, "", "", false, true, 50])["moreAfter"], 50)
-        XCTAssertEqual(try items(host, ["", false, 0, "", "", false, true, 100])["moreAfter"], 0)
+        let all = try items(host, ["", false, 0, "", "", false, true, 100]), row = all["rows"]?.asList?.compactMap { if case let .record(row) = $0, row["peerId"] == .string(String(group.id.toInt64())) { row } else { nil } }.first
+        XCTAssertEqual([all["moreAfter"], row?["status"]], [0, "Peer.Status.Member_other, Peer.Status.Member.Online_other"])
     }
 
     func testEveryKindOfChooserAsksBeforeOfferingSavedMessages() throws {
