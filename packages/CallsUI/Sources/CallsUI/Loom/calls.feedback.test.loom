@@ -47,3 +47,13 @@ test "a comment over the limit is not sent" {
     handle("primary")
     expectCall("calls.rate", count: 1)
 }
+
+test "an audio call ignores video reasons and unknown tags without trailing newlines" {
+    set(video: false, comment: "Echo")
+    handle("toggle", args: ["distorted_video"])
+    handle("toggle", args: ["unknown_reason"])
+    expect(picked == [])
+    expect(message() == "Echo")
+    handle("primary")
+    expectCall("calls.rate", args: ["sample", 2, "Echo", false, true], count: 1)
+}

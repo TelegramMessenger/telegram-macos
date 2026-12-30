@@ -27,15 +27,19 @@ component ReasonSwitch(title, on, id) {
         .padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth() }.onTap { emit("toggle", id) }.id(id)
 }
 
-func reasonTags() = ["distorted_video", "pixelated_video", "echo", "noise", "interruptions", "distorted_speech", "silent_local", "silent_remote", "dropped"]
+func reasonTags() = (video ? ["distorted_video", "pixelated_video"] : []) + ["echo", "noise", "interruptions", "distorted_speech", "silent_local", "silent_remote", "dropped"]
 func hashtags() = join(map(filter(reasonTags(), tag => contains(picked, tag)), tag => "#" + tag), " ")
-func message() = comment + (comment != "" && count(picked) > 0 ? "\n" : "") + hashtags()
+func message() {
+    let tags = hashtags()
+    return comment + (comment != "" && tags != "" ? "\n" : "") + tags
+}
 func hasDraft() = !submitted && message() != ""
 
 on toggle(id) {
+    if submitted { return }
     if id == "logs" {
         logs = !logs
-    } else {
+    } else if contains(reasonTags(), id) {
         picked = contains(picked, id) ? filter(picked, t => t != id) : picked + [id]
     }
 }
