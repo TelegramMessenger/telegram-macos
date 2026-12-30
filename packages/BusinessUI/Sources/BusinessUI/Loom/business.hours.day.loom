@@ -10,8 +10,12 @@ state title = ""
 state editing = -1
 
 func openHours() = day.open ? day.hours : []
-func nextStart() = count(openHours()) == 0 ? 540 : last(openHours()).to + 1
-func earlierGap(hours) = first(map(hours, (hour, i) => ["from": i == 0 ? 0 : hours[i - 1].to, "to": hour.from]), gap => gap.to > gap.from)
+func nextStart() = count(openHours()) == 0 ? 540 : reduce(openHours(), 0, (end, h) => max(end, h.to)) + 1
+func earlierGap(hours) {
+    let result = reduce(hours, ["until": 0, "gap": nil], (acc, h) =>
+        ["until": max(acc.until, h.to), "gap": acc.gap ?? (h.from > acc.until ? ["from": acc.until, "to": h.from] : nil)])
+    return result.gap
+}
 func canAdd() = nextStart() < 1439 || earlierGap(openHours()) != nil
 
 on add() {
