@@ -17,24 +17,18 @@ import XCTest
 #if os(macOS)
 import AppKit
 import MacPixels
-#else
-import LoomSignalBridge
 #endif
 
 @available(macOS 14.0, *)
 final class GalleryRecognitionTests: XCTestCase {
     private let photo = Promise<GalleryRecognition.Photo>((nil, nil))
     private let magnify = ValuePromise<CGFloat>(1), isVisible = ValuePromise(true), loaded = Promise<Void>()
-    private let helpers = Helpers(), pasteboard = StandInPasteboard(), mouse = Mouse()
+    private let helpers = Helpers(), pasteboard = StandInPasteboard(), mouse = HeadlessInputHost()
     private var toasts: [String] = [], links: [String] = [], menu: LoomMenuHost?
     private var asked: [(text: String, language: String, entities: [MessageTextEntity])] = [], checked: [String] = []
     private var translation: Signal<GalleryRecognition.Translation?, TranslationError> = .single(nil)
     private var restore: [() -> Void] = [], engine: TelegramEngine?
-    #if os(macOS)
-    private let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 400), styleMask: .borderless, backing: .buffered, defer: true)
-    #else
-    private let window = PortableWindow(size: CGSize(width: 400, height: 400))
-    #endif
+    private let window = TestWindow.make(CGSize(width: 400, height: 400), deferred: true)
 
     override func setUp() {
         super.setUp()
@@ -129,14 +123,6 @@ final class GalleryRecognitionTests: XCTestCase {
         loaded.set(.single(Void()))
         settle()
         XCTAssertEqual(helpers.recognized, 1)
-    }
-
-    private func read<T>(_ signal: Signal<T, NoError>) throws -> T {
-        var value: T?
-        let request = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
-        defer { request.dispose() }
-        wait("a value") { value != nil }
-        return try XCTUnwrap(value)
     }
 
     func testAnAnswerIsStoredForThePhotoAndNotForARotatedOne() throws {
@@ -294,13 +280,6 @@ private extension DocumentRecognition {
         DocumentRecognition(kind: kind, text: text, topLeft: CGPoint(x: 0.25, y: 0.75), topRight: CGPoint(x: 0.5, y: 0.75), bottomLeft: CGPoint(x: 0.25, y: 0.5),
                             bottomRight: CGPoint(x: 0.5, y: 0.5), boundingBox: CGRect(x: 0.25, y: 0.5, width: 0.25, height: 0.25))
     }
-}
-
-private final class Mouse: DesktopInputHost {
-    var currentEvent: DesktopInputEvent?
-    let mouseLocation = CGPoint.zero, pressedMouseButtons = 0, keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
-    let keyboardSelectionDidChange = Notification.Name("test.keyboard")
-    func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
 }
 
 private final class Helpers {

@@ -542,13 +542,13 @@ public final class GalleryPageController: PageStripSource {
             panel.clear()
         }
 
-        if let photo = item.publicPhoto, !item.isPublicPhotoDeleted {
+        if !item.isPublicPhotoDeleted, let photo = item.entry.publicPhoto, let peer = item.entry.peer as? TelegramUser {
             if publicPhotoBadge == nil, let badge = GalleryPublicPhotoBadge(context: item.context) {
                 publicPhotoBadge = badge
                 view.addSubview(badge.view)
                 badge.onActivate = { [weak self] in if let self { self.movePage(to: self.items.count - 1, animated: true) } }
             }
-            publicPhotoBadge?.update(image: photo.image, peer: photo.peer)
+            publicPhotoBadge?.update(image: photo, peer: peer)
         } else if let badge = publicPhotoBadge {
             badge.leave()
             publicPhotoBadge = nil

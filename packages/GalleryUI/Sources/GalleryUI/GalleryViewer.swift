@@ -218,7 +218,7 @@ public class GalleryViewer {
     private let readyDispose = MetaDisposable()
     let isReached = ValuePromise(true)
     private weak var startPhoto: MGalleryItem?
-    private var photos: (listed: [MGalleryItem], shown: [GalleryEntry]) = ([], [])
+    private var photos: (listed: [MGalleryItem], shown: [GalleryEntry], fallbackId: EngineMedia.Id?) = ([], [], nil)
     private var mainPhotos: [Int: AnyHashable] = [:], deletedPhotos: Set<AnyHashable> = []
     private var stickerRequest: (item: MGalleryItem, task: MetaDisposable)?
     private let operationDisposable = MetaDisposable()
@@ -357,19 +357,19 @@ public class GalleryViewer {
     fileprivate convenience init(context: any AccountContextProtocol, peerId: EnginePeer.Id, firstStableId: AnyHashable, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .profile(peerId), chatMode: nil, chatLocation: nil)
         let pagerSize = pager.contentFrame.size
-        let pages: Signal<([MGalleryItem], Int), NoError> = peerPhotosGalleryEntries(context: context, peerId: peerId, firstStableId: firstStableId) |> map { entries, selected, _ in
+        let pages = peerPhotosGalleryEntries(context: context, peerId: peerId, firstStableId: firstStableId) |> map { entries, selected, fallback in
             (entries.map { entry -> MGalleryItem in
-                guard case let .photo(_, _, photo, _, _, _, _, _, _) = entry else { preconditionFailure() }
-                return photo.videoRepresentations.isEmpty ? MGalleryPeerPhotoItem(context, entry, pagerSize) : MGalleryGIFItem(context, entry, pagerSize)
-            }, selected)
+                entry.photo!.videoRepresentations.isEmpty ? MGalleryPeerPhotoItem(context, entry, pagerSize) : MGalleryGIFItem(context, entry, pagerSize)
+            }, selected, fallback?.imageId)
         } |> deliverOnMainQueue
-        disposable.set(pages.start(next: { [weak self] in self?.showPhotos($0, selected: $1) }))
+        disposable.set(pages.start(next: { [weak self] in self?.showPhotos($0, selected: $1, fallbackId: $2) }))
         observeMediaSelection()
     }
 
-    func showPhotos(_ pages: [MGalleryItem], selected: Int) {
+    func showPhotos(_ pages: [MGalleryItem], selected: Int, fallbackId: EngineMedia.Id? = nil) {
         let shown = pager.selectedItem.flatMap { $0 === startPhoto ? nil : ($0.stableId, pager.currentIndex) } ?? (pages[selected].stableId, selected)
         photos.listed = pages
+        photos.fallbackId = fallbackId
         _ = arrangePhotos { [weak self] in self?.controls.update(self?.pager.selectedItem) }
         let index = galleryPageIndex(showing: shown, in: pager.items.map(\.stableId)) ?? selected
         pager.selectedIndex.set(index)
@@ -383,9 +383,12 @@ public class GalleryViewer {
         let places = photos.listed.enumerated().map { (place: front[$0.element.stableId] ?? $0.offset, page: $0.element) }
         let pages = places.filter { !deletedPhotos.contains($0.page.stableId) }.sorted { $0.place < $1.place }.map(\.page)
         let known = Dictionary(pages.map { ($0.stableId, $0) }, uniquingKeysWith: { first, _ in first })
-        let changes = entryChanges(photos.shown, right: pages.map(\.entry), id: \.stableId) { known[$0.stableId]! }
-        photos.shown = pages.map(\.entry)
-        (pager.items + pages).forEach { $0.isPublicPhotoDeleted = $0.publicPhoto.map { deletedPhotos.contains($0.image.imageId) } ?? false }
+        let entries = pages.map(\.entry)
+        let changes = entryChanges(photos.shown, right: entries, id: \.stableId) { known[$0.stableId]! }
+        photos.shown = entries
+        for page in pager.items + pages {
+            page.isPublicPhotoDeleted = page.entry.publicPhoto.map { deletedPhotos.contains($0.imageId) } ?? false
+        }
         return pager.merge(with: changes, afterTransaction: done)
     }
 
@@ -831,8 +834,12 @@ public class GalleryViewer {
         if arrangePhotos() { close() }
         pager.selectedIndex.set(index)
         let ids = [photo.representations.last, context.myPeer?.largeProfileImage].map { ($0?.resource as? CloudPeerPhotoSizeMediaResource)?.photoId }
-        let isMain = ids[0] ?? photo.imageId.id == ids[1], isPublic = photos.listed.contains { $0.entry.publicPhoto?.imageId == photo.imageId }, profile = context.engine.accountData
-        whenRefused(isPublic && !isMain ? profile.removeFallbackPhoto(reference: reference) : profile.removeAccountPhoto(reference: isMain ? nil : reference)) { $0.deletedPhotos.remove(item.stableId) }
+        let isMain = (ids[0] ?? photo.imageId.id) == ids[1]
+        let profile = context.engine.accountData
+        let request = !isMain && photo.imageId == photos.fallbackId
+            ? profile.removeFallbackPhoto(reference: reference)
+            : profile.removeAccountPhoto(reference: isMain ? nil : reference)
+        whenRefused(request) { $0.deletedPhotos.remove(item.stableId) }
     }
 
     public func showContextMenu(event: PlatformInputEvent, for view: PlatformHost) {
