@@ -143,7 +143,7 @@ final class GalleryVideoPlayback {
                   let event = GalleryMenuPresentation.event(at: anchor) else { return }
             let handler = args[0].text
             let options = handler == "optionsMenu" ? [optionsMenuState()] : []
-            GalleryMenuPresentation.run(in: view, event: event, anchor: anchor) {
+            GalleryMenuPresentation.run(in: view, options: .init(event: event, anchor: anchor)) {
                 _ = view.handle(handler, options)
             }
         case "setRate":

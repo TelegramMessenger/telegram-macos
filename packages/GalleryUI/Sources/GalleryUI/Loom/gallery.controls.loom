@@ -159,6 +159,7 @@ func tools() = ["width": viewWidth, "stripWidth": stripWidth(),
 
 func actionRow(id, title, icon) = ["id": id, "title": title, "icon": icon]
 func attachedStickersRow() = actionRow("attachedStickers", l10n("Gallery.Context.AttachedStickers"), "menu_view_sticker_set")
+func reportRow() = actionRow("report", l10n("PeerInfo.Report"), "menu_report")
 func deleteRow(id) = [...actionRow(id, l10n("Gallery.ContextDeletePhoto"), "menu_delete"), "destructive": true]
 func separatorAfter(rows) = count(rows) > 0 ? [["separator": true]] : []
 
@@ -259,7 +260,8 @@ on prepareMoreMenu(data) {
     let show = (data.showMessage ? [actionRow("message", l10n("Gallery.Context.ShowMessage"), "menu_show_message")] : [])
         + (data.showGallery ? [actionRow("gallery", l10n("Gallery.Context.ShowGallery"), "menu_shared_media")] : [])
         + (data.sendHere && !data.protected ? [actionRow("sendHere", l10n("Gallery.SendHere"), "menu_edit")] : [])
-    let actions = save + gif + copy + (data.attachedStickers ? [attachedStickersRow()] : []) + show
+    let report = data.report ? [reportRow()] : []
+    let actions = save + gif + copy + (data.attachedStickers ? [attachedStickersRow()] : []) + show + report
     let delete = deleteRows(data.delete)
     let messageRows = count(delete) == 0 ? actions : actions + separatorAfter(actions) + delete
     let main = data.setMain ? [actionRow("mainPhoto", l10n("Gallery.Context.MainPhoto"), "menu_copy_media")] : []
@@ -279,7 +281,8 @@ on prepareContextMenu(actions) {
         actionRow("showTranslation", l10n("Gallery.Translate"), "menu_translate"),
         actionRow("hideTranslation", l10n("Gallery.HideTranslation"), "menu_translate"),
         actionRow("copySubject", l10n("Gallery.Context.CopySubject"), "menu_copy_media"),
-        actionRow("sendSticker", l10n("Gallery.Context.SendSubjectAsSticker"), "menu_smile")
+        actionRow("sendSticker", l10n("Gallery.Context.SendSubjectAsSticker"), "menu_smile"),
+        reportRow()
     ]
     ui.menu("controlsMenuPick", filter(rows, row => contains(actions, row.id)))
 }

@@ -350,7 +350,7 @@ final class GalleryCaptionPanel {
 
     private func showCopyMenu(_ title: String, event: PlatformInputEvent, copy: @escaping () -> Void) {
         pendingCopy = copy
-        GalleryMenuPresentation.runInAppTheme(in: screen.view, event: event, anchor: view) {
+        GalleryMenuPresentation.run(in: screen.view, options: .init(event: event, anchor: view), theme: theme) {
             _ = screen.view.handle("textMenu", [.string(title)])
         }
     }
