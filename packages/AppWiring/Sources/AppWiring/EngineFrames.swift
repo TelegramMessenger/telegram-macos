@@ -1,6 +1,7 @@
 import Foundation
 import LoomUI
 import PlatformServices
+import TelegramMediaResources
 
 final class EngineFrames: LoomFrameSource, FrameSourceSink {
     private let source: FrameSourceProviding
@@ -15,7 +16,10 @@ final class EngineFrames: LoomFrameSource, FrameSourceSink {
         source.attach(self)
     }
 
-    static func install() { LoomFrames.source = FrameSource.shared.map(EngineFrames.init) }
+    static func install() {
+        LocalBundleResources.installFrames()
+        LoomFrames.source = FrameSource.shared.map(EngineFrames.init)
+    }
 
     func open(_ key: String, reply: @escaping @Sendable (LoomFrameInfo?) -> Void) {
         let isNew = lock.withLock {

@@ -322,7 +322,7 @@ component AuctionContent() {
         StarsAmountBubble(width: badgeWidth, tail: tail, tint: tier, inset: badge.inset ?? 0, badgeId: "bidBadgeArt") {
             if count(badge.spans ?? []) > 0 {
                 ZStack(alignment: .topLeading) {
-                    TintedMedia(name: "lottie:star_currency_new:still:tint", ink: "white").frame(width: 30, height: 30)
+                    TintedMedia(name: "frames:app.star_currency_new:still:tint", ink: "white").frame(width: 30, height: 30)
                         .margin(leading: badge.inset, top: badge.starTop)
                     MeasuredText(spans: badge.spans).frame(width: badge.textWidth, height: badge.textHeight)
                         .margin(leading: badge.inset + 32, top: badge.textTop)

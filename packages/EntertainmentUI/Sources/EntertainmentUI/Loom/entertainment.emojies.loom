@@ -716,7 +716,7 @@ component SearchBar() {
     PickerSurface(fill: barFill()) {
         PickerSearchPill(fill: searchPillFill()) {
             if selectedCategory != "" {
-                let backIcon = "lottie:emoji_category_search_to_arrow:once"
+                let backIcon = "frames:app.emoji_category_search_to_arrow:once:tint"
                 IconButtonFrame(image: backIcon) {
                     TintedMedia(name: backIcon, ink: "grayIcon@0.8").frame(width: 18, height: 18)
                 }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter().pressScale(1.03).pressOpacity(1)

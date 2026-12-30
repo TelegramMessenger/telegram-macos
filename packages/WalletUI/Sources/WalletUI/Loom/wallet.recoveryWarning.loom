@@ -21,7 +21,7 @@ component Warning(icon, text) {
 }
 
 InfoSheet(card: true, blocks: [
-    ["kind": "sticker", "source": "lottie:wallet_word_list", "gap": 20],
+    ["kind": "sticker", "source": "frames:app.wallet_word_list:loop", "gap": 20],
     ["kind": "title", "title": l10n("Wallet.InfoController.SecretPhrase"), "size": 18, "top": 10],
     ["kind": "text", "text": l10n("Wallet.InfoController.SecretPhraseInfo"), "markdown": "medium", "top": 10],
     ["kind": "warning", "source": "icon.Wallet_InfoHidden", "text": l10n("Wallet.InfoController.NeverShare"), "gap": 30],

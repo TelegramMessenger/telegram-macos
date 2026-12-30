@@ -221,7 +221,7 @@ SettingsPage(sections: [
             let compact = compactIntro()
             VStack(spacing: 0, alignment: .center) {
                 let size = compact ? 74 : 112
-                Media("lottie:folder").frame(width: size, height: size)
+                Media("frames:app.folder:once:end=first").frame(width: size, height: size)
                 VStack(spacing: 0, alignment: .center) { Label(text: l10n("ChatList.Filter.Header"), role: .primary, tone: .muted).textAlign(.center).fillWidth() }.padding(top: compact ? 21 : 10).fillWidth().id("introText")
             }.pixelCenter("round").padding(h: max(pageInset, rowInset)).padding(top: compact ? 17 : 0, bottom: compact ? 22 : 0).fillWidth().id("intro")
         } else if s.id == "folders" {

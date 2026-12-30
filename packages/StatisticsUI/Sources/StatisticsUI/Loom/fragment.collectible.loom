@@ -72,7 +72,7 @@ ScrollPage(role: .card) { VStack(spacing: 0, alignment: .leading) {
         ZStack(alignment: .topLeading) {
             VStack(spacing: 20, alignment: .center) {
                 Surface(role: .accent, shape: .capsule) { ZStack(alignment: .topLeading) {
-                    TintedMedia(name: "lottie:fragment:tint", ink: "accentText").frame(width: 60, height: 60)
+                    TintedMedia(name: "frames:app.fragment:once:tint", ink: "accentText").frame(width: 60, height: 60)
                 }.padding(leading: 5, top: 7).frame(width: 70, height: 70) }.accessibility("", role: "none")
                 Label(text: headerText, role: .textMedium).markdown("bold").textAlign(.center).margin(top: -3)
                     .onLink { emit("link", url) }.id("header")

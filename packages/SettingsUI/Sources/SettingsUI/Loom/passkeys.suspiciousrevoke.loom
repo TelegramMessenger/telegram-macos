@@ -15,7 +15,7 @@ on close() { ui.beep() }
 
 InfoSheet(blocks: [
     ["kind": "warning", "gap": 20],
-    ["kind": "sticker", "id": "handBadge", "mediaId": "hand", "source": "lottie:hand_animation:once", "size": 70, "circle": "accent", "badge": 80, "tint": "accentText", "gap": 20],
+    ["kind": "sticker", "id": "handBadge", "mediaId": "hand", "source": "frames:app.hand_animation:once:tint", "size": 70, "circle": "accent", "badge": 80, "tint": "accentText", "gap": 20],
     ["kind": "title", "id": "title", "title": l10n("NewSessionReview.Modal.Title"), "gap": 20],
     ["kind": "text", "id": "details", "text": l10n("NewSessionReview.Modal.Text", location, device), "markdown": false, "gap": 10],
     ["kind": "acknowledge", "gap": 20]

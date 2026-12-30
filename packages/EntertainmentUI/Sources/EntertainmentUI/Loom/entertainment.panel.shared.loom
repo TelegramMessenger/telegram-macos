@@ -24,7 +24,7 @@ component PickerCategorySearch(text, query, category, categories, searchFocused)
     let showCategories = count(categories) > 0 && query == "" && (category != nil || !searchFocused)
     if category != nil {
         ZStack {
-            TintedMedia(name: "lottie:emoji_category_search_to_arrow:once", ink: "grayIcon@0.8").frame(width: 18, height: 18)
+            TintedMedia(name: "frames:app.emoji_category_search_to_arrow:once:tint", ink: "grayIcon@0.8").frame(width: 18, height: 18)
         }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter()
             .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
             .onTap { emit("closeSearch") }

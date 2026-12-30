@@ -757,12 +757,12 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testAnimatedPicturesOfAPageAreDrawnAgainWhenTheScaleChanges() throws {
-        bundle([.menu_lock: Data([1])]) { _ in RecordingLottieBridge() }
-        let (control, update) = try icon("lottie:menu_lock:once")
+        bundle([.bot_close_menu: Data([1])]) { _ in RecordingLottieBridge() }
+        let (control, update) = try icon("lottie:data:bot_close_menu:last")
         for scale in [1, 2] {
             System.updateScaleFactor(CGFloat(scale))
-            update("lottie:menu_lock:once")
-            waitUntil("a picture at \(scale)") { control.view.layer?.sublayers?.last?.contents.map { ($0 as! LoomPixelImage).width } == 40 * scale }
+            update("lottie:data:bot_close_menu:last")
+            waitUntil("a picture at \(scale)") { control.view.layer?.sublayers?.last?.sublayers?.last?.contents.map { ($0 as! LoomPixelImage).width } == 40 * scale }
         }
     }
 
@@ -774,6 +774,19 @@ final class PageWiringTests: WiringTestCase {
             update("lottie:data:\(name):last:tint")
             waitUntil(name) { played.with { $0 } == data }
         }
+    }
+
+    func testAPageFindsAnAnimationOfTheAppByItsName() throws {
+        let source = StubFrameSource(), previous = (FrameSource.shared, LoomFrames.source)
+        FrameSource.install(source)
+        LoomFrames.source = nil
+        defer { FrameSource.install(previous.0); LoomFrames.source = previous.1 }
+        bundle([.menu_lock: Data([1])])
+        AppHooks.prepareMenuIcons()
+        XCTAssertNotNil(LoomFrames.source)
+        let names = try XCTUnwrap(source.resolvers["app"])
+        XCTAssertNotNil(names("menu_lock"))
+        XCTAssertNil(names("no_such_animation"))
     }
 
     private func bundle(_ animations: [LocalAnimatedSticker: Data], renderer make: @escaping (Data) -> LottieRendererBridge? = { _ in nil }) {
@@ -996,11 +1009,22 @@ private final class ReactionTestContext: AccountContextCore<WiredShared>, Accoun
     }
 }
 
+private final class StubFrameSource: FrameSourceProviding {
+    var resolvers: [String: (String) -> FrameSourceResolved?] = [:]
+
+    func resolve(_ prefix: String, _ resolver: @escaping (String) -> FrameSourceResolved?) { resolvers[prefix] = resolver }
+    func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? { nil }
+    func open(_ key: String) {}
+    func frames(_ request: UInt64, key: String, first: Int, count: Int, step: Int, width: Int32, height: Int32) {}
+    func close(_ key: String) {}
+    func attach(_ sink: FrameSourceSink?) {}
+}
+
 private final class StubBundleResources: LocalBundleRemoteSource {
     private let values: [String: Data]
     init(_ values: [String: Data]) { self.values = values }
     func verifiedData(name: String, ext: String) -> Data? { ext == "tgs" ? values[name] : nil }
-    func availableData(name: String, ext: String) -> Signal<Data, NoError> { verifiedData(name: name, ext: ext).map(Signal.single) ?? .complete() }
+    func availableData(name: String, ext: String) -> Signal<Data, NoError>? { verifiedData(name: name, ext: ext).map(Signal.single) }
 }
 
 private final class RecordingLottieBridge: LottieRendererBridge {

@@ -417,7 +417,7 @@ SettingsPage(ready: data.ready, sections: [
     slot section(s) {
         if s.id == "newHeader" {
             VStack(spacing: 0, alignment: .center) {
-                Media("lottie:new_folder").frame(width: 112, height: 112)
+                Media("frames:app.new_folder:loop").frame(width: 112, height: 112)
             }.pixelCenter("round").padding(h: infoInset).fillWidth().id("newHeader")
         } else if s.id == "name" {
             let compact = leadingFolderIcon()

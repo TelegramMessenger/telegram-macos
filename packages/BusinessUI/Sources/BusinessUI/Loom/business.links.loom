@@ -117,7 +117,7 @@ SettingsPage(sections: [
 ]) {
     slot section(s) {
         if s.id == "header" {
-            StickerHeader(source: "lottie:business_links", text: l10n("Business.Links.Info"))
+            StickerHeader(source: "frames:app.business_links:once", text: l10n("Business.Links.Info"))
         } else if s.id == "links" {
             Card(trailing: 0) {
                 for l, i in links.items key l.link {

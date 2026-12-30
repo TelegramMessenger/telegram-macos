@@ -74,7 +74,7 @@ on link(url) { navigate.link(url) }
 component OverviewAmount(amount, usd, label) {
     VStack(spacing: 2, alignment: .leading) {
         ZStack(alignment: .topLeading) {
-            Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(y: -3)
+            Media("frames:app.star_currency_new:once").frame(width: 20, height: 20).offset(y: -3)
             MeasuredText(spans: [["text": amount, "size": 15, "weight": "medium"]] + amountSpans(" ≈" + usd, 13, nil, "secondary")).padding(leading: 22)
         }.fillWidth()
         Label(text: label, role: .secondary)
@@ -109,7 +109,7 @@ component BalanceCard() {
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    Media("lottie:star_currency_new:once").frame(width: 46, height: 46).offset(y: -3)
+                    Media("frames:app.star_currency_new:once").frame(width: 46, height: 46).offset(y: -3)
                     TintedLabel(text: available, font: 40, weight: "medium")
                 }.pixelCenter("floor").accessibility(available + " " + l10n("VoiceOver.Common.Stars"), value: "≈" + usd).id("balance")
                 MeasuredText(spans: amountSpans("≈" + usd, 13, nil, "secondary")).offset(y: -4)
@@ -158,9 +158,9 @@ component TransactionRow(row) {
         HStack(spacing: 4) {
             TintedLabel(text: amount, font: 13, ink: tint, weight: "medium").lineLimit(1)
             if row.isTon {
-                TintedMedia(name: "lottie:ton_logo:once", ink: tint).frame(width: 16, height: 16)
+                TintedMedia(name: "frames:app.ton_logo:once:tint", ink: tint).frame(width: 16, height: 16)
             } else {
-                Media("lottie:star_currency_new:once").frame(width: 16, height: 16)
+                Media("frames:app.star_currency_new:once").frame(width: 16, height: 16)
             }
         }.pixelCenter("floor")
     }.padding(h: 10).frame(minHeight: 50).fillWidth().pixelCenter("floor").pressScale(1.03).pressOpacity(1)

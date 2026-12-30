@@ -275,7 +275,7 @@ component HeaderCard(text, g) {
 component OwnEmpty(archive) {
     HStack(spacing: 0) {
         StoryGridCard(width: card(), fill: fill(), radius: radius()) {
-            Media("lottie:stories_archive").frame(width: 120, height: 120).id("sticker")
+            Media("frames:app.stories_archive:loop").frame(width: 120, height: 120).id("sticker")
             TintedLabel(text: l10n(archive ? "StoryMedia.Archive.Empty.Title" : "StoryMedia.Empty.Title"), font: "title", ink: ink(), weight: nil)
                 .textAlign(.center).frame(maxWidth: card() - 28).padding(top: 20).id("emptyTitle")
             TintedLabel(text: l10n(archive ? "StoryMedia.Archive.Empty.Text" : "StoryMedia.Empty.Text"), font: "body", ink: gray(), weight: nil)

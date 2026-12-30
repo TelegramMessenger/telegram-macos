@@ -110,7 +110,7 @@ FillScreen {
         if initial != nil {
             if count(items) == 0 {
                 VStack(spacing: 20, alignment: .center) {
-                    Media("lottie:keychain").frame(width: 100, height: 100).accessibility(role: "none")
+                    Media("frames:app.keychain:once:end=first").frame(width: 100, height: 100).accessibility(role: "none")
                     RichLabel(spans: [["text": l10n("Passkeys.ProtectAccount") + "\n"], ["text": l10n("Passkeys.Description"), "role": "detail", "tone": "secondary"]], role: .leadMedium).textAlign(.center)
                     OptionsList(options: [
                         ["image": "icon.auctionTopBidders", "title": l10n("Passkeys.CreateOption.Title"), "text": l10n("Passkeys.CreateOption.Text")],
@@ -119,7 +119,7 @@ FillScreen {
                     ])
                 }.pixelCenter("round").padding(h: infoInset, bottom: 20).fillWidth()
             } else {
-                StickerHeaderContent(source: "lottie:keychain", size: 80, bottom: 10) {
+                StickerHeaderContent(source: "frames:app.keychain:once:end=first", size: 80, bottom: 10) {
                     RichLabel(spans: [["text": l10n("Passkeys.Title") + "\n"], ["text": l10n("Passkeys.Description"), "role": "detail", "tone": "muted"]], role: .titleMedium).textAlign(.center).padding(top: 10)
                 }.pixelCenter("round")
 

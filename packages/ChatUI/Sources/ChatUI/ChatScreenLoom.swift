@@ -109,7 +109,7 @@ final class ChatScreenLoomHost {
         view.hostedLayerFilter = { ChatHeaderSceneSources.claims($0) || ChatComposerSceneSources.claims($0) || ChatHistoryPinSources.claims($0) || LoomScreenController.defaultLayers?.claims($0) == true }
         view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
         Hosts.current.stage(view) { [weak view] image, native in
-            guard let view, image == "lottie:improving_video:tint", let frame = view.pageRect(id: "video") else { return nil }
+            guard let view, image == "frames:app.improving_video:loop:tint", let frame = view.pageRect(id: "video") else { return nil }
             return native.convert(NSPoint(x: frame.midX, y: frame.midY), from: view)
         }
         let forward = view.onEmit

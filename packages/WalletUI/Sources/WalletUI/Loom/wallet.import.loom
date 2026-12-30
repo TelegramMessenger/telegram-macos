@@ -296,7 +296,7 @@ component WordFieldRow(index, number, showPaste, mismatched, active) {
 PageLayer(role: .card) {
 ScrollView(offset: $scrollY) { VStack(spacing: 0, alignment: .leading) {
     if data.ready {
-        let sticker = (data.mode == "importWallet" || data.mode == "enterRecoveryPhrase") ? "lottie:wallet_word_list" : "lottie:wallet_word_check"
+        let sticker = (data.mode == "importWallet" || data.mode == "enterRecoveryPhrase") ? "frames:app.wallet_word_list:loop" : "frames:app.wallet_word_check:loop"
         let headerTitle = data.mode == "importWallet" ? l10n("Wallet.ImportController.ImportWalletTitle") : (data.mode == "enterRecoveryPhrase" ? l10n("Wallet.ImportController.SecretPhraseTitle") : (data.mode == "enableBackup" ? l10n("Wallet.ImportController.EnableBackup") : l10n("Wallet.ImportController.TestTimeTitle")))
 
         Spacer().frame(height: 10)

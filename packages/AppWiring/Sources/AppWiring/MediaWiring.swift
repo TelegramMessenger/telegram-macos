@@ -54,9 +54,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
         switch kind {
         case "premiumVideo": return PremiumDemoPhone.giftMedia(source, context: context)
         case "lottie":
-            let media = LoomMediaSource(source).flatMap { $0.isData ? $0 : nil }
-            guard let mode = media.map(LoomInlineLottieMedia.Mode.data) ?? LocalAnimationLayers.source(source).map(LoomInlineLottieMedia.Mode.bundled) else { return nil }
-            return LoomMediaControl(LoomInlineLottieMedia(mode, context: context))
+            return LoomMediaSource(source).flatMap { $0.isData ? LoomMediaControl(LoomInlineLottieMedia($0, context: context)) : nil }
         case "menuEmoji":
             guard let id = value.split(separator: ":").first.flatMap({ Int64($0) }) else { return nil }
             return LoomMediaControl(LoomEmojiMedia(id, context: context, menu: true))
@@ -116,11 +114,6 @@ private class LoomMediaContent {
 }
 
 private final class LoomInlineLottieMedia: LoomMediaContent {
-    enum Mode {
-        case data(LoomMediaSource)
-        case bundled(LocalAnimationLayers.Source)
-    }
-
     private struct DataPlayback: Equatable {
         let id: String
         let revision: Int
@@ -130,21 +123,18 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
         let scale = System.backingScale
     }
 
-    private let mode: Mode
-    private var playerLayer: InlineStickerItemLayer?
-    private var dataSource: LoomMediaSource?
+    private var dataSource: LoomMediaSource
     private var dataPlayer: LottieLayerPlayer?
     private var shownData: DataPlayback?
     var onPlaybackEvent: ((Value) -> Void)?
 
-    init(_ mode: Mode, context: any AppAccountContext) {
-        self.mode = mode
+    init(_ source: LoomMediaSource, context: any AppAccountContext) {
+        dataSource = source
         super.init(context: context)
-        if case let .data(source) = mode { dataSource = source }
     }
 
     func updateData(_ source: LoomMediaSource) {
-        guard case .data = mode, source.isData else { return }
+        guard source.isData else { return }
         if source.payload == nil, let bytes = LoomMediaControl.bundledAnimations[source.name]?().flatMap({ try? Data(contentsOf: $0) }) ?? LocalAnimatedSticker(rawValue: source.name)?.data {
             LoomMediaData.register(bytes, id: source.name)
         }
@@ -152,7 +142,7 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
         reloadData()
     }
 
-    private func loadData(_ size: CGSize) {
+    override func load(_ size: CGSize) {
         dataPlayer?.layer.removeFromSuperlayer()
         let player = LottieLayerPlayer(frame: size.bounds)
         slot.view.layer?.addSublayer(player.layer)
@@ -162,7 +152,8 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
     }
 
     private func reloadData() {
-        guard let player = dataPlayer, let source = dataSource else { return }
+        let source = dataSource
+        guard let player = dataPlayer else { return }
         guard let payload = source.payload else {
             shownData = nil
             player.set(nil)
@@ -192,30 +183,7 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
         player.set(animation, reset: true)
     }
 
-    override func load(_ size: CGSize) {
-        guard case let .bundled(source) = mode else { return loadData(size) }
-        guard let context else { return }
-        let colors = source.colors(tint: tint)
-        let current = InlineStickerItemLayer(account: context.account, file: source.sticker.file, size: size, playPolicy: source.policy,
-                                             getColors: source.isStill && !source.isTinted ? nil : { _ in colors },
-                                             synchronyous: source.isStill && source.isTinted)
-        if !source.isOnce || source.isStill { current.superview = slot.view }
-        current.isPlayable = source.isStill ? source.isTinted || playable : source.isOnce || playable
-        current.frame = size.bounds
-        playerLayer?.removeFromSuperlayer()
-        slot.view.layer?.addSublayer(current)
-        playerLayer = current
-    }
-
-    override func viewDidMoveToWindow() {
-        if case let .bundled(source) = mode, !source.isOnce, !source.isStill, playerLayer == nil, size != .zero { load(size) }
-        super.viewDidMoveToWindow()
-    }
-
-    override func playbackChanged() {
-        guard case let .bundled(source) = mode else { return reloadData() }
-        if !source.isOnce, !(source.isStill && source.isTinted) { playerLayer?.isPlayable = playable }
-    }
+    override func playbackChanged() { reloadData() }
 }
 
 private final class LoomEmojiMedia: LoomMediaContent {

@@ -186,7 +186,7 @@ SettingsPage(ready: loaded(), sections: [
     slot section(s) {
         if s.id == "link" { DirectLink() }
         else {
-            StickerHeaderContent(source: "lottie:direct_messages", size: groupedCharges ? 74 : 120, bottom: groupedCharges ? 22 : 8) {
+            StickerHeaderContent(source: "frames:app.direct_messages:loop", size: groupedCharges ? 74 : 120, bottom: groupedCharges ? 22 : 8) {
                 Label(text: l10n("ChannelMessages.Header"), role: groupedCharges ? "secondary" : "rowValue").textAlign(.center).padding(top: groupedCharges ? 21 : 10, bottom: groupedCharges ? 0 : 2).fillWidth()
             }
         }

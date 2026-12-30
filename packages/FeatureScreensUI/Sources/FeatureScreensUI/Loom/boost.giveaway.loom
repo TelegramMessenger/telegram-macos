@@ -261,7 +261,7 @@ component StarPackage(option, separator) {
                 HStack(spacing: 0, alignment: .top) {
                     ZStack(alignment: .topLeading) {
                         for i in range(starCount) key i {
-                            Media(i == 0 ? "lottie:star_currency_new" : "lottie:star_currency_part_new")
+                            Media(i == 0 ? "frames:app.star_currency_new:loop" : "frames:app.star_currency_part_new:loop")
                                 .frame(width: 20, height: 20).offset(x: i * 3)
                         }
                     }.frame(width: 25 + starCount * 3, height: 20)

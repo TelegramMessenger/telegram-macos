@@ -23,7 +23,7 @@ func priceColor(price) = price > 0 && price <= maximumPrice() ? "text" : "red"
 
 component PaidPriceField(value) {
     InputCard(variant: .icon) {
-        Media("lottie:star_currency_new").frame(width: 24, height: 20).accessibility(role: "none")
+        Media("frames:app.star_currency_new:loop").frame(width: 24, height: 20).accessibility(role: "none")
         RichTextField(placeholder: l10n("PaidMedia.Placeholder"), text: value, options: ["transforms": false, "selectOnShake": false], id: "amount", ink: priceColor(amounts.wholeStars(value)))
             .onChange { emit("input", "amount", value) }
             .onTap { emit("submit", "amount") }

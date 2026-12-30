@@ -94,7 +94,7 @@ component ContextValue(text) { Label(text: text, role: .rowValue).padding(top: 1
 
 component FeeRow(value, enabled, amount, usd) {
     HStack(spacing: 0) {
-        Media("lottie:star_currency_new:still").frame(width: 24, height: 24).opacity(enabled ? 1 : 0.8).accessibility(role: "none")
+        Media("frames:app.star_currency_new:still").frame(width: 24, height: 24).opacity(enabled ? 1 : 0.8).accessibility(role: "none")
         Spacer().frame(width: 5)
         ValidatedAmountInput(text: value, placeholder: l10n("InviteLink.Sub.Amount.Placeholder"), options: ["transforms": false, "selectOnShake": false], invalid: amount > maxFee() || amounts.isFraction(value)).disabled(!enabled).opacity(enabled ? 1 : 0.8)
             .id("fee").fillWidth().padding(top: 2, trailing: 10)

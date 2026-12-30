@@ -273,7 +273,7 @@ SettingsPage(sections: [
 ]) {
     slot section(s) {
         if s.id == "header" {
-            StickerHeader(source: away() ? "lottie:business_away_message" : "lottie:business_greeting_message", text: l10n(messageKey() + ".Header"))
+            StickerHeader(source: away() ? "frames:app.business_away_message:once" : "frames:app.business_greeting_message:once", text: l10n(messageKey() + ".Header"))
         } else if s.id == "message" {
             let reply = shortcut()
             if reply == nil {

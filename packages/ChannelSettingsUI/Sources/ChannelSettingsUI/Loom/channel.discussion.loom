@@ -214,7 +214,7 @@ on historyAccepted() {
 }
 
 component DiscussionHeader(text, bold = false) {
-    StickerHeaderContent(source: "lottie:discussion", size: compactDiscussion ? 74 : 120, bottom: compactDiscussion ? 22 : 9) {
+    StickerHeaderContent(source: "frames:app.discussion:loop", size: compactDiscussion ? 74 : 120, bottom: compactDiscussion ? 22 : 9) {
         Label(text: text, role: .secondary).markdown(bold ? "medium" : false).textAlign(.center).padding(top: compactDiscussion ? 21 : 10, bottom: compactDiscussion ? 0 : 1).fillWidth()
     }
 }

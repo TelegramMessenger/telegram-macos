@@ -497,7 +497,7 @@ A sheet or page with a hero (a sticker header, an avatar, a line of text) follow
 on button(id) { emit("primary") }
 
 InfoColumn(bottom: 20, blocks: [
-    ["kind": "lottie", "source": "lottie:police", "text": l10n("Report.AdditionText"), "color": "text"],
+    ["kind": "lottie", "source": "frames:app.police:loop", "text": l10n("Report.AdditionText"), "color": "text"],
     ["kind": "section", "gap": sectionGap, "section": ["rows": [
         ["kind": "input", "id": "comment", "value": $comment, "limit": 128, "counter": true]]]],
     ["kind": "pill", "id": "send", "title": l10n("Report.Complicated.SendReport"), "gap": sectionGap]
@@ -549,7 +549,7 @@ on primary() { ui.done() }
 on link(url) { navigate.url(url) }
 
 InfoSheet(blocks: [
-    ["kind": "sticker", "source": "lottie:duck", "size": 100, "gap": 20],
+    ["kind": "sticker", "source": "frames:app.duck_empty:loop", "size": 100, "gap": 20],
     ["kind": "title", "title": l10n("Feature.Title"), "top": 15],
     ["kind": "text", "text": l10n("Feature.Text"), "color": "secondary", "top": 10],
     ["kind": "options", "id": "options", "gap": 20, "options": [

@@ -160,7 +160,7 @@ func makeEmptyDirectoryRow(emptyType) = [
     "height": 220,
     "kind": "empty",
     "emptyType": emptyType,
-    "sticker": "lottie:duck_empty"
+    "sticker": "frames:app.duck_empty:loop"
 ]
 
 func makeApproveRow(query, postState) = [

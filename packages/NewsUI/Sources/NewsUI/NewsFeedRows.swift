@@ -1122,7 +1122,7 @@ final class NewsFeedRows {
         { [weak self] element, changed in
             guard let self else { return nil }
             let source = element.style.image
-            if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") || source.hasPrefix(LoomStickerFiles.prefix) || source.hasPrefix("lottie:") {
+            if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") || source.hasPrefix(LoomStickerFiles.prefix) {
                 return self.accountMedia?(element, changed).map(NewsFollowingControl.init)
             }
             guard let content = self.slotContent(source), let makeView = content.makeView else { return nil }

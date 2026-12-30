@@ -125,7 +125,7 @@ SettingsPage(ready: ready(), sections: [
     }
     slot section(s) {
         if s.id == "sticker" {
-            StickerHeaderContent(source: "lottie:destructor", bottom: 20) {}
+            StickerHeaderContent(source: "frames:app.destructor:loop", bottom: 20) {}
         } else {
             let values = durations()
             let selected = selectedTimeout()

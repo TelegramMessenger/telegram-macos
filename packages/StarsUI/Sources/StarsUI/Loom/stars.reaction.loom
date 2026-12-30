@@ -171,7 +171,7 @@ component AmountControl(value) {
     let ratio = sliderRatio()
     let tail = maximum > 1 ? position() / maximum : (live ? 0 : 1)
     let label = format.number(value)
-    let star = live ? "lottie:star_currency_new:still:tint" : "lottie:star_currency_new:once"
+    let star = live ? "frames:app.star_currency_new:still:tint" : "frames:app.star_currency_new:once:tint"
     let colors = colorsFor(value)
     StarReactionAmountControl(value: value, ratio: ratio, tail: tail, label: label, star: star, text: amountText(label), colors: colors, maximum: maximum, live: live)
 }

@@ -46,6 +46,6 @@ on confirmed() {
 }
 
 InfoSheet(blocks: [
-    ["kind": "sticker", "source": "lottie:gigagroup", "size": 120, "gap": 10],
+    ["kind": "sticker", "source": "frames:app.gigagroup:loop", "size": 120, "gap": 10],
     ["kind": "card", "text": l10n("BroadcastGroups.IntroText"), "gap": 40]
 ])

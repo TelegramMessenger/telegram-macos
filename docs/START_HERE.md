@@ -389,5 +389,5 @@ Use the intended base if different. Investigate unexpected pin or symlink change
 | Prelude | The Telegram components compiled with every app document (`packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom`, the core, and `families/*.loom`, one module per contract family). |
 | Override | A Debug-only replacement document in the overrides folder, reloaded live. |
 | `.loomb` | The compiled, validated binary of a `.loom`; a build product of `LoomScreensPlugin`, never committed. |
-| `Media("prefix:…")` | An element whose content is a native view or layer from a host factory (`chatsurface:`, `lottie:`, `chatlist-activity:`). |
+| `Media("prefix:…")` | An element whose content is a native view or layer from a host factory (`chatsurface:`, `emoji:`, `chatlist-activity:`), or `frames:` by key: finished pictures of an animation that Loom plays itself. |
 | Gate | A Release lab verdict (`gate: pass`) against the base or the legacy code. |

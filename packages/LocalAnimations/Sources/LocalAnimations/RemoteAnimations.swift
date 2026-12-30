@@ -143,10 +143,10 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         }
     }
 
-    public func availableData(name: String, ext: String) -> Signal<Data, NoError> {
+    public func availableData(name: String, ext: String) -> Signal<Data, NoError>? {
         let name = remoteResourceKey(name: name, ext: ext)
         guard self.entries[name] != nil else {
-            return .never()
+            return nil
         }
         return Signal { [weak self] subscriber in
             guard let self = self else {
