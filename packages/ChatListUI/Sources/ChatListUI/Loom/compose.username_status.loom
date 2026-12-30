@@ -59,7 +59,7 @@ component PublicUsernameSection(linkPrefix, username, validation, hasValidation,
         HStack(spacing: 0) {
             Label(text: linkPrefix).lineLimit(1)
             TextFieldFrame(focused: focusedField == "username", placeholder: placeholder, filled: username != "") {
-                slot input(fill, hint) { PlainTextInput(text: username, placeholder: hint, fill: fill).limit(128).id("username").fillWidth().onChange { username = submitted ?? usernames.typed(newValue) } }
+                slot input(fill, hint) { PlainTextInput(text: username, placeholder: hint, fill: fill).limit(128).id("username").fillWidth().accessibility(placeholder != "" ? placeholder : l10n("VoiceOver.Common.Link")).onChange { username = submitted ?? usernames.typed(newValue) } }
             }
         }.pixelCenter().padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
     }

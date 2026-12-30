@@ -175,7 +175,8 @@ SettingsPage(sections: [
                     HStack(spacing: 0) {
                         TextFieldFrame(focused: focusedField == "name", error: st.state == "fail" && st.username != "", placeholder: l10n("UsernameSettings.InputPlaceholder"), filled: name != "") {
                             slot input(fill, hint) {
-                                PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(128).id("name").fillWidth().disabled(saving).onChange { emit("input", "name", newValue) }
+                                PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(128).id("name").fillWidth().disabled(saving)
+                                    .accessibility(l10n("UsernameSettings.InputPlaceholder")).onChange { emit("input", "name", newValue) }
                             }
                         }
                     }.padding(leading: rowInset, top: 12, bottom: 11, trailing: st.state == "progress" ? rowInset + 20 : rowInset).fillWidth()
