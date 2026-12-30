@@ -37,6 +37,16 @@ test "size writes use bytes and reject out-of-bounds steps" {
     expectCall("autoDownload.setSize", count: 1)
 }
 
+test "one step left from 55 MB selects 50 MB" {
+    scenario("files")
+    set(data: [...data, "fileSize": 57671680])
+    focus("size")
+    key("left")
+    handle("sliderChange", args: ["size", 29])
+    advance(2000)
+    expectCall("autoDownload.setSize", args: ["file", 52428800], count: 1)
+}
+
 test "a limit between two steps selects the lower step" {
     scenario("files")
     set(data: [...data, "fileSize": 57671680])
