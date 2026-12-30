@@ -108,6 +108,16 @@ public final class LoomDeveloperWindow {
         return host
     }
 
+    #if DEBUG
+    public static func openFile(context: any AccountContextProtocol, name: String, source: String) {
+        guard let host = present(context: context) else { return }
+        host.workspace.open(file: name, source: source)
+        _ = host.screen.handle("browse", [.string("project")])
+    }
+    #endif
+
+    static func recheckPreview() { current?.workspace.refreshPreview(restart: true) }
+
     static func openSkin(context: any AccountContextProtocol, project: SkinProject) {
         guard let host = present(context: context) else { return }
         host.workspace.open(LoomDeveloperKind.skin.key(project.id), skin: project)

@@ -27,7 +27,6 @@ public enum DeveloperLoomUpdates {
 public enum DeveloperLoomTools {
     public static var showsDeveloper = false, showsInGeneralSettings = false
     public static var openMockups, resetOverrides: (() -> Void)?
-    fileprivate static var recheckPermissions: (() -> Void)?
     public static var recordingEnabled = false { didSet { if !recordingEnabled { stopRecording?() } } }
     public static var stopRecording: (() -> Void)?
     public static var inspector: (() -> (enabled: Bool, input: Bool))?
@@ -77,7 +76,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
                 "loomTools": .bool(DeveloperLoomTools.showsDeveloper),
                 "loomMockups": .bool(DeveloperLoomTools.openMockups != nil),
                 "loomOverrides": .bool(DeveloperLoomTools.resetOverrides != nil),
-                "loomPermissions": .bool(DeveloperLoomTools.recheckPermissions != nil),
+                "loomPermissions": .bool(LoomEditorConsent.installed != nil),
                 "recording": .bool(DeveloperLoomTools.recordingEnabled),
                 "inspector": inspector.map { Value.record(["enabled": .bool($0.enabled), "input": .bool($0.input)]) } ?? .null,
                 "loomUpdates": updates.map { status in .record([
@@ -351,8 +350,7 @@ extension DeveloperLoomTools {
     private static let approvals = NSMapTable<AnyObject, Approval>.weakToStrongObjects()
     private static var session = Set<String>()
 
-    public static func installPermissions(present: @escaping (LoomConsentSubject, [String: Value], @escaping () -> Void) -> Void, recheck: @escaping () -> Void) {
-        recheckPermissions = recheck
+    public static func installPermissions(present: @escaping (LoomConsentSubject, [String: Value], @escaping () -> Void) -> Void) {
         LoomEditorConsent.installed = LoomEditorConsent(check: check, review: { editor, document, source, approved in
             let found = capabilities(document)
             let required = Set(found.filter(\.triggers))
@@ -424,6 +422,8 @@ extension DeveloperLoomTools {
         LoomUpdateFormat.sha256(Data(source.utf8)) + "|" + capabilities.sorted { ($0.order, $0.id) < ($1.order, $1.id) }.map { $0.kind + ":" + $0.id }.joined(separator: ",")
     }
 
+    static func forgetApproval(of editor: LoomConsentSubject) { approvals.removeObject(forKey: editor) }
+
     private static func isApproved(_ key: String, consentKey: String?) -> Bool {
         session.contains(key) || consentKey.map { persisted[$0] == key } == true
     }
@@ -455,10 +455,9 @@ extension DeveloperLoomTools {
     }
 
     fileprivate static func resetPermissions() {
-        guard let recheckPermissions else { return }
         session.removeAll()
         approvals.removeAllObjects()
         UserDefaults.settings.removeObject(forKey: persistedKey)
-        recheckPermissions()
+        LoomDeveloperWindow.recheckPreview()
     }
 }

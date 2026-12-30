@@ -24,7 +24,7 @@ The window has no navigation bar (`screen.bar` height 0), and every ScrollView s
 
 ## Project kinds
 
-Every open project has a kind, and one runner per kind implements `LoomDeveloperKindRunner` (AssistantStudio): run, stop, check, the phase, the log, the diagnostics and the assistant context. The toolbar, the status capsule, the issue navigator, the debug area and the assistant work the same for every kind. The key tells the kind: a folder path is an add-on, `screen:<id>` a Telegram screen, `demo:<id>` a demo.
+Every open project has a kind, and one runner per kind implements `LoomDeveloperKindRunner` (AssistantStudio): run, stop, check, the phase, the log, the diagnostics and the assistant context. The toolbar, the status capsule, the issue navigator, the debug area and the assistant work the same for every kind. The key tells the kind: a folder path is an add-on, `screen:<id>` a Telegram screen, `demo:<id>` a demo, `file:<name>` a file from a chat.
 
 ### Add-ons
 
@@ -44,7 +44,11 @@ The Screens navigator lists the bundled screens by package (`LoomDeveloperResolv
 
 ### Loom demos
 
-The Demos navigator shows the pages of github.com/TelegramMessenger/Loom-demo (`LoomDemoCatalog`). Nothing downloads until **Download Demos** is pressed; a stale copy offers **Check for Updates**. The download limits, the parsing in LoomAssetService and the compile in LoomCompileService are those of [the demo catalogue](editor.md#opening-it). A demo opens read-only with its live preview in the pane (the demo's trust and libraries, the shared demo `store`, the account's media); **Run** restarts it from its initial state. **Duplicate as Project** (jump bar and scheme menu) copies the page and its modules into a new add-on project (`documents/main.loom`), which then edits and runs like any add-on; ⌘Z removes the copy again. There is no separate demo window: the editor window's **Demo** button opens this section.
+The Demos navigator shows the pages of github.com/TelegramMessenger/Loom-demo (`LoomDemoCatalog`). Nothing downloads until **Download Demos** is pressed; a stale copy offers **Check for Updates**. The download limits, the parsing in LoomAssetService and the compile in LoomCompileService are those of [the demo catalogue](editor.md#opening-it). A demo opens read-only with its live preview in the pane (the demo's trust and libraries, the shared demo `store`, the account's media); **Run** restarts it from its initial state. **Duplicate as Project** (jump bar and scheme menu) copies the page and its modules into a new add-on project (`documents/main.loom`), which then edits and runs like any add-on; ⌘Z removes the copy again. There is no separate demo window.
+
+### Chat files
+
+In Debug builds, clicking a `.loom` document in a chat opens it here (`LoomDeveloperWindow.openFile`). The text is editable and its preview follows every edit, but it stays in memory: there is no Save, no runner and no assistant, and closing the window or opening something else drops it. It always compiles and runs `.untrusted`, whatever its name is. `LoomDeveloperPreviewTarget.configuration()` refuses a preview with any other trust, and the file never inherits the permissions of the document the pane showed before.
 
 ### Library
 
