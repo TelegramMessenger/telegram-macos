@@ -4,6 +4,10 @@
       "state": {"folders": [{"id": 2, "title": "Work"}, {"id": 3, "title": "News"}], "selected": []},
       "libraries": {"newsSettings.setFolders": {"delayMs": 1000, "value": null}}
     },
+    "noAnswer": {
+      "state": {"folders": [{"id": 2, "title": "Work"}, {"id": 3, "title": "News"}], "selected": [3]},
+      "libraries": {"newsSettings.setFolders": {"delayMs": 45000, "value": null}}
+    },
     "refused": {
       "state": {"folders": [{"id": 2, "title": "Work"}, {"id": 3, "title": "News"}], "selected": [3]},
       "libraries": {"newsSettings.setFolders": {"error": "failed"}}

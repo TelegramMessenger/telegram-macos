@@ -58,3 +58,34 @@ test "a refused last folder falls back to the latest accepted set" {
     expect(chosen() == [2] && selected == [2])
     expectCall("ui.info", count: 1)
 }
+
+test "a folder save that gets no answer gives the choice back after 30 seconds" {
+    scenario("noAnswer")
+    tap("folder_2")
+    expect(chosen() == [3, 2])
+    advance(29000)
+    expect(chosen() == [3, 2])
+    expectCall("ui.info", count: 0)
+    advance(1000)
+    expect(chosen() == [3] && picked == nil)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
+
+test "the answer that comes after the 30 seconds keeps the choice" {
+    scenario("noAnswer")
+    tap("folder_2")
+    advance(30000)
+    expect(chosen() == [3])
+    advance(15000)
+    expect(chosen() == [3, 2] && selected == [3, 2])
+    expectCall("ui.info", count: 1)
+}
+
+test "a tap after the 30 seconds starts a new save from the folders given back" {
+    scenario("noAnswer")
+    tap("folder_2")
+    advance(30000)
+    tap("folder_2")
+    expectCall("newsSettings.setFolders", args: [[3, 2]], count: 2)
+    expect(chosen() == [3, 2])
+}

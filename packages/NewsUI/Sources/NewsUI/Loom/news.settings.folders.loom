@@ -2,6 +2,7 @@ title "News.Settings.Folders"
 
 import newsSettings
 import ui
+import "telegram:refusals"
 import "./news.settings.parts.loom"
 
 state folders = []
@@ -26,11 +27,19 @@ on save(ids) {
     revision = revision + 1
     let request = revision
     picked = ids
+    after(saveReplyTimeout / 1000) { emit("foldersOverdue", request) }
     try {
         await newsSettings.setFolders(ids)
         emit("foldersAnswered", request, ids, nil)
     } catch err {
         emit("foldersAnswered", request, ids, err)
+    }
+}
+
+on foldersOverdue(request) {
+    if request == revision && picked != nil {
+        picked = nil
+        ui.info(refusal("timeout"))
     }
 }
 
