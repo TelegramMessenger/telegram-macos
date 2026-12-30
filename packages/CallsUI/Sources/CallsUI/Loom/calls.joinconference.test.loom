@@ -28,6 +28,11 @@ test "nothing is drawn without an inviter" {
     expect(!element("close").exists)
 }
 
+test "conference names distinguish participants with the same first name" {
+    set(participants: [["id": "1", "user": ["firstName": "Sam", "lastName": "Wu"]], ["id": "2", "user": ["firstName": "Sam", "lastName": "Ng"]]])
+    expect(participantNames() == ["Sam Wu", "Sam Ng"])
+}
+
 test "only the first three participants draw avatars and the cut starts at the second" {
     expect(element("avatars").frame.width == 35 + 2 * 15)
     expect(participantAvatars() == ["peer:1" + ":letters:" + str(35 / 3 + 3), "peer:2" + ":letters:" + str(35 / 3 + 3), "peer:3" + ":letters:" + str(35 / 3 + 3)])
