@@ -40,6 +40,14 @@ test "reset compares membership when the selection has the original size" {
     expectCall("ui.done", args: [["model:2", "model:1"]])
 }
 
+test "marketplace bulk choices keep hidden collections unchanged" {
+    set(items: [["id": "a", "name": "Moon", "count": 3], ["id": "b", "name": "Sun", "count": 2], ["id": "c", "name": "Star", "count": 1]], checked: ["b"], query: "moon")
+    handle("selectAll")
+    expect(checked == ["b", "a"])
+    handle("selectAll")
+    expect(checked == ["b"])
+}
+
 test "sorting by price places collections without a floor price after priced ones" {
     set(kind: "collection", price: true, items: [
         ["id": "collection:1", "name": "Unpriced", "count": 50, "floorStars": nil, "image": "art:1"],
