@@ -167,7 +167,7 @@ test "the share of an admin in TON is not a cent short" {
 
 test "the header of a suggested post names the price and the time" {
     handle("suggestHeader", args: [["text": "post_suggest:500:0:XTR", "sender": "Ann"]])
-    expect(state("spec") == ["title": l10n("Chat.Service.SuggestPost.Header.Title", "Ann"), "price": "Price", "priceValue": "500 Stars", "time": "Time", "timeValue": "Anytime"])
+    expect(state("spec") == ["title": "Ann suggest to post this message.", "price": "Price", "priceValue": "500 Stars", "time": "Time", "timeValue": "Anytime"])
     handle("suggestHeader", args: [["text": "post_suggest:50000:0:XTR", "sender": "Ann"]])
     expect(state("spec").priceValue == "50000 Stars")
     handle("suggestHeader", args: [["text": "post_suggest:1:1797508800:XTR"]])
