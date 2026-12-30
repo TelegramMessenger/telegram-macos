@@ -216,3 +216,27 @@ test "The message menu uses the same exclusive limits for ringtone actions" {
     handle("format", args: [["kind": "ringtone", "saved": true, "count": 100, "maxCount": 100]])
     expect(output == "remove")
 }
+
+test "forward destinations with a long common name keep their full names" {
+    handle("format", args: [[
+        "kind": "forward",
+        "selfPeer": ["id": "self", "index": 0, "isSelf": true],
+        "recent": [
+            ["id": "east", "index": 1, "title": "International Office East", "canSend": true],
+            ["id": "west", "index": 2, "title": "International Office West", "canSend": true],
+            ["id": "long", "index": 3, "title": "A channel with a long name", "canSend": true]
+        ],
+        "favorite": [],
+        "dialogs": [],
+        "hasFolders": false
+    ]])
+    expect(state("output")[2].title == "International Office East" && state("output")[3].title == "International Office West")
+    expect(state("output")[4].title == "A channel with a ...")
+}
+
+test "the peers of a folder with a long common name keep their full names" {
+    handle("format", args: [["kind": "folder", "peers": [
+        ["id": "east", "index": 1, "title": "International Office East"], ["id": "west", "index": 2, "title": "International Office West"], ["id": "short", "index": 3, "title": "Short"]
+    ]]])
+    expect(state("output")[0].title == "International Office East" && state("output")[1].title == "International Office West" && state("output")[2].title == "Short")
+}

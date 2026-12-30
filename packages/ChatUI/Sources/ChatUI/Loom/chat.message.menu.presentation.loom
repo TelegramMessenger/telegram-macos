@@ -5,12 +5,14 @@ meta background = "clear"
 state output = nil
 
 func forwardCandidate(peer) = !peer.isSelf && !peer.deleted && peer.canSend
-func forwardTitle(peer) = peer.isSelf ? l10n("Peer.SavedMessages") : count(peer.title) > 20 ? substring(peer.title, 0, 17) + "..." : peer.title
-func recipient(peer) = ["kind": "peer", "index": peer.index, "title": forwardTitle(peer)]
+func forwardCut(title) = count(title) > 20 ? substring(title, 0, 17) + "..." : title
+func forwardTitle(peer, titles) = peer.isSelf ? l10n("Peer.SavedMessages") : count(titles[forwardCut(peer.title)]) > 1 ? peer.title : forwardCut(peer.title)
+func recipient(peer, titles) = ["kind": "peer", "index": peer.index, "title": forwardTitle(peer, titles)]
 
 func forwardMenu(input) {
     let plan = forwardPlan(filter(input.recent, p => forwardCandidate(p)), filter(input.favorite, p => forwardCandidate(p)), filter(input.dialogs, p => forwardCandidate(p)))
-    return [recipient(input.selfPeer)] + map(plan, item => item.sep ? ["kind": "separator"] : recipient(item.peer))
+    let titles = groupBy(map(filter(plan, item => !item.sep), item => item.peer), peer => forwardCut(peer.title))
+    return [recipient(input.selfPeer, titles)] + map(plan, item => item.sep ? ["kind": "separator"] : recipient(item.peer, titles))
         + (input.hasFolders ? [["kind": "separator"], ["kind": "folders", "title": l10n("Chat.Context.Folders")]] : [])
         + [["kind": "more", "title": l10n("Chat.Context.Forward.More")]]
 }
@@ -104,7 +106,10 @@ on format(input) {
     else if input.kind == "ringtoneFeedback" { output = l10n(input.removed ? "Chat.Context.SaveRingtone.RemoveSuccess" : "Chat.Context.SaveRingtone.AddSuccess") }
     else if input.kind == "downloadFeedback" { output = l10n(input.local ? "Gallery.Context.Alert.Downloaded" : "Gallery.Context.Alert.Downloading") }
     else if input.kind == "forward" { output = forwardMenu(input) }
-    else if input.kind == "folder" { output = map(input.peers, peer => recipient(peer)) }
+    else if input.kind == "folder" {
+        let titles = groupBy(input.peers, peer => forwardCut(peer.title))
+        output = map(input.peers, peer => recipient(peer, titles))
+    }
     else if input.kind == "media" { output = mediaMenu(input) }
     else if input.kind == "mediaFavoriteFeedback" { output = mediaFavoriteFeedback(input) }
     else if input.kind == "videoDownload" { output = videoDownload(input) }
