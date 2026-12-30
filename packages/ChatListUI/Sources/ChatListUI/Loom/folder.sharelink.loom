@@ -133,8 +133,8 @@ on linkAction(action) {
 
 on renamed(name) {
     if !pending && name != nil {
-        draftTitle = name
-        modalTitle = name == "" ? "ShareFolder.Title" : name
+        draftTitle = trim(name)
+        modalTitle = draftTitle == "" ? "ShareFolder.Title" : draftTitle
     }
 }
 
