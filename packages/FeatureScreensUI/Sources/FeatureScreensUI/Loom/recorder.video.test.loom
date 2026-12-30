@@ -86,9 +86,9 @@ test "failed marks preparation failure and dismisses" {
 test "with no camera, the camera is named, once" {
     handle("appear")
     set(phase: "idle")
-    set(status: ["kind": "failed", "revision": 1, "noMicrophone": false])
+    set(status: ["kind": "noCamera", "revision": 1])
     handle("change", args: ["status"])
-    set(status: ["kind": "failed", "revision": 2, "noMicrophone": false])
+    set(status: ["kind": "noCamera", "revision": 2])
     handle("change", args: ["status"])
     expectCall("ui.toast", args: ["No camera available to record a video note."], count: 1)
 }
@@ -96,9 +96,27 @@ test "with no camera, the camera is named, once" {
 test "a camera without a microphone names the microphone" {
     handle("appear")
     set(phase: "idle")
-    set(status: ["kind": "failed", "revision": 1, "noMicrophone": true])
+    set(status: ["kind": "noMicrophone", "revision": 1])
     handle("change", args: ["status"])
     expectCall("ui.toast", args: ["No microphone found. Connect a microphone and try again."], count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a camera that does not open is not called missing" {
+    handle("appear")
+    set(phase: "idle")
+    set(status: ["kind": "failed", "revision": 1])
+    handle("change", args: ["status"])
+    expectCall("ui.toast", args: ["Telegram couldn’t record this video note."], count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a refused permission asks for access" {
+    handle("appear")
+    set(phase: "idle")
+    set(status: ["kind": "permissionDenied", "revision": 1])
+    handle("change", args: ["status"])
+    expectCall("ui.toast", args: ["Telegram needs access to your microphone and camera to record video messages."], count: 1)
     expectCall("ui.toast", count: 1)
 }
 
@@ -106,7 +124,7 @@ test "a recording that started, was cancelled or stopped says nothing about devi
     handle("appear")
     set(status: ["kind": "recording", "revision": 1])
     handle("change", args: ["status"])
-    set(status: ["kind": "failed", "revision": 2, "noMicrophone": false])
+    set(status: ["kind": "failed", "revision": 2])
     handle("change", args: ["status"])
     expectCall("ui.done", args: ["failed"], count: 1)
     expectCall("ui.toast", count: 0)
@@ -115,7 +133,7 @@ test "a recording that started, was cancelled or stopped says nothing about devi
 test "a cancel or a release says nothing about devices" {
     handle("appear")
     handle("key", args: ["escape"])
-    set(status: ["kind": "failed", "revision": 1, "noMicrophone": false])
+    set(status: ["kind": "failed", "revision": 1])
     handle("change", args: ["status"])
     set(status: ["kind": "stopped", "revision": 2])
     handle("change", args: ["status"])

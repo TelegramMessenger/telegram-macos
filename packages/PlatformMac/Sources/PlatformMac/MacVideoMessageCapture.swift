@@ -152,7 +152,7 @@ final class MacVideoMessageCamera: MacVideoMessageSource {
         self.samples = samples
         guard MacCapturePermissions.authorization(.video) != .denied, MacCapturePermissions.authorization(.audio) != .denied else { return receive(.failed(.permissionDenied)) }
         let microphone = Self.microphone()
-        guard let camera = Self.camera(), microphone != nil || camera.hasMediaType(.muxed) else { return receive(.failed(.unavailable)) }
+        guard let camera = Self.camera(), microphone != nil || camera.hasMediaType(.muxed) else { return receive(.failed(Self.camera() == nil ? .noCamera : .noMicrophone)) }
         session.beginConfiguration()
         session.sessionPreset = session.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .medium
         let devices = [camera, microphone].compactMap { $0 }

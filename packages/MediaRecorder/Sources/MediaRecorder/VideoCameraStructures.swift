@@ -1,4 +1,4 @@
-import Foundation
+import PlatformServices
 import Strings
 import TelegramUtils
 
@@ -16,7 +16,7 @@ public enum VideoRecordingStatus<Thumbnail: AnyObject>: ValueEquatable {
     case stoppingRecording
     case paused(info: ChatRecordingPreviewData)
     case stopped(thumb: Thumbnail?)
-    case failed
+    case failed(PlatformCameraFailure)
     case finishRecording(path:String, duration:Int, id: Int64?, thumb: Thumbnail?)
 
     public func isValueEqual(to rhs: VideoRecordingStatus) -> Bool {
