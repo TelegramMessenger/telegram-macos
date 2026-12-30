@@ -14,8 +14,8 @@ final class InstantPageFind {
     private var selected: LoomLazyTextMatch?
     /// The count and the index that the page shows. The search can count more than that after it built a row.
     private var shownCount = 0, shownIndex: Int?
-    /// The direction of the step that the page is about to select.
-    var stepsBackwards: Bool?
+    /// The steps that the page is about to select, true for a step backwards.
+    var steps: [Bool] = []
     private var reveals = false
     private var retainedLocation: LoomTextFindLocation?
 
@@ -66,12 +66,10 @@ final class InstantPageFind {
 
     /// A step to the next or the previous match goes through the search, which builds the rows it would pass.
     private func target(_ index: Int, in search: LoomLazyTextSearch) -> LoomLazyTextMatch? {
-        let backwards = stepsBackwards
-        stepsBackwards = nil
-        if let selected {
-            if let backwards { return search.match(after: selected, forward: !backwards) }
-            if index == shownIndex { return selected }
-        }
+        let steps = steps
+        self.steps = []
+        if !steps.isEmpty { return steps.reduce(selected ?? search.matches.first) { search.match(after: $0, forward: !$1) } }
+        if let selected, index == shownIndex { return selected }
         let matches = search.matches
         return matches.indices.contains(index) ? matches[index] : nil
     }
@@ -84,23 +82,18 @@ final class InstantPageFind {
         if isChanged { onResult?(["status": "complete", "count": .int(matches.count), "kept": .int(at)]) }
     }
 
-    private func reset() {
+    private func reset(keepsWatching: Bool = false) {
         generation += 1
         search?.cancel()
         search = nil
         selected = nil
-        (shownCount, shownIndex, stepsBackwards) = (0, nil, nil)
-        view?.onRenderedTextInvalidated = nil
+        (shownCount, shownIndex, steps) = (0, nil, [])
+        if !keepsWatching { view?.onRenderedTextInvalidated = nil }
         view?.clearFindHighlights()
     }
 
     private func restart() {
-        generation += 1
-        search?.cancel()
-        search = nil
-        selected = nil
-        (shownCount, shownIndex, stepsBackwards) = (0, nil, nil)
-        view?.clearFindHighlights()
+        reset(keepsWatching: true)
         guard !query.isEmpty else { return }
         onResult?(["status": "searching", "count": 0])
         let generation = self.generation

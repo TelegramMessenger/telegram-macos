@@ -2326,7 +2326,7 @@ private func layoutSlideshowV2(
     return [.mediaPlaceholder(.init(frame: frame, cornerRadius: slideshowCorner, slideshowMedias: medias))] + captionItems
 }
 
-private func setupStyleStackV2(_ stack: InstantPageTextStyleStack, theme: InstantPageTheme, attributes: InstantPageTextAttributes) {
+public func setupStyleStackV2(_ stack: InstantPageTextStyleStack, theme: InstantPageTheme, attributes: InstantPageTextAttributes) {
     stack.push(.textColor(attributes.color))
     stack.push(.markerColor(theme.markerColor))
     stack.push(.linkColor(theme.linkColor))

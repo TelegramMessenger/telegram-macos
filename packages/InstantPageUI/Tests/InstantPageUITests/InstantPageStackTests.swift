@@ -41,12 +41,13 @@ final class InstantPageStackTests: XCTestCase {
         super.tearDown()
     }
 
-    private func page(_ number: Int64) throws -> InstantPageStack.Page {
-        let blocks: [InstantPageBlock] = [
+    private func page(_ number: Int64, track: TelegramMediaFile? = nil) throws -> InstantPageStack.Page {
+        var blocks: [InstantPageBlock] = [
             .title(.plain("Title \(number)")),
             .details(title: .plain("Outer"), blocks: [.details(title: .plain("Inner"), blocks: [.paragraph(.plain("needle deep"))], expanded: false)], expanded: false),
         ] + (0 ..< 60).map { .paragraph(.anchor(text: .plain("Row \($0) " + String(repeating: "text that wraps when the page is narrow ", count: 6) + ($0 % 20 == 0 ? "needle" : "")), name: "row \($0)")) }
-        let content = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "https://example.com/\(number)", views: nil)
+        if let track { blocks.insert(.audio(id: track.fileId, caption: InstantPageCaption(text: .empty, credit: .empty)), at: 52) }
+        let content = InstantPage(blocks: blocks, media: track.map { [$0.fileId: .file($0)] } ?? [:], isComplete: true, rtl: false, url: "https://example.com/\(number)", views: nil)
         let id = EngineMedia.Id(namespace: 0, id: number)
         let source = InstantPageSource(page: content, webPage: TelegramMediaWebpage(webpageId: id, content: .Pending(0, nil)))
         let doc = source.document(theme: instantPageThemeForType(.light, settings: .defaultSettings), ring: .black).merging(["ready": true]) { $1 }
@@ -180,5 +181,19 @@ final class InstantPageStackTests: XCTestCase {
         stack.push(try page(2))
         settle(screen)
         XCTAssertEqual(screen.loomView?.runtime.value(of: "findOpen"), false)
+    }
+
+    func testAStepQueuedWhileSearchingReachesAMatchInABlockItBuilds() throws {
+        let id = EngineMedia.Id(namespace: 0, id: 9)
+        let track = TelegramMediaFile(fileId: id, partialReference: nil, resource: LocalFileMediaResource(fileId: 9), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: nil, attributes: [.Audio(isVoice: false, duration: 5, title: "needle", performer: "Band", waveform: nil)], alternativeRepresentations: [])
+        let (stack, screen) = try reader(try page(1, track: track))
+        screen.handle("openFind")
+        screen.set("findQuery", "needle")
+        screen.handle("findChanged", ["needle"])
+        screen.handle("findMove", [true])
+        settle(screen)
+        XCTAssertEqual(screen.loomView?.runtime.value(of: "findIndex"), 3)
+        XCTAssertEqual(screen.loomView?.runtime.value(of: "found")?.asRecord?["count"], 4)
+        XCTAssertEqual(stack.stack.count, 1)
     }
 }

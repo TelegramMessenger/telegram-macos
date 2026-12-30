@@ -13,13 +13,7 @@ extension InstantPageSource {
     func layout(_ widths: Value, theme: InstantPageTheme) -> Value {
         let attributes = theme.textCategories.table
         let style = InstantPageTextStyleStack()
-        style.push(.textColor(attributes.color))
-        style.push(.markerColor(theme.markerColor))
-        style.push(.linkColor(theme.linkColor))
-        style.push(.linkMarkerColor(theme.linkHighlightColor))
-        style.push(.fontSerif(attributes.font.style == .serif))
-        style.push(.fontSize(attributes.font.size))
-        style.push(.lineSpacingFactor(attributes.font.lineSpacingFactor))
+        setupStyleStackV2(style, theme: theme, attributes: attributes)
         var result: [String: Value] = [:]
         for request in widths.asList ?? [] {
             guard case let .record(request) = request, let id = request["id"]?.asString, let width = request["width"]?.asDouble, let table = tables[id] else { continue }
