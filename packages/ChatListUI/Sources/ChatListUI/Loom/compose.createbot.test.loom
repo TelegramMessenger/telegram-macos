@@ -131,7 +131,7 @@ test "a late refusal names the submitted username and leaves both fields ready f
     expectCall("ui.info", args: ["@weather_helperbot\n\nThis username is already taken."], count: 1)
     expectCall("ui.done", count: 0)
     expect(!button.loading && canCreate())
-    handle("input", args: ["bot_username", "weather_helpe"])
+    handle("input", args: ["bot_username", "weather_helpers"])
     type("bot_name", " News")
     expect(username.available && hasDraft())
     handle("primary")
