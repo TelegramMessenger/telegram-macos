@@ -30,7 +30,7 @@ func canEdit() = editor != nil && editor.role != "creator" && phase == "idle"
 func canDismiss() = canEdit() && editor.role == "admin"
 
 on toggle(id) {
-    if canEdit() && contains(["changeInfo", "manageLinkedPeers", "banUsers"], id) {
+    if canEdit() && contains(["changeInfo", "manageLinkedPeers", "banUsers", "addAdmins"], id) {
         edits = rights()
         edits[id] = !edits[id]
     }
@@ -90,7 +90,8 @@ FormPage(sections: [
     ["header": l10n("CommunityAdmin.PermissionsHeader"), "hidden": editor == nil, "rows": [
         ["kind": "switch", "id": "changeInfo", "title": l10n("CommunityAdmin.EditName"), "on": rights().changeInfo, "enabled": canEdit()],
         ["kind": "switch", "id": "manageLinkedPeers", "title": l10n("CommunityAdmin.EditGroupList"), "on": rights().manageLinkedPeers, "enabled": canEdit()],
-        ["kind": "switch", "id": "banUsers", "title": l10n("CommunityAdmin.BanMembers"), "on": rights().banUsers, "enabled": canEdit()]]],
+        ["kind": "switch", "id": "banUsers", "title": l10n("CommunityAdmin.BanMembers"), "on": rights().banUsers, "enabled": canEdit()],
+        ["kind": "switch", "id": "addAdmins", "title": l10n("Channel.EditAdmin.Permission.AddNewAdmins"), "on": rights().addAdmins, "enabled": canEdit()]]],
     ["hidden": editor?.role != "admin", "rows": [
         ["kind": "action", "id": "dismiss", "title": l10n("CommunityAdmin.Dismiss"), "color": "red", "enabled": canDismiss()]]]
 ]) {

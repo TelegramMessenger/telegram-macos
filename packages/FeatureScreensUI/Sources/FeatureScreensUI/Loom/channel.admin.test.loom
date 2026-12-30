@@ -138,10 +138,18 @@ test "dismissing an admin waits for the answer" {
 
 test "dismissing an admin goes after a yes" {
     scenario("confirmed")
-    set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "addAdmins"], "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false]], participant: ["kind": "member", "admin": true, "rights": ["changeInfo"], "editable": true], rank: "", updating: false, busy: "")
+    set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "addAdmins"], "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false]], participant: ["kind": "member", "admin": true, "rights": ["changeInfo"], "editable": true], rank: "", initialRank: "", updating: false, busy: "")
     expect(canDismiss())
     handle("open", args: ["dismiss"])
     expectCall("channelAdmin.update", args: ["", "", nil, "", false], count: 1)
+}
+
+test "dismissing an admin leaves out a tag that was typed but not saved" {
+    scenario("confirmed")
+    set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "addAdmins"], "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false]], participant: ["kind": "member", "admin": true, "rights": ["changeInfo"], "editable": true], rank: "boss", initialRank: "boss", updating: false, busy: "")
+    handle("input", args: ["rank", "chief"])
+    handle("open", args: ["dismiss"])
+    expectCall("channelAdmin.update", args: ["", "", nil, "boss", false], count: 1)
 }
 
 test "changed admin rights count as unsaved until they are saved" {
