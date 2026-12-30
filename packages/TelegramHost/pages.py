@@ -636,13 +636,14 @@ def clicks(program, pages, jobs, limit, interrupted=None, conflicts=None):
                         failure = failure or result["end"]
                     response = failure or answer(result, discovery=not path)
                     visit = (key, run.theme)
+                    if (response == "unavailable" or not path and response == "no controls") and visit not in retried:
+                        retried.add(visit)
+                        wanted[run.theme].append(page)
+                        continue
                     if response is not None and visit not in failures:
                         answers[key][run.theme] = response
                         if failure:
                             failures.add(visit)
-                    if response == "unavailable" and visit not in retried:
-                        retried.add(visit)
-                        wanted[run.theme].append(page)
                     if controls and len(path) < 2:
                         wanted[run.theme].extend(page | {"click": path + [name]} for name in controls)
 

@@ -152,14 +152,14 @@ class TerminalExitTests(unittest.TestCase):
         result, statuses, finished = self.run_survey("normal")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("sample\t-\tno controls", result.stdout)
-        self.assertEqual(statuses, [0, 0])
+        self.assertEqual(statuses, [0, 0, 0, 0])
         self.assertEqual(finished, ["day", "night"])
 
     def test_long_lines_and_output_after_the_end_do_not_hide_the_answer(self):
         result, statuses, _ = self.run_survey("noisy", ("a", "b"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("a\t-\terror reading preferences failed\nb\t-\tno controls", result.stdout)
-        self.assertEqual(statuses, [0, 0])
+        self.assertEqual(statuses, [0, 0, 0, 0])
 
     def test_source_locations_under_a_checkout_with_spaces_are_normalized(self):
         result, statuses, _ = self.run_survey("source-location")
@@ -173,8 +173,8 @@ class TerminalExitTests(unittest.TestCase):
         result, statuses, _ = self.run_survey("flood", ("a", "b"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("a\t-\thangs\nb\t-\tno controls", result.stdout)
-        self.assertEqual(len(statuses), 4)
-        self.assertEqual(statuses.count(0), 2)
+        self.assertEqual(len(statuses), 6)
+        self.assertEqual(statuses.count(0), 4)
 
     def test_nonzero_terminal_exit_is_not_a_successful_survey(self):
         result, statuses, _ = self.run_survey("abnormal")
@@ -206,19 +206,19 @@ class TerminalExitTests(unittest.TestCase):
                     "Page\tControl\tAnswer", "first\t-\tno controls",
                     f"second\t-\t{answer}", "third\t-\tno controls",
                 ])
-                self.assertEqual(statuses, [17, 0, 17, 0])
+                self.assertCountEqual(statuses, [17, 0, 17, 0] * 2 if case == "cut-open" else [17, 17, 0, 0, 0, 0])
 
     def test_partial_terminal_batch_with_good_exit_remains_resumable(self):
         result, statuses, _ = self.run_survey("partial", ("a", "b"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("a\t-\tno controls\nb\t-\tno controls", result.stdout)
-        self.assertEqual(statuses, [0, 0, 0, 0])
+        self.assertEqual(statuses, [0] * 8)
 
     def test_interruption_between_pages_remains_resumable(self):
         result, statuses, _ = self.run_survey("between", ("a", "b"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("a\t-\tno controls\nb\t-\tno controls", result.stdout)
-        self.assertCountEqual(statuses, [17, 0, 17, 0])
+        self.assertCountEqual(statuses, [17, 0, 17, 0] * 2)
 
     def test_strict_status_keeps_worker_failures_between_pages_after_recovery(self):
         for case, expected in (("between", 1), ("between-hang", 1), ("between-clean", 0), ("partial", 0)):
@@ -228,8 +228,8 @@ class TerminalExitTests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip().splitlines(), [
                     "Page\tControl\tAnswer", "a\t-\tno controls", "b\t-\tno controls",
                 ])
-                self.assertEqual(len(statuses), 4)
-                self.assertEqual(statuses.count(0), 2 if expected else 4)
+                self.assertEqual(len(statuses), 8)
+                self.assertEqual(statuses.count(0), 4 if expected else 8)
 
     def test_terminal_marker_without_progress_still_fails(self):
         result, statuses, _ = self.run_survey("zero")

@@ -121,6 +121,26 @@ OtherHooks.run = run"""}
         self.assertEqual(attempts, {"day": 2, "night": 2})
         self.assertEqual(text, "Page\tControl\tAnswer\nsample (day)\tSave\tchanged\nsample (night)\tSave\tunavailable\n")
 
+    def test_clicks_retry_empty_discovery_without_reporting_a_stale_result(self):
+        attempts = {}
+
+        def run(program):
+            for page in program.pages:
+                path = page["click"]
+                result = {"end": "opened", "actions": set(), "log": pages.PageLog()}
+                if path:
+                    result["answer"] = "changed"
+                else:
+                    attempts[program.theme] = attempts.get(program.theme, 0) + 1
+                    result.update(answer="no controls", controls=[] if attempts[program.theme] == 1 else ["Save"])
+                program.results[(page["id"], *path)] = result
+            return program
+
+        with patch.object(pages.Program, "run", run):
+            text = pages.clicks("Telegram", [{"id": "sample"}], 1, 1)
+        self.assertEqual(attempts, {"day": 2, "night": 2})
+        self.assertEqual(text, "Page\tControl\tAnswer\nsample\tSave\tchanged\n")
+
     def follow(self, *lines, ends=True, limit=30):
         program = pages.Program("Telegram", "day", [], limit)
         return program, program.follow(None, Pipe(*lines, ends=ends), [])
@@ -1230,13 +1250,13 @@ class RegistrySelectionTests(unittest.TestCase):
         for click in (False, True):
             with self.subTest(click=click, selection="clean"):
                 status, visited, report, errors = self.survey(fresh, stale, only=["settings.language"], click=click)
-                self.assertEqual((status, visited, errors), (0, ["settings.language"] * 2, ""))
+                self.assertEqual((status, visited, errors), (0, ["settings.language"] * (4 if click else 2), ""))
                 self.assertIn("settings.language", report)
                 self.assertNotIn("settings.root", report)
             with self.subTest(click=click, selection="mixed"):
                 for only in ((), ["settings.language", "settings.root"]):
                     status, visited, report, errors = self.survey(fresh, stale, only=only, click=click, output=True)
-                    self.assertEqual((status, visited), (1, ["settings.language"] * 2))
+                    self.assertEqual((status, visited), (1, ["settings.language"] * (4 if click else 2)))
                     self.assertIn("settings.language", report)
                     self.assertIn("settings.root", report)
                     self.assertIn("conflicting page registries in SettingsUI_SettingsUI.bundle and SettingsUI_SettingsUI.resources", report)
@@ -1254,7 +1274,7 @@ class RegistrySelectionTests(unittest.TestCase):
         for click in (False, True):
             with self.subTest(click=click, variant="requires"):
                 status, visited, report, errors = self.survey(fresh, reordered, click=click)
-                self.assertEqual((status, visited, errors), (0, ["settings.root"] * 2, ""))
+                self.assertEqual((status, visited, errors), (0, ["settings.root"] * (4 if click else 2), ""))
                 self.assertIn("settings.root", report)
             for changed in (binding_order, binding_count):
                 with self.subTest(click=click, variant=changed):
@@ -1277,11 +1297,11 @@ class RegistrySelectionTests(unittest.TestCase):
         for click in (False, True):
             with self.subTest(click=click):
                 status, visited, report, errors = self.survey(entries, None, click=click, output=True)
-                self.assertEqual((status, visited), (1, ["settings.language"] * 2))
+                self.assertEqual((status, visited), (1, ["settings.language"] * (4 if click else 2)))
                 self.assertIn("conflicting page entries in SettingsUI_SettingsUI.bundle", report)
                 self.assertIn("settings.root: conflicting page entries", errors)
                 status, visited, _, errors = self.survey(entries, None, only=["settings.language"], click=click)
-                self.assertEqual((status, visited, errors), (0, ["settings.language"] * 2, ""))
+                self.assertEqual((status, visited, errors), (0, ["settings.language"] * (4 if click else 2), ""))
 
     def test_equivalent_entries_in_one_registry_remain_usable(self):
         entries = [{"id": "settings.root", "requires": ["account", "peer"]},
