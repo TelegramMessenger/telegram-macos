@@ -200,8 +200,6 @@ final class MainTabBarModel {
             guard let from = index(of: args.first), let to = index(of: args.count > 1 ? args[1] : nil) else { return }
             container.moveTab(from: from, to: to)
             schedulePush()
-        case "hoverTab":
-            tab(at: index(of: args.first))?.hoverChanged?(args.count > 1 && args[1].isTruthy)
         case "longHoverTab":
             if let event = Platform.current.input.currentEvent { tab(at: index(of: args.first))?.menuHandler?(event) }
         default:

@@ -259,7 +259,6 @@ ZStack(alignment: .top) {
                         }
                     }.id("tabs.item." + tabs[i].key)
                         .tooltip(tabs[i].title)
-                        .onHover { emit("hoverTab", tabs[i].key, hovering) }
                         .onMenu { emit("longHoverTab", tabs[i].key) }
                         .accessibility(tabs[i].title, role: "radioButton", value: i == group.selected)
                         .onAccessibilityPress {
