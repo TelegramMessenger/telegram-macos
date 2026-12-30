@@ -43,6 +43,12 @@ def is_fingerprint(value):
     return isinstance(value, str) and len(value) == 16 and set(value) <= HEX
 
 
+def has_size_and_digest(entry):
+    size = entry.get("bytes")
+    checksum = entry.get("sha256")
+    return type(size) is int and size >= 0 and isinstance(checksum, str) and len(checksum) == 64 and set(checksum) <= HEX
+
+
 class Asset:
     def __init__(self, sidecar):
         try:
@@ -57,18 +63,24 @@ class Asset:
             self.manifest = json.loads(content)
         except ValueError as error:
             raise InputError("%s is not a JSON manifest: %s" % (sidecar, error))
-        files = self.manifest.get("files") if isinstance(self.manifest, dict) else None
-        if not isinstance(files, list) or not all(isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("bytes"), int) and isinstance(item.get("sha256"), str) for item in files) or not isinstance(self.manifest.get("archive", {}), dict):
-            raise InputError("%s is not a manifest: it needs a files list of path, bytes and sha256, and an archive object" % sidecar)
-        self.folder = os.path.dirname(os.path.abspath(sidecar))
+        if not isinstance(self.manifest, dict):
+            raise InputError("%s must contain a manifest object" % sidecar)
         name = self.manifest.get("name")
         stamp = self.manifest.get("fingerprint")
         if not is_name(name) or not is_fingerprint(stamp):
-            raise PublishError("%s has no valid name and fingerprint" % sidecar)
+            raise InputError("%s has no valid name and fingerprint" % sidecar)
         files = self.manifest.get("files")
-        if not isinstance(files, list) or not files or fingerprint(files) != stamp:
+        if not isinstance(files, list) or not files or not all(
+            isinstance(item, dict) and isinstance(item.get("path"), str) and has_size_and_digest(item)
+            for item in files
+        ):
+            raise InputError("%s needs a files list with valid path, bytes and sha256 fields" % sidecar)
+        archive = self.manifest.get("archive")
+        if not isinstance(archive, dict) or not isinstance(archive.get("name"), str) or not has_size_and_digest(archive):
+            raise InputError("%s needs an archive with valid name, bytes and sha256 fields" % sidecar)
+        if fingerprint(files) != stamp:
             raise PublishError("%s: the fingerprint %s doesn't match its file list" % (sidecar, stamp))
-        archive = self.manifest.get("archive") or {}
+        self.folder = os.path.dirname(os.path.abspath(sidecar))
         expected = "dictator-%s-%s.tar" % (name, stamp)
         if archive.get("name") != expected or os.path.basename(sidecar) != "dictator-%s-%s.json" % (name, stamp):
             raise PublishError("%s: the pair must be named %s and its .json" % (sidecar, expected))
@@ -296,7 +308,7 @@ def main():
                     print("warning: %s %s is in the channel but not on the HTTPS mirror: %s" % (asset.name, asset.fingerprint, error))
                 write_record(record, entry)
     except InputError as error:
-        print("dictator-assets-publish.py: %s" % error, file=sys.stderr)
+        print("dictator-assets-publish.py: %s" % " ".join(str(error).splitlines()), file=sys.stderr)
         return 2
     except (PublishError, OSError, ValueError, subprocess.CalledProcessError) as error:
         print("error: %s" % error, file=sys.stderr)

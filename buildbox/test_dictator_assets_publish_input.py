@@ -58,6 +58,19 @@ class BadInputTests(unittest.TestCase):
             sidecar.write_bytes(content)
             self.refused("--pair", sidecar)
 
+    def test_archive_fields_are_validated_before_reading_the_archive(self):
+        name = "golden-base"
+        files = [{"path": "example", "bytes": 1, "sha256": "a" * 64}]
+        fingerprint = publisher.fingerprint(files)
+        stem = f"dictator-{name}-{fingerprint}"
+        sidecar = self.root / f"{stem}.json"
+        archive = {"name": f"{stem}.tar", "bytes": 1, "sha256": "a" * 64}
+        for change in ({"name": []}, {"bytes": "1"}, {"bytes": True}, {"bytes": -1}, {"sha256": "g" * 64}):
+            with self.subTest(change=change):
+                manifest = {"name": name, "fingerprint": fingerprint, "files": files, "archive": {**archive, **change}}
+                sidecar.write_text(json.dumps(manifest))
+                self.refused("--pair", sidecar)
+
 
 if __name__ == "__main__":
     unittest.main()
