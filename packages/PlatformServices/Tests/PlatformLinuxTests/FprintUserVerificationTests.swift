@@ -81,6 +81,15 @@ final class FprintUserVerificationTests: XCTestCase {
         XCTAssertTrue(bus.statuses.isEmpty && bus.losses.isEmpty && timers.isEmpty, file: file, line: line)
     }
 
+    private func assertNextRequestMatches(_ request: PlatformObservation, _ expected: [String], file: StaticString = #filePath, line: UInt = #line) {
+        guard !bus.claims.isEmpty else { return XCTFail("The reader is not claimed", file: file, line: line) }
+        bus.claims.removeFirst()(true)
+        bus.starts.removeFirst()(true)
+        bus.send("verify-match")
+        assertIdle(expected, calls: ["claim reader", "start", "stop", "release"], file: file, line: line)
+        request.cancel()
+    }
+
     func testAMatchVerifiesOnceAndFreesTheReader() {
         let request = beginVerifying()
         bus.send("verify-retry-scan", done: false)
@@ -93,9 +102,7 @@ final class FprintUserVerificationTests: XCTestCase {
     }
 
     func testAMatchOnlyCountsWhileTheReaderIsVerifying() {
-        let request = verify()
-        bus.claims.removeFirst()(true)
-        bus.starts.removeFirst()(true)
+        let request = beginVerifying()
         bus.send("verify-no-match")
         bus.send("verify-match")
         XCTAssertEqual(results, [])
@@ -242,12 +249,7 @@ final class FprintUserVerificationTests: XCTestCase {
         XCTAssertEqual(bus.calls, ["claim reader"])
         bus.deviceReplies.removeFirst()("old-reader")
         XCTAssertEqual(bus.calls, ["claim reader"])
-        guard !bus.claims.isEmpty else { return third.cancel() }
-        bus.claims.removeFirst()(true)
-        bus.starts.removeFirst()(true)
-        bus.send("verify-match")
-        assertIdle(["third verified"], calls: ["claim reader", "start", "stop", "release"])
-        third.cancel()
+        assertNextRequestMatches(third, ["third verified"])
     }
 
     func testAStuckServiceStillAnswersEveryRequest() {
@@ -276,12 +278,7 @@ final class FprintUserVerificationTests: XCTestCase {
         XCTAssertEqual(bus.calls, ["claim reader"])
         bus.deviceReplies.removeFirst()("old-reader")
         XCTAssertEqual(bus.calls, ["claim reader"])
-        guard !bus.claims.isEmpty else { return second.cancel() }
-        bus.claims.removeFirst()(true)
-        bus.starts.removeFirst()(true)
-        bus.send("verify-match")
-        assertIdle(["second verified"], calls: ["claim reader", "start", "stop", "release"])
-        second.cancel()
+        assertNextRequestMatches(second, ["second verified"])
     }
 
     func testADeviceLookupTimeoutLetsTheNextRequestStart() {
@@ -294,13 +291,8 @@ final class FprintUserVerificationTests: XCTestCase {
         let second = verify("second ")
         XCTAssertEqual(bus.calls, ["claim reader"])
         bus.deviceReplies.removeFirst()(nil)
-        guard !bus.claims.isEmpty else { return second.cancel() }
-        bus.claims.removeFirst()(true)
-        bus.starts.removeFirst()(true)
-        bus.send("verify-match")
-        assertIdle(["first failed", "second verified"], calls: ["claim reader", "start", "stop", "release"])
+        assertNextRequestMatches(second, ["first failed", "second verified"])
         first.cancel()
-        second.cancel()
     }
 
     func testThePasswordIsNotOffered() {

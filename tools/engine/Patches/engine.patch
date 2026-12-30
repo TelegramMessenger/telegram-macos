@@ -2975,7 +2975,7 @@
      func applyUpdatePeerChatUnreadMark(_ peerId: PeerId, _ threadId: Int64?, _ namespace: MessageId.Namespace, _ value: Bool) {
 --- a/Sources/TelegramCore/State/Sync/StateReplay+Threads.swift
 +++ b/Sources/TelegramCore/State/Sync/StateReplay+Threads.swift
-@@ -18,7 +18,8 @@
+@@ -18,23 +18,20 @@
              } else {
                  updatedIncomingThreadReadStates[peerAndThreadId] = readMaxId
              }
@@ -2985,7 +2985,13 @@
                  let threadId = peerAndThreadId.threadId
                  if var data = transaction.getMessageHistoryThreadInfo(peerId: peerAndThreadId.peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
                      if readMaxId > data.maxIncomingReadId {
-@@ -30,11 +31,7 @@
+                         if let toIndex = transaction.getMessage(MessageId(peerId: peerAndThreadId.peerId, namespace: Namespaces.Message.Cloud, id: readMaxId))?.index {
+-                            if let count = transaction.getThreadMessageCount(peerId: peerAndThreadId.peerId, threadId: peerAndThreadId.threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: data.maxIncomingReadId, toIndex: toIndex) {
+-                                data.incomingUnreadCount = max(0, data.incomingUnreadCount - Int32(count))
++                            if let count = transaction.incomingMessageCount(peerId: peerAndThreadId.peerId, threadId: peerAndThreadId.threadId, fromIdExclusive: data.maxIncomingReadId, toIndex: toIndex) {
++                                data.incomingUnreadCount = max(0, data.incomingUnreadCount - count)
+                             }
+                         }
  
                          if let topMessageIndex = transaction.getMessageHistoryThreadTopMessage(peerId: peerAndThreadId.peerId, threadId: threadId, namespaces: Set([Namespaces.Message.Cloud])) {
                              if readMaxId >= topMessageIndex.id.id {
@@ -3205,7 +3211,7 @@
  private func updatedRemoteContactPeers(network: Network, hash: Int64) -> Signal<(AccumulatedPeers, Int32)?, NoError> {
 --- a/Sources/TelegramCore/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
-@@ -44,21 +44,14 @@
+@@ -44,21 +44,28 @@
      }
  }
  
@@ -3214,9 +3220,22 @@
 -    // (NonMemberChannelReadState.swift): nothing moves locally and no push is queued.
 -    guard peerKeepsReadState(transaction.getPeer(index.id.peerId)) else {
 -        return
--    }
++extension Transaction {
++    func incomingMessageCount(peerId: PeerId, threadId: Int64, fromIdExclusive: Int32, toIndex: MessageIndex) -> Int32? {
++        getThreadMessageCount(peerId: peerId, threadId: threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: fromIdExclusive, toIndex: toIndex).map { count in
++            Int32(getMessagesWithThreadId(peerId: peerId, namespace: Namespaces.Message.Cloud, threadId: threadId, from: toIndex, includeFrom: true, to: .lowerBound(peerId: peerId, namespace: Namespaces.Message.Cloud), limit: count).filter { $0.flags.contains(.Incoming) }.count)
++        }
+     }
 -    let messageIds = transaction.applyInteractiveReadMaxIndex(index)
 -    
++
++    func areAllTopicsRead(peerId: PeerId) -> Bool {
++        getPeer(peerId)?.isForumOrMonoForum == true && getMessageHistoryThreadIndex(peerId: peerId, limit: 100).allSatisfy {
++            (getMessageHistoryThreadInfo(peerId: peerId, threadId: $0.threadId)?.data.get(MessageHistoryThreadData.self)?.incomingUnreadCount ?? 0) == 0
++        }
++    }
++}
++
 +func readForumTopics(transaction: Transaction, index: MessageIndex, isReadElsewhere: Bool = false) {
      if let peer = transaction.getPeer(index.id.peerId), peer.isForumOrMonoForum {
 -        if let combinedPeerReadState = transaction.getCombinedPeerReadState(peer.id), combinedPeerReadState.count == 0 {
@@ -3230,7 +3249,7 @@
                  chatReadId = maxIncomingReadId
              } else if index.id.namespace == Namespaces.Message.Cloud {
                  chatReadId = index.id.id
-@@ -76,7 +69,7 @@
+@@ -76,7 +83,7 @@
                      continue
                  }
                  if data.incomingUnreadCount != 0 {
@@ -3239,7 +3258,7 @@
                          data.incomingUnreadCount = 0
                          data.isMarkedUnread = false
                          data.maxIncomingReadId = max(messageIndex.id.id, data.maxIncomingReadId)
-@@ -87,7 +80,7 @@
+@@ -87,14 +94,17 @@
                          // read update does). Left when the read's message is not stored (nothing to bound the topic's
                          // messages by) or the topic has none above its read.
                          let readMessageId = MessageId(peerId: index.id.peerId, namespace: Namespaces.Message.Cloud, id: chatReadId)
@@ -3248,17 +3267,19 @@
                              continue
                          }
                          guard let lastRead = transaction.getMessagesWithThreadId(peerId: index.id.peerId, namespace: Namespaces.Message.Cloud, threadId: item.threadId, from: toIndex, includeFrom: true, to: MessageIndex.lowerBound(peerId: index.id.peerId, namespace: Namespaces.Message.Cloud), limit: 1).first, lastRead.id.id > data.maxIncomingReadId, lastRead.id.id <= chatReadId else {
-@@ -96,6 +89,9 @@
-                         if let count = transaction.getThreadMessageCount(peerId: index.id.peerId, threadId: item.threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: data.maxIncomingReadId, toIndex: lastRead.index) {
-                             data.incomingUnreadCount = max(0, data.incomingUnreadCount - Int32(count))
+                             continue
                          }
+-                        if let count = transaction.getThreadMessageCount(peerId: index.id.peerId, threadId: item.threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: data.maxIncomingReadId, toIndex: lastRead.index) {
+-                            data.incomingUnreadCount = max(0, data.incomingUnreadCount - Int32(count))
++                        if let count = transaction.incomingMessageCount(peerId: index.id.peerId, threadId: item.threadId, fromIdExclusive: data.maxIncomingReadId, toIndex: lastRead.index) {
++                            data.incomingUnreadCount = max(0, data.incomingUnreadCount - count)
++                        }
 +                        if chatReadId >= messageIndex.id.id {
 +                            data.incomingUnreadCount = min(data.incomingUnreadCount, max(0, data.maxKnownMessageId - chatReadId))
-+                        }
+                         }
                          data.isMarkedUnread = false
                          data.maxIncomingReadId = lastRead.id.id
-                     } else {
-@@ -109,6 +105,16 @@
+@@ -109,6 +119,16 @@
              }
          }
      }
@@ -3343,6 +3364,80 @@
  #endif
  
  public enum RequestSimpleWebViewSource : Equatable {
+--- a/Sources/TelegramCore/TelegramEngine/Messages/InstallInteractiveReadMessagesAction.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/InstallInteractiveReadMessagesAction.swift
+@@ -104,8 +104,8 @@
+                 var newCountIsZero = false
+                 if var data = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
+                     if index.id.id >= data.maxIncomingReadId {
+-                        if let count = transaction.getThreadMessageCount(peerId: peerId, threadId: threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: data.maxIncomingReadId, toIndex: index) {
+-                            data.incomingUnreadCount = max(0, data.incomingUnreadCount - Int32(count))
++                        if let count = transaction.incomingMessageCount(peerId: peerId, threadId: threadId, fromIdExclusive: data.maxIncomingReadId, toIndex: index) {
++                            data.incomingUnreadCount = max(0, data.incomingUnreadCount - count)
+                             data.maxIncomingReadId = index.id.id
+                             newCountIsZero = data.incomingUnreadCount == 0
+                         }
+@@ -128,21 +128,8 @@
+                     }
+                 }
+                 
+-                if newCountIsZero, let peer = transaction.getPeer(peerId), peer.isForumOrMonoForum {
+-                    var allTopicsAreRead = true
+-                    for item in transaction.getMessageHistoryThreadIndex(peerId: peer.id, limit: 100) {
+-                        guard let data = transaction.getMessageHistoryThreadInfo(peerId: index.id.peerId, threadId: item.threadId)?.data.get(MessageHistoryThreadData.self) else {
+-                            continue
+-                        }
+-                        if data.incomingUnreadCount != 0 {
+-                            allTopicsAreRead = false
+-                            break
+-                        }
+-                    }
+-                    
+-                    if allTopicsAreRead {
+-                        _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: stateManager, index: index)
+-                    }
++                if newCountIsZero, transaction.areAllTopicsRead(peerId: peerId) {
++                    _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: stateManager, index: index)
+                 }
+             } else {
+                 _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: stateManager, index: index)
+--- a/Sources/TelegramCore/TelegramEngine/Messages/ReplyThreadHistory.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/ReplyThreadHistory.swift
+@@ -207,8 +207,8 @@
+             
+             if var data = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
+                 if messageIndex.id.id >= data.maxIncomingReadId {
+-                    if let count = transaction.getThreadMessageCount(peerId: peerId, threadId: threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: data.maxIncomingReadId, toIndex: messageIndex) {
+-                        data.incomingUnreadCount = max(0, data.incomingUnreadCount - Int32(count))
++                    if let count = transaction.incomingMessageCount(peerId: peerId, threadId: threadId, fromIdExclusive: data.maxIncomingReadId, toIndex: messageIndex) {
++                        data.incomingUnreadCount = max(0, data.incomingUnreadCount - count)
+                         data.maxIncomingReadId = messageIndex.id.id
+                     }
+                     
+@@ -224,21 +224,8 @@
+                     }
+                     newCountIsZero = data.incomingUnreadCount == 0
+                     
+-                    if newCountIsZero, let peer = transaction.getPeer(peerId), peer.isForumOrMonoForum {
+-                        var allTopicsAreRead = true
+-                        for item in transaction.getMessageHistoryThreadIndex(peerId: peer.id, limit: 100) {
+-                            guard let data = transaction.getMessageHistoryThreadInfo(peerId: messageIndex.id.peerId, threadId: item.threadId)?.data.get(MessageHistoryThreadData.self) else {
+-                                continue
+-                            }
+-                            if data.incomingUnreadCount != 0 {
+-                                allTopicsAreRead = false
+-                                break
+-                            }
+-                        }
+-                        
+-                        if allTopicsAreRead {
+-                            markMainAsRead = true
+-                        }
++                    if newCountIsZero, transaction.areAllTopicsRead(peerId: peerId) {
++                        markMainAsRead = true
+                     }
+                     
+                     data.maxKnownMessageId = max(data.maxKnownMessageId, messageIndex.id.id)
 --- a/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
 @@ -103,9 +103,10 @@

@@ -57,15 +57,19 @@ final class LinuxRunningApplicationTests: XCTestCase {
         XCTAssertEqual(app.localizedName, "Document Viewer")
     }
 
-    func testDesktopScopeAndCommandLine() throws {
-        shell.files["/proc/42/cgroup"] = "0::/user.slice/app-gnome-org.example.My\\x2dApp-99999.scope\n"
+    private func assertApplication(_ identifier: String?, _ name: String, inUnit unit: String, file: StaticString = #filePath, line: UInt = #line) {
+        shell.files["/proc/42/cgroup"] = "0::/\(unit)"
+        let app = workspace.frontmostApplication
+        XCTAssertEqual(app?.bundleIdentifier, identifier, unit, file: file, line: line)
+        XCTAssertEqual(app?.localizedName, name, unit, file: file, line: line)
+    }
+
+    func testDesktopScopeAndCommandLine() {
         shell.files["/system/applications/org.example.My-App.desktop"] = "[Desktop Entry]\nName=My App"
         shell.files["/proc/42/cmdline"] = "/opt/org.example.Player\0org.example.Other\0"
-        let app = try XCTUnwrap(workspace.frontmostApplication)
-        XCTAssertEqual(app.bundleIdentifier, "org.example.My-App")
-        XCTAssertEqual(app.localizedName, "My App")
-        shell.files["/proc/42/cgroup"] = "0::/app-org.example.My\\x2dApp-random1.scope"
-        XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, "org.example.My-App")
+        for unit in ["user.slice/app-gnome-org.example.My\\x2dApp-99999.scope\n", "app-org.example.My\\x2dApp-random1.scope"] {
+            assertApplication("org.example.My-App", "My App", inUnit: unit)
+        }
         shell.files["/proc/42/cgroup"] = nil
         XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, "org.example.Player")
         shell.files["/proc/42/cmdline"] = "/usr/bin/chat\0org.telegram.desktop\0"
@@ -78,17 +82,11 @@ final class LinuxRunningApplicationTests: XCTestCase {
         shell.files["/proc/42/cmdline"] = "/usr/lib/firefox/firefox-bin\0"
         shell.files["/system/applications/firefox.desktop"] = "[Desktop Entry]\nName=Firefox\nName[fr]=Navigateur Firefox"
         for unit in ["app-gnome-firefox-92450.scope", "app-firefox@123.service"] {
-            shell.files["/proc/42/cgroup"] = "0::/app.slice/\(unit)"
-            let app = workspace.frontmostApplication
-            XCTAssertEqual(app?.bundleIdentifier, "firefox", unit)
-            XCTAssertEqual(app?.localizedName, "Navigateur Firefox", unit)
+            assertApplication("firefox", "Navigateur Firefox", inUnit: "app.slice/\(unit)")
         }
-        shell.files["/proc/42/cgroup"] = "0::/app.slice/app-google\\x2dchrome-42.scope"
-        XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier)
-        XCTAssertEqual(workspace.frontmostApplication?.localizedName, "firefox-bin")
+        assertApplication(nil, "firefox-bin", inUnit: "app.slice/app-google\\x2dchrome-42.scope")
         shell.files["/user/applications/google-chrome.desktop"] = "[Desktop Entry]\nName=Google Chrome"
-        XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, "google-chrome")
-        XCTAssertEqual(workspace.frontmostApplication?.localizedName, "Google Chrome")
+        assertApplication("google-chrome", "Google Chrome", inUnit: "app.slice/app-google\\x2dchrome-42.scope")
     }
 
     func testSnapApplicationsUseInstalledDesktopNames() {
@@ -97,14 +95,9 @@ final class LinuxRunningApplicationTests: XCTestCase {
         shell.files["/proc/42/cmdline"] = "/snap/chat-client/current/bin/chat\0"
         shell.files["/system/applications/chat-client_chat-ui.desktop"] = "[Desktop Entry]\nName=Chat\nName[fr]=Discussion"
         for unit in ["snap.chat-client.chat-ui-\(uuid).scope", "snap.chat-client.chat-ui.\(uuid).scope", "snap.chat-client.chat-ui.service"] {
-            shell.files["/proc/42/cgroup"] = "0::/user.slice/app.slice/\(unit)\n"
-            let app = workspace.frontmostApplication
-            XCTAssertEqual(app?.bundleIdentifier, "chat-client_chat-ui", unit)
-            XCTAssertEqual(app?.localizedName, "Discussion", unit)
+            assertApplication("chat-client_chat-ui", "Discussion", inUnit: "user.slice/app.slice/\(unit)\n")
         }
-        shell.files["/proc/42/cgroup"] = "0::/snap.chat-client_test.chat-ui-\(uuid).scope"
-        XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, "chat-client+test_chat-ui")
-        XCTAssertEqual(workspace.frontmostApplication?.localizedName, "chat")
+        assertApplication("chat-client+test_chat-ui", "chat", inUnit: "snap.chat-client_test.chat-ui-\(uuid).scope")
         for unit in ["snap.chat-client.hook.install-\(uuid).scope", "snap.chat-client.chat-ui.scope"] {
             shell.files["/proc/42/cgroup"] = "0::/\(unit)"
             XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier, unit)

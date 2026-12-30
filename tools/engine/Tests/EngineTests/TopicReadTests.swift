@@ -18,8 +18,8 @@ final class TopicReadTests: FolderTests {
         transaction.getMessageHistoryThreadInfo(peerId: peer.id, threadId: id)?.data.get(MessageHistoryThreadData.self)
     }
 
-    private func add(_ transaction: Transaction, _ peer: Peer, _ id: Int32, in thread: Int64) {
-        _ = transaction.addMessages([StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
+    private func add(_ transaction: Transaction, _ peer: Peer, _ id: Int32, in thread: Int64, flags: StoreMessageFlags = [.Incoming]) {
+        _ = transaction.addMessages([StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
     }
 
     private func seed(_ transaction: Transaction, _ peer: Peer) {
@@ -123,6 +123,19 @@ final class TopicReadTests: FolderTests {
                 XCTAssertEqual(after.list, 2)
             }
         }
+    }
+
+    func testAReadUpToAnOutgoingMessageLeavesANewerIncomingOneUnread() throws {
+        let answered: (Transaction) -> Void = { transaction in
+            self.add(transaction, self.bot, 11, in: 7)
+            self.add(transaction, self.bot, 14, in: 7, flags: [])
+            self.know(transaction, self.bot, of: 16, in: 7, unread: 2)
+        }
+        XCTAssertEqual(try afterUpdate(in: bot, prepare: answered, read(7, upTo: 14, in: bot)).topics, [1, 1])
+        let chat = try afterUpdate(in: bot, prepare: answered) {
+            $0.resetIncomingReadState(groupId: .root, peerId: self.bot.id, namespace: Namespaces.Message.Cloud, maxIncomingReadId: 14, count: 0, pts: 2)
+        }
+        XCTAssertEqual(chat.topics, [1, 0])
     }
 
     func testAnOlderReadOfTheChatLeavesNewerMessagesOfItsTopicsUnread() throws {
