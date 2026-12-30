@@ -80,3 +80,62 @@ test "email validation rejects embedded spaces, trims valid addresses, and locks
     expectCall("account.verifyLoginEmail", count: 1)
     expect(stage == "code")
 }
+
+test "a code that was right counts after Cancel" {
+    scenario("slowCode")
+    handle("codeInput", args: [["kind": "submit"]])
+    handle("primary")
+    expect(stage == "email" && activeVerify == 0)
+    advance(400)
+    expectCall("ui.toast", args: ["Your email has been changed."], count: 1)
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "a late code doesn't close the window over the next address" {
+    scenario("slowCode")
+    handle("codeInput", args: [["kind": "submit"]])
+    handle("primary")
+    set(email: "other@example.test")
+    handle("primary")
+    advance(400)
+    expectCall("ui.toast", args: ["Your email has been changed."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(stage == "code")
+    handle("close")
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "a late code doesn't close the window over an address that is being typed" {
+    scenario("slowCode")
+    handle("codeInput", args: [["kind": "submit"]])
+    handle("primary")
+    type("email", ".uk")
+    advance(400)
+    expect(email == "fixture@example.test.uk" && stage == "email")
+    expectCall("ui.toast", args: ["Your email has been changed."], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a code that is answered after the window closed says nothing" {
+    scenario("slowCode")
+    handle("codeInput", args: [["kind": "submit"]])
+    handle("close")
+    advance(400)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "Cancel goes back to the address with the keyboard" {
+    scenario("code")
+    handle("primary")
+    expect(stage == "email")
+    expectCall("ui.focus", args: ["email"], count: 1)
+}
+
+test "a wrong code can be typed again at once" {
+    scenario("wrongCode")
+    handle("codeInput", args: [["kind": "submit"]])
+    advance(10)
+    expectCall("ui.shake", args: ["code"], count: 1)
+    expectCall("ui.focus", args: ["code"], count: 1)
+}
