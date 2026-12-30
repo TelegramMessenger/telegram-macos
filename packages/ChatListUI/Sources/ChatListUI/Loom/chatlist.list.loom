@@ -186,12 +186,13 @@ on reviewLogin(row, accept) {
         var failure = nil
         try { await session.review(row.reviewId, accept) } catch err { failure = err }
         limit.cancel()
-        let waited = reviewing && own == reviews
-        if waited || (failure == nil && reviewing && reviewSent == shown) {
+        let current = own == reviews
+        let waited = reviewing && current
+        if waited || (failure == nil && current && reviewing && reviewSent == shown) {
             reviewing = false
             reviews = reviews + 1
         }
-        if failure == nil && reviewShown != shown {
+        if failure == nil && (current || (!accept && reviewSent != shown)) && reviewShown != shown {
             reviewShown = shown
             if accept {
                 ui.toast(l10n("NewSessionReview.Accept.Text"), l10n("NewSessionReview.Accept.Title"), ["tap": "openSessions"])

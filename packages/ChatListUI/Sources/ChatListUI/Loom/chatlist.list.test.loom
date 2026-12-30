@@ -1086,6 +1086,29 @@ test "a refused login that is answered after 30 seconds is carried through" {
     expectCall("ui.modal", count: 1)
 }
 
+test "a late success from the first login retry is ignored" {
+    scenario("lateLogin")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(30000)
+    tap("login-revoke")
+    advance(15000)
+    expect(reviewing)
+    expectCall("ui.modal", count: 0)
+    advance(30000)
+    expect(!reviewing)
+    expectCall("ui.modal", count: 1)
+}
+
+test "an immediate login answer confirms the current review" {
+    scenario("immediateLogin")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-revoke")
+    advance(0)
+    expect(!reviewing)
+    expectCall("ui.modal", count: 1)
+}
+
 test "a late answer to the first press leaves the second one waiting" {
     scenario("twoLogins")
     set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
@@ -1102,6 +1125,24 @@ test "a late answer to the first press leaves the second one waiting" {
     advance(15000)
     expectCall("ui.modal", count: 1)
     expectCall("ui.info", count: 2)
+}
+
+test "a late accepted login does not confirm after a revoke retry" {
+    scenario("sameTwice")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-accept")
+    advance(30000)
+    tap("login-revoke")
+    expectCall("session.review", count: 2)
+    advance(15000)
+    expect(reviewing)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.modal", count: 0)
+    advance(15000)
+    expect(!reviewing)
+    expectCall("ui.info", count: 2)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.modal", count: 0)
 }
 
 test "a second refusal of a login says nothing once the first one is through" {
@@ -1124,6 +1165,7 @@ test "the answer to a refused login leaves the wait for an accepted one alone" {
     tap("login-revoke")
     advance(30000)
     tap("login-accept")
+    expectCall("session.review", count: 2)
     advance(15000)
     expect(reviewing)
     expectCall("ui.modal", count: 1)
