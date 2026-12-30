@@ -58,6 +58,10 @@ test "a public approval needs no invitation URL" {
     expect(plainText(summarySpans([["kind": "approved", "actor": ["id": "5", "title": "Ana"], "member": ["id": "9", "title": "Max"]]], true, false, "99", "1")) == "Ana was accepted to the group")
 }
 
+test "Link replacement reports both halves" {
+    expect(contains(plainText(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": ["news"], "links": ["daily"]]], false, false, "99", "1")), "Ana deactivated the link @news"))
+}
+
 test "the actor and identically named authors are linked by peer id" {
     expect(linkedNames([["peer": ["id": "3", "title": "Alex"]], ["peer": ["id": "4", "title": "Alex"]]]) == [["text": "Alex", "link": "peer:3"], ["text": " and "], ["text": "Alex", "link": "peer:4"]])
     expect(summarySpans([["kind": "join", "actor": ["id": "5", "title": "[Alex](s)"]]], true, false, "99", "1")[0] == ["text": "[Alex](s)", "link": "peer:5"])
