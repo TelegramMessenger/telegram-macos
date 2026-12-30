@@ -162,8 +162,21 @@ def measure(revision=None):
 def load(path):
     if not os.path.exists(path):
         return {}
-    with open(path) as handle:
-        return json.load(handle)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        if not isinstance(data, dict):
+            raise ValueError("expected an object")
+        if path == BASELINE:
+            def count(value):
+                return type(value) is int and value >= 0
+            if not count(data.get("total")) or not isinstance(data.get("units"), dict) or not all(count(value) for value in data["units"].values()):
+                raise ValueError("expected a non-negative integer total and unit counts")
+        elif not all(isinstance(reason, str) and reason.strip() for reason in data.values()):
+            raise ValueError("expected a non-empty reason for every allowed unit")
+        return data
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{path}: {error}") from error
 
 
 def write_baseline(data):
@@ -194,8 +207,12 @@ def main():
 
     units = measure()
     total = sum(units.values())
-    baseline = load(BASELINE)
-    allow = load(ALLOWLIST)
+    try:
+        baseline = load(BASELINE)
+        allow = load(ALLOWLIST)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
     ceilings = baseline.get("units", {})
     grown = [(unit, ceilings[unit], lines) for unit, lines in sorted(units.items())
              if unit in ceilings and lines > ceilings[unit] and unit not in allow]
