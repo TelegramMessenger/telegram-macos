@@ -1,0 +1,12 @@
+import audio
+
+state isHeard = false
+
+on invoke(input) {}
+on hear(name) {
+    audio.stop("loop", 0)
+    audio.start("loop", name, 0.01)
+}
+on listen(name) { isHeard = audio.playing("loop") && audio.playing(name) }
+
+Text("a")

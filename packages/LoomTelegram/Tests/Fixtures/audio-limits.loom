@@ -1,0 +1,7 @@
+import audio
+
+on key(code) { audio.start(code, code) }
+on play(name) { audio.play(name) }
+on stop(name) { audio.stop(name, 0) }
+
+Text("x").audio(music: "builtin:hum", voices: 30, paused: true)
