@@ -12,6 +12,7 @@ import navigate
 import app
 import colors from "telegram:colors"
 import format
+import timer from "telegram:timer"
 import leftText from "telegram:countdown"
 import markdown from "telegram:markdown"
 import text
@@ -160,6 +161,7 @@ func auctionSpans(text, color, gift, chevron) =
 
 func backdropColors(values, filter) = values == nil ? nil : map(values, value => colors.filteredHex(value, filter))
 func roundDuration(seconds) =
+    seconds >= 60 && seconds < 86400 && seconds % (seconds < 3600 ? 60 : 3600) != 0 ? timer.spelled(seconds) :
     seconds < 60 ? l10nPlural("Timer.Seconds", seconds) :
     seconds < 3600 ? l10nPlural("Timer.Minutes", floor(seconds / 60)) :
     seconds < 86400 ? l10nPlural("Timer.Hours", floor(seconds / 3600)) :
