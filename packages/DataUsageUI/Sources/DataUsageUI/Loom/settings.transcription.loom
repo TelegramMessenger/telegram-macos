@@ -69,7 +69,10 @@ on actionPicked(selection) {
     if selection.code != nil {
         emit("variantPicked", selection)
     } else {
-        emit("tapLanguage", selection.language, selection.target)
+        let row = rowForLanguage(selection.language)
+        if row != nil && contains(model.statusAction(row), selection.action) {
+            emit("tapLanguage", selection.language, selection.target)
+        }
     }
 }
 
