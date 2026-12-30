@@ -55,8 +55,8 @@ final class BusinessLoomScreensTests: XCTestCase {
             }, askName: { _, answer in answer(self.nameResult) }, saved: { self.saved += 1 }, refused: { self.refused += 1 })
         }
 
-        func save(_ text: String, in contents: ChatCustomLinkContent) {
-            contents.saveText?(ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [])) { self.closed += 1 }
+        func save(_ text: String, _ attributes: [ChatTextInputAttribute] = [], in contents: ChatCustomLinkContent) {
+            contents.saveText?(ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: attributes)) { self.closed += 1 }
         }
     }
 
@@ -75,6 +75,15 @@ final class BusinessLoomScreensTests: XCTestCase {
         server.answers[1].putCompletion()
         XCTAssertEqual([server.refused, server.saved, server.closed], [1, 1, 1])
         XCTAssertEqual(contents.text.inputText, "Prices")
+    }
+
+    func testMovingOnlyTheCursorInAChatLinkSendsNothing() {
+        let server = LinkServer(), contents = server.open()
+        XCTAssertEqual(contents.text.selectionRange, 5 ..< 5)
+        server.save("Hello", in: contents)
+        XCTAssertEqual([server.asked.count, server.saved, server.closed], [0, 0, 1])
+        server.save("Hello", [.bold(0 ..< 5)], in: contents)
+        XCTAssertEqual([server.asked.count, server.saved, server.closed], [1, 0, 1])
     }
 
     func testAChatLinkKeepsTheHalfThatAnotherDeviceChanged() {

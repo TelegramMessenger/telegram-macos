@@ -12,14 +12,14 @@ final class CallServiceTextTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        applyStrings([
+        MessageTextTestFixtures.applyStrings([
             .string(key: "ChatList.Service.VoiceChatInvitation", value: "%1$@ invited %2$@ to the voice chat"),
             .string(key: "ChatList.Service.VoiceChatInvitationByYou", value: "You invited %1$@ to the voice chat"),
         ])
     }
 
     override func tearDown() {
-        applyStrings([])
+        MessageTextTestFixtures.applyStrings([])
         super.tearDown()
     }
 
@@ -49,10 +49,6 @@ final class CallServiceTextTests: XCTestCase {
         let action = TelegramMediaAction(action: .inviteToGroupPhoneCall(callId: 1, accessHash: 1, peerIds: peerIds))
         let message = MessageTextTestFixtures.message(peerId: ada.id, author: author, media: [action], peers: peers)
         return serviceMessageText(message, accountPeerId: account.id).0
-    }
-
-    private func applyStrings(_ entries: [LocalizationEntry]) {
-        MessageTextTestFixtures.applyStrings(entries)
     }
 }
 

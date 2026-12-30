@@ -87,7 +87,7 @@ public enum BusinessLinkChats {
         }
         contents.saveText = { [weak contents] input, close in
             guard let contents, !request.isRunning else { return }
-            guard contents.text != input else { return close() }
+            guard !input.inputText.utf16.elementsEqual(contents.text.inputText.utf16) || input.messageTextEntities() != contents.text.messageTextEntities() else { return close() }
             request.isRunning = true
             request.answer.set((edit(input, nil) |> afterDisposed { [weak request] in request?.isRunning = false }).start(next: { [weak contents] _ in
                 contents?.text = input.withUpdatedRange(input.inputText.length ..< input.inputText.length)
