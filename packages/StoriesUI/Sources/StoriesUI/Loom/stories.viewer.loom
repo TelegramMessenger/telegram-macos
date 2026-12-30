@@ -242,7 +242,8 @@ func ownStoryMenu(story) = [storyMenuPin(story)]
 func storyMenuModeration(story) {
     let canDelete = story.channel && (story.delete || story.ownItem)
     return (story.channel && story.post ? [storyMenuPin(story)] : [])
-        + (story.live ? [] : [storyMenuItem(l10n("Story.Controls.Menu.StealtMode"), "stealth", "menu_eye_slash"), storyMenuArchive(story)])
+        + (story.live || story.channel ? [] : [storyMenuItem(l10n("Story.Controls.Menu.StealtMode"), "stealth", "menu_eye_slash")])
+        + (story.live ? [] : [storyMenuArchive(story)])
         + (canDelete ? [storyMenuSep(), storyMenuDanger(l10n("Message.Context.Delete"), "delete", "menu_delete")]
             : [storyMenuItem(l10n("Story.Controls.Menu.Report"), "report", "menu_report")])
 }
