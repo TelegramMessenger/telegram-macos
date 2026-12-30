@@ -17,7 +17,6 @@ loader.exec_module(lint)
 
 
 class PostboxTests(unittest.TestCase):
-    @unittest.skipUnless(sys.platform == "linux", "требуется ограничение размера файла Linux")
     def test_invalid_baseline_cannot_hide_a_new_import_or_be_rewritten(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
@@ -36,6 +35,7 @@ class PostboxTests(unittest.TestCase):
                         self.assertIn(baseline.name, errors.getvalue())
                         self.assertEqual(baseline.read_text(), payload)
 
+    @unittest.skipUnless(sys.platform == "linux", "требуется ограничение размера файла Linux")
     def test_partial_baseline_write_preserves_previous_limits(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
