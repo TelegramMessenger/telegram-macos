@@ -101,6 +101,26 @@ OtherHooks.run = run"""}
         self.assertEqual(pages.answer(result), "error Error reading")
         self.assertEqual(pages.answer(result | {"end": "hangs", "actions": {"copy"}}), "hangs")
 
+    def test_clicks_retry_unavailable_controls_once_per_theme(self):
+        attempts = {}
+
+        def run(program):
+            for page in program.pages:
+                path = page["click"]
+                result = {"end": "opened", "actions": set(), "log": pages.PageLog()}
+                if not path:
+                    result.update(answer="no controls", controls=["Save"])
+                else:
+                    attempts[program.theme] = attempts.get(program.theme, 0) + 1
+                    result["answer"] = "changed" if program.theme == "day" and attempts[program.theme] == 2 else "unavailable"
+                program.results[(page["id"], *path)] = result
+            return program
+
+        with patch.object(pages.Program, "run", run):
+            text = pages.clicks("Telegram", [{"id": "sample"}], 1, 1)
+        self.assertEqual(attempts, {"day": 2, "night": 2})
+        self.assertEqual(text, "Page\tControl\tAnswer\nsample (day)\tSave\tchanged\nsample (night)\tSave\tunavailable\n")
+
     def follow(self, *lines, ends=True, limit=30):
         program = pages.Program("Telegram", "day", [], limit)
         return program, program.follow(None, Pipe(*lines, ends=ends), [])
