@@ -595,6 +595,17 @@ test "Escape activates an unfocused Settings search" {
     expectCall("settingsRoot.open", args: ["searchFocus"])
 }
 
+test "a settings search calls a section by the name of its row in the list" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "e", results: ["items": [["id": "1", "icon": "appearance", "title": ["key": "AccountSettings.Theme"], "breadcrumbs": []],
+        ["id": "2", "icon": "general", "title": ["key": "AccountSettings.General"], "breadcrumbs": []], ["id": "3", "icon": "general", "title": ["key": "LiteMode.Title"], "breadcrumbs": []],
+        ["id": "4", "icon": "general", "title": ["key": "GeneralSettings.CallSettings.Text"], "breadcrumbs": [["key": "AccountSettings.General"]]], ["id": "5", "icon": "appearance", "title": ["text": "Dark"], "breadcrumbs": [["key": "AccountSettings.Theme"]]]], "faq": []])
+    expect(element("1").text == (element("directory-scroll").exists ? "Chat Settings" : "Appearance"))
+    expect(element("2").text == (element("directory-scroll").exists ? "Advanced" : "General"))
+    expect(element("3").text == (element("directory-scroll").exists ? "Battery and Animations" : "Power Saving"))
+    expect(element("directory-scroll").exists ? element("4").text == "Speakers and Camera" : contains(element("4").text, "Call Settings"))
+    expect(contains(element("5").text, element("directory-scroll").exists ? "Chat Settings" : "Appearance"))
+}
+
 test "a settings search names what was not found" {
     set(data: ["ready": true, "modal": true], searching: true, query: "harbour", results: nil)
     expect(!element("search_empty").exists)
