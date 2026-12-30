@@ -308,16 +308,14 @@ class BuildTests(unittest.TestCase):
     def test_a_running_helper_finishes_while_new_launches_get_its_replacement(self):
         self.helpers()
         film = self.output / "FilmService"
-        film.write_text("#!/bin/sh\nprintf 'ready\\n'\nIFS= read -r value\nprintf '%s' \"$value\"\n")
-        film.chmod(0o755)
-        replacement = self.ready / "FilmService/FilmService"
-        replacement.write_text("#!/bin/sh\nexit 0\n")
-        replacement.chmod(0o755)
-        with subprocess.Popen([film], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
+        shutil.copy2("/bin/sh", film)
+        command = ["sh", "-c", "printf 'ready\\n'\nIFS= read -r value\nprintf '%s' \"$value\""]
+        write_helper(self.ready / "FilmService/FilmService", b"#!/bin/sh\nexit 0\n")
+        with subprocess.Popen(command, executable=film, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
             self.assertEqual(running.stdout.readline(), b"ready\n")
             build.place_helpers(self.output, self.ready)
             self.assertIsNone(running.poll())
-            self.assertEqual(subprocess.check_output([film], input=b"new", timeout=5), b"")
+            self.assertEqual(subprocess.check_output(command, executable=film, input=b"new", timeout=5), b"")
             self.assertEqual(running.communicate(b"old", timeout=5)[0], b"old")
             self.assertEqual(running.returncode, 0)
 
