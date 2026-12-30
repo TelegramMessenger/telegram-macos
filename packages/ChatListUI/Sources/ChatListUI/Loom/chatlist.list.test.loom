@@ -1047,4 +1047,6 @@ test "a collapsed archive keeps its unread badge" {
 test "a long refusal stays inside the session card" {
     scenario("narrowSession")
     expect(element("session-revoke").frame.x + element("session-revoke").frame.width <= 292)
+    expect(element("session-accept").frame.x + element("session-accept").frame.width < element("session-revoke").frame.x)
+    expect(element("session-revoke").frame.y + element("session-revoke").frame.height <= element("session-card").frame.y + element("session-card").frame.height)
 }

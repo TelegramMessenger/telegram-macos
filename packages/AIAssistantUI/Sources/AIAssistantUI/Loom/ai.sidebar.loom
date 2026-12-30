@@ -271,7 +271,7 @@ component SidebarItem(row, section, projectChat = false) {
     let image = section == "groups" ? row.groupImage : row.image ?? row.peerImage ?? (projectChat ? nil : row.agentImage ?? row.groupImage)
     VStack(spacing: 0) {
         SidebarRow(id, rowTitle(row), rowSymbol(row, section, kind), row.paused ? "secondary" : "text",
-            selected: selected, unread: row.unread ?? 0, detail: kind == "task" ? taskDetail(row) : kind == "hook" && first(model.hooks, hook => hook.id == row.id).title == "" ? "" : (section == "groups" ? row.preview : row.detail) ?? "",
+            selected: selected, unread: row.unread ?? 0, detail: kind == "task" ? taskDetail(row) : row.eventAsTitle ? "" : (section == "groups" ? row.preview : row.detail) ?? "",
             busy: !projectChat && row.busy, image: image, avatar: section == "groups" ? row.groupAvatar : row.avatar,
             indent: projectChat ? 20 : 0, project: kind == "project" ? row.id : nil,
             removable: kind == "task" && row.status != "running", task: row.id, detailWidth: kind == "task" || kind == "automation" ? 140 : 90)

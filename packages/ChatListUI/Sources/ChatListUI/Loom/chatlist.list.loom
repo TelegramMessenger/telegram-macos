@@ -1221,14 +1221,16 @@ func sessionLayout(labels, width, scale) {
     let available = max(1, width - 40)
     let title = sessionCaption(labels.title, available, 14, "medium", "text")
     let info = sessionCaption(labels.info, available, 13, "regular", "grayText")
-    let accept = sessionCaption(labels.accept, nil, 13, "medium", "accent")
-    let revoke = sessionCaption(labels.revoke, nil, 13, "medium", "red")
     let card = width - 10
     let half = card / 2
-    return ["height": title.height + info.height + 64, "cardWidth": card, "buttonsY": title.height + info.height + 24,
+    let buttonWidth = max(1, floor(half - 16))
+    let accept = sessionCaption(labels.accept, buttonWidth, 13, "medium", "accent")
+    let revoke = sessionCaption(labels.revoke, buttonWidth, 13, "medium", "red")
+    let buttonsY = title.height + info.height + 24
+    return ["height": buttonsY + max(20, max(accept.height, revoke.height)) + 20, "cardWidth": card, "buttonsY": buttonsY,
         "title": [...title, "x": round((card - title.width) / 2)], "info": [...info, "x": round((card - info.width) / 2)],
         "accept": [...accept, "x": floor(scale * (half - accept.width) / 2) / scale],
-        "revoke": [...revoke, "x": min(floor(scale * (half + (half - revoke.width) / 2)) / scale, card - revoke.width - 8)]]
+        "revoke": [...revoke, "x": floor(scale * (half + (half - revoke.width) / 2)) / scale]]
 }
 
 func sessionLayoutFor(row) {
