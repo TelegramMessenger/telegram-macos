@@ -91,6 +91,10 @@ test "a change of the links names the ones that were switched on or off" {
     expect(last(summarySpans([["kind": "links", "actor": ["id": "5", "title": "Ana"], "prevLinks": [], "links": ["daily"]]], false, false, "99", "1")) == ["text": "@daily", "link": "@daily"])
 }
 
+test "simultaneous profile edits include the emoji" {
+    expect(plainText(summarySpans([["kind": "profileColor", "actor": ["id": "5", "title": "Ana"], "prevColor": 1, "color": 2, "icon": 8]], true, false, "99", "1")) == "Ana changed the profile color\nAna changed the background emoji of the profile")
+}
+
 test "a new volume names the person and the volume, a renewed subscription its end" {
     expect(plainText(summarySpans([["kind": "callVolume", "actor": ["id": "5", "title": "Ana"], "member": ["id": "9", "title": "Max"], "volume": 4950]], true, false, "99", "1")) == "Ana set the volume of Max in a video chat to 50%")
     expect(summarySpans([["kind": "callVolume", "actor": ["id": "5", "title": "Ana"], "volume": 4950]], true, false, "99", "1") == [])

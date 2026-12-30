@@ -64,6 +64,7 @@ func serviceMessage(e) {
         : e.kind == "autoTranslation" ? (e.enabled ? l10n("Channel.EventLog.Service.EnableAutoTranslation", actor) : l10n("Channel.EventLog.Service.DisableAutoTranslation", actor))
         : e.kind == "emojiPack" ? (e.enabled ? l10n("EventLog.Service.ChangedEmojiPack", actor) : l10n("EventLog.Service.RemovedEmojiPack", actor))
         : e.kind == "emojiStatus" ? (e.enabled ? l10n("EventLog.Service.ChangedEmojiStatus", actor) : l10n("EventLog.Service.RemovedEmojiStatus", actor))
+        : e.kind == "profileColor" && e.enabled && e.iconChanged ? l10n("EventLog.Service.ChangedProfileColor", actor) + "\n" + l10n("EventLog.Service.ChangedProfileEmoji", actor)
         : e.kind == "profileColor" ? (e.enabled ? l10n("EventLog.Service.ChangedProfileColor", actor) : l10n("EventLog.Service.ChangedProfileEmoji", actor))
         : e.kind == "linkActivated" ? (l10n("EventLog.Service.ActivatedLink", actor, detail))
         : e.kind == "linkDeactivated" ? (l10n("EventLog.Service.DeactivatedLink", actor, detail))
@@ -191,7 +192,7 @@ func summarySpans(events, group, expanded, account, id) {
     let kind = serviceKind(e, group)
     let empty = kind == "subscription" ? e.until == nil : kind == "nameColor" ? e.prevIcon == e.icon : (kind == "historyTTL" || kind == "slowMode") && (e.seconds ?? 0) <= 0
     let sentence = serviceMessage(["kind": kind, "actor": "§actor§", "group": group, "detail": empty ? "" : "§detail§", "extra": "§extra§",
-        "count": count(events), "enabled": serviceEnabled(e, kind, expanded, account), "same": e.equalMedia])
+        "count": count(events), "iconChanged": e.prevIcon != e.icon, "enabled": serviceEnabled(e, kind, expanded, account), "same": e.equalMedia])
     return e.actor == nil || contains(["promotion", "restriction", "rank", "defaults"], kind) ? []
         : linkedSentence(sentence, ["actor": [peerSpan(e.actor, false)], "detail": detailSpans(e, kind, events), "extra": [kind == "callVolume" ? plainSpan(str(round(e.volume / 100)) + "%") : peerSpan(e.member, false)]], "toggle:" + id)
 }
