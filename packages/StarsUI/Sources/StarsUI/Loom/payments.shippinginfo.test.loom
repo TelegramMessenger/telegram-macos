@@ -66,3 +66,25 @@ test "the countries follow the alphabet of the language" {
     tap("country")
     expectCall("ui.pickValue", args: ["countryPicked", "Country", "AT", [["id": "AT", "title": "Österreich"], ["id": "ZW", "title": "Simbabwe"]]], count: 1)
 }
+
+test "a required name of only spaces shakes the field and is not sent" {
+    scenario("full")
+    set(name: "   ")
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("payments.validate", count: 0)
+}
+
+test "a street and a city of only spaces are not accepted, and spaces around a field are not sent" {
+    scenario("full")
+    set(address1: "   ")
+    handle("primary")
+    expectCall("ui.shake", args: ["address1"], count: 1)
+    set(address1: " 1 Infinite Loop ", city: "    ")
+    handle("primary")
+    expectCall("ui.shake", args: ["city"], count: 1)
+    expectCall("payments.validate", count: 0)
+    set(city: " Cupertino ")
+    handle("primary")
+    expect(state("request").info.address1 == "1 Infinite Loop" && state("request").info.city == "Cupertino")
+}
