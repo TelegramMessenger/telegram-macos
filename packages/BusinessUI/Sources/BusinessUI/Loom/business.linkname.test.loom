@@ -69,7 +69,8 @@ test "a link name of only spaces is not sent, and spaces around a name are dropp
 
 test "spaces around a typed link name are not part of the name or of its limit" {
     handle("appear")
-    set(name: " " + padEnd("", 32, "a") + " ")
+    type("name", " " + padEnd("", 32, "a") + " ")
+    expect(name == " " + padEnd("", 32, "a") + " ")
     handle("primary")
     expectCall("ui.shake", count: 0)
     expectCall("ui.done", args: [padEnd("", 32, "a")], count: 1)

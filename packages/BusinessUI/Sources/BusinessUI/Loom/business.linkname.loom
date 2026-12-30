@@ -36,5 +36,5 @@ on primary() {
 
 FormPage(sections: [
     ["footer": l10n("Business.Links.Name.Info"), "rows": [
-        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("Business.Links.Name.Placeholder"), "limit": 32]]]
+        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("Business.Links.Name.Placeholder")]]]
 ])
