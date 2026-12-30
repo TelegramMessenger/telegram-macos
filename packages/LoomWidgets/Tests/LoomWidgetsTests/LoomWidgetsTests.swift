@@ -80,6 +80,12 @@ final class LoomWidgetsTests: XCTestCase {
         XCTAssertEqual(LoomWidgetPayload.parse(source: "Text(\"a\")", version: 1, stateJSON: "[1]"), .failure(.badState))
     }
 
+    func testAWidgetThatBreaksItsRulesDoesNotOpen() throws {
+        let document = try LoomCompiler.compile("Media(\"avatar:1\")")
+        let view = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: .zero)
+        XCTAssertNotNil(view.limitExceeded)
+    }
+
     func testWidgetCannotCallAppOrAccountLibraries() throws {
         for source in [
             "import telegram\nstate c = nil from telegram.contacts.list()\nText(\"x\")",

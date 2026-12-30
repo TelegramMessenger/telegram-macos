@@ -24,10 +24,6 @@ public final class LoomWidgetCompiler {
 
     public static let cacheLimit = 32
 
-    public static func validate(_ document: Document) throws {
-        try LoomWidgetProfile.validate(document)
-    }
-
     private let compile: (LoomWidgetPackage) throws -> Document
     private let queue = DispatchQueue(label: "loom-widget-compiler", qos: .userInitiated)
     private var cache: [String: Outcome] = [:]
@@ -79,7 +75,7 @@ public final class LoomWidgetCompiler {
             let outcome: Outcome
             do {
                 let document = try compile(package)
-                try LoomWidgetCompiler.validate(document)
+                try LoomWidgetProfile.validate(document)
                 outcome = .ready(document)
             } catch let failure as LoomCompilation.Failure {
                 outcome = .failed(failure.message)
