@@ -123,3 +123,23 @@ test "a nil entities list stays empty and late input after submit is ignored" {
     handle("input", args: ["factCheck", "Late", [["type": "bold", "offset": 0, "length": 4]]])
     expect(entities == [])
 }
+
+test "a fact check of only spaces and empty lines is not sent" {
+    set(configuredLimit: nil, urlPrefix: nil, text: "  \n ")
+    handle("input", args: ["factCheck", "  \n ", []])
+    expect(state("button") == ["title": "Modal.Done", "enabled": false, "destructive": false])
+    handle("primary")
+    expectCall("ui.shake", args: ["factCheck"], count: 1)
+    expectCall("messages.setFactCheck", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a loaded fact check replaced by spaces is removed, not saved blank" {
+    scenario("filled")
+    set(text: "   ")
+    handle("input", args: ["factCheck", "   ", []])
+    expect(state("button") == ["title": "Modal.Remove", "enabled": true, "destructive": true])
+    handle("primary")
+    expectCall("messages.setFactCheck", count: 0)
+    expectCall("messages.removeFactCheck", args: ["-1001234567890", 42], count: 1)
+}
