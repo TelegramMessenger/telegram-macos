@@ -31,7 +31,7 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
             backend.privacyChanges.send(backend.engine.privacy.updateAccountRemovalTimeout(timeout: Int32(seconds)), as: "accountTimeout", for: ["accountTimeout"])
             context.privacyStore?.updatePrivacySettings { $0.accountRemovalTimeout = Int32(seconds) }
         case let .setSecretPreview(on): AccountPreferences(context.account.id.int64).secretChatWebPreviewAvailable = on
-        case let .setSuggestions(enabled): _ = (context.engine.peers.updateRecentPeersEnabled(enabled: enabled) |> then(enabled ? (context.engine.peers.managedUpdatedRecentPeers() |> take(1)) : Signal<Void, NoError>.complete())).start()
+        case let .setSuggestions(enabled): backend.privacyChanges.send(context.engine.peers.updateRecentPeersEnabled(enabled: enabled) |> afterCompleted { [peers = context.engine.peers] in if enabled { _ = (peers.managedUpdatedRecentPeers() |> take(1)).start() } }, as: "topPeers", for: ["topPeers"])
         default: return false
         }
         return true
@@ -89,10 +89,7 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
     }
 
     deinit {
-        currentInfoDisposable.dispose()
-        twoStepDisposable.dispose()
-        passkeysDisposable.dispose()
-        loginEmailDisposable.dispose()
+        [currentInfoDisposable, twoStepDisposable, passkeysDisposable, loginEmailDisposable].forEach { $0.dispose() }
     }
 
     private func initialRecord() -> Value {

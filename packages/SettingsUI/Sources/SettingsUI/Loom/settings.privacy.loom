@@ -34,6 +34,7 @@ state ready = nil
 state busy = ""
 state secretChoice = nil
 state sensitiveChoice = nil
+state sendingSensitive = false
 
 func loaded() = data.loaded == true && defaultTimer != nil && archiveState != nil && premium != nil && locale != nil && theme != nil
 func privacyUnavailable() = privacyWaitExpired && data.privacy == nil
@@ -57,7 +58,7 @@ on change(name) {
 on reappear() { account.refreshTwoStep() }
 on loginEmailSet(done) { account.refreshTwoStep() }
 on changeEmail() { ui.modal("passkeys.setup_email", ["hasPattern": data.emailPattern != nil], "loginEmailSet", ["source": "loginEmail"]) }
-on suggestionsOff() { account.setSuggestions(false) }
+on suggestionsOff() { if !contains(sending, "topPeers") { account.setSuggestions(false) } }
 on disabled(id) { }
 on clearDraftsConfirmed() {
     if busy == "" {
@@ -157,20 +158,27 @@ func shimmerWidth(id) = ["phoneNumber": 74, "presence": 68, "groupInvitations": 
 func archiveOn() = archiveState.automaticallyArchiveAndMuteNonContacts ?? false
 func showArchive() = archiveAvailable == true || premium == true || archiveOn() || archiveTouched
 
+func sendSensitive(on, confirmed) {
+    let outcome = await race(dataStorage.setSensitive(on, confirmed), time.sleep(saveReplyTimeout))
+    return outcome == true ? ["kind": "timeout"] : outcome
+}
+
 func setSensitive(on) {
-    let outcome = await dataStorage.setSensitive(on, false)
-    if outcome.kind == "done" { sensitiveChoice = on }
-    else if outcome.kind == "refused" { ui.info(l10n("UnknownError")) }
-    else if outcome.kind == "verifyAgain" { ui.toast(l10n("DataAndStorage.VerifyAgain.Error", dates.mediumDate(outcome.until, outcome.now, outcome.dates ?? locale.dates))) }
+    sendingSensitive = true
+    var outcome = await sendSensitive(on, false)
+    if outcome.kind == "verifyAgain" { ui.toast(l10n("DataAndStorage.VerifyAgain.Error", dates.mediumDate(outcome.until, outcome.now, outcome.dates ?? locale.dates))) }
     else if outcome.kind == "verify" { ui.open("account.verifyage", ["country": outcome.country ?? ""], "modal") }
     else if outcome.kind == "confirm" {
         let confirmed = await ui.confirm(l10n("DataAndStorage.SensitiveContent.Confirm.Header"), l10n("DataAndStorage.SensitiveContent.Confirm.Text"), l10n("DataAndStorage.SensitiveContent.Confirm.Ok"))
         if confirmed {
-            let sent = await dataStorage.setSensitive(true, true)
-            if sent.kind == "done" { sensitiveChoice = true }
-            else { ui.info(l10n("UnknownError")) }
+            outcome = await sendSensitive(true, true)
+            if outcome.kind != "done" && outcome.kind != "timeout" { outcome = ["kind": "refused"] }
         }
     }
+    if outcome.kind == "done" { sensitiveChoice = on }
+    else if outcome.kind == "refused" { ui.info(l10n("UnknownError")) }
+    else if outcome.kind == "timeout" { ui.info(l10n("Login.ConnectionError.Info")) }
+    sendingSensitive = false
 }
 
 on toggle(id) {
@@ -178,8 +186,8 @@ on toggle(id) {
         archiveTouched = true
         archive.set("automaticallyArchiveAndMuteNonContacts", !archiveOn())
     }
-    if id == "sensitive" { setSensitive(!sensitiveOn()) }
-    if id == "topPeers" && data.loaded {
+    if id == "sensitive" && !sendingSensitive { setSensitive(!sensitiveOn()) }
+    if id == "topPeers" && data.loaded && !contains(sending, "topPeers") {
         if data.suggestions {
             ui.confirm("suggestionsOff", nil, l10n("Suggest.Frequent.Contacts.Alert"))
         } else {
@@ -310,7 +318,7 @@ component PrivacyPage(sections) {
 }
 
 func contactsSection(hidden) = ["hidden": hidden, "header": groupedSecurity ? l10n("FrequentContacts.Actions.FrequentContacts") : nil, "tight": true, "footer": l10n("Suggest.Frequent.Contacts.Desc"), "rows": [
-        ["kind": "switch", "id": "topPeers", "title": groupedSecurity ? l10n("PrivacySettings.Desktop.Suggest") : l10n("Suggest.Frequent.Contacts"), "on": data.suggestions == true, "enabled": data.loaded == true, "controlled": true]]]
+        ["kind": "switch", "id": "topPeers", "title": groupedSecurity ? l10n("PrivacySettings.Desktop.Suggest") : l10n("Suggest.Frequent.Contacts"), "on": data.suggestions == true, "enabled": data.loaded == true, "controlled": true, "pending": contains(sending, "topPeers")]]]
 
 PrivacyPage(sections: [
     ["hidden": !groupedSecurity, "inset": 34, "tight": true, "header": l10n("PrivacySettings.SecurityHeader"), "footer": l10n("PrivacySettings.Desktop.SessionsAbout"), "rows": [
@@ -339,7 +347,7 @@ PrivacyPage(sections: [
     ["header": l10n("PrivacySettings.DeleteAccountHeader"), "tight": true, "footer": groupedSecurity ? nil : l10n("PrivacySettings.DeleteAccountDescription"), "rows": [["kind": "accountTimeout", "id": "accountTimeout"]]],
     ["hidden": showAdvanced(), "rows": [["kind": "action", "id": "advanced", "title": l10n("AccountSettings.Advanced")]]],
     ["hidden": !showAdvanced() || !(!data.appStore && data.canAdjustSensitiveContent), "header": l10n("PrivacyAndSecurity.SensitiveHeader"), "tight": true, "footer": l10n("PrivacyAndSecurity.SensitiveDesc"), "rows": [
-        ["kind": "switch", "id": "sensitive", "title": l10n("PrivacyAndSecurity.SensitiveText"), "on": sensitiveOn(), "controlled": true]]],
+        ["kind": "switch", "id": "sensitive", "title": l10n("PrivacyAndSecurity.SensitiveText"), "on": sensitiveOn(), "controlled": true, "pending": sendingSensitive]]],
     contactsSection(groupedSecurity),
     ["hidden": !showAdvanced(), "header": l10n("PrivacyAndSecurity.ClearCloudDraftsHeader"), "tight": true, "rows": [
         ["kind": "security", "id": "hiddenChats", "hidden": !groupedSecurity],

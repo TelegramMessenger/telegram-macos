@@ -209,3 +209,37 @@ test "deleting cloud drafts gives the row back after 30 seconds without an answe
     expect(busy == "")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
 }
+
+test "frequent contacts are asked about once while Telegram hasn't answered" {
+    set(data: ["loaded": true, "suggestions": true], sending: ["topPeers"])
+    handle("toggle", args: ["topPeers"])
+    expectCall("ui.confirm", count: 0)
+    set(data: ["loaded": true, "suggestions": false])
+    handle("toggle", args: ["topPeers"])
+    expectCall("account.setSuggestions", count: 0)
+    set(sending: [])
+    handle("toggle", args: ["topPeers"])
+    expectCall("account.setSuggestions", args: [true], count: 1)
+}
+
+test "sensitive content is sent once while Telegram hasn't answered and comes back after 30 seconds" {
+    scenario("noAnswer")
+    set(data: ["loaded": true, "canAdjustSensitiveContent": true, "sensitiveContentEnabled": false])
+    handle("toggle", args: ["sensitive"])
+    handle("toggle", args: ["sensitive"])
+    expectCall("dataStorage.setSensitive", count: 1)
+    advance(30000)
+    expectCall("ui.info", count: 1)
+    handle("toggle", args: ["sensitive"])
+    expectCall("dataStorage.setSensitive", count: 2)
+}
+
+test "a refusal after the age question is explained and the switch can be used again" {
+    scenario("ageAgreed")
+    set(data: ["loaded": true, "canAdjustSensitiveContent": true, "sensitiveContentEnabled": false])
+    handle("toggle", args: ["sensitive"])
+    expectCall("dataStorage.setSensitive", args: [true, false], count: 1)
+    expectCall("dataStorage.setSensitive", args: [true, true], count: 1)
+    expectCall("ui.info", count: 1)
+    expect(!sensitiveOn() && !sendingSensitive)
+}
