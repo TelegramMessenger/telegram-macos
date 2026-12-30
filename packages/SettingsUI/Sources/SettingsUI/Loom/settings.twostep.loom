@@ -27,6 +27,10 @@ state hasSecureValues = false
 state pwdLength = 0
 state code = ""
 state checking = false
+state awaited = ""
+state editorOpen = false
+state removalDeferred = false
+state limit = nil
 state error = ""
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false, "hidden": true]
 state now = 0 from time.now(1000, config.resetAt > floor(now))
@@ -53,6 +57,27 @@ on appear() {
     bar = doneBar()
 }
 
+func begin(reply) {
+    checking = true
+    awaited = reply
+    bar = doneBar()
+    limit.cancel()
+    limit = after(refusals.saveReplyTimeout / 1000) {
+        checking = false
+        bar = doneBar()
+        ui.info(refusals.refusal("timeout"))
+    }
+}
+
+func replaced(reply) = awaited != "" && awaited != reply
+
+func refresh(changed) { if changed { account.twoStepConfiguration("configured") } }
+
+func answered() {
+    checking = false
+    limit.cancel()
+}
+
 on configured(c) {
     config = c
     bar = doneBar()
@@ -70,10 +95,10 @@ on done() {
         ui.beep()
     } else {
         if codeEntry() {
-            if code == "" { ui.shake("code") } else { checking = true; error = ""; account.twoStepConfirmEmail("emailConfirmed", code) }
+            if code == "" { ui.shake("code") } else { error = ""; begin("emailConfirmed"); account.twoStepConfirmEmail("emailConfirmed", code) }
         }
         if passwordEntry() {
-            if pwdLength == 0 { ui.shake("password") } else { checking = true; error = ""; account.twoStepCheck("checked") }
+            if pwdLength == 0 { ui.shake("password") } else { error = ""; begin("checked"); account.twoStepCheck("checked") }
         }
         if mode == "access" && config.set == false && config.pendingEmail == nil { emit("setup") }
     }
@@ -85,6 +110,10 @@ on open(id) {
         ui.beep()
     } else {
         if id == "setPassword" { emit("setup") }
+        if id == "change" || id == "email" || id == "enterCode" {
+            editorOpen = true
+            if awaited == "disabled" { awaited = "editor" }
+        }
         if id == "change" { ui.publish(["settings.twostep.entry", entry("change", "entry"), false, true, l10n("TwoStepAuth.ChangePassword")]) }
         if id == "remove" { ui.confirm("disableConfirmed", nil, l10n("TwoStepAuth.Confirm.DisablePassword") + (hasSecureValues ? "\n\n" + l10n("SecureId.Warning.DataLost") : "")) }
         if id == "email" { ui.publish(["settings.twostep.entry", entry("setupEmail", "email"), false, true, l10n("TwoStepAuth.SetupEmailTitle")]) }
@@ -97,7 +126,8 @@ on setup() {
 }
 
 on checked(r) {
-    checking = false
+    if replaced("checked") { return }
+    answered()
     if r.error == "" {
         ui.publish(["settings.twostep", manage(r.email != "", r.pendingEmail != nil, r.pendingEmail.pattern ?? "", r.pendingEmail.codeLength ?? 0, r.hasSecureValues), true, true])
     } else {
@@ -108,7 +138,11 @@ on checked(r) {
 }
 
 on emailConfirmed(e) {
-    checking = false
+    if replaced("emailConfirmed") {
+        refresh(e == "")
+        return
+    }
+    answered()
     if e == "" {
         ui.publish(["settings.twostep", ["mode": "access", "config": passwordSet(true)], true, true, nil, "settings.privacy.two_step.password"])
         code = ""
@@ -127,32 +161,36 @@ on link(url) {
         if config.resetAt > floor(now) { ui.confirm("cancelResetConfirmed", l10n("TwoStepAuth.CancelReset.Confirm"), l10n("TwoStepAuth.CancelReset.Text"), l10n("Alert.Yes"), false, l10n("Alert.NO")) } else { emit("forgotConfirmed") }
     }
     if url == "" && !checking {
-        checking = true
-        bar = doneBar()
+        begin("aborted")
         account.twoStepAbort("aborted")
     }
 }
 
 on forgotConfirmed() {
     if passwordEntry() && !checking {
-        checking = true
-        bar = doneBar()
         if config.hasRecoveryEmail && !(config.resetAt > 0) {
+            begin("recoverySent")
             account.twoStepRecoveryCode("recoverySent")
         } else {
+            begin("resetDone")
             account.twoStepReset("resetDone")
         }
     }
 }
 
 on recoverySent(e, pattern) {
-    checking = false
+    if replaced("recoverySent") { return }
+    answered()
     bar = doneBar()
     if e == "" { ui.publish(["settings.twostep.reset", ["pattern": pattern], false, true]) } else { ui.info(refusals.refusal(e)) }
 }
 
 on resetDone(r) {
-    checking = false
+    if replaced("resetDone") {
+        refresh(r.result == "done" || r.result == "waiting")
+        return
+    }
+    answered()
     bar = doneBar()
     if r.result == "done" {
         config = notSet()
@@ -173,34 +211,59 @@ on createPassword() {
 
 on cancelResetConfirmed() {
     if !checking {
-        checking = true
-        bar = doneBar()
+        begin("resetDeclined")
         account.twoStepDeclineReset("resetDeclined")
     }
 }
 
 on resetDeclined(c) {
-    checking = false
+    if replaced("resetDeclined") {
+        refresh(true)
+        return
+    }
+    answered()
     config = c
     bar = doneBar()
 }
 
 on aborted(e) {
-    checking = false
+    if replaced("aborted") {
+        refresh(e == "")
+        return
+    }
+    answered()
     bar = doneBar()
     if e == "" { ui.publish(["settings.twostep", ["mode": "access", "config": notSet()], true, true]) } else { ui.info(refusals.refusal(e)) }
 }
 
 on disableConfirmed() {
     if !checking {
-        checking = true
-        bar = doneBar()
+        begin("disabled")
         account.twoStepDisable("disabled")
     }
 }
 
+func reconcileRemoval() {
+    removalDeferred = editorOpen
+    if !editorOpen {
+        mode = "access"
+        config = notSet()
+        bar = doneBar()
+        account.twoStepConfiguration("configured")
+    }
+}
+
+on reappear() {
+    editorOpen = false
+    if removalDeferred { reconcileRemoval() }
+}
+
 on disabled(e) {
-    checking = false
+    if replaced("disabled") {
+        if e == "" { reconcileRemoval() }
+        return
+    }
+    answered()
     bar = doneBar()
     if e == "" {
         ui.publish(["settings.twostep", ["mode": "access", "config": notSet()], true, true])
