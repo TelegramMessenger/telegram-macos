@@ -132,16 +132,17 @@ public enum LoomScreenSource {
         let id: String
     }
     private static let exportedDefaultsLock = NSLock()
+    private static func withExportLock<T>(_ body: () -> T) -> T {
+        exportedDefaultsLock.lock()
+        defer { exportedDefaultsLock.unlock() }
+        return body()
+    }
     private static var exportedDefaults = Set<ExportKey>(), imageNames: [String: [String]] = [:]
     private static func claimDefaultExport(_ key: ExportKey) -> Bool {
-        exportedDefaultsLock.lock()
-        defer { exportedDefaultsLock.unlock() }
-        return exportedDefaults.insert(key).inserted
+        withExportLock { exportedDefaults.insert(key).inserted }
     }
     private static func releaseDefaultExport(_ key: ExportKey) {
-        exportedDefaultsLock.lock()
-        defer { exportedDefaultsLock.unlock() }
-        exportedDefaults.remove(key)
+        withExportLock { exportedDefaults.remove(key) }
     }
     static func forgetImageNames(_ ids: Set<String>) { imageNames = imageNames.filter { !ids.contains($0.key) } }
     static func prefetchImages(_ id: String?, _ document: Document, asyncInDebug: Bool, prefetch: @escaping ([String]) -> Void) {

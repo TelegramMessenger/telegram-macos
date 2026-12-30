@@ -51,6 +51,16 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { fatalError("Unexpected window access") }, loomEnvironment: { _ in make() })
     }
 
+    #if DEBUG
+    private func withExportQueue<T>(_ label: String, _ body: (DispatchQueue) throws -> T) rethrows -> T {
+        let queue = DispatchQueue(label: label)
+        let previousQueue = LoomScreenSource.exportQueueForTesting
+        LoomScreenSource.exportQueueForTesting = queue
+        defer { LoomScreenSource.exportQueueForTesting = previousQueue }
+        return try body(queue)
+    }
+    #endif
+
     private func openInnerPage() throws -> (LoomInnerPage, LoomScreenController, Window) {
         let host = UITestBootstrap.window(frame.width, frame.height)
         let controller = try LoomScreenController(.binary(LoomCompiler.compile("on key(name) {}\nText(\"Embedded\")").encoded()), environment: makeEnvironment())
@@ -101,24 +111,22 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let id = "test.embedded.export-\(UUID().uuidString)"
         let sourceText = "Text(\"Exported\")"
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let queue = DispatchQueue(label: "loom.embedded.export-test")
-        let gate = DispatchSemaphore(value: 0)
-        queue.async { gate.wait() }
-        var gateSignaled = false
-        defer { if !gateSignaled { gate.signal() } }
-        let previousQueue = LoomScreenSource.exportQueueForTesting
-        LoomScreenSource.exportQueueForTesting = queue
-        defer { LoomScreenSource.exportQueueForTesting = previousQueue }
-        let environment = makeEnvironment(overrides: root)
-        let source = LoomScreenSource.screen(id: id, bundled: sourceText)
-        _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame))
+        try withExportQueue("loom.embedded.export-test") { queue in
+            let gate = DispatchSemaphore(value: 0)
+            queue.async { gate.wait() }
+            var gateSignaled = false
+            defer { if !gateSignaled { gate.signal() } }
+            let environment = makeEnvironment(overrides: root)
+            let source = LoomScreenSource.screen(id: id, bundled: sourceText)
+            _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame))
 
-        let exported = root.appendingPathComponent("\(id).default.loom")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: exported.path))
-        gate.signal()
-        gateSignaled = true
-        queue.sync {}
-        XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), sourceText)
+            let exported = root.appendingPathComponent("\(id).default.loom")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: exported.path))
+            gate.signal()
+            gateSignaled = true
+            queue.sync {}
+            XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), sourceText)
+        }
     }
 
     func testEmbeddedScreenExportsDefaultSourcePerOverrideDirectory() throws {
@@ -128,28 +136,26 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let second = root.appendingPathComponent("second", isDirectory: true)
         try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
-        let queue = DispatchQueue(label: "loom.embedded.export-directories-test")
-        let gate = DispatchSemaphore(value: 0)
-        queue.async { gate.wait() }
-        var gateSignaled = false
-        defer { if !gateSignaled { gate.signal() } }
-        let previousQueue = LoomScreenSource.exportQueueForTesting
-        LoomScreenSource.exportQueueForTesting = queue
-        defer { LoomScreenSource.exportQueueForTesting = previousQueue }
+        try withExportQueue("loom.embedded.export-directories-test") { queue in
+            let gate = DispatchSemaphore(value: 0)
+            queue.async { gate.wait() }
+            var gateSignaled = false
+            defer { if !gateSignaled { gate.signal() } }
 
-        let source = LoomScreenSource.screen(id: id, bundled: sourceText)
-        _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: first), account: nil, frame: frame))
-        let firstExport = first.appendingPathComponent("\(id).default.loom")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: firstExport.path))
-        gate.signal()
-        gateSignaled = true
-        queue.sync {}
-        XCTAssertEqual(try String(contentsOf: firstExport, encoding: .utf8), sourceText)
+            let source = LoomScreenSource.screen(id: id, bundled: sourceText)
+            _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: first), account: nil, frame: frame))
+            let firstExport = first.appendingPathComponent("\(id).default.loom")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: firstExport.path))
+            gate.signal()
+            gateSignaled = true
+            queue.sync {}
+            XCTAssertEqual(try String(contentsOf: firstExport, encoding: .utf8), sourceText)
 
-        _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: second), account: nil, frame: frame))
-        let secondExport = second.appendingPathComponent("\(id).default.loom")
-        queue.sync {}
-        XCTAssertEqual(try String(contentsOf: secondExport, encoding: .utf8), sourceText)
+            _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: second), account: nil, frame: frame))
+            let secondExport = second.appendingPathComponent("\(id).default.loom")
+            queue.sync {}
+            XCTAssertEqual(try String(contentsOf: secondExport, encoding: .utf8), sourceText)
+        }
     }
 
     func testEmbeddedScreenRefreshesDefaultSourceWhenReopened() throws {
@@ -157,21 +163,18 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let firstSource = "Text(\"First\")"
         let secondSource = "Text(\"Second\")"
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let queue = DispatchQueue(label: "loom.embedded.export-refresh-test")
-        let previousQueue = LoomScreenSource.exportQueueForTesting
-        LoomScreenSource.exportQueueForTesting = queue
-        defer { LoomScreenSource.exportQueueForTesting = previousQueue }
+        try withExportQueue("loom.embedded.export-refresh-test") { queue in
+            let first = LoomScreenSource.screen(id: id, bundled: firstSource)
+            _ = try XCTUnwrap(LoomEmbeddedScreen(first, environment: makeEnvironment(overrides: root), account: nil, frame: frame))
+            queue.sync {}
+            let exported = root.appendingPathComponent("\(id).default.loom")
+            XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), firstSource)
 
-        let first = LoomScreenSource.screen(id: id, bundled: firstSource)
-        _ = try XCTUnwrap(LoomEmbeddedScreen(first, environment: makeEnvironment(overrides: root), account: nil, frame: frame))
-        queue.sync {}
-        let exported = root.appendingPathComponent("\(id).default.loom")
-        XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), firstSource)
-
-        let second = LoomScreenSource.screen(id: id, bundled: secondSource)
-        _ = try XCTUnwrap(LoomEmbeddedScreen(second, environment: makeEnvironment(overrides: root), account: nil, frame: frame))
-        queue.sync {}
-        XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), secondSource)
+            let second = LoomScreenSource.screen(id: id, bundled: secondSource)
+            _ = try XCTUnwrap(LoomEmbeddedScreen(second, environment: makeEnvironment(overrides: root), account: nil, frame: frame))
+            queue.sync {}
+            XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), secondSource)
+        }
     }
 
     func testEmbeddedScreenRetriesDefaultExportAfterWriteFailure() throws {
@@ -179,21 +182,18 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let sourceText = "Text(\"Exported\")"
         let blocked = root.appendingPathComponent("blocked")
         try Data().write(to: blocked)
-        let queue = DispatchQueue(label: "loom.embedded.export-retry-test")
-        let previousQueue = LoomScreenSource.exportQueueForTesting
-        LoomScreenSource.exportQueueForTesting = queue
-        defer { LoomScreenSource.exportQueueForTesting = previousQueue }
+        try withExportQueue("loom.embedded.export-retry-test") { queue in
+            let source = LoomScreenSource.screen(id: id, bundled: sourceText)
+            _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: blocked), account: nil, frame: frame))
+            queue.sync {}
+            XCTAssertFalse(FileManager.default.fileExists(atPath: blocked.appendingPathComponent("\(id).default.loom").path))
 
-        let source = LoomScreenSource.screen(id: id, bundled: sourceText)
-        _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: blocked), account: nil, frame: frame))
-        queue.sync {}
-        XCTAssertFalse(FileManager.default.fileExists(atPath: blocked.appendingPathComponent("\(id).default.loom").path))
-
-        try FileManager.default.removeItem(at: blocked)
-        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
-        _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: blocked), account: nil, frame: frame))
-        queue.sync {}
-        XCTAssertEqual(try String(contentsOf: blocked.appendingPathComponent("\(id).default.loom"), encoding: .utf8), sourceText)
+            try FileManager.default.removeItem(at: blocked)
+            try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
+            _ = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(overrides: blocked), account: nil, frame: frame))
+            queue.sync {}
+            XCTAssertEqual(try String(contentsOf: blocked.appendingPathComponent("\(id).default.loom"), encoding: .utf8), sourceText)
+        }
     }
     #endif
 
