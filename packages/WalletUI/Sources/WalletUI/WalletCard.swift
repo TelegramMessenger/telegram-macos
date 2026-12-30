@@ -7,7 +7,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import FoundationUtils; import Colors
-import InlineStickerLayer
 import TelegramCore
 import TelegramEngineBackend
 import SwiftSignalKit

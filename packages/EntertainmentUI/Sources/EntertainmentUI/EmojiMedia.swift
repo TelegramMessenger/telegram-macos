@@ -3,7 +3,6 @@ import EmojiCatalog
 import Foundation
 import FoundationUtils
 import InAppSettings
-import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomCore

@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineText
 import Foundation
 import ChatCore
 import ChatModeTypes

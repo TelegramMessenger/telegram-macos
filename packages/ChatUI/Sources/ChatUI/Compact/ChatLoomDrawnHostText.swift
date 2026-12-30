@@ -2,7 +2,8 @@ import InputDataUI
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
-import InlineStickerLayer
+import InlineStickers
+import InlineText
 import InputTextView
 import InputView
 import LoomCore

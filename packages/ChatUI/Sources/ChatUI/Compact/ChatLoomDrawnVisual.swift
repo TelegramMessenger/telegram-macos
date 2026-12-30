@@ -12,7 +12,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import InlineStickerLayer
+import InlineText
 import Colors; import FoundationUtils
 
 struct ChatLoomVisualBubble {

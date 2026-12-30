@@ -1,4 +1,4 @@
-import InlineStickerLayer; import InputDataUI
+import InlineText; import InputDataUI
 import PlatformServices
 import ChatCore
 import TelegramHelpers

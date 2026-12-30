@@ -1,6 +1,6 @@
 import Foundation; import PlatformServices
 import ChatCore
-import InlineStickerLayer
+import InlineText
 import InstantPageRendering
 import LoomCore
 import Colors; import FoundationUtils
