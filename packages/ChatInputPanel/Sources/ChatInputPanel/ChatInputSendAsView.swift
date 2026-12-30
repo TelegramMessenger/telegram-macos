@@ -5,7 +5,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramContext
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 
 public final class ChatInputSendAsModel {

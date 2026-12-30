@@ -57,6 +57,7 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "InputTextView", package: "InputTextView"),
                 .product(name: "InstantPageRendering", package: "InstantPageRendering"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "SceneEffects", package: "SceneEffects"),

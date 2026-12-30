@@ -2,7 +2,7 @@ import Foundation
 import TelegramTheme
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 
 public enum ChatInputChipsView { public static let height: CGFloat = 38 }
