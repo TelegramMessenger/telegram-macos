@@ -1183,7 +1183,8 @@ class ToolTests(FolderTests):
 
     def test_incomplete_cached_generator_names_the_folder_to_replace(self):
         marker = self.put(f"flatc-{generated.FLATC}/partial", b"keep")
-        with patch("shutil.which", return_value=None), patch.object(generated, "download") as download:
+        with patch.object(generated, "__file__", self.root / "tools/engine/generated.py"), \
+                patch("shutil.which", return_value=None), patch.object(generated, "download") as download:
             with self.assertRaises(SystemExit) as refused:
                 generated.tool("flatc", self.root)
             self.assertIn(str(marker.parent), str(refused.exception))
@@ -1197,7 +1198,8 @@ class ToolTests(FolderTests):
         broken = self.put("bin/flatc", (program + "exit 1\n").encode())
         broken.chmod(0o755)
         cached = self.put(f"flatc-{generated.FLATC}/flatc", program.encode())
-        with patch("shutil.which", return_value=str(broken)):
+        with patch.object(generated, "__file__", self.root / "tools/engine/generated.py"), \
+                patch("shutil.which", return_value=str(broken)):
             self.assertEqual(generated.tool("flatc", self.root), cached)
 
     @unittest.skipIf(sys.platform == "win32", "starts a shell script")
