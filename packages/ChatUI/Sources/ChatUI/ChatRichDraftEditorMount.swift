@@ -2,7 +2,6 @@ import Foundation
 import AppAnalytics
 import ChatCore
 import ChatInputPanel
-import InlineStickerLayer
 import InAppSettings
 import InputDataUI
 import InputView
@@ -112,12 +111,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
         editor.onContentHeightChange = { [weak self] in self?.onEditorHeightChange?() }
         editor.canvas.onSelectionOrFormatChange = { [weak self] in self?.onEditorContentChange?() }
         if let context = chatInteraction?.interactionContext {
-            editor.canvas.emojiLayerProvider = { id, size in
-                guard let fileId = Int64(id) else { return nil }
-                let emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: "")
-                let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size)
-                return EditorEmojiLayer(layer, hosted: { layer.superview = $0 as? PlatformHost }, setPlayable: { layer.isPlayable = $0 })
-            }
+            RichTextEditorCoordinator.installEmojiFrames(on: editor, context: context)
         }
         RichTextEditorCoordinator.installSyntaxHighlighter(on: editor, theme: { [weak self] in
             self?.presentationTheme ?? theme

@@ -159,13 +159,17 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     
     private let emojiContent: EditableEmojiOverlay
 
-    public var emojiLayerProvider: ((TextInputTextCustomEmojiAttribute, CGSize, InputViewTheme) -> (any InputEmojiLayerAttachment)?)? {
-        get { emojiContent.emojiLayerProvider }
-        set { emojiContent.emojiLayerProvider = newValue }
+    public var emojiFrameProvider: ((TextInputTextCustomEmojiAttribute, CGSize, InputViewTheme) -> InputEmojiFrame?)? {
+        get { emojiContent.emojiFrameProvider }
+        set { emojiContent.emojiFrameProvider = newValue }
     }
 
-    public var emojiAttachments: [any InputEmojiLayerAttachment] {
-        emojiContent.emojiAttachments
+    var emojiFrames: [(key: String, frame: CGRect, mode: String)] { emojiContent.emojiFrames }
+    public var emojiFileIds: [Int64] { emojiContent.emojiFileIds }
+    public func setEmojiOpacities(_ opacities: [Float]) { emojiContent.setOpacities(opacities) }
+    public func invalidateEmojiFrames() {
+        emojiContent.invalidate()
+        updateTextElements()
     }
 
     var containerView: LoomView { emojiContent.documentView }

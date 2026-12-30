@@ -350,25 +350,14 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
     }
 
     #if os(macOS)
-    func testEditableEmojiLayersStayAboveTextWithoutAnOverlayView() throws {
-        final class Attachment: InputEmojiLayerAttachment {
-            let attachmentLayer = SimpleLayer()
-            let renderSize = CGSize(width: 22, height: 22)
-            weak var host: PlatformHost? { didSet { hostUpdates.append(host != nil) } }
-            var hostUpdates: [Bool] = []
-
-            func hosted(in view: LoomView?) { host = view }
-
-            func setRenderFrame(_ frame: CGRect) {}
-        }
+    func testEditableEmojiFramesStayAboveTextWithoutAnOverlayView() throws {
         let input = ChatInputTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 80))
         let window = NSWindow(contentRect: input.scrollView.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = input.scrollView
         defer { window.close() }
 
-        let attachment = Attachment()
-        input.emojiLayerProvider = { _, _, _ in attachment }
+        input.emojiFrameProvider = { _, _, _ in InputEmojiFrame(key: "k42", mode: "loop", tint: "#000000ff") }
         input.updateLayout(size: input.scrollView.frame.size, textHeight: 32)
         let storage = try XCTUnwrap(input.textView.textStorage)
         let draft = ChatTextInputState(inputText: "😀", selectionRange: 0 ..< 0, attributes: [
@@ -378,53 +367,41 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         input.updateTextElements()
 
         let mounted = input.loomEditor.view
-        let document = try XCTUnwrap(mounted.superview)
-        let viewport = try XCTUnwrap(attachment.attachmentLayer.superlayer)
+        let document = try XCTUnwrap(mounted.superview as? LoomView)
         XCTAssertEqual(document.subviews, [mounted])
-        XCTAssertTrue(attachment.host === document)
-        XCTAssertTrue(attachment.host?.hostWindow === window)
-        XCTAssertEqual(attachment.hostUpdates, [true])
+        XCTAssertEqual(input.emojiFrames.count, 1)
+        let frame = try XCTUnwrap(input.emojiFrames.first)
+        XCTAssertEqual(frame.key, "k42")
+        XCTAssertEqual(frame.mode, "loop")
+        let element = try XCTUnwrap(document.element(id: "42:0"))
+        XCTAssertEqual(element.style.image, "frames:k42:loop")
 
         let below = NSView(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
         document.attachSlot(below, below: mounted)
         document.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         CATransaction.flush()
-        let mediaPlane = try XCTUnwrap(document.layer?.sublayers?.first { root in
-            var layer: CALayer? = viewport
-            while let current = layer {
-                if current === root { return true }
-                layer = current.superlayer
-            }
-            return false
-        })
-        XCTAssertGreaterThan(mediaPlane.zPosition, try XCTUnwrap(mounted.layer).zPosition)
+        XCTAssertGreaterThan(document.contentLayer.zPosition, try XCTUnwrap(mounted.layer).zPosition)
         XCTAssertTrue(document.accessibilityChildren()?.contains { ($0 as? LoomView) === mounted } == true)
         XCTAssertIdentical(mounted.documentTextInput, input.loomEditor.editor)
-        let emojiPoint = CGPoint(x: viewport.frame.minX + attachment.attachmentLayer.frame.midX,
-                                 y: viewport.frame.minY + attachment.attachmentLayer.frame.midY)
-        let point = document.convert(emojiPoint, to: input.scrollView.superview)
+        let rect = document.rect(of: element)
+        let point = document.convert(CGPoint(x: rect.midX, y: rect.midY), to: input.scrollView.superview)
         XCTAssertIdentical(input.scrollView.hitTest(point), mounted)
 
         storage.setAttributedString(NSAttributedString(string: ""))
         input.updateTextElements()
-        XCTAssertEqual(attachment.hostUpdates, [true, false])
-        XCTAssertNil(attachment.attachmentLayer.superlayer)
+        XCTAssertTrue(input.emojiFrames.isEmpty)
+        XCTAssertNil(document.element(id: "42:0"))
     }
     #endif
 
-    private final class TestEmojiOverlay: InputEmojiLayerAttachment {
-        let attachmentLayer = SimpleLayer()
-        let renderSize: CGSize
-        var frameUpdates = 0
-        init(size: CGSize) { renderSize = size }
-        func hosted(in _: LoomView?) {}
-        func setRenderFrame(_ _: CGRect) { frameUpdates += 1 }
-    }
-
     func testEmojiOverlaySpansFormattingAndStaysHiddenForPartialSpoilers() throws {
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
-        input.emojiLayerProvider = { _, size, _ in TestEmojiOverlay(size: size) }
+        var created = 0
+        input.emojiFrameProvider = { attribute, _, _ in
+            created += 1
+            return InputEmojiFrame(key: "k\(attribute.fileId)-\(created)", mode: "loop")
+        }
         let storage = try XCTUnwrap(input.textView.textStorage)
         let emoji = "👩‍💻"
         let length = emoji.utf16.count
@@ -434,33 +411,33 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         ])
         storage.setAttributedString(chatInputStateText(draft.inputText, attributes: draft.attributes))
         input.updateTextElements()
-        let original = input.emojiAttachments
+        let original = input.emojiFrames
         XCTAssertEqual(original.count, 2)
-        let first = try XCTUnwrap(original.first as? TestEmojiOverlay)
-        let updates = first.frameUpdates
-        let frame = first.attachmentLayer.frame
+        let first = try XCTUnwrap(original.first)
+        let createdBefore = created
         let part = NSRange(location: 2, length: length - 2)
         storage.addAttribute(TextInputAttributes.underline, value: true, range: part)
         input.updateTextElements()
-        XCTAssertTrue(input.emojiAttachments.elementsEqual(original, by: { $0 === $1 }))
-        XCTAssertEqual(first.attachmentLayer.frame, frame)
-        XCTAssertEqual(first.frameUpdates, updates)
+        XCTAssertEqual(input.emojiFrames.map(\.key), original.map(\.key))
+        XCTAssertEqual(input.emojiFrames.first?.frame, first.frame)
+        XCTAssertEqual(created, createdBefore)
         storage.addAttribute(TextInputAttributes.spoiler, value: 1, range: part)
         input.updateTextElements()
-        XCTAssertEqual(input.emojiAttachments.count, 1)
-        XCTAssertGreaterThan(try XCTUnwrap(input.emojiAttachments.first).attachmentLayer.frame.minX, frame.minX)
+        XCTAssertEqual(input.emojiFrames.count, 1)
+        XCTAssertGreaterThan(try XCTUnwrap(input.emojiFrames.first).frame.minX, first.frame.minX)
         storage.addAttribute(TextInputAttributes.spoiler, value: 0, range: part)
         input.updateTextElements()
-        XCTAssertEqual(input.emojiAttachments.count, 2)
-        XCTAssertEqual(try XCTUnwrap(input.emojiAttachments.first).attachmentLayer.frame, frame)
+        XCTAssertEqual(input.emojiFrames.count, 2)
+        XCTAssertEqual(try XCTUnwrap(input.emojiFrames.first).frame, first.frame)
     }
 
     func testEmojiOverlaysFollowVisibleRunsAndReuseViewsAcrossLayout() throws {
         let (input, view, storage) = try composer()
         var created = 0
-        input.emojiLayerProvider = { _, size, _ in
+        var mode = "loop"
+        input.emojiFrameProvider = { _, _, _ in
             created += 1
-            return TestEmojiOverlay(size: size)
+            return InputEmojiFrame(key: "k\(created)", mode: mode)
         }
         let draft = ChatTextInputState(inputText: "Hi 😀😀😀", selectionRange: 0 ..< 0, attributes: [
             .italic(0 ..< 2), .animated(3 ..< 5, "😀", 123, nil, nil),
@@ -472,25 +449,90 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         let selection = NSRange(location: 3, length: 4)
         view.setSelectedRange(selection)
         input.updateTextElements()
-        let original = input.emojiAttachments
+        let original = input.emojiFrames
         XCTAssertEqual(original.count, 2)
         let first = try XCTUnwrap(original.first)
         let last = try XCTUnwrap(original.last)
-        XCTAssertLessThan(first.attachmentLayer.frame.minX, last.attachmentLayer.frame.minX)
+        XCTAssertLessThan(first.frame.minX, last.frame.minX)
+        input.containerView.dispatch("reset")
         input.updateTextElements()
+        XCTAssertEqual(input.containerView.value(of: "counts"), .record([:]))
         XCTAssertEqual(view.selectedRange(), selection)
         XCTAssertEqual(created, 2)
-        XCTAssertTrue(input.emojiAttachments.elementsEqual(original, by: { $0 === $1 }))
+        XCTAssertEqual(input.emojiFrames.map(\.key), original.map(\.key))
 
         storage.addAttribute(TextInputAttributes.spoiler, value: 0, range: hidden)
         input.updateTextElements()
-        XCTAssertEqual(input.emojiAttachments.count, 3)
-        XCTAssertTrue(input.emojiAttachments.prefix(2).elementsEqual(original, by: { $0 === $1 }))
+        XCTAssertEqual(input.emojiFrames.count, 3)
+        XCTAssertEqual(Array(input.emojiFrames.prefix(2).map(\.key)), original.map(\.key))
+
+        mode = "still"
+        input.invalidateEmojiFrames()
+        XCTAssertEqual(input.emojiFrames.map(\.mode), ["still", "still", "still"])
+
         storage.removeAttribute(TextInputAttributes.customEmoji, range: NSRange(location: 0, length: storage.length))
         input.updateTextElements()
-        XCTAssertTrue(input.emojiAttachments.isEmpty)
-        XCTAssertNil(first.attachmentLayer.superlayer)
-        XCTAssertNil(last.attachmentLayer.superlayer)
+        XCTAssertTrue(input.emojiFrames.isEmpty)
+    }
+
+    func testAnEmojiLeavesWhenItsFramesCannotBeRegisteredAgain() throws {
+        let (input, _, storage) = try composer()
+        var frame: InputEmojiFrame? = InputEmojiFrame(key: "k55", mode: "loop")
+        input.emojiFrameProvider = { _, _, _ in frame }
+        storage.setAttributedString(chatInputStateText("😀", attributes: [.animated(0 ..< 2, "😀", 55, nil, nil)]))
+        input.updateTextElements()
+        XCTAssertEqual(input.containerView.element(id: "55:0")?.style.image, "frames:k55:loop")
+        frame = nil
+        input.invalidateEmojiFrames()
+        XCTAssertNil(input.containerView.element(id: "55:0"))
+        frame = InputEmojiFrame(key: "k55", mode: "still")
+        input.invalidateEmojiFrames()
+        XCTAssertEqual(input.containerView.element(id: "55:0")?.style.image, "frames:k55:still")
+    }
+
+    func testEmojiPlacementUsesTheSuppliedCurve() {
+        let surface = LoomView(document: Document(nodes: [Node(kind: .spacer)]), frame: .zero)
+        let overlay = EditableEmojiOverlay(editorMount: EditableEditorNativeMount(surface))
+        let curve = LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0)
+        overlay.place(at: CGRect(x: 0, y: 20, width: 300, height: 40), curve: curve)
+        guard case let .record(motion)? = overlay.documentView.value(of: "motion") else { return XCTFail("Missing motion") }
+        XCTAssertEqual(motion["duration"]?.asDouble, 0.2)
+    }
+
+    func testEmojiFrameMovesWithMarkedTextDeletionAndUndo() throws {
+        let (input, view, storage) = try composer()
+        var released = 0
+        input.emojiFrameProvider = { attr, _, _ in
+            InputEmojiFrame(key: "k\(attr.fileId)", mode: "loop", tint: "#112233ff", dimensions: CGSize(width: 100, height: 60),
+                            registration: FrameSourceRegistration(key: "k\(attr.fileId)", onRelease: { released += 1 }))
+        }
+        storage.setAttributedString(chatInputStateText("a😀b", attributes: [.animated(1 ..< 3, "😀", 55, nil, nil)]))
+        input.updateTextElements()
+        let initial = try XCTUnwrap(input.emojiFrames.first)
+        let rendered = try XCTUnwrap(input.containerView.element(id: "55:0"))
+        XCTAssertEqual(rendered.style.image, "frames:k55:loop")
+        XCTAssertGreaterThan(input.containerView.rect(of: rendered).width, input.containerView.rect(of: rendered).height)
+        XCTAssertNotNil(input.containerView.element(id: "55:0-p"))
+        input.containerView.dispatch("settle", [.string("k55")])
+        input.containerView.updateNow()
+        XCTAssertNil(input.containerView.element(id: "55:0-p"))
+        input.updateLayout(size: CGSize(width: 300, height: 80), textHeight: 40, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
+        XCTAssertEqual(input.containerView.value(of: "motion")?.asDouble, 0)
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        view.setMarkedText("kanji", selectedRange: NSRange(location: 5, length: 0), replacementRange: NSRange(location: 0, length: 0))
+        input.updateTextElements()
+        XCTAssertGreaterThan(try XCTUnwrap(input.emojiFrames.first).frame.minX, initial.frame.minX)
+        XCTAssertEqual(released, 0)
+        view.unmarkText()
+        view.setSelectedRange(NSRange(location: 0, length: storage.length))
+        view.insertText("", replacementRange: view.selectedRange())
+        input.updateTextElements()
+        XCTAssertNil(input.containerView.element(id: "55:0"))
+        XCTAssertEqual(released, 1)
+        view.undo()
+        input.updateTextElements()
+        XCTAssertEqual(input.containerView.element(id: "55:0")?.style.image, "frames:k55:loop")
+        XCTAssertNotNil(input.containerView.element(id: "55:0-p"))
     }
 
     func testLinksNeverExposeSpoilersOrCustomEmojiFallbackText() throws {
@@ -785,9 +827,9 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
     func testTypingMovesQuoteAndEmojiBeforeReturningAndRespectsHorizontalInset() throws {
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 140))
         var createdEmojiViews = 0
-        input.emojiLayerProvider = { _, size, _ in
+        input.emojiFrameProvider = { _, _, _ in
             createdEmojiViews += 1
-            return TestEmojiOverlay(size: size)
+            return InputEmojiFrame(key: "k\(createdEmojiViews)", mode: "loop")
         }
         let view = input.textView
         input.defaultTextContainerInset = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 0)
@@ -809,19 +851,19 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
             let quote = try XCTUnwrap(quoteView.element(id: "quote-0"))
             return quoteView.convert(quoteView.rect(of: quote).origin, to: container).y
         }
-        let emojiAttachment = try XCTUnwrap(input.emojiAttachments.first)
-        let initialEmojiX = emojiAttachment.attachmentLayer.frame.minX
-        let initialEmojiY = emojiAttachment.attachmentLayer.frame.minY
+        let emojiAttachment = try XCTUnwrap(input.emojiFrames.first)
+        let initialEmojiX = emojiAttachment.frame.minX
+        let initialEmojiY = emojiAttachment.frame.minY
         let initialQuoteY = try quoteY()
         XCTAssertGreaterThanOrEqual(initialEmojiX, 10)
 
         view.insertText("\n", replacementRange: view.selectedRange())
-        let emojiYAfterInsert = emojiAttachment.attachmentLayer.frame.minY
+        let emojiYAfterInsert = try XCTUnwrap(input.emojiFrames.first).frame.minY
         let quoteYAfterInsert = try quoteY()
         XCTAssertGreaterThan(emojiYAfterInsert, initialEmojiY)
         XCTAssertGreaterThan(quoteYAfterInsert, initialQuoteY)
         input.updateTextElements()
-        XCTAssertEqual(emojiAttachment.attachmentLayer.frame.minY, emojiYAfterInsert, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(input.emojiFrames.first).frame.minY, emojiYAfterInsert, accuracy: 0.5)
         XCTAssertEqual(try quoteY(), quoteYAfterInsert, accuracy: 0.5)
 
         #if os(macOS)
@@ -830,7 +872,7 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         }
         #endif
         XCTAssertEqual(createdEmojiViews, 1)
-        XCTAssertTrue(input.emojiAttachments.first === emojiAttachment)
+        XCTAssertEqual(input.emojiFrames.first?.key, emojiAttachment.key)
     }
 
     #if os(macOS)

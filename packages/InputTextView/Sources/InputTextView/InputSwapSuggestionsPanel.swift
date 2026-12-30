@@ -8,10 +8,10 @@ import TelegramContext
 import InputView
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomUI
+import Colors
 
 private func customEmojiAltText(_ file: TelegramMediaFile) -> String? {
     for attr in file.attributes {
@@ -22,46 +22,7 @@ private func customEmojiAltText(_ file: TelegramMediaFile) -> String? {
     return nil
 }
 
-final class LoomAnimatedClueLayer: LoomSlotLayer {
-    private let content = SimpleLayer()
-    var nativeContent: LoomHostLayer { content }
-    private let account: Account
-    private let file: TelegramMediaFile
-    private weak var hostView: PlatformHost? { didSet { sticker?.superview = hostView } }
-    private var sticker: InlineStickerItemLayer?
-    private var size: CGSize = .zero
-    private var playable = false
-
-    init(account: Account, file: TelegramMediaFile) {
-        self.account = account
-        self.file = file
-    }
-
-    var playsMedia: Bool { true }
-
-    func attached(to view: LoomHost?) { hostView = view as? PlatformHost }
-
-    func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        sticker?.isPlayable = playable && !isLite(.emoji)
-    }
-
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        guard self.size != size, size.width > 0, size.height > 0 else { return }
-        self.size = size
-        sticker?.removeFromSuperlayer()
-        let sticker = InlineStickerItemLayer(account: account, file: file, size: size)
-        sticker.superview = hostView
-        sticker.frame = CGRect(origin: .zero, size: size)
-        sticker.isPlayable = playable && !isLite(.emoji)
-        content.addSublayer(sticker)
-        self.sticker = sticker
-    }
-}
-
 public final class InputSwapSuggestionsPanel {
-
-    private static let mediaPrefix = "swapClue:"
 
     private let inputView: InputEditingSession
     private let context: any AccountContextProtocol
@@ -73,7 +34,7 @@ public final class InputSwapSuggestionsPanel {
 
     private var range: NSRange?
     private var filesById: [String: TelegramMediaFile] = [:]
-    private var filesByMedia: [String: TelegramMediaFile] = [:]
+    private var registrations: [FrameSourceRegistration] = []
     private var pushed: Value?
     private var leaving: InputSwapSuggestionsPanel?
     private var scrollObserver: Int?
@@ -95,11 +56,7 @@ public final class InputSwapSuggestionsPanel {
                environment: environment,
                account: context as AnyObject,
                frame: .zero,
-               state: ["rows": .list([])],
-               layers: { [weak self] element in
-                   guard let self, let file = self.filesByMedia[element.style.image] else { return nil }
-                   return LoomAnimatedClueLayer(account: self.context.account, file: file)
-               }
+               state: ["rows": .list([])]
            ) {
             screen.presentationOverride = presentation
             screen.onEvent = { [weak self] name, args in
@@ -167,26 +124,30 @@ public final class InputSwapSuggestionsPanel {
 
         var seen: [Int64: Int] = [:]
         var nextById: [String: TelegramMediaFile] = [:]
-        var nextByMedia: [String: TelegramMediaFile] = [:]
+        var nextRegistrations: [FrameSourceRegistration] = []
         var records: [Value] = []
         records.reserveCapacity(items.count)
+        let still = isLite(.emoji) || Platform.current.accessibility.reduceMotion
         for file in items {
             let rawId = file.fileId.id
             let count = seen[rawId, default: 0]
             seen[rawId] = count + 1
             let id = count == 0 ? "\(rawId)" : "\(rawId).\(count)"
-            let media = Self.mediaPrefix + id + ":" + file.resource.id.stringRepresentation
+            guard let reg = EmojiFrames.register(file: file, context: context, textColor: theme.colors.text) else { continue }
             nextById[id] = file
-            nextByMedia[media] = file
-            records.append(.record([
+            nextRegistrations.append(reg.registration)
+            var record: [String: Value] = [
                 "id": .string(id),
-                "media": .string(media),
+                "media": .string(reg.source(.loop, still: still)),
                 "alt": customEmojiAltText(file).map(Value.string) ?? .null,
                 "stickerText": file.stickerText.map(Value.string) ?? .null,
-            ]))
+            ]
+            if let tint = reg.tint { record["tint"] = .string(tint.loomSRGBHex(uppercase: false)) }
+            records.append(.record(record))
         }
+        let oldRegistrations = registrations
         filesById = nextById
-        filesByMedia = nextByMedia
+        registrations = nextRegistrations
 
         let value = Value.list(records)
         let nextRows = value != pushed ? value : .null
@@ -197,6 +158,7 @@ public final class InputSwapSuggestionsPanel {
         place(animated: animated, first: isNew, nextRows: nextRows)
         Platform.current.compositor.commit()
         screen.view.structuralAnimation = structuralAnimation
+        withExtendedLifetime(oldRegistrations) {}
     }
 
     public func updateRect(animated: Bool = false) {
@@ -218,6 +180,7 @@ public final class InputSwapSuggestionsPanel {
 
     public func removeFromSuperview() {
         screen?.view.removeFromSuperview()
+        registrations = []
         leaving = nil
     }
 
