@@ -32,6 +32,7 @@ state submitting = false
 state attempt = 0
 state run = 0
 state sent = []
+state repicked = false
 state canReassign = false
 
 func assignedSlots() = filter(data.slots, "peerId")
@@ -66,6 +67,7 @@ on pick(id) {
     if !submitting && slot != nil && !coolingDown(slot) {
         selected = contains(selected, id) ? filter(selected, key => key != id) : selected + [id]
         canReassign = count(selected) > 0
+        repicked = true
     }
 }
 
@@ -80,6 +82,7 @@ on primary() {
             run += 1
             let tried = run
             sent = map(slots, slot => slot.slot)
+            repicked = false
             after(saveReplyTimeout / 1000) { emit("overdue", asked) }
             try {
                 reassigned(await boosts.apply(peer, map(slots, slot => slot.slot)), slots, asked, tried)
@@ -113,7 +116,12 @@ func reassigned(ok, slots, asked, tried) {
         ui.toast(count(peers) == 1
             ? l10nPlural("BoostReassign.Success.OneChannel", count(slots))
             : l10nPlural("BoostReassign.Success", count(slots), count(peers)))
-        ui.done()
+        if repicked {
+            submitting = false
+            refreshSelection()
+        } else {
+            ui.done()
+        }
     } else if asked == attempt {
         submitting = false
         refreshSelection()
