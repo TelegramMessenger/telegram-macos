@@ -2469,13 +2469,12 @@ test "The composer plans both sides of a send transition" {
 }
 
 test "The reply keyboard shows in normal chats and persistent keyboards omit the toggle" {
-    let keys = replyKeyboardMetrics([:])
-    expect(replyKeyboardAppearance(0, false, nil, nil, true, keys) == ["shown": false, "toggle": false, "height": 0])
-    expect(replyKeyboardAppearance(1, false, "new", nil, true, keys) == ["shown": true, "toggle": true, "height": 34])
-    expect(replyKeyboardAppearance(2, true, "new", "older", true, keys) == ["shown": true, "toggle": false, "height": 70])
-    expect(replyKeyboardAppearance(3, false, "same", "same", true, keys) == ["shown": false, "toggle": true, "height": 106])
-    expect(replyKeyboardAppearance(3, true, "new", nil, false, keys) == ["shown": false, "toggle": false, "height": 106])
-    expect(replyKeyboardAppearance(3, false, "new", nil, false, keys) == ["shown": false, "toggle": true, "height": 106])
+    expect(replyKeyboardAppearance(0, false, nil, nil, true, replyKeyboardMetrics([:])) == ["shown": false, "toggle": false, "height": 0])
+    expect(replyKeyboardAppearance(1, false, "new", nil, true, replyKeyboardMetrics([:])) == ["shown": true, "toggle": true, "height": 34])
+    expect(replyKeyboardAppearance(2, true, "new", "older", true, replyKeyboardMetrics([:])) == ["shown": true, "toggle": false, "height": 70])
+    expect(replyKeyboardAppearance(3, false, "same", "same", true, replyKeyboardMetrics([:])) == ["shown": false, "toggle": true, "height": 106])
+    expect(replyKeyboardAppearance(3, true, "new", nil, false, replyKeyboardMetrics([:])) == ["shown": false, "toggle": false, "height": 106])
+    expect(replyKeyboardAppearance(3, false, "new", nil, false, replyKeyboardMetrics([:])) == ["shown": false, "toggle": true, "height": 106])
 }
 
 test "The composer clamps the available keyboard viewport while reserving its bottom inset" {

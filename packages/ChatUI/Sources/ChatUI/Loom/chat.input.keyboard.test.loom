@@ -130,8 +130,7 @@ test "custom keyboard matches Swift" {
 }
 
 test "a skin sets the keys of the reply keyboard" {
-    let desktop = ["replyKeyHeight": 38, "replyKeyGap": 10, "replyKeyFont": 15, "replyKeyPadding": 10, "replyKeyRadius": 4]
-    set(stripMetrics: desktop)
+    set(stripMetrics: ["replyKeyHeight": 38, "replyKeyGap": 10, "replyKeyFont": 15, "replyKeyPadding": 10, "replyKeyRadius": 4])
     handle("update", args: [["width": 400, "scale": 2, "content": [
         "rows": [[["title": "A"], ["title": "B"]], [["title": "C"]]],
         "track": ["token": "track"], "text": ["token": "text"], "styles": [:]
@@ -139,8 +138,8 @@ test "a skin sets the keys of the reply keyboard" {
     expect(element("b0_0").frame.height == 38)
     expect(element("b0_1").frame.x - element("b0_0").frame.x == 205)
     expect(element("b1_0").frame.y - element("b0_0").frame.y == 48)
-    expect(replyKeyboardContentHeight(2, replyKeyboardMetrics(desktop)) == 86)
-    expect(replyKeyboardMaxHeight(replyKeyboardMetrics(desktop)) == 259)
+    expect(replyKeyboardContentHeight(2, replyKeyboardMetrics(stripMetrics)) == 86)
+    expect(replyKeyboardMaxHeight(replyKeyboardMetrics(stripMetrics)) == 259)
     set(stripMetrics: [:])
 }
 
