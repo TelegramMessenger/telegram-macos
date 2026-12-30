@@ -101,22 +101,43 @@ final class TopicReadTests: FolderTests {
         }
     }
 
+    private func know(_ transaction: Transaction, _ peer: Peer, of message: Int32, in thread: Int64, unread: Int32) {
+        var data = topic(transaction, peer, thread)!
+        (data.incomingUnreadCount, data.maxKnownMessageId) = (unread, message)
+        transaction.setMessageHistoryThreadInfo(peerId: peer.id, threadId: thread, info: StoredMessageHistoryThreadInfo(data))
+    }
+
+    func testAReadUpToTheLastStoredMessageLeavesANewerOneUnread() throws {
+        for (peer, unread, left) in [(bot, 2, 1), (bot, 6, 2), (forum([.isForum]), 2, 1), (forum([.isForum]), 6, 2)] as [(Peer, Int32, Int32)] {
+            for isStoredWithoutHole in [true, false] {
+                let after = try afterUpdate(in: peer, prepare: { transaction in
+                    self.add(transaction, peer, 11, in: 7)
+                    if isStoredWithoutHole {
+                        transaction.closeHistoryRange(peerId: peer.id, threadId: 7, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 11 ... 12)
+                    }
+                    let hole = transaction.getThreadIndexHole(peerId: peer.id, threadId: 7, namespace: Namespaces.Message.Cloud, containing: 12)
+                    XCTAssertEqual(hole[.everywhere]?.contains(12) != true, isStoredWithoutHole)
+                    self.know(transaction, peer, of: 14, in: 7, unread: unread)
+                }, read(7, upTo: 12, in: peer))
+                XCTAssertEqual(after.topics, [left, 1], "\(peer.id) \(unread) \(isStoredWithoutHole)")
+                XCTAssertEqual(after.list, 2)
+            }
+        }
+    }
+
     func testAnOlderReadOfTheChatLeavesNewerMessagesOfItsTopicsUnread() throws {
         for (peer, pts, local) in [(bot, 1, 11), (bot, 2, 11), (forum([.isForum]), 2, 11), (bot, 1, 15)] as [(Peer, Int32, Int32)] {
             let newer: (Transaction) -> Void = { transaction in
                 self.add(transaction, peer, 11, in: 7)
                 self.add(transaction, peer, 15, in: 8)
-                for (id, known) in [(Int64(7), Int32(14)), (8, 15)] {
-                    var data = self.topic(transaction, peer, id)!
-                    (data.incomingUnreadCount, data.maxKnownMessageId) = (data.incomingUnreadCount + 1, known)
-                    transaction.setMessageHistoryThreadInfo(peerId: peer.id, threadId: id, info: StoredMessageHistoryThreadInfo(data))
-                }
+                self.know(transaction, peer, of: 14, in: 7, unread: 6)
+                self.know(transaction, peer, of: 15, in: 8, unread: 2)
                 transaction.resetIncomingReadStates([peer.id: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: local, maxOutgoingReadId: 0, maxKnownId: 15, count: 0, markedUnread: false)]])
             }
             let after = try afterUpdate(in: peer, prepare: newer) {
                 $0.resetIncomingReadState(groupId: .root, peerId: peer.id, namespace: Namespaces.Message.Cloud, maxIncomingReadId: 13, count: 0, pts: pts)
             }
-            XCTAssertEqual(after.topics, [5, 1], "\(peer.id) \(pts) \(local)")
+            XCTAssertEqual(after.topics, [1, 1], "\(peer.id) \(pts) \(local)")
         }
     }
 }

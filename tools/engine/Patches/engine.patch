@@ -2985,16 +2985,20 @@
                  let threadId = peerAndThreadId.threadId
                  if var data = transaction.getMessageHistoryThreadInfo(peerId: peerAndThreadId.peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
                      if readMaxId > data.maxIncomingReadId {
-@@ -31,7 +32,7 @@
+@@ -30,11 +31,7 @@
+ 
                          if let topMessageIndex = transaction.getMessageHistoryThreadTopMessage(peerId: peerAndThreadId.peerId, threadId: threadId, namespaces: Set([Namespaces.Message.Cloud])) {
                              if readMaxId >= topMessageIndex.id.id {
-                                 let containingHole = transaction.getThreadIndexHole(peerId: peerAndThreadId.peerId, threadId: threadId, namespace: topMessageIndex.id.namespace, containing: topMessageIndex.id.id)
+-                                let containingHole = transaction.getThreadIndexHole(peerId: peerAndThreadId.peerId, threadId: threadId, namespace: topMessageIndex.id.namespace, containing: topMessageIndex.id.id)
 -                                if let _ = containingHole[.everywhere] {
-+                                if readMaxId < data.maxKnownMessageId, let _ = containingHole[.everywhere] {
-                                 } else {
-                                     data.incomingUnreadCount = 0
-                                 }
-@@ -94,6 +95,17 @@
+-                                } else {
+-                                    data.incomingUnreadCount = 0
+-                                }
++                                data.incomingUnreadCount = min(data.incomingUnreadCount, max(0, data.maxKnownMessageId - readMaxId))
+                             }
+                         }
+ 
+@@ -94,6 +91,17 @@
          }
      }
      
@@ -3244,7 +3248,17 @@
                              continue
                          }
                          guard let lastRead = transaction.getMessagesWithThreadId(peerId: index.id.peerId, namespace: Namespaces.Message.Cloud, threadId: item.threadId, from: toIndex, includeFrom: true, to: MessageIndex.lowerBound(peerId: index.id.peerId, namespace: Namespaces.Message.Cloud), limit: 1).first, lastRead.id.id > data.maxIncomingReadId, lastRead.id.id <= chatReadId else {
-@@ -109,6 +102,16 @@
+@@ -96,6 +89,9 @@
+                         if let count = transaction.getThreadMessageCount(peerId: index.id.peerId, threadId: item.threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: data.maxIncomingReadId, toIndex: lastRead.index) {
+                             data.incomingUnreadCount = max(0, data.incomingUnreadCount - Int32(count))
+                         }
++                        if chatReadId >= messageIndex.id.id {
++                            data.incomingUnreadCount = min(data.incomingUnreadCount, max(0, data.maxKnownMessageId - chatReadId))
++                        }
+                         data.isMarkedUnread = false
+                         data.maxIncomingReadId = lastRead.id.id
+                     } else {
+@@ -109,6 +105,16 @@
              }
          }
      }
