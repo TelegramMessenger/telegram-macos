@@ -19,6 +19,9 @@ import refusals from "telegram:refusals"
 state pattern = ""
 state code = ""
 state checking = false
+state awaited = ""
+state limit = nil
+state finished = false
 state error = ""
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false, "hidden": false]
 
@@ -32,17 +35,40 @@ on input(id, raw) {
     bar = doneBar()
 }
 
+func begin(reply) {
+    checking = true
+    awaited = reply
+    bar = doneBar()
+    limit.cancel()
+    limit = after(refusals.saveReplyTimeout / 1000) {
+        checking = false
+        bar = doneBar()
+        ui.info(refusals.refusal("timeout"))
+    }
+}
+
+func replaced(reply) = finished || awaited != "" && awaited != reply
+
+func answered() {
+    checking = false
+    limit.cancel()
+}
+
 on done() {
     if checking {
         ui.beep()
     } else {
-        if code == "" { ui.shake("code") } else { checking = true; error = ""; account.twoStepRecover("recovered", code) }
+        if code == "" { ui.shake("code") } else { error = ""; begin("recovered"); account.twoStepRecover("recovered", code) }
     }
     bar = doneBar()
 }
 
 on recovered(e) {
-    checking = false
+    if replaced("recovered") {
+        if e == "" { emit("reset") }
+        return
+    }
+    answered()
     if e == "" {
         emit("reset")
     } else {
@@ -52,7 +78,14 @@ on recovered(e) {
     bar = doneBar()
 }
 
-on reset() { ui.publish(["settings.twostep", ["mode": "access", "config": notSet()], true, true]) }
+on reset() {
+    if !finished {
+        finished = true
+        answered()
+        bar = doneBar()
+        ui.publish(["settings.twostep", ["mode": "access", "config": notSet()], true, true])
+    }
+}
 
 on link(url) {
     if !checking {
@@ -62,18 +95,24 @@ on link(url) {
 
 on resetConfirmed() {
     if !checking {
-        checking = true
         error = ""
-        bar = doneBar()
+        begin("resetDone")
         account.twoStepReset("resetDone")
     }
 }
 
 on resetDone(r) {
-    checking = false
+    if replaced("resetDone") {
+        if r.result == "done" { emit("reset") }
+        return
+    }
+    answered()
     bar = doneBar()
     if r.result == "done" { emit("reset") }
-    if r.result == "waiting" { ui.publish(["settings.twostep", ["mode": "access"], true, true]) }
+    if r.result == "waiting" {
+        finished = true
+        ui.publish(["settings.twostep", ["mode": "access"], true, true])
+    }
     if r.result == "limit" { ui.toast(refusals.refusal("limitExceeded") + (r.at > 0 ? " (" + dates.fullDate(r.at) + ")" : "")) }
     if r.result == "error" { ui.toast(refusals.refusal("generic")) }
 }

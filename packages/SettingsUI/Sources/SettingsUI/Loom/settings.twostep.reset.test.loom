@@ -56,3 +56,102 @@ test "confirming password reset shows loading and blocks concurrent recovery or 
     handle("resetDone", args: [["result": "error", "at": 0]])
     expect(!checking && !bar.loading)
 }
+
+test "a recovery code that gets no answer can be sent again after 30 seconds" {
+    handle("input", args: ["code", "123456"])
+    set(code: "123456")
+    handle("done")
+    advance(29999)
+    expect(checking && bar.loading == true)
+    advance(1)
+    expect(!checking && bar.loading == false && bar.enabled == true && code == "123456")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("done")
+    expectCall("account.twoStepRecover", args: ["recovered", "123456"], count: 2)
+}
+
+test "an answer to the reset in time leaves no message about the connection" {
+    handle("resetConfirmed")
+    advance(20000)
+    handle("resetDone", args: [["result": "declined", "at": 0]])
+    expect(!checking && bar.loading == false)
+    advance(30000)
+    expectCall("ui.info", count: 0)
+}
+
+test "a late answer to the code doesn't unlock the page while the password is being reset" {
+    handle("input", args: ["code", "123456"])
+    set(code: "123456")
+    handle("done")
+    advance(30000)
+    handle("resetConfirmed")
+    handle("recovered", args: ["invalidCode"])
+    expect(checking && bar.loading == true)
+    handle("resetConfirmed")
+    expectCall("account.twoStepReset", count: 1)
+    advance(30000)
+    expect(!checking)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 2)
+}
+
+test "a late refusal of the code says nothing during a newer reset" {
+    handle("input", args: ["code", "123456"])
+    set(code: "123456")
+    handle("done")
+    advance(30000)
+    handle("resetConfirmed")
+    handle("recovered", args: ["invalidCode"])
+    expect(state("error") == "" && checking && bar.loading == true)
+    expectCall("ui.shake", count: 0)
+    handle("resetDone", args: [["result": "waiting", "at": 1765803600]])
+    expectCall("ui.publish", args: [["settings.twostep", ["mode": "access"], true, true]], count: 1)
+}
+
+test "a code that Telegram took late shows the password as removed once" {
+    handle("input", args: ["code", "123456"])
+    set(code: "123456")
+    handle("done")
+    advance(30000)
+    handle("resetConfirmed")
+    handle("recovered", args: [""])
+    expectCall("ui.publish", args: [["settings.twostep", ["mode": "access", "config": notSet()], true, true]], count: 1)
+    expect(!checking && !bar.loading)
+    handle("resetDone", args: [["result": "done", "at": 0]])
+    handle("resetDone", args: [["result": "waiting", "at": 1765803600]])
+    handle("resetDone", args: [["result": "error", "at": 0]])
+    advance(30000)
+    expectCall("ui.publish", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", count: 1)
+}
+
+test "a late answer to the reset only counts during a newer code when the password is gone" {
+    handle("resetConfirmed")
+    advance(30000)
+    handle("input", args: ["code", "123456"])
+    set(code: "123456")
+    handle("done")
+    handle("resetDone", args: [["result": "limit", "at": 0]])
+    handle("resetDone", args: [["result": "waiting", "at": 1765803600]])
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.publish", count: 0)
+    expect(checking && bar.loading == true)
+    handle("resetDone", args: [["result": "done", "at": 0]])
+    handle("recovered", args: ["invalidCode"])
+    expectCall("ui.publish", args: [["settings.twostep", ["mode": "access", "config": notSet()], true, true]], count: 1)
+    expect(state("error") == "")
+}
+
+test "a code that Telegram took after the reset had to wait opens no second page" {
+    handle("input", args: ["code", "123456"])
+    set(code: "123456")
+    handle("done")
+    advance(30000)
+    handle("resetConfirmed")
+    handle("resetDone", args: [["result": "waiting", "at": 1765803600]])
+    handle("recovered", args: [""])
+    handle("recovered", args: ["invalidCode"])
+    expectCall("ui.publish", args: [["settings.twostep", ["mode": "access"], true, true]], count: 1)
+    expectCall("ui.publish", count: 1)
+    expect(state("error") == "" && !checking)
+}
