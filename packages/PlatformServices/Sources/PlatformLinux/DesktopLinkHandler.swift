@@ -28,14 +28,28 @@ public struct DesktopLinkHandler {
         let type = "x-scheme-handler/" + scheme
         let path = listPath, exists = (try? files.attributesOfItem(atPath: path)) != nil
         guard !exists || files.isWritableFile(atPath: path), let contents = exists ? files.contents(atPath: path) : Data() else { return }
-        guard let id = installedDesktopFile ?? writeDesktopFile(Self.entryName(scheme), type: type) else { return }
         var list = DesktopAssociations(contents)
+        let id = installedDesktopFile ?? Self.entryName(scheme)
         let defaults = list.applications(for: type, in: .defaults), added = list.applications(for: type, in: .added)
         let wasRegistered = added.contains(id)
         guard defaults.isEmpty || !wasRegistered, !list.applications(for: type, in: .removed).contains(id) else { return }
+        let entryPath = installedDesktopFile == nil ? directory("XDG_DATA_HOME", fallback: "/.local/share") + "/applications/" + id : nil
+        let previousEntry = entryPath.flatMap { files.contents(atPath: $0) }
+        if installedDesktopFile == nil {
+            guard writeDesktopFile(id, type: type) != nil else { return }
+        }
         list.set([id] + defaults.filter { $0 != id }, for: type, in: .defaults)
         if !wasRegistered { list.set(added + [id], for: type, in: .added) }
-        DesktopEntryText.write(list.data, to: path)
+        guard DesktopEntryText.write(list.data, to: path) else {
+            if let entryPath {
+                if let previousEntry {
+                    _ = DesktopEntryText.write(previousEntry, to: entryPath)
+                } else {
+                    try? files.removeItem(atPath: entryPath)
+                }
+            }
+            return
+        }
     }
 
     private static func entryName(_ scheme: String) -> String { "org.telegram.LinkHandler.\(scheme).desktop" }
