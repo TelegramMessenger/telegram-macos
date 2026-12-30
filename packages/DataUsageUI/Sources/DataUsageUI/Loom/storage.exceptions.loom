@@ -17,6 +17,7 @@ state data = ["ready": false, "items": []] from storage.exceptions()
 state editing = false
 state bar = ["hidden": true]
 state menuId = ""
+state picking = false
 state removing = [:]
 
 func peerTitle(p) = p.user == nil ? ((p.title ?? "") == "" ? " " : p.title)
@@ -60,8 +61,13 @@ on remove(id) {
 }
 on add() {
     let kinds = ["privateChats": ["users", "bots"], "groups": ["groups"], "channels": ["channels"], "stories": ["users", "bots"]][category]
-    if kinds != nil {
-        let picked = await ui.pickChats(["kinds": kinds, "exclude": map(data.items, "id"), "excludeSelf": category == "groups" || category == "channels", "single": true])
+    if !picking && kinds != nil {
+        picking = true
+        var picked = nil
+        try {
+            picked = await ui.pickChats(["kinds": kinds, "exclude": map(data.items, "id"), "excludeSelf": category == "groups" || category == "channels", "single": true])
+        } catch _ {}
+        picking = false
         if picked != nil && count(picked) > 0 { storage.addExceptions(picked) }
     }
 }

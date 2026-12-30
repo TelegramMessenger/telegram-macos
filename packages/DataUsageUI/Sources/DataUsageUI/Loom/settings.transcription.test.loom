@@ -126,3 +126,21 @@ test "variantName fixtures 2" {
     expect(variantName("LongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguage", ["code": "en-US", "systemNames": ["United States"]]) == "LongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguageLongLanguage (United States)")
     expect(variantName("English", ["code": "en-a-b-c-d-e-f", "systemNames": nil]) == "English (A, B, C, D, E, F)")
 }
+
+test "delete all requires downloaded models and unknown languages or variants are ignored" {
+    scenario("premiumNoDownloads")
+    handle("open", args: ["deleteAll"])
+    expectCall("ui.confirm", count: 0)
+    handle("deleteConfirmed")
+    expectCall("transcription.deleteModels", count: 0)
+
+    handle("tapLanguage", args: ["ghost", "row"])
+    handle("variantPicked", args: [["language": "ghost", "code": "ghost-Latn"]])
+    handle("variantPicked", args: [["language": "uz", "code": "uz-Invalid"]])
+    expectCall("transcription.setVariant", count: 0)
+    expectCall("transcription.setSelection", count: 0)
+    expectCall("transcription.download", count: 0)
+
+    handle("toggle", args: ["unknown"])
+    expectCall("transcription.setLiveText", count: 0)
+}

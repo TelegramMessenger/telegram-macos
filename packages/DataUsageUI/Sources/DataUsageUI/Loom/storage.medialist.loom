@@ -67,17 +67,19 @@ on preview(id) {
 on audioNotQueued(id) { storageMedia.startAudio(id) }
 
 on menuPicked(item) {
-    if item.action == "preview" {
-        emit("preview", item.message)
-    } else if item.action == "show" {
-        storageMedia.showInChat(item.message)
-    } else if item.action == "select" {
-        storageMedia.select(item.message, "select")
-    } else if item.action == "deselect" {
-        storageMedia.select(item.message, "toggle")
-    } else if item.action == "clear" {
-        pendingClear = item.message
-        ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    if item != nil && any(data.items, x => x.id == item.message) {
+        if item.action == "preview" {
+            emit("preview", item.message)
+        } else if item.action == "show" {
+            storageMedia.showInChat(item.message)
+        } else if item.action == "select" {
+            storageMedia.select(item.message, "select")
+        } else if item.action == "deselect" {
+            storageMedia.select(item.message, "toggle")
+        } else if item.action == "clear" {
+            pendingClear = item.message
+            ui.confirm("clearConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.Part"))
+        }
     }
 }
 
