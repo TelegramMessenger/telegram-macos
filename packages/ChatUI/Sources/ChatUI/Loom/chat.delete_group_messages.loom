@@ -238,7 +238,7 @@ component BoxStrip(title, open) {
 
 component BoxRights() {
     VStack(spacing: 0, alignment: .leading) {
-        TintedLabel(text: l10n("Chat.ManageMessages.What_other", count(banned)), font: 14, ink: "accent", weight: "semibold").lineLimit(1).padding(leading: 24, top: 14, bottom: 6)
+        TintedLabel(text: l10n("Chat.ManageMessages.What_other", count(banned)), font: 14, ink: "accent", weight: "semibold").lineLimit(2).padding(leading: 24, top: 14, bottom: 6)
         for right in slice(rights(), 0, 32) key right.bit {
             if right.bit == banSendMedia {
                 BoxOption(id: "permission.media", title: permissionTitle(right.kind), selected: permissionOn(right), detail: mediaCount(), open: expanded.media, enabled: permissionEnabled(right), expandId: "media")

@@ -435,7 +435,7 @@ component ActionFilterRow(id, title, on, expanded, counter = "", child = false) 
         HStack(spacing: 0) {
             Checkbox(selected: on).pressScale(1.03).pressOpacity(1).padding(top: 2).id(id + ".check").accessibility(title, role: "checkBox", value: on)
                 .onTap { if id == "admins" { emit("toggleAdmins") } else { emit("toggleGroup", id) } }
-            RowTitle(text: title).lineLimit(1).padding(leading: 16)
+            RowTitle(text: title).lineLimit(2).padding(leading: 16)
             if counter != "" {
                 Label(text: counter, role: .headline).lineLimit(1).padding(leading: 8, bottom: 2).accessibility(counter)
                 Icon(expanded ? "theme:Icon_Small_Chevron_Up:text" : "theme:Icon_Small_Chevron_Down:text", role: "primary").padding(leading: 3).offsetY(-1)

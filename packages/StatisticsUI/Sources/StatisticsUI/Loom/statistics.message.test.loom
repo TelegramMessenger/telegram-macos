@@ -132,3 +132,8 @@ test "the reaction count and chart have distinct targets" {
     expect(element("reactionCount.value").frame.y + element("reactionCount.value").frame.height <= element("reactionCount").frame.y + element("reactionCount").frame.height)
     expect(element("reactions").exists)
 }
+
+test "a long tile title takes a second line" {
+    scenario("longTitle")
+    expect(element("views.title").frame.height > 20)
+}

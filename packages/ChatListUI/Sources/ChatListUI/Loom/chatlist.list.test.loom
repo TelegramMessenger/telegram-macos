@@ -1043,3 +1043,8 @@ test "a collapsed archive keeps its unread badge" {
     set(rows: [...rows, "head": [[...rows.head[0], "collapsed": true, "unreadCount": 0]]])
     expect(!contains(element("archive").text, "0"))
 }
+
+test "a long refusal stays inside the session card" {
+    scenario("narrowSession")
+    expect(element("session-revoke").frame.x + element("session-revoke").frame.width <= 292)
+}

@@ -123,3 +123,8 @@ test "a private chat without a requester id has only one cancel button" {
     handle("preview", args: ["2"])
     expectCall("ui.modal", args: ["community.private_chat", ["chat": nil, "memberCount": 0, "requestedById": "", "canMessage": false], "messageRequester"], count: 1)
 }
+
+test "a long member count takes a second line" {
+    scenario("longStatus")
+    expect(element("request-1").frame.height > element("request-2").frame.height)
+}

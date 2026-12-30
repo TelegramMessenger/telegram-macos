@@ -2,6 +2,8 @@
   "width": 420,
   "height": 700,
   "scenarios": {
+    "longHint": {"state": {"s": {"viewWidth": 420, "viewHeight": 700, "mode": "collageEdit", "cameraActive": true, "cameraReady": true, "hasCollage": true, "collageRows": [1, 2], "collageTileCount": 1, "collageTotalCount": 3}}, "strings": {"Story.CreationView.PositionAndZoom": "Drag to position the picture inside its tile · Scroll or pinch to zoom in and out"}},
+    "longNext": {"state": {"s": {"mode": "editor", "hasSource": true, "hasCanvas": true, "viewWidth": 420, "viewHeight": 700, "busy": false, "inlineProgress": false}}, "strings": {"Navigation.Next": "Siguiente"}},
     "pending": {"state": {"s": {"mode": "editor", "hasSource": true, "hasCanvas": true, "viewWidth": 420, "viewHeight": 700, "busy": true, "inlineProgress": false}}},
     "error": {"state": {"s": {"mode": "editor", "hasSource": true, "hasCanvas": true, "viewWidth": 420, "viewHeight": 700, "busy": false, "inlineProgress": false}}},
     "done": {"state": {"s": {"mode": "editor", "hasSource": true, "hasCanvas": true, "viewWidth": 420, "viewHeight": 700, "busy": false, "inlineProgress": false}}},

@@ -4682,7 +4682,7 @@ component ChatThemeSelectorHeader(peer, bubbled, tiles = 0) {
             VStack(spacing: 0, alignment: .leading) {
                 Label(text: l10n("ChatTheme.Theme"), role: .heading).lineLimit(1)
             }.justify(.end).frame(height: 29)
-            Label(text: l10n("ChatTheme.Theme.Info", peer), role: .callout, tone: .secondary)
+            Label(text: l10n("ChatTheme.Theme.Info", peer), role: .callout, tone: .secondary).lineLimit(1).margin(trailing: 40)
         }.alignSelf(.topLeading).margin(leading: 54, trailing: 22)
     }.fillWidth().frame(height: 50)
 }

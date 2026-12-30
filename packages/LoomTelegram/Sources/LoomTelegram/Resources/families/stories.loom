@@ -339,7 +339,7 @@ component StoryClipStepper(canPrevious, canNext, previousLabel, nextLabel) {
 }
 component StoryEditorLabel(text, kind = "status") {
     let style = storyEditorLabelStyles[kind] ?? storyEditorLabelStyles.status
-    Text(text).font(size: style.size, weight: style.weight).color(style.ink).textAlign(style.align).lineLimit(1)
+    Text(text).font(size: style.size, weight: style.weight).color(style.ink).textAlign(style.align).lineLimit(kind == "hint" ? 2 : 1)
 }
 component StoryGlassPanel(radius, kind = "plain", centered = false) {
     ZStack(alignment: centered ? .center : .topLeading) { content }

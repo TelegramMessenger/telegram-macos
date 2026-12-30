@@ -112,15 +112,15 @@ component BoostLevel(status, group) {
 component OverviewTile(title, value, detail = "") {
     Surface(shape: .card) {
         VStack(spacing: 3, alignment: .leading) {
-            Label(text: title, role: .callout, tone: .secondary).lineLimit(1)
+            Label(text: title, role: .callout, tone: .secondary).lineLimit(2)
             HStack(spacing: 8) {
                 StatsValue(text: value)
                 if detail != "" {
                     TintedLabel(text: detail, font: 11, ink: "secondary", weight: "semibold").lineLimit(1)
                 }
             }.pixelCenter()
-        }.padding(h: rowInset, top: 11, bottom: 12).frame(height: 66).fillWidth()
-    }.grow()
+        }.padding(h: rowInset, top: 11, bottom: 12).frame(minHeight: 66).fillWidth().fillHeight()
+    }.grow().fillHeight()
 }
 
 component Overview(status) {
