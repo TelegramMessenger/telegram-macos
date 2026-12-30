@@ -754,4 +754,6 @@ TELEGRAM_RUST_ANSWER(telegram_xkb_rules_parse);
 TELEGRAM_RUST_FILL(telegram_lottie_chroma_ranges);
 TELEGRAM_RUST_FILL(telegram_lottie_open_validate);
 
+TELEGRAM_RUST_ANSWER(telegram_instant_page_source);
+
 #endif

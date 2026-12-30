@@ -1133,6 +1133,7 @@ dependencies = [
  "telegram-images",
  "telegram-input-context",
  "telegram-installed-fonts",
+ "telegram-instant-page-source",
  "telegram-isolated-frame",
  "telegram-isolated-session",
  "telegram-jpeg-writer",

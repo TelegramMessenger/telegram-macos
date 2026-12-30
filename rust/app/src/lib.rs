@@ -433,3 +433,4 @@ mod isolated_session;
 mod broadcast_timeline;
 mod drop_target;
 mod link_parts;
+mod instant_page_source;
