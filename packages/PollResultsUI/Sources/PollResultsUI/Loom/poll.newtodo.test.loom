@@ -377,6 +377,43 @@ test "retrying an append keeps the current checklist and only appends unsent row
     expect(state("result").title == "Now" && state("result").tasks == [["taskId": 2, "text": "Friend"], ["text": "Unsent"]])
 }
 
+test "retrying an append counts remote additions but keeps unsent tasks until they fit" {
+    set(maxTasks: 3, data: ["ready": false], original: ["mode": "append", "title": "Trip", "tasks": [["taskId": 1, "text": "Pack"]]])
+    handle("change", args: ["premium"])
+    type("task.2", "Tickets")
+    handle("addTask")
+    type("task.3", "Water")
+    expect(button.enabled)
+    handle("reconcile", args: [[...original, "tasks": original.tasks + [["taskId": 2, "text": "Maps"]]], draft(), original, true])
+    set(data: ["ready": false], original: result)
+    handle("change", args: ["premium"])
+    expect(!button.enabled && !canSave())
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expect(count(tasks) == 4 && tasks[1].text == "Maps")
+    expect(tasks[2].text == "Tickets" && tasks[3].text == "Water")
+    handle("removeTask", args: ["task.4"])
+    expect(button.enabled && !canAddTask())
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "a lower task limit counts only rows that would be saved" {
+    type("title", "Trip")
+    type("task.1", "Pack")
+    handle("addTask")
+    set(maxTasks: 1)
+    handle("change", args: ["maxTasks"])
+    expect(button.enabled)
+    type("task.2", "Water")
+    expect(!button.enabled)
+    handle("input", args: ["task.2", "   ", []])
+    expect(button.enabled)
+    set(maxTasks: 0)
+    handle("change", args: ["maxTasks"])
+    expect(!button.enabled)
+}
+
 test "a row left empty by Return does not hold back a new checklist" {
     type("title", "Trip")
     type("task.1", "Pack")
