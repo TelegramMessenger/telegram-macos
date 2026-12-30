@@ -161,6 +161,8 @@ def load_baseline(root):
     data = load_json(os.path.join(root, BASELINE), MISSING)
     if data is MISSING:
         return None, None, None, None, None
+    if not isinstance(data, dict):
+        raise ValueError(f"{BASELINE}: expected a JSON object")
     files = data.get("files")
     if not isinstance(files, dict) or not all(isinstance(names, list) and names and set(names) <= set(FRAMEWORKS) for names in files.values()):
         raise ValueError(f"{BASELINE}: \"files\" must map a path to its frameworks")

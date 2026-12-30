@@ -356,6 +356,17 @@ class LintPortableTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('"drawing"', output)
 
+    def test_a_baseline_that_is_not_an_object_reports_baseline_error(self):
+        for text in ("[]", "null", '"files"'):
+            with self.subTest(text=text):
+                self.write(lint.BASELINE, text)
+                for args in (("--ci",), ("--update-baseline",)):
+                    code, output = self.run_lint(*args)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(output, f"error: {lint.BASELINE}: expected a JSON object\n")
+                with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
+                    self.assertEqual(handle.read(), text)
+
 
 if __name__ == "__main__":
     unittest.main()
