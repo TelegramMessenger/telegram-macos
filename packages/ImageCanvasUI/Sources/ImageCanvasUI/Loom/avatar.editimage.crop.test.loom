@@ -565,11 +565,25 @@ test "Rotating a flipped photo keeps the same corner in the saved crop" {
     expect(currentEdit().rect == rect(440, 0, 160, 140))
     handle("canvasCommand", args: ["rotate"])
     handle("canvasCommand", args: ["save"])
-    expect(rotation == "right" && mirrored)
-    expect(currentEdit().crop == rect(260, 440, 140, 160))
+    expect(rotation == "left" && mirrored)
+    expect(currentEdit().crop == rect(0, 0, 140, 160))
     handle("canvasCommand", args: ["flip"])
     handle("canvasCommand", args: ["save"])
-    expect(currentEdit().crop == rect(0, 440, 140, 160))
+    expect(currentEdit().crop == rect(260, 0, 140, 160))
+}
+
+test "Rotate turns a flipped photo the same way as an unflipped one" {
+    set(sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [608, 608])
+    handle("canvasCommand", args: ["flip"])
+    handle("canvasCommand", args: ["rotate"])
+    expect(rotation == "left")
+    handle("canvasCommand", args: ["rotate"])
+    expect(rotation == "down")
+    handle("canvasCommand", args: ["rotate"])
+    expect(rotation == "right")
+    handle("canvasCommand", args: ["rotate"])
+    expect(rotation == nil && mirrored)
 }
 
 test "Rotated preset keeps the same crop when the photo is reopened" {
