@@ -29,6 +29,7 @@ $(SRCROOT)/skins/desktop-base/components/LiveTextSelectedPath.loom
 $(SRCROOT)/skins/desktop-base/components/MediaPreviewBitmap.loom
 $(SRCROOT)/skins/desktop-base/components/MenuRowFrame.loom
 $(SRCROOT)/skins/desktop-base/components/MessageBubbleMask.loom
+$(SRCROOT)/skins/desktop-base/components/MessageEmojiFrames.loom
 $(SRCROOT)/skins/desktop-base/components/ModalChromeFooter.loom
 $(SRCROOT)/skins/desktop-base/components/ModalChromeHeader.loom
 $(SRCROOT)/skins/desktop-base/components/ModerationPage.loom
@@ -333,12 +334,12 @@ $(SRCROOT)/skins/tdesktop/components/ProfileBioFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileCardFill.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileCornerFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileEditorAction.loom
+$(SRCROOT)/skins/tdesktop/components/ProfileFileTile.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileGiftBubble.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileGlassAction.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileIdentityAlignment.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileInfoColumn.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileLabeledValue.loom
-$(SRCROOT)/skins/tdesktop/components/ProfileFileTile.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileLinkTile.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileMediaListRow.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileNameDialog.loom
@@ -406,6 +407,7 @@ $(SRCROOT)/skins/tdesktop/components/SkinThumbnail.loom
 $(SRCROOT)/skins/tdesktop/components/SplitPaneDivider.loom
 $(SRCROOT)/skins/tdesktop/components/StarReactionReactionHeader.loom
 $(SRCROOT)/skins/tdesktop/components/StarsTxActionButton.loom
+$(SRCROOT)/skins/tdesktop/components/StarsTxLabelFill.loom
 $(SRCROOT)/skins/tdesktop/components/StepControl.loom
 $(SRCROOT)/skins/tdesktop/components/StickerDrawnStickerPill.loom
 $(SRCROOT)/skins/tdesktop/components/StickerFrame.loom
@@ -419,6 +421,8 @@ $(SRCROOT)/skins/tdesktop/components/SuggestionsGlass.loom
 $(SRCROOT)/skins/tdesktop/components/Surface.loom
 $(SRCROOT)/skins/tdesktop/components/SwipeReplyArrow.loom
 $(SRCROOT)/skins/tdesktop/components/Switch.loom
+$(SRCROOT)/skins/tdesktop/components/TableFrame.loom
+$(SRCROOT)/skins/tdesktop/components/TableRowFrame.loom
 $(SRCROOT)/skins/tdesktop/components/TextBadge.loom
 $(SRCROOT)/skins/tdesktop/components/TextFieldFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ThemeCard.loom
