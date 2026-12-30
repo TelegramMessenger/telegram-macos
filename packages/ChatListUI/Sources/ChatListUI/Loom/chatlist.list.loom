@@ -36,6 +36,9 @@ state liteAnimations = false
 state activeBids = ["items": []] from gifts.activeBids()
 state openingAuction = false
 state reviewing = false
+state reviews = 0
+state reviewSent = ""
+state reviewShown = ""
 state disablingForum = false
 state selected = ""
 state marked = nil
@@ -170,19 +173,36 @@ on bannerClose(id) { emit("dismissBanner", id) }
 on reviewLogin(row, accept) {
     if row.reviewId != nil && !reviewing {
         reviewing = true
-        try {
-            await session.review(row.reviewId, accept)
+        reviews = reviews + 1
+        let own = reviews
+        let shown = row.reviewId + " " + str(accept)
+        reviewSent = shown
+        let limit = after(saveReplyTimeout / 1000) {
+            if own == reviews {
+                reviewing = false
+                ui.info(refusal("timeout"))
+            }
+        }
+        var failure = nil
+        try { await session.review(row.reviewId, accept) } catch err { failure = err }
+        limit.cancel()
+        let waited = reviewing && own == reviews
+        if waited || (failure == nil && reviewing && reviewSent == shown) {
+            reviewing = false
+            reviews = reviews + 1
+        }
+        if failure == nil && reviewShown != shown {
+            reviewShown = shown
             if accept {
                 ui.toast(l10n("NewSessionReview.Accept.Text"), l10n("NewSessionReview.Accept.Title"), ["tap": "openSessions"])
             } else {
                 ui.modal("passkeys.suspiciousrevoke", ["device": row.device, "location": row.location], "")
             }
-        } catch err {
-            if err == "freshReset" {
-                ui.confirm("openSessions", l10n("NewSessionReview.Item.Title"), l10n("RecentSessions.Error.FreshReset"), l10n("Telegram.RecentSessionsController"))
-            } else if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        } else if waited && failure == "freshReset" {
+            ui.confirm("openSessions", l10n("NewSessionReview.Item.Title"), l10n("RecentSessions.Error.FreshReset"), l10n("Telegram.RecentSessionsController"))
+        } else if waited && failure != nil && failure != "cancelled" {
+            ui.info(l10n("UnknownError"))
         }
-        reviewing = false
     }
 }
 on openSessions() { ui.open("settings.sessions") }

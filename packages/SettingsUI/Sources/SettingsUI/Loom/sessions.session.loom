@@ -38,6 +38,7 @@ state renamedHere = false
 state updating = ""
 state locating = false
 state terminating = false
+state terminations = 0
 state closed = false
 state titleState = shared.emptyTitleScramble
 state titleTimer = nil
@@ -121,16 +122,26 @@ on terminate() {
     if !closed && !current && !terminating {
         terminating = true
         primaryButton = primaryState()
-        var reply = nil
-        try { reply = await race(session.terminate(sessionId), time.sleep(saveReplyTimeout)) } catch err { reply = err }
-        if !closed && terminating {
-            terminating = false
-            if reply == nil {
-                emit("close")
-            } else {
+        terminations = terminations + 1
+        let own = terminations
+        let limit = after(saveReplyTimeout / 1000) {
+            if !closed && terminating && own == terminations {
+                terminating = false
                 primaryButton = primaryState()
-                if shared.sessionFailure(reply) != "" { ui.info(shared.sessionFailure(reply)) }
+                ui.info(refusal("timeout"))
             }
+        }
+        var failure = nil
+        try { await session.terminate(sessionId) } catch err { failure = err }
+        limit.cancel()
+        let waited = terminating && own == terminations
+        if !closed && failure == nil {
+            terminating = false
+            emit("close")
+        } else if !closed && waited {
+            terminating = false
+            primaryButton = primaryState()
+            if shared.sessionFailure(failure) != "" { ui.info(shared.sessionFailure(failure)) }
         }
     }
 }
