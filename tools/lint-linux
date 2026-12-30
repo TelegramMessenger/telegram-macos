@@ -622,9 +622,17 @@ def load_allowed(root):
 
 def write_baseline(root, modules, packages):
     rows = ",\n".join(f"    {json.dumps(package)}: {json.dumps(sorted(names))}" for package, names in sorted(modules.items()) if names)
-    with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
-        handle.write(f"{{\n  \"total\": {sum(len(names) for names in modules.values())},\n  \"packages\": {json.dumps(sorted(packages), indent=4).replace(chr(10) + ']', chr(10) + '  ]')},\n"
-                     f"  \"modules\": {{\n{rows}\n  }}\n}}\n")
+    target = os.path.realpath(os.path.join(root, BASELINE))
+    folder = os.path.dirname(target)
+    os.makedirs(folder, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".lint-linux-", dir=folder) as scratch:
+        replacement = os.path.join(scratch, os.path.basename(target))
+        with open(replacement, "w", encoding="utf-8") as handle:
+            handle.write(f"{{\n  \"total\": {sum(len(names) for names in modules.values())},\n  \"packages\": {json.dumps(sorted(packages), indent=4).replace(chr(10) + ']', chr(10) + '  ]')},\n"
+                         f"  \"modules\": {{\n{rows}\n  }}\n}}\n")
+        if os.path.isfile(target):
+            shutil.copymode(target, replacement)
+        os.replace(replacement, target)
 
 
 def prune(folder):
@@ -710,7 +718,11 @@ def main(argv):
             except (RuntimeError, ValueError, OSError) as error:
                 print(f"error: {error}")
                 return 2
-        write_baseline(root, modules, [package for package, names in totals.items() if modules.get(package) == names])
+        try:
+            write_baseline(root, modules, [package for package, names in totals.items() if modules.get(package) == names])
+        except OSError as error:
+            print(f"error: cannot write {BASELINE}: {error}")
+            return 2
         kept = [(package, name) for package, names in modules.items() for name in names]
     if args.json:
         outside = {graph.modules[key].name: result["errors"] for key, result in checker.results.items() if result["state"] == "failed" and not graph.ours(key[0])}
