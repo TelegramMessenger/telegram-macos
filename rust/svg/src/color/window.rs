@@ -59,9 +59,9 @@ impl<'a> Painter<'a> {
             if !point.iter().all(|side| (side.abs() + far).is_finite()) {
                 return None;
             }
-            for axis in 0..2 {
-                reach.low[axis] = reach.low[axis].min(point[axis] - far);
-                reach.high[axis] = reach.high[axis].max(point[axis] + far);
+            for ((low, high), side) in reach.low.iter_mut().zip(reach.high.iter_mut()).zip(point) {
+                *low = low.min(side - far);
+                *high = high.max(side + far);
             }
         }
         Some(())
