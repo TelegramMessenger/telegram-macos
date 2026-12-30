@@ -952,6 +952,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     return engine.peers.reorderPinnedItemIds(location: location, itemIds: order)
                 }).start().dispose
             }
+        case .markFeaturedStickersSeen(let items):
+            let ids = items.compactMap { Int64($0.text) }.map { EngineItemCollectionId(namespace: Namespaces.ItemCollection.CloudStickerPacks, id: $0) }
+            _ = engine.stickers.markFeaturedStickerPacksAsSeenInteractively(ids: ids).startStandalone()
         case .clearRecentStickers: _ = engine.stickers.clearRecentlyUsedStickers().startStandalone()
         case .clearReactions: _ = engine.stickers.clearRecentlyUsedReactions().startStandalone()
         case .setQuickReaction(let inputReaction): if let reaction = Self.reaction(Value.record(inputReaction)) { _ = engine.stickers.updateQuickReaction(reaction: reaction).startStandalone() }
