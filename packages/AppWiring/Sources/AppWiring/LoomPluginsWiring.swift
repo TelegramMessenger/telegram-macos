@@ -364,6 +364,18 @@ public enum TelegramLoomPlugins {
         }
     }
 
+    public static func decodeSounds(in helper: @escaping (Data, String) throws -> Data) {
+        LoomPluginPackage.isolatedAudioDecoder = { data, fileExtension, _ in
+            do {
+                return try helper(data, fileExtension)
+            } catch IsolatedServiceError.rejected, IsolatedServiceError.invalidRequest {
+                throw LoomPluginError.invalid("Sound could not be decoded")
+            } catch {
+                throw LoomPluginError.unavailable("Audio decode service failed")
+            }
+        }
+    }
+
     private static func connect(_ account: TelegramLoomPluginAccount, context: any AppAccountContext, host: TelegramLoomPluginHost) {
         let runtime = account.runtime, interface = account.interface
         runtime.appLibraries = { [weak context] in context?.loomUI.context.libraries ?? .standard }
