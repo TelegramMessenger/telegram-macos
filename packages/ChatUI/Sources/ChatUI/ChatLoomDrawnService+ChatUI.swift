@@ -69,7 +69,9 @@ extension ChatLoomDrawnService {
             result.layers = [.clip(frame, radius: 0, result.layers, press: layout.dimension("press"), key: "text")]
         }
         result.regions.append((item.similar == nil ? .text : .similar, frame))
-        if layout["similar"]?.asList != nil { result.similar = item.similarStrip(layout.frame("similar")) }
+        if layout["similar"]?.asList != nil, let more = layout["more"] {
+            result.similar = item.similarStrip(layout.frame("similar"), more: more)
+        }
         if layout["wallet"]?.asList != nil {
             result.layers.append(.walletTransfer(layout.frame("wallet")))
         }

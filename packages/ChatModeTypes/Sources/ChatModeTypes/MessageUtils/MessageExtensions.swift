@@ -23,8 +23,12 @@ public extension EngineRawMessage {
 
     var replyMarkup: ReplyMarkupMessageAttribute? { firstAttribute() }
     var effectAttribute: EffectMessageAttribute? { firstAttribute() }
-    var isExpiredStory: Bool { isExpired((media.first as? TelegramMediaStory)?.storyId) }
-    var isExpiredReplyStory: Bool { isExpired(storyAttribute?.storyId) }
+    var isExpiredStory: Bool {
+        isExpired((media.first as? TelegramMediaStory)?.storyId)
+    }
+    var isExpiredReplyStory: Bool {
+        isExpired(storyAttribute?.storyId)
+    }
     private func isExpired(_ story: EngineStoryId?) -> Bool {
         guard let story, let data = associatedStories[story] else { return false }
         return data.get(Stories.StoredItem.self) == nil

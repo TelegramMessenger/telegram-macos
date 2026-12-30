@@ -126,7 +126,7 @@ scenario "similar-channels" {
     width(460)
     height(200)
     library("app.rowData", ["value": ["svc": true, "kind": "service", "layers": [],
-        "similar": ["x": 20, "y": 32, "w": 420, "h": 146, "more": 27, "fill": "background", "ink": "text", "secondary": "grayText", "channels": [
+        "similar": ["x": 20, "y": 32, "w": 420, "h": 146, "more": 27, "channels": [
             ["id": "101", "image": "icon.menuCocoon", "title": "Lab Notes", "subscribers": 812],
             ["id": "102", "image": "icon.menuCocoon", "title": "The Long Experiment With a Long Name", "subscribers": 48200]]]]])
     state(rows: [["k": 7, "h": 184, "r": 0]])

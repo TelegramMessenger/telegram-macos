@@ -256,3 +256,12 @@ test "Similar channels stand under the line about joining and never leave the co
     handle("service", args: [["w": 900, "text": ["w": 180, "h": 26], "measured": 26, "bubbled": true, "similar": 0], ["serviceTextTop": 6]])
     expect(state("layout").similar == nil && state("layout").height == 26)
 }
+
+test "Only visible recommendations for a free account reserve a More Channels tile" {
+    handle("service", args: [["w": 900, "text": ["w": 180, "h": 26], "measured": 26, "bubbled": true, "similar": 4, "total": 12], ["serviceTextTop": 6]])
+    expect(state("layout").more == 8 && state("layout").similar == [240, 32, 420, 146])
+    handle("service", args: [["w": 900, "text": ["w": 180, "h": 26], "measured": 26, "bubbled": true, "similar": 4, "total": 12, "premium": true], ["serviceTextTop": 6]])
+    expect(state("layout").more == 0 && state("layout").similar == [280, 32, 340, 146])
+    handle("service", args: [["w": 900, "text": ["w": 180, "h": 26], "measured": 26, "bubbled": true, "similar": 4, "total": 12, "hidden": true], ["serviceTextTop": 6]])
+    expect(state("layout").more == 0 && state("layout").similar == nil)
+}

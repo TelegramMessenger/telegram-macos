@@ -81,7 +81,10 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
             "bubbled": .bool(isBubbled), "vertical": .bool(entry.additionalData.monoforumState == .vertical),
             "wallet": walletTransferData.map { Self.dimensions(CGSize(width: $0.width, height: $0.height)) } ?? .null,
             "reactions": Self.dimensions(reactionsLayout?.size ?? .zero),
-            "similar": .int(similar.map { $0.isHidden ? 0 : $0.channels.count + similarMore.signum() } ?? 0)
+            "similar": .int(similar?.channels.count ?? 0),
+            "hidden": .bool(similar?.isHidden ?? false),
+            "total": .int(Int(similar?.count ?? 0)),
+            "premium": .bool(similar != nil && context.isPremium)
         ])])
     }
 
@@ -114,13 +117,9 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
 
     var similar: RecommendedChannels? { entry.additionalData.recommendedChannels.flatMap { $0.channels.isEmpty ? nil : $0 } }
 
-    private var similarMore: Int { context.isPremium ? 0 : max(0, similar.map { Int($0.count) - $0.channels.count } ?? 0) }
-
-    func similarStrip(_ frame: CGRect) -> LoomRecord {
+    func similarStrip(_ frame: CGRect, more: Value) -> LoomRecord {
         [
-            "x": .double(frame.minX), "y": .double(frame.minY), "w": .double(frame.width), "h": .double(frame.height), "more": .int(similarMore),
-            "fill": .string(ChatLoomTextBubble.color(presentation.colors.background)), "ink": .string(ChatLoomTextBubble.color(presentation.colors.text)),
-            "secondary": .string(ChatLoomTextBubble.color(presentation.colors.grayText)),
+            "x": .double(frame.minX), "y": .double(frame.minY), "w": .double(frame.width), "h": .double(frame.height), "more": more,
             "channels": .list((similar?.channels ?? []).map { channel in
                 .record(["id": .string(String(channel.peer.id.toInt64())), "image": .string(ChatLoomDrawnChromeAvatars.name(channel.peer._asPeer(), message: nil)),
                          "title": .string(channel.peer._asPeer().displayTitle), "subscribers": .int(Int(channel.subscribers))])
