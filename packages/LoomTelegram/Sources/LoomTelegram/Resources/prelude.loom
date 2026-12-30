@@ -1669,7 +1669,15 @@ component ModalHeader(title = "", subtitle = "", close = true, closeImage = "ico
     }.frame(height: height).fillWidth()
 }
 component ModalChromeButton(image, glass = true, action = "") {
-    if glass { ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: true).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } }.glass(radius: 999, appearance: "chrome", interactive: true) } else { ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: true).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } } }
+    ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: true)
+        .backdrop(glass ? ["material": "glass", "radius": 999, "appearance": "chrome", "interactive": true] : nil)
+        .onTap {
+            if action == "done" { emit("done") }
+            else if action == "cancel" { emit("cancel") }
+            else if action == "close" { emit("close") }
+            else if action == "right" { emit("right") }
+            else if action == "extra" { emit("extra") }
+        }
 }
 component ModalTextChrome(title, glass = true, action = "") {
     if glass { TextButton(title: title, size: 13, weight: "medium", color: "text", padH: 28, height: 36, scale: 1.03).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } }.glass(radius: 999, appearance: "chrome", interactive: true) } else { TextButton(title: title, size: 13, weight: "medium", color: "text", padH: 28, height: 36, scale: 1.03).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } } }

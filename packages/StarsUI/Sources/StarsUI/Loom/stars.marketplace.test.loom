@@ -150,6 +150,34 @@ test "clearing an empty owned section leaves suitable gifts filtered" {
     expectCall("gifts.resaleAttributes", count: 0)
 }
 
+test "Close returns from unlisted gifts before dismissing the market" {
+    fixture("unlisted")
+    tap("viewUnlisted")
+    expect(offMarket)
+    tap("close")
+    expect(!offMarket)
+    expectCall("ui.done", count: 0)
+    tap("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "Close keeps keyboard focus when glass changes" {
+    fixture("market")
+    focus("close")
+    set(data: [...data, "glass": true])
+    key("return")
+    expectCall("ui.done", count: 1)
+}
+
+test "Tab moves from Close to search in one step" {
+    fixture("market-glass")
+    focus("close")
+    key("tab")
+    key("space")
+    expect(searchFocused)
+    expectCall("ui.done", count: 0)
+}
+
 test "Resale locks dismissal while a payment is in flight and releases on error" {
     handle("resaleState", args: ["paying", nil])
     expect(!state("closable") && state("resalePending"))
