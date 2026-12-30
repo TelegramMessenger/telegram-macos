@@ -625,15 +625,15 @@ component AccountHeader(header) {
                 Label(text: title, role: role, tone: active ? "onAccent" : "primary").lineLimit(1).margin(top: mark && aligned != true ? 6 : 0).accessibility(role: "none").id("info-name")
                 if mark {
                     let image = statusImage(header, true) + (active ? ":selected" : "")
-                    let trailing = 45 - 3 - markWidth
+                    let trailing = aligned == true ? 0 : 45 - 3 - markWidth
                     let bounce = statusBounce
                     let bounceScale = bounce > 0 ? [0.1, 0.183, 0.3636, 0.5662, 0.7467, 0.8854, 0.9785, 1.0318, 1.0549, 1.0581, 1.0501, 1.0375, 1.0245, 1.0135, 1.0053, 1.0001, 0.9973, 0.9962, 0.9963, 0.997, 0.9978, 0.9986, 0.9993, 0.9998, 1] : []
                     if header.premium {
-                        Media(image).frame(width: markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3).pressOpacity(1)
+                        Media(image).frame(width: markWidth, height: 20).margin(leading: aligned == true ? 4 : 3, trailing: trailing, top: 3).pressOpacity(1)
                             .onTap { emit("open", "info-status") }.accessibility(statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), role: "button")
                             .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
                     } else {
-                        Media(image).frame(width: markWidth, height: 20).margin(leading: 3, trailing: trailing, top: 3)
+                        Media(image).frame(width: markWidth, height: 20).margin(leading: aligned == true ? 4 : 3, trailing: trailing, top: 3)
                             .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
                     }
                 }
