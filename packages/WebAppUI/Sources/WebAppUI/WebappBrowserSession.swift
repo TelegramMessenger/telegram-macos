@@ -341,7 +341,7 @@ final class WebappBrowserSession: LoomPageBackend {
     func reloadSelected() { if let unique = stateValue.with({ $0.selected?.unique }) { pages[unique]?.reloadPage() } }
 
     func closeWindow() {
-        if stateValue.with({ $0.tabs.count }) == 1 { requestCloseTab(nil, checkConfirm: true) } else { account.stateContext().hide() }
+        if stateValue.with({ $0.tabs.count }) == 1 { requestCloseTab(nil, checkConfirm: true) } else if screen?.handle("browserMenuPicked", [.string("browser.closeAll")]) != true { account.stateContext().hide() }
     }
 
     func requestCloseTab(_ unique: BrowserTabData.Unique?, checkConfirm: Bool) {
