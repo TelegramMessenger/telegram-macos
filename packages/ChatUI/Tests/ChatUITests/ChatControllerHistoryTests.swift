@@ -550,12 +550,11 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAClickOnAHiddenWordShowsItInTextsQuotesAndCaptions() throws {
-        let chat = try makeChat(), file = localTestFile(9, mime: "application/pdf", attributes: [.FileName(fileName: "a.pdf")])
+        let file = localTestFile(9, mime: "application/pdf", attributes: [.FileName(fileName: "a.pdf")])
         let hidden = MessageTextEntity(range: 0 ..< 6, type: .Spoiler), quote = MessageTextEntity(range: 0 ..< 11, type: .BlockQuote(isCollapsed: false))
-        chat.seed([anna], [(1, [hidden], []), (2, [quote, hidden], []), (3, [hidden], [file])].map { id, entities, media in
+        let chat = try openAnna([(1, [hidden], []), (2, [quote, hidden], []), (3, [hidden], [file])].map { id, entities, media in
             message(id, in: anna, text: "secret word", attributes: [TextEntitiesMessageAttribute(entities: entities)], media: media)
         })
-        chat.open(anna)
         let list = try XCTUnwrap(chat.history.surface as? ChatLoomHistoryListHost).list
         func row(_ id: Int32) -> ChatHistoryMessageRow? { chat.history.list.lazy.compactMap { $0 as? ChatHistoryMessageRow }.first { $0.message?.id.id == id } }
         func spoiler(_ id: Int32) -> ChatLoomDrawnTextRun? {
@@ -1223,8 +1222,7 @@ extension ChatHistoryMediaModeTests {
         for (kind, count, stars, schedule) in [("paid forward", 2, price, nil), ("paid article", 1, price, nil), ("daily forward", 2, nil, daily), ("daily article", 1, nil, daily)] as [(String, Int, StarsAmount?, ChatInteraction.Schedule?)] {
             let chat = try openAnna(30), interaction = chat.chat.chatInteraction
             DesktopSettingsBackend.open(interaction.context.engine)
-            let prefs = AccountPreferences(interaction.context.account.id.int64)
-            prefs.toggleChannelMessagesMuted(anna.id)
+            AccountPreferences(interaction.context.account.id.int64).toggleChannelMessagesMuted(anna.id)
             defer { DesktopSettingsBackend.close(interaction.context.account.id.int64) }
             chat.write { $0.updatePeerCachedData(peerIds: [anna.id], update: { _, _ -> EngineCachedPeerData? in stars == nil ? CachedChannelData().withUpdatedSendAsPeerId(boris.id) : CachedUserData().withUpdatedSendPaidMessageStars(stars) }) }
             XCTAssertTrue(chat.reach { chat.state.sendPaidMessageStars == stars }, kind)
@@ -1309,8 +1307,7 @@ extension ChatHistoryMediaModeTests {
     func testAnInlineResultClearsItsQueryAndLeavesTheForwardUntilItsMessageIsGone() throws {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         DesktopSettingsBackend.open(interaction.context.engine)
-        let prefs = AccountPreferences(interaction.context.account.id.int64)
-        prefs.toggleChannelMessagesMuted(anna.id)
+        AccountPreferences(interaction.context.account.id.int64).toggleChannelMessagesMuted(anna.id)
         defer { DesktopSettingsBackend.close(interaction.context.account.id.int64) }
         chat.type("@gif cat", forwarding: [forwarded], in: anna)
         interaction.sendInlineResult(cats.0, cats.1)
@@ -1660,6 +1657,12 @@ extension ChatHistoryMediaModeTests {
         view.view.setFrameSize(NSSize(width: view.frame.width - 40, height: view.frame.height))
         view.view.layoutSubtreeIfNeeded(); view.view.updateNow()
         XCTAssertGreaterThan(layouts, 1)
+        view.layoutOnce {
+            view.inputView.document.scheduleSync()
+            view.inputView.updateInterface(with: chat.chat.chatInteraction)
+            XCTAssertTrue(view.inputView.document.syncScheduled)
+        }
+        XCTAssertFalse(view.inputView.document.syncScheduled)
     }
 
     func testTheNewestMessageStaysAboveAFieldThatANarrowWindowMakesTaller() throws {

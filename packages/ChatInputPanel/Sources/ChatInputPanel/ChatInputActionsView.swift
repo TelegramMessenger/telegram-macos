@@ -145,11 +145,6 @@ final class ChatInputActionsModel {
         closeEntertainment()
     }
 
-    func attach(to document: ChatInputDocumentHost) {
-        screen.attach(to: document, role: "fieldbuttons")
-        refresh()
-    }
-
     func applyPresentation(_ value: ChatPresentationInterfaceState, oldValue: ChatPresentationInterfaceState, animated: Bool) {
         if ChatInputActionsShared.needsUpdate(value, oldValue, animated: animated, document: document) {
             let peer = value.peer

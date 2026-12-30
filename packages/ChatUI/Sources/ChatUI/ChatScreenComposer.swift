@@ -53,7 +53,7 @@ extension ChatControllerView {
     }
 
     func mountComposer(_ screen: LoomRecord) {
-        guard let inputRect = screen.rect("input") else { return }
+        guard let inputRect = screen.rect("input") else { return screenHost.flush() }
         let motion = screen["motion"] ?? .null
         inputView.updateFrame(inputRect, motion: motion)
         inputContextHelper.updateLayout(motion: motion)

@@ -452,7 +452,6 @@ public final class ChatInputView {
             self.presentationDidChange(update.value, previous: previous, animated: update.animated)
         }))
         ready.set(accessory.nodeReady.get() |> map { _ in true } |> take(1))
-        updateLayout(size: frame.size, motion: .null)
         updateInput(interaction.presentation, prevState: ChatPresentationInterfaceState(chatLocation: interaction.chatLocation, chatMode: interaction.mode), animated: false)
     }
 

@@ -597,8 +597,7 @@ extension ChatHistoryMediaModeTests {
         let (chat, requests) = try submitAnEdit()
         chat.write { $0.deleteMessages([EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)], forEachMedia: nil) }
         chat.refuse(requests, nil, "MESSAGE_ID_INVALID")
-        XCTAssertTrue(chat.reach { chat.edited == nil })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.edited == nil }
         XCTAssertNil(chat.edited)
         XCTAssertEqual(chat.text, "typed for ten minutes")
         XCTAssertEqual(requests.notices, 1)
@@ -649,8 +648,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNil(chat.edited)
         chat.write("a new message")
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
-        XCTAssertTrue(chat.reach { chat.text.isEmpty && chat.sent.contains { $0.text == "a new message" } })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.text.isEmpty && chat.sent.contains { $0.text == "a new message" } }
         XCTAssertNil(chat.edited)
         XCTAssertEqual(requests.alerts, 0)
         chat.begin(60)
@@ -672,8 +670,7 @@ extension ChatHistoryMediaModeTests {
     func testRefusalWhileAMessageIsBeingSentKeepsTheEdit() throws {
         let (chat, requests, store) = try refuseWhileSending()
         store()
-        XCTAssertTrue(chat.reach { chat.text.isEmpty && chat.sent.contains { $0.text == "a draft" } })
-        chat.settle()
+        chat.assertReachesAndSettles { chat.text.isEmpty && chat.sent.contains { $0.text == "a draft" } }
         XCTAssertNil(chat.edited)
         XCTAssertEqual(requests.notices, 1)
         chat.begin(60)
