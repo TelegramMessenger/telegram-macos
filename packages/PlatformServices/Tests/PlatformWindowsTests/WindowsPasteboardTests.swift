@@ -343,6 +343,8 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL), [file])
     }
 
+    private let narrowHeader = Data([20] + Array(repeating: 0, count: 19))
+
     func testDropFilesEncodesDecodesAndFiltersDangerousPaths() throws {
         let localA = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/Report%201.pdf"))
         let localADuplicate = try XCTUnwrap(URL(string: "file:///c:/users/alice/report%201.pdf"))
@@ -363,19 +365,9 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertTrue(pasteboard.types.contains(.fileNames))
         XCTAssertTrue(pasteboard.types.contains(.fileURL))
 
-        var ansiDrop: [UInt8] = [
-            20, 0, 0, 0,
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-        ]
-        for raw in ["\\\\.\\share\\x.exe", "C:\\CON", "C:\\a\\..\\b.txt", "C:\\Safe\\note.txt", "C:\\Safe\\note.txt:ads"] {
-            ansiDrop.append(contentsOf: raw.utf8)
-            ansiDrop.append(0)
-        }
-        ansiDrop.append(0)
-        transport.setExternal([WindowsClipboardEntry(format: .dropFiles, data: Data(ansiDrop))])
+        let paths = ["\\\\.\\share\\x.exe", "C:\\CON", "C:\\a\\..\\b.txt", "C:\\Safe\\note.txt", "C:\\Safe\\note.txt:ads"]
+        let ansiDrop = narrowHeader + Data((paths.joined(separator: "\0") + "\0\0").utf8)
+        transport.setExternal([WindowsClipboardEntry(format: .dropFiles, data: ansiDrop)])
         XCTAssertEqual(pasteboard.filePaths, ["C:\\Safe\\note.txt"])
 
         XCTAssertFalse(pasteboard.writeFileURLs([device, driveRoot]))
@@ -387,8 +379,7 @@ final class WindowsPasteboardTests: XCTestCase {
         let refused = [#"\\server\share"#, #"\\server\share\"#, #"\\server\share\\a"#, #"\\server\share\NUL.txt"#, #"\\server\share\a.txt:hidden"#,
                        #"\\server\share\a."#, #"\\server\share\a "#, #"\\server\share\..\a"#, #"\\server\share\a*"#, "\\\\server\\share\\a\u{7f}",
                        #"\\server\PIPE\a"#, #"\\server\mailslot\a"#, #"\\.\share\a"#, #"\\?\share\a\b"#, #"\\\share\a\b"#]
-        var drop = Data(count: 20)
-        drop[0] = 20
+        var drop = narrowHeader
         drop[16] = 1
         for path in refused + taken + [#"\\SERVER\c$\DOCS\a.txt"#, #"\\?\UNC\server\c$\docs\A.txt"#] {
             drop.append(WindowsClipboardCodec.encodeUnicodeText(path))
@@ -417,15 +408,25 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.filePaths?.map { Array($0.utf16) }, expected)
         XCTAssertEqual(pasteboard.pasteboardItems.compactMap(\.fileURL?.absoluteString), [0, 1, 3].map { urls[$0].absoluteString })
 
-        var narrow = Data(count: 20)
-        narrow[0] = 20
-        narrow.append(contentsOf: Array("C:\\docs\\\u{E9}.txt\0C:\\docs\\e\u{301}.txt\0C:\\DOCS\\\u{C9}.txt\0\0".utf8))
+        let narrow = narrowHeader + Data("C:\\docs\\\u{E9}.txt\0C:\\docs\\e\u{301}.txt\0C:\\DOCS\\\u{C9}.txt\0\0".utf8)
         XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(narrow).map { Array($0.utf16) }, Array(expected.prefix(2)))
     }
 
+    #if os(Windows)
+    func testLegacyDropFiles() {
+        var data = narrowHeader + Data([67, 58, 92, 0xEE, 0xF2, 0xF7, 0xB8, 0xF2, 0])
+        data.append(contentsOf: "C:\\ОТЧЁТ\0D:\\plain\0C:\\unfinished".utf8)
+        XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(data, codePage: 1251), [#"C:\отчёт"#, #"D:\plain"#])
+        XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(data, codePage: 65001), [#"C:\ОТЧЁТ"#, #"D:\plain"#])
+        let dbcs = narrowHeader + Data([67, 58, 92, 0x95, 0, 67, 58, 92, 0x95, 0x5c, 0])
+        XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(dbcs, codePage: 932), [#"C:\表"#])
+        let latin = narrowHeader + Data([67, 58, 92, 0xe9, 0, 67, 58, 92, 0xe9, 58, 97, 0])
+        XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(latin, codePage: 1252), [#"C:\é"#])
+    }
+    #endif
+
     func testDropFilesRequiresCompleteHeaderAndTerminatedPaths() {
-        var data = Data(count: 20)
-        data[0] = 20
+        var data = narrowHeader
         XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(data.dropLast()), [])
         XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(data), [])
         data.append(contentsOf: "C:\\a\0D:\\b".utf8)
@@ -434,8 +435,7 @@ final class WindowsPasteboardTests: XCTestCase {
             data[0] = UInt8(offset)
             XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(data), [])
         }
-        var wide = Data(data.prefix(20))
-        wide[0] = 20
+        var wide = narrowHeader
         wide[16] = 1
         wide.append(WindowsClipboardCodec.encodeUnicodeText("C:\\a"))
         wide.append(WindowsClipboardCodec.encodeUnicodeText("D:\\b"))
