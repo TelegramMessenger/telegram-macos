@@ -14,7 +14,6 @@ import LoomCore
 import LoomUI
 import LoomTelegram
 import LoomTelegramAPI
-import SettingsRules
 import TelegramEngineBackend
 
 public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {

@@ -6,7 +6,6 @@ import InputDataUI
 import AppAnalytics
 import LoomCore
 import LoomTelegramAPI
-import SettingsRules
 import TelegramEngineBackend
 
 public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {

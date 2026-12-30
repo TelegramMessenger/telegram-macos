@@ -104,3 +104,19 @@ test "people added to an exception are a draft until the rule is saved" {
     expectCall("account.savePrivacyRule", count: 1)
     expect(!hasDraft())
 }
+
+test "exception edits follow the page save policy" {
+    set(data: ["kind": "presence", "initial": ["setting": "contacts"], "exceptionRevision": 0, "exceptionsChanged": false,
+        "exceptionUsers": ["disable": [1], "enable": [], "p2pDisable": [], "p2pEnable": []]])
+    handle("change", args: ["data"])
+    expectCall("account.savePrivacyRule", count: 0)
+    set(data: [...data, "exceptionRevision": 1, "exceptionsChanged": true])
+    handle("change", args: ["data"])
+    expect(hasDraft() == groupedExceptions)
+    expectCall("account.savePrivacyRule", count: groupedExceptions ? 0 : 1)
+    set(data: [...data, "exceptionRevision": 2, "exceptionsChanged": false])
+    handle("change", args: ["data"])
+    expect(!hasDraft())
+    handle("removed")
+    expectCall("account.savePrivacyRule", count: groupedExceptions ? 0 : 2)
+}

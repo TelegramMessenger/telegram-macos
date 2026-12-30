@@ -119,6 +119,7 @@ public struct PrivacyRuleEdit {
     public private(set) var input: PrivacyRuleInput
     private var rule: PrivacyRule
     private var calls: PrivacyRule?
+    private var exceptionRevision = 0
 
     public init(_ input: PrivacyRuleInput) {
         self.input = input
@@ -146,6 +147,7 @@ public struct PrivacyRuleEdit {
     public mutating func set(_ list: String, _ peers: [EnginePeer.Id: SelectivePrivacyPeer], chosen: Bool = false) {
         let isMain = !list.hasPrefix("p2p."), enable = list.hasSuffix("enable")
         guard var target = isMain ? rule : calls else { return }
+        if self.peers(list)?.keys != peers.keys { exceptionRevision += 1 }
         let others = (enable ? target.denied : target.allowed).filter { peers[$0.key] == nil }
         (target.allowed, target.denied) = enable ? (peers, others) : (others, peers)
         if premium(list) != nil { target.premium = chosen }
@@ -156,9 +158,12 @@ public struct PrivacyRuleEdit {
     public func record(premium: Bool, phone: String?, hasBirthday: Bool, hasFallbackPhoto: Bool = false, fallbackAvatar: String? = nil, uploading: Bool = false) -> Value {
         func users(_ list: String) -> Value { selectivePrivacyPeerUsers(peers(list) ?? [:]) }
         let global = input.global
+        let originalPeers = rule.settings(rule.mode) == input.current && calls.map({ $0.settings($0.mode) }) == input.calls
         return [
             "kind": .string(input.kind.rawValue), "premium": .bool(premium),
             "phone": input.kind == .phoneNumber ? phone.map { .string($0) } ?? .null : .null,
+            "exceptionRevision": .int(exceptionRevision),
+            "exceptionsChanged": .bool(!originalPeers),
             "exceptionUsers": ["disable": users("disable"), "enable": users("enable"), "p2pDisable": users("p2p.disable"), "p2pEnable": users("p2p.enable")],
             "enableForPremium": .bool(rule.premium), "enableForBots": .bool(rule.bots), "hasBirthday": .bool(hasBirthday),
             "hasFallbackPhoto": .bool(hasFallbackPhoto), "fallbackAvatar": fallbackAvatar.map { .string($0) } ?? .null, "uploading": .bool(uploading),
