@@ -13,9 +13,9 @@ final class WebPageSetupTests: WebPageTestCase {
     func testTheStoreOfAPageFollowsItsAccountAndHiddenChats() {
         let id = UUID()
         for (isDefault, profile, expected) in [(true, id, PlatformWebStore.shared), (true, nil, .shared), (false, id, .profile(id)), (false, nil, .shared)] as [(Bool, UUID?, PlatformWebStore)] {
-            let account = PlatformWebStore.account(isDefault: isDefault, profile: profile)
+            XCTAssertEqual(PlatformWebStore.account(isDefault: isDefault, profile: profile), expected)
             for (isPrivateSpace, isHiddenBot) in [(false, false), (true, false), (false, true), (true, true)] {
-                let store = PlatformWebStore.miniApp(account: account, isPrivateSpace: isPrivateSpace, isHiddenBot: isHiddenBot)
+                let store = PlatformWebStore.miniApp(account: expected, isPrivateSpace: isPrivateSpace, isHiddenBot: isHiddenBot)
                 XCTAssertEqual(store, isPrivateSpace || isHiddenBot ? .ephemeral : expected, "\(isDefault) \(isPrivateSpace) \(isHiddenBot)")
             }
         }
@@ -28,7 +28,7 @@ final class WebPageSetupTests: WebPageTestCase {
         DesktopSettingsBackend.account(id).set(profile.uuidString, for: "_uuid_\(id)")
         defer { device.set(previous, for: key) }
         let bot = EnginePeer(webPageTestBot()), app = BrowserTabData.Data.mainapp(bot: bot, source: .generic), site = BrowserTabData.Data.tonsite(url: "tonsite://one.ton")
-        for (current, expected) in [(id, PlatformWebStore.shared), (id - 1, .profile(profile))] {
+        for (current, expected) in [(id, PlatformWebStore.shared), (id ^ 1, .profile(profile))] {
             device.set(current, for: key)
             XCTAssertEqual([site, app].map { PlatformWebStore.tab($0, account: id, visibility: .unfiltered) }, [expected, expected])
             XCTAssertEqual(PlatformWebStore.tab(app, account: id, visibility: .init(hiddenPeerIds: [bot.id], privatePeerIds: nil)), .ephemeral)
