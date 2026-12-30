@@ -158,6 +158,23 @@ class BridgeBashTests(unittest.TestCase):
                         self.assertIsNone(self.resolve())
 
 
+class ExplicitPackageTests(unittest.TestCase):
+    def test_missing_manifest_is_reported_before_building(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            missing = root / "Missing Package"
+            empty = root / "Empty Package"
+            directory = root / "Directory Manifest"
+            empty.mkdir()
+            (directory / "Package.swift").mkdir(parents=True)
+            for package in (missing, empty, directory):
+                with self.subTest(package=package.name):
+                    result = subprocess.run([sys.executable, "-B", str(SCRIPT), "--package", str(package)],
+                                            cwd=root, capture_output=True, text=True, timeout=20)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stderr, f"tgtest: --package requires a directory with a Package.swift file: {package / 'Package.swift'}\n")
+
+
 class ParallelReportTests(unittest.TestCase):
     panel = ("ExampleTests.PanelTests", "testOpen", "ok")
     other = ("ExampleTests.OtherTests", "testOther", "ok")
@@ -178,6 +195,7 @@ class ParallelReportTests(unittest.TestCase):
             commands.touch()
             package = root / "Example"
             (package / "Tests/ExampleTests").mkdir(parents=True)
+            (package / "Package.swift").write_text('// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: "Example")\n', encoding="utf-8")
             scratch = root / "scratch"
             scratch.mkdir()
             env = dict(os.environ, TGTEST_FIXTURE=str(data), TGTEST_COMMANDS=str(commands),
