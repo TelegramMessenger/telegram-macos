@@ -546,7 +546,7 @@ enum ChatListLoomRows {
         "canPreview", "chatType", "closed", "closedTopic", "community", "date", "dateContext", "failed", "forum", "forumOpen", "forumSelected", "forwarded", "gram",
         "hidden", "id", "inset", "kind", "mediaPreviews", "mention", "miniApp",
         "miniAppButton", "miniAppTextWidth", "monoforum", "muted", "myNotes", "next", "online", "outgoingRead", "peerId", "peerKind", "peerStatus", "pinned", "poll",
-        "reaction", "secret", "senderAvatar", "senderName", "senderPost", "sending", "short", "stack", "star", "statusReserve",
+        "reaction", "secret", "senderAvatar", "senderName", "senderPost", "sending", "short", "spoken", "stack", "star", "statusReserve",
         "story", "storyReply", "swipe", "tagLayout", "tags", "text", "timer", "title", "titleColor",
         "topic", "topicIcon", "topicSender", "topicYMD", "topics", "typing",
     ])
@@ -564,7 +564,13 @@ enum ChatListLoomRows {
         case none, trim, prefixAndTrim
     }
 
-    private static func unicodePreviewAdjustment(_ text: String) -> PreviewAdjustment {
+    private static func previewAdjustment(_ text: String) -> PreviewAdjustment {
+        let length = text.utf16.count
+        guard length <= previewCharacterLimit else { return .prefixAndTrim }
+        if text.utf8.count == length {
+            guard let first = text.utf8.first, first > 32, let last = text.utf8.last, last > 32 else { return .trim }
+            return .none
+        }
         var needsTrim = false
         for scalar in text.unicodeScalars {
             switch scalar.properties.generalCategory {
@@ -585,13 +591,7 @@ enum ChatListLoomRows {
         let attribute = message.attributes.first as? TextEntitiesMessageAttribute
         guard message.attributes.isEmpty || attribute != nil else { return nil }
         let text = message.text
-        let length = text.utf16.count
-        guard length <= previewCharacterLimit, !text.utf8.contains(10) else { return nil }
-        if text.utf8.count == length {
-            guard let first = text.utf8.first, first > 32, let last = text.utf8.last, last > 32 else { return nil }
-        } else if unicodePreviewAdjustment(text) != .none {
-            return nil
-        }
+        guard previewAdjustment(text) == .none, !text.utf8.contains(10) else { return nil }
         guard let attribute else { return .spans(LoomParsedSpans(plain: text)) }
         guard !LockdownContentPolicy.restricts(message) else { return nil }
         return LoomInlinePreview.line(text, entities: attribute.entities) { entity in
@@ -602,14 +602,7 @@ enum ChatListLoomRows {
     }
 
     static func topicPreviewText(_ text: ChatListPreviewText) -> ChatListPreviewText {
-        let length = text.length
-        if length <= previewCharacterLimit {
-            let string = text.text
-            if string.utf8.count == length || unicodePreviewAdjustment(string) != .prefixAndTrim {
-                return text
-            }
-        }
-        return text.previewPrefix(lines: 2)
+        previewAdjustment(text.text) == .prefixAndTrim ? text.previewPrefix(lines: 2) : text
     }
 
     private static let previewCharacterLimit = 2 * ChatListPreviewText.previewCharactersPerLine
@@ -649,23 +642,24 @@ enum ChatListLoomRows {
     }
 
     static func previewText(_ text: ChatListPreviewText) -> ChatListPreviewText {
-        let length = text.length
-        guard length <= previewCharacterLimit else {
-            return text.previewPrefix(lines: 2).trimmed()
+        switch previewAdjustment(text.text) {
+        case .none: return text
+        case .trim: return text.trimmed()
+        case .prefixAndTrim: return text.previewPrefix(lines: 2).trimmed()
         }
-        let string = text.text
-        if string.utf8.count == length {
-            if let first = string.utf8.first, first > 32, let last = string.utf8.last, last > 32 {
-                return text
-            }
-        } else {
-            switch unicodePreviewAdjustment(string) {
-            case .none: return text
-            case .prefixAndTrim: return text.previewPrefix(lines: 2).trimmed()
-            case .trim: break
+    }
+
+    static func spoken(_ preview: Value, for message: EngineRawMessage?) -> Value {
+        var label = LoomSpans.plainText(preview)
+        if case let .spans(spans) = preview, spans.hasEmoji, let message, message.text.isEmpty,
+           let action = message.extendedMedia as? TelegramMediaAction,
+           let emoji = spans.rich.emojis.first, let range = Range(emoji.range, in: label), label[range] == "~~\(emoji.id)~~" {
+            switch action.action {
+            case .topicCreated, .topicEdited: label.replaceSubrange(range, with: "\u{2026}")
+            default: break
             }
         }
-        return text.trimmed()
+        return .string(label.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     static func previewSpans(_ preview: ChatListPreviewText, still: Bool = false) -> Value {
@@ -924,6 +918,7 @@ enum ChatListLoomRows {
             .bool(senderPost),
             .bool(sending),
             .bool(appearMode == .short),
+            spoken(preview, for: draft == nil ? message : nil),
             .bool(peer.isCommunity),
             .bool(channel?.subscriptionUntilDate != nil),
             .double(Double(statusReserve(titlePeer, accountPeerId: context.peerId))),
@@ -955,7 +950,6 @@ enum ChatListLoomRows {
         if let active = withoutServiceInk(preview) {
             fields["textActive"] = active
         }
-        fields["spoken"] = .string(LoomSpans.plainText(preview).trimmingCharacters(in: .whitespacesAndNewlines))
         if draft != nil, !ignoresDraft,
            let plain = record(entry, key: key, groupId: groupId, savedMessages: savedMessages, context: context, width: width, dates: dates,
                               topicsOverride: topicsOverride, previousFolderTagTopicWidth: previousFolderTagTopicWidth, topicCache: topicCache(), activityCache: activityCache(), ignoresDraft: true) {
@@ -983,7 +977,7 @@ enum ChatListLoomRows {
             "dateContext": item.draft == nil ? .null : .record(["hasDraft": .bool(true)]), "failed": .bool(message != nil && ChatListRowItem.isFailed(messages, inFailedChat: item.hasFailed)),
             "sending": .bool(message?.flags.contains(.Unsent) == true), "outgoingRead": outgoingRead(message, readState: item.readCounters, context: context),
             "senderName": .string(""), "text": preview, "typing": .string(""), "badge": .string(badge),
-            "spoken": .string(LoomSpans.plainText(preview).trimmingCharacters(in: .whitespacesAndNewlines)),
+            "spoken": spoken(preview, for: item.draft?.text.isEmpty != false ? message : nil),
             "badgeMuted": .bool(item.isMuted || (item.readCounters?.isMuted ?? false)), "mention": .bool(item.hasUnseenMentions), "gram": .bool(false),
             "reaction": .bool(item.hasUnseenReactions), "poll": .bool(false), "assistant": .bool(false), "archived": .bool(groupId != .root), "call": .bool(false),
             "live": .bool(false), "monoforum": .null, "liveTop": .double(0), "star": .bool(false), "community": .bool(false), "timer": .string(""),

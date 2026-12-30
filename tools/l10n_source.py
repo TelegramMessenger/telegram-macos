@@ -472,14 +472,19 @@ def _xcode_sources(root: Path) -> dict[str, list[Path]]:
     }
 
     def file_path(identifier):
-        body = objects[identifier]
-        path = Path(_pbx_field(body, "path") or ".")
-        source_tree = _pbx_field(body, "sourceTree")
-        if identifier in groups and source_tree == "<group>":
-            return file_path(groups[identifier]) / path
-        if source_tree in ("<group>", "SOURCE_ROOT"):
-            return root / path
-        return None
+        seen = set()
+        parts = []
+        while identifier not in seen:
+            seen.add(identifier)
+            body = objects[identifier]
+            parts.append(_pbx_field(body, "path") or ".")
+            source_tree = _pbx_field(body, "sourceTree")
+            if source_tree not in ("<group>", "SOURCE_ROOT"):
+                return None
+            if source_tree == "SOURCE_ROOT" or identifier not in groups:
+                return root.joinpath(*reversed(parts))
+            identifier = groups[identifier]
+        raise ValueError(f"{XCODE_PROJECT}: group cycle at {identifier}")
 
     sources = {}
     for body in objects.values():

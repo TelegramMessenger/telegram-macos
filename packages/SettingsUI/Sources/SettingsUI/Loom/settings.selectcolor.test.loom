@@ -367,6 +367,13 @@ test "the cover tone, status badge and buy price follow the raw peer data" {
     expect(selectedProfileSwatch() == "3" && buyPrice() == "12,500 Stars")
 }
 
+test "Profile preview never assigns user presence to a channel or group" {
+    set(data: ["source": "group"])
+    expect(profileStatusText() == "group")
+    set(data: ["source": "channel"])
+    expect(profileStatusText() == "channel")
+}
+
 test "Done and the resets follow the selection against the saved peer" {
     set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "3", "nameIcon": "", "status": ""], "saved": ["nameColor": "3"], "peerNameColor": "3", "profileCover": nil])
     expect(!edited() && !element("reset_color_name").exists && !element("reset_color_profile").exists)
@@ -443,7 +450,7 @@ test "the reply icon and pattern names carry their tint, size and centre" {
 
 test "the preview sample is an incoming 18:20 reply to an outgoing 18:18 message" {
     expect(count(previewSample().messages) == 2 && previewSample().messages[0].hidden && !previewSample().messages[1].hidden)
-    expect(previewSample().messages[0].id == 0 && previewSample().messages[1].id == 1 && previewSample().messages[1].group == 0)
+    expect(previewSample().messages[0].id == 0 && previewSample().messages[1].id == 1 && previewSample().messages[1].group == nil)
     expect(previewSample().messages[0].author == previewSample().messages[1].author && previewSample().messages[1].webpage.type == "photo")
     expect(previewSample().messages[0].text != "" && previewSample().messages[1].text != "" && previewSample().messages[1].webpage.title != "" && previewSample().messages[1].webpage.text != "")
     expect(previewSample().messages[0].time == 65880 && previewSample().messages[1].time == 66000)

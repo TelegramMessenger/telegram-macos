@@ -19,8 +19,11 @@ on starPriceMenu(data) {
            storyMenuDanger(l10n("Story.LiveStream.Input.Reset"), "resetPrice", "menu_reset")]
 }
 
+func viewerLabel(p) = count(p.name) > 20 ? substring(p.name, 0, 17) + "..." : p.name
+
 on viewers(data) {
-    items = map(data.peers, p => ["custom": "viewer", "index": p.index, "title": count(p.name) > 20 ? substring(p.name, 0, 17) + "..." : p.name])
+    let labels = groupBy(data.peers, p => viewerLabel(p))
+    items = map(data.peers, p => ["custom": "viewer", "index": p.index, "title": count(labels[viewerLabel(p)]) > 1 ? p.name : viewerLabel(p)])
 }
 
 on area(data) {

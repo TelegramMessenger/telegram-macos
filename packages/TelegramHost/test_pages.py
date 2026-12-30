@@ -1406,9 +1406,11 @@ class PageSelectionTests(unittest.TestCase):
             folder = Path(temporary).resolve()
             manifest = folder / "Broken.resources" / "Loom" / "screens.json"
             manifest.parent.mkdir(parents=True)
-            manifest.write_text("{not valid json", encoding="utf-8")
-            message = self.refuse(folder / "Telegram")
-            self.assertTrue(message.startswith(f"Cannot read page registry {manifest}: "), message)
+            for payload in (b"{not valid json", b'[{"id":"a\xff"}]', b'[{"id":"a\xe2\x82'):
+                with self.subTest(payload=payload):
+                    manifest.write_bytes(payload)
+                    message = self.refuse(folder / "Telegram")
+                    self.assertTrue(message.startswith(f"Cannot read page registry {manifest}: "), message)
 
     def test_a_malformed_page_registry_shape_is_refused_with_its_path(self):
         with tempfile.TemporaryDirectory() as temporary:

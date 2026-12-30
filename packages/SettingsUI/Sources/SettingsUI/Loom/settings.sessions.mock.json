@@ -64,6 +64,9 @@
     }
   },
   "scenarios": {
+    "lateAnswer": {"libraries": {"sessions.terminateOthers": {"sequence": [{"value": null, "delayMs": 45000}]}, "session.terminate": {"sequence": [{"value": null, "delayMs": 45000}]}}},
+    "twoAnswers": {"libraries": {"sessions.terminateOthers": {"sequence": [{"error": "error", "delayMs": 45000}, {"value": null, "delayMs": 45000}]}, "session.terminate": {"sequence": [{"error": "error", "delayMs": 45000}, {"value": null, "delayMs": 45000}]}}},
+    "sameTwice": {"libraries": {"sessions.terminateOthers": {"sequence": [{"value": null, "delayMs": 45000}, {"error": "error", "delayMs": 45000}]}, "session.terminate": {"sequence": [{"value": null, "delayMs": 45000}, {"error": "error", "delayMs": 45000}]}}},
     "noAnswer": {"libraries": {"sessions.terminateOthers": {"value": null, "delayMs": 45000}}},
     "saveDeadline": {"libraries": {"sessions.setTtl": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}, "session.terminate": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},

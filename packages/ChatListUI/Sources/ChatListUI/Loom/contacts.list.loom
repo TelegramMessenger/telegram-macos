@@ -114,8 +114,11 @@ on open(id) {
     }
 }
 
-func step(ids, direction) = findIndex(ids, id => id == cursor) < 0 ? ids[0] :
-    ids[max(0, min(count(ids) - 1, findIndex(ids, id => id == cursor) + direction))]
+func step(ids, direction, wraps) {
+    let i = indexOf(ids, cursor)
+    return i < 0 ? (wraps && direction < 0 ? last(ids) : ids[0]) :
+        ids[wraps ? (i + direction + count(ids)) % count(ids) : clamp(i + direction, 0, count(ids) - 1)]
+}
 
 on moveSelection(direction, wraps) {
     if query != nil {
@@ -125,7 +128,7 @@ on moveSelection(direction, wraps) {
         }
         let ids = map(data.items, "id")
         if direction != 0 && count(ids) > 0 {
-            cursor = step(ids, direction)
+            cursor = step(ids, direction, wraps)
             ui.revealMinimal(cursor, direction > 0 ? "top" : "bottom")
         }
         let chosen = direction != 0 ? "" : contains(ids, cursor) ? cursor : query != "" && count(ids) > 0 ? ids[0] : ""

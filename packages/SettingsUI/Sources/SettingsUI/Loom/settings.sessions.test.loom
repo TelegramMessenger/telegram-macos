@@ -192,3 +192,93 @@ test "ending all other sessions gives the row back after 30 seconds without an a
     expect(busy == "")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
 }
+
+test "ending all other sessions that is answered after 30 seconds is carried through" {
+    scenario("lateAnswer")
+    handle("terminateOthersConfirmed")
+    advance(30000)
+    expect(busy == "")
+    expectCall("sessions.loadMore", count: 1)
+    advance(15000)
+    expectCall("sessions.loadMore", count: 2)
+}
+
+test "a late refusal for all other sessions leaves the next try waiting" {
+    scenario("twoAnswers")
+    handle("terminateOthersConfirmed")
+    advance(30000)
+    handle("terminateOthersConfirmed")
+    advance(15000)
+    expect(busy == "terminateOthers")
+    expectCall("ui.info", count: 1)
+    advance(15000)
+    expect(busy == "")
+    expectCall("ui.info", count: 2)
+    advance(15000)
+    expectCall("sessions.terminateOthers", count: 2)
+    expectCall("sessions.loadMore", count: 2)
+}
+
+test "ending one session in the list that is answered after 30 seconds is carried through" {
+    scenario("lateAnswer")
+    handle("terminate", args: ["2"])
+    advance(30000)
+    expect(busy == "")
+    expectCall("sessions.loadMore", count: 1)
+    advance(15000)
+    expectCall("sessions.loadMore", count: 2)
+}
+
+test "a late refusal for one session in the list leaves the next try waiting" {
+    scenario("twoAnswers")
+    handle("terminate", args: ["2"])
+    advance(30000)
+    handle("terminate", args: ["2"])
+    advance(15000)
+    expect(busy == "revoke.2")
+    expectCall("ui.info", count: 1)
+    advance(15000)
+    expect(busy == "")
+    expectCall("ui.info", count: 2)
+    advance(15000)
+    expectCall("session.terminate", count: 2)
+    expectCall("sessions.loadMore", count: 2)
+}
+
+test "a second try for all other sessions says nothing once the first one is through" {
+    scenario("sameTwice")
+    handle("terminateOthersConfirmed")
+    advance(30000)
+    handle("terminateOthersConfirmed")
+    advance(15000)
+    expect(busy == "")
+    advance(45000)
+    expectCall("sessions.terminateOthers", count: 2)
+    expectCall("ui.info", count: 1)
+}
+
+test "a second try for one session in the list says nothing once the first one is through" {
+    scenario("sameTwice")
+    handle("terminate", args: ["2"])
+    advance(30000)
+    handle("terminate", args: ["2"])
+    advance(15000)
+    expect(busy == "")
+    advance(45000)
+    expectCall("session.terminate", count: 2)
+    expectCall("ui.info", count: 1)
+}
+
+test "the answer for one session leaves the wait for another one alone" {
+    scenario("sameTwice")
+    handle("terminate", args: ["2"])
+    advance(30000)
+    handle("terminate", args: ["3"])
+    advance(15000)
+    expect(busy == "revoke.3")
+    expectCall("sessions.loadMore", count: 2)
+    expectCall("ui.info", count: 1)
+    advance(15000)
+    expect(busy == "")
+    expectCall("ui.info", count: 2)
+}

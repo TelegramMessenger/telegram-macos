@@ -387,7 +387,7 @@ func buildDirectoryRows(raw, primaryPeers, primarySection, secondaryPeers, secon
         ? [makeSeparatorRow(secondarySection, count(primaryRows), "", "")] + map(recFiltered, p => makeRecentPeerRow(p, accountPeerId, directoryStatus(p, pluralKey, fallbackKey), "", false, secondaryGrossing, false, false))
         : []
     let body = concatLists(primaryPart, secondaryPart)
-    let assembled = count(body) == 0 ? [makeEmptyDirectoryRow(emptyType)] : (appendDisclaimer ? body + [makeDisclaimerRow()] : body)
+    let assembled = count(body) == 0 ? [makeEmptyDirectoryRow(emptyType)] : (appendDisclaimer && count(secondaryPart) > 0 ? body + [makeDisclaimerRow()] : body)
     return filterHiddenRows(assembled, raw.visibility, raw.query ?? "")
 }
 

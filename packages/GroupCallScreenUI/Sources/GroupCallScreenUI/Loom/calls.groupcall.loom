@@ -9,6 +9,7 @@ meta keepsTimers = true
 meta barHeight = 0
 requires account
 
+import "telegram:refusals"
 import casing from "telegram:casing"
 import counts from "telegram:counts"
 import markdown from "telegram:markdown"
@@ -30,6 +31,7 @@ import "./calls.groupcall.speak.loom"
 import countdown from "telegram:countdown"
 import timer from "telegram:timer"
 
+state attempt = 0
 state removingPeer = ""
 state menuMember = nil
 state participantsScroll = nil
@@ -783,7 +785,7 @@ on volumeSlid(peerId, event, value) {
 }
 
 on peerVolume(peerId, value, final) {
-    if value == 0 {
+    if final && value == 0 {
         calls.setVolume(peerId, first(call.participants, p => p.peerId == peerId)?.volume ?? 10000, false)
         calls.mutePeer(peerId, true)
         draggedVolume = nil
@@ -799,10 +801,29 @@ on peerVolume(peerId, value, final) {
 on removeParticipant(peerId) {
     if removingPeer == "" {
         removingPeer = peerId
-        try { await calls.removeParticipant(peerId) } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        attempt += 1
+        let mine = attempt
+        let limit = after(saveReplyTimeout / 1000) {
+            if mine == attempt {
+                attempt += 1
+                removingPeer = ""
+                ui.info(refusal("timeout"))
+            }
         }
-        removingPeer = ""
+        try {
+            await calls.removeParticipant(peerId)
+            limit.cancel()
+            if removingPeer == peerId {
+                attempt += 1
+                removingPeer = ""
+            }
+        } catch err {
+            limit.cancel()
+            if mine == attempt {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                removingPeer = ""
+            }
+        }
     }
 }
 

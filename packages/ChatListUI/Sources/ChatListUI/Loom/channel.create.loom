@@ -12,6 +12,8 @@ import peers
 import navigate
 import typedName from "telegram:typedName"
 import ui
+import time
+import "telegram:refusals"
 import scroll
 
 state requiresUsername = false
@@ -69,11 +71,17 @@ on done() {
             creating = true
             bar = ["loading": true]
             try {
-                let peerId = await peers.createChannel(title, trim(submitted.about), options.requiresUsername ? submitted.username : "")
-                created = true
-                if !visible { return }
-                if photo != "" { ui.publish([peerId, photo]) }
-                ui.done(peerId)
+                let peerId = await race(peers.createChannel(title, trim(submitted.about), options.requiresUsername ? submitted.username : ""), time.sleep(saveReplyTimeout))
+                if peerId == true {
+                    creating = false
+                    bar = ["loading": false]
+                    if visible { ui.alert(refusal("timeout")) }
+                } else {
+                    created = true
+                    if !visible { return }
+                    if photo != "" { ui.publish([peerId, photo]) }
+                    ui.done(peerId)
+                }
             } catch err {
                 creating = false
                 bar = ["loading": false]

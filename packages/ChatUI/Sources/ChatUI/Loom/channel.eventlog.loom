@@ -180,7 +180,7 @@ on key(name, modifiers) {
         let links = unique(map(rowLinks(row), "link"))
         let j = indexOf(links, focusedLink)
         focusedEvent = row.id
-        focusedLink = links[i != current || j < 0 ? 0 : (j + count(links) + (name == "left" ? -1 : 1)) % max(1, count(links))] ?? ""
+        focusedLink = links[i != current || j < 0 ? 0 : (j + count(links) + (name == "left" ? -1 : name == "right" ? 1 : 0)) % max(1, count(links))] ?? ""
         scroll.to("service-" + row.id, "nearest", false)
     } else if !searching && (name == "return" || name == "space") && focusedLink != "" {
         emit("link", focusedLink)

@@ -33,7 +33,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 func intervalMenu(kind, current) {
     let choices = kind == "watch" ? [1, 5, 15, 30, 60, 180, 1440] : [0, 60, 120, 360, 720, 1440, 10080]
     let intervals = current == nil || any(choices, minutes => minutes == current) ? choices : sortBy(choices + [current], minutes => minutes)
-    return map(intervals, minutes => ["title": routineInterval(minutes), "id": minutes])
+    return map(intervals, minutes => ["title": routineInterval(minutes), "id": minutes, "checked": minutes == current])
 }
 
 func editorRoutineTitle(item) = routineTitle([...item, "chatCount": count(item.chats)])

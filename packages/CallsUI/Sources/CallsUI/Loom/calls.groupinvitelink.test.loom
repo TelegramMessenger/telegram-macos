@@ -95,3 +95,65 @@ test "revoking does not stack confirmations, re-checks permission after confirm,
     handle("shareLink")
     expectCall("ui.publish", count: 0)
 }
+
+test "a revocation without an answer gives the link back after 30 seconds and a late answer still replaces it" {
+    scenario("silentRevoke")
+    handle("linkMenuPicked", args: ["revoke"])
+    advance(30000)
+    expect(pending == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15000)
+    expect(link == "https://t.me/call/new")
+    expectCall("ui.toast", count: 1)
+}
+
+test "joining without an answer can be pressed again after 30 seconds" {
+    scenario("silentJoin")
+    handle("link", args: ["open"])
+    advance(29999)
+    expect(pending == "join")
+    advance(1)
+    expect(pending == "")
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    handle("link", args: ["open"])
+    expectCall("calls.joinConference", count: 2)
+    advance(15000)
+    expectCall("ui.done", count: 0)
+}
+
+test "a late revocation leaves the spinner of a join begun since" {
+    scenario("silentBoth")
+    handle("linkMenuPicked", args: ["revoke"])
+    advance(30000)
+    handle("link", args: ["open"])
+    advance(15000)
+    expect(pending == "join")
+}
+
+test "a late success of an older request does not close the page over a newer one" {
+    scenario("silentJoin")
+    handle("link", args: ["open"])
+    advance(30000)
+    handle("link", args: ["open"])
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(pending == "join")
+}
+
+test "a late success of the only join still closes the page" {
+    scenario("silentJoin")
+    handle("link", args: ["open"])
+    advance(45000)
+    expectCall("ui.done", count: 1)
+}
+
+test "a late success ends a second try to revoke the same link" {
+    scenario("silentRevoke")
+    handle("linkMenuPicked", args: ["revoke"])
+    advance(30000)
+    handle("linkMenuPicked", args: ["revoke"])
+    advance(15000)
+    expect(pending == "")
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}
