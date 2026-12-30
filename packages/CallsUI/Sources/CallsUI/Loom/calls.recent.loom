@@ -114,9 +114,10 @@ on open(id) {
 on menu(c) {
     if count(c.messageIds) > 0 {
         let group = ["messageIds": c.messageIds, "peerName": c.peerName]
-        ui.menu("deleteGroup", [["title": l10n("RecentCalls.Delete"), "id": group, "destructive": true, "icon": "menu_delete"]])
+        ui.menu("menuAction", [["title": l10n("RecentCalls.Delete"), "id": group, "destructive": true, "icon": "menu_delete"]] + clearItem())
     }
 }
+on menuAction(id) { if id == "clear" { emit("clear", id) } else { emit("deleteGroup", id) } }
 on deleteGroup(group) {
     let callCount = count(group.messageIds)
     if callCount > 0 {
@@ -134,16 +135,15 @@ on deleteGroup(group) {
     }
 }
 on newCall() { if data.ready { calls.newConference() } }
+
 func canClear() = data.ready && !clearing && (count(data.calls) > 0 || hasOlderCalls())
 
-on boxMenu() {
-    ui.menu("boxMenuAction", [["title": l10n("CallSettings.Title"), "id": "settings", "icon": "menu_gear"]]
-        + (canClear() ? [["title": l10n("RecentCalls.DeleteAll"), "id": "clear", "destructive": true, "icon": "menu_delete"]] : []))
-}
-on boxMenuAction(id) {
-    if id == "settings" {
-        ui.open("calls.settings")
-    } else if id == "clear" && canClear() {
+func clearItem() = canClear() ? [["title": l10n("RecentCalls.DeleteAll"), "id": "clear", "destructive": true, "icon": "menu_delete"]] : []
+
+on boxMenu() { ui.menu("boxMenuAction", [["title": l10n("CallSettings.Title"), "id": "settings", "icon": "menu_gear"]] + clearItem()) }
+on boxMenuAction(id) { if id == "settings" { ui.open("calls.settings") } else { emit("clear", id) } }
+on clear(id) {
+    if canClear() {
         let answer = await ui.ask([
             "title": l10n("RecentCalls.DeleteAll"),
             "text": l10n("RecentCalls.DeleteAll.Confirm"),
