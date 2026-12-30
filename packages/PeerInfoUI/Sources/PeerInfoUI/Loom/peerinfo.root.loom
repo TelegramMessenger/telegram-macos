@@ -63,7 +63,7 @@ func viewport() {
     let top = card + header
     let w = max(0, width - 2 * card)
     let h = max(0, height - top - card)
-    let cover = boxed || card > 0 || w <= 0 || barHeight <= 0 ? nil : ["x": 0, "y": overflow, "w": w, "h": barHeight / 2 + 58, "bar": barHeight, "titleX": sidePanel ? nil : 64]
+    let cover = boxed || card > 0 || w <= 0 || barHeight <= 0 ? nil : ["x": 0, "y": overflow, "w": w, "h": barHeight / 2 + 58, "bar": barHeight]
     return ["x": x, "y": top + overflow, "w": max(0, width - x - card), "h": barHeight, "contentW": w, "contentH": h, "top": top,
             "cover": cover, "sampleY": top + overflow + barHeight / 2]
 }
@@ -86,10 +86,11 @@ on mediaPane(viewport, shown, top, offset, navigationBottom) {
             "pinned": top - offset <= (navigationBottom ?? (mediaInset + 0.5))]
 }
 on clearIdentity() { pinnedMedia = false }
-on placeIdentity(center, origin, back, actions, paneTop, animated) {
+on placeIdentity(center, origin, back, actions, paneTop, animated, viewportX) {
     let available = max(1, 2 * (min(center - origin - (back ?? 52), origin + actions - center) - 8))
     let pinned = paneTop != nil && (pinnedMedia ? paneTop < barHeight + 4 : paneTop <= barHeight)
-    identity = ["available": available, "media": pinned, "fade": animated && paneTop != nil && pinned != pinnedMedia]
+    identity = ["available": available, "media": pinned, "fade": animated && paneTop != nil && pinned != pinnedMedia,
+        "titleX": sidePanel || back == nil ? nil : origin + back + 10 - (viewportX ?? 0)]
     pinnedMedia = pinned
 }
 on navigationEffect(cover, blur) {

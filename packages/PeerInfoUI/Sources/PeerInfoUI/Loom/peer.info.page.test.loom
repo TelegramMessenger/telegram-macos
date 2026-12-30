@@ -1503,12 +1503,11 @@ test "A pinned title starts after the Back button and keeps the skin inset witho
     expect(headerTitleAlignment(["inset": 19], nil).inset == 19 && headerTitleAlignment(false, 64) == false)
     set(rows: [["id": 6, "media": "peerinfo-row:6", "height": 100]],
         header: ["media": "peerinfo-row:6", "height": 100, "width": 392, "viewportH": 600],
-        navigationBackdrop: ["x": 0, "y": 0, "w": 392, "h": 90, "bar": 64, "titleX": 64],
         pinnedHeaderIdentity: ["top": -150, "cx": 196, "nameY": 150, "statusY": 172, "scale": 2, "navY": 0, "navH": 64, "navTitleH": 22,
-            "hugeFont": 16, "titleFont": 16, "inlineNameW": 97, "inlineNameH": 22, "inlineStatusH": 16,
+            "hugeFont": 16, "titleFont": 16, "titleX": 64, "inlineNameW": 97, "inlineNameH": 22, "inlineStatusH": 16,
             "name": ["w": 97, "h": 22, "text": "Alice Cooper", "size": 16, "weight": "medium", "lines": 1, "align": "center"]])
     expect(!call("stackedField", [["profileStyle": true]]) || element("peerHeader:identity:name").frame.x == 62)
-    set(navigationBackdrop: [...navigationBackdrop, "titleX": nil])
+    set(pinnedHeaderIdentity: [...pinnedHeaderIdentity, "titleX": nil])
     expect(!call("stackedField", [["profileStyle": true]]) || element("peerHeader:identity:name").frame.x == 17)
 }
 

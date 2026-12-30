@@ -25,7 +25,8 @@ test "A pinned name measured narrower than the font on the page is not cut while
     handle("place", args: [["top": -300, "cx": 196, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 40, "inlineNameH": 22, "now": 100, "nav": ["y": 0, "w": 392, "h": 64], "availableWidth": 60,
         "text": ["title": "Alice Cooper", "status": "online", "statusWeight": "regular", "nameLines": 2, "textWidth": 300, "titleInk": "text", "statusInk": "grayText", "nameSize": 16, "pinnedSize": 16],
         "facts": ["accent": "#3390ecff", "profileLayout": true]]])
-    expect(result.title.width == 60 && result.record.name.w <= 60)
+    expect(identityTitleRoom(["availableWidth": 60], 16) == 60)
+    expect(result.title.width == ceil(result.record.name.w) && result.title.width <= 60)
 }
 
 test "An empty navigation rect never pins" {
