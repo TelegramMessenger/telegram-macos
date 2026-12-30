@@ -11,7 +11,7 @@ public enum StartServices {
     #if os(Linux)
     public static func options() -> LinuxServices.Options {
         LinuxServices.Options(shareSurface: StartFilms.shareSurface, passkeys: StartPasskeys.make(), input: WindowInput.start(), codeSigning: StartCodeSigning.make(), callSound: StartCallSound.make(), films: StartFilms.make(),
-                              textScale: FastSettings.followDesktopTextScale)
+                              textScale: DeviceSettings.followDesktopTextScale)
     }
 
     public static func filmEncoders() -> PlatformMovieEncoders { MediaEncoders.movies() }

@@ -26,3 +26,18 @@ test "Reset Statistics asks first when something was counted" {
     tap("reset")
     expectCall("ui.confirm", count: 1)
 }
+
+test "empty network counters show zero bytes until statistics have been reset" {
+    scenario("empty")
+    expect(element("emptyUsage").text == "0 B")
+    expect(element("usageTitle").text == "Network Usage")
+    set(data: [...data, "since": 1763380800])
+    expect(!element("emptyUsage").exists)
+    expect(element("usageTitle").text == "Reset Network Usage")
+}
+
+test "stale reset confirmations do not reset empty network statistics" {
+    scenario("empty")
+    handle("resetConfirmed")
+    expectCall("network.resetUsage", count: 0)
+}

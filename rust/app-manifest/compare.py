@@ -161,7 +161,8 @@ with tempfile.TemporaryDirectory() as tmp:
         inputs = [kind+" "+data.hex() for kind,data in cases()]
         raw = ("\n".join(inputs)+"\n").encode()
         expected, actual = [subprocess.check_output([*runner,tool],input=raw).decode().splitlines() for tool in [reference,rust]]
-        assert len(expected) == len(actual) == len(inputs)
+        if len(expected) != len(inputs) or len(actual) != len(inputs):
+            sys.exit(f"expected {len(inputs)} replies each, got Swift {len(expected)} and Rust {len(actual)}")
         errors = [i for i,(a,b) in enumerate(zip(expected,actual)) if a!=b]
         print(len(inputs), "cases,", len(errors), "differences")
         for i in errors[:3]:

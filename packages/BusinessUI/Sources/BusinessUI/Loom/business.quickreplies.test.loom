@@ -149,3 +149,18 @@ test "an old edit menu cannot open the replacement quick reply" {
     handle("rowAction", args: [["editName", "hours", 22]])
     expectCall("ui.modal", count: 1)
 }
+
+test "missing shortcuts, edit-mode open, and non-editing reorder are ignored" {
+    set(source: [["id": 11, "shortcut": "hours", "preview": ["text": "Open", "marks": []], "total": 1], ["id": 12, "shortcut": "price", "preview": ["text": "Cost", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("openReply", args: ["missing"])
+    handle("menu", args: ["missing", true])
+    handle("askName", args: ["missing"])
+    handle("reordered", args: [0, 1])
+    set(editing: true)
+    handle("openReply", args: ["hours"])
+    expectCall("navigate.quickReply", count: 0)
+    expectCall("ui.menu", count: 0)
+    expectCall("ui.modal", count: 0)
+    expectCall("business.reorderQuickReplies", count: 0)
+}

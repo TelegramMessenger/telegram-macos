@@ -109,40 +109,17 @@ public enum WindowsClipboardCodec {
     public static func encodeUnicodeText(_ text: String) -> Data {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(text.utf16.count * 2 + 2)
-        var units = text.utf16.makeIterator()
-        var pendingCR = false
-        func appendUnit(_ unit: UInt16) {
-            bytes.append(UInt8(unit & 0xFF))
-            bytes.append(UInt8(unit >> 8))
-        }
-        while let unit = units.next() {
-            if unit == 0 {
-                continue
+        var previous: UInt16 = 0
+        for unit in text.utf16 where unit != 0 {
+            if unit != 0x000A && unit != 0x000D {
+                bytes.append(UInt8(unit & 0xFF))
+                bytes.append(UInt8(unit >> 8))
+            } else if unit == 0x000D || previous != 0x000D {
+                bytes.append(contentsOf: [0x0D, 0, 0x0A, 0])
             }
-            if pendingCR {
-                pendingCR = false
-                if unit == 0x000A {
-                    appendUnit(0x000D)
-                    appendUnit(0x000A)
-                    continue
-                }
-                appendUnit(0x000D)
-                appendUnit(0x000A)
-            }
-            if unit == 0x000D {
-                pendingCR = true
-            } else if unit == 0x000A {
-                appendUnit(0x000D)
-                appendUnit(0x000A)
-            } else {
-                appendUnit(unit)
-            }
+            previous = unit
         }
-        if pendingCR {
-            appendUnit(0x000D)
-            appendUnit(0x000A)
-        }
-        appendUnit(0)
+        bytes.append(contentsOf: [0, 0])
         return Data(bytes)
     }
 
@@ -166,8 +143,8 @@ public enum WindowsClipboardCodec {
         let bytes = Array(data)
         var range = [UInt8](repeating: 0, count: 8)
         guard telegram_clipboard_html_range(0, bytes, bytes.count, &range, range.count) == TELEGRAM_RUST_DONE else { return nil }
-        let start = Int(readUInt32LE(range, at: 0))
-        let end = Int(readUInt32LE(range, at: 4))
+        let start = Int(range.littleEndian(count: 4))
+        let end = Int(range.littleEndian(at: 4, count: 4))
         guard start <= end, end <= bytes.count else { return nil }
         return String(decoding: bytes[start..<end], as: UTF8.self)
     }
@@ -226,9 +203,7 @@ public enum WindowsClipboardCodec {
         let dims = UInt64(width) | (UInt64(height) << 32)
         var output = [UInt8](repeating: 0, count: 8)
         guard telegram_clipboard_bitmap_bytes(dims, [], 0, &output, output.count) == TELEGRAM_RUST_DONE else { return nil }
-        var total: UInt64 = 0
-        for index in 0 ..< 8 { total |= UInt64(output[index]) << (index * 8) }
-        return Int(total)
+        return Int(output.littleEndian(count: 8))
     }
 
     public static func encodeDIB(width: Int, height: Int, premultipliedRGBA: Data) -> Data? {
@@ -244,8 +219,8 @@ public enum WindowsClipboardCodec {
         let limit = UInt64(min(maximumPixels, maxImagePixels))
         var dims = [UInt8](repeating: 0, count: 8)
         guard telegram_clipboard_probe_bitmap(limit, bytes, bytes.count, &dims, dims.count) == TELEGRAM_RUST_DONE else { return nil }
-        let width = Int(readUInt32LE(dims, at: 0))
-        let height = Int(readUInt32LE(dims, at: 4))
+        let width = Int(dims.littleEndian(count: 4))
+        let height = Int(dims.littleEndian(at: 4, count: 4))
         guard width > 0, height > 0, width <= maxImagePixels / height else { return nil }
         var rgba = [UInt8](repeating: 0, count: width * height * 4)
         guard telegram_clipboard_decode_bitmap(limit, bytes, bytes.count, &rgba, rgba.count) == TELEGRAM_RUST_DONE else { return nil }
@@ -259,12 +234,5 @@ public enum WindowsClipboardCodec {
     static func fileURL(from path: String) -> URL? {
         guard isAllowedClipboardFilePath(path) else { return nil }
         return WindowsFilePath.fileURL(from: path, isDirectory: false)
-    }
-
-    private static func readUInt32LE(_ bytes: [UInt8], at offset: Int) -> UInt32 {
-        UInt32(bytes[offset])
-            | (UInt32(bytes[offset + 1]) << 8)
-            | (UInt32(bytes[offset + 2]) << 16)
-            | (UInt32(bytes[offset + 3]) << 24)
     }
 }

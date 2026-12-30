@@ -25,12 +25,13 @@ on change(name) {
 }
 
 on willAppear() { transcription.refresh() }
-on toggle(id) { transcription.setLiveText(!speech.liveText) }
+on toggle(id) { if speech.ready && id == "liveText" { transcription.setLiveText(!speech.liveText) } }
 on premiumAdd() { navigate.premium("settings") }
-on deleteConfirmed() { transcription.deleteModels() }
+on deleteConfirmed() { if speech.ready && speech.hasDownloads { transcription.deleteModels() } }
 
 on choose(language, selection) {
     let row = model.rowOf(speech, language)
+    if row == nil { return }
     let result = selection ?? ["autoDetect": speech.autoDetect, "languages": speech.enabledLanguages]
     if selection != nil {
         transcription.setSelection(selection.autoDetect, selection.languages)
@@ -42,6 +43,7 @@ on choose(language, selection) {
 
 on tapLanguage(language, target) {
     let row = model.rowOf(speech, language)
+    if row == nil { return }
     let tap = model.rowTap(target, row)
     if tap == "pause" {
         transcription.pause(language)
@@ -56,6 +58,7 @@ on tapLanguage(language, target) {
 
 on variantPicked(selection) {
     let row = model.rowOf(speech, selection.language)
+    if row == nil || model.variantNamed(row, selection.code) == nil { return }
     let inUse = model.variantInUse(row, speech.picked)
     transcription.setVariant(selection.language, selection.code)
     emit("choose", selection.language, model.variantSelection(speech, selection.language, selection.code, inUse))
@@ -82,7 +85,9 @@ on open(id) {
     if id == "autoDetect" {
         transcription.setSelection(true, [])
     } else if id == "deleteAll" {
-        ui.confirm("deleteConfirmed", nil, l10n("SpeechToText.DeleteAllModelsText"), l10n("Modal.Delete"), true)
+        if speech.hasDownloads {
+            ui.confirm("deleteConfirmed", nil, l10n("SpeechToText.DeleteAllModelsText"), l10n("Modal.Delete"), true)
+        }
     } else if id == "onDevice" {
         transcription.setLocalTranscription(true, speech.isPremium)
     } else if id == "cloud" {

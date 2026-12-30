@@ -179,7 +179,7 @@ component MediaThumb(row) {
 
 component FileText(row) {
     ZStack(alignment: .topLeading) {
-        TintedLabel(text: row.title, font: 13, ink: textInk(), weight: "medium").lineLimit(1).padding(top: 2)
+        TintedLabel(text: row.title, font: 13, ink: textInk(), weight: "medium").lineLimit(1).truncation(.middle).id("name_" + row.id).padding(top: 2)
         if row.status == "local" && row.complete && canSave(row) {
             TintedLabel(text: l10n("Context.ShowInFinder"), font: 13, ink: "link")
                 .lineLimit(1).margin(top: fileCaptionTop()).id("finder_\(row.id)").onTap {

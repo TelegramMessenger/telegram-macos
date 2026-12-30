@@ -187,6 +187,14 @@ test "a drag that cannot add media shows no overlay and adds nothing" {
     expect(state("dropCount") == nil)
 }
 
+test "attachment drop keeps file order during an active drag" {
+    handle("dropped", args: [["/tmp/z.jpg", "/tmp/a.jpg"]])
+    expectCall("app.addDroppedFiles", count: 0)
+    set(dropCount: 2)
+    handle("dropped", args: [["/tmp/z.jpg", "/tmp/a.jpg"]])
+    expectCall("app.addDroppedFiles", args: [["/tmp/z.jpg", "/tmp/a.jpg"]], count: 1)
+}
+
 test "the native caption placeholder follows the visible row arrangement" {
     expect(captionPlaceholder([]) == "Add a comment...")
     expect(captionPlaceholder([["album": false, "canHaveCaption": false]]) == "Add a comment...")
@@ -816,4 +824,11 @@ test "a caption over the limit names the characters to remove" {
     set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "isCollage": true, "captionLength": 6000, "sendMode": "normal", "rows": []])
     handle("sendReady")
     expectCall("ui.info", args: ["Your message is too long to be saved. Please remove " + formatNumber(1904) + " characters."], count: 1)
+}
+
+test "a chat where messages cost Stars isn't offered to send media later, a spoiler stays" {
+    set(session: [...session, "ready": true, "mode": "media", "totalCount": 1, "hasPeer": true, "isUserPeer": true, "historyOrThread": true, "sendMode": "normal", "canScheduleWhenOnline": true, "isNormalState": true,
+        "paidMessageStarsPerItem": 10, "spoilerAttachments": [["id": "photo", "spoiler": false]]])
+    expect(sendMenuItems(true) == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"], ["id": "spoiler", "title": "Send With Spoiler", "icon": "menu_send_spoiler"]])
+    expect(dialogSendItems() == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"]])
 }

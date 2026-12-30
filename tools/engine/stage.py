@@ -14,6 +14,7 @@ from pathlib import Path
 import files
 from files import extended, read, write
 from generated import generated_sources, prepared_flat_inputs, prepared_lean, source_stamp
+from swift_environment import swift_environment
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -85,7 +86,7 @@ POSIX_VALUES = "O_RDONLY O_WRONLY O_RDWR O_APPEND O_CREAT O_TRUNC O_EXCL S_IFMT 
 POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit", "PasscodeCore"}
 
 RENAMES = [
-    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?!(?<!getpid)(?<!getuid)\(\))(?=\((?!\w+:))"), r"posix_\1"),
+    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?!(?<!getpid)(?<!getuid)\(\))(?!\(transaction\))(?=\((?!\w+:))"), r"posix_\1"),
     (("Darwin.",), re.compile(r"(?<![\w.])Darwin\.(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
     (("stat()", "statfs()", "tm()"), re.compile(r"(?<![\w.])(?<!func )(stat|statfs|tm)\(\)"), r"posix_\1()"),
     (("stat(", "statfs("), re.compile(r"(?<![\w.])(?<!func )(stat|statfs)(?=\([^)])"), r"posix_\1Path"),
@@ -116,11 +117,15 @@ def renamed(text, rules):
     for literals, pattern, replacement in rules:
         if any(literal in text for literal in literals):
             text = pattern.sub(replacement, text)
+    if "posix_" in text:
+        for name in re.findall(r"\b(read|write):\s*(?:@escaping\s+)?\([^)]*\)\s*->", text):
+            text = re.sub(rf"\bposix_{name}(?=\(\w+\))", name, text)
     return text
 
 
-def run(*command, cwd=None, **options):
-    return subprocess.run([str(part) for part in command], cwd=cwd, check=True, **options)
+def run(*command, cwd=None, env=None, **options):
+    with swift_environment(command[0], env, linux=sys.platform == "linux") as environment:
+        return subprocess.run([str(part) for part in command], cwd=cwd, env=environment, check=True, **options)
 
 
 @functools.cache
@@ -204,7 +209,8 @@ def generated_api(cache, *, jobs=None):
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
 
     def runnable():
-        return not program.is_symlink() and program.is_file() and (sys.platform == "win32" or os.access(program, os.X_OK))
+        return (not program.is_symlink() and program.is_file() and program.stat().st_size > 0
+                and (sys.platform == "win32" or os.access(program, os.X_OK)))
 
     ready = runnable()
     if changed or not ready:
@@ -311,13 +317,34 @@ def from_shims(name):
     return (HERE / "Shims" / Path(*Path(name).parts[1:])).exists()
 
 
-def save(pristine, tree):
+def patch_stamp(data):
+    return hashlib.sha256(data).hexdigest().encode()
+
+
+def matches_stamp(path, expected):
+    try:
+        return not path.is_symlink() and path.is_file() and path.stat().st_size == len(expected) and path.read_bytes() == expected
+    except OSError:
+        return False
+
+
+def publish_stamp(path, digest):
+    if not matches_stamp(path, digest):
+        with tempfile.TemporaryDirectory(dir=path.parent) as scratch:
+            pending = Path(scratch) / path.name
+            pending.write_bytes(digest)
+            pending.replace(path)
+
+
+def save(pristine, tree, *, stamp=None):
     def listing_failed(error):
         sys.exit(f"cannot save {PATCH.name}: {error}")
 
     target = PATCH.resolve(strict=True)
     with target.open("r+b") as previous:
         original = previous.read()
+    if stamp is not None and not matches_stamp(stamp, patch_stamp(original)):
+        sys.exit(f"cannot save {PATCH.name}: {tree} has no matching patch.stamp. Back up your edits, run stage.py without --save, then reapply your edits")
     recorded = files.sections(original)
     kept = []
     names = {f"{part}/{name}" for part in EDITED for root in (pristine, tree)
@@ -342,13 +369,16 @@ def save(pristine, tree):
             replacement.write_bytes(updated)
             shutil.copymode(target, replacement)
             replacement.replace(target)
+        if stamp is not None:
+            publish_stamp(stamp, patch_stamp(updated))
     print(f"{len(kept)} files in {PATCH.relative_to(REPO)}")
 
 
 def patch(base, pristine=None, recorded=None):
     changes = {}
     recorded = recorded or PATCH
-    for name, section in files.sections(recorded.read_bytes()).items():
+    original = recorded.read_bytes()
+    for name, section in files.sections(original).items():
         path = extended(base / name)
         try:
             changes[path] = files.applied(path.read_bytes() if path.exists() else None, section)
@@ -363,6 +393,7 @@ def patch(base, pristine=None, recorded=None):
             path.write_bytes(changed)
         else:
             path.unlink(missing_ok=True)
+    return patch_stamp(original)
 
 
 def manifest():
@@ -390,7 +421,7 @@ def stage(output, cache, *, jobs=None):
         base = Path(scratch) / "a"
         base.mkdir()
         build_engine(base, cache, jobs=jobs)
-        patch(base, cache / "base")
+        digest = patch(base, cache / "base")
         package = extended(output / "Package.swift")
         content = manifest()
         if not package.is_file() or package.read_bytes() != content.encode("utf-8"):
@@ -402,6 +433,7 @@ def stage(output, cache, *, jobs=None):
                 extended(replacement).replace(package)
         for name in PARTS:
             files.mirror(base / name, output / name, kept=files.BUILT)
+        publish_stamp(extended(cache / "patch.stamp"), digest)
         (cache / "unfinished").unlink()
 
 
@@ -441,6 +473,9 @@ def main():
     if options.jobs is not None and options.jobs < 1:
         parser.error("--jobs must be a positive integer")
     output = options.output.resolve()
+    for folder in (output, *output.parents):
+        if folder.exists() and not folder.is_dir():
+            sys.exit(f"{folder} is not a directory: choose another folder")
     cache = output / "cache"
     if options.save:
         if not cache.is_dir():
@@ -461,7 +496,12 @@ def main():
                 sys.exit(f"{output} has no staged engine: run stage.py without --save first")
             if (cache / "unfinished").exists():
                 sys.exit(f"the last run of stage.py in {output} stopped before its end: run it again without --save first")
-            save(cache / "base", output)
+            shared = PATCH.resolve(strict=True).parent / ".build"
+            if shared.is_symlink():
+                sys.exit(f"cannot lock {PATCH.name} through a symbolic link: {shared}")
+            shared.mkdir(exist_ok=True)
+            with stage_lock(shared):
+                save(cache / "base", output, stamp=extended(cache / "patch.stamp"))
             return
         check_folder(output)
         stage(output, cache, jobs=options.jobs)

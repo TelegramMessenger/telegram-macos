@@ -1,7 +1,6 @@
 import Foundation
 import LoomCore
 import LoomTelegram
-import LoomUI
 import RichTextEditorCore
 
 @available(macOS 12, *)

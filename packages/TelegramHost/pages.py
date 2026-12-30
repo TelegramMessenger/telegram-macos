@@ -200,6 +200,8 @@ def request(page, source):
         given["venue"] = {"latitude": 50, "longitude": 14.4, "title": "Lab Building", "address": "1 Sample Street"}
     if screen == "translate.modal":
         given.update(text="Good morning", toLang="es")
+    if screen == "entertainment.stickers":
+        given["mode"] = "common"
     if screen == "invite.qr":
         given.update(link="https://t.me/+Chan", isChannel=True)
     if screen == "invite.privacyLimited":

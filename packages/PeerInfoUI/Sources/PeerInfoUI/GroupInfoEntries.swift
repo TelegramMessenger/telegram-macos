@@ -185,7 +185,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
             }
         }
 
-        let selectedMembers = getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> take(1) |> deliverOnMainQueue |> mapToSignal { [self] cachedData -> Signal<[EnginePeer.Id], NoError> in
+        let selectedMembers = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId)) |> deliverOnMainQueue |> mapToSignal { [self] cachedData -> Signal<[EnginePeer.Id], NoError> in
             let excluded = (cachedData as? CachedChannelData).map { Array($0.peerIds) } ?? (cachedData as? CachedGroupData).map { Array($0.peerIds) } ?? []
             let openInviteLinks: ((Int) -> Void)? = canInviteByLink ? { [weak self] _ in self?.showInviteLinks() } : nil
             return LoomPeerPicker.present(window: context.window, context: context, title: L.peerInfo.addMember, source: .contacts(settings: [.contacts, .remote], excludePeerIds: excluded, linkInvation: openInviteLinks), limit: peerId.namespace == Namespaces.Peer.CloudGroup ? 1 : 100, confirmation: confirm)
@@ -268,7 +268,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "memberCount": summary?.memberCount.map { .int(Int($0)) } ?? .null, "requests": .int(Int(joinRequestsCount)),
         "gigagroup": .bool(channel?.flags.contains(.isGigagroup) == true), "scam": .bool(group.isScam), "fake": .bool(group.isFake),
         "basicAbout": cachedGroup?.about.map(Value.string) ?? .null, "channelAbout": cachedChannel?.about.map(Value.string) ?? .null,
-        "usernames": .bool(!peerInfoProfileUsernames(group).isEmpty), "showId": .bool(FastSettings.canViewPeerId),
+        "usernames": .bool(!peerInfoProfileUsernames(group).isEmpty), "showId": .bool(DeviceSettings.canViewPeerId),
         "verified": .bool(group.isVerified || cachedChannel?.verification != nil),
         "stars": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true && stars != nil),
         "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)

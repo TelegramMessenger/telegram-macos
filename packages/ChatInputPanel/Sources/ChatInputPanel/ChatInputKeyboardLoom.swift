@@ -8,7 +8,7 @@ import Strings
 import InputDataUI
 import LoomCore
 import LoomUI
-import InlineStickerLayer
+import TelegramUtils
 
 extension ChatInputPartScreen {
     private static func actionKind(_ action: ReplyMarkupButtonAction) -> (String, Bool) {
@@ -26,13 +26,19 @@ extension ChatInputPartScreen {
 
     static func keyboardContent(_ rows: [ReplyMarkupRow], theme: TelegramPresentationTheme, images: KeyboardImages?) -> Value {
         var hasActionAssets = false
+        var frames: [Int64: EmojiFrameRegistration] = [:]
+        defer { images?.frames = frames }
         let rawRows: [Value] = rows.map { row in
             .list(row.buttons.map { button in
                 let (action, singleEmojiURL) = actionKind(button.action)
                 hasActionAssets = hasActionAssets || !action.isEmpty
+                let id = button.style?.iconFileId
+                if let id, frames[id] == nil, let context = images?.context {
+                    frames[id] = images?.frames[id] ?? EmojiFrames.register(fileId: id, context: context)
+                }
                 return .record([
                     "title": .string(button.title), "style": button.style?.color.map { .int(Int($0.rawValue)) } ?? .null,
-                    "emojiFileId": button.style?.iconFileId.map { .int(Int($0)) } ?? .null,
+                    "emojiKey": id.flatMap { frames[$0]?.key }.map(Value.string) ?? .null,
                     "action": .string(action), "singleEmojiURL": .bool(singleEmojiURL)
                 ])
             })
@@ -53,11 +59,8 @@ extension ChatInputPartScreen {
             let assets = ["url": theme.chat.serviceIcon(.actionUrl, theme: theme), "payment": theme.chat.serviceIcon(.invoice, theme: theme),
                           "share": theme.chat.serviceIcon(.actionShare, theme: theme), "profile": theme.chat.serviceIcon(.actionProfile, theme: theme),
                           "webapp": theme.chat.serviceIcon(.actionWebUrl, theme: theme), "copy": theme.chat.serviceIcon(.actionCopy, theme: theme)]
-            for (name, image) in assets {
-                images?.icons[prefix + name] = image
-                let size = image.systemSize
-                icons[name] = ["width": loomD(size.width), "height": loomD(size.height)]
-            }
+            for (name, image) in assets { images?.icons[prefix + name] = image }
+            icons = assets.mapValues { ["width": loomD($0.systemSize.width), "height": loomD($0.systemSize.height)] }
         }
         return .record([
             "rows": .list(rawRows),
@@ -74,14 +77,10 @@ extension ChatInputPartScreen {
 
     final class KeyboardImages: LoomImageSource {
         var icons: [String: LoomPixelImage] = [:]
+        var frames: [Int64: EmojiFrameRegistration] = [:]
         weak var context: (any AccountContextProtocol)?
 
         func handles(_ name: String) -> Bool { name.hasPrefix("chatKeyboard:") }
-
-        func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-            guard let context else { return nil }
-            return LoomAnimatedEmoji.make(id, size: size, tint: tint, context: context)
-        }
 
         func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             update(icons[name], false)

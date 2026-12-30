@@ -36,7 +36,6 @@ on enter(tokens) {
     overlay = tokens?.searchOverlay == 1
     if overlay { emit("mountOverlay") }
     entering = true
-    after(overlay ? 0.24 : 0.25) { if !overlay || !leaving { emit("entered") } }
 }
 
 on leave() {
@@ -54,9 +53,9 @@ on sidebarResults(active) {
 }
 
 on receiveIcons(ids) {
-    let unique = reduce(ids, [], (kept, id) => count(kept) == 5 || contains(kept, id) ? kept : kept + [id])
-    icons = map(unique, (id, index) => [
-        "id": id, "media": "chatlist-topic:0:" + id + ":0:0:", "number": index + 1
+    let unique = reduce(ids, [], (kept, item) => count(kept) == 5 || contains(kept, item) ? kept : kept + [item])
+    icons = map(unique, (item, index) => [
+        "id": item.id ?? item, "media": item.media ?? "", "number": index + 1
     ])
     resultsTop = resultInset()
 }
@@ -121,8 +120,8 @@ component TopicIconTags() {
     }.padding(h: 10).frame(height: 40)
 }
 
-SearchTabsReveal(entering: entering, leaving: leaving,
-                 opacity: overlay ? [] : entering ? enterOpacity() : (leaving ? leaveOpacity() : []),
+SearchTabsReveal(entering: entering, leaving: leaving && !hostsResults,
+                 opacity: overlay || (leaving && hostsResults) ? [] : entering ? enterOpacity() : (leaving ? leaveOpacity() : []),
                  scale: overlay ? [] : entering ? springTrack(1.05, 1) : (leaving ? springTrack(1, 1.05) : []),
                  y: overlay ? [] : entering ? springTrack(15, 0) : []) {
     if !sidebar {

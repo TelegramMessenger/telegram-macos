@@ -39,12 +39,9 @@ func current() = query == nil ? ["state": "none", "username": name]
     : ["state": validationState(check), "username": check.username,
        "format": check.format ?? "", "availability": check.availability ?? ""]
 func ownName() = usernames.username ?? ""
-func savedName() {
-    let editable = find(usernames.items ?? [], u => u.editable)
-    return editable != nil ? editable.username : ownName()
-}
+func savedName() = find(usernames.items ?? [], u => u.editable)?.username ?? (count(usernames.items ?? []) == 0 ? ownName() : "")
 func hasDraft() = seeded && !saved && name != savedName()
-func saveable(st) = st.state == "success" || (st.state == "none" && st.username != ownName())
+func saveable(st) = (st.state == "success" || st.state == "none") && st.username != savedName()
 func isActive(u) = pending[u.username] ?? u.active
 func activeCount(items) {
     let split = findIndex(items, u => !u.active)
@@ -77,7 +74,7 @@ on input(id, text) {
 
 on done() {
     let st = current()
-    if !saving && (st.state == "success" || st.state == "none") && saveable(st) {
+    if !saving && saveable(st) {
         saving = true
         var reply = nil
         try {
@@ -188,7 +185,7 @@ SettingsPage(sections: [
             if st.state == "fail" && st.username != "" {
                 Status(text: failText(st), color: failColor(st), rich: true)
             }
-            if st.state == "success" && st.username != ownName() && st.username != "" {
+            if st.state == "success" && saveable(st) && st.username != "" {
                 Status(text: l10n("UsernameSettings.available", st.username), color: "accent", rich: false)
             }
         } else if listShown() {

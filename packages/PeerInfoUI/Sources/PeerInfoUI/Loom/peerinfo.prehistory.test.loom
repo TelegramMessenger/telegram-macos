@@ -357,3 +357,61 @@ test "the new-member history choice recovers at the save deadline" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "Done stops waiting for missing history data and a late value waits for a retry" {
+    scenario("saveSucceeds")
+    set(peerId: "42", history: ["visible": nil])
+    tap("visible")
+    handle("done")
+    advance(29999)
+    expect(bar.loading && !saving)
+    handle("done")
+    advance(1)
+    expect(!bar.loading && selection == true && hasDraft())
+    expectCall("ui.info", count: 1)
+    set(history: ["visible": false])
+    advance(25)
+    expectCall("peers.setHistoryVisible", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    advance(25)
+    expectCall("peers.setHistoryVisible", args: ["42", true], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "the history choice can be changed again after the initial wait expires" {
+    set(peerId: "42", history: nil)
+    tap("hidden")
+    handle("done")
+    advance(30000)
+    tap("visible")
+    expect(selection == true)
+    expectCall("peers.setHistoryVisible", count: 0)
+}
+
+test "an on-time history value cancels the initial wait" {
+    set(peerId: "42", history: nil)
+    tap("hidden")
+    handle("done")
+    advance(25000)
+    set(history: ["visible": false])
+    advance(5001)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 0)
+}
+
+test "a cancelled unlink releases the spinner and lets the user change the choice again" {
+    scenario("unlinkFails")
+    set(peerId: "42", history: ["visible": true, "linked": true, "canUnlink": true])
+    tap("hidden")
+    handle("done")
+    advance(25)
+    advance(25)
+    handle("done")
+    advance(25)
+    advance(25)
+    expect(state("saving") == false && state("bar").loading == false)
+    expectCall("ui.info", count: 1)
+    tap("visible")
+    expect(state("selection") == true)
+}

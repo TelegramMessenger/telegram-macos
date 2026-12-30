@@ -1,6 +1,5 @@
 import TelegramMediaImages
 import Foundation
-import Postbox
 import TelegramCore
 import InAppSettings
 import LockdownMode
@@ -16,8 +15,8 @@ public enum LockdownContentPolicy {
         .with(\.soundOnHover, false)
 
     private static let lock = NSLock()
-    private static var contacts: [PeerId: Set<PeerId>] = [:]
-    private static var revealed: Set<MessageId> = []
+    private static var contacts: [EnginePeer.Id: Set<EnginePeer.Id>] = [:]
+    private static var revealed: Set<EngineMessage.Id> = []
     private static var trustGeneration: Int = 0
 
     public static var isActive: Bool {
@@ -50,7 +49,7 @@ public enum LockdownContentPolicy {
         }
     }
 
-    public static func update(account: PeerId, contacts set: Set<PeerId>) {
+    public static func update(account: EnginePeer.Id, contacts set: Set<EnginePeer.Id>) {
         lock.lock()
         let changed = contacts[account] != set
         if changed {
@@ -65,7 +64,7 @@ public enum LockdownContentPolicy {
         }
     }
 
-    public static func reveal(_ id: MessageId) {
+    public static func reveal(_ id: EngineMessage.Id) {
         lock.lock()
         let inserted = revealed.insert(id).inserted
         if inserted {
@@ -77,13 +76,13 @@ public enum LockdownContentPolicy {
         }
     }
 
-    public static func isRevealed(_ id: MessageId) -> Bool {
+    public static func isRevealed(_ id: EngineMessage.Id) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         return revealed.contains(id)
     }
 
-    static func isContact(_ peerId: PeerId) -> Bool {
+    static func isContact(_ peerId: EnginePeer.Id) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         return contacts.values.contains(where: { $0.contains(peerId) })
@@ -96,16 +95,16 @@ public enum LockdownContentPolicy {
         return authorIsUser && (mutualContact || inContacts)
     }
 
-    public static func trusts(outgoing: Bool, author: Peer?, isContact: (PeerId) -> Bool) -> Bool {
+    public static func trusts(outgoing: Bool, author: EngineRawPeer?, isContact: (EnginePeer.Id) -> Bool) -> Bool {
         let user = author as? TelegramUser
         return decide(outgoing: outgoing, authorIsUser: user != nil, mutualContact: user?.flags.contains(.mutualContact) ?? false, inContacts: user.map { isContact($0.id) } ?? false)
     }
 
-    public static func trusts(_ message: Message) -> Bool {
+    public static func trusts(_ message: EngineRawMessage) -> Bool {
         return trusts(outgoing: !message.flags.contains(.Incoming), author: message.author, isContact: isContact)
     }
 
-    public static func restricts(_ message: Message) -> Bool {
+    public static func restricts(_ message: EngineRawMessage) -> Bool {
         switch LockdownMode.effectiveRule(for: .media) {
         case .allow:
             return false

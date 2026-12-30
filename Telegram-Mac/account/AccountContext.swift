@@ -1,7 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import Colors; import FoundationUtils; import LoomUI; import PlatformServices
+import Colors; import FoundationUtils; import PlatformServices
 #if !SHARE
 import AppWiring
 import FeatureScreensUI
@@ -136,10 +136,10 @@ final class AccountContext: AccountContextBase {
             let flag = configuration.data?["macos_accessibility_disabled"]
             let disabled = (flag as? Bool) ?? ((flag as? Double).map { $0 != 0 } ?? false)
             DispatchQueue.main.async {
-                if FastSettings.accessibilityServerDisabled != disabled {
-                    FastSettings.accessibilityServerDisabled = disabled
+                if DeviceSettings.accessibilityServerDisabled != disabled {
+                    DeviceSettings.accessibilityServerDisabled = disabled
                 }
-                Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
+                Platform.accessibilityTreeEnabled = DeviceSettings.accessibilityTreeEffective
             }
             #endif
         })

@@ -1,4 +1,5 @@
 requires account
+meta host = "FeatureScreensUI.BoostReassignPage"
 meta avatarFont = [13, 15]
 title "BoostReassign.Title"
 meta presentation = "modal"
@@ -70,17 +71,27 @@ on primary() {
         if count(slots) > 0 {
             submitting = true
             canReassign = false
-            reassigned(await boosts.apply(peer, map(slots, slot => slot.slot)))
+            try {
+                reassigned(await boosts.apply(peer, map(slots, slot => slot.slot)), slots)
+            } catch err {
+                if err == "cancelled" {
+                    submitting = false
+                    refreshSelection()
+                } else {
+                    reassigned(false, slots)
+                }
+            }
         }
     }
 }
 
-func reassigned(ok) {
+func reassigned(ok, slots) {
     if ok {
-        let slots = chosenSlots()
         let peers = reduce(slots, [], (ids, slot) => contains(ids, slot.peerId) ? ids : ids + [slot.peerId])
         ui.confetti()
-        ui.toast(l10n(count(slots) > 1 && count(peers) == 1 ? "BoostReassign.Success.OneChannel_other" : "BoostReassign.Success_other", count(slots), count(peers)))
+        ui.toast(count(peers) == 1
+            ? l10nPlural("BoostReassign.Success.OneChannel", count(slots))
+            : l10nPlural("BoostReassign.Success", count(slots), count(peers)))
         ui.done()
     } else {
         submitting = false

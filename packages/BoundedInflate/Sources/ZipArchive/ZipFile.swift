@@ -1,4 +1,8 @@
 import Foundation
+#if !os(Windows)
+private func readBytes(_ descriptor: Int32, _ buffer: inout [UInt8]) -> Int { read(descriptor, &buffer, buffer.count) }
+private func closeFile(_ descriptor: Int32) -> Int32 { close(descriptor) }
+#endif
 
 struct ZipFile {
     #if os(Windows)
@@ -46,7 +50,7 @@ struct ZipFile {
 
     func read(_ buffer: inout [UInt8]) throws -> Int {
         while true {
-            let count = Foundation.read(descriptor, &buffer, buffer.count)
+            let count = readBytes(descriptor, &buffer)
             if count >= 0 { return count }
             guard errno == EINTR else { throw ZipError.zipFail }
         }
@@ -54,7 +58,7 @@ struct ZipFile {
 
     @discardableResult
     func close() -> Bool {
-        Foundation.close(descriptor) == 0
+        closeFile(descriptor) == 0
     }
     #endif
 }

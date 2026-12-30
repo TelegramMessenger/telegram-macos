@@ -63,7 +63,7 @@ final class PaymentWebPage {
         (self.session, self.verification) = (session, verification)
         self.changed = changed
         var setup = PlatformPaymentPageSetup()
-        setup.isInspectable = FastSettings.debugWebApp
+        setup.isInspectable = DeviceSettings.debugWebApp
         setup.configure = { LockdownMode.applyWebLockdown(to: $0) }
         setup.decide = { [weak self] navigation, decision in
             guard let self else { return decision(false) }
@@ -140,7 +140,7 @@ final class PaymentWebPage {
         guard !isFinished else { return decision(false) }
         confirmPageNavigation(of: .webPayments, to: navigation) { [weak self] isAllowed in
             guard isAllowed, let self, !isFinished else { return decision(false) }
-            guard verification, let host = navigation.url?.host, host == session.meUrlHost || isTelegramWebHost(host) else { return decision(true) }
+            guard verification, let host = navigation.url?.host, host.lowercased() == session.meUrlHost?.lowercased() || isTelegramWebHost(host) else { return decision(true) }
             let done = changed
             finish()
             decision(false)

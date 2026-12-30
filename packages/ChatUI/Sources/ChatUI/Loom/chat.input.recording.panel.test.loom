@@ -98,3 +98,10 @@ test "The trim strip and its pill take their inks from the palette" {
     expect(recordingTrim(["w": 336, "h": 34, "scale": 2, "duration": 10, "start": 0, "end": 10, "t": ["video": false]]).sepColor == "black@0.3")
     expect(recordingPill(["seekX": 16, "seekW": 200, "h": 34, "t": ["video": false], "pill": ["playing": false, "text": "1:23", "textWidth": 30, "textHeight": 16, "scale": 2, "label": "Play"]]).s.color == "text@0.7")
 }
+
+test "The strip of a recording runs from left to right in a right-to-left interface" {
+    scenario("trimmed-start-rtl")
+    expect(element("rec.trim").frame.x == 57)
+    expect(element("selection").frame.x > element("wave").frame.x)
+    expect(element("rec.handle.left").frame.x < element("rec.handle.right").frame.x)
+}

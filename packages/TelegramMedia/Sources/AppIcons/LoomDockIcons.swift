@@ -2,7 +2,6 @@ import Foundation
 import LoomCore
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import ImageDecodeXPC
 import LoomUI
 
@@ -31,15 +30,15 @@ public final class LoomDockIcons {
         local[id] == true
     }
 
-    public func watch(_ icon: TelegramApplicationIcons.Icon, id: String, mediaBox: MediaBox) {
+    public func watch(_ icon: TelegramApplicationIcons.Icon, id: String, engine: TelegramEngine) {
         guard watched.insert(id).inserted else { return }
-        let resource = icon.file.resource
-        fetch.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .other, reference: .media(media: AnyMediaReference.message(message: icon.reference, media: icon.file), resource: resource)).start())
-        status.add((mediaBox.resourceStatus(resource, approximateSynchronousValue: true) |> deliverOnMainQueue).start(next: { [weak self] status in
+        let resource = icon.file.resource, wrapped = EngineMediaResource(resource)
+        fetch.add(engine.resources.fetch(reference: .media(media: AnyMediaReference.message(message: icon.reference, media: icon.file), resource: resource), userLocation: .other, userContentType: .other).start())
+        status.add((engine.resources.status(resource: wrapped, approximateSynchronousValue: true) |> deliverOnMainQueue).start(next: { [weak self] status in
             guard let self else { return }
             let isLocal: Bool
             if case .Local = status { isLocal = true } else { isLocal = false }
-            let path = mediaBox.resourceStoragePath(resource)
+            let path = engine.resources.resourceStoragePath(resource: wrapped)
             if self.paths[id] != path {
                 self.paths[id] = path
                 self.images[id] = nil
@@ -75,7 +74,7 @@ public final class LoomDockIcons {
         }
         var cancelled = false
         let disposable = (Signal<LoomPixelImage?, NoError> { subscriber in
-            let data = MediaBoxContent.read(path: path)
+            let data = EngineMediaBoxContent.read(path: path)
             let pixels = Int(ceil(60 * max(scale, 1)))
             let image = data.flatMap { data in
                 isolatedIcnsRaster(data, identity: isolatedFileIdentity(URL(fileURLWithPath: path), count: data.count), pixels: pixels)?.cgImage

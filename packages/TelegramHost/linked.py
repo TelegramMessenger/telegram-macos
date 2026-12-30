@@ -22,6 +22,7 @@ class LinkedSources:
     def __init__(self, describe=None, *, bundles=None):
         self.packages = {}
         self.headers = {}
+        self.manifests = {}
         self.locks = {}
         self.bundles = bundles
         self.describe = describe or self.ask
@@ -30,6 +31,21 @@ class LinkedSources:
     def ask(folder):
         answer = subprocess.run(["swift", "package", "--manifest-cache", "none", "describe", "--type", "json"], cwd=folder, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
         return json.loads(answer)
+
+    @staticmethod
+    def dump(folder, environment):
+        answer = subprocess.run(["swift", "package", "--manifest-cache", "none", "dump-package"], cwd=folder,
+                                env=environment, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
+        return json.loads(answer)
+
+    def evaluated_manifest(self, folder, environment):
+        with self.locks.setdefault(folder, Lock()):
+            if folder not in self.manifests:
+                try:
+                    self.manifests[folder] = self.dump(folder, environment)
+                except (OSError, ValueError, subprocess.CalledProcessError):
+                    self.manifests[folder] = None
+            return self.manifests[folder]
 
     def _package(self, folder):
         with self.locks.setdefault(folder, Lock()):
@@ -57,7 +73,7 @@ class LinkedSources:
     def provider(self, folder, product):
         return self._provider(Path(folder).resolve(), product, {})
 
-    def of(self, folder, product):
+    def of(self, folder, product, *, fingerprint_sources=False):
         folder = Path(folder).resolve()
         roots = next((made["targets"] for made in self._package(folder)["products"] if made["name"] == product), [product])
         wanted, seen = [(folder, name) for name in roots], set()
@@ -85,15 +101,19 @@ class LinkedSources:
                 where, names = found
                 wanted += [(where, name) for name in names]
         manifests = {here / "Package.swift" for here, _ in seen}
+        plugins = {target["name"] for _, target in targets if target.get("type") == "plugin"}
+        plugins.update(product["name"] for here in {here for here, _ in targets} for product in self._package(here)["products"] if "plugin" in product.get("type", {}))
         if self.bundles is not None:
-            plugins = {target["name"] for _, target in targets if target.get("type") == "plugin"}
-            plugins.update(product["name"] for here in {here for here, _ in targets} for product in self._package(here)["products"] if "plugin" in product.get("type", {}))
             for here, target in targets:
                 if target.get("resources") or plugins.intersection([*target.get("target_dependencies", []), *target.get("product_dependencies", [])]):
                     self.bundles.add(self._package(here)["name"] + "_" + target["name"])
-        folders, resources = {}, set()
+        folders, resources, swift, other = {}, set(), {}, set()
         for here, target in targets:
             path = here / target["path"]
+            if target.get("module_type") == "SwiftTarget" and target.get("type") in ("library", "executable", "test") and target.get("sources"):
+                swift.setdefault(path, []).append((here, target["name"]))
+            else:
+                other.add(path)
             sources = folders.setdefault(path, set())
             sources.update(name.replace(os.sep, "/") for name in target.get("sources", []))
             assets = {here / resource["path"] for resource in target.get("resources", [])}
@@ -104,4 +124,11 @@ class LinkedSources:
                     if key not in self.headers:
                         self.headers[key] = tuple(header_files(path, assets))
                     sources.update(self.headers[key])
-        return sorted(manifests), {path: frozenset(names) for path, names in folders.items()}, resources
+        result = sorted(manifests), {path: frozenset(names) for path, names in folders.items()}, resources
+        if not fingerprint_sources:
+            return result
+        if any(target.get("type") in ("plugin", "macro") or target.get("module_type") in ("PluginTarget", "MacroTarget")
+               or target.get("plugin_usages") or plugins.intersection([*target.get("target_dependencies", []), *target.get("product_dependencies", [])])
+               for _, target in targets):
+            swift.clear()
+        return (*result, {path: names for path, names in swift.items() if path not in other})

@@ -55,12 +55,23 @@ on recovered(e) {
 on reset() { ui.publish(["settings.twostep", ["mode": "access", "config": notSet()], true, true]) }
 
 on link(url) {
-    ui.confirm("resetConfirmed", l10n("TwoStepAuth.ResetSuccess.Header"), l10n("TwoStepAuth.RecoveryEmailResetText"), l10n("TwoStepAuth.Error.HaventEmail.Reset"))
+    if !checking {
+        ui.confirm("resetConfirmed", l10n("TwoStepAuth.ResetSuccess.Header"), l10n("TwoStepAuth.RecoveryEmailResetText"), l10n("TwoStepAuth.Error.HaventEmail.Reset"))
+    }
 }
 
-on resetConfirmed() { account.twoStepReset("resetDone") }
+on resetConfirmed() {
+    if !checking {
+        checking = true
+        error = ""
+        bar = doneBar()
+        account.twoStepReset("resetDone")
+    }
+}
 
 on resetDone(r) {
+    checking = false
+    bar = doneBar()
     if r.result == "done" { emit("reset") }
     if r.result == "waiting" { ui.publish(["settings.twostep", ["mode": "access"], true, true]) }
     if r.result == "limit" { ui.toast(refusals.refusal("limitExceeded") + (r.at > 0 ? " (" + dates.fullDate(r.at) + ")" : "")) }

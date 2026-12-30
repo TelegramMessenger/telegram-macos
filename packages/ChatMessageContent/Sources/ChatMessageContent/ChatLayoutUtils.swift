@@ -1,6 +1,5 @@
 import ChatCore
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramUtils
@@ -15,7 +14,7 @@ extension TelegramMediaFile {
 }
 
 public enum ChatLayoutUtils {
-    public static func contentSize(for media: Media, with width: CGFloat, hasText: Bool = false, isFile: Bool = false, groupedLayout: GroupedLayout? = nil, spacing: CGFloat = 4.0, bubble: Bool = false, captionWidth: CGFloat? = nil) -> NSSize {
+    public static func contentSize(for media: EngineRawMedia, with width: CGFloat, hasText: Bool = false, isFile: Bool = false, groupedLayout: GroupedLayout? = nil, spacing: CGFloat = 4.0, bubble: Bool = false, captionWidth: CGFloat? = nil) -> NSSize {
         let metrics = ChatHistoryMetrics.current
         let side = min(width, metrics.mediaMaxSize)
         let limit = CGSize(width: side, height: side)
@@ -77,7 +76,7 @@ public enum ChatLayoutUtils {
         return dimensions("file")
     }
 
-    public static func contentKind(for media: Media) -> ChatMediaContentKind {
+    public static func contentKind(for media: EngineRawMedia) -> ChatMediaContentKind {
         if media is TelegramMediaImage {
             return .interactive
         } else if let file = media as? TelegramMediaFile {

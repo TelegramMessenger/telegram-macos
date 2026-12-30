@@ -26,8 +26,10 @@ state title = ""
 state subtitle = ""
 state expanded = [:]
 state voterRequests = [:]
+state firstPageTimedOut = false from ui.after(firstPageTimeout)
 
 let collapsedVoterCount = 10
+let firstPageTimeout = 20
 
 func voteCount(n) = numbers.grouped(l10n(quiz ? "Chat.Quiz.TotalVotes_other" : "Chat.Poll.TotalVotes1_other", n), n)
 func validEmojiEntities(entities, total) = sortBy(
@@ -142,7 +144,10 @@ component Voters(option, open) {
     let visibleCount = count(voters)
     let placeholders = showsPlaceholders(page)
     let more = remaining(option, page, visibleCount, placeholders)
-    if placeholders {
+    if placeholders && !page.loaded && firstPageTimedOut {
+        EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info"))
+            .padding(h: pageInset, top: 8, bottom: 8).id("connection-" + option.id)
+    } else if placeholders {
         Card(trailing: 0) {
             List(spacing: 0) {
                 for index in range(placeholderCount(option)) key index {

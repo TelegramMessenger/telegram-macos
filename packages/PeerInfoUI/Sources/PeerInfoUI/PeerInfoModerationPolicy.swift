@@ -1,18 +1,8 @@
 import InputDataUI
-import LoomCore
 import TelegramCore
 import TelegramTheme
 
-enum PeerInfoModerationPolicy {
-    static func resolve(_ action: String, _ input: LoomRecord) -> Value {
-        PeerInfoStructure.resolve(action, .record(input), document: "peer.info.moderation", environment: LoomStrings.shared)
-    }
-
-    static func record(_ action: String, _ input: LoomRecord) -> LoomRecord {
-        guard case let .record(fields) = resolve(action, input) else { return [:] }
-        return fields
-    }
-}
+enum PeerInfoModerationPolicy: PeerInfoPolicy { static let document = "peer.info.moderation" }
 
 struct PeerInfoVerificationPresentation {
     let title: String

@@ -1,6 +1,5 @@
 import Foundation
 import ContentDigest
-import LoomCore
 import LoomTelegramAPI
 import LoomPluginsTestSupport
 import XCTest

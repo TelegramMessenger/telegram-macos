@@ -6,7 +6,8 @@ requires account, routine
 
 import ui
 import ai
-import format
+import time
+import dates from "telegram:dates"
 import "./ai.error.loom"
 import "./ai.agent.routines.loom"
 import "./ai.shared.loom"
@@ -21,6 +22,7 @@ state name = ""
 state instructions = ""
 state everyMinutes = 0
 state nextRun = 0
+state now = 0 from time.now(60000)
 state allChats = nil
 state chats = []
 state saving = false
@@ -37,7 +39,7 @@ func intervalMenu(kind, current) {
 func editorRoutineTitle(item) = routineTitle([...item, "chatCount": count(item.chats)])
 func includesEveryChat() = allChats ?? (routine.chats == nil)
 func fields() = [name, instructions, everyMinutes, nextRun, includesEveryChat(), map(chats, "id")]
-func hasDraft() = !saving && opened != nil && fields() != opened
+func hasDraft() = opened != nil && fields() != opened
 
 on appear() {
     heading = editorRoutineTitle(routine)
@@ -71,12 +73,12 @@ on every(minutes) { everyMinutes = minutes }
 on nextPicked(seconds) { nextRun = seconds }
 on chatPicked(chat) { if count(filterEq(chats, "id", chat.id)) == 0 { chats.append(chat) }; allChats = false }
 on chatMenu(index) { chats.remove(at: index) }
-on deleteConfirmed() { ui.done("delete") }
+on deleteConfirmed() { if !saving { ui.done("delete") } }
 
 on open(id) {
     if id == "save" { emit("save") }
     if id == "next_run" { ui.pickDate("nextPicked", nextRun, l10n("AIRoutine.EditorController.NextRun"), l10n("AIRoutine.EditorController.Done"), 60) }
-    if id == "delete" { ui.confirm("deleteConfirmed", routine.kind == "hook" ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", editorRoutineTitle(routine)), l10n("AIAgent.ProfileController.Delete")) }
+    if id == "delete" && !saving { ui.confirm("deleteConfirmed", routine.kind == "hook" ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", editorRoutineTitle(routine)), l10n("AIAgent.ProfileController.Delete")) }
 }
 on disabled(id) { if id == "save" { emit("save") } }
 on select(id) { if id == "repeat" { ui.menu("every", intervalMenu(routine.kind, everyMinutes)) } }
@@ -90,11 +92,11 @@ SettingsPage(sections: [
     ["id": "chats", "hidden": routine.kind != "hook", "header": l10n("AIRoutine.EditorController.Chats"), "footer": l10n("AIRoutine.EditorController.RemoveChatHelp")],
     ["hidden": routine.kind == "hook", "header": routine.kind == "watch" ? l10n("AIRoutine.EditorController.Checks") : l10n("AIRoutine.EditorController.Schedule"), "rows": [
         ["kind": "selector", "id": "repeat", "title": routine.kind == "watch" ? l10n("AIRoutine.EditorController.Check") : l10n("AIRoutine.EditorController.Repeat"), "value": routineInterval(everyMinutes)],
-        ["kind": "link", "id": "next_run", "title": everyMinutes > 0 ? l10n("AIRoutine.EditorController.NextRun") : l10n("AIRoutine.EditorController.RunsAt"), "value": nextRun > 0 ? format.dateTime(nextRun) : l10n("AIRoutine.EditorController.NotSet"), "hidden": routine.kind != "schedule"]]],
+        ["kind": "link", "id": "next_run", "title": everyMinutes > 0 ? l10n("AIRoutine.EditorController.NextRun") : l10n("AIRoutine.EditorController.RunsAt"), "value": nextRun > 0 ? dates.dayAndTime(nextRun, now) : l10n("AIRoutine.EditorController.NotSet"), "hidden": routine.kind != "schedule"]]],
     ["id": "watch", "gap": 0, "hidden": routine.kind != "watch"],
     ["rows": [
         ["kind": "action", "id": "save", "title": saving ? l10n("AIRoutine.EditorController.Saving") : l10n("AIRoutine.EditorController.Save"), "enabled": !saving, "loading": saving],
-        ["kind": "action", "id": "delete", "title": routine.kind == "hook" ? l10n("AIRoutine.EditorController.DeleteHook") : l10n("AIRoutine.EditorController.DeleteRoutine"), "color": "red"]]]
+        ["kind": "action", "id": "delete", "enabled": !saving, "title": routine.kind == "hook" ? l10n("AIRoutine.EditorController.DeleteHook") : l10n("AIRoutine.EditorController.DeleteRoutine"), "color": "red"]]]
 ]) {
     slot section(s) {
         if s.id == "chats" {

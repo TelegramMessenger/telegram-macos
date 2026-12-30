@@ -50,6 +50,31 @@ test "unmuting restores the latest volume in the viewer and picture in picture" 
     expectCall("ui.publish", args: [["setVolume", 0.4]])
 }
 
+test "the speaker brings back the level that the volume was dragged down from" {
+    handle("playerSample", args: [["volume": 0.2], [:]])
+    handle("sliderScrub", args: ["volumeSlider", "start", nil])
+    handle("sliderChange", args: ["volumeSlider", 0.05])
+    handle("playerSample", args: [["volume": 0.05], [:]])
+    handle("sliderChange", args: ["volumeSlider", 0])
+    handle("playerSample", args: [["volume": 0], [:]])
+    handle("sliderScrub", args: ["volumeSlider", "end", nil])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.2]], count: 1)
+    handle("sliderScrub", args: ["volumeSlider", "start", nil])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.2]], count: 2)
+}
+
+test "in picture in picture only the volume slider remembers the level" {
+    handle("playbackChanged", args: [["isPipMode": true]])
+    handle("playerSample", args: [["volume": 0.4], [:]])
+    handle("sliderScrub", args: ["pipProgress", "start", 0.25])
+    handle("sliderScrub", args: ["pipProgress", "end", nil])
+    expectCall("store.set", count: 0)
+    handle("sliderScrub", args: ["pipVolumeSlider", "start", nil])
+    expectCall("store.set", args: ["lastVolume", 0.4])
+}
+
 test "the options button opens the dark options menu under itself" {
     tap("options")
     expectCall("ui.publish", args: [["menu", "optionsMenu", "options"]])
@@ -554,4 +579,30 @@ test "an ad that the server refuses to turn off stays and says so" {
     expectCall("ui.publish", args: [["hideAd"]], count: 0)
     expectCall("ui.toast", count: 0)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "unmute falls back when stored volume is zero, seek ignores zero duration, volume clamps, and ad menu requires an ad" {
+    set(lastVolume: 0, data: [...data, "volume": 0, "duration": 0])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.8]], count: 1)
+
+    handle("sliderChange", args: ["progress", 0.5])
+    expectCall("ui.publish", args: [["seek", 0]], count: 0)
+    handle("sliderChange", args: ["volumeSlider", 1.5])
+    handle("sliderChange", args: ["volumeSlider", -0.5])
+    expectCall("ui.publish", args: [["setVolume", 1]], count: 1)
+    expectCall("ui.publish", args: [["setVolume", 0]], count: 1)
+
+    handle("adMenu")
+    expectCall("ui.menu", count: 0)
+}
+
+test "premium ad dismissal ignores repeated taps while disabling ads is in flight" {
+    scenario("sponsor")
+    set(data: [...data, "isPremium": true, "adClock": 5, "adDeadline": 15, "adMinDuration": 10])
+    tap("adClose")
+    tap("adClose")
+    advance(15)
+    expectCall("messages.setSponsoredEnabled", args: [false], count: 1)
+    expectCall("ui.publish", args: [["hideAd"]], count: 1)
 }

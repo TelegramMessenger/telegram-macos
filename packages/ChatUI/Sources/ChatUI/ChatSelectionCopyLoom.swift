@@ -3,11 +3,10 @@ import ChatModeTypes
 import Foundation
 import HiddenChats
 import LoomCore
-import Postbox
 import TelegramCore
 import TelegramUtils
 
-extension Message {
+extension EngineRawMessage {
     var hidesCaption: Bool { containsSecretMedia || media.contains { $0 is TelegramMediaExpiredContent } }
 }
 
@@ -26,13 +25,13 @@ struct ChatSelectionCopyHeader {
         }
     }
 
-    let message: Message
+    let message: EngineRawMessage
     private let author: String
     private let forwardAuthor: String?
     private let timestamp: TimeInterval?
     private let reply: Reply?
 
-    init(_ message: Message, timeDifference: TimeInterval, threadId: Int64?, cachedData: CachedPeerData? = nil) {
+    init(_ message: EngineRawMessage, timeDifference: TimeInterval, threadId: Int64?, cachedData: EngineCachedPeerData? = nil) {
         self.message = message
         author = message.effectiveAuthor?.displayTitle ?? ""
         forwardAuthor = message.forwardInfo?.authorTitle
@@ -71,7 +70,7 @@ enum ChatSelectionCopyLoom {
         document.value(event, arguments, slot: "output")?.asList ?? []
     }
 
-    static func transcript(_ messages: [Message], for chatInteraction: ChatInteraction) -> String? {
+    static func transcript(_ messages: [EngineRawMessage], for chatInteraction: ChatInteraction) -> String? {
         let context = chatInteraction.interactionContext
         let shown = chatInteraction.hiddenChatsFloor.map { floor in
             messages.map { HiddenChatsContext.context(for: context.account).withoutHiddenReply($0, floor: floor) }
@@ -79,7 +78,7 @@ enum ChatSelectionCopyLoom {
         return transcript(shown ?? messages, timeDifference: context.timeDifference, threadId: chatInteraction.chatLocation.threadId, cachedData: chatInteraction.presentation.cachedData)
     }
 
-    static func transcript(_ messages: [Message], timeDifference: TimeInterval, threadId: Int64?, cachedData: CachedPeerData? = nil) -> String? {
+    static func transcript(_ messages: [EngineRawMessage], timeDifference: TimeInterval, threadId: Int64?, cachedData: EngineCachedPeerData? = nil) -> String? {
         guard !messages.isEmpty else { return nil }
         let headers = messages.map { ChatSelectionCopyHeader($0, timeDifference: timeDifference, threadId: threadId, cachedData: cachedData).value }
         let plan = request("selectedMessages", [.list(headers)])

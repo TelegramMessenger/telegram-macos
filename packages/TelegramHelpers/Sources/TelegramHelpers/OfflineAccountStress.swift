@@ -1,21 +1,20 @@
 #if DEBUG || SAMPLE_ACCOUNT
 import Foundation
-import Postbox
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 
 extension OfflineAccountSeed {
-    public static func stressPlaying(_ id: MessageId) -> Bool {
+    public static func stressPlaying(_ id: EngineMessage.Id) -> Bool {
         StressChat.current?.peers.contains(id.peerId) == true
     }
 
-    public static func startStressVoice(_ id: MessageId) -> Bool {
+    public static func startStressVoice(_ id: EngineMessage.Id) -> Bool {
         guard let chat = StressChat.current, chat.peers.contains(id.peerId) else { return false }
         return !chat.voiceStarted.swap(true)
     }
 
-    public static func stressActivities(_ peerId: PeerId) -> Signal<[(PeerId, PeerInputActivity)], NoError>? {
+    public static func stressActivities(_ peerId: EnginePeer.Id) -> Signal<[(EnginePeer.Id, PeerInputActivity)], NoError>? {
         guard let chat = StressChat.current, peerId == chat.peers[0], chat.rate > 0 else { return nil }
         return chat.clock.get() |> map { $0 / chat.rate } |> distinctUntilChanged |> map { step in
             let actions: [PeerInputActivity] = [.typingText, .recordingVoice, .uploadingPhoto(progress: 45), .recordingInstantVideo, .uploadingVideo(progress: 60)]
@@ -23,25 +22,25 @@ extension OfflineAccountSeed {
         }
     }
 
-    public static func stressPhotoBytes(_ id: MessageId) -> Int? {
+    public static func stressPhotoBytes(_ id: EngineMessage.Id) -> Int? {
         guard let chat = StressChat.current, chat.peers.contains(id.peerId), id.id > 0 else { return nil }
         return chat.plan.sizes[items[Int(id.id % 2)].fixture]
     }
 
-    public static func stressCancel(_ id: MessageId, cancelled: Bool) -> Bool {
+    public static func stressCancel(_ id: EngineMessage.Id, cancelled: Bool) -> Bool {
         guard let chat = StressChat.current, chat.peers.contains(id.peerId), id.id > 0 else { return false }
         if cancelled { chat.cancelled.insert(id) } else { chat.cancelled.remove(id) }
         chat.cancellations.set(chat.cancelled)
         return true
     }
 
-    public static func stressTransfer(_ id: MessageId) -> Signal<MediaResourceStatus, NoError>? {
+    public static func stressTransfer(_ id: EngineMessage.Id) -> Signal<EngineMediaResourceStatus, NoError>? {
         guard let chat = StressChat.current, chat.peers.contains(id.peerId), id.id > 0 else { return nil }
         let number = Int(id.id)
         let row = chat.plan.rows[(number - 1) % chat.plan.rows.count]
         let playingVoice = row.kind == "voice" && number == chat.plan.rows.lastIndex(where: { $0.kind == "voice" }).map({ $0 + 1 })
         guard StressChat.transfers.contains(row.kind) else { return nil }
-        return combineLatest(chat.clock.get(), chat.cancellations.get()) |> map { tick, cancelled -> MediaResourceStatus in
+        return combineLatest(chat.clock.get(), chat.cancellations.get()) |> map { tick, cancelled -> EngineMediaResourceStatus in
             if cancelled.contains(id) { return .Remote(progress: 0) }
             if playingVoice { return .Local }
             let phase = chat.phase(number, tick: tick)
@@ -58,8 +57,8 @@ extension OfflineAccountSeed {
     final class StressChat {
         static let active = Atomic<StressChat?>(value: nil)
         static var current: StressChat? { active.with { $0 } }
-        var cancelled = Set<MessageId>()
-        let cancellations = ValuePromise<Set<MessageId>>([])
+        var cancelled = Set<EngineMessage.Id>()
+        let cancellations = ValuePromise<Set<EngineMessage.Id>>([])
         static let transfers: Set<String> = ["albums", "photos", "videos", "round", "documents", "voice", "music", "gifs"]
         let clock = ValuePromise<Int>(0)
         let voiceStarted = Atomic(value: false)
@@ -98,6 +97,7 @@ extension OfflineAccountSeed {
             let content: Content
             let rows: [Row]
             let sizes: [String: Int]
+            let stickerSet: [String]?
         }
 
         func label(_ key: String) -> String {
@@ -109,12 +109,12 @@ extension OfflineAccountSeed {
             return row.style.flatMap { deadlines[row.kind + "." + $0] } ?? deadlines[row.kind]
         }
 
-        static let extras = [voiceItem, documentItem,
-                             Item(id: 9_105, fixture: "sticker.webm"), Item(id: 9_106, fixture: "sticker.webp")] +
-            (0 ..< 12).map { Item(id: 9_200 + Int64($0), fixture: "face\($0).jpg") }
+        static let video = Item(id: 9_105, fixture: "sticker.webm"), still = Item(id: 9_106, fixture: "sticker.webp"), live = Item(id: 9_107, fixture: "live.webm")
+        static let extras = [voiceItem, documentItem, video, still] + (0 ..< 12).map { Item(id: 9_200 + Int64($0), fixture: "face\($0).jpg") } + [live]
+        var stickerSamples: [Item] { (plan.stickerSet ?? []).map { name in [Self.video, Self.still, Self.live].first { $0.fixture == name } ?? items[6] } }
         static let ticker = MetaDisposable()
-        let peers = [7_770_400, 7_770_401].map { PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value($0)) }
-        let authors = (0 ..< 12).map { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64($0) + 7_771_000)) }
+        let peers = [7_770_400, 7_770_401].map { EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value($0)) }
+        let authors = (0 ..< 12).map { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64($0) + 7_771_000)) }
         let epoch = Int32(Date().timeIntervalSince1970)
         let plan: Plan
         let rate, count: Int
@@ -140,19 +140,19 @@ extension OfflineAccountSeed {
                               rate: min(100, max(0, Int(env["TG_OFFLINE_SEED_STRESS_RATE"] ?? "") ?? 10)))
         }
 
-        func populate(_ transaction: Transaction) {
+        func populate(_ transaction: EngineTestTransaction) {
             for i in authors.indices { avatar(i, video: i.isMultiple(of: 2), transaction: transaction) }
             for peer in peers {
                 let group = peer == peers[0]
                 channel(peer, title: group ? label("group") : label("channel"), group: group, transaction: transaction, timestamp: epoch)
-                let pinned = plan.rows.prefix(count).lastIndex(where: { $0.pinned == true }).map { MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32($0 + 1)) }
+                let pinned = plan.rows.prefix(count).lastIndex(where: { $0.pinned == true }).map { EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32($0 + 1)) }
                 transaction.updatePeerCachedData(peerIds: [peer]) { _, previous in
                     (previous as? CachedChannelData ?? CachedChannelData()).withUpdatedPinnedMessageId(pinned)
                         .withUpdatedLinkedDiscussionPeerId(.known(group ? peers[1] : peers[0])).withUpdatedViewForumAsMessages(.known(true))
                 }
                 let messages = (1 ... count).map { message(peer, number: $0, tick: 0) }
                 _ = transaction.addMessages(messages, location: .InOrder)
-                for tag in [nil, .pinned, .photoOrVideo, .photo, .video, .polls, .webPage, .file, .voiceOrInstantVideo] as [MessageTags?] {
+                for tag in [nil, .pinned, .photoOrVideo, .photo, .video, .polls, .webPage, .file, .voiceOrInstantVideo] as [EngineMessage.Tags?] {
                     transaction.closeHistoryRange(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: tag.map { .tag($0) } ?? .everywhere, range: 1 ... Int32.max)
                 }
                 let last = Int32(count), unread = min(3, last)
@@ -162,10 +162,10 @@ extension OfflineAccountSeed {
             NSLog("StressChat: seeded \(count) messages per history, rate \(rate)")
         }
 
-        func avatar(_ i: Int, video: Bool, transaction: Transaction) {
+        func avatar(_ i: Int, video: Bool, transaction: EngineTestTransaction) {
             let id = authors[i], item = Self.extras[4 + i]
             let face = representation(item, size: PixelDimensions(width: 160, height: 160), video: video)
-            let profile = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: item.id), representations: [face],
+            let profile = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: item.id), representations: [face],
                 videoRepresentations: video ? [.init(dimensions: PixelDimensions(width: 384, height: 384), resource: resource(items[7]), startTimestamp: 0)] : [],
                 immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             let person = user(id, label("author"), String(i + 1)).withUpdatedPhoto([face])
@@ -193,7 +193,7 @@ extension OfflineAccountSeed {
                     count: Int32(24 + i * 5 + tick / (i + 1)), isCorrect: quiz && i == 1, recentVoters: [authors[i]])
             }
             let results = TelegramMediaPollResults(voters: votes, totalVoters: votes.reduce(0) { $0 + ($1.count ?? 0) }, recentVoters: Array(authors.prefix(3)), solution: nil, hasUnseenVotes: nil, canViewStats: false)
-            return TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .public,
+            return TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .public,
                 kind: quiz ? .quiz(multipleAnswers: false) : .poll(multipleAnswers: false), text: row.text ?? "", textEntities: [], options: options,
                 correctAnswers: quiz ? [Data([1])] : nil, results: results, isClosed: false, deadlineTimeout: nil, deadlineDate: lifetime(row).map { epoch + $0 }, pollHash: Int64(tick),
                 attachedMedia: row.style == "voted" ? photo(id) : nil)
@@ -211,7 +211,8 @@ extension OfflineAccountSeed {
         }
 
         func gift(_ id: Int64, unique: Bool) -> TelegramMediaAction {
-            let file = attachment(items[6], "application/x-tgsticker", [.Sticker(displayText: label("sticker"), packReference: nil, maskData: nil)])
+            let sample = stickerSamples.first ?? items[6]
+            let file = attachment(sample, sample.stickerMime, [.Sticker(displayText: label("sticker"), packReference: nil, maskData: nil)])
             if unique {
                 let model = StarGift.UniqueGift.Attribute.model(name: label("model"), file: file, rarity: .rare, crafted: false)
                 let gift = StarGift.UniqueGift(id: id, giftId: 42, title: label("gift"), number: 71, slug: label("slug"), owner: .peerId(authors[1]),
@@ -229,28 +230,28 @@ extension OfflineAccountSeed {
                 giftMessageId: nil, upgradeSeparate: false, isAuctionAcquired: false, toPeerId: nil, number: nil))
         }
 
-        func topicsAndStories(_ transaction: Transaction) {
+        func topicsAndStories(_ transaction: EngineTestTransaction) {
             for (i, title) in plan.content.topics.enumerated() {
                 let data = MessageHistoryThreadData(creationDate: epoch, isOwnedByMe: false, author: authors[i], info: .init(title: title, icon: nil, iconColor: 0x6fb9f0),
                     incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: Int32(count), maxOutgoingReadId: 0,
                     isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-                if let entry = CodableEntry(data) {
-                    transaction.setMessageHistoryThreadInfo(peerId: peers[0], threadId: Int64(i + 1), info: StoredMessageHistoryThreadInfo(data: entry,
+                if let entry = EngineCodableEntry(data) {
+                    transaction.setMessageHistoryThreadInfo(peerId: peers[0], threadId: Int64(i + 1), info: EngineStoredMessageHistoryThreadInfo(data: entry,
                         summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
                 }
             }
             let expires = epoch + 86400
             for id in authors.prefix(6) {
                 let story = sampleStory(peerId: id, id: 1, media: photo(id.id._internalGetInt64Value()), text: label("story"), timestamp: epoch, expiration: expires)
-                if let value = CodableEntry(story), let state = CodableEntry(Stories.PeerState(maxReadId: 0)) {
-                    transaction.setStory(id: StoryId(peerId: id, id: 1), value: value)
+                if let value = EngineCodableEntry(story), let state = EngineCodableEntry(Stories.PeerState(maxReadId: 0)) {
+                    transaction.setStory(id: EngineStoryId(peerId: id, id: 1), value: value)
                     transaction.setStoryItems(peerId: id, items: [.init(value: value, id: 1, expirationTimestamp: expires, isCloseFriends: false, isLiveStream: false)])
-                    transaction.setPeerStoryState(peerId: id, state: StoredStoryPeerState(entry: state, maxSeenId: 0))
+                    transaction.setPeerStoryState(peerId: id, state: EngineStoredStoryPeerState(entry: state, maxSeenId: 0))
                 }
             }
         }
 
-        func media(_ row: Row, id: Int64, tick: Int, date: Int32) -> (Media?, MessageTags) {
+        func media(_ row: Row, id: Int64, tick: Int, date: Int32) -> (EngineRawMedia?, EngineMessage.Tags) {
             switch row.kind {
             case "selfdestruct", "photos" where row.video != true, "albums" where row.video != true:
                 return (photo(id, live: row.style == "live"), [.photoOrVideo, .photo])
@@ -267,12 +268,11 @@ extension OfflineAccountSeed {
                 return (attachment(voice ? voiceItem : items[5], voice ? "audio/ogg" : "audio/mp4", [audio]), voice ? [.voiceOrInstantVideo, .voice] : [.music])
             case "stickers":
                 if row.style == "premium" { return (stickerFile(8_810_006, label("premiumSticker"), pack: .id(id: 8_800_001, accessHash: 1), premium: true), []) }
-                let video = row.style == "video", still = row.style == "static"
-                let item = video ? Self.extras[2] : still ? Self.extras[3] : items[6]
-                return (attachment(item, video ? "video/webm" : still ? "image/webp" : "application/x-tgsticker",
+                let item = row.style == "video" ? Self.video : row.style == "static" ? Self.still : items[6]
+                return (attachment(item, item.stickerMime,
                     [.Sticker(displayText: label("sticker"), packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))]), [])
             case "documents": return (attachment(documentItem, "text/csv", []), [.file])
-            case "stories": return (TelegramMediaStory(storyId: StoryId(peerId: authors[row.author % 6], id: 1), isMention: false), [])
+            case "stories": return (TelegramMediaStory(storyId: EngineStoryId(peerId: authors[row.author % 6], id: 1), isMention: false), [])
             case "gifts": return (gift(id, unique: row.style == "unique"), [])
             case "calls": return (TelegramMediaAction(action: .phoneCall(callId: id, discardReason: nil, duration: 105, isVideo: true)), [])
             case "live" where row.style == "scheduled":
@@ -280,7 +280,7 @@ extension OfflineAccountSeed {
             case "live": return (TelegramMediaLiveStream(call: GroupCallReference(id: id, accessHash: 1), kind: .rtmp), [])
             case "unsupported": return (TelegramMediaUnsupported(), [])
             case "results":
-                let launch = MessageId(peerId: peers[1], namespace: Namespaces.Message.Cloud, id: Int32(1 + (plan.rows.firstIndex { $0.kind == "giveaways" } ?? 0)))
+                let launch = EngineMessage.Id(peerId: peers[1], namespace: Namespaces.Message.Cloud, id: Int32(1 + (plan.rows.firstIndex { $0.kind == "giveaways" } ?? 0)))
                 return (TelegramMediaGiveawayResults(flags: [], launchMessageId: launch, additionalChannelsCount: 0,
                     winnersPeerIds: Array(authors.prefix(5)), winnersCount: 5, unclaimedCount: 0, prize: .stars(amount: 5000),
                     untilDate: epoch - 300, prizeDescription: label("prize")), [])
@@ -295,7 +295,7 @@ extension OfflineAccountSeed {
                 let content = TelegramMediaWebpageLoadedContent(url: label("url"), displayUrl: label("displayURL"), hash: 0, type: "article", websiteName: label("site"),
                     title: label("article"), text: label("summary"), embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: row.style != "small",
                     imageIsVideoCover: false, image: photo(id), file: nil, story: nil, attributes: [], instantPage: row.kind == "articles" ? page(label("article")) : nil)
-                return (TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: id), content: .Loaded(content)), [.webPage])
+                return (TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: id), content: .Loaded(content)), [.webPage])
             case "paid":
                 let previews = [0, 6].map { seconds in
                     TelegramExtendedMedia.preview(dimensions: PixelDimensions(width: 640, height: 360), immediateThumbnailData: nil, videoDuration: seconds == 0 ? nil : Int32(seconds))
@@ -327,14 +327,14 @@ extension OfflineAccountSeed {
             return ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: reactions, recentPeers: recent, topPeers: top)
         }
 
-        func message(_ peer: PeerId, number: Int, tick: Int) -> StoreMessage {
+        func message(_ peer: EnginePeer.Id, number: Int, tick: Int) -> EngineTestStoreMessage {
             let row = plan.rows[(number - 1) % plan.rows.count]
             let broadcast = peer == peers[1], author = authors[row.author]
-            let id = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32(number))
+            let id = EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32(number))
             let date = epoch - Int32(max(0, count - number) * 15 + max(0, count - number) / 100 * 86400 as Int) + Int32(max(0, number - count) * 3)
             let mediaId = Int64(number) + (broadcast ? 2000000 : 1000000)
             let (content, tags) = media(row, id: mediaId, tick: tick, date: date)
-            var attrs: [MessageAttribute] = [reactions(row, tick: tick), ViewCountMessageAttribute(count: 10000 + tick + number), ForwardCountMessageAttribute(count: 200 + tick / 2)]
+            var attrs: [EngineMessage.Attribute] = [reactions(row, tick: tick), ViewCountMessageAttribute(count: 10000 + tick + number), ForwardCountMessageAttribute(count: 200 + tick / 2)]
             if broadcast || row.hard == true {
                 attrs.append(AuthorSignatureMessageAttribute(signature: label("author") + " " + String(row.author + 1)))
                 attrs.append(ReplyThreadMessageAttribute(count: 437, latestUsers: Array(authors.prefix(3)), commentsPeerId: peers[0], maxMessageId: 67, maxReadMessageId: 41))
@@ -346,7 +346,7 @@ extension OfflineAccountSeed {
             if row.above == true { attrs.append(InvertMediaMessageAttribute()) }
             if number % 5 == 0 { attrs.append(EditedMessageAttribute(date: epoch, isHidden: false)) }
             if number > 1 && (number % 7 == 0 || row.kind == "service") || row.hard == true && count > 1 {
-                let reply = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32(number == 1 ? 2 : number - 1))
+                let reply = EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32(number == 1 ? 2 : number - 1))
                 attrs.append(ReplyMessageAttribute(messageId: reply, threadMessageId: nil, quote: EngineMessageReplyQuote(text: label("quote"), offset: nil, entities: [], media: nil), isQuote: true, innerSubject: nil))
             }
             var buttons: [ReplyMarkupRow] = []
@@ -385,12 +385,12 @@ extension OfflineAccountSeed {
                     return MessageTextEntity(range: entity.range, type: .FormattedDate(format: format, date: epoch &+ offset))
                 }))
             }
-            let forward = number % 17 == 0 ? StoreMessageForwardInfo(authorId: author, sourceId: nil, sourceMessageId: nil, date: date - 30, authorSignature: nil, psaType: nil, flags: []) : nil
+            let forward = number % 17 == 0 ? EngineLocalMessageForwardInfo(authorId: author, sourceId: nil, sourceMessageId: nil, date: date - 30, authorSignature: nil, psaType: nil, flags: []) : nil
             let upload = !broadcast && Self.transfers.contains(row.kind) && (row.album.map { $0.isMultiple(of: 2) } ?? number.isMultiple(of: 2))
             let phase = phase(number, tick: tick)
             let topic = !broadcast && ["text", "emoji", "quote", "stream", "edits"].contains(row.kind)
-            let flags: StoreMessageFlags = upload ? (row.hard == true || phase < 68 ? [.Sending] : phase < 72 ? [.Failed] : []) : [.Incoming]
-            return StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: row.album.map { $0 + Int64((number - 1) / plan.rows.count * 10000) },
+            let flags: EngineTestStoreMessageFlags = upload ? (row.hard == true || phase < 68 ? [.Sending] : phase < 72 ? [.Failed] : []) : [.Incoming]
+            return EngineTestStoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: row.album.map { $0 + Int64((number - 1) / plan.rows.count * 10000) },
                 threadId: topic ? Int64(1 + row.author % plan.content.topics.count) : nil, timestamp: date, flags: flags, tags: row.pinned == true ? tags.union(.pinned) : tags, globalTags: [], localTags: [],
                 forwardInfo: forward, authorId: broadcast ? peer : upload ? selfId : author, text: text, attributes: attrs, media: content.map { [$0] } ?? [])
         }
@@ -400,6 +400,7 @@ extension OfflineAccountSeed {
             guard rate > 0 else { return }
             Self.ticker.set((accounts.states |> mapToSignal { [self] state -> Signal<Void, NoError> in
                 guard let account = state.primary, account.peerId == selfId else { return .complete() }
+                let engine = TelegramEngine(account: account)
                 return Signal { [self] _ in
                     let gate = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS_GATE"]
                     var tick = 0
@@ -409,7 +410,7 @@ extension OfflineAccountSeed {
                         guard !pending.swap(true) else { return }
                         tick += 1
                         let step = tick
-                        _ = account.postbox.transaction { [self] transaction in
+                        _ = engine.messages.debugApplySampleUpdates { [self] transaction in
                             update(transaction, step: step)
                         }.start(completed: { [self] in
                             clock.set(step)
@@ -422,14 +423,14 @@ extension OfflineAccountSeed {
             }).start())
         }
 
-        func update(_ transaction: Transaction, step: Int) {
+        func update(_ transaction: EngineTestTransaction, step: Int) {
             let interval = rate * 3, inserted = step / interval
             let last = count + inserted
             for peer in peers {
                 if step % interval == 0 {
                     _ = transaction.addMessages([message(peer, number: last, tick: step)], location: .InOrder)
                     if inserted % 5 == 0 {
-                        transaction.deleteMessages([MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32(last - 3))], forEachMedia: nil)
+                        transaction.deleteMessages([EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32(last - 3))], forEachMedia: nil)
                     }
                 }
                 var numbers = Set((0 ..< min(5, count)).map { 1 + (step * 7919 + 41 * $0) % count })
@@ -442,7 +443,7 @@ extension OfflineAccountSeed {
                     numbers.insert(number)
                 }
                 for n in numbers.sorted() {
-                    transaction.updateMessage(MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32(n))) { _ in
+                    transaction.updateMessage(EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: Int32(n))) { _ in
                         .update(message(peer, number: n, tick: step))
                     }
                 }

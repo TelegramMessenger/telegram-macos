@@ -29,6 +29,7 @@ import gifts
 import navigate
 import app
 import store
+import theme
 import "telegram:giftcard"
 import amounts from "telegram:amounts"
 import counts from "telegram:counts"
@@ -42,7 +43,7 @@ state craftPickerMode = ""
 state craftTitle = "StarGift.Marketplace.SelectGifts"
 state craftBadge = nil
 state width = 420
-state backingScale = 2
+state backingScale = 2 from theme.scale()
 state funds = nil from account.stars(true)
 state data = ["ready": false] from gifts.resale()
 state now = 0 from time.now(1000, craft && craftUnlockPending())
@@ -50,6 +51,8 @@ state ownedFilter = false
 state ownedSort = "date"
 state ownedSelected = []
 state attributeKind = ""
+state filterPlacement = [:]
+state menuMotion = nil
 state picking = false
 state query = ""
 state recents = [] from store.watch("recentSearches", [])
@@ -88,7 +91,7 @@ func starsBalance() = !data.ready && data.stars == nil ? "" : amounts.integer(fu
 func gramsBalance() = data.grams == nil ? nil : amounts.gramAmount(data.grams, data.decimalSeparator ?? ".", data.groupingSeparator ?? ",", 2)
 func balanceMenu() = [
     ["id": "stars", "title": l10n("AccountSettings.Stars"), "detail": starsBalance(), "image": "theme:Icon_Menu_Star_Outline:text"],
-    ["id": "ton", "title": "My Grams", "detail": gramsBalance(), "icon": "menu_gram"] //TODOLANG
+    ["id": "ton", "title": l10n("StarGift.Marketplace.MyGrams"), "detail": gramsBalance(), "icon": "menu_gram"]
 ]
 func balanceCaption() = trim(l10n("Star.Purchase.Balance", ""))
 func pixels(value) = floor(value * backingScale) / backingScale
@@ -208,7 +211,7 @@ on openBalance() {
     if data.grams == nil {
         navigate.giftBalance("stars")
     } else {
-        ui.menu("balancePicked", balanceMenu())
+        ui.menu("balancePicked", balanceMenu(), "", ["glassAnchor": "balance"])
     }
 }
 
@@ -406,16 +409,19 @@ on picked(kind, ids) {
     }
 }
 
+func filterId(kind, owned) = (owned ? "owned." : "") + "filter." + kind
+
 on openFilter(kind, owned) {
+    filterPlacement = ["glassAnchor": filterId(kind, owned)]
     ownedFilter = owned
     if searchFocused { emit("submitSearch") }
     if kind != "sort" && (data.market || craft) {
         emit("openPicker", kind)
     } else if kind == "sort" && craft {
         let options = filter(marketSorts(), item => item.id != "valueDesc" && (!ownedFilter || item.id != "value"))
-        ui.menu("sortPicked", map(options, item => [...item, "checked": item.id == (ownedFilter ? ownedSort : data.sorting)]))
+        ui.menu("sortPicked", map(options, item => [...item, "checked": item.id == (ownedFilter ? ownedSort : data.sorting)]), "", filterPlacement)
     } else if kind == "sort" && data.market {
-        ui.menu("sortPicked", marketSorts() + marketListings())
+        ui.menu("sortPicked", marketSorts() + marketListings(), "", filterPlacement)
     } else if kind == "collection" {
         attributeKind = kind
         let selected = data.selectedCollections
@@ -430,7 +436,7 @@ on openFilter(kind, owned) {
             "id": item.id, "title": l10n(item.id == "stars" ? "StarGift.MarketplaceController.ForStars" : item.id == "ton" ? "StarGift.MarketplaceController.ForGrams" : "StarGift.MarketplaceController.FromFragment"),
             "icon": contains(data.selectedCurrencies, item.id) ? "menu_check_selected" : ""
         ])
-        ui.menu("sortPicked", count(currencies) > 0 ? sorts + [["separator": true]] + currencies : sorts)
+        ui.menu("sortPicked", count(currencies) > 0 ? sorts + [["separator": true]] + currencies : sorts, "", filterPlacement)
     } else {
         attributeKind = kind
         let selected = selectedFor(kind, ownedFilter)
@@ -554,9 +560,14 @@ component FilterContent(chip) {
 }
 
 component FilterChip(chip, owned) {
+    let anchor = filterId(chip.id, owned)
+    let motion = menuMotion.anchor == anchor ? menuMotion : nil
     ButtonFrame {
         GlassChip(glass: data.glass, radius: 15) { FilterContent(chip) }
-    }.id((owned ? "owned." : "") + "filter.\(chip.id)").disabled((owned ? data.ownedLoading : data.loading) || !filterAvailable(chip.id, owned)).pressScale(1.03).pressOpacity(1).accessibility(chip.title)
+    }.id(anchor)
+        .opacity(motion.open == true ? 0 : 1)
+        .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
+        .disabled((owned ? data.ownedLoading : data.loading) || !filterAvailable(chip.id, owned)).pressScale(1.03).pressOpacity(1).accessibility(chip.title)
         .onTap { emit("openFilter", chip.id, owned) }
         .onLongPress { emit("openFilter", chip.id, owned) }
         .onMenu { emit("openFilter", chip.id, owned) }
@@ -588,6 +599,7 @@ component BalanceAmount(amount, icon, maxWidth) {
 }
 
 component MarketplaceBalance(balanceWidth, stars, grams) {
+    let motion = menuMotion.anchor == "balance" ? menuMotion : nil
     let starsLabel = "\(stars) \(l10n("VoiceOver.Common.Stars"))"
     let balanceLabel = grams == nil ? starsLabel : "\(starsLabel), \(grams)\(l10n("Wallet.CardView.GramsUnit"))"
     let amountWidth = max(0, balanceWidth - 40)
@@ -598,6 +610,8 @@ component MarketplaceBalance(balanceWidth, stars, grams) {
         }
     }
         .accessibility(balanceCaption(), role: "button", value: balanceLabel).id("balance")
+        .opacity(motion.open == true ? 0 : 1)
+        .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
         .onTap { emit("openBalance") }
         .onMenu { if grams != nil { emit("openBalance") } }
 }

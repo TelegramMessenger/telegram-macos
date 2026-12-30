@@ -79,12 +79,16 @@ func needsSave() {
         : draft.recipientMode != saved.recipientMode || scheduleChanged(saved) ? true
         : sort(activeIds(draft)) != sort(activeIds(saved))
 }
+func syncChanged() {
+    changed = needsSave()
+    if saving != nil { saving = ["loading": saving.loading == true, "enabled": changed] }
+}
 
 on appear() { barTitle = kind == "away" ? "Business.AwayMessage.Title" : "Business.GreetingMessage.Title" }
 on change(name) {
     if name == "data" {
         if draft == nil && data != nil { draft = savedState() }
-        changed = needsSave()
+        syncChanged()
     } else if name == "recipientUpdate" {
         recipients = recipientUpdate
         recipientUpdate = nil
@@ -99,7 +103,7 @@ on toggle(id) {
     } else if id == "only_offline" {
         draft["offline"] = !draft.offline
     }
-    changed = needsSave()
+    syncChanged()
 }
 
 on open(id) {
@@ -139,7 +143,7 @@ on open(id) {
             ui.menu("recipientRemoved", [businessRemoveMenuItem([draft.recipientMode, id])])
         }
     }
-    changed = needsSave()
+    syncChanged()
 }
 
 on menu(id) {
@@ -156,39 +160,39 @@ on shortcutRemoved(id) {
         business.deleteQuickReplies([id])
         deletedShortcut = id
         draft["enabled"] = false
-        changed = needsSave()
+        syncChanged()
     }
 }
 
 on recipientRemoved(pick) {
     let key = pick[0] == "all" ? "exclude" : "include"
     draft[key] = filter(draft[key], id => id != pick[1])
-    changed = needsSave()
+    syncChanged()
 }
 
 on recipientsPicked(mode, ids) {
     draft[mode == "all" ? "exclude" : "include"] = ids
-    changed = needsSave()
+    syncChanged()
 }
 
 on startPicked(timestamp) {
     draft["start"] = timestamp
-    if timestamp > draft.end { draft["end"] = timestamp + 86400 }
-    changed = needsSave()
+    if timestamp >= draft.end { draft["end"] = timestamp + 86400 }
+    syncChanged()
 }
 
 on endPicked(timestamp) {
     draft["end"] = timestamp
-    if draft.start > timestamp {
-        draft["start"] = min(timestamp, max(floor(app.now()), timestamp - 86400))
+    if draft.start >= timestamp {
+        draft["start"] = min(timestamp - 1, max(floor(app.now()), timestamp - 86400))
     }
-    changed = needsSave()
+    syncChanged()
 }
 
 on select(id, index) {
     if id == "period" && index >= 0 && index < 4 {
         draft["period"] = 7 * (index + 1)
-        changed = needsSave()
+        syncChanged()
     }
 }
 
@@ -212,7 +216,7 @@ on done() {
             } catch error {
                 failure = error
             }
-            saving = ["loading": false]
+            saving = ["loading": false, "enabled": changed]
             if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }

@@ -17,9 +17,34 @@ test "a chosen step of the battery slider is saved in percent" {
     expectCall("settings.set", args: ["power.low_battery", 30])
 }
 
+test "clicking a power saving row updates the switch before the setting is echoed" {
+    set(saving: false, keys: ["gif", "video"])
+    tap("gif")
+    expect(!contains(keys, "gif"))
+    expect(contains(keys, "video"))
+    expectCall("settings.set", args: ["power.keys", ["video"]], count: 1)
+    tap("gif")
+    expect(contains(keys, "gif"))
+    expectCall("settings.set", args: ["power.keys", ["video", "gif"]], count: 1)
+}
+
 test "the icons are gray in a monochrome theme" {
     set(theme: ["monochrome": false])
     expect(toned("icon.liteMode.gif") == "icon.liteMode.gif")
     set(theme: ["monochrome": true])
     expect(toned("icon.liteMode.gif") == "gray:icon.liteMode.gif")
+}
+
+test "liquid glass toggle and battery slider ignore disabled, unavailable, or out-of-range inputs" {
+    set(saving: true, info: ["liquidGlass": true], liquidGlass: false)
+    handle("toggle", args: ["liquidGlass"])
+    set(saving: false, info: ["liquidGlass": false])
+    handle("toggle", args: ["liquidGlass"])
+    set(features: ["battery": false], lowBattery: 30)
+    handle("select", args: ["lowBattery", 4])
+    set(features: ["battery": true], lowBattery: 30)
+    handle("select", args: ["lowBattery", -1])
+    handle("select", args: ["lowBattery", 10])
+    handle("select", args: ["other", 4])
+    expectCall("settings.set", count: 0)
 }

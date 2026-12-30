@@ -23,6 +23,7 @@ xkb-rules = { path = "../xkb-rules" }
 telegram-call-parts = { path = "../call-parts" }
 telegram-call-pixels = { path = "../call-pixels" }
 telegram-frame-pixels = { path = "../frame-pixels" }
+telegram-frame-source = { path = "../frame-source" }
 telegram-image-blur = { path = "../image-blur" }
 telegram-neural-motion = { path = "../neural-motion" }
 telegram-picture-filters = { path = "../picture-filters" }
@@ -156,6 +157,7 @@ telegram-caption-offsets = { path = "../caption-offsets" }
 telegram-caption-wire = { path = "../caption-wire" }
 telegram-installed-fonts = { path = "../installed-fonts" }
 telegram-wav-pcm = { path = "../wav-pcm" }
+telegram-clipboard-links = { path = "../clipboard-links" }
 telegram-clipboard-format = { path = "../clipboard-format" }
 telegram-plugin-composer = { path = "../plugin-composer" }
 

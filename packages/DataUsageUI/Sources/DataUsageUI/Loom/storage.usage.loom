@@ -18,7 +18,7 @@ import markdown from "telegram:markdown"
 import sizes from "telegram:sizes"
 
 state peerId = ""
-state data = ["ready": false, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 0, "keep": ["privateChats": 2147483647, "groups": 2147483647, "channels": 2147483647, "stories": 2147483647], "exceptions": [], "tabs": [], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": false, "hasPeers": false] from storageUsageScreen.state()
+state data = ["ready": false, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 0, "keep": ["privateChats": 2147483647, "groups": 2147483647, "channels": 2147483647, "stories": 2147483647], "exceptions": [], "tabs": [], "editing": false, "selecting": false, "selectedBytes": -1] from storageUsageScreen.state()
 state viewport = 0
 state width = 0
 state menuCategory = ""
@@ -35,6 +35,7 @@ func title(id) = id == "photos" ? l10n("StorageUsage.Category.Photos") : id == "
 func tint(id) = id == "photos" ? "#5ac8fa" : id == "videos" ? "#3478f6" : id == "files" ? "#34c759" : id == "music" ? "#ff2d55" : id == "other" ? "#c4c4c6" : id == "stickers" ? "#5856d6" : id == "avatars" ? "#af52de" : id == "misc" ? "#ff9500" : "#3478f6"
 
 func sizeText(b) = sizes.decimal(b)
+func cacheState() = data.cleared ? "cleared" : data.hasStats && data.total > 0 ? "used" : "empty"
 func bytes(id) = first(data.categories, c => c.id == id).bytes ?? 0
 func others() = count(data.categories) - min(4, count(data.categories)) > 1 ? map(slice(sortBy(data.categories, c => c.bytes), 0, 3), "id") : []
 func otherBytes(o) = sum(filter(data.categories, c => contains(o, c.id)), "bytes")
@@ -65,11 +66,13 @@ func clearTitle(size) = size > 0 && count(unselected) == 0 ? l10n("StorageUsage.
 func keepText(t) = t < 604800 ? l10n("Timer.Days_other", max(1, floor(t / 86400))) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
 func keepMenu(category, exceptions) {
     let stories = category == "stories"
-    return [["title": keepText(86400), "id": 86400, "icon": "menu_autodelete_1d"]]
+    let durations = [["title": keepText(86400), "id": 86400, "icon": "menu_autodelete_1d"]]
         + (stories ? [["title": keepText(172800), "id": 172800, "icon": "menu_autodelete_customize"]] : [])
         + [["title": keepText(604800), "id": 604800, "icon": "menu_autodelete_1w"]]
         + (stories ? [] : [["title": keepText(2678400), "id": 2678400, "icon": "menu_autodelete_1m"]])
         + [["title": l10n("Timer.Never"), "id": 2147483647, "icon": "menu_forever"]]
+    let active = data.keep[category]
+    return map(durations, item => [...item, "checked": item.id == active])
         + (stories ? [] : [["separator": true], ["title": l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions), "id": -1, "icon": exceptions == 0 ? "menu_add" : "menu_report"]])
 }
 func exceptionCount(id) = id == "stories" ? 0 : count(where(data.exceptions, id == "channels" ? "channel" : id == "groups" ? "group" : "user", true))
@@ -134,8 +137,12 @@ on toggleCategory(k) {
 }
 on toggleOther() { otherRevealed = !otherRevealed }
 on clearAll() {
-    pending = ["kind": "all", "size": selectedBytes(), "ids": map(filter(data.categories, c => !contains(unselected, c.id)), "id"), "all": count(filter(unselected, k => k != "other")) == 0]
-    ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    let size = selectedBytes()
+    let ids = map(filter(data.categories, c => !contains(unselected, c.id)), "id")
+    if size > 0 && count(ids) > 0 {
+        pending = ["kind": "all", "size": size, "ids": ids, "all": count(filter(unselected, k => k != "other")) == 0]
+        ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
+    }
 }
 on clearAllConfirmed() {
     let request = pending
@@ -167,8 +174,9 @@ on refreshed(cleared) {
 }
 on select(index, step) {
     let tabs = data.tabs ?? []
+    let limits = [5, 16, 32, 2147483647]
     if index == "limit" {
-        storageUsageScreen.limit([5, 16, 32, 2147483647][step])
+        if step >= 0 && step < count(limits) { storageUsageScreen.limit(limits[step]) }
     } else if index >= 0 && index < count(tabs) {
         let current = shownTab(tabs)
         if tabs[index] != current {
@@ -183,10 +191,14 @@ on keepSelect(id) {
     ui.menu("keepPicked", keepMenu(id, exceptionCount(id)))
 }
 on keepPicked(seconds) {
-    if seconds == -1 {
-        if menuCategory != "stories" { ui.open("storage.exceptions", ["category": menuCategory, "heading": exceptionsTitle(menuCategory)], "push") }
-    } else {
-        storageUsageScreen.keepMedia(menuCategory, seconds)
+    let category = menuCategory
+    menuCategory = ""
+    if category != "" {
+        if seconds == -1 {
+            if category != "stories" { ui.open("storage.exceptions", ["category": category, "heading": exceptionsTitle(category)], "push") }
+        } else {
+            storageUsageScreen.keepMedia(category, seconds)
+        }
     }
 }
 
@@ -304,9 +316,10 @@ ZStack(alignment: .bottom) {
                 let sizes = map(keys, k => pieSize(k, o))
                 let used = sum(sizes)
                 let u = usage()
+                let cache = cacheState()
                 SettingsColumn {
                     SectionGap()
-                    if data.hasStats && !data.cleared && data.total > 0 {
+                    if cache == "used" {
                         ZStack {
                             if data.avatar != "" { Avatar(image: data.avatar, size: 70) }
                             UsagePie(items: pieItems(keys, sizes, used, rows), text: pieText(used)).fillWidth()
@@ -338,7 +351,7 @@ ZStack(alignment: .bottom) {
                             Footer(text: l10n("StorageUsage.CategoryText"))
                             SectionGap()
                         }
-                    } else {
+                    } else if cache == "cleared" {
                         ZStack {
                             Surface(role: .success, shape: .capsule) {}.frame(width: 95, height: 95).transition(.bounce)
                             Icon(name: "icon.networkUsage.clearedCheck").frame(width: 100, height: 100).transition(.bounce)
@@ -348,6 +361,9 @@ ZStack(alignment: .bottom) {
                         } else {
                             UsageHeader(header: l10n("StorageUsage.Cleared"), text: l10n("StorageUsage.Cleared.Info"), progress: 0, width: width)
                         }
+                        SectionGap()
+                    } else {
+                        Label(text: sizeText(0), role: .heading).textAlign(.center).frame(height: 100).fillWidth()
                         SectionGap()
                     }
                     if data.peer == "" {

@@ -23,6 +23,8 @@ state overBar = false
 state phase = "hidden"
 state phaseTimer = nil
 state idleTimer = nil
+state askingDelete = false
+state moreMenuRevision = 0
 state now = 0 from time.now(60000, onScreen())
 
 func isImageOrVideo(media) = media.kind == "image" || media.video == true
@@ -120,16 +122,7 @@ func canShare() = data.entryCanShare && data.galleryCanShare && !ad()
 func canZoomIn() = data.zoom == nil || data.zoom.value < data.zoom.max
 func canZoomOut() = data.zoom == nil || data.zoom.value > data.zoom.min
 func shortName(name) = count(name) > 30 ? substring(name, 0, 27) + "..." : name
-func clock(seconds) {
-    let parts = dateParts(seconds)
-    return shortTime(parts.hour, parts.minute)
-}
-func dayAndTime(seconds) {
-    let day = dates.dayDiff(dateParts(seconds), dateParts(floor(now)))
-    return day == 0 ? l10n("Time.TodayAt", clock(seconds)) : day == -1 ? l10n("Time.YesterdayAt", clock(seconds))
-        : day == 1 ? l10n("Time.TomorrowAt", clock(seconds)) : dates.fullDate(seconds)
-}
-func authorDate(peer) = peer.timestamp == nil ? peer.date ?? "" : peer.timestamp == 0 ? "" : dayAndTime(peer.timestamp - (peer.timeDifference ?? 0))
+func authorDate(peer) = peer.timestamp == nil ? peer.date ?? "" : peer.timestamp == 0 ? "" : dates.dayAndTime(peer.timestamp - (peer.timeDifference ?? 0), now)
 func mediaTitle(entry, index, total) {
     let name = entry.media.fileName ?? ""
     let multiple = total > 1 && index != nil && index >= 0 && index < total
@@ -212,8 +205,24 @@ on notice(kind) {
 }
 
 on controlsMenuPick(id) {
-    let answer = id == "deleteProfile" ? await ui.ask(removals.businessMessage(l10n("ProfilePhotos.Actions.DeleteAProfilePhoto"))) : ["ok": true]
-    if answer.ok { ui.publish(["perform": id]) }
+    if id == "deleteProfile" {
+        if !askingDelete {
+            let entry = data.entry
+            let photoKey = strip.selectedKey
+            let menuRevision = moreMenuRevision
+            askingDelete = true
+            var answer = nil
+            try {
+                answer = await ui.ask(removals.businessMessage(l10n("ProfilePhotos.Actions.DeleteAProfilePhoto")))
+            } catch _ {}
+            askingDelete = false
+            if answer?.ok && moreMenuRevision == menuRevision && strip.selectedKey == photoKey && data.entry == entry {
+                ui.publish(["perform": id])
+            }
+        }
+    } else {
+        ui.publish(["perform": id])
+    }
 }
 
 on galleryDismiss() { ui.publish("dismiss") }
@@ -225,21 +234,22 @@ on galleryDate() { if author().dateLink { ui.publish("openMessage") } }
 on galleryHover(part, hovering) { hover = hovering ? part : (hover == part ? "" : hover) }
 on galleryTool(id) {
     if id == "zoomOut" {
-        ui.publish("zoomOut")
+        if shown.zoom && canZoomOut() { ui.publish("zoomOut") }
     } else if id == "zoomIn" {
-        ui.publish("zoomIn")
+        if shown.zoom && canZoomIn() { ui.publish("zoomIn") }
     } else if id == "rotate" {
-        ui.publish("rotate")
+        if shown.rotate { ui.publish("rotate") }
     } else if id == "fastSave" {
-        ui.publish("fastSave")
+        if shown.fastSave { ui.publish("fastSave") }
     } else if id == "share" {
-        ui.publish("share")
+        if canShare() { ui.publish("share") }
     } else if id == "more" {
-        ui.publish("more")
+        if !ad() { ui.publish("more") }
     }
 }
 
 on prepareMoreMenu(data) {
+    moreMenuRevision += 1
     let save = saveRows(data)
     let gif = data.savedGif == nil || (data.protected && !data.savedGif) ? [] : (data.savedGif
         ? [actionRow("changeGif", l10n("Gallery.RemoveGif"), "menu_remove_gif")]

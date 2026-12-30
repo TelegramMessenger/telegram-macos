@@ -30,7 +30,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     init(_ context: any AccountContextProtocol, _ gift: StarGift.UniqueGift, _ profile: ProfileGiftsContext, _ pickFirst: Bool, _ demo: Bool, _ outcome: @escaping (StarGift.UniqueGift?) -> Void) {
         (self.context, self.gift, self.profile, self.pickFirst, self.demo, self.outcome) = (context, gift, profile, pickFirst, demo, outcome)
         craft = CraftGiftsContext(account: context.account, giftId: gift.giftId)
-        introCount = demo || pickFirst ? 3 : Int(FastSettings.craftAboutShownCountAndIncrement())
+        introCount = demo || pickFirst ? 3 : Int(DeviceSettings.craftAboutShownCountAndIncrement())
         backdrops = UniqueGiftLoomImages(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
 
@@ -309,7 +309,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     }
 
     public var audioAssetScope: String { "stars.giftCraft" }
-    public var audioAllowed: Bool { FastSettings.inAppSounds }
+    public var audioAllowed: Bool { DeviceSettings.inAppSounds }
     public func audioPayloadData(named name: String) -> Data? {
         guard audioAllowed, name.hasPrefix("giftCraft:") else { return nil }
         let sound = String(name.dropFirst("giftCraft:".count))

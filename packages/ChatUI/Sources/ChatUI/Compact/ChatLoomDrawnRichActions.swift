@@ -5,7 +5,6 @@ import ChatModeTypes
 import TelegramMedia
 import DocumentXPC
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -20,23 +19,23 @@ enum ChatLoomDrawnRichActions {
         fetches.removeValue(forKey: id)?.dispose()
     }
 
-    static func reveal(_ parameters: ChatMediaLayoutParameters?, parent: Message) -> Bool {
+    static func reveal(_ parameters: ChatMediaLayoutParameters?, parent: EngineRawMessage) -> Bool {
         guard let parameters else { return false }
         parameters.revealMedia(parent)
         return true
     }
 
-    static func opensWebpageVideo(_ file: TelegramMediaFile, parent: Message) -> Bool {
+    static func opensWebpageVideo(_ file: TelegramMediaFile, parent: EngineRawMessage) -> Bool {
         file.isVideo && !file.isAnimated && !isPending(parent) && parent.id.peerId.namespace != Namespaces.Peer.SecretChat
     }
 
-    static func isPending(_ parent: Message) -> Bool {
+    static func isPending(_ parent: EngineRawMessage) -> Bool {
         parent.flags.contains(.Unsent) && !parent.flags.contains(.Failed)
     }
 
-    static func status(_ media: Media, parent: Message, context: any AccountContextProtocol) -> MediaResourceStatus? {
+    static func status(_ media: EngineRawMedia, parent: EngineRawMessage, context: any AccountContextProtocol) -> EngineMediaResourceStatus? {
         if isPending(parent) { return .Fetching(isActive: true, progress: 0) }
-        let signal: Signal<MediaResourceStatus, NoError>
+        let signal: Signal<EngineMediaResourceStatus, NoError>
         if let image = media as? TelegramMediaImage {
             signal = chatMessagePhotoStatus(account: context.account, photo: image, approximateSynchronousValue: true)
         } else if let file = media as? TelegramMediaFile {
@@ -44,14 +43,14 @@ enum ChatLoomDrawnRichActions {
         } else {
             return nil
         }
-        var result: MediaResourceStatus?
+        var result: EngineMediaResourceStatus?
         signal.start(next: { value in
             if result == nil { result = value }
         }).dispose()
         return result
     }
 
-    static func node(_ media: Media, parent: Message, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) -> Bool {
+    static func node(_ media: EngineRawMedia, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) -> Bool {
         if let map = parameters as? ChatMediaMapLayoutParameters {
             map.execute()
             return true
@@ -99,13 +98,13 @@ enum ChatLoomDrawnRichActions {
         return true
     }
 
-    static func report(_ media: Media, parent: Message, parameters: ChatMediaLayoutParameters?) {
+    static func report(_ media: EngineRawMedia, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?) {
         if let kind = EngineFeedMediaKind(media: media) {
             parameters?.feedInteraction?.reportFeedEvent?(parent.id, .openMedia(kind))
         }
     }
 
-    static func show(_ media: Media, parent: Message, parameters: ChatMediaLayoutParameters, context: any AccountContextProtocol) {
+    static func show(_ media: EngineRawMedia, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters, context: any AccountContextProtocol) {
         if (context.coversMedia(of: parent) || parameters.forceSpoiler) && !parameters.isRevealed {
             parameters.revealMedia(parent)
         } else {
@@ -114,7 +113,7 @@ enum ChatLoomDrawnRichActions {
         }
     }
 
-    static func key(_ media: Media, parent: Message) -> String {
+    static func key(_ media: EngineRawMedia, parent: EngineRawMessage) -> String {
         "\(ChatLoomDrawnWebpage.messageToken(parent.id))/\(ChatLoomDrawnWebpage.mediaToken(media.id) ?? "m")"
     }
 
@@ -128,7 +127,7 @@ enum ChatLoomDrawnRichActions {
         fetchOrder.append(id)
     }
 
-    static func fetch(_ media: Media, parent: Message, context: any AccountContextProtocol) {
+    static func fetch(_ media: EngineRawMedia, parent: EngineRawMessage, context: any AccountContextProtocol) {
         let disposable = DisposableSet()
         if let file = media as? TelegramMediaFile, !file.isLocalResource {
             disposable.add(messageMediaFileInteractiveFetched(context: context, messageId: parent.id, messageReference: MessageReference(parent), file: file, userInitiated: true).start())
@@ -143,12 +142,9 @@ enum ChatLoomDrawnRichActions {
         store(key(media, parent: parent), disposable)
     }
 
-    static func cancel(_ media: Media, parent: Message, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) {
+    static func cancel(_ media: EngineRawMedia, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) {
         if isPending(parent) {
-            let engine = context.engine.messages
-            _ = context.account.postbox.transaction({ transaction -> Void in
-                engine.deleteMessages(transaction: transaction, ids: [parent.id])
-            }).start()
+            _ = context.engine.messages.deleteLocalMessages(ids: [parent.id]).start()
         }
         fetches.removeValue(forKey: key(media, parent: parent))?.dispose()
         if let parameters {
@@ -160,12 +156,12 @@ enum ChatLoomDrawnRichActions {
         }
     }
 
-    static func open(_ media: TelegramMediaFile, parent: Message, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) {
+    static func open(_ media: TelegramMediaFile, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) {
         openFile.set(nil)
         open(media, parent: parent, parameters: parameters, context: context, delegate: nil, markdown: openFile)
     }
 
-    static func open(_ media: TelegramMediaFile, parent: Message, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol,
+    static func open(_ media: TelegramMediaFile, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol,
                      delegate: ChatLoomHistoryModel?, markdown: MetaDisposable) {
         report(media, parent: parent, parameters: parameters)
         func preview() { context.openGallery(.file(media, parent), from: delegate) }
@@ -186,7 +182,7 @@ enum ChatLoomDrawnRichActions {
         }
     }
 
-    static func openVoice(_ parameters: ChatMediaVoiceLayoutParameters, parent: Message, context: any AccountContextProtocol) {
+    static func openVoice(_ parameters: ChatMediaVoiceLayoutParameters, parent: EngineRawMessage, context: any AccountContextProtocol) {
         if parent.autoclearTimeout != nil, parent.id.peerId.namespace != Namespaces.Peer.SecretChat {
             report(parameters.media, parent: parent, parameters: parameters)
             showSingleTimeMedia(context: context, message: parent)
@@ -199,7 +195,7 @@ enum ChatLoomDrawnRichActions {
         }
     }
 
-    static func openMusic(_ parameters: ChatMediaMusicLayoutParameters, parent: Message, context: any AccountContextProtocol) {
+    static func openMusic(_ parameters: ChatMediaMusicLayoutParameters, parent: EngineRawMessage, context: any AccountContextProtocol) {
         if !parameters.toggleAudio(parent, resource: parameters.resource.id, context: context) {
             let controller = parameters.audioController(for: parent, file: parameters.file, context: context)
             report(parameters.media, parent: parent, parameters: parameters)
@@ -208,7 +204,7 @@ enum ChatLoomDrawnRichActions {
         }
     }
 
-    static func videoTransfer(_ file: TelegramMediaFile, parent: Message, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) -> Bool {
+    static func videoTransfer(_ file: TelegramMediaFile, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) -> Bool {
         switch status(file, parent: parent, context: context) {
         case .Fetching?, .Paused?:
             cancel(file, parent: parent, parameters: nil, context: context)

@@ -321,3 +321,13 @@ test "new opening hours count as unsaved while waiting for time zones" {
     handle("toggle", args: ["enabled"])
     expectCall("ui.unsaved", args: [false], count: 2)
 }
+
+test "reverting edits after a refused save disables Done in doneState" {
+    scenario("refused")
+    handle("daySwitch", args: [0])
+    handle("done")
+    advance(400)
+    expect(!saving.loading && changed && saving.enabled == true)
+    handle("daySwitch", args: [0])
+    expect(!changed && saving.enabled == false)
+}

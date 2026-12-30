@@ -458,3 +458,14 @@ test "a found non-contact who later becomes a contact is no longer marked as a s
     expect(count(data.items) == 1 && data.items[0].id == "3" && data.items[0].stranger != true)
     expect(shownStatus(data.items[0]).text != "@zoe")
 }
+
+test "opening unknown contacts, zero moves, and idle validates are ignored" {
+    set(visible: true, directory: ["now": 100, "timeDifference": 0, "items": [["id": "1", "title": "Alice"]]])
+    handle("change", args: ["directory"])
+    handle("open", args: ["999"])
+    handle("open", args: [""])
+    handle("moveSelection", args: [0, false])
+    handle("validate", args: ["1"])
+    expectCall("contacts.firstVisible", count: 0)
+    expect(count(pending) == 0)
+}

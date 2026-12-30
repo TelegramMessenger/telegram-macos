@@ -16,6 +16,8 @@ import navigate
 import ui
 import counts from "telegram:counts"
 import people from "telegram:people"
+import "telegram:refusals"
+import time
 
 state communityId = ""
 state revision = 0
@@ -24,6 +26,7 @@ state button = ["collapsed": true]
 state reviewed = []
 state pending = 0
 state reviewingAll = false
+state closed = false
 
 func currentPage() = data.hasLoadedOnce && (data.revision ?? 0) == revision
 func requests() = reviewingAll || !currentPage() ? [] : filter(data.requests, request => !contains(reviewed, request.id))
@@ -71,11 +74,13 @@ on review(id, approve) {
         pending += 1
         reviewed = reviewed + [id]
         updateButton()
+        var failure = nil
         try {
-            await peers.reviewCommunityRequest(communityId, id, approve)
-        } catch error {
+            failure = await race(peers.reviewCommunityRequest(communityId, id, approve), time.sleep(saveReplyTimeout))
+        } catch error { failure = error }
+        if failure != nil {
             reviewed = filter(reviewed, other => other != id)
-            showError(error)
+            showError(failure)
         }
         pending -= 1
         updateButton()
@@ -88,9 +93,11 @@ on reviewAll(approve) {
         updateButton()
         var failure = nil
         try {
-            await peers.reviewAllCommunityRequests(communityId, approve)
-            revision += 1
-            reviewed = []
+            failure = await race(peers.reviewAllCommunityRequests(communityId, approve), time.sleep(saveReplyTimeout))
+            if failure == nil {
+                revision += 1
+                reviewed = []
+            }
         } catch error {
             failure = error
         }
@@ -107,24 +114,30 @@ on loadMore(id) {
 }
 
 on link(url) {
-    if url == "settings" { ui.done("settings") }
+    if !closed && url == "settings" {
+        closed = true
+        ui.done("settings")
+    }
 }
 
 on preview(id) {
+    if closed { return }
     let request = find(requests(), request => request.id == id)
     if request != nil {
         if request.visible {
+            closed = true
             ui.done()
             navigate.chat(id)
         } else {
             let chat = request.peer == nil ? nil : ["id": id, "title": request.peer.title, "user": request.peer.user ? request.peer : nil]
-            ui.modal("community.private_chat", ["chat": chat, "memberCount": request.members, "requestedById": request.requester.id, "canMessage": request.requester.id != nil], "messageRequester")
+            ui.modal("community.private_chat", ["chat": chat, "memberCount": request.members, "requestedById": request.requester.id, "canMessage": request.requester.id != nil && request.requester.id != ""], "messageRequester")
         }
     }
 }
 
 on messageRequester(id) {
-    if id != nil {
+    if !closed && id != nil && id != "" {
+        closed = true
         ui.done()
         navigate.chat(id)
     }
@@ -181,6 +194,8 @@ FormPage(sections: [
             Footer(text: l10n("CommunityRequests.ApprovalInfo")).id("approval")
         } else if !currentPage() {
             Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }
+        } else if !loaded() && (reviewingAll || pending > 0) {
+            Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }.id("empty")
         } else if !loaded() {
             Label(l10n("CommunityRequests.Empty"), role: "footnote").padding(h: 34, top: 16, bottom: 14).id("empty")
         } else {

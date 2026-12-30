@@ -22,11 +22,11 @@ public final class OpenAccounts {
     public struct Host {
         let open: (AccountEntry) -> Signal<AccountResult, NoError>, openSignIn: (AccountEntry) -> Signal<AccountResult, NoError>
         let setup: (Account) -> Void, upgrading: (Float, Bool) -> Void
-        let cleanup: () -> Signal<Void, NoError>, signsInToTest: Bool
+        let cleanup: () -> Signal<Void, NoError>, signsInToTest: Bool, forcesTestSignIn: Bool
 
         public init(open: @escaping (AccountEntry) -> Signal<AccountResult, NoError>, openSignIn: @escaping (AccountEntry) -> Signal<AccountResult, NoError>, setup: @escaping (Account) -> Void,
-                    upgrading: @escaping (Float, Bool) -> Void = { _, _ in }, cleanup: @escaping () -> Signal<Void, NoError>, signsInToTest: Bool) {
-            (self.open, self.openSignIn, self.setup, self.upgrading, self.cleanup, self.signsInToTest) = (open, openSignIn, setup, upgrading, cleanup, signsInToTest)
+                    upgrading: @escaping (Float, Bool) -> Void = { _, _ in }, cleanup: @escaping () -> Signal<Void, NoError>, signsInToTest: Bool, forcesTestSignIn: Bool? = nil) {
+            (self.open, self.openSignIn, self.setup, self.upgrading, self.cleanup, self.signsInToTest, self.forcesTestSignIn) = (open, openSignIn, setup, upgrading, cleanup, signsInToTest, forcesTestSignIn ?? signsInToTest)
         }
     }
 
@@ -66,7 +66,7 @@ public final class OpenAccounts {
     }
 
     public func beginSignIn(testing: Bool) {
-        _ = manager.transaction { [host] in _ = $0.createAuth([.environment(AccountEnvironmentAttribute(environment: testing || host.signsInToTest ? .test : .production))]) }.start()
+        _ = manager.transaction { [host] in _ = $0.createAuth([.environment(AccountEnvironmentAttribute(environment: testing || host.forcesTestSignIn ? .test : .production))]) }.start()
     }
 
     public func select(_ id: AccountRecordId) {

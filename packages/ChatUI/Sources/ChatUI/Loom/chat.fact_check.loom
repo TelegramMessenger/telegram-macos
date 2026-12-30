@@ -51,8 +51,10 @@ func buttonFor() = text == "" && originalText != ""
 on submit(id) { emit("primary") }
 
 on input(id, raw, list) {
-    entities = list
-    button = buttonFor()
+    if !submitted {
+        entities = list ?? []
+        button = buttonFor()
+    }
 }
 
 on primary() {

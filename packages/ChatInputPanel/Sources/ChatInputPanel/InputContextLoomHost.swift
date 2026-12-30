@@ -27,11 +27,10 @@ final class InputContextLoomHost {
             session?.commitMedia(key, silent: silent, schedule: schedule) ?? false
         }
         session.bindSuggestions(libraries)
-        let layers = InputContextLoomMedia.layers(session: session, context: context)
-        let media = InputContextLoomMedia.factory(session: session)
         guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.inputcontext", bundle: ChatInputPanelBundle.bundle), environment: environment,
                                              account: context, frame: frame, state: ["highlightOnly": .bool(highlightOnly), "transferSession": .string(session.transfers.key)],
-                                             libraries: libraries, images: images, media: media, layers: layers) else { return nil }
+                                             libraries: libraries, images: images,
+                                             media: InputContextLoomMedia.factory(session: session), layers: InputContextLoomMedia.layers(session: session, context: context)) else { return nil }
         self.screen = screen
         self.session = session
         self.images = images
@@ -72,7 +71,7 @@ final class InputContextLoomHost {
                 loadInlinePage: (() -> Void)?, inlinePage: Bool) {
         let pendingTop = session.prepare(rows, result: result, loadInlinePage: loadInlinePage, inlinePage: inlinePage)
         images.replacePeers(rows.peers)
-        screen.handle("update", [rows.value, .string(rows.kind), .int(selectIndex ?? -1), .bool(pendingTop), .string(session.inputText), .bool(session.canSchedule)])
+        screen.handle("update", [rows.value, .string(rows.kind), .int(selectIndex ?? -1), .bool(pendingTop), .string(session.inputText)] + session.sending)
     }
 
     func placed() {

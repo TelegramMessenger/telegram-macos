@@ -1,0 +1,7 @@
+component MessageEmojiFrames(s, x = 0, y = 0, m = null, above = false) {
+    for e, i in s[0].em ?? [] key i {
+        let source = "frames:" + e.k + ":" + e.m + ":rate=30" + (e.c ? ":tint" : "")
+        Media(source).color(e.c ?? "text").frame(width: e.w, height: e.h)
+            .offset(x: x + e.x, y: y + e.y).animation(m).hitThrough().accessibility(role: "none").aboveNatives(above)
+    }
+}

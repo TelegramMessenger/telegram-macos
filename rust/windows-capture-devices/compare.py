@@ -119,7 +119,8 @@ if __name__ == "__main__":
         subprocess.run(["swiftc", "-O", path, "-o", path.with_suffix("")], check=True)
         reference = subprocess.check_output([path.with_suffix("")]).splitlines()
     actual = subprocess.check_output(["cargo", "run", "--release", "--example", "compare"], cwd=here).splitlines()
-    assert len(reference) == len(actual) == 200000
+    if len(reference) != 200000 or len(actual) != 200000:
+        raise SystemExit(f"expected 200000 replies each, got Swift {len(reference)} and Rust {len(actual)}")
     diff = [(a, b) for a, b in zip(reference, actual) if a != b]
     print(f"{len(actual)} cases, {len(diff)} differences")
     if diff:

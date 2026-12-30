@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore; import LoomUI; import PlatformServices; import TelegramTheme
+import PlatformServices; import TelegramTheme
 import TelegramCore
 import SwiftSignalKit
 import InputDataUI
@@ -49,30 +49,19 @@ extension ChatController {
         model.positionBridge.onLoadWindow = { [weak self] target in
             self?.loadPositionWindow(target) ?? false
         }
-        if mode.customChatContents?.kind.isAIAssistant == true {
+        let isAssistant = mode.customChatContents?.kind.isAIAssistant == true
+        if isAssistant {
             model.instantRowGeometry = true
             model.liftsSentPrompts = true
+        }
+        if isAssistant || (mode.customChatContents == nil && (mode == .history || (mode.threadMode != nil && !mode.isSavedMessagesThread))) {
             model.promptRole = { item in
-                guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                    return .other
-                }
-                if !message.flags.contains(.Incoming), abs(Int(context.timestamp) - Int(message.timestamp)) < 120 {
-                    return .prompt
-                }
-                return .message
-            }
-        } else if mode.customChatContents == nil, mode == .history || (mode.threadMode != nil && !mode.isSavedMessagesThread) {
-            model.promptRole = { item in
-                guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
-                    return .other
-                }
-                if message.attributes.contains(where: { ($0 as? TypingDraftMessageAttribute)?.isStopped == false }) {
+                guard let item = item as? ChatHistoryMessageRow, let message = item.message else { return .other }
+                if !isAssistant, message.attributes.contains(where: { ($0 as? TypingDraftMessageAttribute)?.isStopped == false }) {
                     return .liveDraft
                 }
-                if !message.flags.contains(.Incoming), message.id.namespace == Namespaces.Message.Cloud {
-                    return .prompt
-                }
-                return .message
+                let isPrompt = isAssistant ? abs(Int(context.timestamp) - Int(message.timestamp)) < 120 : message.id.namespace == Namespaces.Message.Cloud
+                return !message.flags.contains(.Incoming) && isPrompt ? .prompt : .message
             }
         }
 

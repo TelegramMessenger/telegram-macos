@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import LoomTelegram; import LoomUI
+import Foundation; import LoomTelegram; import LoomUI
 
 @available(macOS 12, *)
 struct DocumentTableControls: DocumentFacts {

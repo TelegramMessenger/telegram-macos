@@ -192,6 +192,26 @@ test "edits are ignored while staking is busy" {
     expectCall("payments.setTransferAmount", count: 0)
 }
 
+test "a transfer on its way keeps the amount, the currency and the comment it was sent with" {
+    scenario("peer")
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], data: [...data, "isSending": true])
+    handle("change", args: ["data"])
+    handle("amountKey", args: [["kind": "focus", "focused": true]])
+    handle("amountKey", args: [["kind": "insert", "text": "5"]])
+    handle("amountKey", args: [["kind": "command", "name": "deleteBackward", "shift": false]])
+    handle("amountKey", args: [["kind": "set", "text": "7"]])
+    expect(amountText == "12.5" && mode == "gram" && amountFocused)
+    expect(element("rate_pill").disabled && element("comment_bubble").disabled)
+    handle("rightButton")
+    expectCall("ui.menu", args: ["moreAction", [["id": "deposit", "title": "Deposit funds", "icon": "menu_plus"]], "", ["glassAnchor": "modal.right"]])
+    expectCall("payments.setTransferAmount", count: 0)
+    set(data: [...data, "isSending": false])
+    handle("change", args: ["data"])
+    handle("amountKey", args: [["kind": "insert", "text": "5"]])
+    expect(amountText == "12.55")
+    expect(!element("rate_pill").disabled && !element("comment_bubble").disabled)
+}
+
 test "a clamped amount replaces the text, shakes and is not reported back" {
     set(amountText: "1234", amountSel: [2, 2], amountAnchor: 2)
     set(mode: "gram")
@@ -660,7 +680,7 @@ test "amount edits match the old field, separator ., gram mode" {
     expect(amountText == "0." && amountSel == [0, 0] && amountRefusals == 1)
     set(amountText: "0.", amountSel: [0, 2], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "٫"]])
-    expect(amountText == "0." && amountSel == [0, 2] && amountRefusals == 1)
+    expect(amountText == "0." && amountSel == [2, 2] && amountRefusals == 0)
     set(amountText: "0.0", amountSel: [0, 0], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "0"]])
     expect(amountText == "0.0" && amountSel == [0, 0])
@@ -1001,7 +1021,7 @@ test "amount edits match the old field, separator ., fiat mode" {
     expect(amountText == "0." && amountSel == [0, 0] && amountRefusals == 1)
     set(amountText: "0.", amountSel: [0, 2], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "٫"]])
-    expect(amountText == "0." && amountSel == [0, 2] && amountRefusals == 1)
+    expect(amountText == "0." && amountSel == [2, 2] && amountRefusals == 0)
     set(amountText: "0.0", amountSel: [0, 0], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "0"]])
     expect(amountText == "0.0" && amountSel == [0, 0])
@@ -1306,7 +1326,7 @@ test "amount edits match the old field, separator ,, gram mode" {
     expect(amountText == "0," && amountSel == [0, 0] && amountRefusals == 1)
     set(amountText: "0,", amountSel: [0, 2], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "٫"]])
-    expect(amountText == "0," && amountSel == [0, 2] && amountRefusals == 1)
+    expect(amountText == "0," && amountSel == [2, 2] && amountRefusals == 0)
     set(amountText: "0,12345678", amountSel: [0, 0], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "0"]])
     expect(amountText == "0,12345678" && amountSel == [0, 0])
@@ -1647,7 +1667,7 @@ test "amount edits match the old field, separator ,, fiat mode" {
     expect(amountText == "0," && amountSel == [0, 0] && amountRefusals == 1)
     set(amountText: "0,", amountSel: [0, 2], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "٫"]])
-    expect(amountText == "0," && amountSel == [0, 2] && amountRefusals == 1)
+    expect(amountText == "0," && amountSel == [2, 2] && amountRefusals == 0)
     set(amountText: "0,12345678", amountSel: [0, 2], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "0"]])
     expect(amountText == "12345678" && amountSel == [0, 0])
@@ -1806,7 +1826,7 @@ test "amount edits match the old field, separator ,, fiat mode" {
     expect(amountText == "12,3" && amountSel == [0, 0] && amountRefusals == 1)
     set(amountText: "12,3", amountSel: [1, 3], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "٫"]])
-    expect(amountText == "12,3" && amountSel == [1, 3] && amountRefusals == 1)
+    expect(amountText == "1,3" && amountSel == [2, 2] && amountRefusals == 0)
     set(amountText: "12.34", amountSel: [0, 3], amountRefusals: 0)
     handle("amountKey", args: [["kind": "paste", "text": "0"]])
     expect(amountText == "34" && amountSel == [0, 0])
@@ -3005,4 +3025,20 @@ test "the amount to send stands in one piece from right to left too" {
 
 test "A no-break space is not counted in the text before an amount" {
     expect(txtPrefixCount("GRAM" + fromCodepoints([160])) == 4)
+}
+
+test "the decimal mark of another keyboard is typed as the one of the region" {
+    set(mode: "gram")
+    set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], data: ["rate": nil])
+    set(amountText: "", amountSel: [0, 0], amountRefusals: 0)
+    handle("amountKey", args: [["kind": "paste", "text": "٢"]])
+    handle("amountKey", args: [["kind": "paste", "text": "٫"]])
+    handle("amountKey", args: [["kind": "paste", "text": "٥"]])
+    expect(amountText == "2.5" && amountRefusals == 0)
+    set(locale: ["decimalSeparator": ",", "groupingSeparator": "."])
+    set(amountText: "", amountSel: [0, 0], amountRefusals: 0)
+    handle("amountKey", args: [["kind": "paste", "text": "۲"]])
+    handle("amountKey", args: [["kind": "paste", "text": "،"]])
+    handle("amountKey", args: [["kind": "paste", "text": "۵"]])
+    expect(amountText == "2,5" && amountRefusals == 0)
 }

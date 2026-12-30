@@ -112,16 +112,13 @@ extension BusinessPage {
     }
 
     func perform(_ request: LoomActionRequest, call: LoomCall) {
-        let engine = context.engine, account = engine.accountData, me = context.peerId
+        let account = context.engine.accountData
         switch request.fields {
         case let .renameQuickReply(id, name): account.editMessageShortcut(id: Int32(clamping: id), shortcut: name)
         case let .deleteQuickReplies(ids): account.deleteMessageShortcuts(ids: ids.map { Int32(clamping: $0) })
         case let .reorderQuickReplies(ids): account.reorderMessageShortcuts(ids: ids.map { Int32(clamping: $0) }, completion: {})
         case let .renameBusinessLink(url, name):
-            _ = (engine.data.get(Item.BusinessChatLinks(id: me)) |> castError(AddBusinessChatLinkError.self) |> mapToSignal { result -> Signal<TelegramBusinessChatLinks.Link, AddBusinessChatLinkError> in
-                guard let link = result?.links.first(where: { $0.url == url }) else { return .complete() }
-                return account.editBusinessChatLink(url: url, message: link.message, entities: link.entities, title: name.isEmpty ? nil : name)
-            } |> deliverOnMainQueue).start(error: { _ in call.send("renameRefused", [.string(url)]) })
+            _ = BusinessLinkChats.edit(context, url, name: name).start(error: { _ in call.send("renameRefused", [.string(url)]) })
         case let .deleteBusinessLink(url): _ = account.deleteBusinessChatLink(url: url).start()
         default: break
         }

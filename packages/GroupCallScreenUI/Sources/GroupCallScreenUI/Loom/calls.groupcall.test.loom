@@ -549,6 +549,27 @@ test "the comment composer renders reactions, input, emoji, and send and rejects
     expectCall("ui.publish", args: [["composerOpened"]], count: 0)
 }
 
+test "a message that was not sent is still in the field when it opens again" {
+    fixture("message-composer")
+    handle("input", args: ["message-input", "Hello", [["type": "bold", "offset": 0, "length": 5]]])
+    handle("escape")
+    expect(!element("message-input").exists)
+    handle("typingStarted")
+    expect(element("message-input").exists)
+    expect(state("messageText") == "Hello" && count(state("messageEntities")) == 1)
+    tap("message-overlay-backdrop")
+    tap("left-action-btn")
+    expect(state("messageText") == "Hello")
+    handle("reactionSent", args: ["5", nil, nil, false])
+    tap("left-action-btn")
+    handle("reactionPickerClosed")
+    tap("left-action-btn")
+    expect(state("messageText") == "Hello")
+    tap("send-message-btn")
+    expectCall("calls.sendMessage", args: ["Hello", [["type": "bold", "offset": 0, "length": 5]]], count: 1)
+    expect(state("messageText") == "" && count(state("messageEntities")) == 0)
+}
+
 test "narrow composer places the native editor, action buttons and reactions on their legacy frames" {
     fixture("message-composer")
     expect(element("message-composer").frame.x == 20)
@@ -3509,4 +3530,10 @@ test "the number of people in a call is grouped" {
 
 test "the stream notice keeps the channel name literal" {
     expect(streamErrorText(["isCreator": false, "title": "**News**"]) == l10n("VoiceChat.RTMP.ViewerError", "**News**"))
+}
+
+test "the words under the buttons of a call keep the capitals of German nouns" {
+    fixture("narrow-video")
+    set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
+    expect(element("message-btn-label").text == "Settings")
 }

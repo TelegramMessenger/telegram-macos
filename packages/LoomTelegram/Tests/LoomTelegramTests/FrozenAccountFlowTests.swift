@@ -5,7 +5,6 @@
 // 4. The close button closes without appealing (dismiss).
 // Changed on purpose: the deadline is freeze_until_date, as Telegram iOS's AccountFreezeInfoScreen shows it (legacy formatted freeze_since_date); without it the text has no date (appeal link).
 import XCTest
-import LoomCompiler
 import LoomCore
 import LoomTelegram
 

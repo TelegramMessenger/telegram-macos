@@ -63,7 +63,7 @@ func peerUnreadFields(p, unread) = [
 
 func peerMarkFields(p, id) {
     let hasEmoji = p.hasEmojiStatus ?? false
-    return ["mark": hasEmoji ? "peerStatus:" + (p.mainId ?? id) : nil, "markWidth": hasEmoji ? (p.markWidth ?? 16) : nil]
+    return ["mark": hasEmoji ? p.statusFile : nil, "markWidth": hasEmoji ? (p.markWidth ?? 16) : nil]
 }
 
 func makeLocalPeerRow(p, accountPeerId, divider, canAdd, addLabel, miniAppLabel) {
@@ -124,7 +124,8 @@ func makeTopicRow(t) {
         "kind": "topic",
         "title": title,
         "label": title,
-        "topicIcon": hasTitle ? "chatlist-topic:0:\(t.icon ?? 0):\(t.iconColor ?? 0):\((t.isGeneral ?? false) ? 1 : 0):\(t.title)" : nil,
+        "topicFile": hasTitle ? t.icon : nil,
+        "topicIcon": hasTitle ? "chatlist-topic:0:0:\(t.iconColor ?? 0):\((t.isGeneral ?? false) ? 1 : 0):\(t.title)" : nil,
         "avatar": !hasTitle && t.fallbackTitle != nil ? "peer:" + (t.fallbackPeerId ?? "") : nil,
         "divider": true
     ]
@@ -269,7 +270,7 @@ func moveHiddenPeers(rawLocalRows, rawRemoteLocalRows, baseGlobalRows, hiddenIds
     let hiddenLocalCandidates = count(uq) >= 4
         ? filter(concatLists(rawLocalRows, rawRemoteLocalRows), r => r.rowSource == "local" && contains(hiddenIds, r.peerId) && (r.username ?? "") != "" && startsWith(lower(r.username), uq) && !contains(existingGlobalIds, r.peerId))
         : []
-    let movedGlobalRows = count(hiddenLocalCandidates) == 0 ? [] : map(dedupPeers(map(hiddenLocalCandidates, r => ["id": r.peerId, "title": r.title, "username": r.username, "isVerified": r.verification == "icon.peerVerified", "isScam": r.verification == "icon.peerScam", "isFake": r.verification == "icon.peerFake", "isPremium": r.verification == "icon.peerPremium", "hasEmojiStatus": r.mark != nil, "markWidth": r.markWidth])), p => makeGlobalPeerRow(p, accountPeerId, false))
+    let movedGlobalRows = count(hiddenLocalCandidates) == 0 ? [] : map(dedupPeers(map(hiddenLocalCandidates, r => ["id": r.peerId, "title": r.title, "username": r.username, "isVerified": r.verification == "icon.peerVerified", "isScam": r.verification == "icon.peerScam", "isFake": r.verification == "icon.peerFake", "isPremium": r.verification == "icon.peerPremium", "hasEmojiStatus": r.mark != nil, "statusFile": r.mark, "markWidth": r.markWidth])), p => makeGlobalPeerRow(p, accountPeerId, false))
     return [
         "local": filter(rawLocalRows, r => r.rowSource != "local" || !contains(hiddenIds, r.peerId)),
         "remoteLocal": filter(rawRemoteLocalRows, r => r.rowSource != "local" || !contains(hiddenIds, r.peerId)),

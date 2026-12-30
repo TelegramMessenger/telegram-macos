@@ -77,7 +77,7 @@ func botReview(candidate, check) {
     return [...candidate, "availability": candidate.local ?? (current ? check.status : "checking"), "suffixLimit": current ? check.limit : nil]
 }
 
-func canCreate() = !finished && !submitting && manager.avatar != nil && manager.avatar != "" && manager.id == managerId && botName != "" && !nameTooLong() && username.text == botUsername && username.premium == premium && username.available
+func canCreate() = !finished && !submitting && manager.avatar != nil && manager.avatar != "" && manager.id == managerId && trim(botName) != "" && !nameTooLong() && username.text == botUsername && username.premium == premium && username.available
 func buttonRecord() = ["enabled": submitting || canCreate(), "loading": submitting]
 
 func usernameIssue(check) {
@@ -169,11 +169,11 @@ on primary() {
         submitting = true
         button = buttonRecord()
         try {
-            let peerId = await peers.createBot(managerId, submittedName, submittedUsername.full, viaDeeplink)
+            let peerId = await peers.createBot(managerId, trim(submittedName), submittedUsername.full, viaDeeplink)
             let closed = finished || !visible
             finished = true
             if closed { return }
-            ui.toast(l10n("CreateBot.SuccessInfo", managerUsername), l10n("CreateBot.SuccessTitle", submittedName))
+            ui.toast(l10n("CreateBot.SuccessInfo", managerUsername), l10n("CreateBot.SuccessTitle", trim(submittedName)))
             if openAutomatically { navigate.chat(peerId) }
             ui.done(peerId)
         } catch error {
@@ -237,7 +237,7 @@ InfoColumn(bottom: 20, blocks: [
                 Label(text: l10n("CreateBot.Description", managerUsername)).textAlign(.center)
                     .markdown(["weight": "bold", "color": "accent"])
             }.pixelCenter("round").padding(h: infoInset, top: 15, bottom: 5).fillWidth()
-            ModalChromeButton(image: "icon.glassClose").id("dismiss").onTap { emit("dismiss") }
+            SheetIconButton(image: "icon.glassClose", hardImage: true, appearance: "chrome").id("dismiss").onTap { emit("dismiss") }
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").margin(top: 10, leading: 10)
         }.fillWidth()
     }

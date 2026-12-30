@@ -15,3 +15,11 @@ test "the logo of a provider keeps its distance from the name" {
     scenario("ready")
     expect(element("name.openai").frame.x >= element("icon.openai").frame.x + 40)
 }
+
+test "an empty or nil connected callback does not finish the provider modal" {
+    scenario("ready")
+    handle("connected", args: [nil])
+    handle("connected", args: [""])
+    expect(!finished)
+    expectCall("ui.done", count: 0)
+}

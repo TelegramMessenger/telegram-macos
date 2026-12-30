@@ -1,5 +1,4 @@
 import AccountTestSupport
-import Foundation
 import MediaPlayerCore
 import PlatformServices
 import SwiftSignalKit
@@ -7,23 +6,22 @@ import TelegramCore
 @testable import TelegramMedia
 import XCTest
 
-final class AudioQueueTests: XCTestCase {
-    private func shuffled(_ count: Int) -> APPlayback {
-        var queue = APPlayback(kind: .music, rate: 1, volume: 1)
-        let subscription = UUID()
-        _ = queue.reduce(.start, from: nil, request: subscription, choice: 0)
-        _ = queue.reduce(.order(.random), from: nil, request: UUID(), choice: 0)
-        let tracks = (0 ..< count).map { APPlayback.Track(id: .id(AnyHashable($0)), resource: EngineMediaResource.Id("\($0)")) }
-        _ = queue.reduce(.playlist(tracks, preferred: 0, updated: false), from: subscription, request: UUID(), choice: 0)
-        return queue
-    }
+func makePlaybackQueue(_ count: Int, kind: APPlayback.Kind = .music, preferred: Int = 0, session: UUID = UUID()) -> APPlayback {
+    var queue = APPlayback(kind: kind, rate: 1, volume: 1)
+    _ = queue.reduce(.start, from: nil, request: UUID(), choice: 0)
+    _ = queue.reduce(.order(kind == .music ? .random : .normal), from: nil, request: UUID(), choice: 0)
+    let tracks = (0 ..< count).map { APPlayback.Track(id: .id(AnyHashable($0)), resource: EngineMediaResource.Id("\($0)")) }
+    _ = queue.reduce(.playlist(tracks, preferred: preferred, updated: false), from: queue.subscription, request: session, choice: 0)
+    return queue
+}
 
-    private func finishSong(_ queue: inout APPlayback) -> Bool {
-        for effect in queue.reduce(.ended, from: nil, request: UUID(), choice: 0) ?? [] {
+final class AudioQueueTests: XCTestCase {
+    private func play(_ event: APPlayback.Event, in queue: inout APPlayback) -> Int? {
+        for effect in queue.reduce(event, from: nil, request: UUID(), choice: 0) ?? [] {
             if case let .advance(index) = effect { _ = queue.reduce(.select(index), from: nil, request: UUID(), choice: 0) }
-            if case .finish = effect { return true }
+            if case .finish = effect { return nil }
         }
-        return false
+        return queue.current
     }
 
     func testASongTicksOnlyWhileAWindowCanBeSeen() {
@@ -42,7 +40,7 @@ final class AudioQueueTests: XCTestCase {
     }
 
     func testAStatusThatTellsNothingNewChangesNothing() {
-        var queue = shuffled(1)
+        var queue = makePlaybackQueue(1)
         func effects(at time: Double, _ position: Double, rate: Double = 1) -> Int? {
             queue.reduce(.status(MediaPlayerStatus(generationTimestamp: time, duration: 100, dimensions: .zero, timestamp: position, baseRate: rate, volume: 1, seekId: 0, status: .playing)), from: nil, request: UUID(), choice: 0)?.count
         }
@@ -68,23 +66,27 @@ final class AudioQueueTests: XCTestCase {
         XCTAssertEqual(state(.paused, since: now - 5), .paused(current: 10, duration: 100, progress: 0.1))
     }
 
+    func testShufflePreviousSkipsTheReselectedSong() {
+        var queue = makePlaybackQueue(2)
+        for i in 0 ..< 100 {
+            let actions: [APPlayback.Event] = [.step(forward: true), .select(i % 2), .step(forward: false)]
+            XCTAssertEqual(actions.map { play($0, in: &queue) }, [1 - i % 2, i % 2, 1 - i % 2])
+        }
+    }
+
     func testShuffleEndsAfterEverySongWasPlayedOnce() {
-        var queue = shuffled(4), heard: [Int?] = [queue.current]
-        while !finishSong(&queue), heard.count < 10 { heard.append(queue.current) }
-        XCTAssertEqual(heard, [0, 1, 2, 3])
+        var queue = makePlaybackQueue(4)
+        XCTAssertEqual([queue.current] + (0 ..< 4).map { _ in play(.ended, in: &queue) }, [0, 1, 2, 3, nil])
     }
 
     func testReplayingASongDoesNotEndTheShuffleEarly() {
         for replays in 1 ... 3 {
-            var queue = shuffled(4)
-            XCTAssertFalse(finishSong(&queue))
+            var queue = makePlaybackQueue(4)
             for _ in 0 ..< replays {
-                _ = queue.reduce(.select(0), from: nil, request: UUID(), choice: 0)
-                XCTAssertFalse(finishSong(&queue))
+                XCTAssertEqual(play(.ended, in: &queue), 1)
+                XCTAssertEqual(play(.select(0), in: &queue), 0)
             }
-            var heard: Set<Int?> = [0, queue.current]
-            for _ in 0 ..< 10 where !finishSong(&queue) { heard.insert(queue.current) }
-            XCTAssertEqual(heard, [0, 1, 2, 3])
+            XCTAssertEqual((0 ..< 4).map { _ in play(.ended, in: &queue) }, [1, 2, 3, nil])
         }
     }
 }

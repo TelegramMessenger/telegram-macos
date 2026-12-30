@@ -51,6 +51,16 @@ def product(name, package, platforms=None):
 
 
 class LintLinuxTests(unittest.TestCase):
+    def test_nonpositive_jobs_fail_before_toolchain(self):
+        for jobs in ("0", "-1"):
+            with self.subTest(jobs=jobs), tempfile.TemporaryDirectory() as folder:
+                result = subprocess.run([sys.executable, "-B", str(TOOLS / "lint-linux"), "--jobs", jobs,
+                                         "--root", folder], capture_output=True, text=True, env={"PATH": ""})
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--jobs must be a positive integer", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(list(Path(folder).iterdir()), [])
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.root = os.path.realpath(self.directory.name)
@@ -68,6 +78,9 @@ class LintLinuxTests(unittest.TestCase):
     def dump(self, folder, linux, cache, engine=None):
         manifest = Path(folder) / "manifest.json"
         mac_manifest = manifest.with_name("manifest-macos.json")
+        engine_manifest = manifest.with_name("manifest-engine.json")
+        if linux and engine and engine_manifest.exists():
+            manifest = engine_manifest
         if not linux and mac_manifest.exists():
             manifest = mac_manifest
         with manifest.open(encoding="utf-8") as handle:
@@ -239,6 +252,64 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         code, output = self.run_lint("--ci")
         self.assertEqual(code, 0)
         self.assertIn("skipped 1 recorded modules", output)
+
+    def engine_package(self, *extra):
+        view = unittest.mock.patch.object(lint, "HOST_VIEW", {"packages/Pages"})
+        view.start()
+        self.addCleanup(view.stop)
+        self.package("tree", [target("Engine")], folder="engine")
+        self.package("Pages", [target("Core"), *extra], [("engine", "tree")])
+        manifest = Path(self.root, "packages/Pages/manifest.json")
+        manifest.replace(manifest.with_name("manifest-engine.json"))
+        self.package("Pages", [target("Core")])
+        return "--engine", os.path.join(self.root, "engine/tree")
+
+    def test_updates_without_the_engine_keep_recorded_targets_for_the_next_engine_check(self):
+        engine = self.engine_package(target("Renderer", product("Engine", "tree")))
+        self.package("Other", [target("Other")])
+        self.assertEqual(self.run_lint("--update-baseline", *engine)[0], 0)
+        expected = {"total": 3, "packages": ["Other", "Pages"], "modules": {"Other": ["Other"], "Pages": ["Core", "Renderer"]}}
+        self.assertEqual(self.recorded(), expected)
+        self.write("packages/Pages/Sources/Renderer/File.swift", "import AppKit\n")
+        for names in ((), ("Other",)):
+            with self.subTest(names=names):
+                code, output = self.run_lint("--update-baseline", "--json", *names)
+                self.assertEqual(code, 0, output)
+                self.assertNotIn("Renderer", json.loads(output)["packages"].get("Pages", {}))
+                self.assertEqual(self.recorded(), expected)
+                code, output = self.run_lint("--ci", *engine)
+                self.assertEqual(code, 1, output)
+                self.assertIn("Pages/Renderer", output)
+
+    def test_a_renamed_engine_target_counts_only_after_it_passes(self):
+        engine = self.engine_package(target("Old"))
+        self.assertEqual(self.run_lint("--update-baseline", *engine)[0], 0)
+        self.engine_package(target("New"))
+        for _ in range(2):
+            self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+            self.assertEqual(self.recorded(), {"total": 1, "packages": [], "modules": {"Pages": ["Core"]}})
+        self.assertEqual(self.run_lint("--update-baseline", *engine)[0], 0)
+        self.assertEqual(self.recorded(), {"total": 2, "packages": ["Pages"], "modules": {"Pages": ["Core", "New"]}})
+        self.engine_package(target("New", path="Tests/Helper"), target("Suite", kind="test"))
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.assertEqual(self.recorded(), {"total": 1, "packages": ["Pages"], "modules": {"Pages": ["Core"]}})
+
+    def test_an_unreadable_engine_view_leaves_the_baseline_intact(self):
+        engine = self.engine_package(target("Renderer"))
+        self.assertEqual(self.run_lint("--update-baseline", *engine)[0], 0)
+        before = Path(self.root, lint.BASELINE).read_bytes()
+
+        def unreadable(folder, linux, cache, engine=None):
+            if engine:
+                raise RuntimeError("cannot read Pages with the engine")
+            return self.dump(folder, linux, cache)
+
+        with unittest.mock.patch.object(lint, "dump", unreadable):
+            self.assertEqual(self.run_lint("--ci")[0], 0)
+            code, output = self.run_lint("--update-baseline")
+        self.assertEqual(code, 2, output)
+        self.assertIn("cannot read Pages with the engine", output)
+        self.assertEqual(Path(self.root, lint.BASELINE).read_bytes(), before)
 
     def test_test_helpers_are_not_recorded(self):
         self.package("Feature", [target("Feature"), target("Helper", path="Tests/Helper")])

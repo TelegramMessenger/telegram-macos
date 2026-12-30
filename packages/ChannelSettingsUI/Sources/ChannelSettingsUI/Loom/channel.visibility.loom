@@ -25,7 +25,7 @@ state selected = nil
 state username = ""
 state edited = false
 state validation = nil
-state rawCheck = nil from peers.checkPublicName(edited && username != "" && username != data.addressName ? username : "", peerId)
+state rawCheck = nil from peers.checkPublicName(edited && username != "" && username != ownName() ? username : "", peerId)
 state forwarding = nil
 state joinToSend = nil
 state approve = nil
@@ -45,6 +45,8 @@ func isSupergroup() = data.kind == "supergroup"
 func isGroup() = data.kind != "broadcast"
 func shortLink() = data.isNew != nil ? data.isNew : isNew
 func openableLink() = data.canOpenLink != nil ? data.canOpenLink : canOpenLink
+func ownName() = find(data.usernames ?? [], u => u.editable)?.username ?? (count(data.usernames ?? []) == 0 ? data.addressName : nil)
+func savedAddress() = effective() == "public" ? ownName() : data.addressName
 func effective() = selected ?? (data.addressName != nil && data.addressName != "" ? "public" : "private")
 func hasCollectible() = any(data.usernames ?? [], u => !u.editable)
 func atPublicLimit() = data.admined != nil && !hasCollectible() && data.adminedCount >= data.freeLimit && (!data.isPremium || data.adminedCount >= data.premiumLimit)
@@ -69,19 +71,19 @@ func currentCheck() {
 func doneEnabled() {
     let check = checkRecord()
     return effective() != "public" ? true :
-        edited && username != data.addressName ? username != "" && currentCheck() && check.status == "available" :
+        edited && username != (ownName() ?? "") ? username != "" && currentCheck() && check.status == "available" :
         selected != "public" || (data.addressName != nil && data.addressName != "")
 }
 
 func updatedAddressName() {
     let editedName = edited && effective() == "public" ? username : nil
-    let current = effective() == "public" ? (editedName ?? data.addressName ?? "") : ""
+    let current = effective() == "public" ? (editedName ?? ownName() ?? "") : ""
     return isChannelKind()
-        ? (current != "" ? (current != data.addressName ? current : nil) : (data.addressName != nil ? "" : nil))
+        ? (current != "" ? (current != savedAddress() ? current : nil) : (savedAddress() != nil ? "" : nil))
         : (data.kind == "group" && editedName != nil && editedName != "" ? editedName : nil)
 }
-func address() = effective() == "public" ? (edited ? username : data.addressName ?? "") : ""
-func hasDraft() = !saved && data.kind != "none" && (address() != (data.addressName ?? "")
+func address() = effective() == "public" ? (edited ? username : ownName() ?? "") : ""
+func hasDraft() = !saved && data.kind != "none" && (address() != (savedAddress() ?? "")
     || allowed() == data.copyProtected || (mode() == "members") != data.joinToSend || approved() != data.requestToJoin)
 func mode() = joinToSend ?? (data.joinToSend ? "members" : "everyone")
 func approved() = approve ?? data.requestToJoin
@@ -108,7 +110,7 @@ on appear() {
 on change(name) {
     if name == "data" {
         items = data.usernames ?? []
-        if !edited { username = data.addressName ?? "" }
+        if !edited { username = ownName() ?? "" }
         if data.kind != "none" {
             try { await ui.request(["seed", data.kind, data.addressName ?? ""]) } catch _ {}
         }
@@ -129,7 +131,7 @@ on typed(value) {
     username = usernames.typed(value)
     validation = nil
     bar = barState()
-    if username != "" && username != data.addressName {
+    if username != "" && username != ownName() {
         try { await ui.request(["step", "edit_username"]) } catch _ {}
     }
 }
@@ -168,7 +170,7 @@ on done() {
     if data.kind != "none" && doneEnabled() && busy == "" {
         try { await ui.request(["step", "save"]) } catch _ {}
         let name = updatedAddressName()
-        let current = data.addressName
+        let current = ownName()
         var confirmed = true
         if name == "" && current != nil && current != "" {
             confirmed = await ui.confirm(nil, l10n(isBroadcast() ? "ChannelVisibility.Confirm.MakePrivate.Channel" : "ChannelVisibility.Confirm.MakePrivate.Group", current))
@@ -178,22 +180,26 @@ on done() {
 }
 
 on saveVisibility(current, name) {
-    if busy == "" && data.kind != "none" && doneEnabled() && data.addressName == current && updatedAddressName() == name {
+    if busy == "" && data.kind != "none" && doneEnabled() && ownName() == current && updatedAddressName() == name {
         busy = "save"
         bar = barState()
         try {
             let send = joinToSend == (data.joinToSend ? "members" : "everyone") ? nil : joinToSend
             let approval = joinToSend == "everyone" ? false : approve
-            let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": allowed() == data.copyProtected ? forwarding : nil, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval])
+            let address = name == "" && ownName() == nil ? nil : name
+            for u in name == "" ? filter(data.usernames ?? [], u => u.active && !u.editable) : [] {
+                await peers.setUsernameActive(peerId, u.username, false)
+            }
+            let upgraded = await peers.setVisibility(peerId, ["address": address, "forwarding": allowed() == data.copyProtected ? forwarding : nil, "joinToSend": send, "approve": approval == data.requestToJoin ? nil : approval])
             saved = true
-            let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
+            let resultType = effective()
             try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
         } catch err {
             if err == "tooManyChannels" {
                 try { await ui.request(["step", "save_failed_limit"]) } catch _ {}
                 ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal")
             }
-            if err == "generic" {
+            if err == "generic" || err == "failed" {
                 try { await ui.request(["step", "save_failed"]) } catch _ {}
                 ui.info(l10n("UnknownError"))
             }
@@ -290,11 +296,17 @@ on revokePeerConfirmed() {
     }
 }
 
+func usernameQuestion(active) = isGroup()
+    ? (active ? [l10n("Channel.Username.Deactivate.Title.Group"), l10n("Channel.Username.Deactivate.Info.Group"), l10n("Channel.Username.Deactivate.Ok.Group")]
+        : [l10n("Channel.Username.Activate.Title.Group"), l10n("Channel.Username.Activate.Info.Group"), l10n("Channel.Username.Activate.Ok.Group")])
+    : (active ? [l10n("Channel.Username.Deactivate.Title.Channel"), l10n("Channel.Username.Deactivate.Info.Channel"), l10n("Channel.Username.Deactivate.Ok.Channel")]
+        : [l10n("Channel.Username.Activate.Title.Channel"), l10n("Channel.Username.Activate.Info.Channel"), l10n("Channel.Username.Activate.Ok.Channel")])
+
 on toggleUsername(name, active, editable) {
     if !editable {
         pendingName = ["name": name, "active": !active]
-        let key = active ? "Channel.Username.Deactivate" : "Channel.Username.Activate"
-        ui.confirm("toggleUsernameConfirmed", l10n(scoped(key + ".Title")), l10n(scoped(key + ".Info")), l10n(scoped(key + ".Ok")))
+        let question = usernameQuestion(active)
+        ui.confirm("toggleUsernameConfirmed", question[0], question[1], question[2])
     }
 }
 
@@ -419,10 +431,6 @@ component PublicLinkSection(groupBranch) {
     }
 }
 
-component InviteButton(title, id, enabled) {
-    ActionButton(title: title, enabled: enabled, variant: .solid).disabled(!enabled).id(id)
-}
-
 component PermanentLink(link, short, pending) {
     let url = link.url
     let display = link != nil ? replace(url, "https://", "") : l10n("ChannelVisibility.Loading")
@@ -442,9 +450,9 @@ component PermanentLink(link, short, pending) {
             .onTap { if link != nil { emit("copyLink", url) } }.onMenu { emit("linkMenu") }
         if !short {
             HStack(spacing: 10) {
-                InviteButton(title: l10n("ManageLinks.Context.Copy"), id: "linkCopy", enabled: link != nil)
+                InviteLinkButton(title: l10n("ManageLinks.Context.Copy"), id: "linkCopy", enabled: link != nil)
                     .onTap { emit("copyLink", url) }
-                InviteButton(title: l10n("ManageLinks.Context.Share"), id: "linkShare", enabled: link != nil)
+                InviteLinkButton(title: l10n("ManageLinks.Context.Share"), id: "linkShare", enabled: link != nil)
                     .onTap { if link != nil { emit("shareLink", url) } }
             }.padding(top: 12).fillWidth()
             HStack(spacing: 5) {

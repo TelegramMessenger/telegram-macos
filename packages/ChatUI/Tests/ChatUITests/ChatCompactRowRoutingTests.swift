@@ -10,14 +10,14 @@ extension ChatHistoryMediaModeTests {
         try cardContext { context, peer, interaction in
             let size = CGSize(width: 460, height: 0)
             let me = user(context.peerId, name: "Me")
-            let once: [MessageAttribute] = [AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)]
-            let clear: [MessageAttribute] = [AutoclearTimeoutMessageAttribute(timeout: 10, countdownBeginTime: nil)]
+            let once: [EngineMessage.Attribute] = [AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)]
+            let clear: [EngineMessage.Attribute] = [AutoclearTimeoutMessageAttribute(timeout: 10, countdownBeginTime: nil)]
             let voice = localTestFile(1, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
             let round = localTestFile(2, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
             let music = localTestFile(3, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
             let video = localTestFile(4, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 640, height: 360), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
 
-            func entry(_ media: Media, _ attrs: [MessageAttribute] = []) -> ChatHistoryEntry {
+            func entry(_ media: EngineRawMedia, _ attrs: [EngineMessage.Attribute] = []) -> ChatHistoryEntry {
                 bubbleTestEntry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media], attributes: attrs))
             }
             XCTAssertNotNil(ChatCompactAttachmentItem.make(size, entry: entry(voice, once), interaction: interaction, presentation: theme))
@@ -32,7 +32,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(ChatLoomDrawnAudio.roundPlayerSource(plainRound) { "player:1" }, "player:1")
             XCTAssertTrue(!ChatLoomDrawnAudioLive.mountsRoundPlayer(viewOnce) && ChatLoomDrawnAudioLive.mountsRoundPlayer(plainRound))
 
-            let expiredCases: [(Media, [MessageAttribute], Bool, String)] = [
+            let expiredCases: [(EngineRawMedia, [EngineMessage.Attribute], Bool, String)] = [
                 (TelegramMediaExpiredContent(data: .image), [], true, "Expired photo"),
                 (TelegramMediaExpiredContent(data: .file), [], true, "Expired video"),
                 (TelegramMediaExpiredContent(data: .voiceMessage), [], true, "voice message has expired"),
@@ -46,15 +46,15 @@ extension ChatHistoryMediaModeTests {
                 let e = bubbleTestEntry(bubbleMessage(id: Int32(index + 1), flags: incoming ? [.Incoming] : [], peer: peer, author: incoming ? peer : me, media: [media], attributes: attrs))
                 XCTAssertEqual((prepareRows([e], interaction: interaction).first as? ChatLoomHistoryServiceItem)?.accessibilityLabel, expected)
             }
-            let groupLike = user(PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), name: "Group")
+            let groupLike = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), name: "Group")
             for e in [entry(round, clear), bubbleTestEntry(bubbleMessage(flags: [.Incoming], peer: groupLike, author: peer, media: [localTestPhoto(6)], attributes: clear)), entry(localTestPhoto(7))] {
                 XCTAssertNil(ChatLoomHistoryServiceItem.make(size, entry: e, interaction: interaction, presentation: theme, anyAction: true))
             }
 
-            let storyId = StoryId(peerId: peer.id, id: 5)
-            func storyMsg(mention: Bool, incoming: Bool, expired: Bool) -> Message {
-                makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: incoming ? peer : nil,
-                                    media: [TelegramMediaStory(storyId: storyId, isMention: mention)], peers: SimpleDictionary([peer.id: peer]), associatedStories: expired ? [storyId: CodableEntry(data: Data())] : [:])
+            let storyId = EngineStoryId(peerId: peer.id, id: 5)
+            func storyMsg(mention: Bool, incoming: Bool, expired: Bool) -> EngineRawMessage {
+                makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: incoming ? peer : nil,
+                                    media: [TelegramMediaStory(storyId: storyId, isMention: mention)], peers: EngineSimpleDictionary([peer.id: peer]), associatedStories: expired ? [storyId: EngineCodableEntry(data: Data())] : [:])
             }
             let (inS, outS, expIn, expOut) = (storyMsg(mention: true, incoming: true, expired: false), storyMsg(mention: true, incoming: false, expired: false), storyMsg(mention: true, incoming: true, expired: true), storyMsg(mention: true, incoming: false, expired: true))
             XCTAssertEqual(ChatCompactServiceTexts.storyMention(EngineMessage(inS), isIncoming: true, isLoading: false), "Recipient mentioned you in a story")
@@ -72,12 +72,12 @@ extension ChatHistoryMediaModeTests {
     func testEveryActionWithAServiceTextStandsInTheServiceRow() throws {
         applyMacEnglishStrings()
         try cardContext { context, friend, direct in
-            let group = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(403)), title: "Crew", info: .group(.init(flags: [])))
+            let group = makeChatTestChannel(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(403)), title: "Crew", info: .group(.init(flags: [])))
             let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history)
             var joined: [Int64] = []
             interaction.joinGroupCall = { call, _ in joined.append(call.id) }
             func rows(_ action: TelegramMediaActionType, privateChat: Bool = false) -> [HostedRowItem] {
-                let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: privateChat ? friend.id : group.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: privateChat ? context.timestamp : 2_100_000_000, flags: [.Incoming], author: friend, media: [TelegramMediaAction(action: action)], peers: SimpleDictionary([group.id: group, friend.id: friend]))
+                let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: privateChat ? friend.id : group.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: privateChat ? context.timestamp : 2_100_000_000, flags: [.Incoming], author: friend, media: [TelegramMediaAction(action: action)], peers: EngineSimpleDictionary([group.id: group, friend.id: friend]))
                 let entry = ChatHistoryEntry.MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(recommendedChannels: RecommendedChannels(channels: [.init(peer: EnginePeer(group), subscribers: 5)], count: 1, isHidden: false))))
                 let chat = privateChat ? direct : interaction
                 return prepareRows([entry], interaction: chat) + [ChatLoomHistoryItems.message(CGSize(width: 460, height: 0), entry: entry, interaction: chat, presentation: theme)]
@@ -120,7 +120,7 @@ extension ChatHistoryMediaModeTests {
             let stickerAttr = TelegramMediaFileAttribute.Sticker(displayText: "", packReference: nil, maskData: nil)
             let dimsAttr = TelegramMediaFileAttribute.ImageSize(size: PixelDimensions(width: 512, height: 256))
             for (bytes, attrs, pending, expectsSticker) in [(limit + 1, [dimsAttr, stickerAttr], false, false), (limit + 1, [dimsAttr, stickerAttr], true, false), (limit, [dimsAttr, stickerAttr], false, true), (2048, [stickerAttr], false, true), (2048, [], false, false)] {
-                let file = makeChatTestMediaFile(fileId: MediaId(namespace: pending ? Namespaces.Media.LocalFile : Namespaces.Media.CloudFile, id: 7), resource: LocalFileReferenceMediaResource(localFilePath: "picture.webp", randomId: 7, size: bytes), mimeType: "image/webp", size: pending ? nil : bytes, attributes: attrs + [.FileName(fileName: "picture.webp")])
+                let file = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: pending ? Namespaces.Media.LocalFile : Namespaces.Media.CloudFile, id: 7), resource: LocalFileReferenceMediaResource(localFilePath: "picture.webp", randomId: 7, size: bytes), mimeType: "image/webp", size: pending ? nil : bytes, attributes: attrs + [.FileName(fileName: "picture.webp")])
                 let msg = bubbleMessage(namespace: pending ? Namespaces.Message.Local : Namespaces.Message.Cloud, flags: pending ? [.Unsent] : [], peer: peer, author: peer, media: [file])
                 for render: ChatItemRenderType in [.bubble, .list] {
                     let row = try XCTUnwrap(prepareRows([.MessageEntry(msg, msg.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: interaction, width: 460).first)
@@ -144,9 +144,9 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertNotNil(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(bubbleMessage(id: 9, flags: [.Incoming], peer: peer, author: peer, media: []).withUpdatedText(text)), interaction: interaction, presentation: theme))
             }
 
-            let pdf = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 61), resource: LocalFileMediaResource(fileId: 61), mimeType: "application/pdf", size: 4096, attributes: [.FileName(fileName: "report.pdf")])
-            let voice = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 62), resource: LocalFileReferenceMediaResource(localFilePath: "/unused/voice", randomId: 62), mimeType: "audio/ogg", size: 4096, attributes: [.Audio(isVoice: true, duration: 50, title: nil, performer: nil, waveform: Data(repeating: 37, count: 48))])
-            let forwards: [(MessageForwardInfo?, String?)] = [(nil, nil), (.init(author: peer, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: nil, psaType: nil, flags: []), "Recipient"), (.init(author: nil, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: "Signed", psaType: nil, flags: []), "Signed"), (.init(author: nil, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: nil, psaType: nil, flags: []), nil)]
+            let pdf = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 61), resource: LocalFileMediaResource(fileId: 61), mimeType: "application/pdf", size: 4096, attributes: [.FileName(fileName: "report.pdf")])
+            let voice = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 62), resource: LocalFileReferenceMediaResource(localFilePath: "/unused/voice", randomId: 62), mimeType: "audio/ogg", size: 4096, attributes: [.Audio(isVoice: true, duration: 50, title: nil, performer: nil, waveform: Data(repeating: 37, count: 48))])
+            let forwards: [(EngineMessage.ForwardInfo?, String?)] = [(nil, nil), (.init(author: peer, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: nil, psaType: nil, flags: []), "Recipient"), (.init(author: nil, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: "Signed", psaType: nil, flags: []), "Signed"), (.init(author: nil, source: nil, sourceMessageId: nil, date: 1_799_000_000, authorSignature: nil, psaType: nil, flags: []), nil)]
             for (file, name) in [(pdf, "report.pdf"), (voice, translate(key: "AudioController.voiceMessage", []))] {
                 for (index, (forward, from)) in forwards.enumerated() {
                     let msg = bubbleMessage(id: Int32(70 + index), flags: [.Incoming], peer: peer, author: peer, media: [file], forwardInfo: forward)
@@ -157,7 +157,7 @@ extension ChatHistoryMediaModeTests {
                 }
             }
 
-            let id = MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1)
+            let id = EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1)
             var state = ChatControllerState()
             state.transribe[id] = .loading
             state.setLocalVoiceTranscription(preferred: false, enabled: false)
@@ -168,7 +168,7 @@ extension ChatHistoryMediaModeTests {
             state.setLocalVoiceTranscription(preferred: false, enabled: false)
             XCTAssertTrue(!state.prefersLocalVoiceTranscription && !state.useLocalVoiceTranscription && state.localVoiceTranscriptions.isEmpty)
 
-            let stored = try XCTUnwrap(CodableEntry(LocalVoiceTranscript(resourceId: "voice", text: "On device", words: [])))
+            let stored = try XCTUnwrap(EngineCodableEntry(LocalVoiceTranscript(resourceId: "voice", text: "On device", words: [])))
             let derivedMsg = bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [], attributes: [DerivedDataMessageAttribute(data: [LocalVoiceTranscript.derivedDataKey(resourceId: "voice"): stored])])
             XCTAssertTrue(LocalVoiceTranscript.canOpenOnDevice(in: derivedMsg, resourceId: "voice", preferred: true, enabled: false))
             XCTAssertFalse(LocalVoiceTranscript.canOpenOnDevice(in: derivedMsg, resourceId: "voice", preferred: false, enabled: false))
@@ -186,7 +186,7 @@ extension ChatHistoryMediaModeTests {
             }
             XCTAssertNil(ChatCompactAttachmentItem.make(size, entry: tEntry(.collapsed(true)), interaction: interaction, presentation: theme))
 
-            func pendingMsg(_ pending: Bool?) -> Message {
+            func pendingMsg(_ pending: Bool?) -> EngineRawMessage {
                 bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [], attributes: pending.map { [AudioTranscriptionMessageAttribute(id: 1, text: "", isPending: $0, didRate: false, error: nil)] } ?? [])
             }
             XCTAssertTrue(!ChatCompactMediaAudioItem.roundTranscriptionPending(pendingMsg(true), state: nil) && !ChatCompactMediaAudioItem.roundTranscriptionPending(pendingMsg(nil), state: .collapsed(true)) && ChatCompactMediaAudioItem.roundTranscriptionPending(pendingMsg(true), state: .collapsed(true)) && !ChatCompactMediaAudioItem.roundTranscriptionPending(pendingMsg(false), state: .collapsed(true)) && ChatCompactMediaAudioItem.roundTranscriptionPending(pendingMsg(nil), state: .loading))

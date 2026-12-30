@@ -1,4 +1,4 @@
-@testable import AccountTestSupport
+@testable @_spi(Testing) import AccountTestSupport
 import InputDataUI; import LoomCore; import LoomUI
 import LoomTelegramAPI
 import SwiftSignalKit; @testable import TelegramCore
@@ -20,7 +20,7 @@ final class CommunityAdminTests: OfflinePageTestCase {
             ("the administrator was dismissed", words(466961494, 0, 2, 0, 1), true, ["changeInfo": .null, "manageLinkedPeers": true, "banUsers": .null, "addAdmins": .null], nil),
             ("the administrator left", nil, true, ["changeInfo": .null, "manageLinkedPeers": true, "banUsers": .null, "addAdmins": .null], nil),
         ]
-        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .single(.init(hiddenPeerIds: [], isPrivate: false) { _ in true })))
+        let backend = backend()
         let ids = [community.id, member.id].map { String($0.toInt64()) }
         let page = try XCTUnwrap(CommunityHost(LoomScreenArguments(account: context, state: ["communityId": .string(ids[0])])))
         for item in cases {
@@ -54,7 +54,7 @@ final class CommunityLinkTests: OfflinePageTestCase {
         let community = testChannel(1).id, chat = testChannel(2).id, ids = [community, chat].map { String($0.toInt64()) }, both = ids.map(Value.string)
         let others = [LoomWriteRequest(.linkCommunity, both + [true]), LoomWriteRequest(.setCommunityAdmin, both + [.null, true])], all = LoomWriteRequest(.reviewAllCommunityRequests, [both[0], true]), review = LoomWriteRequest(.reviewCommunityRequest, both + [true])
         for (hidden, requests, answer) in [(community, others + [review, all], "hidden"), (chat, others + [review], "hidden"), (testChannel(3).id, [review, all], "generic")] {
-            let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .single(.init(hiddenPeerIds: [hidden], isPrivate: false) { $0 != hidden })))
+            let backend = backend(hidden: [hidden])
             let page = try XCTUnwrap(CommunityHost(LoomScreenArguments(account: context, state: ["communityId": .string(ids[0])])))
             for request in requests {
                 let replied = expectation(description: "answered")

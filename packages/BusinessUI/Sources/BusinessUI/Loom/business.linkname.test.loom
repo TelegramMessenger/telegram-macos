@@ -40,3 +40,20 @@ test "clearing a named link still sends the empty name" {
     handle("primary")
     expectCall("ui.done", args: [""], count: 1)
 }
+
+test "repeat appear keeps the baseline, over-limit names shake, and submit clears draft" {
+    scenario("named")
+    handle("appear")
+    type("name", " 2")
+    handle("appear")
+    expect(hasDraft())
+    set(name: padEnd("", 33, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(!submitted)
+    set(name: "Orders 2")
+    handle("primary")
+    expectCall("ui.done", args: ["Orders 2"], count: 1)
+    expect(!hasDraft())
+}

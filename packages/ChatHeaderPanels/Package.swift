@@ -68,7 +68,6 @@ package = Package(
             dependencies: [
                 "ChatHeaderPanels",
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
-                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]

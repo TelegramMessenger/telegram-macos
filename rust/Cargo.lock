@@ -43,7 +43,6 @@ version = "0.1.0"
 dependencies = [
  "loom-animation-clock",
  "loom-ascii-3d",
- "loom-aseprite-import",
  "loom-asset-values",
  "loom-audio-mixer",
  "loom-audio-payload",
@@ -201,6 +200,7 @@ version = "0.1.0"
 dependencies = [
  "loom-ascii-3d",
  "loom-glass",
+ "loom-model-poses",
  "loom-motion",
  "loom-pixels",
  "loom-raster-3d",
@@ -644,6 +644,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-frame-source"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+ "telegram-sticker-frames",
+]
+
+[[package]]
 name = "telegram-frost-mask"
 version = "0.1.0"
 
@@ -1076,6 +1084,7 @@ dependencies = [
  "telegram-chat-changes",
  "telegram-chat-position",
  "telegram-clipboard-format",
+ "telegram-clipboard-links",
  "telegram-clipboard-pictures",
  "telegram-compact-rows",
  "telegram-currency-format",
@@ -1097,6 +1106,7 @@ dependencies = [
  "telegram-formula-raster",
  "telegram-formulas",
  "telegram-frame-pixels",
+ "telegram-frame-source",
  "telegram-frost-mask",
  "telegram-gift-background",
  "telegram-h264-units",

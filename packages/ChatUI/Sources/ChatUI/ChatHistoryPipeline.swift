@@ -49,97 +49,61 @@ private func clampedHistoryScrollTimestamp(_ timestamp: Int32, timeDifference: T
     return Int32(max(TimeInterval(Int32.min), min(adjusted, TimeInterval(Int32.max))))
 }
 
-func resolveHistoryScrollPosition(from fromView: ChatHistoryView?, to toView: ChatHistoryView, timeDifference: TimeInterval, scrollPosition: ChatHistoryViewScrollPosition?) -> (scrollToItem: TableScrollState?, unreadOpeningAnchor: AnyHashable?) {
-    var scrollToItem: TableScrollState? = nil
-    var unreadOpeningAnchor: AnyHashable?
-    let offset: CGFloat = 0
-    if let scrollPosition = scrollPosition {
-        switch scrollPosition {
-        case let .keepInPlace(messageId):
-            if let entry = fromView?.filteredEntries.first(where: { $0.entry.messages.contains(where: { $0.id == messageId }) }) {
-                scrollToItem = .saveVisible(.aroundIndex(entry.stableId), false)
-            } else {
-                scrollToItem = .saveVisible(.upper, false)
-            }
-        case .unread(_):
-            for entry in toView.filteredEntries {
-                if case .UnreadEntry = entry.appearance.entry {
-                    scrollToItem = .top(id: entry.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: offset)
-                    break
-                }
-                if entry.entry.firstMessage != nil {
-                    unreadOpeningAnchor = entry.stableId
-                }
-            }
-
-            if scrollToItem == nil {
-                scrollToItem = .saveVisible(.upper, true)
-            }
-        case let .positionRestoration(scrollIndex, relativeOffset):
-            let timestamp = clampedHistoryScrollTimestamp(scrollIndex.timestamp, timeDifference: timeDifference)
-            let scrollIndex = scrollIndex.withUpdatedTimestamp(timestamp)
-            for entry in toView.filteredEntries {
-                if entry.appearance.entry.index >= scrollIndex {
-                    scrollToItem = .top(id: entry.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: relativeOffset)
-                    break
-                }
-            }
-
-            if scrollToItem == nil {
-                for entry in toView.filteredEntries.reversed() {
-                    if entry.appearance.entry.index < scrollIndex {
-                        scrollToItem = .top(id: entry.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: relativeOffset)
-                        break
-                    }
-                }
-            }
-        case let .index(rawScrollIndex, position, _, _):
-            var scrollIndex = rawScrollIndex
-            if case let .message(index) = rawScrollIndex {
-                scrollIndex = .message(index.withUpdatedTimestamp(clampedHistoryScrollTimestamp(index.timestamp, timeDifference: timeDifference)))
-            }
-
-            for entry in toView.filteredEntries {
-                if scrollIndex.isLessOrEqual(to: entry.appearance.entry.index) {
-                    if case let .groupedPhotos(entries, _) = entry.appearance.entry {
-                        for inner in entries {
-                            if case let .MessageEntry(message, _, _, _, _, _, _) = inner {
-                                let timestamp = clampedHistoryScrollTimestamp(message.timestamp, timeDifference: timeDifference)
-                                let messageIndex = EngineMessage.Index(message.withUpdatedTimestamp(timestamp))
-
-                                if !scrollIndex.isLess(than: messageIndex) && scrollIndex.isLessOrEqual(to: messageIndex) {
-                                    scrollToItem = position.swap(to: entry.appearance.entry.stableId, innerId: inner.stableId)
-                                    break
-                                }
-                            }
-                        }
-                        if scrollToItem == nil {
-                            scrollToItem = position.swap(to: entry.appearance.entry.stableId)
-                        }
-                    } else {
-                        scrollToItem = position.swap(to: entry.appearance.entry.stableId)
-                    }
-                    break
-                }
-            }
-
-            if scrollToItem == nil {
-                for entry in toView.filteredEntries.reversed() {
-                    if .message(entry.appearance.entry.index) < scrollIndex {
-                        scrollToItem = position.swap(to: entry.appearance.entry.stableId)
-                        break
-                    }
-                }
-            }
-        case let .scroll(state):
-            scrollToItem = state
-        }
+func resolveHistoryScrollPosition(from fromView: ChatHistoryView?, to toView: ChatHistoryView, timeDifference: TimeInterval, scrollPosition: ChatHistoryViewScrollPosition?) -> (scrollToItem: TableScrollState?, previousMessage: AnyHashable?) {
+    let entries = toView.filteredEntries
+    func top(_ entry: ChatWrappedEntry, _ inset: CGFloat) -> TableScrollState {
+        .top(id: entry.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: inset)
     }
-    return (scrollToItem, unreadOpeningAnchor)
+    guard let scrollPosition else { return (nil, nil) }
+    switch scrollPosition {
+    case let .keepInPlace(messageId):
+        let entry = fromView?.filteredEntries.first { $0.entry.messages.contains { $0.id == messageId } }
+        return (.saveVisible(entry.map { .aroundIndex($0.stableId) } ?? .upper, false), nil)
+    case .unread:
+        var previous: AnyHashable?
+        for entry in entries {
+            if case .UnreadEntry = entry.appearance.entry { return (top(entry, 0), previous) }
+            if entry.entry.firstMessage != nil { previous = entry.stableId }
+        }
+        return (.saveVisible(.upper, true), nil)
+    case let .positionRestoration(index, offset):
+        let target = index.withUpdatedTimestamp(clampedHistoryScrollTimestamp(index.timestamp, timeDifference: timeDifference))
+        let entry = entries.first { $0.appearance.entry.index >= target } ?? entries.last
+        return (entry.map { top($0, offset) }, nil)
+    case let .index(raw, position, _, _):
+        var target = raw
+        if case let .message(index) = raw {
+            target = .message(index.withUpdatedTimestamp(clampedHistoryScrollTimestamp(index.timestamp, timeDifference: timeDifference)))
+        }
+        guard let entry = entries.first(where: { target.isLessOrEqual(to: $0.appearance.entry.index) })?.appearance.entry else {
+            let fallback = entries.last { .message($0.appearance.entry.index) < target }
+            return (fallback.map { position.swap(to: $0.appearance.entry.stableId) }, nil)
+        }
+        if case let .groupedPhotos(group, _) = entry {
+            for inner in group {
+                guard case let .MessageEntry(message, _, _, _, _, _, _) = inner else { continue }
+                let timestamp = clampedHistoryScrollTimestamp(message.timestamp, timeDifference: timeDifference)
+                let index = EngineMessage.Index(message.withUpdatedTimestamp(timestamp))
+                if !target.isLess(than: index) && target.isLessOrEqual(to: index) {
+                    return (position.swap(to: entry.stableId, innerId: inner.stableId), nil)
+                }
+            }
+        }
+        return (position.swap(to: entry.stableId), nil)
+    case let .scroll(state):
+        return (state, nil)
+    }
 }
 
 struct ChatHistoryRowBuilder {
     typealias Emit = (_ transition: ChatHistoryTransition, _ opening: ChatHistoryOpeningPosition?, _ isLast: Bool) -> Void
+
+    struct Batch {
+        let transition: ChatHistoryTransition
+        let opening: ChatHistoryOpeningPosition?
+        let shownEntries: [ChatWrappedEntry]?
+        let next: (() -> Batch?)?
+    }
 
     let from: ChatHistoryView?
     let to: ChatHistoryView
@@ -151,17 +115,25 @@ struct ChatHistoryRowBuilder {
     let interaction: ChatInteraction
     var isCancelled: () -> Bool = { false }
 
-    func build(_ emit: Emit) {
+    func build() -> Batch {
         let resolved = resolveHistoryScrollPosition(from: from, to: to, timeDifference: timeDifference, scrollPosition: change.scroll)
         let state = resolved.scrollToItem ?? restingState
         let opening = openingPosition(state)
         let wasLoading = from?.originalView?.isLoading != false
         if opens, wasLoading, from?.filteredEntries.isEmpty != false {
-            buildOpening(state, opening, unreadAnchor: resolved.unreadOpeningAnchor, emit)
+            return buildOpening(state, opening, previousMessage: resolved.previousMessage)
         } else if let visible, let from, from.filteredEntries.elementsEqual(to.filteredEntries, by: { $0.stableId == $1.stableId }) {
-            buildRestyled(from, near: visible, state, opening, keepsScroll: resolved.scrollToItem != nil, emit)
+            return buildRestyled(from, near: visible, state, opening, keepsScroll: resolved.scrollToItem != nil)
         } else {
-            buildChanges(state, opening, keepsScroll: resolved.scrollToItem != nil, emit)
+            return buildChanges(state, opening, keepsScroll: resolved.scrollToItem != nil)
+        }
+    }
+
+    func build(_ emit: Emit) {
+        var batch: Batch? = build()
+        while let current = batch {
+            emit(current.transition, current.opening, current.next == nil)
+            batch = isCancelled() ? nil : current.next?()
         }
     }
 
@@ -192,9 +164,8 @@ struct ChatHistoryRowBuilder {
         return row
     }
 
-    private func buildOpening(_ state: TableScrollState, _ position: ChatHistoryOpeningPosition?, unreadAnchor: AnyHashable?, _ emit: Emit) {
+    private func buildOpening(_ state: TableScrollState, _ opening: ChatHistoryOpeningPosition?, previousMessage: AnyHashable?) -> Batch {
         let entries = Array(to.filteredEntries.reversed())
-        var opening = position
         var rows: [Int: HostedRowItem] = [:]
         func built(_ index: Int) -> HostedRowItem {
             if let row = rows[index] { return row }
@@ -208,17 +179,16 @@ struct ChatHistoryRowBuilder {
         var shown = 0 ..< 0
         switch state {
         case let .top(id, _, _, _, inset):
-            guard var anchor = index(of: id) else { break }
+            guard let anchor = index(of: id) else { break }
+            var preloadThrough = anchor
             var newer = inset, older = CGFloat.zero, below = size.height, above = CGFloat.zero
             if case let .initial(_, offset)? = opening {
                 let header = ChatHeaderBubblesView.totalHeight
                 newer = 0
                 below = size.height - (offset ?? header)
                 above = max(0, (offset ?? header) - header)
-                if let unreadAnchor, let previous = index(of: unreadAnchor),
-                   chatUnreadOpeningAnchorIndex(divider: anchor, previous: previous, available: below, height: { height(built($0)) }) == previous {
-                    anchor = previous
-                    opening = .initial(id: unreadAnchor, restoredOffset: nil)
+                if let previousMessage, let previous = index(of: previousMessage) {
+                    preloadThrough = chatUnreadOpeningAnchorIndex(divider: anchor, previous: previous, available: below) { height(built($0)) }
                 }
             }
             shown = anchor ..< anchor + 1
@@ -227,7 +197,7 @@ struct ChatHistoryRowBuilder {
                 shown = shown.lowerBound - 1 ..< shown.upperBound
                 newer += height(built(shown.lowerBound))
             }
-            while older < above || newer + older < below, shown.upperBound < entries.count {
+            while shown.upperBound <= preloadThrough || older < above || newer + older < below, shown.upperBound < entries.count {
                 older += height(built(shown.upperBound))
                 shown = shown.lowerBound ..< shown.upperBound + 1
             }
@@ -254,33 +224,46 @@ struct ChatHistoryRowBuilder {
             }
         }
         if opening != nil { placement = .saveVisible(.upper, false) }
-        emit(ChatHistoryTransition(deleted: [], inserted: shown.enumerated().map { ($0.offset, built($0.element)) }, updated: [],
-                                   state: placement, isPartOfTransition: true), opening, false)
-
-        var remainder: [(Int, HostedRowItem)] = []
-        for index in entries.indices where !shown.contains(index) {
-            if isCancelled() { return }
-            remainder.append((index, built(index)))
-        }
-        emit(ChatHistoryTransition(deleted: [], inserted: remainder, updated: [], state: .saveVisible(.upper, false), isPartOfTransition: true),
-             opening == nil ? nil : .remainder, true)
+        let first = ChatHistoryTransition(deleted: [], inserted: shown.enumerated().map { ($0.offset, built($0.element)) }, updated: [],
+                                          state: placement, isPartOfTransition: true)
+        let hasRemainder = shown.count < entries.count
+        let next: (() -> Batch?)? = hasRemainder ? { [self] in
+            var remainder: [(Int, HostedRowItem)] = []
+            for index in entries.indices where !shown.contains(index) {
+                if isCancelled() { return nil }
+                remainder.append((index, row(entries[index])))
+            }
+            return Batch(transition: ChatHistoryTransition(deleted: [], inserted: remainder, updated: [], state: .saveVisible(.upper, false), isPartOfTransition: true),
+                         opening: .remainder, shownEntries: nil, next: nil)
+        } : nil
+        return Batch(transition: first, opening: opening, shownEntries: hasRemainder ? Array(entries[shown].reversed()) : nil, next: next)
     }
 
     private func buildRestyled(_ from: ChatHistoryView, near visible: NSRange, _ state: TableScrollState, _ opening: ChatHistoryOpeningPosition?,
-                               keepsScroll: Bool, _ emit: Emit) {
+                               keepsScroll: Bool) -> Batch {
         let entries = to.filteredEntries
         let near = visible.location - 8 ..< visible.location + visible.length + 8
         let changed = entries.indices.reversed().filter { from.filteredEntries[$0] != entries[$0] }.map { (row: entries.count - 1 - $0, index: $0) }
         let now = changed.filter { near.contains($0.row) }, later = changed.filter { !near.contains($0.row) }
         let transcript = now.last { transcriptChanged(from.filteredEntries[$0.index], entries[$0.index]) }.map { entries[$0.index].stableId }
         let anchor = opening == nil && !keepsScroll ? transcript : nil
-        emit(ChatHistoryTransition(deleted: [], inserted: [], updated: now.map { ($0.row, row(entries[$0.index])) }, animated: anchor != nil,
-                                   state: anchor.map { .saveVisible(.aroundIndex($0), true) } ?? state, animateVisibleOnly: true), opening, later.isEmpty)
-        guard !later.isEmpty, !isCancelled() else { return }
-        emit(ChatHistoryTransition(deleted: [], inserted: [], updated: later.map { ($0.row, row(entries[$0.index])) }, animateVisibleOnly: true), nil, true)
+        let first = ChatHistoryTransition(deleted: [], inserted: [], updated: now.map { ($0.row, row(entries[$0.index])) }, animated: anchor != nil,
+                                          state: anchor.map { .saveVisible(.aroundIndex($0), true) } ?? state, animateVisibleOnly: true)
+        var partialEntries: [ChatWrappedEntry]?
+        if !later.isEmpty {
+            var shown = from.filteredEntries
+            for item in now { shown[item.index] = entries[item.index] }
+            partialEntries = shown
+        }
+        let next: (() -> Batch?)? = later.isEmpty ? nil : { [self] in
+            guard !isCancelled() else { return nil }
+            return Batch(transition: ChatHistoryTransition(deleted: [], inserted: [], updated: later.map { ($0.row, row(entries[$0.index])) }, animateVisibleOnly: true),
+                         opening: nil, shownEntries: nil, next: nil)
+        }
+        return Batch(transition: first, opening: opening, shownEntries: partialEntries, next: next)
     }
 
-    private func buildChanges(_ state: TableScrollState, _ opening: ChatHistoryOpeningPosition?, keepsScroll: Bool, _ emit: Emit) {
+    private func buildChanges(_ state: TableScrollState, _ opening: ChatHistoryOpeningPosition?, keepsScroll: Bool) -> Batch {
         let entries = to.filteredEntries
         let old = from?.filteredEntries
         let convert: (ChatWrappedEntry) -> HostedRowItem = { isCancelled() ? HostedRowItem(size) : row($0) }
@@ -300,7 +283,7 @@ struct ChatHistoryRowBuilder {
             placement = .saveVisible(.aroundIndex(id), true)
         }
         if opening != nil { placement = .saveVisible(.upper, false) }
-        emit(ChatHistoryTransition(deleted: removed, inserted: inserted, updated: updated, animated: placement.animated, state: placement,
-                                   animateVisibleOnly: true), opening, true)
+        return Batch(transition: ChatHistoryTransition(deleted: removed, inserted: inserted, updated: updated, animated: placement.animated, state: placement,
+                                                       animateVisibleOnly: true), opening: opening, shownEntries: nil, next: nil)
     }
 }

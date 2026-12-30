@@ -6,7 +6,6 @@ import InputTextView
 import InlineStickerLayer
 import InstantPageRendering
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -25,7 +24,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     let context: any AccountContextProtocol
-    let message: Message?
+    let message: EngineRawMessage?
     let historyChannelCommentButton: Bool?
     let isRead: Bool
     let isList: Bool
@@ -181,7 +180,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         } else if isList {
             guard let chat = chatKind ?? ChatCompactChrome.chat(message, interaction: interaction, text: true) else { return nil }
             let profiles = ChatCompactChrome.hasProfiles(message)
-            let peer: Peer?
+            let peer: EngineRawPeer?
             if psa {
                 peer = message.forwardInfo?.author ?? ChatCompactChrome.savedPeer(message, context: context)
             } else if ChatCompactChrome.authorChat(message.id.peerId, accountPeerId: context.peerId) {
@@ -330,7 +329,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         self.strokeLinks = chat.bubble(isIncoming, bubbled).strokeLinks
         let sourceText = replacement?.text ?? message.text
         let body: String
-        let openInfo: (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void = { [weak interaction] peerId, toChat, postId, initialAction in
+        let openInfo: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void = { [weak interaction] peerId, toChat, postId, initialAction in
             interaction?.openInfoFromMessage(peerId, toChat, postId, toChat ? (initialAction ?? .source(message.id, nil)) : initialAction, message: message)
         }
         let ignoreLinks = !entry.additionalData.canHighlightLinks && isIncoming
@@ -435,7 +434,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         }
     }
 
-    var firstMessage: Message? { message }
+    var firstMessage: EngineRawMessage? { message }
     var renderType: ChatItemRenderType { isList ? .list : .bubble }
     var isBubbled: Bool { !isList }
     var hasBubble: Bool { !isList }
@@ -494,7 +493,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             { medias, maxWidth in
                 let messages = medias.enumerated().map { i, media in
                     parent.withUpdatedMedia([media._asMedia()]).withUpdatedStableId(UInt32(truncatingIfNeeded: i &+ 1))
-                        .withUpdatedId(MessageId(peerId: parent.id.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i)))
+                        .withUpdatedId(EngineMessage.Id(peerId: parent.id.peerId, namespace: Namespaces.Message.Local, id: EngineMessage.Id.Id(i)))
                 }
                 let grouped = GroupedLayout(messages, type: .photoOrVideo)
                 grouped.measure(CGSize(width: maxWidth, height: min(maxWidth, 320.0)), spacing: 2.0)
@@ -511,7 +510,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                    buttonsEnabled: entry.additionalData.canHighlightLinks || !isIncoming, draftBlockGroups: draftGroups)
     }
 
-    private func openWebpageMedia(_ message: Message) {
+    private func openWebpageMedia(_ message: EngineRawMessage) {
         if let webpage = message.media.first as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content, let story = content.story {
             chatInteraction.openStory(message.id, story.storyId)
             return
@@ -524,7 +523,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         guard isIncoming else { return false }
         return chrome.avatarInset > 0 || (listHeader != nil && !chatInteraction.assistantLayout) || (isList && verifyCodeAvatar)
     }
-    var peer: Peer? { chrome.peer }
+    var peer: EngineRawPeer? { chrome.peer }
 
     func openInfo() {
         guard let peer = chrome.peer, peer.id.id._internalGetInt64Value() != 0, let message else { return }
@@ -548,7 +547,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return fullDateFacts?.autoDeleteTooltip(message.autoremoveAttribute, now: chatInteraction.interactionContext.timestamp)
     }
 
-    var compactVerification: Peer? { (chrome.header ?? listHeader)?.verification }
+    var compactVerification: EngineRawPeer? { (chrome.header ?? listHeader)?.verification }
 
     override var isSelectable: Bool {
         super.isSelectable && message.map { !Namespaces.Message.allEphemeral.contains($0.id.namespace) } ?? false
@@ -1063,13 +1062,13 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }
 
-    func allowsReply(_ message: Message) -> Bool {
+    func allowsReply(_ message: EngineRawMessage) -> Bool {
         chatInteraction.chatLocation.threadMsgId != message.id && ChatMessageEligibility.allowsPrivateReply(EngineMessage(message), accountPeerId: context.peerId)
     }
 
-    func allowsEdit(_ message: Message) -> Bool { isSelectable && message.activeEphemeralReplacementMessage == nil }
+    func allowsEdit(_ message: EngineRawMessage) -> Bool { isSelectable && message.activeEphemeralReplacementMessage == nil }
 
-    func allowsForward(_ message: Message) -> Bool {
+    func allowsForward(_ message: EngineRawMessage) -> Bool {
         chatInteraction.presentation.state != .selecting && (visibilityTitle == nil || (!sending && !isFailed))
     }
 
@@ -1087,24 +1086,15 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     func perform(_ region: ChatLoomTextBubble.Region) -> Bool {
-        switch region {
-        case .share:
-            if let source = chrome.source, let message {
-                if message.id.peerId == repliesPeerId, let thread = message.replyAttribute?.threadMessageId {
-                    chatInteraction.openReplyThread(thread, false, true, .comments(origin: source))
-                } else {
-                    chatInteraction.openInfo(source.peerId, true, source, nil)
-                }
-                return true
+        if region == .share, let source = chrome.source, let message {
+            if message.id.peerId == repliesPeerId, let thread = message.replyAttribute?.threadMessageId {
+                chatInteraction.openReplyThread(thread, false, true, .comments(origin: source))
+            } else {
+                chatInteraction.openInfo(source.peerId, true, source, nil)
             }
-            guard isSharable, let message else { return false }
-            ChatHistoryRowActions.share(message, interaction: chatInteraction)
             return true
-        case .comments:
-            return ChatCompactChrome.openComments(chrome.comments, interaction: chatInteraction)
-        default:
-            return false
         }
+        return performChrome(region, message: message, isSharable: isSharable, chrome: chrome)
     }
 
     func revealRichTextSpoilers() {
@@ -1215,15 +1205,19 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return true
     }
 
-    private func toggleAppUpdate() -> Bool {
-        guard let appUpdate, appUpdateLayout?.toggle != nil else { return false }
-        ChatCompactAppUpdate.toggleExpanded(appUpdate.messageId)
+    private func refreshMeasuredRichLayout() {
         measuredLayoutCache = nil
         if measuredWidth > 0 {
             measure(measuredWidth)
         }
         noteHeightOfRow(animated: true)
         ChatLoomDrawnRichTextRefresh.invalidate(self)
+    }
+
+    private func toggleAppUpdate() -> Bool {
+        guard let appUpdate, appUpdateLayout?.toggle != nil else { return false }
+        ChatCompactAppUpdate.toggleExpanded(appUpdate.messageId)
+        refreshMeasuredRichLayout()
         return true
     }
 
@@ -1232,13 +1226,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         richShowsMore = false
         showMoreText = nil
         richLayout = nil
-        measuredLayoutCache = nil
         singleLineBodyMinWidth = nil
-        if measuredWidth > 0 {
-            measure(measuredWidth)
-        }
-        noteHeightOfRow(animated: true)
-        ChatLoomDrawnRichTextRefresh.invalidate(self)
+        refreshMeasuredRichLayout()
     }
 
     func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect {
@@ -1389,13 +1378,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             }
             guard let richBody else { return nil }
             bodyText = richBody
-            extras.rich += drawn.extras.rich
-            extras.anchors += drawn.extras.anchors
-            extras.parts += drawn.extras.parts
-            extras.marks += drawn.extras.marks
-            extras.regions += drawn.extras.regions
-            extras.texts += drawn.extras.texts
-            extras.textRuns += drawn.extras.textRuns
+            extras.append(drawn.extras, texts: true)
             if hasRichTrailingText, mayItems, !selectManager.isEmpty {
                 var layouts = drawn.extras.texts.filter(\.selectable).map(\.layout)
                 layouts += drawn.extras.parts.filter { $0.suffix.hasPrefix("tx") }.map { $0.text.layout }
@@ -1461,11 +1444,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                     drawn = empty
                 }
             }
-            extras.rich += drawn.extras.rich
-            extras.anchors += drawn.extras.anchors
-            extras.parts += drawn.extras.parts
-            extras.marks += drawn.extras.marks
-            extras.regions += drawn.extras.regions
+            extras.append(drawn.extras)
             families.formUnion(drawn.families)
             families.insert(.webpage)
         }
@@ -1510,15 +1489,9 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         } else {
             headerInk = nil
         }
-        if let peer = self.chrome.header?.verification, let rect = headerInk?.verification {
-            guard ChatLoomTextBubble.valid(rect) else { return nil }
-            let color = ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
-            chrome.addVerification(peer, message: message, color: color, frame: rect)
-            chrome.families.insert(.authorStatus)
-        }
-        if let status = header?.status, let rect = headerInk?.status {
-            guard ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &chrome) else { return nil }
-        }
+        guard chrome.addAuthorBadges(verification: self.chrome.header?.verification, verificationFrame: headerInk?.verification,
+                                     status: header?.status, statusFrame: headerInk?.status,
+                                     message: message, incoming: isIncoming, bubbled: isBubbled, presentation: presentation) else { return nil }
         if let header, let headerInk {
             guard ChatCompactChrome.addHeader(headerInk, badgeRegion: header.badge != nil && chatInteraction.peer is TelegramChannel, to: &chrome) else { return nil }
             families.insert(.groups)
@@ -1625,15 +1598,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             forwardInset: self.chrome.insets.forwardInset, verification: verification, status: header.status?.size,
             badge: header.badge?.layoutSize, badgeBackground: header.badgeBox != nil, boost: header.boost
         ), ink.name.map({ chrome.add("ln", author, at: $0.origin, region: .senderName) != nil }) ?? true else { return false }
-        if let peer = header.verification, let rect = ink.verification {
-            guard ChatLoomTextBubble.valid(rect) else { return false }
-            let color = ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
-            chrome.addVerification(peer, message: message, color: color, frame: rect)
-            chrome.families.insert(.authorStatus)
-        }
-        if let status = header.status, let rect = ink.status {
-            guard ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &chrome) else { return false }
-        }
+        guard chrome.addAuthorBadges(verification: header.verification, verificationFrame: ink.verification, status: header.status, statusFrame: ink.status,
+                                     message: message, incoming: isIncoming, bubbled: isBubbled, presentation: presentation) else { return false }
         if let boost = header.boost {
             guard let label = ink.boostLabel else { return false }
             var boostMarks: [ChatLoomTextBubble.Check] = []
@@ -1709,9 +1675,7 @@ extension ChatCompactTextItem {
         return CGSize(width: min(richLayout.contentSize.width, revealed.width), height: min(richLayout.contentSize.height, revealed.height))
     }
 
-    func loomApplyRevealProgress(cursor: Int, draftCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int]) {
-        let previous = loomRevealedRichContentSize
-        let progress = RichDraftRevealProgress(cursor: cursor, draftCursors: draftCursors)
+    private func setRevealProgress(_ progress: RichDraftRevealProgress?) {
         revealProgress = progress
         measuredLayoutCache = nil
         _ = instantPageStreamRevealCursors.modify { values in
@@ -1719,6 +1683,11 @@ extension ChatCompactTextItem {
             updated[stableId] = progress
             return updated
         }
+    }
+
+    func loomApplyRevealProgress(cursor: Int, draftCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int]) {
+        let previous = loomRevealedRichContentSize
+        setRevealProgress(RichDraftRevealProgress(cursor: cursor, draftCursors: draftCursors))
         if richStreaming, previous != loomRevealedRichContentSize {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.measuredWidth > 0 else { return }
@@ -1728,13 +1697,7 @@ extension ChatCompactTextItem {
     }
 
     func loomFinishReveal() {
-        revealProgress = nil
-        measuredLayoutCache = nil
-        _ = instantPageStreamRevealCursors.modify { values in
-            var updated = values
-            updated.removeValue(forKey: stableId)
-            return updated
-        }
+        setRevealProgress(nil)
     }
 }
 

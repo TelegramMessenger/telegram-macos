@@ -6,7 +6,6 @@ import TelegramCore
 
 import SwiftSignalKit
 import TelegramContext
-import TelegramUtils
 
 func fetchCategoryForFile(_ file: TelegramMediaFile) -> FetchManagerCategory {
     if file.isVoice || file.isInstantVideo {

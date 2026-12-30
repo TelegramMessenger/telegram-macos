@@ -87,7 +87,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public func isolatedService(_ helper: IsolatedHelper) -> IsolatedService {
         isolatedLock.withLock {
             if let service = isolatedServices[helper.name] { return service }
-            let service = IsolatedTransport(helper: helper, backend: isolatedBackend, frameSurface: XPCFrameSurface.self)
+            let service = IsolatedTransport(helper: helper, backend: isolatedBackend)
             isolatedServices[helper.name] = service
             return service
         }

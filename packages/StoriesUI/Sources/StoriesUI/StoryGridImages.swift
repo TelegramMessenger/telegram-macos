@@ -1,6 +1,5 @@
 import FeatureNavigation
 import Foundation
-import LoomCore
 import InputDataUI
 import LoomUI
 import TelegramCore

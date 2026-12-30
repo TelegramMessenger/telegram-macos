@@ -6417,3 +6417,43 @@ test "an empty transfer comment is the starting point only in the preview" {
     set(data: [...data, "isPreview": false])
     expect(!hasDraft())
 }
+
+test "a transfer on its way keeps the comment it was sent with" {
+    set(data: [...data, "ready": true, "isPreview": true, "canSign": true, "comment": "Dinner", "previewOperation": "preparing"])
+    handle("change", args: ["data"])
+    expect(!element("comment_input").disabled)
+    handle("submit", args: ["comment_input"])
+    expectCall("payments.confirmTransfer", count: 1)
+    expect(element("comment_input").disabled)
+    tap("encrypt_comment")
+    expectCall("payments.toggleEncryption", count: 0)
+    set(data: [...data, "previewOperation": "submitting"])
+    expect(element("comment_input").disabled)
+}
+
+test "the comment of a refused transfer can be edited again" {
+    set(data: [...data, "ready": true, "isPreview": true, "canSign": true, "comment": "Dinner", "previewOperation": "ready"])
+    handle("change", args: ["data"])
+    handle("primary")
+    set(data: [...data, "previewOperation": "preparing"])
+    expect(element("comment_input").disabled)
+    set(data: [...data, "previewOperation": "ready"])
+    type("comment_input", " with Ann")
+    expectCall("payments.setTransferComment", args: ["Dinner with Ann"], count: 1)
+    set(data: [...data, "comment": commentInput, "previewOperation": "preparing"])
+    type("comment_input", " and Bob")
+    expectCall("payments.setTransferComment", args: ["Dinner with Ann and Bob"], count: 1)
+}
+
+test "the lock of a refused transfer can be changed again" {
+    set(data: [...data, "ready": true, "isPreview": true, "canSign": true, "comment": "Dinner", "previewOperation": "preparing"])
+    handle("change", args: ["data"])
+    handle("primary")
+    expect(element("encrypt_comment").disabled)
+    set(data: [...data, "previewOperation": "ready"])
+    tap("encrypt_comment")
+    expectCall("payments.toggleEncryption", count: 1)
+    set(data: [...data, "encryptComment": true, "previewOperation": "preparing"])
+    expect(!element("encrypt_comment").disabled)
+    expect(!element("comment_input").disabled)
+}

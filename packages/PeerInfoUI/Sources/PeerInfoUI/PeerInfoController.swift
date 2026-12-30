@@ -11,6 +11,7 @@ import HiddenChats
 import InAppSettings
 import InputDataUI
 import PlatformServices
+import Localization
 import LoomCore
 import LoomUI
 import TelegramCore
@@ -33,6 +34,7 @@ struct UserInfoPersonalChannel : Equatable {
     let isLoading: Bool
 }
 
+protocol PeerInfoPhotoState: PeerInfoState { var updatingPhotoState: PeerInfoUpdatingPhotoState? { get set } }
 
 class PeerInfoArguments<Context: AccountContextProtocol> {
     let peerId: EnginePeer.Id
@@ -101,6 +103,33 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
             update(&snapshot)
             return snapshot
         }
+    }
+
+    private let photoWatch = MetaDisposable()
+    var avatarSizes: (EngineMediaResource, [TelegramMediaImageRepresentation]) -> Signal<[Int: Data], NoError> {
+        let engine = context.engine
+        return { mapResourceToAvatarSizes(engine: engine, resource: $0, representations: $1) }
+    }
+    private(set) lazy var photoUpload = PeerInfoPhotoUpload.of(context.account.id.int64, peerId)
+    private(set) lazy var suggestedPhotoUpload = PeerInfoPhotoUpload.of(context.account.id.int64, peerId, suggested: true)
+    var photoFailed: () -> Void {
+        let notice = self.notice, context = self.context
+        return { [weak self] in
+            guard self == nil else { return notice("error", []) }
+            _ = LoomAppUI.toast(translate(key: "UnknownError", []), for: context.window)
+        }
+    }
+
+    func followPhotoUpload() {
+        photoWatch.set(combineLatest(photoUpload.state.get(), suggestedPhotoUpload.state.get()).start(next: { [weak self] photo, suggested in
+            self?.updateInfoState { state in
+                var shown = state as? PeerInfoPhotoState
+                shown?.updatingPhotoState = photo
+                var user = shown as? UserInfoState
+                user?.suggestingPhotoState = suggested
+                return user ?? shown ?? state
+            }
+        }))
     }
 
     func copy(_ string: String) {
@@ -295,7 +324,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         self.getSavedMusicContext = getSavedMusicContext
     }
 
-    deinit { [editRequest, toggleNotificationsDisposable, deleteDisposable].forEach { $0.dispose() } }
+    deinit { [editRequest, toggleNotificationsDisposable, deleteDisposable, photoWatch].forEach { $0.dispose() } }
 }
 
 struct PeerMediaTabsData: Equatable {
@@ -926,6 +955,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             arguments.sidebar = sidebarClose != nil
             arguments.getAnalyticsContext = getAnalyticsContext
             arguments.pageNotice = pageNotice
+            arguments.followPhotoUpload()
         }
         if let threadInfo {
             _topicArguments = TopicInfoArguments(context: context, peerId: peerId, state: TopicInfoState(threadId: threadInfo.message.threadId),
@@ -1002,7 +1032,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
 
 
     public func returnKeyAction() -> KeyHandlerResult {
-        if let currentEvent = Platform.current.input.currentEvent, state == .Edit, FastSettings.checkSendingAbility(for: currentEvent) {
+        if let currentEvent = Platform.current.input.currentEvent, state == .Edit, InterfaceRules.checkSendingAbility(for: currentEvent) {
             page?.handle("action", [.string("edit")])
             return .invoked
         }

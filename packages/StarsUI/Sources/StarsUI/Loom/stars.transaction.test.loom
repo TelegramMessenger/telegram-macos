@@ -65,8 +65,13 @@ test "A pending upgrade cannot start another lookup" {
 }
 
 test "a link to a deleted message says it doesn't exist" {
-    handle("messageNotExist")
+    handle("messageNotExist", args: [false])
     expectCall("ui.toast", args: ["Message doesn't exist"])
+}
+
+test "a link to a message in a chat that is closed to the person says so" {
+    handle("messageNotExist", args: [true])
+    expectCall("ui.toast", args: ["Unfortunately, you can't access this message. You aren't a member of the chat where it was posted."], count: 1)
 }
 
 test "the date row formats the transaction time in the document" {
@@ -197,8 +202,17 @@ test "Stars link opens the shared promo" {
     expectCall("ui.modal", args: ["stars.promo", [:], ""], count: 1)
 }
 
+test "the link of a gift in a transaction is the address Telegram gave it, not its title" {
+    set(model: ["purpose": "unavailableGift", "txId": "", "linkPrefix": "https://example.test/", "uniqueTitle": "Jack-in-the-Box", "uniqueNumber": 1, "uniqueSlug": "JackInTheBox-1"])
+    handle("change", args: ["model"])
+    handle("actionPicked", args: ["shareNft"])
+    expectCall("ui.share", args: ["https://example.test/nft/JackInTheBox-1"])
+    handle("actionPicked", args: ["copyNft"])
+    expectCall("ui.copy", args: ["https://example.test/nft/JackInTheBox-1", "Copied to Clipboard"])
+}
+
 test "copying and sharing a collectible use the account link prefix" {
-    set(model: ["purpose": "unavailableGift", "txId": "", "linkPrefix": "https://example.test/", "uniqueTitle": "Ann’s Gift", "uniqueNumber": 10003])
+    set(model: ["purpose": "unavailableGift", "txId": "", "linkPrefix": "https://example.test/", "uniqueTitle": "Ann’s Gift", "uniqueNumber": 10003, "uniqueSlug": "AnnsGift-10003"])
     handle("change", args: ["model"])
     handle("actionPicked", args: ["shareNft"])
     expectCall("ui.share", args: ["https://example.test/nft/AnnsGift-10003"])
@@ -226,6 +240,19 @@ test "the last day to convert a gift is written in the Telegram language" {
     set(convertPeriod: 900, appLocale: ["language": "de"], model: ["purpose": "starGift", "txId": "", "hasReference": true, "date": 1760529600, "now": 1760529600, "peer": ["id": "9", "name": "Ann"], "gift": ["convertStars": 25]])
     handle("convertStars")
     expectCall("ui.confirm", args: ["convertConfirmed", "Convert Gift to Stars", "Do you want to convert this gift from **Ann** to **25 Stars**?\n\nConversion option available until 15.10.2025.\n\nThis action cannot be undone.", "Convert"], count: 1)
+}
+
+test "a gift from an unknown sender can be sold for Stars" {
+    scenario("giftTable")
+    set(appLocale: ["language": "en"], model: [...model, "peer": nil])
+    handle("change", args: ["model"])
+    expect(where(state("tx").rows, "id", "value")[0].badgeAction == "convertStars")
+    handle("badge", args: ["convertStars", ""])
+    expectCall("ui.confirm", args: ["convertConfirmed", "Convert Gift to Stars", "Do you want to convert this gift from **Unknown User** to **200 Stars**?\n\nConversion option available until Nov 27, 2026.\n\nThis action cannot be undone.", "Convert"], count: 1)
+    set(model: [...model, "peer": ["id": "777000", "name": "Telegram", "compact": "Telegram"]])
+    handle("change", args: ["model"])
+    handle("badge", args: ["convertStars", ""])
+    expectCall("ui.confirm", args: ["convertConfirmed", "Convert Gift to Stars", "Do you want to convert this gift from **Unknown User** to **200 Stars**?\n\nConversion option available until Nov 27, 2026.\n\nThis action cannot be undone.", "Convert"], count: 2)
 }
 
 test "a gift badge opens the recipient catalog with its full peer id" {

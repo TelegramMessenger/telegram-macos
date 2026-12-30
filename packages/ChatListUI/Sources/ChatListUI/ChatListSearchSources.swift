@@ -85,7 +85,7 @@ private struct ActiveMessages {
     var loading = false
 }
 
-private func cleanHashtag(_ text: String) -> String {
+func cleanHashtag(_ text: String) -> String {
     text.replacingOccurrences(of: "[#$]", with: "", options: .regularExpression)
 }
 

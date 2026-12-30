@@ -10,9 +10,8 @@ import InputView
 import LoomSignalBridge
 @_spi(LoomTools) import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
@@ -20,8 +19,8 @@ import XCTest
 @testable import ChatUI
 
 final class NoForward: ChatHistoryForwardMessagesObject {
-    func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> { .complete() }
-    func possibilityPerformTo(_ peer: Peer) -> Bool { false }
+    func chatHistoryPerformObserved(to peerId: EnginePeer.Id, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> { .complete() }
+    func possibilityPerformTo(_ peer: EngineRawPeer) -> Bool { false }
 }
 extension ChatHistoryMediaModeTests {
     struct Mouse {
@@ -52,7 +51,7 @@ extension ChatHistoryMediaModeTests {
             }
             let entities = links.map { entity($0.0, .TextUrl(url: $0.1)) } + (quote.map { [entity($0, .BlockQuote(isCollapsed: false))] } ?? [])
             let message = plainTextMessage(chat: peer, text: text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
-            func makeItem(_ shown: Message) throws -> ChatCompactTextItem {
+            func makeItem(_ shown: EngineRawMessage) throws -> ChatCompactTextItem {
                 let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(shown, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: false))
                 _ = item.makeSize(frame.width)
                 return item
@@ -182,7 +181,7 @@ extension ChatHistoryMediaModeTests {
         telegramUpdateTheme(generateTheme(palette: previous.colors, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: previous.wallpaper, liquidGlass: false), animated: false)
         try withRows(5141, (1 ... 6).map { Line(text: "message \($0)") }, held: 1) { rows in
             let start = try rows.point(1, 300), end = try rows.point(4, 300)
-            func selected() -> Set<MessageId>? { rows.interaction.presentation.selectionState?.selectedIds }
+            func selected() -> Set<EngineMessage.Id>? { rows.interaction.presentation.selectionState?.selectedIds }
             rows.interaction.withToggledSelectedMessage = { rows.interaction.update($0) }
             rows.send(.mouseDown, start)
             rows.send(.mouseDragged, end)
@@ -227,15 +226,15 @@ extension ChatHistoryMediaModeTests {
         let arrive: () -> Void
 
         func point(_ row: Int, _ x: CGFloat, part: Int? = nil) throws -> CGPoint { try place(row, part, x) }
-        func id(_ value: Int32) -> MessageId { MessageId(peerId: interaction.peerId, namespace: Namespaces.Message.Cloud, id: value) }
+        func id(_ value: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: interaction.peerId, namespace: Namespaces.Message.Cloud, id: value) }
     }
 
     private struct Line {
         let text: String
         var mine = false
-        var flags: MessageFlags = []
-        var attributes: [MessageAttribute] = []
-        var media: [Media] = []
+        var flags: EngineMessage.Flags = []
+        var attributes: [EngineMessage.Attribute] = []
+        var media: [EngineRawMedia] = []
         var replyTo: Int?
     }
 
@@ -245,15 +244,15 @@ extension ChatHistoryMediaModeTests {
         let chat = try resizeConversation(id: id, title: "Copied rows"), interaction = chat.interaction
         let context = try sharedCardAccount()
         interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }
-        let group = album ? MessageGroupInfo(stableId: UInt32(id)) : nil
-        var messages: [Message] = []
+        let group = album ? EngineMessage.GroupInfo(stableId: UInt32(id)) : nil
+        var messages: [EngineRawMessage] = []
         for (index, line) in lines.enumerated() {
-            var attributes = line.attributes, replied = SimpleDictionary<MessageId, Message>()
+            var attributes = line.attributes, replied = EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage>()
             if let target = line.replyTo.map({ messages[$0] }) {
                 attributes.append(ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil))
                 replied[target.id] = target
             }
-            messages.append(makeChatTestMessage(stableId: UInt32(index + 1), id: MessageId(peerId: chat.groupId, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group,
+            messages.append(makeChatTestMessage(stableId: UInt32(index + 1), id: EngineMessage.Id(peerId: chat.groupId, namespace: Namespaces.Message.Cloud, id: Int32(index + 1)), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group,
                                                 timestamp: 1_800_000_000 + Int32(index) * 60, flags: line.mine ? line.flags : line.flags.union(.Incoming), author: line.mine ? chat.me : chat.friend,
                                                 text: line.text, attributes: attributes, media: line.media, peers: chat.peers, associatedMessages: replied))
         }
@@ -261,7 +260,7 @@ extension ChatHistoryMediaModeTests {
         run(context.account.postbox) { transaction in
             transaction.updatePeersInternal([chat.friend, chat.me] + [supergroup ? channel : chat.peers[chat.groupId]].compactMap { $0 }, update: { _, updated in updated })
             _ = transaction.addMessages(messages.map {
-                StoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: nil, groupingKey: $0.groupingKey, threadId: nil, timestamp: $0.timestamp, flags: StoreMessageFlags($0.flags), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0.author?.id, text: $0.text, attributes: $0.attributes, media: $0.media)
+                EngineTestStoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: nil, groupingKey: $0.groupingKey, threadId: nil, timestamp: $0.timestamp, flags: EngineTestStoreMessageFlags($0.flags), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0.author?.id, text: $0.text, attributes: $0.attributes, media: $0.media)
             }, location: .Random)
         }
 
@@ -405,9 +404,9 @@ extension ChatHistoryMediaModeTests {
             let copy = try XCTUnwrap(copied { part.handler?() }.string(forType: .string))
             XCTAssertTrue(text.hasSuffix(copy) && copy != text && copy.hasSuffix(range) && !copy.contains("["), copy)
 
-            let formatting = FastSettings.enableRTF
-            FastSettings.enableRTF = false
-            defer { FastSettings.enableRTF = formatting }
+            let formatting = DeviceSettings.enableRTF
+            DeviceSettings.enableRTF = false
+            defer { DeviceSettings.enableRTF = formatting }
             for (row, expected) in [(2, "docs and more"), (3, "https://example.org/docs")] {
                 try rows.drag(rows.point(row, 1), rows.point(row, -1))
                 let plain = try XCTUnwrap(copySelected(rows.menu(rows.beside(row))))
@@ -438,7 +437,7 @@ extension ChatHistoryMediaModeTests {
 
     func testMenuCopiesByTheRulesOfItsOwnChat() throws {
         try withRows(5135, [Line(text: "open first"), Line(text: "open last")]) { rows in
-            let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5136))
+            let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(5136))
             let protected = makeChatTestChannel(id: channelId, accessHash: nil, title: "Protected", username: nil, info: .broadcast(.init(flags: [])), flags: .copyProtectionEnabled)
             let other = ChatInteraction(chatLocation: .peer(channelId), context: rows.interaction.context, mode: .history)
             other.update { $0.updatingHeader { $0.peer = protected } }
@@ -487,7 +486,7 @@ extension ChatHistoryMediaModeTests {
             let text = try ticked(rows, [1, 2], at: 0)
             XCTAssertTrue(text.contains("]:\nhidden words\n\n> Alice, [") && text.hasSuffix("]:\n🖼 hidden photo"), text)
             for peerId in [servicePeerId, verifyCodePeerId] {
-                let code = makeChatTestMessage(stableId: 9, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 9), timestamp: scheduleWhenOnlineTimestamp, text: "Login code: 12345")
+                let code = makeChatTestMessage(stableId: 9, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 9), timestamp: scheduleWhenOnlineTimestamp, text: "Login code: 12345")
                 XCTAssertEqual(ChatSelectionCopyLoom.transcript([code], timeDifference: 0, threadId: nil), "> :\nLogin code: 12345")
                 XCTAssertFalse(pullText(from: code).string.contains("12345"))
             }
@@ -511,7 +510,7 @@ extension ChatHistoryMediaModeTests {
         return try sameCopy(rows.menu(rows.point(row, 6)), "\(ids)")
     }
 
-    private func song(_ id: Int64) -> Media {
+    private func song(_ id: Int64) -> EngineRawMedia {
         localTestFile(id, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "t.mp3")])
     }
 
@@ -556,12 +555,12 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private func menu(_ rows: Rows, _ ids: [Int32], ticked: Bool = true) -> [ContextMenuItem] {
+    private func menu(_ rows: Rows, _ ids: [Int32], ticked: Bool = true, source: ChatMenuItemSource = .general) -> [ContextMenuItem] {
         if ticked { rows.interaction.update { $0.withoutSelectionState().withSelectedMessages(ids.map(rows.id)) } }
         var items: [ContextMenuItem] = []
         let opened = expectation(description: "opened")
         let disposable = (rows.interaction.getMessages([rows.id(ids[0])], false) |> take(1) |> mapToSignal {
-            $0.first.map { chatMenuItems(for: $0, entry: nil, textLayout: nil, chatInteraction: rows.interaction) } ?? .single([])
+            $0.first.map { chatMenuItems(for: $0, entry: nil, textLayout: nil, chatInteraction: rows.interaction, source: source) } ?? .single([])
         }).start(next: { items = $0; opened.fulfill() })
         wait(for: [opened], timeout: 5)
         disposable.dispose()
@@ -569,7 +568,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func makePoll(_ id: Int64, _ question: String) -> TelegramMediaPoll {
-        TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: question, textEntities: [],
+        TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: id), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: question, textEntities: [],
                           options: ["Red", "Green"].map { TelegramMediaPollOption(text: $0, entities: [], opaqueIdentifier: Data($0.utf8), date: nil, addedBy: nil) }, correctAnswers: nil,
                           results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
     }
@@ -585,7 +584,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testPinIsOfferedWhereItIsAllowedThoughThatKindCannotBeSent() throws {
-        try withRows(5217, [Line(text: "", media: [TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 5217), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])], supergroup: true) { rows in
+        try withRows(5217, [Line(text: "", media: [TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 5217), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])], supergroup: true) { rows in
             let items = menu(rows, [1], ticked: false)
             XCTAssertTrue(items.contains { $0.title == "Pin" }, "\(items.map(\.title))")
         }
@@ -608,14 +607,55 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    private func plan(_ tasks: [String], title: String = "Plan", flags: TelegramMediaTodo.Flags = [.othersCanComplete]) -> TelegramMediaTodo {
+        TelegramMediaTodo(flags: flags, text: title, textEntities: [], items: tasks.enumerated().map { .init(text: $1, entities: [], id: Int32($0 + 1)) }, completions: [])
+    }
+
     func testTaskMenuOpensOnAClickAndAsksForPremiumLikeTheCircle() throws {
-        let todo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Plan", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])
-        try withRows(5216, [Line(text: "", media: [todo])]) { rows in
-            let present = LoomToast.presentProvider, opened = expectation(description: "opened"); var toasts = 0, task: ContextMenuItem?
+        try withRows(5216, [Line(text: "", media: [plan(["Book"])])]) { rows in
+            let present = LoomToast.presentProvider
+            var toasts = 0
             defer { LoomToast.presentProvider = present }; LoomToast.presentProvider = { _, _ in toasts += 1; return nil }
-            let menu = chatMenuItems(for: makeChatTestMessage(stableId: 1, id: rows.id(1), timestamp: 1_800_000_000, text: "", media: [todo]), entry: nil, textLayout: nil, chatInteraction: rows.interaction, source: .todo(taskId: 1)).start(next: { task = $0.first { $0.title == "Book" }; opened.fulfill() })
-            wait(for: [opened], timeout: 5); menu.dispose(); task?.childMenu?.items.first { $0.title == "Check" }?.handler?()
+            let task = menu(rows, [1], ticked: false, source: .todo(taskId: 1)).first { $0.title == "Book" }
+            task?.childMenu?.items.first { $0.title == "Check" }?.handler?()
             XCTAssertTrue(task != nil && task?.handler == nil && toasts == 1)
+        }
+    }
+
+    func testDeletingATaskKeepsWhatWasAddedMeanwhile() throws {
+        let present = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = present }
+        for (index, (opened, whileAsked)) in [(["Book", "Pack"], false), (["Book", "Pack"], true), (["Book"], false)].enumerated() {
+            try withRows(5361 + Int64(index), [Line(text: "", mine: true, media: [plan(opened)])]) { rows in
+                let account = rows.interaction.context.account
+                let edited = expectation(description: "edited")
+                var sent: [String]?
+                func add() {
+                    self.run(account.postbox) { transaction in
+                        transaction.updateMessage(rows.id(1)) {
+                            .update(EngineTestStoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: $0.timestamp,
+                                                 flags: EngineTestStoreMessageFlags($0.flags), tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0.author?.id,
+                                                 text: "", attributes: [], media: [self.plan(opened + ["Pay"])]))
+                        }
+                    }
+                }
+                LoomAsk.presentProvider = {
+                    if whileAsked { add() }
+                    $7(["button": "ok"])
+                }
+                let task = menu(rows, [1], ticked: false, source: .todo(taskId: 1)).first { $0.title == opened[0] }
+                let delete = try XCTUnwrap(task?.childMenu?.items.first { $0.title == "Delete Item" })
+                if !whileAsked { add() }
+                delete.handler?()
+                let watch = (account.pendingUpdateMessageManager.updatingMessageMedia |> deliverOnMainQueue).start(next: { updating in
+                    guard sent == nil, case let .update(media)? = updating[rows.id(1)]?.media else { return }
+                    sent = (media.media as? TelegramMediaTodo)?.items.map(\.text)
+                    edited.fulfill()
+                })
+                wait(for: [edited], timeout: 5)
+                watch.dispose()
+                XCTAssertEqual(sent, opened.dropFirst() + ["Pay"])
+            }
         }
     }
 
@@ -648,12 +688,9 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testMenuOffersCopyForTickedPollsAndChecklists() throws {
-        func todo(_ title: String) -> TelegramMediaTodo {
-            TelegramMediaTodo(flags: [], text: title, textEntities: [], items: [.init(text: "Step", entities: [], id: 1)], completions: [])
-        }
         let lines = [Line(text: "", media: [makePoll(731, "First question?")]), Line(text: "", mine: true, media: [makePoll(732, "Second question?")]),
-                     Line(text: "", media: [todo("Checklist title")]), Line(text: "", flags: .CopyProtected, media: [makePoll(733, "Locked question?")]),
-                     Line(text: "", media: [makePoll(734, "")]), Line(text: "", media: [todo("")]), Line(text: "", media: [localTestPhoto(735)])]
+                     Line(text: "", media: [plan(["Step"], title: "Checklist title", flags: [])]), Line(text: "", flags: .CopyProtected, media: [makePoll(733, "Locked question?")]),
+                     Line(text: "", media: [makePoll(734, "")]), Line(text: "", media: [plan(["Step"], title: "", flags: [])]), Line(text: "", media: [localTestPhoto(735)])]
         try withRows(5245, lines) { rows in
             let polls = try sameCopy(menu(rows, [1, 2]), "polls")
             XCTAssertTrue(polls.contains("]:\n📊 First question?\n\n> Me, [") && polls.hasSuffix("]:\n📊 Second question?"), polls)
@@ -681,7 +718,7 @@ extension ChatHistoryMediaModeTests {
         let once = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
         let opened = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: 1_800_000_000)
         let bold = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)])
-        let states: [([MessageAttribute], Media, String)] = [([once], localTestPhoto(711), "Photo"), ([once, bold], localTestPhoto(712), "Photo"), ([opened], TelegramMediaExpiredContent(data: .image), "Expired photo"), ([], TelegramMediaExpiredContent(data: .file), "Expired video")]
+        let states: [([EngineMessage.Attribute], EngineRawMedia, String)] = [([once], localTestPhoto(711), "Photo"), ([once, bold], localTestPhoto(712), "Photo"), ([opened], TelegramMediaExpiredContent(data: .image), "Expired photo"), ([], TelegramMediaExpiredContent(data: .file), "Expired video")]
         for (index, (attributes, media, label)) in states.enumerated() {
             try withRows(5251 + Int64(index) * 10, [Line(text: "once only", attributes: attributes, media: [media]), Line(text: "answer", mine: true, replyTo: 0), Line(text: "last")]) { rows in
                 let picked = try ticked(rows, [2, 3], at: 2)

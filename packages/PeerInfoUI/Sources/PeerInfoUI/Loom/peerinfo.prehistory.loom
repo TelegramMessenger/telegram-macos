@@ -18,6 +18,7 @@ state group = false
 state upgraded = nil
 state selection = nil
 state saving = false
+state visibilityWait = nil
 state bar = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -34,14 +35,19 @@ on open(id) {
 func saveFailed(err) {
     saving = false
     bar = ["loading": false]
-    if group && upgraded == nil && err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
-    else { ui.info(l10n("UnknownError")) }
+    if err != "cancelled" {
+        if group && upgraded == nil && err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
+        else { ui.info(l10n("UnknownError")) }
+    }
 }
 
 on done() {
-    if !saving {
+    if !saving && !bar.loading {
         if selection != nil && history.visible == nil {
             bar = ["loading": true]
+            visibilityWait = after(saveReplyTimeout / 1000) {
+                if bar.loading && !saving && history.visible == nil { saveFailed("timeout") }
+            }
         } else if !hasDraft() {
             if upgraded != nil { ui.done(upgraded) } else { ui.done() }
         } else {
@@ -49,7 +55,11 @@ on done() {
             try {
                 if group {
                     bar = ["loading": true]
-                    if upgraded == nil { upgraded = await peers.upgradeGroup(peerId) }
+                    if upgraded == nil {
+                        let migrated = await peers.upgradeGroup(peerId)
+                        if migrated == nil || migrated == "" { saveFailed("failed"); return }
+                        upgraded = migrated
+                    }
                     let reply = await race(peers.setHistoryVisible(upgraded, selection), time.sleep(saveReplyTimeout))
                     if !saveReplyOutcome(reply).saved { saveFailed(reply); return }
                     ui.done(upgraded)
@@ -72,9 +82,7 @@ on done() {
                     ui.done()
                 }
             } catch err {
-                if err != "cancelled" {
-                    saveFailed(err)
-                }
+                saveFailed(err)
             }
         }
     }
@@ -92,6 +100,7 @@ SettingsPage(sections: [
     Spacer().frame(height: sectionGap)
 }.onChange(of: history.visible) {
     if bar.loading && !saving && newValue != nil {
+        visibilityWait.cancel()
         bar = ["loading": false]
         emit("done")
     }

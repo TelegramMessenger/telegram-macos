@@ -86,7 +86,7 @@ on appear() {
 
 on input(id, raw) {
     if id == "amount" {
-        let typed = amounts.latinDigits(raw)
+        let typed = amounts.latinAmount(raw)
         if !sending && validInput(typed, currency) {
             acceptedText = typed
         }
@@ -139,17 +139,20 @@ on submit(id) {
     }
 }
 
+func starsRequired(code, value, fee) = (code == "XTR" ? value ?? 0 : 0) + (fee.value ?? 0)
+
 on primary() {
     if !sending {
         let value = amount(amountText, currency)
+        let neededStars = starsRequired(currency, value, messageFee)
         if !validAmount(value) {
             ui.shake("amount")
         } else if !balancesKnown() {
             return
         } else if currency == "TON" && value > tonBalance() {
             navigate.addTon(value - tonBalance())
-        } else if currency == "XTR" && value > starBalance() {
-            navigate.buyStars(value)
+        } else if neededStars > 0 && neededStars > starBalance() {
+            navigate.buyStars(neededStars)
         } else {
             let fee = messageFee
             let offer = currencyAmountLabel(currency, value)
@@ -167,11 +170,11 @@ on offerConfirmed() {
     if pending != nil && !sending {
         let offer = pending
         pending = nil
-        let starsRequired = (offer.currency == "XTR" ? offer.amount : 0) + (offer.fee.value ?? 0)
+        let neededStars = starsRequired(offer.currency, offer.amount, offer.fee)
         if offer.currency == "TON" && offer.amount > tonBalance() {
             navigate.addTon(offer.amount - tonBalance())
-        } else if starsRequired > starBalance() {
-            navigate.buyStars(starsRequired)
+        } else if neededStars > 0 && neededStars > starBalance() {
+            navigate.buyStars(neededStars)
         } else {
             sending = true
             canClose = false

@@ -1,0 +1,6 @@
+component Mini(w: Double = 1, t=0, noMap,  padded, :empty) { Push(width: w, text: t, noMap: noMap, : , : , variant: .small) { content } }
+
+| Contract | Family | Version | Parameters | Events | Ids and roles |
+| --- | --- | --- | --- | --- | --- |
+| `Button` | basic | 1 | `` |  |  |
+| `Small ← Button` | basic | 1 | `w: Double = 1, t=0, noMap,  padded, :empty` | a, z | `a`, `b`, role link, role menu |

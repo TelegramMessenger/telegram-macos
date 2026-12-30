@@ -43,7 +43,7 @@ extension PremiumBoardingSession: LoomPageBackend {
             header.merge(["giftId": .string(String(item.file.fileId.id)), "giftLimit": .optionalInt(item.perUserLimit?.total)]) { $1 }
         default: break
         }
-        let newPerks = FastSettings.premiumPerks.map(Value.string), linkEntities = backend.hooks.linkEntities
+        let newPerks = AccountPreferences(context.account.id.int64).premiumPerks.map(Value.string), linkEntities = backend.hooks.linkEntities
         var revision = 0, logged = false
         disposables.add(combineLatest(queue: .mainQueue(), products, engine.data.get(EngineItem.Configuration.PremiumPromo()), stickers,
             engine.data.subscribe(EngineItem.Peer.Peer(id: me)), engine.data.subscribe(EngineItem.Peer.AdsEnabled(id: me)),
@@ -82,7 +82,7 @@ extension PremiumBoardingSession: LoomPageBackend {
 
     public func perform(_ action: LoomActionRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .dismissPremiumPerk(id) = action.fields else { return backend.logPremiumAccept(action) }
-        FastSettings.dismissPremiumPerk(id)
+        AccountPreferences(context.account.id.int64).dismissPremiumPerk(id)
         return true
     }
 

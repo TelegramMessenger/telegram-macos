@@ -124,7 +124,7 @@ component HistoryCalendar() {
                             let muted = day.month != active.month
                             let selected = !selecting && day.date == selectedDay
                             ZStack {
-                                CalendarHistoryDayCell(number: str(day.day), label: formatDate(day.date + dates.noon, "full"), value: selected || inRange(day) ? l10n("VoiceOver.Common.Selected") : "", enabled: enabled, selected: selected, inRange: inRange(day), preview: enabled ? historyPreview(day) : "", grayedOut: muted)
+                                CalendarHistoryDayCell(number: str(day.day), label: dates.dayTitle(day.date, appLocale.language), value: selected || inRange(day) ? l10n("VoiceOver.Common.Selected") : "", enabled: enabled, selected: selected, inRange: inRange(day), preview: enabled ? historyPreview(day) : "", grayedOut: muted)
                                     .disabled(!enabled || busy != "").id(muted ? "adjacent." + str(day.date) : "day." + str(day.day))
                                     .onTap { emit("pickDay", day.date, contains(modifiers, "shift")) }
                             }.pixelCenter().frame(width: historyCellWidth, height: historyCellHeight)

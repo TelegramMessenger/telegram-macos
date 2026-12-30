@@ -46,6 +46,23 @@ class FolderTests(unittest.TestCase):
         return subprocess.run(["git", *identity, *arguments], cwd=self.root, check=True, capture_output=True).stdout.decode().strip()
 
 
+@unittest.skipUnless(sys.platform == "linux" and shutil.which("swift"), "needs Swift on Linux")
+class SwiftEnvironmentTests(FolderTests):
+    def test_swift_runs_with_a_private_ascii_tmpdir(self) -> None:
+        source = self.root / "кириллица"
+        source.mkdir()
+        environment = os.environ | {"TMPDIR": str(source)}
+        result = stage.run(
+            "swift", "-e", 'import Foundation; print(ProcessInfo.processInfo.environment["TMPDIR"]!)',
+            env=environment, capture_output=True, encoding="utf-8",
+        )
+        temporary = result.stdout.strip()
+        self.assertTrue(temporary and temporary.isascii())
+        self.assertFalse(Path(temporary).exists())
+        self.assertEqual(environment["TMPDIR"], str(source))
+        self.assertTrue(source.is_dir())
+
+
 class NewlineTests(FolderTests):
     def test_text_gets_unix_newlines_and_binary_data_stays(self):
         self.assertEqual(files.unix_newlines(b"a\r\nb\rc\n"), b"a\nb\rc\n")
@@ -96,7 +113,7 @@ class CopyTests(FolderTests):
 
         with patch.object(Path, "mkdir", record):
             files.copy(self.root / "from", target)
-        self.assertEqual(seen, [target])
+        self.assertEqual(seen, [files.extended(target)])
         self.assertEqual(len(files.listed(target)), 10)
         nested = self.root / "single/nested/f0.txt"
         files.copy(self.root / "from/f0.txt", nested)
@@ -454,13 +471,16 @@ class SaveTests(FolderTests):
 class EngineTests(FolderTests):
     NAMES = (".cargo/config.toml", "Sources/TelegramCore/a.swift", "Tests/EngineTests/a.swift", "engine/crates/a.rs", "native/src/lib.rs")
 
-    def stage(self, *names, arguments=(), recorded=b""):
+    def stage(self, *names, arguments=(), recorded=None, folder="out"):
         def build(base, cache, *, jobs=None):
             for name in names:
                 (base / name).parent.mkdir(parents=True, exist_ok=True)
                 (base / name).write_bytes(NUMBERS)
 
-        with patch.object(stage, "PATCH", self.put("engine.patch", recorded)), patch.object(stage, "REPO", self.root), patch.object(stage, "build_engine", build), patch("shutil.which", return_value="tool"), patch.object(sys, "argv", ["stage.py", *arguments, str(self.root / "out")]), contextlib.redirect_stdout(io.StringIO()) as printed:
+        target = self.root / "engine.patch"
+        if recorded is not None or not target.exists():
+            self.put("engine.patch", recorded or b"")
+        with patch.object(stage, "PATCH", target), patch.object(stage, "REPO", self.root), patch.object(stage, "build_engine", build), patch("shutil.which", return_value="tool"), patch.object(sys, "argv", ["stage.py", *arguments, str(self.root / folder)]), contextlib.redirect_stdout(io.StringIO()) as printed:
             stage.main()
         return printed.getvalue().strip()
 
@@ -486,7 +506,7 @@ class EngineTests(FolderTests):
         self.put("out/.build/debug/a.o", b"built")
         self.put("out/native/target/release/a.a", b"built")
         self.stage(*self.NAMES)
-        self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "cache/stage.lock", "tree/Package.swift", "notes.txt"})
+        self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "cache/patch.stamp", "cache/stage.lock", "tree/Package.swift", "notes.txt"})
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
 
@@ -494,11 +514,13 @@ class EngineTests(FolderTests):
         self.stage(*self.NAMES)
         output = self.root / "out"
         package = output / "Package.swift"
-        for path in (package, output):
+        stamp = output / "cache/patch.stamp"
+        for path in (package, output, stamp):
             os.utime(path, (1, 1))
         self.stage(*self.NAMES)
         self.assertEqual(package.stat().st_mtime, 1)
         self.assertEqual(output.stat().st_mtime, 1)
+        self.assertEqual(stamp.stat().st_mtime, 1)
         with patch.object(stage, "SERVICES", self.root / "other"):
             self.stage(*self.NAMES)
             self.assertEqual(package.read_bytes(), stage.manifest().encode())
@@ -634,6 +656,51 @@ class EngineTests(FolderTests):
             self.stage(arguments=("--save",))
         self.assertFalse((self.root / "out").exists())
 
+    def test_a_stale_folder_cannot_remove_a_patch_saved_from_another_folder(self):
+        self.stage(*self.NAMES)
+        self.stage(*self.NAMES, folder="other")
+        self.put("out/Sources/TelegramCore/a.swift", CHANGED)
+        self.stage(arguments=("--save",))
+        target = self.root / "engine.patch"
+        recorded = target.read_bytes()
+        for content in (NUMBERS, CHANGED):
+            with self.subTest(content=content):
+                source = self.put("other/engine/crates/a.rs", content)
+                with self.assertRaisesRegex(SystemExit, "Back up your edits"):
+                    self.stage(arguments=("--save",), folder="other")
+                self.assertEqual(target.read_bytes(), recorded)
+                self.assertEqual(source.read_bytes(), content)
+        self.stage(*self.NAMES, folder="other")
+        self.put("other/engine/crates/a.rs", CHANGED)
+        self.stage(arguments=("--save",), folder="other")
+        self.stage(arguments=("--save",), folder="other")
+        self.stage(*self.NAMES)
+        for name in ("Sources/TelegramCore/a.swift", "engine/crates/a.rs"):
+            self.assertEqual((self.root / "out" / name).read_bytes(), CHANGED)
+
+    def test_saving_requires_the_patch_record_from_staging(self):
+        self.stage(*self.NAMES)
+        source = self.put("out/Sources/TelegramCore/a.swift", CHANGED)
+        stamp = self.root / "out/cache/patch.stamp"
+        stamp.unlink()
+        with self.assertRaisesRegex(SystemExit, "Back up your edits"):
+            self.stage(arguments=("--save",))
+        self.assertEqual(source.read_bytes(), CHANGED)
+        self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+
+    def test_saves_from_different_folders_lock_the_same_patch(self):
+        self.stage(*self.NAMES)
+        self.put("out/Sources/TelegramCore/a.swift", CHANGED)
+        shared = self.root / ".build"
+        shared.mkdir()
+        with stage.stage_lock(shared):
+            status, _, error = self.finish_stage(self.stage_process("save"))
+            self.assertNotEqual(status, 0)
+            self.assertIn("another stage.py process", error)
+            self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+        self.assertEqual(self.finish_stage(self.stage_process("save"))[0], 0)
+        self.assertIn("Sources/TelegramCore/a.swift", files.sections((self.root / "engine.patch").read_bytes()))
+
     def test_saving_refuses_incomplete_source_listings_and_preserves_the_patch(self):
         self.stage(*self.NAMES)
         added = self.put("out/Sources/TelegramCore/Extra/New.swift", CHANGED)
@@ -666,7 +733,7 @@ class EngineTests(FolderTests):
             with self.subTest(folder=folder):
                 with self.assertRaises(SystemExit) as caught:
                     self.stage(arguments=("--save",))
-                self.assertIn(str(files.extended(root.resolve())), str(caught.exception))
+                self.assertIn(repr(str(files.extended(root.resolve()))), str(caught.exception))
                 self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
             moved.rename(root)
 
@@ -822,7 +889,7 @@ class ManifestPathTests(FolderTests):
                 checkout = self.root / name
                 tools = checkout / "tools/engine"
                 tools.mkdir(parents=True)
-                for file in ("stage.py", "files.py", "generated.py", "Package.swift"):
+                for file in ("stage.py", "files.py", "generated.py", "swift_environment.py", "Package.swift"):
                     shutil.copy2(stage.HERE / file, tools / file)
 
                 output = self.root / f"manifest-{index}"
@@ -877,14 +944,14 @@ class SchemeTests(FolderTests):
         self.program = self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
         self.program.chmod(0o755)
 
-    def generate(self, emit=True, jobs=None, executable=True):
+    def generate(self, emit=True, jobs=None, executable=True, empty=False):
         def run(*command, **options):
             if command[:2] == ("swift", "build"):
                 self.commands.append(command)
             if "--show-bin-path" in command:
                 return subprocess.CompletedProcess(command, 0, stdout=f"{self.root}\n")
             if command[:2] == ("swift", "build") and not os.path.lexists(self.program):
-                self.program.write_bytes(b"fixture")
+                self.program.write_bytes(b"" if empty else b"fixture")
                 if executable:
                     self.program.chmod(0o755)
             if command[0] != "swift":
@@ -924,6 +991,36 @@ class SchemeTests(FolderTests):
         for command in self.commands:
             self.assertIn("--jobs", command)
             self.assertEqual(command[command.index("--jobs") + 1], 2)
+
+    def test_empty_build_keeps_the_previous_api(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        output = self.generate()
+        stamp = self.root / "cache/api.stamp"
+        saved = stamp.read_bytes()
+        self.program.unlink()
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        with self.assertRaisesRegex(SystemExit, "SwiftTL did not build its program"):
+            self.generate(empty=True)
+        self.assertEqual(self.seen, [b"a = A;\n"])
+        self.assertEqual(stamp.read_bytes(), saved)
+        self.assertEqual((output / "Api.swift").read_bytes(), b"api")
+        self.assertFalse((self.root / "cache/generator/revision.stamp").exists())
+
+    def test_empty_restored_swifttl_is_rebuilt_only_when_needed(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        self.program.write_bytes(b"")
+        self.commands.clear()
+        self.generate()
+        self.assertEqual(self.commands, [])
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
+        self.generate()
+        self.assertEqual(len(self.commands), 2)
+        self.assertGreater(self.program.stat().st_size, 0)
+        self.assertEqual(self.seen, [b"a = A;\n", b"b = B;\n"])
+        self.commands.clear()
+        self.generate()
+        self.assertEqual(self.commands, [])
 
     @unittest.skipIf(sys.platform == "win32", "needs POSIX execute bits")
     def test_restored_swifttl_is_rebuilt_only_when_the_scheme_changes(self):
@@ -1003,6 +1100,28 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_file_ancestor_is_rejected_without_traceback(self):
+        parent = self.put("parent", b"existing file")
+        for options in ((), ("--save",)):
+            with self.subTest(options=options):
+                result = subprocess.run([sys.executable, "-B", stage.__file__, str(parent / "engine"), *options],
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{parent.resolve()} is not a directory: choose another folder", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(parent.read_bytes(), b"existing file")
+
+    def test_existing_file_is_rejected_as_an_output_directory(self):
+        output = self.put("out", b"existing file")
+        for options in ((), ("--save",)):
+            with self.subTest(options=options):
+                result = subprocess.run([sys.executable, "-B", stage.__file__, *options, str(output)],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("is not a directory: choose another folder", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(output.read_bytes(), b"existing file")
+
     def test_missing_checkout_is_named_with_its_command(self):
         for present, wanted in (((), "submodule update --init -- submodules/telegram-ios"), (("submodules/TelegramCore/Sources/a.swift",), "-C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine")):
             for name in present:
@@ -1059,6 +1178,10 @@ class PublicSourcesTests(unittest.TestCase):
                     expected = pattern.sub(replacement, expected)
                 self.assertNotEqual(expected, source)
                 self.assertEqual(stage.renamed(source, rules), expected)
+
+    def test_a_writer_parameter_and_a_system_write_in_the_same_file(self):
+        source = "func save(writtenBy write: @escaping (Transaction) -> Data) { let entry = write(transaction) }\nwrite(fd, bytes, count)"
+        self.assertEqual(stage.renamed(source, stage.RENAMES), source.replace("write(fd", "posix_write(fd"))
 
     def test_a_closure_with_the_name_of_a_system_call_keeps_its_name(self):
         for source in ("signal { _ in read() |> deliverOn(queue) }", "let close = { }; close()"):

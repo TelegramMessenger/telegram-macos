@@ -67,7 +67,7 @@ func phoneHint() {
     return (numberPattern() == nil && number != "") || count(number) >= count(hint) ? "" : padStart(substring(hint, count(number)), count(hint))
 }
 func codeWidth() = text.measure(code, ["size": 14, "weight": "medium", "monospaced": true])[0] + 4
-func showsQr() = data.qrEnabled && !typed
+func showsQr() = data.qrEnabled && (!typed || (code == "+" && number == ""))
 func countryTitle() = !resolved ? "-----" : country == nil || country.name == "" ? l10n("Login.InvalidCountryCode") : country.flag == "" ? country.name : "\(country.flag) \(country.name)"
 func countryMenuTitle(country) {
     let code = first(country.codes)
@@ -233,7 +233,7 @@ on fieldKey(name, id) {
 on country() {
     let choices = countryMenu(data.countries)
     if count(choices) > 0 {
-        ui.menu("countryPicked", choices)
+        ui.menu("countryPicked", choices, "", ["glassAnchor": "country"])
     }
 }
 

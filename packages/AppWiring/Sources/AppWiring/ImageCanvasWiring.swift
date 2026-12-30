@@ -193,10 +193,10 @@ public func imageCanvasStickerPreview(account: Account, file: TelegramMediaFile,
     let reference = FileMediaReference.standalone(media: file)
     let signal: Signal<ImageDataTransformation, NoError>
     if file.mimeType == "image/webp" {
-        signal = chatMessageSticker(postbox: account.postbox, file: reference, small: false, scale: 1.0, fetched: true)
+        signal = chatMessageSticker(engine: TelegramEngine(account: account), file: reference, small: false, scale: 1.0, fetched: true)
     } else {
         let isVideo = file.fileName == "webm-preview" || file.isVideoSticker
-        signal = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: false, scale: 1.0, size: aspectSize,
+        signal = chatMessageAnimatedSticker(engine: TelegramEngine(account: account), file: reference, small: false, scale: 1.0, size: aspectSize,
             fetched: true, thumbAtFrame: 0, isVideo: isVideo)
     }
     let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: aspectSize, scale: 1.0)

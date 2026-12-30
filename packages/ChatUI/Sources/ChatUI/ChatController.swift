@@ -5,7 +5,6 @@ import HostedRows
 import Foundation
 import ColorPalette
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import OnDeviceSpeech
 import LoomCore
@@ -83,7 +82,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public var chatLocation: ChatLocation { chatInteraction.chatLocation }
     public var chatLocationChanges: Signal<ChatLocation, NoError> { chatInteraction.chatLocationUpdates |> map { $0.value } }
-    let peerView = Promise<PeerView>()
+    let peerView = Promise<EngineRawPeerView>()
 
     let emojiEffects: EmojiScreenEffect
     lazy var reactionLanding = ChatDrawnReactionLanding(environment: .live(reactions: context.reactions, effects: emojiEffects, item: { [weak self] stableId in
@@ -128,7 +127,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     let searchState: ValuePromise<SearchMessagesResultState> = ValuePromise(SearchMessagesResultState("", []), ignoreRepeated: true)
 
-    let newestVisibleMessage = ValuePromise<MessageId?>(nil, ignoreRepeated: true)
+    let newestVisibleMessage = ValuePromise<EngineMessage.Id?>(nil, ignoreRepeated: true)
     let dismissedPinnedIds = ValuePromise<ChatDismissedPins>(ChatDismissedPins(ids: [], tempMaxId: nil), ignoreRepeated: true)
     let customPinnedIndex = ValuePromise<Int>(0, ignoreRepeated: true)
     let customPinnedIndexValue = Atomic<Int>(value: 0)
@@ -153,11 +152,11 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         uiState.isResolved ? [appliedInitialHistory ? "composer" : "history"] : uiState.awaited.map { "\($0)" }
     }
 
-    var currentPeerView: PeerView? { uiState.header.peer }
+    var currentPeerView: EngineRawPeerView? { uiState.header.peer }
 
     var chatLocationValue: Signal<ChatLocation, NoError> { loader?.chatLocation ?? .never() }
 
-    func showHistory(_ content: ChatHistoryLocation, chatLocation: ChatLocation? = nil, tag: HistoryViewInputTag?) {
+    func showHistory(_ content: ChatHistoryLocation, chatLocation: ChatLocation? = nil, tag: EngineHistoryViewInputTag?) {
         loader?.send(.show(content, chatLocation ?? self.chatLocation, tag: tag))
     }
 
@@ -235,7 +234,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         if isHeaderChanged { headerChanged() }
     }
 
-    var localVoiceTranscriptionRequests: [MessageId: MetaDisposable] = [:]
+    var localVoiceTranscriptionRequests: [EngineMessage.Id: MetaDisposable] = [:]
 
     let viewCountClientId: Int32 = {
         defer { nextClientId += 1 }
@@ -378,7 +377,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             let counters = self.chatLocation.threadId.map { messages.keepMessageCountersSyncrhonized(peerId: context.account.peerId, threadId: $0) }
                 ?? messages.keepMessageCountersSyncrhonized(peerId: context.account.peerId)
             presentationDisposable.add(counters.startStrict())
-            presentationDisposable.add(context.engine.stickers.refreshSavedMessageTags(subPeerId: self.chatLocation.threadId.flatMap(PeerId.init)).startStrict())
+            presentationDisposable.add(context.engine.stickers.refreshSavedMessageTags(subPeerId: self.chatLocation.threadId.flatMap(EnginePeer.Id.init)).startStrict())
         }
 
         var speedToastUntil = 0.0
@@ -437,7 +436,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             self.peerView.set(context.account.viewTracker.peerView(peerId, updateData: true))
             let _ = context.engine.peers.checkPeerChatServiceActions(peerId: peerId).start()
         case let .thread(data):
-            let peerId = mode.isSavedMessagesThread ? PeerId(data.threadId) : data.peerId
+            let peerId = mode.isSavedMessagesThread ? EnginePeer.Id(data.threadId) : data.peerId
             self.peerView.set(context.account.viewTracker.peerView(peerId))
         }
 
@@ -545,7 +544,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         installSelectionActions()
         installPeerInfoActions()
 
-        var currentThreadId: MessageId?
+        var currentThreadId: EngineMessage.Id?
 
         chatInteraction.openReplyThread = { [weak self] messageId, isChannelPost, modalProgress, mode in
             let progress = LoomSpinnerBinding.current ?? (modalProgress ? self?.chatInteraction.messageProgress(messageId) : nil)
@@ -562,7 +561,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
             currentThreadId = mode.originId
 
-            let setThreadLoading: (MessageId?) -> Void = { [weak self] messageId in
+            let setThreadLoading: (EngineMessage.Id?) -> Void = { [weak self] messageId in
                 self?.mutateState { state in
                     state.threadLoading = messageId
                 }
@@ -649,7 +648,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     var installedInteractiveReadingKey: ChatReadingHelpers.InteractiveReadingKey?
 
-    func messageInCurrentHistoryView(_ id: MessageId) -> Message? {
+    func messageInCurrentHistoryView(_ id: EngineMessage.Id) -> EngineRawMessage? {
         historyView?.filteredEntries.first { $0.entry.message?.id == id }?.entry.message
     }
 
@@ -689,7 +688,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.inputView.refreshPluginAccessory()
     }
 
-    var headerVideoPeer: Peer? {
+    var headerVideoPeer: EngineRawPeer? {
         guard chatInteraction.mode == .history, chatInteraction.peerId != chatInteraction.interactionContext.peerId,
               let peer = chatInteraction.presentation.mainPeer, peer.hasVideo else { return nil }
         return peer
@@ -836,8 +835,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         context.entertainmentPanel?.update(with: chatInteraction)
         context.entertainmentPanel?.prepareForPresentation()
-        chatInteraction.update(animated: false, { $0.withToggledSidebarEnabled(true).withToggledSidebarShown(FastSettings.sidebarShown) })
-        context.bindings.panes?.focusEmoji(FastSettings.sidebarShown, animated: false)
+        chatInteraction.update(animated: false, { $0.withToggledSidebarEnabled(true).withToggledSidebarShown(DeviceSettings.sidebarShown) })
+        context.bindings.panes?.focusEmoji(DeviceSettings.sidebarShown, animated: false)
         if let page = self.page { context.bindings.panes?.setTopics(owner: page, page: forumSidebarController, open: genericView.forumSidebarOpen) }
 
         self.run(.failures, (context.account.pendingMessageManager.failedMessageErrorEvents(peerId: chatInteraction.peerId, isScheduled: self.mode == .scheduled)
@@ -934,7 +933,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     public var opensLinksInRoot = false
 
     static func opener(_ context: Context, _ args: LoomScreenArguments) -> ((LoomScreenController) -> Void)? {
-        let peer = args.state["peerId"]?.asInt.map { ChatLocation.peer(PeerId(Int64($0))) }
+        let peer = args.state["peerId"]?.asInt.map { ChatLocation.peer(EnginePeer.Id(Int64($0))) }
         guard let location: ChatLocation = peer ?? args.native("location") else { return nil }
         let contents: (any ChatCustomContentsProtocol)? = args.native("contents")
         let mode: ChatMode = contents.map { .customChatContents(contents: $0) } ?? args.native("mode") ?? .history
@@ -959,7 +958,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         isAdChat = if case .ad = initialAction { true } else { false }
         opensWithAction = initialAction != nil
 
-        var takeTableItem: ((MessageId) -> (any ChatHistoryMessageRow)?)? = nil
+        var takeTableItem: ((EngineMessage.Id) -> (any ChatHistoryMessageRow)?)? = nil
 
         self.emojiEffects = EmojiScreenEffect(context: chatInteraction.interactionContext, takeHistoryItem: { takeTableItem?($0) })
         if mode == .scheduled { page.set("removeOnExit", .bool(true)) }
@@ -1052,11 +1051,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             case let .reaction(value): return list.drawnReactionRect(for: item, value: value)
             }
         }
-        emojiEffects.drawnStickerPlayer = { [weak self] item in
-            guard let self, self.isLoaded() else {
-                return nil
-            }
-            return self.genericView.loomHistoryList.list.drawnStickerPlayer(for: item)
+        emojiEffects.replaySticker = { [weak self] item in
+            guard let self, self.isLoaded() else { return }
+            self.genericView.loomHistoryList.list.replaySticker(item)
         }
 
         page.analyticsScreen = ChatController.resolveAnalyticsScreen(mode: mode, chatLocation: chatLocation, accountPeerId: context.peerId)
@@ -1123,7 +1120,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.syncScreenChrome(animated ? "panels" : .null)
     }
 
-    func playUnseenReactions(_ messageIds: Set<MessageId>, checkUnseen: Bool = false) {
+    func playUnseenReactions(_ messageIds: Set<EngineMessage.Id>, checkUnseen: Bool = false) {
         for row in historyMessages() where row.view == nil && row.firstMessage.map({ messageIds.contains($0.id) }) == true {
             genericView.loomHistoryList.list.playUnseenDrawnReaction(for: row, checkUnseen: checkUnseen, effects: emojiEffects)
         }
@@ -1160,7 +1157,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     func applyTransition(_ step: ChatHistoryStep) {
-        let transition = step.transition, initialData = step.initialData, isLoading = step.isLoading, processedView = step.view, openingPosition = step.opening
+        let transition = step.transition, initialData = step.applied.frame.answer.initialData, isLoading = step.applied.isLoading, processedView = step.view, openingPosition = step.opening
         #if DEBUG
         if ChatHistoryTrace.enabled {
             ChatHistoryTrace.log("ui.apply state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) loading=\(isLoading) opening=\(openingPosition.map { "\($0)" } ?? "-") window=\(genericView.window != nil) rows=\(genericView.history.count) inserted=\(transition.inserted.prefix(4).map { "\($0.1.stableId)" }) deleted=\(transition.deleted.prefix(4))")
@@ -1212,10 +1209,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         let retiredHistoryView = self.historyView
         self.historyView = processedView
-        if let retiredHistoryView, retiredHistoryView !== processedView {
+        let sameView = retiredHistoryView === processedView
+        if let retiredHistoryView, !sameView {
             chatRetiredHistoryQueue.async { withExtendedLifetime(retiredHistoryView) {} }
         }
         self.genericView.history.notifyScrollHandlers()
+        if case .remainder? = openingPosition, sameView, wasEmpty == genericView.history.isEmpty, !mode.isThreadMode { return }
 
         let originalView = processedView.originalView
         let presented = chatInteraction.presentation
@@ -1224,7 +1223,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let keyboard = initialData.buttonKeyboardMessage
         let previous = presented.keyboardButtonsMessage
         let namespace = presented.peer?.id.namespace
-        let opening: MessageId?
+        let opening: EngineMessage.Id?
         if case let .InitialSearch(.id(id, _, _), _, _) = loader?.machine.request?.content { opening = id } else { opening = nil }
         let loading = genericView.screenLayout?.request("historyUpdate", [.record([
             "waiting": .bool(isLoading), "loading": .bool(originalView?.isLoading ?? true), "messages": .bool(originalView?.entries.isEmpty == false),
@@ -1263,7 +1262,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         }
 
         if !isLoading {
-            var messages: [Message] = []
+            var messages: [EngineRawMessage] = []
             var rows: [Value] = []
             lazy var played = Set(chatInteraction.presentation.playedMessageEffects)
             genericView.history.enumerateVisibleItems { row in

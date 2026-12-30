@@ -47,10 +47,6 @@ enum L {
         static var cancel: String { Localization.translate(key: "Modal.Cancel", hash: 0x52e26c86dec9f437) }
     }
 
-    enum navigation {
-        static var back: String { Localization.translate(key: "Navigation.back", hash: 0x38fb7e56a236f77c) }
-    }
-
     enum payments {
         static var invoiceNotExists: String { Localization.translate(key: "Payments.Invoice.NotExists", hash: 0x796b6db5285deb01) }
     }

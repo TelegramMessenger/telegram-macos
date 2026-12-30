@@ -17,13 +17,13 @@ state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric":
 state installsForWallet = false
 
 func autoLock(t) = t == nil || t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", timer.timerPeriod(t))
-func autoLockMenu() = [
+func autoLockMenu() = map([
     ["title": l10n("Passcode.AutoLock.Disabled"), "id": -1],
     ["title": autoLock(60), "id": 60],
     ["title": autoLock(300), "id": 300],
     ["title": autoLock(3600), "id": 3600],
     ["title": autoLock(18000), "id": 18000]
-]
+], item => [...item, "checked": item.id == max(data.timeout ?? -1, -1)])
 func passcode(mode, enabled) {
     ui.open("settings.passcode", ["mode": mode, "enabled": enabled, "installsForWallet": installsForWallet], "push")
 }
@@ -32,11 +32,34 @@ func walletEditable() = data.walletProtection != nil
 func walletProtected() = data.walletProtection.enabled == true
 func walletBiometricsEnabled() = data.walletProtection.biometricsEnabled == true
 
-on timeoutPicked(seconds) { passcodeSettings.setTimeout(seconds) }
-on open(id) { if id == "autoLock" { ui.menu("timeoutPicked", autoLockMenu()) } else { passcode(["turnOn": "install", "turnOff": "disable", "change": "change"][id], false) } }
+on timeoutPicked(seconds) {
+    if data.ready && data.hasPasscode && contains([-1, 60, 300, 3600, 18000], seconds) && seconds != max(data.timeout ?? -1, -1) {
+        passcodeSettings.setTimeout(seconds)
+    }
+}
+on open(id) {
+    if !data.ready { return }
+    if id == "autoLock" {
+        if data.hasPasscode { ui.menu("timeoutPicked", autoLockMenu()) }
+    } else if id == "turnOn" && !data.hasPasscode {
+        passcode("install", false)
+    } else if id == "turnOff" && data.hasPasscode {
+        passcode("disable", false)
+    } else if id == "change" && data.hasPasscode {
+        passcode("change", false)
+    }
+}
 on toggle(id) {
-    if id == "touchId" { passcodeSettings.setTouchId(!data.useTouchId) }
-    else { passcode(id, !(id == "walletProtection" ? walletProtected() : walletBiometricsEnabled())) }
+    if !data.ready || !data.hasPasscode { return }
+    if id == "touchId" {
+        if data.biometric { passcodeSettings.setTouchId(!data.useTouchId) }
+    } else if id == "walletProtection" {
+        if data.walletAvailable && walletEditable() { passcode("walletProtection", !walletProtected()) }
+    } else if id == "walletBiometrics" {
+        if data.walletAvailable && walletEditable() && walletProtected() && (data.walletBiometricsAvailable || walletBiometricsEnabled()) {
+            passcode("walletBiometrics", !walletBiometricsEnabled())
+        }
+    }
 }
 on disabled(id) { }
 

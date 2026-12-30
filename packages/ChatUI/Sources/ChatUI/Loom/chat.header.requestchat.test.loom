@@ -88,8 +88,8 @@ test "A raw group request builds its localized title, measures styled runs and o
     scenario("request")
     expect(element("request").text == "Alice is an admin of Book Club, a group you requested to join.")
     expect(element("dismiss").frame.x == 346)
-    expect(headerRequestData(panel, width).overflowY == 0)
-    expect(headerRequestData(panel, 160).overflowY == -22)
+    expect(headerRequestData(panel, width).height == 36)
+    expect(headerRequestData(panel, 160).height == 92)
     tap("request")
     expectCall("ui.info", args: ["You received this message because you requested to join Book Club on " + (dateParts(1767225600).year == 2025 ? "Dec 31, 2025" : "Jan 1, 2026") + " at " + formatDate(1767225600, "jms") + "."])
     expectEvent("requestChat", args: [""])
@@ -100,8 +100,8 @@ test "A raw group request builds its localized title, measures styled runs and o
 test "A raw channel request chooses the channel phrase and preserves names" {
     scenario("channel")
     expect(element("request").text == "ليلى is an admin of Science 👩‍🔬, a channel you requested to join.")
-    expect(headerRequestData(panel, width).overflowY == 0)
-    expect(headerRequestData(panel, 160).overflowY == -22)
+    expect(headerRequestData(panel, width).height == 36)
+    expect(headerRequestData(panel, 160).height == 92)
     expect(headerRequestData(panel, width).spans[0] == ["text": "ليلى", "weight": "medium"])
     expect(headerRequestData(panel, width).spans[2] == ["text": "Science 👩‍🔬", "weight": "medium"])
     tap("request")
@@ -121,4 +121,12 @@ test "names with stars and brackets stay whole and bold" {
 test "the day of a request is written in the language of the app" {
     set(width: 380, panel: [...panel, "requester": "Alice", "chat": "Book Club", "timestamp": 1763380800])
     expect(headerRequestData(panel, width).info == "You received this message because you requested to join Book Club on Nov " + str(dateParts(1763380800).day) + ", 2025 at " + formatDate(1763380800, "jms") + ".")
+}
+
+test "a long name of a group stays inside the bar" {
+    scenario("longGroup")
+    expect(panelHeight(["kind": "requestchat"], panel, width, [:]) == 76)
+    expect(element("requestText").frame.height == 64)
+    expect(element("requestText").frame.y == 6)
+    expect(element("dismiss").frame.y == 26)
 }

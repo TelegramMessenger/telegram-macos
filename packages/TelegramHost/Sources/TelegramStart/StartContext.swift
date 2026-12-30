@@ -9,7 +9,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramMediaImages
 
 final class StartShared: AppShared, SharedAccountContextProtocol {
     let folder: StartFolder

@@ -64,6 +64,7 @@ package = Package(
         .testTarget(name: "AvatarEditorUITests", dependencies: [
             "AvatarEditorUI",
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "SharedCore", package: "SharedCore"),
         ] + macTests, exclude: portableOnly ? macOnlyTests : []),
     ]
 )

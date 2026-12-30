@@ -25,6 +25,8 @@ final class PipResumeTests: XCTestCase {
         let visible = CGRect(x: -1600, y: 80, width: 1550, height: 960)
         let inside = CGRect(x: -800, y: 280, width: 250, height: 140)
         XCTAssertEqual(pipAdjustedFrame(inside, in: visible), inside)
+        let releases = (1...100).map { inside.offsetBy(dx: 0, dy: visible.maxY - inside.maxY + CGFloat($0)) }
+        XCTAssertTrue(releases.allSatisfy { pipAdjustedFrame($0, in: visible).origin == CGPoint(x: -800, y: 870) })
         XCTAssertEqual(pipAdjustedFrame(CGRect(x: -265, y: 75, width: 250, height: 140), in: visible).origin, CGPoint(x: -330, y: 110))
         XCTAssertEqual(pipAdjustedFrame(CGRect(x: -1610, y: 120, width: 250, height: 140), in: visible).origin, CGPoint(x: -1570, y: 120))
     }

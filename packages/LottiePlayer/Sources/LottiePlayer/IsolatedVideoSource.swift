@@ -1,56 +1,16 @@
 import Foundation
-import LottieFrameStorage
 #if canImport(MacVideoPixels) && !LOOM_PORTABLE
 import MacVideoPixels
 #endif
 import MediaDecodeXPC
 import ColorPalette
 
-extension WebmExportReader {
-    init(path: String, layout: WebmFrameLayout, unpremultiply: Bool, cachedFps: Int, cacheFinished: Bool) {
-        let fallbackFps = cachedFps > 0 ? cachedFps : 30
-        guard !cacheFinished else {
-            self.init(fps: fallbackFps)
-            return
-        }
-        do { _ = try FileManager.default.attributesOfItem(atPath: path) } catch CocoaError.fileReadNoSuchFile {
-            self.init(fps: fallbackFps) { .end }
-            return
-        } catch {}
-        guard let source = IsolatedVideoSource.openAndWait(path: path) else {
-            self.init(fps: fallbackFps)
-            return
-        }
-        let fps = source.framerate > 0 ? source.framerate : fallbackFps
-        self.init(layout: layout, fps: fps, read: { () -> Read<MediaDecodeVideoFrame> in
-            switch source.takeFrame(loop: false) {
-            case let .value(frame): return .sample(frame)
-            case .waiting: return .waiting
-            case .end: return .end
-            case .failed: return .failed
-            }
-        }, onAvailable: { source.setOnAvailable($0) }) { frame, width, height, stride in
-            frame.pixels.bgra(width: width, height: height, bytesPerRow: stride, unpremultiply: unpremultiply)
-        }
-    }
-}
-
-private final class IsolatedVideoAvailability {
+final class IsolatedMediaCallback {
     private let lock = NSLock()
     private var callback: (() -> Void)?
 
-    func set(_ callback: (() -> Void)?) {
-        lock.lock()
-        self.callback = callback
-        lock.unlock()
-    }
-
-    func notify() {
-        lock.lock()
-        let callback = self.callback
-        lock.unlock()
-        callback?()
-    }
+    func set(_ callback: (() -> Void)?) { lock.withLock { self.callback = callback } }
+    func notify() { lock.withLock { callback }?() }
 }
 
 public final class IsolatedVideoSource {
@@ -59,7 +19,7 @@ public final class IsolatedVideoSource {
     public let framerate: Int
     private let stream: MediaDecodeStream
     private let buffer: MediaDecodePrefetch<MediaDecodeVideoFrame, MediaDecodeTimestamp?>
-    private let availability = IsolatedVideoAvailability()
+    private let availability = IsolatedMediaCallback()
 
     private init(stream: MediaDecodeStream, first: MediaDecodeVideoFrame, capacity: Int) {
         self.stream = stream
@@ -105,21 +65,43 @@ public final class IsolatedVideoSource {
     }
 
     public static func openAndWait(path: String) -> IsolatedVideoSource? {
-        let cancellation = MediaDecodeOpenCancellation()
-        let source: IsolatedVideoSource? = WebmExportReader.open { open(path: path, cancellation: cancellation, isCancelled: $0, completion: $1) }
-        if source == nil { cancellation.cancel() }
-        return source
+        openAndWait(data: Data(), path: path, timeout: 10, isCancelled: { false })
+    }
+
+    static func openAndWait(data: Data, path: String?, timeout: Double, isCancelled: @escaping () -> Bool) -> IsolatedVideoSource? {
+        let cancellation = MediaDecodeOpenCancellation(), ready = DispatchSemaphore(value: 0)
+        var opened: IsolatedVideoSource?
+        openIsolatedVideo(data: data, path: path, cancellation: cancellation, isCancelled: { cancellation.isCancelled || isCancelled() }) { source in
+            opened = source
+            ready.signal()
+        }
+        guard ready.wait(timeout: .now() + timeout) == .success, let opened else {
+            cancellation.cancel()
+            return nil
+        }
+        return opened
     }
 
     public static func open(path: String, hardware: Bool = false, capacity: Int = 1, patience: Double = 10, cancellation: MediaDecodeOpenCancellation? = nil, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (IsolatedVideoSource?) -> Void) {
+        open(makeInput: { IsolatedMediaFileInput(path: path, cancellation: cancellation).map { ($0, $0.size, $0.identity) } }, hardware: hardware, capacity: capacity, patience: patience, cancellation: cancellation, isCancelled: isCancelled, completion: completion)
+    }
+
+    public static func open(data: Data, hardware: Bool = false, capacity: Int = 1, patience: Double = 10, cancellation: MediaDecodeOpenCancellation? = nil, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (IsolatedVideoSource?) -> Void) {
+        open(makeInput: { IsolatedMediaDataInput(data: data).map { ($0, $0.size, $0.identity) } }, hardware: hardware, capacity: capacity, patience: patience, cancellation: cancellation, isCancelled: isCancelled, completion: completion)
+    }
+
+    private static func open(makeInput: @escaping () -> (any MediaDecodeInputSource, Int64, String)?, hardware: Bool, capacity: Int, patience: Double, cancellation: MediaDecodeOpenCancellation?, isCancelled: @escaping () -> Bool, completion: @escaping (IsolatedVideoSource?) -> Void) {
         let queue = DispatchQueue.global(qos: .userInitiated)
         queue.async {
-            guard !isCancelled(), let input = IsolatedMediaFileInput(path: path, cancellation: cancellation) else { completion(nil); return }
+            guard !isCancelled(), let (input, size, identity) = makeInput() else {
+                completion(nil)
+                return
+            }
             let deadline = DispatchTime.now() + patience
             var busy = MediaDecodeBackoff(initial: 0.01, maximum: 0.2)
             func attempt() {
                 guard !isCancelled() else { completion(nil); return }
-                openIsolatedMedia(input: input, audio: false, hardware: hardware, cancellation: cancellation) { result in
+                MediaDecodeClient.shared.open(input: input, size: size, identity: identity, audio: false, hardware: hardware, ignoreEditList: false, prefetchVideo: false, cancellation: cancellation) { result in
                     if case .failure(.busy) = result, !isCancelled(), DispatchTime.now() < deadline {
                         queue.asyncAfter(deadline: .now() + busy.next()) { attempt() }
                         return

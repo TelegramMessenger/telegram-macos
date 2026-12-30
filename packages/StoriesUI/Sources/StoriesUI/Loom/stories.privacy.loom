@@ -24,7 +24,8 @@ state caption = ""
 state entities = []
 state openingCaption = ""
 state openingEntities = []
-state unsaved = false from ui.unsaved(captionChanged())
+state openingChoice = nil
+state unsaved = false from ui.unsaved(captionChanged() || choiceChanged())
 state batchCaptions = []
 state previewAuthor = nil
 state previewImage = ""
@@ -39,6 +40,7 @@ state names = [:] from stories.audienceNames(audiences)
 state albums = [:] from stories.albums(mode == "create" && ready ? albumPeer : "")
 state pickedAlbums = []
 state albumPeer = ""
+state albumsBySender = [:]
 state expanded = false
 state pending = ""
 state openedAudience = []
@@ -50,6 +52,8 @@ func preferences(sender) = ["sendAs": sender, "selected": privacy.selected, "aud
 func creating() = mode == "create"
 func posting() = mode != "settings"
 func captionChanged() = caption != openingCaption || entities != openingEntities
+func choice() = [privacy.selected, audiences[privacy.selected] ?? []]
+func choiceChanged() = mode == "settings" && openingChoice != nil && choice() != openingChoice
 func hasPreview() = mode == "share" || mode == "upload"
 func senderId() = any(account.senders, p => p.id == privacy.sendAs) ? privacy.sendAs : account.self
 func dotted(text, limit) = count(text) > limit ? substring(text, 0, limit - 3) + "..." : text
@@ -88,7 +92,7 @@ on appear() {
 on change(name) {
     if name == "saved" || name == "account" || name == "limits" { emit("initialize") }
     if name == "account" && ready { emit("senderChanged") }
-    if name == "albums" && albums.peer == senderId() {
+    if name == "albums" && albums.peer == senderId() && count(albums.items) > 0 {
         pickedAlbums = filter(pickedAlbums, id => any(albums.items, album => album.id == id))
     }
 }
@@ -102,6 +106,7 @@ on initialize() {
         privacy = ["selected": rule.base ?? stored.selected ?? "everyone", "sendAs": creating() && initialSender != "" ? initialSender : posting() ? (stored.sendAs ?? account.self) : "",
                    "screenshots": !stored.forwardingDisabled, "pin": stored.pin ?? true, "audiences": audiences]
         ready = true
+        openingChoice = choice()
         albumPeer = senderId()
         emit("preferences")
     }
@@ -148,8 +153,9 @@ on setSender(id) {
 
 on senderChanged() {
     if albumPeer != senderId() {
+        albumsBySender[albumPeer] = pickedAlbums
         albumPeer = senderId()
-        pickedAlbums = []
+        pickedAlbums = albumsBySender[albumPeer] ?? []
     }
 }
 
@@ -228,14 +234,18 @@ on peoplePicked(ids) {
 }
 
 on toggle(id) {
-    if id == "screenshots" { privacy.screenshots = !privacy.screenshots }
-    if id == "pin" { privacy.pin = !privacy.pin }
-    emit("preferences")
+    if pending != "submit" {
+        if id == "screenshots" { privacy.screenshots = !privacy.screenshots }
+        if id == "pin" { privacy.pin = !privacy.pin }
+        emit("preferences")
+    }
 }
 
 on toggleAlbum(id) {
-    if contains(pickedAlbums, id) { pickedAlbums = filter(pickedAlbums, album => album != id) }
-    else { pickedAlbums.append(id) }
+    if pending != "submit" {
+        if contains(pickedAlbums, id) { pickedAlbums = filter(pickedAlbums, album => album != id) }
+        else { pickedAlbums.append(id) }
+    }
 }
 
 on primary() { emit("send") }
@@ -270,6 +280,7 @@ on submitted(result, detail) {
         } else if result == "changed" {
             audiences[detail.base] = detail.peers
             privacy.selected = detail.base
+            openingChoice = choice()
             ui.info(l10n("StoryPrivacy.ChangedElsewhere"))
         } else {
             emit("refused", result, detail)

@@ -409,6 +409,15 @@ test "a failed translation shows an error without enabling copy or send" {
     expectCall("translate.copyTranslation", count: 0)
 }
 
+test "a delayed prompt does not replace a proofreading request" {
+    scenario("style")
+    handle("input", args: ["custom_prompt", "Shorter"])
+    tap("tab_fix")
+    handle("promptChanged")
+    expect(data.customPrompt == "Shorter")
+    expectCall("translate.request", count: 1)
+}
+
 test "only the input editor with a send callback shows the secondary action" {
     set(data: ["isInputMode": true, "hasSend": true, "translated": "Hello", "isTranslating": false])
     expect(primaryButton().extraImage == "icon.sendMessageLarge" && primaryButton().enabled)
@@ -494,6 +503,15 @@ test "deleting the selected custom style in its editor returns to the original d
     expect(data.styleId == "" && count(data.styles) == 0)
     expectCall("translate.request", args: [3, "original", "en", "es", "", nil, false])
     expectCall("translate.deleteStyle", count: 0)
+}
+
+test "a refused language can be retried with Always Use on" {
+    scenario("style")
+    handle("restore", args: ["translate", "es", false, nil])
+    handle("pickTo", args: ["lang:de"])
+    handle("alwaysUseFailed")
+    handle("pickTo", args: ["lang:de"])
+    expectCall("translate.save", args: ["translate", "de", "", false], count: 2)
 }
 
 test "a deleted style leaves the list only when Telegram agrees" {

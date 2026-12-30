@@ -30,6 +30,19 @@ test "pinned previews preserve whole graphemes and supply the linked snippet" {
     expect(state("output").snippet == "Unavailable")
 }
 
+test "a pinned message that is gone leaves no empty quotes" {
+    handle("pinned", args: [["text": "", "restricted": nil, "author": "Ada"]])
+    expect(state("output") == ["text": "Ada pinned message", "snippet": ""])
+    handle("pinned", args: [["text": " \n", "author": "Ada"]])
+    expect(state("output").text == "Ada pinned message")
+    handle("pinned", args: [["text": "Rig", "restricted": "", "author": "Ada"]])
+    expect(state("output").text == "Ada pinned message")
+    handle("pinned", args: [["text": "", "restricted": "Unavailable", "author": "Ada"]])
+    expect(state("output").text == "Ada pinned \"Unavailable\"")
+    handle("pinned", args: [["text": "0", "author": "Ada"]])
+    expect(state("output") == ["text": "Ada pinned \"0\"", "snippet": "0"])
+}
+
 test "missing authors suppress timers and the current account takes priority over group mode" {
     handle("timer", args: [["hasAuthor": false, "seconds": 60, "channel": true]])
     expect(state("output") == nil)
@@ -104,6 +117,17 @@ test "only incoming private requests can be answered through their deadline" {
     expect(output.request == nil)
     handle("copyProtection", args: [["author": "Ada", "privateChat": true, "incoming": false, "disabled": true, "expired": false, "timestamp": 1000, "period": 200, "now": 1100]])
     expect(output.request == nil)
+}
+
+test "an open sharing request lists what it covers in the chat and stays short elsewhere" {
+    handle("copyProtection", args: [["author": "Ada", "privateChat": true, "incoming": true, "previous": false, "disabled": true, "expired": false, "timestamp": 1000, "period": 200, "now": 1200]])
+    expect(output.details == "Ada would like to disable sharing in this chat, which includes:\nForwarding messages\nSaving photos and videos\nCopying messages\nTaking screenshots" && output.text == "Ada would like to disable sharing")
+    handle("copyProtection", args: [["byAccount": true, "privateChat": true, "incoming": false, "previous": true, "disabled": false, "expired": false, "timestamp": 1000, "period": 200, "now": 1200]])
+    expect(output.details == "You would like to enable sharing in this chat, which includes:\nForwarding messages\nSaving photos and videos\nCopying messages\nTaking screenshots" && output.text == "You would like to enable sharing")
+    handle("copyProtection", args: [["author": "Ada", "privateChat": true, "incoming": true, "previous": false, "disabled": true, "expired": false, "timestamp": 1000, "period": 200, "now": 1201]])
+    expect(output.details == nil && output.text == "Sharing request has expired")
+    handle("copyProtection", args: [["author": "Ada", "disabled": true]])
+    expect(output.details == nil && output.text == "Ada disabled sharing in this chat")
 }
 
 test "a finished call has no join action and scheduled calls keep the author marker" {
@@ -329,6 +353,52 @@ test "suggested refunds preserve deletion priority and linked channel capabiliti
     expect(state("output") == "Suggested post was refunded due to insufficient balance")
     handle("suggestedPostSuccess", args: [["channel": "Test", "amount": "2 TON"]])
     expect(state("output") == "**Test** received **2 TON** for publishing this post")
+}
+
+test "an approved post tells its sender when it appears, what it costs, when the channel is paid and when the price comes back" {
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": "20 Stars", "currency": "stars", "canManage": false, "incoming": true]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 Your post will be automatically published on Ada News " + postDate(1768478400) + ".\n\n💰 You have been charged 20 Stars.\n\n⌛️ Ada News will receive your Stars once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, your Stars will be refunded.")
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": nil, "amount": "2 TON", "currency": "ton", "canManage": false, "incoming": true]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n💰 You have been charged 2 TON.\n\n⌛️ Ada News will receive TON once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, your TON will be refunded.")
+}
+
+test "an approved post tells the channel that the user pays" {
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": "20 Stars", "currency": "stars", "canManage": true, "incoming": false]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 The post will be automatically published on Ada News " + postDate(1768478400) + ".\n\n💰 The user has been charged 20 Stars.\n\n⌛️ Ada News will receive Stars once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, the user's Stars will be refunded.")
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": nil, "amount": "2 TON", "currency": "ton", "canManage": true, "incoming": false]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n💰 The user has been charged 2 TON.\n\n⌛️ Ada News will receive TON once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, the user's TON will be refunded.")
+}
+
+test "an approved free post speaks of no payment" {
+    expect(split(postDate(1768478400), " at ")[0] == "Jan " + str(dateParts(1768478400).day))
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": nil, "currency": nil, "canManage": false, "incoming": true]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 Your post will be automatically published on Ada News " + postDate(1768478400) + ".")
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": nil, "currency": nil, "canManage": true, "incoming": false]])
+    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 The post will be automatically published on Ada News " + postDate(1768478400) + ".")
+    handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": nil, "amount": nil, "currency": nil, "canManage": false, "incoming": true]])
+    expect(state("output") == "**🤝 Agreement reached!**")
+}
+
+test "a rejected post shows the comment and who rejected it" {
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": "Not this week", "canManage": false, "incoming": true]])
+    expect(state("output") == "**❌ Rejected**\n\n**Ada News** rejected your message with the comment:\n\nNot this week")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": " ", "canManage": false, "incoming": true]])
+    expect(state("output") == "**❌ Rejected**\n\n**Ada News** rejected your post.")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": "Not this week", "canManage": true, "incoming": false]])
+    expect(state("output") == "**❌ Rejected**\n\nYou rejected the post with the following comment:\n\nNot this week")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": nil, "canManage": true, "incoming": false]])
+    expect(state("output") == "**❌ Rejected**\n\nYou rejected the post.")
+}
+
+test "a post without enough funds names whose balance is short and in which currency" {
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "stars", "canManage": false, "incoming": true]])
+    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post your message, because you did not have enough Stars.")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "ton", "canManage": false, "incoming": true]])
+    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post your message, because you did not have enough TON.")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "stars", "canManage": true, "incoming": false]])
+    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post the message, because the user did not have enough Stars.")
+    handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "ton", "canManage": true, "incoming": false]])
+    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post the message, because the user did not have enough TON.")
 }
 
 test "free-message notice preserves the exact peer link range" {

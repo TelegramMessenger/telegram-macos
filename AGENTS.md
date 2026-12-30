@@ -109,7 +109,7 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 | `Localization` | The lookup runtime behind the per-target `L` accessors that `tools/l10n gen` writes |
 | `TelegramTheme` | The `theme` global, `TelegramPresentationTheme`, `deliverOnPrepareQueue` |
 | `ColorPalette`, `TelegramIconsTheme` | Palette colors and `theme.icons` |
-| `InAppSettings` | App preferences stored in Postbox, `FastSettings` |
+| `InAppSettings` | `DeviceSettings`, `AccountPreferences` and other app preferences |
 | `TelegramUtils` | Telegram helpers shared by many features (formatting, peer status text, `bestWindow`) |
 | `FoundationUtils`, `Strings`, `DateUtils`, `ObjcUtils` | Pure helpers with no Telegram UI |
 | `TelegramMedia`, `TelegramMediaResources` | Players, media fetching and saving, media resources |

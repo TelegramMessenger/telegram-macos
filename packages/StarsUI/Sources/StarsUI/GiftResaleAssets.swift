@@ -26,8 +26,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     private let cards: GiftCardsLoom
     private let images: MarketplaceAttributeImages
     var owned: [String: OwnedGift] = [:]
-    var unlisted: [String: StarGift.UniqueGift] = [:]
-    var listings: [String: StarGift.UniqueGift] = [:]
+    var unlisted: [String: StarGift.UniqueGift] = [:], listings: [String: StarGift.UniqueGift] = [:]
     var attributes: [String: StarGift.UniqueGift.Attribute] = [:]
     var collectionIds: Set<Int64> = [], selectedCollections: [Int64] = []
     var resale: ResaleGiftsContext?
@@ -52,9 +51,10 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.state.merge(["craft": .bool(craftGiftsContext != nil), "backingScale": .double(Double(System.backingScale))]) { $1 }
-        (screen.layers, screen.images) = (cards.layers, images.source(fallback: cards.images))
+        screen.state["craft"] = .bool(craftGiftsContext != nil)
+        (screen.layers, screen.images) = (cards.gridLayers, images.source(fallback: cards.images))
     }
+    public func attach(_ screen: LoomScreenController) { screen.hostModal?.onAppear = GiftCardsLoom.prepareGrid }
 
     public func finish(_ result: Value) {
         guard let accepted, accepted.id == result.asString else { return }
@@ -101,7 +101,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
         var options = LoomMenuOptions()
         options.images = images.source()
         view.withMenu(options) {
-            _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, pick: { call.send(event, [$0.reply]) })
+            _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, placement: view.value(of: "filterPlacement") ?? .null, pick: { call.send(event, [$0.reply]) })
         }
     }
     func picker(_ event: String, _ request: LoomRecord, _ call: LoomCall) {

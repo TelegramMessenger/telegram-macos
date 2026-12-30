@@ -1,7 +1,5 @@
 import AppKit
 import ColorPalette
-import LoomCompiler
-import LoomCore
 import LoomUI
 @testable import TelegramTheme
 import TelegramIconsTheme

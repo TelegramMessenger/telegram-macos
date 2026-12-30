@@ -56,7 +56,7 @@ open class ShareObject {
     open var canSelectCommunity: Bool { false }
     open func attributes(_ peerId: EnginePeer.Id, sendPaidMessageStars: StarsAmount?) -> [EngineMessage.Attribute] {
         var attributes:[EngineMessage.Attribute] = []
-        if FastSettings.isChannelMessagesMuted(peerId, account: context.peerId) || withoutSound {
+        if AccountPreferences(context.account.id.int64).isChannelMessagesMuted(peerId) || withoutSound {
             attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
         }
         if let date = scheduleDate {

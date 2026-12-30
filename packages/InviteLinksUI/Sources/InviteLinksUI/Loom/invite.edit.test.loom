@@ -368,6 +368,18 @@ test "an approved link keeps its exact expiry editable and omits its usage limit
     expectCall("peers.createInviteLink", args: [peerId, ["title": nil, "expireDate": 1766406600, "usageLimit": nil, "requestNeeded": true, "stars": nil]], count: 1)
 }
 
+test "Create asks for another expiry after a custom date passes" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""])
+    handle("appear")
+    handle("datePicked", args: [1765799999])
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 0)
+    expectCall("ui.pickDate", count: 1)
+    handle("datePicked", args: [1765807200])
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 1)
+}
+
 test "a date exactly one week ahead does not pin the relative week" {
     handle("datePicked", args: [1766404800])
     expect(periodSteps() == [3600, 86400, week(), "custom", never()])
@@ -432,4 +444,28 @@ test "a late invite edit reply cannot close the timed-out page" {
     expect(!saving && !saved && hasDraft() && name == "Friends Fest 2")
     expectCall("ui.done", count: 0)
     expectCall("ui.info", count: 1)
+}
+
+test "Save asks for another expiry when editing picks a custom date that has passed" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], clock: 1765800000)
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": 1765886400, "limit": nil, "joined": 0, "price": nil])
+    handle("appear")
+    handle("datePicked", args: [1765799999])
+    handle("primary")
+    expectCall("peers.editInviteLink", count: 0)
+    expectCall("ui.shake", args: ["expiry"], count: 1)
+    expectCall("ui.pickDate", count: 1)
+    handle("datePicked", args: [1765807200])
+    handle("primary")
+    expectCall("peers.editInviteLink", args: ["100", "https://t.me/+AbC", ["title": nil, "expireDate": 1765807200, "usageLimit": nil, "requestNeeded": nil]], count: 1)
+}
+
+test "Save still renames an invite whose unchanged expiry has passed" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], clock: 1765800000)
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": 1765800010, "limit": nil, "joined": 0, "price": nil])
+    handle("appear")
+    set(clock: 1765800100, fixedExpiry: 1765799999, initial: ["date": 1765799999, "count": never(), "approval": false, "title": "VIP"], name: "Partners")
+    handle("primary")
+    expectCall("ui.pickDate", count: 0)
+    expectCall("peers.editInviteLink", args: ["100", "https://t.me/+AbC", ["title": "Partners", "expireDate": nil, "usageLimit": nil, "requestNeeded": nil]], count: 1)
 }

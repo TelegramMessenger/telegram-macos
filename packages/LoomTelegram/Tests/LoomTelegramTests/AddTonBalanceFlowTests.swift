@@ -1,13 +1,32 @@
 import XCTest
 import LoomCore
-import LoomCompiler
 import LoomTelegram
 
-final class AddTonBalanceFlowTests: XCTestCase {
-    func testFundingModalDisplaysTheAmountAndOpensFragmentOnce() throws {
+final class AddTonBalanceFlowTests: XCTestCase, LoomEnvironment {
+    let loomLocale = Locale(identifier: "en_US")
+    private let translations = DefaultEnvironment()
+    private lazy var libraries = LoomTelegramLibraries.registry()
+    private let amount: Value = .int(1_234_567_890_123)
+
+    func localized(_ key: String) -> String { translations.localized(key) }
+
+    private func session(strings: [String: String]) throws -> LoomRustSession {
         let file = featureLoomFile("WalletUI/Sources/WalletUI/Loom/ton.add_funds.loom")
-        let libraries = LoomTelegramLibraries.registry()
-        let amount: Value = .int(1_234_567_890_123)
+        let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
+        XCTAssertEqual(doc.title, "Fragment.Ton.AddFunds.Title")
+        XCTAssertEqual(doc.meta["presentation"], .string("modal"))
+        XCTAssertEqual(doc.meta["button"], .string("Fragment.Ton.AddFunds.Action"))
+        XCTAssertEqual(doc.meta["closeButton"], .bool(true))
+        XCTAssertEqual(doc.meta["returnKey"], .string("primary"))
+        XCTAssertEqual(doc.meta["analytics"], .string("ton.add_funds"))
+
+        translations.strings = strings
+        let runtime = LoomRustSession(document: doc, environment: self, initialState: ["tonAmount": amount], libraries: libraries, trust: .app)
+        _ = runtime.flush()
+        return runtime
+    }
+
+    func testFundingModalDisplaysTheAmountAndOpensFragmentOnce() throws {
         var actions: [String] = []
         libraries.implementAction("ui.done") { args, _ in
             XCTAssertTrue(args.isEmpty)
@@ -17,21 +36,12 @@ final class AddTonBalanceFlowTests: XCTestCase {
             XCTAssertEqual(args, [.string("https://fragment.com/ads/topup")])
             actions.append("link")
         }
-        let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
-        XCTAssertEqual(doc.title, "Fragment.Ton.AddFunds.Title")
-        XCTAssertEqual(doc.meta["presentation"], .string("modal"))
-        XCTAssertEqual(doc.meta["button"], .string("Fragment.Ton.AddFunds.Action"))
-        XCTAssertEqual(doc.meta["closeButton"], .bool(true))
-        XCTAssertEqual(doc.meta["returnKey"], .string("primary"))
-        XCTAssertEqual(doc.meta["analytics"], .string("ton.add_funds"))
 
-        let environment = DefaultEnvironment(strings: [
+        let runtime = try session(strings: [
             "Fragment.Ton.AddFunds.Header.Amount": "%1$@ TON Needed",
             "Fragment.Ton.AddFunds.Header.Info": "You can add funds to your balance via the third-party platform Fragment.",
             "Fragment.Ton.AddFunds.Link": "https://fragment.com/ads/topup",
         ])
-        let runtime = LoomRustSession(document: doc, environment: environment, initialState: ["tonAmount": amount], libraries: libraries, trust: .app)
-        _ = runtime.flush()
         var header: Element?
         var sticker: Element?
         func visit(_ element: Element) {
@@ -57,23 +67,13 @@ final class AddTonBalanceFlowTests: XCTestCase {
     }
 
     func testLegacyRawL10nKeysAndMediaOrder() throws {
-        let file = featureLoomFile("WalletUI/Sources/WalletUI/Loom/ton.add_funds.loom")
-        let libraries = LoomTelegramLibraries.registry()
-        let amount: Value = .int(1_234_567_890_123)
         var actions: [String] = []
         libraries.implementAction("ui.done") { _, _ in actions.append("done") }
         libraries.implementAction("navigate.link") { args, _ in actions.append("link:\(args.first?.text ?? "")") }
 
-        let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
-        XCTAssertEqual(doc.title, "Fragment.Ton.AddFunds.Title")
-        XCTAssertEqual(doc.meta["button"], .string("Fragment.Ton.AddFunds.Action"))
-        XCTAssertEqual(doc.meta["closeButton"], .bool(true))
-
-        let environment = DefaultEnvironment(strings: [
+        let runtime = try session(strings: [
             "Fragment.Ton.AddFunds.Header.Amount": "Fragment.Ton.AddFunds.Header.Amount:%1$@",
         ])
-        let runtime = LoomRustSession(document: doc, environment: environment, initialState: ["tonAmount": amount], libraries: libraries, trust: .app)
-        _ = runtime.flush()
 
         var items: [String] = []
         runtime.root.forEachDescendant { element in

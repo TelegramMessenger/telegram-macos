@@ -114,7 +114,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
         let environment = DefaultEnvironment(strings: ["Lockdown.Blocked.WebEmbeds": message])
         let pageTheme = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
         for (page, expected) in [(blocked, [message]), (allowed, [])] {
-            let runtime = LoomRustSession(document: document, environment: environment, initialState: ["doc": .record(LoomRecord(page.document(theme: pageTheme, ring: .black)))], lazy: false, trust: .app)
+            let runtime = LoomRustSession(document: document, environment: environment, initialState: ["doc": .record(page.document(theme: pageTheme, ring: .black))], lazy: false, trust: .app)
             _ = runtime.flush()
             var texts: [String] = []
             runtime.root.forEachDescendant { element in

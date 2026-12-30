@@ -11,11 +11,9 @@ import ImageCanvasUI
 import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
-import LoomCore
 import LoomUI
 import PeerModerationUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -25,7 +23,7 @@ import WebAppUI
 
 extension AppHooks {
     static func connectChatPages() {
-        var loadingPhotos = Set<MediaId>()
+        var loadingPhotos = Set<EngineMedia.Id>()
         ChatNavigationHooks.openPhotoEditor = { context, image in
             guard loadingPhotos.insert(image.imageId).inserted else { return }
             openSuggestedPhotoEditor(context: context, image: image) { loadingPhotos.remove(image.imageId) }
@@ -44,7 +42,7 @@ extension AppHooks {
     static func connectModeration() {
         PeerModerationHooks.makeTagPreviewItem = { width, context, participant, tag, previewMessage, presentation, getGradientOffsetRect in
             let peer = participant.peer._asPeer()
-            let groupPeerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
+            let groupPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
             let groupPeer = TelegramGroup(id: groupPeerId, title: "", photo: [], participantCount: 0, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
 
             let chatInteraction = ChatInteraction(chatLocation: .peer(groupPeerId), context: context, isLogInteraction: true, disableSelectAbility: true)
@@ -52,16 +50,16 @@ extension AppHooks {
             chatInteraction.isMemberTagPreview = true
             chatInteraction.getGradientOffsetRect = getGradientOffsetRect
 
-            let fromUser = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(peer.id.id._internalGetInt64Value() % 7 * 100)), accessHash: nil, firstName: peer.compactDisplayTitle, lastName: "", username: nil, phone: nil, photo: peer.profileImageRepresentations, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: peer.emojiStatus, usernames: [], storiesHidden: nil, nameColor: peer.nameColor, backgroundEmojiId: peer.backgroundEmojiId, profileColor: peer.profileColor, profileBackgroundEmojiId: peer.profileBackgroundEmojiId, subscriberCount: nil, verificationIconFileId: nil)
+            let fromUser = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(peer.id.id._internalGetInt64Value() % 7 * 100)), accessHash: nil, firstName: peer.compactDisplayTitle, lastName: "", username: nil, phone: nil, photo: peer.profileImageRepresentations, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: peer.emojiStatus, usernames: [], storiesHidden: nil, nameColor: peer.nameColor, backgroundEmojiId: peer.backgroundEmojiId, profileColor: peer.profileColor, profileBackgroundEmojiId: peer.profileBackgroundEmojiId, subscriberCount: nil, verificationIconFileId: nil)
 
             let rank = tag.isEmpty ? nil : tag
             let badgeType: AdminBadgeType = switch participant.participant {
             case .creator: .owner
             case let .member(_, _, admin, _, _, _): admin == nil ? .none : .admin
             }
-            let message = Message(stableId: 0, stableVersion: 0, id: MessageId(peerId: groupPeerId, namespace: 0, id: 0), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: 60 * 22 + 60 * 60 * 18, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: fromUser, text: previewMessage, attributes: [], media: [], peers: SimpleDictionary([fromUser.id: fromUser, groupPeerId: groupPeer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let message = EngineRawMessage(stableId: 0, stableVersion: 0, id: EngineMessage.Id(peerId: groupPeerId, namespace: 0, id: 0), globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil, timestamp: 60 * 22 + 60 * 60 * 18, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: fromUser, text: previewMessage, attributes: [], media: [], peers: EngineSimpleDictionary([fromUser.id: fromUser, groupPeerId: groupPeer]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
 
-            let entry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(message), true, presentation.bubbled ? .bubble : .list, .Full(rank: rank, rankType: rank != nil ? badgeType : .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
+            let entry: ChatHistoryEntry = .MessageEntry(message, EngineMessage.Index(message), true, presentation.bubbled ? .bubble : .list, .Full(rank: rank, rankType: rank != nil ? badgeType : .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
 
             return ChatMessagePreview.makeRow(CGSize(width: width + 40, height: 0), entry: entry, interaction: chatInteraction, presentation: presentation)
         }
@@ -72,7 +70,7 @@ public func avatarPhotoResource(_ path: String) -> EngineMediaResource {
     EngineMediaResource(LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max)))
 }
 
-public func uploadAvatarPhoto(context: any AccountContextProtocol, peerId: PeerId?, path: String) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> {
+public func uploadAvatarPhoto(context: any AccountContextProtocol, peerId: EnginePeer.Id?, path: String) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> {
     let resource = avatarPhotoResource(path)
     let sizes: (EngineMediaResource, [TelegramMediaImageRepresentation]) -> Signal<[Int: Data], NoError> = { mapResourceToAvatarSizes(engine: context.engine, resource: $0, representations: $1) }
     if let peerId {
@@ -81,7 +79,7 @@ public func uploadAvatarPhoto(context: any AccountContextProtocol, peerId: PeerI
     return context.engine.accountData.updateAccountPhoto(resource: resource, videoResource: nil, videoStartTimestamp: nil, markup: nil, mapResourceToAvatarSizes: sizes)
 }
 
-private func editAvatar(context: any AccountContextProtocol, peerId: PeerId?, path: String, image: ImageDecodeImage?) {
+private func editAvatar(context: any AccountContextProtocol, peerId: EnginePeer.Id?, path: String, image: ImageDecodeImage?) {
     let upload = MetaDisposable()
     func apply(_ signal: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>) {
         upload.set((signal |> deliverOnMainQueue).start(next: { result in
@@ -131,12 +129,12 @@ private func editAvatar(context: any AccountContextProtocol, peerId: PeerId?, pa
 private func openSuggestedPhotoEditor(context: any AccountContextProtocol, image: TelegramMediaImage, finished: @escaping () -> Void) {
     let video = image.videoRepresentations.last
     let resource = video?.resource ?? image.representationForDisplayAtSize(.init(640, 640))?.resource
-    let data = resource.map { context.account.postbox.mediaBox.resourceData($0) } ?? .complete()
+    let data = resource.map { context.engine.resources.data(resource: EngineMediaResource($0)) } ?? .complete()
     let progress = LoomSpinnerBinding.current
-    let ready = data |> filter { $0.complete } |> take(1) |> deliverOnMainQueue |> afterDisposed(finished)
+    let ready = data |> filter(\.isComplete) |> take(1) |> deliverOnMainQueue |> afterDisposed(finished)
     let download = withLoomSpinner(ready, progress: progress, window: context.window, delay: LoomSpinnerBinding.control).start(next: { data in
         let ext = video == nil ? ".jpeg" : ".mp4"
-        guard let path = MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: data.storagePath.nsstring.lastPathComponent + ext) else { return }
+        guard let path = EngineMediaBoxContent.temporaryCopy(path: data.storagePath, fileName: data.storagePath.nsstring.lastPathComponent + ext) else { return }
         if video != nil {
             editAvatar(context: context, peerId: nil, path: path, image: nil)
         } else {
@@ -149,7 +147,7 @@ private func openSuggestedPhotoEditor(context: any AccountContextProtocol, image
     progress?.bind(download)
 }
 
-private func setPeerPhotoFromPanel(context: any AccountContextProtocol, peerId: PeerId) {
+private func setPeerPhotoFromPanel(context: any AccountContextProtocol, peerId: EnginePeer.Id) {
     FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts, allowMultiple: false, for: context.window, completion: { paths in
         guard let path = paths?.first else { return }
         isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in

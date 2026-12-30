@@ -260,6 +260,10 @@ fn after<'a>(text: &'a str, prefix: &str, count: usize) -> Option<&'a str> {
 }
 
 pub fn file_url(uri: &str, is_directory: bool) -> Option<String> {
+    Some(file_path_url(&file_path(uri)?, is_directory))
+}
+
+fn file_path(uri: &str) -> Option<Cow<'_, str>> {
     after(uri, "file:/", 6)?;
     let lower = uri.to_lowercase();
     if has(&lower, "%2f") || has(uri, "?") || has(uri, "#") {
@@ -276,20 +280,16 @@ pub fn file_url(uri: &str, is_directory: bool) -> Option<String> {
     if !matches!(canonical(&rest[..slash].to_lowercase()).as_ref(), "" | "localhost") {
         return None;
     }
-    let path = percent_decoded(&rest[slash..]).filter(|path| !has(path, "\0"))?;
-    Some(file_path_url(&path, is_directory))
+    percent_decoded(&rest[slash..]).filter(|path| !has(path, "\0"))
 }
 
-fn mozilla_links(data: &[u8]) -> Option<Vec<String>> {
+fn mozilla_text(data: &[u8]) -> Option<String> {
     let (pairs, rest) = data.as_chunks::<2>();
     if !rest.is_empty() {
         return None;
     }
     let units = pairs.iter().map(|&pair| u16::from_le_bytes(pair));
-    let text: String = char::decode_utf16(units).collect::<Result<_, _>>().ok()?;
-    let text = text.trim_start_matches('\u{feff}');
-    let list = text.split_once('\0').map_or(text, |(list, _)| list);
-    Some(list.lines().step_by(2).filter_map(web_url).collect())
+    char::decode_utf16(units).collect::<Result<_, _>>().ok()
 }
 
 fn is_blank(letter: char) -> bool {
@@ -299,23 +299,46 @@ fn is_blank(letter: char) -> bool {
     )
 }
 
-pub fn links(data: &[u8], format: &str) -> Links {
-    let mut found = Links::default();
-    if is_mozilla(format) {
-        found.web = mozilla_links(data).unwrap_or_default();
-        return found;
+pub enum Link<'a> {
+    File(&'a str, bool),
+    Web { original: &'a str, url: String },
+}
+
+pub fn read(data: &[u8], mozilla: bool, mut visit: impl FnMut(Link<'_>)) {
+    fn web(original: &str, visit: &mut impl FnMut(Link<'_>)) {
+        if let Some(url) = web_url(original) {
+            visit(Link::Web { original, url });
+        }
+    }
+    if mozilla {
+        if let Some(text) = mozilla_text(data) {
+            let text = text.trim_start_matches('\u{feff}');
+            let list = text.split_once('\0').map_or(text, |(list, _)| list);
+            for uri in list.lines().step_by(2) {
+                web(uri, &mut visit);
+            }
+        }
+        return;
     }
     for line in data.split(|&byte| byte == b'\n' || byte == b'\r').filter(|line| !line.is_empty()) {
         let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
         let Ok(line) = std::str::from_utf8(line) else { continue };
         let uri = line.trim_matches(is_blank);
         let directory = uri.ends_with('/') && (uri.is_ascii() || clusters(uri).last() == Some("/"));
-        if let Some(file) = file_url(uri, directory) {
-            found.files.push(file);
-        } else if let Some(url) = web_url(uri) {
-            found.web.push(url);
+        if let Some(path) = file_path(uri) {
+            visit(Link::File(&path, directory));
+        } else {
+            web(uri, &mut visit);
         }
     }
+}
+
+pub fn links(data: &[u8], format: &str) -> Links {
+    let mut found = Links::default();
+    read(data, is_mozilla(format), |link| match link {
+        Link::File(path, directory) => found.files.push(file_path_url(path, directory)),
+        Link::Web { url, .. } => found.web.push(url),
+    });
     found
 }
 

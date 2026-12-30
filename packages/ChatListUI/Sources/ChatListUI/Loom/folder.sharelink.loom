@@ -132,8 +132,10 @@ on linkAction(action) {
 }
 
 on renamed(name) {
-    draftTitle = name
-    modalTitle = name == "" ? "ShareFolder.Title" : name
+    if !pending && name != nil {
+        draftTitle = name
+        modalTitle = name == "" ? "ShareFolder.Title" : name
+    }
 }
 
 on primary() {
@@ -141,7 +143,7 @@ on primary() {
         let selected = selectedIds()
         if count(selected) == 0 {
             emit("confirmDelete")
-        } else if draftTitle != link.title || count(selected) != count(link.peers) || !all(selected, id => contains(link.peers, id)) {
+        } else if draftTitle != (link.title ?? "") || count(selected) != count(link.peers) || !all(selected, id => contains(link.peers, id)) {
             pending = true
             emit("refreshButton")
             try {
@@ -188,10 +190,6 @@ on requestFailed(error) {
     }
 }
 
-component InvitationActionButton(title, id) {
-    TextButton(title: title, weight: "medium", color: "accentText", background: "accent", radius: 10, width: 131, height: 40).id(id)
-}
-
 component InvitationLink(url) {
     Card(trailing: 0) {
         VStack(spacing: 12) {
@@ -206,9 +204,9 @@ component InvitationLink(url) {
                 .accessibility(l10n("VoiceOver.Common.Link"), value: linkLabel(url))
                 .id("link").onTap { emit("copy") }
             HStack(spacing: 10) {
-                InvitationActionButton(title: l10n("ManageLinks.Context.Copy"), id: "copy").onTap { emit("copy") }
-                InvitationActionButton(title: l10n("ManageLinks.Context.Share"), id: "share").onTap { emit("share") }
-            }.fillWidth()
+                InviteLinkButton(title: l10n("ManageLinks.Context.Copy"), id: "copy").onTap { emit("copy") }
+                InviteLinkButton(title: l10n("ManageLinks.Context.Share"), id: "share").onTap { emit("share") }
+            }.frame(width: 272)
         }.padding(h: rowInset, v: 12)
     }.onMenu { emit("linkMenu") }.id("linkMenu")
 }

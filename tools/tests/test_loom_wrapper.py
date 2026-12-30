@@ -228,41 +228,121 @@ fi
                     check_cached()
 
     def test_only_standalone_rust_test_edits_reuse_the_cli(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root, path = self.prepare_wrapper(folder)
-            test = root / "rust/widget-wire/tests/request.rs"
+        self.check_standalone("tests/request.rs")
+
+    def test_only_standalone_rust_example_edits_reuse_the_cli(self):
+        self.check_standalone("examples/compare.rs", "x86_64-unknown-linux-gnu")
+
+    def test_bridge_dependencies_without_a_hash(self):
+        self.check_standalone("tests/request.rs", "aarch64-apple-darwin")
+
+    def test_nested_rust_modules_reuse_the_cli_only_when_unused(self):
+        for relative in ("tests/position_suite/change_location_tests.rs", "examples/compare/speed.rs",
+                         "tests/position_suite/support/mod.rs"):
+            with self.subTest(relative=relative):
+                self.check_standalone(relative)
+
+    def check_standalone(self, relative, target=""):
+        with tempfile.TemporaryDirectory(prefix="Cargo workspace ") as folder:
+            darwin = target.endswith("-apple-darwin")
+            if darwin:
+                root, path = self.prepare_wrapper(folder, "Darwin", "libloom_bridge.dylib")
+            else:
+                root, path = self.prepare_wrapper(folder)
+            test = root / "rust/widget-wire" / relative
+            nested = test.parent / "common/mod.rs"
             source = root / "rust/app/src/lib.rs"
-            deps = root / "rust/target/release/libtelegram_rust.d"
-            for file in (test, source, deps):
+            deps = root / "rust/target" / target / "release/libtelegram_rust.d"
+            bridge = root / "packages/Loom/rust/bridge/src/lib.rs"
+            archive = deps.with_suffix(".dylib" if darwin else ".a")
+            for file in (test, nested, source, deps, bridge):
                 file.parent.mkdir(parents=True, exist_ok=True)
             (root / "rust/.gitignore").write_text("/target/\n")
             source.write_text("first")
             test.write_text("first")
-            deps.write_text(f"bridge: {source}\n")
-            subprocess.run(["git", "add", "--", test, source], cwd=root, check=True)
+            nested.write_text("first")
+            bridge.write_text("bridge")
+            archive.write_text("archive")
+            report = root / "inputs"
+            with (root / "rust/app/build.sh").open("a") as build:
+                build.write(f'if [ -f "{report}" ]; then cp "{report}" "{deps}"; fi\n')
+
+            def rule(*inputs):
+                return str(archive) + ": " + " ".join(str(p).replace(" ", "\\ ") for p in inputs) + "\n"
+
+            module = source.with_name("module.rs")
+            module.write_text("module")
+            rustc = deps.parent / "deps" / ("telegram_rust.d" if darwin else "telegram_rust-1.d")
+            rustc.parent.mkdir()
+            write_script(path / "cargo", 'echo telegram_rust; echo loom_bridge\n')
+            rustc.write_text(rule(source))
+            (rustc.parent / "libunrelated-1.rlib").touch()
+            (rustc.parent / "unrelated-1.d").write_text(rule(nested))
+            (rustc.parent / "libloom_bridge-1.rlib").touch()
+            (rustc.parent / "loom_bridge-1.d").write_text(rule(bridge, module))
+            complete = rule(source, bridge, module)
+            report.write_text(complete)
+            subprocess.run(["git", "add", "--", test, nested, source], cwd=root, check=True)
 
             def cached(expected):
                 result = self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1")
                 self.assertEqual(result.returncode, expected, result.stderr)
 
             self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+            added = test.with_name("new.rs")
+            added.write_text("new")
+            cached(3)
+            added.unlink()
+            test.chmod(0o755)
+            cached(3)
+            test.chmod(0o644)
             test.write_text("second")
             cached(0)
             subprocess.run(["git", "add", "--", test], cwd=root, check=True)
             cached(0)
+            partials = (rule(source, bridge, source.parent), rule(source, bridge))
+            for partial in partials:
+                deps.write_text(partial)
+                cached(3)
+            deps.write_text(complete)
+            cached(0)
+            if darwin:
+                hashed = rustc.with_name("telegram_rust-1.d")
+                for extra_input in (None, rustc, hashed):
+                    with self.subTest(extra_input=extra_input):
+                        for record in (rustc, hashed):
+                            record.write_text(rule(source, test) if record == extra_input else rule(source))
+                        self.assertEqual(self.run_wrapper(root, path, LOOM_FORCE_BUILD="1").returncode, 0)
+                        test.write_text("third")
+                        cached(3 if extra_input else 0)
+                        test.write_text("second")
+                hashed.unlink()
             test.unlink()
             cached(3)
             test.symlink_to(source)
             cached(3)
             test.unlink()
             test.write_text("second")
-            source.write_text('include!("../../widget-wire/tests/request.rs");')
+            source.write_text(f'include!("../../widget-wire/{relative}");')
             cached(3)
-            deps.write_text(f"bridge: {source} {test}\n")
+            report.write_text(rule(source, bridge, module, nested))
             self.assertEqual(self.run_wrapper(root, path).returncode, 0)
-            cached(0)
-            test.write_text("third")
+            nested.write_text("second")
             cached(3)
+            nested.write_text("first")
+            for info in (*partials, rule(source, bridge, module, test), rule(source, bridge, module, test.parent),
+                         complete + "other: foo\n", rule(source), complete.rstrip(), None):
+                with self.subTest(info=info):
+                    test.write_text("second")
+                    if info is None:
+                        report.unlink()
+                        deps.unlink()
+                    else:
+                        report.write_text(info)
+                    self.assertEqual(self.run_wrapper(root, path, LOOM_FORCE_BUILD="1").returncode, 0)
+                    cached(0)
+                    test.write_text("third")
+                    cached(3)
 
     def test_invalidates_cache_after_edits_and_deletions(self):
         names = ("Words.swift", "Space File.swift", "Слово.swift",

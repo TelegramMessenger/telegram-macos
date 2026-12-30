@@ -268,16 +268,15 @@ final class PortablePageStrip: PageStrip {
         let object = arrangedObjects[selectedIndex]
         let identifier = source.pageIdentifier(for: object)
         let page = readyPage(for: identifier, from: source)
-        if currentIdentifier != identifier || selectedPage !== page {
-            removeCurrentView()
-            if let view = page.pageHost.hostView {
-                view.frame = source.pageFrame(for: object)
-                holder.addSubview(view)
-            }
+        let replacing = currentIdentifier != identifier || selectedPage !== page
+        if replacing { removeCurrentView() }
+        if let view = page.pageHost.hostView {
+            view.frame = source.pageFrame(for: object)
+            if replacing { holder.addSubview(view) }
+        }
+        if replacing {
             currentIdentifier = identifier
             selectedPage = page
-        } else if let view = page.pageHost.hostView {
-            view.frame = source.pageFrame(for: object)
         }
         source.prepare(page, for: object)
         if notify {

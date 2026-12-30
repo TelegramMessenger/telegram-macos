@@ -1,6 +1,5 @@
 import XCTest
 import TelegramCore
-import FeatureNavigation
 import TelegramContext
 @testable import PeerInfoUI
 

@@ -38,6 +38,14 @@ state sendTitle = ""
 state title = ""
 state reminder = false
 state button = [:]
+state closed = false
+
+func finish(result) {
+    if !closed {
+        closed = true
+        ui.done(result)
+    }
+}
 
 func interval(t) = t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
 func momentOf(start, t) {
@@ -66,7 +74,7 @@ func periodTitles() = [
     l10n("DateSelector.Schedule.Repeat.EveryYear"),
 ]
 func periodTitle(p) = findIndex(periods(), x => x == p) >= 0 ? periodTitles()[findIndex(periods(), x => x == p)] : l10n("Timer.Never")
-func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i])
+func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i, "checked": periods()[i] == period])
 
 on change(name) {
     if name == "peer" {
@@ -100,31 +108,40 @@ on applyTime(ts) {
 }
 
 on pick(t) {
-    time = t
-    emit("applyTime", momentOf(editedDay(t), t))
-}
-
-on dayPicked(ts) {
-    suggestedDay = nil
-    emit("applyDay", momentOf(app.dateMoment(ts).start, time))
-}
-
-on primary() {
-    if (mode == "schedule" || app.dateMoment(day.start).today) && app.now() > moment {
-        ui.shakeWhole("time")
-    } else {
-        ui.done(["date": moment, "period": period])
+    if !closed {
+        time = t
+        emit("applyTime", momentOf(editedDay(t), t))
     }
 }
 
-on periodPicked(index) { period = periods()[index] }
+on dayPicked(ts) {
+    if !closed && ts != nil {
+        suggestedDay = nil
+        emit("applyDay", momentOf(app.dateMoment(ts).start, time))
+    }
+}
+
+on primary() {
+    if closed { return }
+    if (mode == "schedule" || app.dateMoment(day.start).today) && app.now() > moment {
+        ui.shakeWhole("time")
+    } else {
+        finish(["date": moment, "period": period])
+    }
+}
+
+on periodPicked(index) {
+    if !closed && mode == "schedule" && index >= 0 && index < count(periods()) {
+        period = periods()[index]
+    }
+}
 
 on premiumInfo() { navigate.premium() }
 
-on closeButton() { ui.done("cancel") }
+on closeButton() { finish("cancel") }
 
 on key(name) {
-    if name == "escape" { ui.done("cancel") } else { ui.pass() }
+    if name == "escape" { finish("cancel") } else { ui.pass() }
 }
 
 component RepeatRow(title, locked) {
@@ -159,10 +176,10 @@ FillScreen(bottom: 0) {
             Label(text: info, role: .primary).markdown().textAlign(.center).frame(maxWidth: 260).id("info").margin(top: 15)
         }
         if action != "" {
-            TextButton(title: action, weight: "medium", scale: 1.03).offset(x: 1).id("action").onTap { ui.done("action") }.margin(top: info != "" ? 10 : 15)
+            TextButton(title: action, weight: "medium", scale: 1.03).offset(x: 1).id("action").onTap { finish("action") }.margin(top: info != "" ? 10 : 15)
         }
         if mode == "schedule" && online == true {
-            TextButton(title: l10n("Schedule.SendWhenOnline")).id("online").onTap { ui.done(["online": true, "period": period]) }.margin(top: 15)
+            TextButton(title: l10n("Schedule.SendWhenOnline")).id("online").onTap { finish(["online": true, "period": period]) }.margin(top: 15)
         }
     }.padding(top: 14, bottom: mode == "schedule" ? (online == true ? 25 : 26) : (mode == "date" ? (info != "" ? 11 : 26) : 5)).fillWidth()
 }

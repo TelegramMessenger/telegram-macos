@@ -4,15 +4,12 @@ import SwiftSignalKit
 import TelegramCore
 import ApiCredentials
 import NetworkPrimitives
-import Postbox
 import TelegramContext
 import TelegramUtils
 import AccountResetSupport
 import InAppSettings
 import LoomCore; import LoomTools
-#if canImport(LoomToolsGallery)
-import LoomToolsGallery
-#endif
+import AssistantStudio
 import LoomUpdates; import LoomTelegramAPI
 
 #if DEBUG
@@ -66,15 +63,15 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             let status: [String: Value] = [
                 "ready": .bool(true),
                 "logs": .bool(logging.logToFile),
-                "animateInputEmoji": .bool(FastSettings.animateInputEmoji),
-                "nativeGraphicContext": .bool(FastSettings.useNativeGraphicContext),
+                "animateInputEmoji": .bool(DeviceSettings.animateInputEmoji),
+                "nativeGraphicContext": .bool(DeviceSettings.useNativeGraphicContext),
                 "freshLogin": .bool(DeveloperFreshLogin.isEnabled),
-                "debugWebApp": .bool(FastSettings.debugWebApp),
+                "debugWebApp": .bool(DeviceSettings.debugWebApp),
                 "downloads": networkSettings.useExperimentalDownload.map(Value.bool) ?? .null,
-                "showPeerId": .bool(FastSettings.canViewPeerId),
+                "showPeerId": .bool(DeviceSettings.canViewPeerId),
                 "showRedraws": .bool(LoomView.showsRedraws),
-                "newsSkipReadHistory": .bool(FastSettings.newsSkipReadHistory),
-                "accessibilityTree": .bool(FastSettings.accessibilityTreeEnabled),
+                "newsSkipReadHistory": .bool(DeviceSettings.newsSkipReadHistory),
+                "accessibilityTree": .bool(DeviceSettings.accessibilityTreeEnabled),
                 "newsFeed": .bool(newsFeedApiIsAvailable),
                 "debug": .bool(developerIsDebugBuild), "simulateSpeedLimit": .bool(simulatesSpeedLimit),
                 "loomTools": .bool(DeveloperLoomTools.showsDeveloper),
@@ -103,12 +100,12 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             _ = updateLoggingSettings(accountManager: context.sharedContext.accountManager) { $0.withUpdatedLogToFile(on) }.start()
             Logger.shared.logToConsole = false
             Logger.shared.logToFile = on
-        case "animateInputEmoji": if FastSettings.animateInputEmoji != on { FastSettings.toggleAnimateInputEmoji() }
-        case "nativeGraphicContext": if FastSettings.useNativeGraphicContext != on { FastSettings.toggleNativeGraphicContext() }
+        case "animateInputEmoji": if DeviceSettings.animateInputEmoji != on { DeviceSettings.toggleAnimateInputEmoji() }
+        case "nativeGraphicContext": if DeviceSettings.useNativeGraphicContext != on { DeviceSettings.toggleNativeGraphicContext() }
         case "remoteVideo", "remoteAudio", "compactMemory":
             defaults[key] = on
             UserDefaults.settings.set(on, forKey: Self.defaultsKeys[key] ?? "")
-        case "debugWebApp": if FastSettings.debugWebApp != on { FastSettings.toggleDebugWebApp() }
+        case "debugWebApp": if DeviceSettings.debugWebApp != on { DeviceSettings.toggleDebugWebApp() }
         #if DEBUG
         case "simulateSpeedLimit":
             if on { context.account.network.resetNetworkSpeedLimitToasts() }
@@ -116,9 +113,9 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         #endif
 
         case "downloads": break
-        case "showPeerId": FastSettings.canViewPeerId = on
+        case "showPeerId": DeviceSettings.canViewPeerId = on
         case "showRedraws": LoomView.showsRedraws = on
-        case "newsSkipReadHistory": FastSettings.newsSkipReadHistory = on
+        case "newsSkipReadHistory": DeviceSettings.newsSkipReadHistory = on
         case "recording" where developerIsDebugBuild: DeveloperLoomTools.recordingEnabled = on
         case "inspector", "inspectorInput":
             guard developerIsDebugBuild, let current = DeveloperLoomTools.inspector?() else { return }
@@ -127,8 +124,8 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             if !enabled { DeveloperLoomTools.recordingEnabled = false }
             DeveloperLoomTools.setInspector?(enabled, input)
         case "accessibilityTree":
-            FastSettings.accessibilityTreeEnabled = on
-            Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
+            DeviceSettings.accessibilityTreeEnabled = on
+            Platform.accessibilityTreeEnabled = DeviceSettings.accessibilityTreeEffective
         default: return
         }
         changed()
@@ -212,14 +209,14 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
 }
 
 private func developerResetBackupStore(context: any AccountContextProtocol) -> DeveloperAppResetBackupStore? {
-    guard let parameters = context.sharedContext.appEncryptionValue.decrypt(), let key = ValueBoxEncryptionParameters.Key(data: parameters.key), let salt = ValueBoxEncryptionParameters.Salt(data: parameters.salt) else {
+    guard let parameters = context.sharedContext.appEncryptionValue.decrypt(), let key = EngineValueBoxEncryptionParameters.Key(data: parameters.key), let salt = EngineValueBoxEncryptionParameters.Salt(data: parameters.salt) else {
         return nil
     }
-    var previous: ValueBoxEncryptionParameters.Previous?
-    if let previousKey = parameters.previousKey.flatMap(ValueBoxEncryptionParameters.Key.init(data:)), let previousSalt = parameters.previousSalt.flatMap(ValueBoxEncryptionParameters.Salt.init(data:)) {
-        previous = ValueBoxEncryptionParameters.Previous(key: previousKey, salt: previousSalt)
+    var previous: EngineValueBoxEncryptionParameters.Previous?
+    if let previousKey = parameters.previousKey.flatMap(EngineValueBoxEncryptionParameters.Key.init(data:)), let previousSalt = parameters.previousSalt.flatMap(EngineValueBoxEncryptionParameters.Salt.init(data:)) {
+        previous = EngineValueBoxEncryptionParameters.Previous(key: previousKey, salt: previousSalt)
     }
-    return DeveloperAppResetBackupStore(accountBasePath: context.account.basePath, accountId: context.account.id, encryptionParameters: ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt, previous: previous))
+    return DeveloperAppResetBackupStore(accountBasePath: context.account.basePath, accountId: context.account.id, encryptionParameters: EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt, previous: previous))
 }
 
 private func relaunchForDeveloperFreshLogin(_ on: Bool, call: LoomCall) {
@@ -235,17 +232,17 @@ private func relaunchForDeveloperFreshLogin(_ on: Bool, call: LoomCall) {
 
 private extension TelegramEngine {
     func developerNetworkSettings() -> Signal<NetworkSettings, NoError> {
-        account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> map { view in
-            view.values[PreferencesKeys.networkSettings]?.get(NetworkSettings.self) ?? .defaultSettings
+        data.subscribe(EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.networkSettings)) |> map {
+            $0?.get(NetworkSettings.self) ?? .defaultSettings
         }
     }
 
     func addSampleUpdates(_ texts: [String]) {
-        _ = account.postbox.transaction { transaction in
-            let now = Int32(Date().timeIntervalSince1970)
-            let messages = texts.enumerated().map { AppUpdateMessage.storeMessage(text: $1, timestamp: now - Int32(texts.count - $0)) }
-            _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
-        }.start()
+        let now = Int32(Date().timeIntervalSince1970)
+        _ = messages.insertLocalMessages(texts.enumerated().map { index, text in
+            let attributes: [EngineMessage.Attribute] = text.firstIndex(of: "\n").map { [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< text[..<$0].utf16.count, type: .Bold), MessageTextEntity(range: 0 ..< text[..<$0].utf16.count, type: .Custom(type: AppUpdateMessage.entityType))])] } ?? []
+            return EngineLocalMessage(peerId: servicePeerId, timestamp: now - Int32(texts.count - index), authorId: servicePeerId, flags: [.Incoming], text: text, attributes: attributes)
+        }).start()
     }
 
     func developerAccountBackupData() -> Signal<AccountBackupData?, NoError> { accountBackupData(postbox: account.postbox) }
@@ -418,7 +415,7 @@ extension DeveloperLoomTools {
     }
 
     private static func origin(_ configuration: LoomEditorConfiguration) -> String {
-        if configuration.consentKey != nil { return L.loomDeveloper.consentOriginDemo(LoomDemoCatalog.repository) }
+        if configuration.consentKey != nil { return L.loomDeveloper.consentOriginDemo(LoomDeveloperDemoRunner.repository) }
         if configuration.trustedSource != nil { return L.loomDeveloper.consentOriginScreen }
         return L.loomDeveloper.consentOriginTyped
     }

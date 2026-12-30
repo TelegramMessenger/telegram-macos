@@ -3,8 +3,8 @@ import AssetBytes
 #endif
 import Foundation
 import LoomCore
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 
 func mediaBoxAssetContentType(pathExtension: String?, mimeType: String? = nil) -> String {
     func identifier(_ tag: String) -> String? {
@@ -57,10 +57,10 @@ func mediaBoxAssetURL(path: String, pathExtension: String, isProtected: () -> Bo
 
 #if canImport(AVFoundation) && !LOOM_PORTABLE
 public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String? = nil, options: [String: Any]? = nil) -> AssetFile {
-    let url = mediaBoxAssetURL(path: path, pathExtension: pathExtension) { MediaBoxContent.isProtected(path: path) }
+    let url = mediaBoxAssetURL(path: path, pathExtension: pathExtension) { EngineMediaBoxContent.isProtected(path: path) }
     if url.isFileURL { return AssetFile(url: url, options: options) }
     let loader = AssetByteLoader(label: "org.telegram.MediaBoxAssetResourceLoader", contentType: mediaBoxAssetContentType(pathExtension: pathExtension, mimeType: mimeType)) {
-        MediaBoxContent.reader(path: path).map { reader in
+        EngineMediaBoxContent.reader(path: path).map { reader in
             AssetByteLoader.Source(size: reader.contentSize) { reader.readData(offset: $0, count: $1) }
         }
     }

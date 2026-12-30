@@ -63,7 +63,7 @@ state marked = ""
 state searchBox = nil
 state pendingLogoutAccount = nil
 state opening = ""
-state manualScale = "100"
+state manualScale = "100" from settings.get("app.manual_interface_scale")
 state previewScale = 0
 state chosenScale = "100" from settings.get("app.interface_scale")
 let searchIdNamespace = 4294967296
@@ -96,6 +96,7 @@ func directScreen(id) = contains(directSections, id) ? find(keys(sections), scre
 func accountProfileRow() = accountInfoLayout == 1 ? "myAccount" : "stories"
 func parentSection() = first(keys(subpages), section => contains(subpages[section], destination.screen)) ?? ""
 func selectedSection() = destination.ownProfile ? accountProfileRow() : destination.businessChat ? "business"
+    : accountInfoLayout != 1 && contains(["settings.litemode", "settings.shortcuts"], destination.screen) ? "general"
     : (sections[destination.screen] ?? (startsWith(destination.screen, "business.") ? "business" : parentSection()))
 
 
@@ -397,7 +398,10 @@ on ask(anchor, fromSearch) {
 on scaleChoose(next) {
     previewScale = 0
     if chosenScale != next {
-        if next == "0" { manualScale = chosenScale }
+        if next == "0" {
+            manualScale = chosenScale
+            settings.set("app.manual_interface_scale", manualScale)
+        }
         chosenScale = next
         settings.set("app.interface_scale", next)
     }

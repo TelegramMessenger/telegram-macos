@@ -3,7 +3,6 @@ import ChatCore
 import Foundation
 import TelegramCore
 import LoomUI
-import Postbox
 import TelegramMedia
 
 public enum GroupedMediaType {
@@ -19,10 +18,10 @@ public class GroupedLayout {
     }
 
     public internal(set) var dimensions: NSSize = .zero
-    private var layouts: [MessageId: CellLayout] = [:]
-    public let messages: [Message]
+    private var layouts: [EngineMessage.Id: CellLayout] = [:]
+    public let messages: [EngineRawMessage]
     public private(set) var type: GroupedMediaType
-    public init(_ messages: [Message], type: GroupedMediaType = .photoOrVideo) {
+    public init(_ messages: [EngineRawMessage], type: GroupedMediaType = .photoOrVideo) {
         switch type {
         case .photoOrVideo:
             self.messages = messages.filter { $0.anyMedia!.isInteractiveMedia }
@@ -41,7 +40,7 @@ public class GroupedLayout {
     }
     
     public func measure(_ maxSize: NSSize, spacing: CGFloat = 4.0, preview: Bool = false) {
-        var layouts: [MessageId: CellLayout] = [:]
+        var layouts: [EngineMessage.Id: CellLayout] = [:]
         layouts.reserveCapacity(messages.count)
         let dimensions: NSSize
         switch type {
@@ -68,7 +67,7 @@ public class GroupedLayout {
         self.dimensions = dimensions
     }
 
-    public func frame(for messageId: MessageId) -> NSRect {
+    public func frame(for messageId: EngineMessage.Id) -> NSRect {
         return layouts[messageId]?.frame ?? .zero
     }
 
@@ -76,7 +75,7 @@ public class GroupedLayout {
         return frame(for: messages[index].id)
     }
 
-    public func position(for messageId: MessageId) -> PlatformCorners {
+    public func position(for messageId: EngineMessage.Id) -> PlatformCorners {
         return layouts[messageId]?.position ?? []
     }
 

@@ -6,6 +6,17 @@ test "the top-up header stops asking for Stars once the balance covers the purch
     expect(element("header-title").text == "Get Stars")
 }
 
+test "a top-up larger than every package still offers the largest one" {
+    set(data: ["source": "purchase", "currency": "stars", "requested": 2600, "balance": 100, "options": [["id": "s", "amount": 250, "price": 499, "currency": "USD"], ["id": "l", "amount": 2500, "price": 4999, "currency": "USD"]]])
+    expect(count(filteredOptions()) == 1 && filteredOptions()[0].id == "l")
+    set(data: ["source": "purchase", "currency": "stars", "requested": 9000, "balance": 100, "options": [["id": "s", "amount": 250, "price": 499, "currency": "USD"], ["id": "l", "amount": 2500, "price": 4999, "currency": "USD"]]])
+    expect(count(filteredOptions()) == 1 && filteredOptions()[0].id == "l")
+    set(data: [...data, "options": reverse(data.options)])
+    expect(count(filteredOptions()) == 1 && filteredOptions()[0].id == "l")
+    set(data: ["source": "purchase", "currency": "stars", "requested": 9000, "balance": 100, "options": []])
+    expect(filteredOptions() == [])
+}
+
 test "a scrolled top-up waits for the new balance before showing a shortfall" {
     set(scrollOffset: 1, data: ["source": "buy", "currency": "stars", "requested": 500, "balance": nil])
     expect(element("loading").exists)
@@ -24,6 +35,16 @@ test "Purchase remains locked until the result" {
     expectCall("ui.done", count: 0)
     expect(!state("closable"))
     expectCall("payments.purchaseStars", count: 0)
+}
+
+test "Stars bought for a friend are said to be sent, not added to the own balance" {
+    set(data: ["source": "gift", "currency": "stars", "peerTitle": "Alex", "balance": 120, "options": [["id": "250", "amount": 250, "price": 399, "currency": "USD"]]])
+    tap("option.250")
+    handle("purchased")
+    expectCall("payments.purchaseStars", args: ["250"], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.toast", args: ["Stars Sent!"], count: 1)
+    expectCall("ui.toast", count: 1)
 }
 
 test "a transaction row formats its date in the document and appends refund and TON status" {

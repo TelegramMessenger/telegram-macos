@@ -77,7 +77,78 @@ test "Block user picks a person who is not blocked yet and asks before blocking"
     expectCall("ui.pickPeer", args: ["picked", "Select user to block", ["contacts", "bots", "remote"], ["42", "99", "1", "777000", "1271266957", "489000"]])
     handle("picked", args: ["42", ["title": "Maya"]])
     handle("picked", args: ["1", ["title": "Me"]])
-    expectCall("peers.block", count: 0)
+    advance(1)
+    expectCall("ui.ask", count: 0)
     handle("picked", args: ["7", ["title": "Ann"]])
-    expectCall("peers.block", args: ["7", true], count: 1)
+    advance(1)
+    expectCall("ui.ask", count: 1)
+    expectCall("blockedPeers.block", args: ["7"], count: 1)
+}
+
+test "a chosen person is blocked after the question with their name" {
+    handle("picked", args: ["7", ["user": ["firstName": "Ann", "lastName": "Lee"]]])
+    advance(1)
+    expectCall("ui.ask", args: [["title": "Block User", "text": "Do you want to block Ann Lee from messaging and calling you on Telegram?", "ok": "Block", "plain": true]], count: 1)
+    expectCall("blockedPeers.block", args: ["7"], count: 1)
+    expectCall("ui.info", count: 0)
+    expect(!blocking)
+}
+
+test "nothing is sent when the question is declined" {
+    scenario("blockDeclined")
+    handle("picked", args: ["7", ["title": "Ann"]])
+    advance(1)
+    expectCall("blockedPeers.block", count: 0)
+    expect(!blocking)
+}
+
+test "a refused block is said once and the row works again" {
+    scenario("blockRefused")
+    handle("picked", args: ["7", ["title": "Ann"]])
+    advance(500)
+    expect(blocking)
+    handle("block")
+    expectCall("ui.pickPeer", count: 0)
+    advance(1000)
+    expect(!blocking)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("block")
+    expectCall("ui.pickPeer", count: 1)
+}
+
+test "a missing reply frees the block row after 30 seconds" {
+    scenario("blockSlow")
+    handle("picked", args: ["7", ["title": "Ann"]])
+    advance(29999)
+    expect(blocking)
+    advance(2)
+    expect(!blocking)
+    expectCall("ui.info", count: 1)
+}
+
+test "the block question treats punctuation in the name as text" {
+    handle("picked", args: ["7", ["title": "**Ann**"]])
+    advance(1)
+    expectCall("ui.ask", args: [["title": "Block User", "text": "Do you want to block **Ann** from messaging and calling you on Telegram?", "ok": "Block", "plain": true]], count: 1)
+}
+
+test "empty picks, empty edit toggle, and open or menu on unavailable or editing rows are ignored" {
+    handle("picked", args: [nil, nil])
+    handle("picked", args: ["", ["title": ""]])
+    advance(1)
+    expectCall("ui.ask", count: 0)
+    expectCall("blockedPeers.block", count: 0)
+    set(removing: ["42"])
+    handle("open", args: ["42"])
+    handle("open", args: ["404"])
+    handle("menu", args: ["42"])
+    handle("menu", args: ["404"])
+    expectCall("navigate.peer", count: 0)
+    expectCall("ui.menu", count: 0)
+    set(removing: [], editing: true)
+    handle("open", args: ["42"])
+    expectCall("navigate.peer", count: 0)
+    set(editing: false, data: ["ids": [], "loading": false, "canLoadMore": false, "total": 0, "peers": []])
+    handle("barButton", args: ["edit"])
+    expect(!editing)
 }

@@ -57,3 +57,14 @@ test "an oversized tag stays in the field and can be shortened" {
     handle("submit", args: ["label"])
     expectCall("savedMessages.setTagTitle", args: [["stars": true], "abcdefghij😀"], count: 1)
 }
+
+test "a repeat appear keeps the original tag name so edits still save" {
+    scenario("label")
+    set(reaction: ["builtin": "👍"])
+    handle("appear")
+    type("label", "s")
+    handle("appear")
+    expect(openedLabel == "Travel" && hasDraft())
+    handle("primary")
+    expectCall("savedMessages.setTagTitle", args: [["builtin": "👍"], "Travels"], count: 1)
+}

@@ -1,7 +1,6 @@
 import Foundation
 import ImageDecodeXPC
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramHelpers
@@ -9,11 +8,11 @@ import TelegramMediaResources
 
 public func prepareAccountMedia() {
     registerTelegramMediaResources()
-    MediaBox.encryptsNewMediaByDefault = true
+    TelegramEngine.setEncryptsNewMediaByDefault(true)
     Queue.concurrentBackgroundQueue().async { removeAbandonedCopies(in: .shared) }
 }
 
-func removeAbandonedCopies(in store: MediaBoxPlaintextLeaseStore) {
+func removeAbandonedCopies(in store: EngineMediaBoxPlaintextLeaseStore) {
     guard Platform.current.regularFiles.isOwnedDirectory(store.rootPath) else { return }
     store.removeAbandonedProcessDirectories()
 }
@@ -36,13 +35,14 @@ public let telegramAccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResour
 })
 
 public func setupMedia(_ account: Account) {
-    setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
+    setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: { [weak account] _, _, ref, opp in
+        account.map { transformOutgoingMessageMedia(engine: TelegramEngine(account: $0), reference: ref, opportunistic: opp) } ?? .single(nil)
+    })
 }
 
-private func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
+private func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return Signal { subscriber in
         subscriber.putNext(.reset)
-
         let queue: Queue = Queue()
         let cancelled = Atomic(value: false)
         let exportPath = temporaryMediaFolder + "\(resource.randomId).mp4"
@@ -65,7 +65,6 @@ private func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signa
                 return cancelled.with({ $0 })
             })
         }
-
         return ActionDisposable {
             _ = cancelled.swap(true)
         }

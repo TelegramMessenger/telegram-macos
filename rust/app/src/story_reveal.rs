@@ -58,7 +58,7 @@ pub fn open_reveal(flags: u64, _: &[u8]) -> LoomBridgeAnswer {
 }
 
 pub fn step_reveal(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if input.len() != 64 || output.len() != 96 {
+    if input.len() != 64 || output.len() != 56 {
         return false;
     }
     let Some(handle) = find::<Mutex<StoryReveal>>(id) else {
@@ -142,32 +142,16 @@ pub fn step_reveal(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     if moving_tracking { flags |= 1 << 11; }
     if action_flag { flags |= 1 << 12; }
 
-    let s = spring.unwrap_or(telegram_story_reveal::Spring {
-        omega: 0.0,
-        target: 0.0,
-        from: 0.0,
-        velocity: 0.0,
-        start: 0.0,
-    });
-    let g = glide.unwrap_or(telegram_story_reveal::Glide {
-        start: 0.0,
-        from_fraction: 0.0,
-        from_offset: 0.0,
-        speed: 0.0,
-    });
+    let (target, start) = spring.map_or((0.0, 0.0), |s| (s.target, s.start));
+    let (from_fraction, speed) = glide.map_or((0.0, 0.0), |g| (g.from_fraction, g.speed));
     let values = [
         model.fraction(),
         f64::from(flags),
         extra_value.unwrap_or(moving_fraction),
-        s.omega,
-        s.target,
-        s.from,
-        s.velocity,
-        s.start,
-        g.start,
-        g.from_fraction,
-        g.from_offset,
-        g.speed,
+        target,
+        start,
+        from_fraction,
+        speed,
     ];
     for (i, v) in values.into_iter().enumerate() {
         if write_f64(output, i, v).is_none() {
@@ -192,9 +176,9 @@ mod tests {
     #[test]
     fn story_reveal_border_tracks_and_snaps() {
         let id = answer_id(open_reveal(0, &[])).unwrap();
-        let step = |words: [f64; 8]| -> [f64; 12] {
+        let step = |words: [f64; 8]| -> [f64; 7] {
             let input: Vec<u8> = words.into_iter().flat_map(f64::to_le_bytes).collect();
-            let mut out = [0u8; 96];
+            let mut out = [0u8; 56];
             assert!(step_reveal(id, &input, &mut out));
             std::array::from_fn(|i| read_f64(&out, i).unwrap())
         };
@@ -203,6 +187,6 @@ mod tests {
         assert_ne!(r1[1] as u32 & (1 << 12), 0);
         let r2 = step([1.0, 5.0, 0.0, 0.0, 0.0, 1.0, 100.05, 0.0]);
         assert_ne!(r2[1] as u32 & 1, 0);
-        assert_eq!(r2[4], 1.0);
+        assert_eq!(r2[3..5], [1.0, 100.05]);
     }
 }

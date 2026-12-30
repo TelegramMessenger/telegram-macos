@@ -1,12 +1,11 @@
 import XCTest
-import Postbox
 import TelegramCore
 @testable import InlineStickerLayer
 
 final class PremiumStatusPresentationTests: XCTestCase {
     private func user(_ flags: UserInfoFlags, verificationIconFileId: Int64? = nil) -> TelegramUser {
         TelegramUser(
-            id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)),
+            id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)),
             accessHash: nil,
             firstName: "Status",
             lastName: nil,

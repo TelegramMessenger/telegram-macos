@@ -41,3 +41,38 @@ test "a wallet without protection data ignores taps" {
     expectCall("ui.open", count: 0)
     expectEvent("disabled", count: 0)
 }
+
+test "the auto-lock menu marks the current time" {
+    set(data: [...data, "timeout": nil])
+    expect(count(where(autoLockMenu(), "checked", true)) == 1 && where(autoLockMenu(), "checked", true)[0].id == -1)
+    set(data: [...data, "timeout": -5])
+    expect(count(where(autoLockMenu(), "checked", true)) == 1 && where(autoLockMenu(), "checked", true)[0].id == -1)
+    set(data: [...data, "timeout": 300])
+    expect(count(where(autoLockMenu(), "checked", true)) == 1 && where(autoLockMenu(), "checked", true)[0].id == 300)
+}
+
+test "unavailable passcode actions, toggles, and invalid or unchanged timeouts are ignored" {
+    scenario("default")
+    handle("open", args: ["turnOff"])
+    handle("open", args: ["change"])
+    handle("open", args: ["autoLock"])
+    handle("open", args: ["unknown"])
+    handle("toggle", args: ["touchId"])
+    handle("toggle", args: ["walletProtection"])
+    handle("toggle", args: ["walletBiometrics"])
+    handle("toggle", args: ["unknown"])
+    handle("timeoutPicked", args: [300])
+    expectCall("ui.open", count: 0)
+    expectCall("ui.menu", count: 0)
+    expectCall("passcodeSettings.setTouchId", count: 0)
+    expectCall("passcodeSettings.setTimeout", count: 0)
+    set(data: ["ready": true, "hasPasscode": true, "timeout": 300, "biometric": false, "useTouchId": false, "walletAvailable": true, "walletProtection": nil, "walletBiometricsAvailable": false])
+    handle("open", args: ["turnOn"])
+    handle("toggle", args: ["touchId"])
+    handle("toggle", args: ["walletProtection"])
+    handle("timeoutPicked", args: [300])
+    handle("timeoutPicked", args: [999])
+    expectCall("ui.open", count: 0)
+    expectCall("passcodeSettings.setTouchId", count: 0)
+    expectCall("passcodeSettings.setTimeout", count: 0)
+}

@@ -157,8 +157,14 @@ on pick(p) {
 on premiumLink(url) { navigate.premium("premiumEmoji") }
 
 on toggle(id) {
-    hidden = !hidden
-    syncBar()
+    if id == "hidden" && general && canManage() {
+        hidden = !hidden
+        syncBar()
+    }
+}
+
+on submit(id) {
+    if id == "name" { emit("done") }
 }
 
 on done() {
@@ -175,9 +181,10 @@ on done() {
                     originalColor = icon.color
                 } else {
                     let reply = await race(peers.editForumTopic(peer, threadId, nameEdited() ? title : nil, iconEdited() ? submitted.icon : nil, hiddenEdited() ? submitted.hidden : nil), time.sleep(saveReplyTimeout))
-                    if !saveReplyOutcome(reply).saved {
+                    let outcome = saveReplyOutcome(reply)
+                    if !outcome.saved {
                         setSaving(false)
-                        if visible { ui.info(l10n("UnknownError")) }
+                        if visible && outcome.showError { ui.info(l10n("UnknownError")) }
                         return
                     }
                 }
@@ -248,11 +255,13 @@ ZStack(alignment: .topLeading) {
         }
     }
     if flight != nil {
-        TintedMedia(name: "forumTopic:fly:" + iconSpec(), ink: iconInk(icon.kind))
-            .frame(width: flightSize, height: flightSize).aboveNatives()
-            .keyframes(x: flight.path.x, y: flight.path.y, scale: [1, 2, 1], duration: iconDuration, curve: "linear", restart: iconAppearRun)
-            .margin(leading: iconBox.rootX + (iconBox.width - flightSize) / 2, top: iconBox.rootY + (iconBox.height - flightSize) / 2)
-            .accessibility(role: "none").hitThrough().id("flyingIcon")
+        ZStack(alignment: .topLeading) {
+            TintedMedia(name: "forumTopic:fly:" + iconSpec(), ink: iconInk(icon.kind))
+                .frame(width: flightSize, height: flightSize)
+                .keyframes(x: flight.path.x, y: flight.path.y, scale: [1, 2, 1], duration: iconDuration, curve: "linear", restart: iconAppearRun)
+                .margin(leading: iconBox.rootX + (iconBox.width - flightSize) / 2, top: iconBox.rootY + (iconBox.height - flightSize) / 2)
+                .accessibility(role: "none").hitThrough().id("flyingIcon")
+        }.fillWidth().fillHeight().layoutDirection(.leftToRight).aboveNatives().hitThrough()
     }
 }.fillWidth().fillHeight()
     .onChange(of: (general || pickerReady) && forumInfo?.ready == true) { editor = ["ready": newValue] }

@@ -5,7 +5,6 @@ import AppKit
 #endif
 import LoomCore
 import LoomSignalBridge
-import LoomUI
 import PlatformServices
 import TelegramCore
 

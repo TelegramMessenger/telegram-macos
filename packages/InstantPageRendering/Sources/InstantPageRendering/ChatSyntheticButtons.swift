@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import Postbox
 import TelegramContext
 
 #if DEBUG
@@ -30,10 +29,10 @@ func syntheticButton(_ label: String, kind: SyntheticButtonKind, action: ReplyMa
 }
 
 func syntheticCallback(_ label: String) -> ReplyMarkupButtonAction {
-    return .callback(requiresPassword: false, data: MemoryBuffer(data: Data(label.utf8)))
+    return .callback(requiresPassword: false, data: EngineMemoryBuffer(data: Data(label.utf8)))
 }
 
-func syntheticButtonsInstantPage(peerId: PeerId) -> InstantPage {
+func syntheticButtonsInstantPage(peerId: EnginePeer.Id) -> InstantPage {
     let firstParagraph = RichText.concat([
         .plain("Your daily "),
         .textButton(syntheticButton("🏆 challenge", kind: .accent, action: syntheticCallback("challenge"))),
@@ -122,36 +121,23 @@ public func isChatSyntheticButtonsCommand(_ text: String) -> Bool {
     return text.trimmingCharacters(in: .whitespacesAndNewlines) == chatSyntheticButtonsCommand
 }
 
-public func insertSyntheticButtonsMessages(context: any AccountContextProtocol, peerId: PeerId, threadId: Int64?) {
+public func insertSyntheticButtonsMessages(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadId: Int64?) {
     let page = syntheticButtonsInstantPage(peerId: peerId)
     let timestamp = Int32(Date().timeIntervalSince1970)
-    let accountPeerId = context.account.peerId
+    let accountPeerId = context.peerId
 
-    func store(incoming: Bool) -> StoreMessage {
-        return StoreMessage(
+    func local(incoming: Bool) -> EngineLocalMessage {
+        return EngineLocalMessage(
             peerId: peerId,
-            namespace: Namespaces.Message.Local,
-            customStableId: nil,
-            globallyUniqueId: nil,
-            groupingKey: nil,
             threadId: threadId,
             timestamp: incoming ? timestamp : timestamp + 1,
-            flags: incoming ? [.Incoming] : [],
-            tags: [],
-            globalTags: [],
-            localTags: [],
-            forwardInfo: nil,
             authorId: incoming ? peerId : accountPeerId,
-            text: "",
-            attributes: [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)],
-            media: []
+            flags: incoming ? [.Incoming] : [],
+            attributes: [RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)]
         )
     }
 
-    _ = (context.account.postbox.transaction { transaction -> Void in
-        _ = transaction.addMessages([store(incoming: true)], location: .UpperHistoryBlock)
-        _ = transaction.addMessages([store(incoming: false)], location: .UpperHistoryBlock)
-    }).start()
+    _ = context.engine.messages.debugInsertLocalMessages(batches: [[local(incoming: true)], [local(incoming: false)]]).start()
 }
 
 #endif

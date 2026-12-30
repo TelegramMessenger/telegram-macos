@@ -169,7 +169,7 @@ on rotate() {
 }
 
 on select(id, i) {
-    if i >= 0 && i < count(data.argb) {
+    if i >= 0 && i < count(data.argb) && i != selectedIndex(data) {
         selectedColor = i
         syncHex(i, true)
     }
@@ -232,6 +232,7 @@ on setIntensity(value) {
 }
 
 on apply() {
+    if mode == "color" && count(data.argb) > 0 && parseHex(hexText) == nil { ui.shake("colors.hex"); return }
     if forBoth && !data.premium {
         navigate.premium("settings", true)
     } else {

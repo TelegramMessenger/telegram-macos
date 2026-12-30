@@ -1,15 +1,7 @@
 import Foundation
 
-public protocol IsolatedFrameSurface: AnyObject {
-    init?(byteCount: Int, rowBytes: Int)
-    var allocationSize: Int { get }
-    var attachment: AnyObject { get }
-    func copy(offset: Int, count: Int, into pixels: inout [UInt8]) -> Bool
-}
-
 public protocol IsolatedService: AnyObject {
     var isInstalled: Bool { get }
-    var frameSurface: IsolatedFrameSurface.Type? { get }
     @discardableResult
     func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
                 progress: ((Double) -> Void)?, completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle
@@ -21,7 +13,6 @@ public protocol IsolatedService: AnyObject {
 
 public extension IsolatedService {
     var isInstalled: Bool { true }
-    var frameSurface: IsolatedFrameSurface.Type? { nil }
     func receive(_ handler: @escaping (IsolatedMessage) -> Bool) {}
     func holdPriority(_ held: Bool) {}
 

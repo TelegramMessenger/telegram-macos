@@ -7,28 +7,18 @@ import TelegramRust
 public let telegram_me: [String] = telegramWebHosts.map { $0 + "/" }
 let telegram_scheme: String = "tg://"
 
-let keyURLSecret = "secret"
-let keyURLHost = "server"
-let keyURLPort = "port"
-let keyURLUser = "user"
-let keyURLPass = "pass"
-
 public let privateTelegramPeerPrefix = "_private_"
 public let legacyPassportUsername = "telegrampassport"
 
-private func dropPrefix(_ string: String, _ prefix: String) -> String? {
-    string.hasPrefix(prefix) ? String(string.dropFirst(prefix.count)) : nil
-}
-
 func parseProxySettings(_ vars: [String: String], mtp: Bool, escapeCredentials: Bool = false) -> ProxyServerSettings? {
-    guard let rawServer = vars[keyURLHost], let rawPort = vars[keyURLPort], let port = Int32(rawPort) else { return nil }
+    guard let rawServer = vars["server"], let rawPort = vars["port"], let port = Int32(rawPort) else { return nil }
     let server = escape(with: rawServer)
     if mtp {
-        guard let rawSecret = vars[keyURLSecret], let secret = MTProxySecret.parse(rawSecret)?.serialize() else { return nil }
+        guard let rawSecret = vars["secret"], let secret = MTProxySecret.parse(rawSecret)?.serialize() else { return nil }
         return ProxyServerSettings(host: server, port: port, connection: .mtp(secret: secret))
     }
-    let user = vars[keyURLUser].map { escapeCredentials ? escape(with: $0) : $0 }
-    let pass = vars[keyURLPass].map { escapeCredentials ? escape(with: $0) : $0 }
+    let user = vars["user"].map { escapeCredentials ? escape(with: $0) : $0 }
+    let pass = vars["pass"].map { escapeCredentials ? escape(with: $0) : $0 }
     return ProxyServerSettings(host: server, port: port, connection: .socks5(username: user, password: pass))
 }
 
@@ -79,8 +69,9 @@ public func normalizeURLScheme(_ url: NSString) -> NSString {
 }
 
 private func completeTelegramScheme(_ url: NSString) -> NSString {
-    guard let path = dropPrefix(url as String, "tg:"), !path.hasPrefix("/") else { return url }
-    return (telegram_scheme + path) as NSString
+    let string = url as String
+    guard string.hasPrefix("tg:"), !string.dropFirst(3).hasPrefix("/") else { return url }
+    return (telegram_scheme + string.dropFirst(3)) as NSString
 }
 
 private func lowercaseTelegramHost(_ url: NSString) -> NSString {
@@ -90,7 +81,9 @@ private func lowercaseTelegramHost(_ url: NSString) -> NSString {
         guard ["http", "https"].contains(String(string[..<separator.lowerBound])) else { return url }
         start = separator.upperBound
     }
-    let host = string[start...].prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+    let authority = string[start...].prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+    let hostPort = authority.lastIndex(of: "@").map { authority[authority.index(after: $0)...] } ?? authority
+    let host = hostPort.prefix { $0 != ":" }
     let lowered = host.lowercased()
     let isDomain = isTelegramWebHost(lowered)
     guard isDomain || lowered.hasSuffix(".t.me") else { return url }
@@ -107,41 +100,36 @@ private func isSubdomainUsername(_ name: String) -> Bool {
     name.utf8.count > 1 && !reservedSubdomains.contains(name.lowercased())
 }
 
-private func rewriteTelegramSubdomain(_ url: NSString, normalized: NSString) -> NSString {
-    guard url.range(of: ".t.me").location != NSNotFound, var subdomain = URL(string: normalized as String), subdomain.scheme != "tonsite" else {
-        return normalized
+private func rewriteTelegramSubdomain(_ url: NSString) -> NSString {
+    guard url.range(of: ".t.me").location != NSNotFound, var subdomain = URL(string: url as String), subdomain.scheme != "tonsite" else {
+        return url
     }
+    let string = url as String
+    let start = subdomain.scheme == nil ? string.startIndex : string.range(of: "://")?.upperBound ?? string.startIndex
     if subdomain.scheme == nil, let domain = URL(string: "https://" + subdomain.path) {
         subdomain = domain
     }
-    guard let host = subdomain.host else { return normalized }
+    guard let host = subdomain.host else { return url }
     let parts = host.components(separatedBy: ".")
-    guard parts.count == 3, parts[1] == "t", parts[2] == "me" else { return normalized }
+    guard parts.count == 3, parts[1] == "t", parts[2] == "me" else { return url }
     let isMainSite = parts[0].lowercased() == "www"
-    guard isMainSite || isSubdomainUsername(parts[0]) else { return normalized }
-    var rewritten = isMainSite ? "https://t.me" : "https://t.me/\(parts[0])"
-    for (needle, prefix) in [(host + "/?", "?"), (host + "/", "/"), (host + "?", "?")] {
-        let range = url.range(of: needle)
-        if range.location != NSNotFound {
-            rewritten += prefix + url.substring(with: NSMakeRange(NSMaxRange(range), url.length - NSMaxRange(range)))
-            break
-        }
-    }
-    return rewritten.nsstring
+    guard isMainSite || isSubdomainUsername(parts[0]) else { return url }
+    let rewritten = isMainSite ? "https://t.me" : "https://t.me/\(parts[0])"
+    let suffix = string[start...].drop(while: { $0 != "/" && $0 != "?" && $0 != "#" })
+    return (rewritten + (suffix.hasPrefix("/?") ? suffix.dropFirst() : suffix)) as NSString
 }
 
 private func parseTonSite(_ initialURL: URL?, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
     guard options.hasContext, var u = initialURL else { return nil }
     if u.scheme == "tonsite" { return .tonsite(link: urlString) }
     if u.scheme == nil, let domain = URL(string: "https://" + u.absoluteString) { u = domain }
-    guard let host = urlWithoutScheme(from: u)?.host,
-          host.components(separatedBy: ".").last == "ton",
-          urlString != "tg://ton" else {
+    guard var components = URLComponents(url: u, resolvingAgainstBaseURL: false),
+          components.host?.components(separatedBy: ".").last?.lowercased() == "ton",
+          urlString.lowercased() != "tg://ton" else {
         return nil
     }
-    var components = URLComponents(url: u, resolvingAgainstBaseURL: false)
-    components?.scheme = "tonsite"
-    return components?.url.map { .tonsite(link: $0.absoluteString) }
+    components.scheme = "tonsite"
+    return components.url.map { .tonsite(link: $0.absoluteString) }
 }
 
 private func parseWebProxy(_ link: String, options: InAppLinkParsingOptions) -> ProxyServerSettings? {
@@ -208,7 +196,7 @@ private func parseTelegramLink(_ link: String, webPath: String? = nil, options: 
 
 public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = InAppLinkParsingOptions()) -> ParsedInAppLink {
     let url = lowercaseTelegramHost(completeTelegramScheme(normalizeURLScheme(url)))
-    let value = rewriteTelegramSubdomain(url, normalized: url)
+    let value = rewriteTelegramSubdomain(url)
     let urlString = value as String
 
     let components = URLComponents(string: urlString.contains("://") ? urlString : "https://" + urlString)

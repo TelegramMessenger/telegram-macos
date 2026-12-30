@@ -15,14 +15,12 @@ state viewportWidth = 380
 state viewportHeight = 530
 state feature = nil
 state offerButton = nil
-state textInk = "#000000"
-state iconInk = "#999999"
-state data = ["width": 380, "height": 530, "initial": "stories", "text": "#000000", "dots": "#999999cc"]
+state data = ["width": 380, "height": 530, "initial": "stories", "text": "text", "dots": color("grayIcon", opacity: 0.8)]
 
 on appear() {
     if feature != nil {
         data = ["width": viewportWidth, "height": viewportHeight, "initial": feature, "accept": offerButton,
-            "text": textInk, "dots": color(iconInk, opacity: 0.8)]
+            "text": "text", "dots": color("grayIcon", opacity: 0.8)]
     }
 }
 
@@ -414,14 +412,13 @@ ZStack(alignment: .topLeading) {
     let active = current()
     let activeSlide = slides[active]
     VStack(spacing: 0) {
-        if isList(active) && isList(leaving) {
-            ColorFill(color: "background") {}.frame(width: data.width, height: data.height - 174)
-        } else {
-            PremiumFeaturesBackdrop(data: data).id("backdrop")
+        ZStack {
+            ColorFill(color: "background") {}.frame(width: data.width, height: data.height - 174).id("ground")
+            if !isList(active) || !isList(leaving) { PremiumFeaturesBackdrop(data: data).id("backdrop") }
         }
         ColorFill(color: acceptHeight() > 0 ? "background" : "clear") {}.frame(width: data.width, height: 174)
     }
-    Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides") {
+    Slideshow(page: active, count: total(), dir: dir, width: data.width, height: data.height - 66, on: "#976FFF", off: data.dots, id: "slides", rtl: env.rtl) {
         for s in [activeSlide] key s.id {
             if s.kind == "video" {
                 FeatureSlide(s: s, width: data.width, height: data.height, text: data.text).id(s.id)

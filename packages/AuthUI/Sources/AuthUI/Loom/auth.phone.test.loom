@@ -1,3 +1,14 @@
+test "clearing an international phone entry brings back QR sign-in" {
+    set(data: ["ready": true, "locked": false, "qrEnabled": true], typed: true, code: "+", number: "")
+    expect(showsQr())
+    set(code: "+49")
+    expect(!showsQr())
+    set(code: "+", number: "15112345")
+    expect(!showsQr())
+    set(data: ["ready": true, "locked": false, "qrEnabled": false], number: "")
+    expect(!showsQr())
+}
+
 test "a typed code finds its country" {
     set(country: nil, dialing: nil, resolved: false, code: "+")
     set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [

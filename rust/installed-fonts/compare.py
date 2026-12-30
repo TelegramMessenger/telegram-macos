@@ -4,11 +4,16 @@ import sys
 import tempfile
 
 here = Path(__file__).resolve().parent
-src = here.parents[1] / "packages/PlatformServices/Sources/PlatformServices"
+reference_revision = "fe6ffa648fc4c6c143f9b92da7659f16a729c3c7"
+
+
+def reference_source(file):
+    path = f"packages/PlatformServices/Sources/PlatformServices/{file}.swift"
+    return subprocess.check_output(["git", "show", f"{reference_revision}:{path}"], cwd=here.parents[1], text=True)
 
 
 def take(file, start, end):
-    text = (src / (file + ".swift")).read_text()
+    text = reference_source(file)
     i = text.index(start)
     return text[i:text.index(end, i)]
 
@@ -49,7 +54,7 @@ swift += """ else { return [-1,-1,-1] }
     }
 }
 """
-pdf = (src / "PlatformInstalledFonts.swift").read_text().replace(": PlatformFonts {", " {")
+pdf = reference_source("PlatformInstalledFonts").replace(": PlatformFonts {", " {")
 swift += pdf[:pdf.index("    public final func typeface")]
 swift += pdf[pdf.index("    public final func fontFile"):pdf.index("        let faces = InstalledFonts.faces")]
 swift += "        let covered: Set<UInt32> = installed.flags[file.face] & 128 != 0 ? [0x6f22] : []\n"
@@ -101,7 +106,8 @@ if __name__ == "__main__":
         subprocess.run(["swiftc", "-O", path, "-o", path.with_suffix("")], check=True)
         reference = subprocess.check_output([path.with_suffix("")]).splitlines()
     actual = subprocess.check_output(["cargo", "run", "--release", "--example", "compare"], cwd=here).splitlines()
-    assert len(reference) == len(actual) == 200000
+    if len(reference) != 200000 or len(actual) != 200000:
+        raise SystemExit(f"expected 200000 replies each, got Swift {len(reference)} and Rust {len(actual)}")
     diff = [(a, b) for a, b in zip(reference, actual) if a != b]
     print(f"{len(actual)} cases, {len(diff)} differences")
     if diff:

@@ -1,6 +1,7 @@
 title "LiteMode.Title"
 meta analytics = "settings.power_saving"
 meta backKeyPassThrough = true
+meta abolishWhenNavigationSame = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 
@@ -23,18 +24,23 @@ func toned(name) = theme.monochrome == true ? "gray:" + name : name
 func batteryInfo() = lowBattery == 100 ? l10n("LiteMode.LowPower.InfoFull") : l10n("LiteMode.LowPower.Info", amounts.percentArgument(l10n("LiteMode.LowPower.Info"), lowBattery))
 
 func toggleKey(name) {
-    settings.set("power.keys", contains(keys, name) ? filter(keys, x => x != name) : keys + [name])
+    keys = contains(keys, name) ? filter(keys, x => x != name) : keys + [name]
+    settings.set("power.keys", keys)
 }
 
 on toggle(id) {
     if id == "enabled" {
         settings.set("power.saving", !saving)
-    } else if id == "liquidGlass" {
+    } else if id == "liquidGlass" && !saving && info.liquidGlass {
         settings.set("power.liquid_glass", !liquidGlass)
     }
 }
 
-on select(id, index) { settings.set("power.low_battery", (index + 1) * 10) }
+on select(id, index) {
+    if id == "lowBattery" && features.battery != false && index >= 0 && index < 10 {
+        settings.set("power.low_battery", (index + 1) * 10)
+    }
+}
 
 on disabled(id) { ui.toast(l10n("LiteMode.DisableAlert")) }
 

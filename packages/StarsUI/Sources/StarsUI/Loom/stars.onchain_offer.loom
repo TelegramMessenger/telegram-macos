@@ -38,8 +38,6 @@ func offerMinimum() {
     return minimum >= offerMaximum || remainder == 0 ? minimum : minimum + (minimumStep - remainder)
 }
 
-func filterAmountInput(text) = join(regexFindAll(amounts.latinDigits(text), "[0-9.,]+", 17), "")
-
 func offerAmount(text) {
     let amount = amounts.typedNanotons(text)
     return amount != nil && amount >= offerMinimum() && amount <= offerMaximum ? amount : nil
@@ -85,7 +83,7 @@ on change(name) {
 
 on input(id, raw) {
     if id == "amount" {
-        let filtered = filterAmountInput(raw)
+        let filtered = amounts.writtenAmount(raw)
         if filtered != amountText {
             amountText = filtered
         }

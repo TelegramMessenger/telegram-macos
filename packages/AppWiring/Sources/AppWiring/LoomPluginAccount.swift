@@ -10,7 +10,6 @@ import LoomPlugins
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -38,7 +37,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
     private weak var settingsScreen: LoomScreenController?
     private var settingsRequested = false
     private var observers: [NSObjectProtocol] = []
-    private var recentMessages: [MessageId] = []
+    private var recentMessages: [EngineMessage.Id] = []
 
     init(context: any AppAccountContext, root: URL, passcode: Signal<Bool, NoError>, host: TelegramLoomPluginHost,
          preparedRegistry: LoomPluginRegistry.Prepared, placements: [String: LoomPluginPanelPlacement], connect: (TelegramLoomPluginAccount) -> Void) throws {
@@ -46,13 +45,13 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         self.host = host
         let visibility = HiddenChatsContext.context(for: context.account)
         self.visibility = visibility
-        let postbox = context.account.postbox
+        let itemCache = context.engine.itemCache
         let trust = LoomPluginInstallTrust(publisherKey: host.publisherKey.flatMap { Data(base64Encoded: $0) })
         let repository = host.repositoryURL
             .flatMap { URL(string: $0) }
             .flatMap { LoomPluginRepository(baseURL: $0, trust: trust) }
         let registry = try LoomPluginRegistry(root: root, store: { [weak context] in
-            context?.loomStore ?? LoomStorePostbox.makeStore(postbox: postbox)
+            context?.loomStore ?? LoomStorePostbox.makeStore(itemCache: itemCache)
         }, verifier: trust.verifier, requireTrustedInstall: true, prepared: preparedRegistry,
            previousRunCrashed: host.previousRunCrashed)
         let themeProvider = { [weak context] in context?.loomUI.refreshTheme().theme ?? .light }
@@ -133,41 +132,39 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
     }
 
     public func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int,
-                       completion: @escaping (LoomPixelImage?) -> Void) -> LoomImageRequest? {
-        guard let context else { completion(nil); return nil }
+                       update: @escaping (LoomPixelImage?) -> Void, completion: @escaping () -> Void) -> LoomImageRequest? {
+        guard let context else { update(nil); return nil }
         let account = context.account
         let signal: Signal<LoomPixelImage?, NoError>
         switch handle {
         case let .avatar(peer):
             guard let pluginPeer = LoomPluginPeer(peer.string), runtime.isPeerVisible(pluginPeer) else {
-                completion(nil)
+                update(nil)
                 return nil
             }
-            let peerId = PeerId(namespace: ._internalFromInt32Value(peer.namespace), id: ._internalFromInt64Value(peer.id))
-            signal = account.postbox.transaction { $0.getPeer(peerId) }
+            let peerId = EnginePeer.Id(namespace: ._internalFromInt32Value(peer.namespace), id: ._internalFromInt64Value(peer.id))
+            signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
                 |> mapToSignal { peer -> Signal<LoomPixelImage?, NoError> in
                     guard let peer else { return .single(nil) }
-                    let size = CGSize(width: maxPixelSize, height: maxPixelSize)
+                    let raw = peer._asPeer(), size = CGSize(width: maxPixelSize, height: maxPixelSize)
                     return peerAvatarImage(account: account,
-                                           photo: .peer(peer, peer.smallProfileImage, EnginePeer(peer).namePeerColor, peerDisplayLetters(peer), nil, nil),
+                                           photo: .peer(raw, raw.smallProfileImage, peer.namePeerColor, peerDisplayLetters(raw), nil, nil),
                                            displayDimensions: size, scale: 1, font: .systemFont(ofSize: size.height / 3), genCap: false)
                         |> map { $0.0 }
-                        |> filter { $0 != nil }
-                        |> take(1)
                 }
         case let .photo(message):
             guard let pluginPeer = LoomPluginPeer(message.peer.string), runtime.isPeerVisible(pluginPeer) else {
-                completion(nil)
+                update(nil)
                 return nil
             }
-            let peerId = PeerId(namespace: ._internalFromInt32Value(message.peer.namespace), id: ._internalFromInt64Value(message.peer.id))
-            let messageId = MessageId(peerId: peerId, namespace: message.namespace, id: message.id)
-            signal = account.postbox.transaction { $0.getMessage(messageId).map { [$0] } ?? [] }
+            let peerId = EnginePeer.Id(namespace: ._internalFromInt32Value(message.peer.namespace), id: ._internalFromInt64Value(message.peer.id))
+            let messageId = EngineMessage.Id(peerId: peerId, namespace: message.namespace, id: message.id)
+            signal = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> map { $0.map { [$0._asMessage()] } ?? [] }
                 |> mapToSignal(context.engine.markingCopyProtected)
                 |> mapToSignal { messages -> Signal<LoomPixelImage?, NoError> in
                     guard let message = messages.first, !message.containsSecretMedia, !message.isCopyProtected(),
                           let photo = message.media.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage else { return .single(nil) }
-                    return Self.cachedThumbnail(account, representations: photo.representations, inline: photo.immediateThumbnailData, maxPixelSize: maxPixelSize)
+                    return Self.cachedThumbnail(context.engine, representations: photo.representations, inline: photo.immediateThumbnailData, maxPixelSize: maxPixelSize)
                 }
         case let .giftSticker(id):
             signal = context.engine.payments.cachedStarGifts()
@@ -178,15 +175,15 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                         return gift.file.previewRepresentations.first
                     }.first
                     guard let representation else { return .single(nil) }
-                    return Self.cachedThumbnail(account, representations: [representation], maxPixelSize: maxPixelSize)
+                    return Self.cachedThumbnail(context.engine, representations: [representation], maxPixelSize: maxPixelSize)
                 }
         }
-        let disposable = (signal |> deliverOnMainQueue).start(next: completion)
+        let disposable = (signal |> deliverOnMainQueue).start(next: update, completed: completion)
         return LoomImageRequest { disposable.dispose() }
     }
 
-    private static func cachedThumbnail(_ account: Account, representations: [TelegramMediaImageRepresentation], inline: Data? = nil, maxPixelSize: Int) -> Signal<LoomPixelImage?, NoError> {
-        cachedImageBytes(representations, inlineThumbnail: inline) { account.postbox.mediaBox.resourceData($0) }
+    private static func cachedThumbnail(_ engine: TelegramEngine, representations: [TelegramMediaImageRepresentation], inline: Data? = nil, maxPixelSize: Int) -> Signal<LoomPixelImage?, NoError> {
+        cachedImageBytes(representations, inlineThumbnail: inline) { engine.resources.data(resource: EngineMediaResource($0)) |> map(\.mediaResourceData) }
             |> mapToSignal { bytes -> Signal<LoomPixelImage?, NoError> in
                 guard let bytes else { return .single(nil) }
                 return Signal { subscriber in
@@ -350,7 +347,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         }))
         subscriptions.add((context.account.stateManager.deletedMessages |> deliverOnMainQueue).start(next: { [weak self] events in
             guard let self else { return }
-            let messages = events.prefix(200).compactMap { event -> MessageId? in
+            let messages = events.prefix(200).compactMap { event -> EngineMessage.Id? in
                 guard case let .messageId(id) = event, id.namespace == Namespaces.Message.Cloud else { return nil }
                 return id
             }
@@ -399,13 +396,13 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         callsDisposable.set(subscriptions)
     }
 
-    private static func incomingMessages(_ engine: TelegramEngine) -> Signal<[Message], NoError> {
+    private static func incomingMessages(_ engine: TelegramEngine) -> Signal<[EngineRawMessage], NoError> {
         engine.account.stateManager.notificationMessages |> mapToQueue { batches in
             engine.markingCopyProtected(batches.prefix(16).flatMap { $0.0.prefix(32).filter { $0.flags.contains(.Incoming) } })
         }
     }
 
-    func canDispatch(_ message: Message) -> Bool {
+    func canDispatch(_ message: EngineRawMessage) -> Bool {
         message.id.namespace == Namespaces.Message.Cloud &&
             runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(message.id.peerId)) &&
             !message.containsSecretMedia && !message.isCopyProtected()

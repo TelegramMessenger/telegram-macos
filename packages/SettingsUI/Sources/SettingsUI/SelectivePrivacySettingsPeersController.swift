@@ -9,7 +9,6 @@ import TelegramContext
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import SettingsRules
 import TelegramEngineBackend
 
 struct PrivacyExceptions {

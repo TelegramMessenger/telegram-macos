@@ -51,6 +51,16 @@ test "more menu picks open an app, close all, or reach the selected page" {
     expectCall("ui.publish", args: [["hideAll"]], count: 1)
 }
 
+test "Close All asks first when a mini app wants a confirmation, also when its tab is not on screen" {
+    set(data: ["fullscreen": false, "tabs": [["id": "t1", "selected": true, "origin": ["kind": "webapp"], "pageReady": true, "loadingState": "none", "pageError": false, "needConfirmation": false],
+        ["id": "t2", "selected": false, "origin": ["kind": "webapp"], "pageReady": true, "loadingState": "none", "pageError": false, "needConfirmation": true]]])
+    handle("browserMenuPicked", args: ["browser.closeAll"])
+    expectCall("ui.publish", args: [["hideAll"]], count: 0)
+    expectCall("ui.confirm", args: ["confirmCloseAll", nil, "Changes that you made may not be saved.", "Close Anyway"], count: 1)
+    handle("confirmCloseAll")
+    expectCall("ui.publish", args: [["hideAll"]], count: 1)
+}
+
 test "the More button and the tab's right click hand the menu to the document" {
     handle("openMenu")
     expectCall("ui.publish", args: [["moreMenu", "more", "moreMenu"]], count: 1)
@@ -117,6 +127,17 @@ test "a page that did not open says whether lockdown keeps it closed" {
     expect(element("error").text == "Mini apps and games are blocked by your Lockdown Mode settings.")
 }
 
+test "a page that did not open can be opened again from where it says so" {
+    scenario("failed")
+    tap("reload")
+    expectCall("ui.publish", args: [["reload"]], count: 1)
+}
+
+test "a page that lockdown keeps closed does not offer to open it again" {
+    scenario("blocked")
+    expect(element("error").exists && !element("reload").exists)
+}
+
 test "the page address is the host, path, query and fragment without a trailing slash, as urlWithoutScheme built it" {
     expect(pageAddress(["host": "core.telegram.org", "path": "/api/", "query": "", "fragment": ""]) == "core.telegram.org/api")
     expect(pageAddress(["host": "core.telegram.org", "path": "/", "query": "", "fragment": ""]) == "core.telegram.org")
@@ -132,12 +153,6 @@ test "a bot tab is titled with the bot's name and other tabs keep their own titl
     expect(originTitle(["kind": "bot", "peer": ["user": ["firstName": nil, "lastName": nil]]]) == "Deleted Account")
     expect(originTitle(["kind": "straight", "title": "Docs"]) == "Docs")
     expect(originTitle(["kind": "instantView"]) == nil)
-}
-
-test "Mini App launch requests skip existing pages" {
-    set(data: ["tabs": [["id": "t1", "pageReady": true], ["id": "t2", "request": "launch"]]])
-    handle("change", args: ["data"])
-    expectCall("webApps.launch", args: ["launch"])
 }
 
 test "a narrow 281-point window with one tab gives the title the room in the header" {

@@ -12,6 +12,8 @@ parser.add_argument("--count", type=int, default=50_000, help="generated cases")
 parser.add_argument("--seed", type=int, default=1)
 parser.add_argument("--record", action="store_true", help="write the first cases and Swift's answers to tests/panel.txt")
 args = parser.parse_args()
+if args.count <= 0:
+    parser.error("--count must be positive")
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
@@ -120,9 +122,14 @@ def case(number):
 def records(blob):
     at = 0
     while at < len(blob):
+        if len(blob) - at < 4:
+            raise SystemExit("incomplete frame header")
         length = struct.unpack_from("<I", blob, at)[0]
-        yield blob[at + 4:at + 4 + length]
-        at += 4 + length
+        end = at + 4 + length
+        if end > len(blob):
+            raise SystemExit("incomplete frame body")
+        yield blob[at + 4:end]
+        at = end
 
 
 cases = out / "cases.bin"
@@ -132,7 +139,8 @@ subprocess.run(["swiftc", "-O", "-o", str(binary), str(driver)], check=True)
 subprocess.run(["cargo", "build", "--quiet", "--release", "--example", "compare_panel", "--manifest-path", str(crate / "Cargo.toml"), "--target-dir", str(out / "target")], check=True)
 swift = list(records(subprocess.run([str(binary), str(cases)], check=True, capture_output=True).stdout))
 rust = list(records(subprocess.run([str(out / "target/release/examples/compare_panel"), str(cases)], check=True, capture_output=True).stdout))
-assert len(swift) == args.count and len(rust) == args.count, (len(swift), len(rust))
+if len(swift) != args.count or len(rust) != args.count:
+    raise SystemExit(f"expected {args.count} replies, got Swift {len(swift)} and Rust {len(rust)}")
 different = [number for number, pair in enumerate(zip(swift, rust)) if pair[0] != pair[1]]
 print(f"{args.count} cases, {len(different)} differences" + (f", first {different[:5]}" if different else ""))
 if args.record and not different:

@@ -75,8 +75,12 @@ func sharingLabels(f) = [
     "buttonWidth": 95, "ink": f.blur ? "white" : "underSelectedColor", "picture": 0, "height": 34
 ]
 
+func postLabels(f) = [
+    "cardWidth": 240, "marked": f.text, "width": 220, "buttons": [], "ink": f.blur ? "white" : "underSelectedColor", "picture": 0, "height": 20
+]
+
 on labels(f) {
-    layout = f.kind == "offer" ? offerLabels(f) : f.kind == "copyProtection" ? sharingLabels(f) : cardLabels(f)
+    layout = f.kind == "suggestPost" ? postLabels(f) : f.kind == "offer" ? offerLabels(f) : f.kind == "copyProtection" ? sharingLabels(f) : cardLabels(f)
 }
 
 on answered(disabled, requested) {
@@ -134,6 +138,8 @@ on place(f) {
     let textY = picture.y + picture.h + 10
     if f.kind == "offer" {
         layout = usable(f.info) && count(filter(f.buttons, s => !usable(s))) == 0 ? offerPlace(f, picture, textY) : nil
+    } else if f.kind == "suggestPost" {
+        layout = usable(f.info) ? ["picture": picture, "text": centered(f.info, f.width, 10), "buttons": []] : nil
     } else if f.kind == "copyProtection" {
         layout = count(filter(f.buttons, s => !usable(s))) == 0
             ? ["picture": picture, "buttons": map(f.buttons, (s, i) => offerButton(f, s, i, 4))] : nil

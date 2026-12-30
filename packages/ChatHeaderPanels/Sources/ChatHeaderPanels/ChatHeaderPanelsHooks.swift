@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 import ChatCore
 import LoomUI
 import SwiftSignalKit

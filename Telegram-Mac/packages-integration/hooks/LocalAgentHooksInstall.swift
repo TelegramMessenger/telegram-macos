@@ -1707,7 +1707,7 @@ enum LoomAgentScreens {
         let id: String
         let view: NSView
         let controller: LoomScreenController?
-        let document: Document
+        let chrome, sensitive: Bool
         let title: String
         let overridden: Bool
     }
@@ -1718,16 +1718,14 @@ enum LoomAgentScreens {
             guard let id = controller.screenId, let view = controller.loomView, view.window === window, !view.isHiddenOrHasHiddenAncestor else { continue }
             var overridden = false
             if case .override = controller.origin { overridden = true }
-            shown.append(ShownDocument(id: id, view: view, controller: controller, document: controller.document, title: controller.titleText ?? controller.defaultBarTitle, overridden: overridden))
+            shown.append(ShownDocument(id: id, view: view, controller: controller, chrome: controller.document.meta["chrome"]?.isTruthy == true, sensitive: controller.document.meta["sensitive"]?.isTruthy == true, title: controller.titleText ?? controller.defaultBarTitle, overridden: overridden))
         }
         for embedded in LoomEmbeddedScreen.visible where embedded.view.window === window {
             guard let id = embedded.source.id, !shown.contains(where: { $0.view === embedded.view }) else { continue }
-            shown.append(ShownDocument(id: id, view: embedded.view, controller: nil, document: embedded.document, title: "", overridden: embedded.isOverridden))
+            shown.append(ShownDocument(id: id, view: embedded.view, controller: nil, chrome: embedded.document.meta["chrome"]?.isTruthy == true, sensitive: embedded.document.meta["sensitive"]?.isTruthy == true, title: "", overridden: embedded.isOverridden))
         }
         return shown
     }
-
-    private static func isChrome(_ document: Document) -> Bool { document.meta["chrome"]?.isTruthy == true }
 
     private static func pointer(in window: NSWindow) -> NSPoint? {
         let location = Platform.current.input.mouseLocation
@@ -1737,7 +1735,7 @@ enum LoomAgentScreens {
 
     static func visibleScreens(_ context: AccountContext, tools: LoomAgentTools) -> [LocalAgentVisibleScreen] {
         var window: NSWindow = context.window
-        if let key = NSApp.keyWindow, key !== context.window, shownDocuments(in: key).contains(where: { !isChrome($0.document) }) { window = key }
+        if let key = NSApp.keyWindow, key !== context.window, shownDocuments(in: key).contains(where: { !$0.chrome }) { window = key }
         let shown = shownDocuments(in: window)
         let modal = (window as? Window).flatMap { LoomModals.controllers(in: $0).last } as? LoomScreenModal
         let top: LoomScreenHost? = window === context.window ? (isEmptyChatPane(context.bindings.rootNavigation().controller) ? context.bindings.mainViewController?.root : nil) ?? context.bindings.rootNavigation().controller : nil
@@ -1748,11 +1746,11 @@ enum LoomAgentScreens {
         return shown.enumerated().map { index, item in
             let container = shown.indices.filter { $0 != index && shown[$0].view !== item.view && item.view.isDescendant(of: shown[$0].view) }.min { area($0) < area($1) }
             let kind: LocalAgentVisibleScreen.Kind = modal.map { item.controller === $0.screen } == true ? .modal : (item.controller == nil ? .embedded : .screen)
-            let locked = LocalAgentActionDispatcher.isLockedScreen(item.id) || item.document.meta["sensitive"]?.isTruthy == true || tools.host.changeRefusal(id: item.id) != nil
+            let locked = LocalAgentActionDispatcher.isLockedScreen(item.id) || item.sensitive || tools.host.changeRefusal(id: item.id) != nil
             let inTopPane = top.map { item.controller === $0 || item.view.isDescendant(of: $0.view) } ?? false
             return LocalAgentVisibleScreen(
                 id: item.id, title: item.title, kind: kind, frame: frames[index], locked: locked, overridden: item.overridden,
-                chrome: isChrome(item.document), parent: container.map { shown[$0].id },
+                chrome: item.chrome, parent: container.map { shown[$0].id },
                 focused: responder?.isDescendant(of: item.view) == true, underPointer: point.map { frames[index].contains($0) } ?? false, inTopPane: inTopPane
             )
         }

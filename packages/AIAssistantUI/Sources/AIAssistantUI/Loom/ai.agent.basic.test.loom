@@ -29,6 +29,16 @@ test "saving needs a name and instructions" {
     handle("primary")
     expectCall("aiAgentEditor.save", args: ["Agent", "Help", false], count: 1)
 }
+test "call notes cannot change underneath a submitted edit" {
+    scenario("call")
+    handle("primary")
+    handle("toggle", args: ["call_notes"])
+    expect(callNotesEnabled())
+    handle("saved", args: [["kind": "stopped"]])
+    handle("toggle", args: ["call_notes"])
+    expect(!callNotesEnabled())
+}
+
 test "the call notes switch flips the choice" {
     scenario("call")
     tap("call_notes")
@@ -50,7 +60,7 @@ test "a new agent counts as unsaved only when something was changed" {
     tap("call_notes")
     expect(hasDraft())
     handle("primary")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"]])
     expect(hasDraft())
 }

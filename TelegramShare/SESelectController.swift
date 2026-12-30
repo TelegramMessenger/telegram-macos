@@ -1,18 +1,16 @@
 import ImageDecodeXPC
 import Cocoa
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramThemeShare
-import LoomCore
 import LoomUI
 
 class ShareObject {
     let context: AccountContext
     let shareContext: NSExtensionContext
 
-    var threadIds: [PeerId: Int32] = [:]
+    var threadIds: [EnginePeer.Id: Int32] = [:]
 
     init(_ context: AccountContext, _ shareContext: NSExtensionContext) {
         self.context = context
@@ -22,7 +20,7 @@ class ShareObject {
     private var progress: ShareUploadProgress?
     private let failed = Atomic<Bool>(value: false)
 
-    func perform(to entries: [PeerId], view: NSView, comment: String) {
+    func perform(to entries: [EnginePeer.Id], view: NSView, comment: String) {
 
         _ = failed.swap(false)
         var signals: [Signal<Float, NoError>] = []
@@ -146,20 +144,20 @@ class ShareObject {
         } |> runOn(queue)
     }
 
-    private func sendMedia(_ path: URL?, _ data: Data? = nil, to peerId: PeerId, threadId: Int32?) -> Signal<Float, NoError> {
+    private func sendMedia(_ path: URL?, _ data: Data? = nil, to peerId: EnginePeer.Id, threadId: Int32?) -> Signal<Float, NoError> {
         let sent: Signal<Float, StandaloneSendMessageError> = prepareMedia(path, data) |> mapToSignal { media in
             return standaloneSendMessage(account: self.context.account, peerId: peerId, text: "", attributes: self.topicAttributes(peerId, threadId: threadId), media: media, replyToMessageId: nil)
         }
         return tracked(sent)
     }
 
-    private func sendText(_ text: String, to peerId: PeerId, threadId: Int32?) -> Signal<Float, NoError> {
+    private func sendText(_ text: String, to peerId: EnginePeer.Id, threadId: Int32?) -> Signal<Float, NoError> {
         return tracked(standaloneSendMessage(account: context.account, peerId: peerId, text: text, attributes: topicAttributes(peerId, threadId: threadId), media: nil, replyToMessageId: nil) |> map { _ in return 1 })
     }
 
-    private func topicAttributes(_ peerId: PeerId, threadId: Int32?) -> [MessageAttribute] {
+    private func topicAttributes(_ peerId: EnginePeer.Id, threadId: Int32?) -> [ReplyMessageAttribute] {
         guard let threadId, threadId != 1 else { return [] }
-        return [ReplyMessageAttribute(messageId: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: threadId), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)]
+        return [ReplyMessageAttribute(messageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: threadId), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)]
     }
 
     private func tracked(_ sent: Signal<Float, StandaloneSendMessageError>) -> Signal<Float, NoError> {
@@ -199,24 +197,37 @@ final class SESelectController {
         let libraries = library.makeLibraries()
         self.library = library
 
-        if let document = ShareExtensionDocumentLoader.cached() {
-            mountLoomView(document, frame: frame, library: library, libraries: libraries)
+        let mount = { [weak self] in
+            guard let self else { return }
+            let document = ShareExtensionDocumentLoader.cached()
+            let loomView = LoomView(
+                document: document ?? ShareExtensionDocumentLoader.empty,
+                context: shareExtensionLoomContext(theme, libraries: libraries),
+                initialState: ["commentFontSize": .double(Double(theme.fontSize))],
+                frame: frame,
+                images: library.images,
+                media: library.makeMediaFactory(),
+                trust: .app
+            )
+            loomView.autoresizingMask = [.width, .height]
+            loomView.backgroundToken = document == nil ? "card" : "clear"
+            library.loomView = loomView
+            self.view = loomView
+            loomView.updateNow()
+            if document == nil || self.readyPending {
+                self.readyOnce()
+            }
+        }
+
+        if ShareExtensionDocumentLoader.cached() != nil {
+            mount()
             return
         }
 
         let bundle = Bundle(for: SESelectController.self)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let document = ShareExtensionDocumentLoader.load(bundle: bundle, libraries: libraries)
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                if let document {
-                    self.mountLoomView(document, frame: frame, library: library, libraries: libraries)
-                } else {
-                    self.mountLoomView(Document(state: [], exprs: [], nodes: []), frame: frame, library: library, libraries: libraries)
-                    self.view?.backgroundToken = "card"
-                    self.readyOnce()
-                }
-            }
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = ShareExtensionDocumentLoader.load(bundle: bundle, libraries: libraries)
+            DispatchQueue.main.async(execute: mount)
         }
     }
 
@@ -229,26 +240,5 @@ final class SESelectController {
         guard view != nil, !readyDelivered else { return }
         readyDelivered = true
         ready.set(.single(true))
-    }
-
-    private func mountLoomView(_ document: Document, frame: NSRect, library: ShareExtensionLoomLibrary, libraries: LoomLibraries) {
-        let uiContext = shareExtensionLoomContext(theme, libraries: libraries)
-        let loomView = LoomView(
-            document: document,
-            context: uiContext,
-            initialState: ["commentFontSize": .double(Double(theme.fontSize))],
-            frame: frame,
-            images: library.images,
-            media: library.makeMediaFactory(),
-            trust: .app
-        )
-        loomView.autoresizingMask = [.width, .height]
-        loomView.backgroundToken = "clear"
-        library.loomView = loomView
-        self.view = loomView
-        loomView.updateNow()
-        if readyPending {
-            readyOnce()
-        }
     }
 }

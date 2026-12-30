@@ -123,24 +123,12 @@ public struct LocalizedPluralHashes {
     }
 }
 
-public func translate(key: String, _ args: [CVarArg]) -> String {
-    return translate(key: key, hash: nil, args, language: appCurrentLanguage)
-}
-
-public func translate(key: String, hash: UInt64, _ args: [CVarArg] = []) -> String {
-    return translate(key: key, hash: hash, args, language: appCurrentLanguage)
-}
-
-public func translate(key: String, pluralHashes: LocalizedPluralHashes, _ args: [CVarArg]) -> String {
-    return translate(key: key, hash: nil, args, language: appCurrentLanguage, pluralHashes: pluralHashes)
-}
-
-func translate(
+public func translate(
     key: String,
-    hash: UInt64?,
-    _ args: [CVarArg],
-    language: TelegramLocalization,
-    pluralHashes: LocalizedPluralHashes? = nil
+    hash: UInt64? = nil,
+    pluralHashes: LocalizedPluralHashes? = nil,
+    _ args: [CVarArg] = [],
+    language: TelegramLocalization = appCurrentLanguage
 ) -> String {
     let format: String = resolveFormat(
         key: key,

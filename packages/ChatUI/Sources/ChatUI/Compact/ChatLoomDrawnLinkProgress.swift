@@ -2,7 +2,6 @@ import Foundation
 import ChatCore
 import LinkProgressHit
 import LoomCore
-import LoomUI
 import TelegramTheme
 import PlatformServices
 

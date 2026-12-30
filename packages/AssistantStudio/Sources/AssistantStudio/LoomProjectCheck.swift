@@ -1,11 +1,9 @@
 import Foundation
-import LoomCore
 import LoomPlugins
 import LoomTools
 
 public struct LoomProjectCheck {
-    public private(set) var issues: [LoomCheckIssue] = []
-    public private(set) var repaired: [LoomCheckIssue] = []
+    public private(set) var issues: [LoomCheckIssue] = [], repaired: [LoomCheckIssue] = []
     public private(set) var changed: [String: Data] = [:]
     private var diff: [String] = []
 
@@ -24,11 +22,12 @@ public struct LoomProjectCheck {
         issues = errors.map { LoomCheckIssue(file: $0.file, line: $0.line, column: $0.column, severity: "error", message: $0.message) } + issues
     }
 
-    var errors: [LoomDeveloperDiagnostic] {
-        issues.filter(\.isError).map { LoomDeveloperDiagnostic(file: $0.file, line: $0.line ?? 0, column: $0.column ?? 0, message: $0.message) }
-    }
+    var errors: [LoomDeveloperDiagnostic] { issues.filter(\.isError).map { .init(file: $0.file, line: $0.line ?? 0, column: $0.column ?? 0, message: $0.message) } }
 
-    var warnings: [String] { issues.filter { !$0.isError }.prefix(12).map(\.formattedLine) }
+    var warnings: [String] { issues.lazy.filter { !$0.isError }.prefix(12).map { issue in
+        let location = issue.line.map { ":\($0)" + (issue.column.map { $0 > 0 ? ":\($0)" : "" } ?? "") } ?? ""
+        return "\(issue.file)\(location) \(issue.message)"
+    } }
 
     public var answer: [String: Any] {
         var out: [String: Any] = ["findings": issues.map(\.dictionary), "errors": issues.filter(\.isError).count, "repairable": issues.filter { $0.fix != nil }.count]

@@ -44,14 +44,14 @@ extension ChatHistoryMediaModeTests {
             let linkedCard = try XCTUnwrap(ChatCompactInvoiceCard.make(linkedSrc, blockWidth: 320, corners: corners))
             XCTAssertTrue(linkedCard.text.host.backgroundFills.isEmpty && ChatCompactInvoiceCard.makeList(linkedSrc, blockWidth: 320) != nil)
 
-            let long = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), name: String(repeating: "Wolfeschlegelstein", count: 8))
-            let short = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), name: "Lab")
-            let missingId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(22))
+            let long = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), name: String(repeating: "Wolfeschlegelstein", count: 8))
+            let short = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), name: "Lab")
+            let missingId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(22))
             let giveaway = TelegramMediaGiveaway(flags: [], channelPeerIds: [long.id, missingId, short.id], countries: [], quantity: 3, prize: .premium(months: 3), untilDate: 1_900_000_000, prizeDescription: nil)
             let gCard = try XCTUnwrap(ChatCompactGiveawayCard.make(try XCTUnwrap(ChatCompactGiveawayCard.source(cardMessage(chat: peer, media: [giveaway], peers: [long, short]), interaction: interaction, presentation: theme, isIncoming: false)), blockWidth: 400))
             XCTAssertEqual(gCard.channels.count, 2)
             XCTAssertTrue(gCard.channels.allSatisfy { $0.text.layoutSize.width <= gCard.contentSize.width - 46 + 0.5 })
-            let results = TelegramMediaGiveawayResults(flags: [], launchMessageId: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), additionalChannelsCount: 0, winnersPeerIds: [long.id, missingId], winnersCount: 2, unclaimedCount: 0, prize: .premium(months: 3), untilDate: 1_900_000_000, prizeDescription: nil)
+            let results = TelegramMediaGiveawayResults(flags: [], launchMessageId: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), additionalChannelsCount: 0, winnersPeerIds: [long.id, missingId], winnersCount: 2, unclaimedCount: 0, prize: .premium(months: 3), untilDate: 1_900_000_000, prizeDescription: nil)
             XCTAssertEqual(try XCTUnwrap(ChatCompactGiveawayCard.make(try XCTUnwrap(ChatCompactGiveawayCard.source(cardMessage(id: 2, chat: peer, media: [results], peers: [long]), interaction: interaction, presentation: theme, isIncoming: false)), blockWidth: 400)).channels.count, 1)
             let gReply = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(id: 6, chat: peer, media: [giveaway], replyTo: original), isRead: false), interaction: interaction, presentation: theme))
             _ = gReply.makeSize(460, oldWidth: 0)
@@ -78,8 +78,8 @@ extension ChatHistoryMediaModeTests {
         applyMacEnglishStrings(["Chat.Contact.SendMessage": russianAction])
         defer { applyMacEnglishStrings([:]) }
         try withContext { context in
-            let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-            let contactId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
+            let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+            let contactId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
             let contact = TelegramMediaContact(firstName: "Al", lastName: "", phoneNumber: "", peerId: contactId, vCardData: nil)
             let msg = cardMessage(chat: makeChatTestUser(id: chatId, firstName: "Chat"), media: [contact])
             let color = Platform.current.application.systemColor(.blue, appearance: nil)
@@ -91,7 +91,7 @@ extension ChatHistoryMediaModeTests {
                 var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: context, backdrop: backdrop,
                                                  content: CGRect(x: 11, y: 8, width: size.width, height: size.height), stamp: .zero,
                                                  time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
-                let bubble = try XCTUnwrap(ChatLoomDrawnContact.draw(fitted.drawn(context: context, scale: 1), size: size, chrome: &chrome))
+                let bubble = try XCTUnwrap(ChatLoomDrawnContact.draw(fitted, context: context, size: size, chrome: &chrome))
                 return try XCTUnwrap(bubble.extras.parts.first { $0.suffix == "ca" }?.text)
             }
             let wide = try XCTUnwrap(card.fitted(blockWidth: 320))
@@ -112,10 +112,10 @@ extension ChatHistoryMediaModeTests {
     func testATextWithoutAWidthKeepsTheRestOfItsRow() throws {
         try skipUnlessInvisibleTextHasNoWidth()
         try cardContext { _, peer, interaction in
-            let blank = "\u{3164}", unseen = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(23)), name: blank)
+            let blank = "\u{3164}", unseen = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(23)), name: blank)
             let todo = { (title: String) in TelegramMediaTodo(flags: [.othersCanComplete], text: title, textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [.init(id: 1, date: 1_800_000_000, completedBy: unseen.id)]) }
             let contact = TelegramMediaContact(firstName: blank, lastName: "", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
-            for (media, kept) in [(todo("Trip"), ["tt", "to0", "ta0", "tv"]), (todo(blank), ["tt", "to0", "ta0", "tv"]), (contact, ["ph"])] as [(Media, [String])] {
+            for (media, kept) in [(todo("Trip"), ["tt", "to0", "ta0", "tv"]), (todo(blank), ["tt", "to0", "ta0", "tv"]), (contact, ["ph"])] as [(EngineRawMedia, [String])] {
                 let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [media], peers: [unseen])), interaction: interaction, presentation: theme))
                 _ = item.makeSize(460, oldWidth: 0)
                 XCTAssertEqual(item.drawnBubble(width: 460, textOffset: 0, backingScale: 1)?.extras.parts.map(\.suffix).filter(kept.contains), kept)
@@ -128,13 +128,13 @@ extension ChatHistoryMediaModeTests {
 }
 
 final class ChatCompactContactCardTests: ChatHistoryHooksTestCase {
-    private let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private let contactId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
+    private let chatId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let contactId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
 
-    private func message(_ contact: TelegramMediaContact, includePeer: Bool = false, namespace: MessageId.Namespace = Namespaces.Message.Cloud, flags: MessageFlags = []) -> Message {
-        var peers = SimpleDictionary<PeerId, Peer>([chatId: makeChatTestUser(id: chatId, firstName: "Chat")])
+    private func message(_ contact: TelegramMediaContact, includePeer: Bool = false, namespace: EngineMessage.Id.Namespace = Namespaces.Message.Cloud, flags: EngineMessage.Flags = []) -> EngineRawMessage {
+        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([chatId: makeChatTestUser(id: chatId, firstName: "Chat")])
         if includePeer { peers[contactId] = makeChatTestUser(id: contactId, firstName: "Ada", username: "ada") }
-        return makeChatTestMessage(stableId: 1, id: MessageId(peerId: chatId, namespace: namespace, id: 1), timestamp: 1, flags: flags, media: [contact], peers: peers)
+        return makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: chatId, namespace: namespace, id: 1), timestamp: 1, flags: flags, media: [contact], peers: peers)
     }
 
     private func build(_ contact: TelegramMediaContact) -> ChatCompactContactCard? {
@@ -171,7 +171,7 @@ final class ChatCompactContactCardTests: ChatHistoryHooksTestCase {
         let fallbackPeer = ChatCompactContactCard.cardPeer(shared, name: "Ada Lovelace", message: missingPeerMsg) as? TelegramUser
         XCTAssertTrue(ChatCompactContactCard.handles(missingPeerMsg) && fallbackPeer?.id == contactId && fallbackPeer?.firstName == "Ada" && fallbackPeer?.phone == "+15550100")
         XCTAssertEqual((ChatCompactContactCard.cardPeer(shared, name: "Ada Lovelace", message: message(shared, includePeer: true)) as? TelegramUser)?.username, "ada")
-        for flags: MessageFlags in [.Unsent, .Failed, [.Unsent, .Sending]] {
+        for flags: EngineMessage.Flags in [.Unsent, .Failed, [.Unsent, .Sending]] {
             let pending = message(shared, includePeer: true, namespace: Namespaces.Message.Local, flags: flags)
             XCTAssertTrue(ChatCompactContactCard.handles(pending) && ChatCompactContactCard.cardPeer(shared, name: "Ada Lovelace", message: pending).id == contactId)
         }

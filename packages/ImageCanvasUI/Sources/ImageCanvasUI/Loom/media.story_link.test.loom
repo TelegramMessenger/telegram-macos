@@ -18,6 +18,14 @@ test "A new caption draws the preview again" {
     expectCall("ui.publish")
 }
 
+test "a temporary invalid address does not reset the same preview" {
+    set(shownUrl: "https://telegram.org", visible: false)
+    handle("input", args: ["address", ""])
+    set(preview: ["url": "https://telegram.org", "revision": 2, "page": ["visible": true, "below": false, "large": true, "hasImage": true]])
+    handle("change", args: ["preview"])
+    expect(!visible)
+}
+
 test "a typed address or caption counts as unsaved until it is put back" {
     handle("appear")
     expect(!hasDraft())

@@ -1,7 +1,6 @@
 import Foundation
 import XCTest
 import TelegramCore
-import LoomCore
 import LoomUI
 import PlatformServices; import FoundationUtils; import Colors
 @testable import AppAnalytics

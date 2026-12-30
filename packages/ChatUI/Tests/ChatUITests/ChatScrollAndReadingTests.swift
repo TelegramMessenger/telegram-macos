@@ -14,19 +14,16 @@ final class ChatScrollAndReadingTests: XCTestCase {
 
     func testForumCounterScopesAutoremoveAndVisibleScanner() {
         let forum = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(88))
-        func topic(_ id: Int64, isForum: Bool = true) -> ChatLocation {
-            .thread(ChatReplyThreadMessage(peerId: forum, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: isForum, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false))
-        }
-        let scopes = [topic(1), .peer(forum), topic(42), topic(EngineRawMessage.newTopicThreadId), topic(42, isForum: false)].map { visibleMessageCounterThreads(for: $0) }
+        let scopes = [makeChatTestTopic(forum, 1), .peer(forum), makeChatTestTopic(forum, 42), makeChatTestTopic(forum, EngineRawMessage.newTopicThreadId), makeChatTestTopic(forum, 42, forum: false)].map { visibleMessageCounterThreads(for: $0) }
         XCTAssertTrue(scopes.map { $0.map(\.threadId) } == [[nil, 1], [nil], [nil, 42], [], []] && scopes.joined().allSatisfy { $0.peerId == forum })
 
         let mode = ChatMode.thread(mode: .topic(origin: EngineMessage.Id(peerId: forum, namespace: Namespaces.Message.Cloud, id: 1)))
-        XCTAssertEqual(ChatReadingHelpers.interactiveReadingKey(mode: mode, location: topic(1)), .init(peerId: forum, threadId: 1))
-        XCTAssertEqual(ChatReadingHelpers.interactiveReadingKey(mode: .history, location: topic(42)), .init(peerId: forum, threadId: 42))
+        XCTAssertEqual(ChatReadingHelpers.interactiveReadingKey(mode: mode, location: makeChatTestTopic(forum, 1)), .init(peerId: forum, threadId: 1))
+        XCTAssertEqual(ChatReadingHelpers.interactiveReadingKey(mode: .history, location: makeChatTestTopic(forum, 42)), .init(peerId: forum, threadId: 42))
         XCTAssertEqual(ChatReadingHelpers.interactiveReadingKey(mode: .history, location: .peer(forum)), .init(peerId: forum, threadId: nil))
-        XCTAssertNil(ChatReadingHelpers.interactiveReadingKey(mode: .preview, location: topic(1)))
-        XCTAssertNil(ChatReadingHelpers.interactiveReadingKey(mode: mode, location: topic(EngineRawMessage.newTopicThreadId)))
-        XCTAssertNil(ChatReadingHelpers.interactiveReadingKey(mode: mode, location: topic(42, isForum: false)))
+        XCTAssertNil(ChatReadingHelpers.interactiveReadingKey(mode: .preview, location: makeChatTestTopic(forum, 1)))
+        XCTAssertNil(ChatReadingHelpers.interactiveReadingKey(mode: mode, location: makeChatTestTopic(forum, EngineRawMessage.newTopicThreadId)))
+        XCTAssertNil(ChatReadingHelpers.interactiveReadingKey(mode: mode, location: makeChatTestTopic(forum, 42, forum: false)))
 
         for (begin, timeout, now, isRemoved) in [(Int32.max - 10, Int32(3600), Int32(1_800_000_000), false), (.min, 0, .min, false), (.min, 0, .min + 1, true), (1000, 59, 1060, true), (1000, 60, 1060, false), (nil, 1, 1060, false)] {
             XCTAssertEqual(EngineMessage(makeMessage(id: 1, attributes: [AutoremoveTimeoutMessageAttribute(timeout: timeout, countdownBeginTime: begin)])).isAutoremoved(at: now), isRemoved)

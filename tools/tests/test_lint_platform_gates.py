@@ -181,6 +181,10 @@ class LintPlatformGatesTests(unittest.TestCase):
             ('// exclude: ["Portable"]\n', False),
             ('exclude: ["Portable"]\n', True),
             ('exclude: [\n    "Other",\n    "Portable",\n]\n', True),
+            ('exclude: portableOnly ? [] : ["Portable"])\n', True),
+            ('exclude: isMac ? ["Portable"] : [])\n', True),
+            ('let nativeExclusions = isPortable ? [] : ["Portable"]\n.target(name: "Feature", exclude: nativeExclusions)\n', True),
+            ('exclude: ["Portable/Step.swift"])\n', False),
         ):
             with self.subTest(manifest=manifest):
                 lint.leaves_out_portable.cache_clear()

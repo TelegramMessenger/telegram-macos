@@ -5,7 +5,6 @@ import InAppSettings
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import Strings
 import TelegramCore
 import TelegramMediaResources
@@ -17,7 +16,7 @@ import XCTest
 extension AccountMediaTests {
     func testTheSendWindowSendsItsPhotosInTheSizeThatWasChosenLast() throws {
         try needs("ImageDecodeService")
-        let usual = (FastSettings.sendLargePhotos, FastSettings.isNeedCollage), photos = try [(2800, 300), (1000, 120)].map { width, height in
+        let usual = (DeviceSettings.sendLargePhotos, DeviceSettings.isNeedCollage), photos = try [(2800, 300), (1000, 120)].map { width, height in
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg"), white = [UInt8](repeating: 255, count: width * height * 4)
             try XCTUnwrap(compressImageToJPEG(XCTUnwrap(LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: white)), quality: 0.5)).write(to: file)
             return file
@@ -28,8 +27,8 @@ extension AccountMediaTests {
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
         let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment)
         defer {
-            FastSettings.sendLargePhotos(usual.0)
-            FastSettings.isNeedCollage = usual.1
+            DeviceSettings.sendLargePhotos(usual.0)
+            DeviceSettings.isNeedCollage = usual.1
             setMimeTypesFileURL(nil)
             photos.forEach { try? FileManager.default.removeItem(at: $0) }
         }
@@ -38,11 +37,11 @@ extension AccountMediaTests {
             (1, false, true, [], ["2560"]), (1, false, false, [], ["1280"]), (2, false, false, ["move", "pick"], ["1000", "2560 made again"]),
             (1, false, false, ["pick", "send", "edit"], []), (1, false, false, ["pick", "send", "close"], []),
         ] {
-            FastSettings.sendLargePhotos(isLarge)
-            FastSettings.isNeedCollage = isAlbum
+            DeviceSettings.sendLargePhotos(isLarge)
+            DeviceSettings.isNeedCollage = isAlbum
             let chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), name = "\(count) \(isAlbum) \(isLarge) \(steps)"
             _ = chat.appendText("typed before")
-            var sent: [(media: [Media], text: String)] = []
+            var sent: [(media: [EngineRawMedia], text: String)] = []
             chat.sendMedias = { media, caption, _, apart, _, _, _, _, _ in sent.append((media, (apart ?? caption).inputText)) }
             let modal = try XCTUnwrap(LoomScreens.present("media.preview_sender", context: context, state: ["asMedia": true], native: ["urls": Array(photos.prefix(count)), "interaction": chat])), screen = modal.screen
             defer { LoomDocumentModal.presented.forEach { $0.close() } }

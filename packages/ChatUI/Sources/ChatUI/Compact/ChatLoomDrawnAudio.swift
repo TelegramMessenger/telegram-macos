@@ -409,13 +409,10 @@ struct ChatLoomDrawnAudio {
             return (id: id, layout: layout)
         }
         guard batch.count == entries.count else { return .unsupported }
-        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
+        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: images, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost) { admitted in
             var pictures: [LoomPixelImage] = []
-            if let backdrop {
-                guard let pair = backdrop.images else { return .unsupported }
-                pictures += [pair.fill, pair.mask]
-            }
+            guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }
             let markStart = pictures.count
             pictures += marks.map(\.image)
             guard let spanList = admitted.makeSpans() else { return .generationRejected }

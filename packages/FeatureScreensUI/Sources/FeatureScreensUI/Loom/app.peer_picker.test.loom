@@ -6,6 +6,27 @@ test "a picker opened with a query searches once and keeps the original text" {
     expectCall("ui.request", args: [["search", "@ada"]], count: 1)
 }
 
+test "the end of the list asks for the next hundred chats until the list stops growing" {
+    set(initialized: true, initData: ["ready": true, "limit": 3], list: ["ready": true, "query": "", "items": [["kind": "peer"]]])
+    handle("scrollEnd")
+    expectCall("ui.request", args: [["loadMore", 200]], count: 1)
+    handle("scrollEnd")
+    expectCall("ui.request", count: 1)
+    set(list: ["ready": true, "query": "", "items": [["kind": "peer", "id": "a"], ["kind": "peer", "id": "b"]]])
+    handle("scrollEnd")
+    expectCall("ui.request", args: [["loadMore", 300]], count: 1)
+    handle("scrollEnd")
+    expectCall("ui.request", count: 2)
+}
+
+test "searching does not page the recent chats while results arrive" {
+    set(initialized: true, query: "Ada", list: ["ready": true, "query": "", "items": [["kind": "peer"]]])
+    handle("scrollEnd")
+    set(query: "", list: ["ready": true, "query": "Ada", "items": [["kind": "peer"]]])
+    handle("scrollEnd")
+    expectCall("ui.request", count: 0)
+}
+
 test "a picker opened without a query makes no search request" {
     set(initData: ["ready": true, "limit": 1, "selected": []])
     handle("appear")

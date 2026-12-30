@@ -60,7 +60,7 @@ func presentation(m) {
         "showProfileFooter": button.key != "Modal.Done" && (m.gift.hash ?? "") == "" && m.gift.canUpgrade,
         "showTosFooter": button.key == "Modal.Done" && m.purpose != "tonGift" && !m.currencyTon,
         "savedToProfile": m.gift.saved, "prepaidUpgradeHash": m.gift.hash ?? "", "hasReference": m.hasReference,
-        "canDeleteGift": deletableGift(m), "canTransferUnique": m.uniqueOwner == m.accountId, "nftLink": unique ? collectibleLink(m.linkPrefix, m.uniqueTitle, m.uniqueNumber) : ""]
+        "canDeleteGift": deletableGift(m), "canTransferUnique": m.uniqueOwner == m.accountId, "nftLink": collectibleLink(m.linkPrefix, m.uniqueSlug)]
 }
 
 on change(slot) {
@@ -136,8 +136,8 @@ on rowLink(rowId, url) {
     }
 }
 
-on messageNotExist() {
-    ui.toast(l10n("Chat.Open.MessageNotExist"))
+on messageNotExist(isClosed) {
+    ui.toast(l10n(isClosed == true ? "Alert.PrivateChannel.AccessError" : "Chat.Open.MessageNotExist"))
 }
 
 on badge(action, payload) {
@@ -155,14 +155,16 @@ on badge(action, payload) {
     }
 }
 
+func giftSender(m) = m.peer == nil || m.peer.id == m.serviceId ? unknownUser().text : m.peer.name
+
 on convertStars() {
     let q = model != nil ? dated(model, convertClosed) : nil
-    if q != nil && q.convertDeadline != nil && q.gift.convertStars != nil && q.peer != nil {
+    if q != nil && q.convertDeadline != nil && q.gift.convertStars != nil {
         if q.convertDeadline > q.now {
             ui.confirm(
                 "convertConfirmed",
                 l10n("Star.Transaction.ConvertAlert.Header"),
-                l10n("Star.Transaction.ConvertAlert.Info.Until", q.peer.name, amounts.starsLabel(q.gift.convertStars), formatDate(q.convertDeadline - (q.timeDifference ?? 0), "medium", appLocale.language)),
+                l10n("Star.Transaction.ConvertAlert.Info.Until", giftSender(q), amounts.starsLabel(q.gift.convertStars), formatDate(q.convertDeadline - (q.timeDifference ?? 0), "medium", appLocale.language)),
                 l10n("Star.Transaction.ConvertAlert.OK")
             )
         } else {

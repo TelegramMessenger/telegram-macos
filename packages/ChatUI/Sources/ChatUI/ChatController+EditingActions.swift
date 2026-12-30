@@ -1,7 +1,6 @@
 import Foundation
 import TelegramCore
 import TelegramEngineBackend
-import Postbox
 import SwiftSignalKit
 import ChatHistoryModel
 import ChatModeTypes
@@ -28,7 +27,7 @@ extension ChatController {
     func installEditingActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        let peerId: PeerId = self.chatInteraction.peerId
+        let peerId: EnginePeer.Id = self.chatInteraction.peerId
         chatInteraction.updateEditingMessageMedia = { [weak self] exts, asMedia in
             guard let self, let messageId = self.chatInteraction.presentation.interfaceState.editState?.message.id else { return }
             let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
@@ -128,10 +127,10 @@ extension ChatController {
                 let disposables = DisposableSet()
                 self.run(.editedPhoto, disposables)
                 self.cancel(.editedMedia)
-                disposables.add(fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peerId), userContentType: .image, reference: .media(media: .message(message: MessageReference(editState.message), media: media), resource: resource)).start())
-                disposables.add(analyticsContext.preservingPresentation(context.account.postbox.mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] resource in
+                disposables.add(context.engine.resources.fetch(reference: .media(media: .message(message: MessageReference(editState.message), media: media), resource: resource), userLocation: .peer(peerId), userContentType: .image).start())
+                disposables.add(analyticsContext.preservingPresentation(context.engine.resources.data(resource: EngineMediaResource(resource)) |> filter { $0.isComplete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] resource in
                     guard let self, self.chatInteraction.isCurrentMediaReplacement(replacement) else { return }
-                    guard let path = MediaBoxContent.temporaryCopy(path: resource.storagePath, fileName: "image.\(kMediaImageExt)") else {
+                    guard let path = EngineMediaBoxContent.temporaryCopy(path: resource.storagePath, fileName: "image.\(kMediaImageExt)") else {
                         self.chatInteraction.failMediaReplacement(replacement, reason: .preparation)
                         return
                     }

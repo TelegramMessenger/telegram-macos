@@ -1,4 +1,3 @@
-import Foundation
 import HLSPlayback
 import SwiftSignalKit
 import TelegramCore

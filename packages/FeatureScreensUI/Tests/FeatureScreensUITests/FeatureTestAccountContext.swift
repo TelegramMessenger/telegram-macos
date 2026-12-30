@@ -1,14 +1,16 @@
-import AccountTestSupport
+@_spi(Testing) import AccountTestSupport
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMedia
 import UITestSupport
 import XCTest
 
 final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
+    var manager: OfflineAccount.Manager!
     var offline: Account!, premium = false, audio: APController?, endedAudio = 0
     private lazy var testEngine = TelegramEngine(account: offline)
     private lazy var stars = testEngine.payments.peerStarsContext()
@@ -17,6 +19,7 @@ final class FeatureTestAccountContext: TestAccountContext, SharedAudioPlayer {
     override var sharedContext: FeatureTestAccountContext { self }
     override var hostWindow: PlatformWindow { testWindow }
     override var account: Account { offline }
+    override var accountManager: OfflineAccount.Manager { manager }
     override var engine: TelegramEngine { testEngine }
     override var bindings: AccountContextBindings { AccountContextBindings(rootNavigation: { [navigation] in navigation }) }
     override var starsContext: StarsContext { stars }
@@ -45,9 +48,17 @@ class OfflinePageTestCase: FeaturePageTestCase {
     }
 
     func open(_ server: OfflineServer = OfflineServer(), peers: [EngineRawPeer] = []) throws {
-        context.offline = try OfflineAccount.open(at: root.path, server: server) { transaction in
+        let opened = try OfflineAccount.open(at: root.path, server: server) { transaction in
             if !peers.isEmpty { transaction.updatePeersInternal(peers) { $1 } }
-        }.account
+        }
+        (context.offline, context.manager) = (opened.account, opened.manager)
+    }
+
+    func backend(hidden: Set<EnginePeer.Id> = [], configure: (inout LoomAppDataAccountHooks) -> Void = { _ in }) -> LoomAppDataAccountBackend {
+        var hooks = LoomAppDataAccountHooks(visibility: .single(LoomTelegramReadVisibility(hiddenPeerIds: hidden, isPrivate: false) { !hidden.contains($0) }))
+        hooks.context = context
+        configure(&hooks)
+        return LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)
     }
 
     func wait(line: UInt = #line, until isDone: () -> Bool) throws {

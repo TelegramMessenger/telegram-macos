@@ -83,12 +83,13 @@ streams = [stream() for _ in range(args.count)]
 data = ("\n".join(streams) + "\n").encode()
 swift = subprocess.run([swift_program], input=data, stdout=subprocess.PIPE, check=True).stdout.decode().split("\n")
 rust = subprocess.run([rust_program], input=data, stdout=subprocess.PIPE, check=True).stdout.decode().split("\n")
-assert len(swift) == len(rust) == len(streams) + 1, (len(swift), len(rust), len(streams))
+if not len(swift) == len(rust) == len(streams) + 1 or swift[-1] or rust[-1]:
+    raise SystemExit(f"answers: {len(streams)} inputs, Swift {len(swift) - 1}, Rust {len(rust) - 1} or incomplete last line")
 different = [index for index in range(len(streams)) if swift[index] != rust[index]]
 for index in different[:10]:
     print(streams[index][:600], "\n  swift", swift[index][:300], "\n  rust ", rust[index][:300])
 print(f"{len(streams)} streams, {len(different)} differences")
-if args.record:
+if args.record and not different:
     short = [index for index in range(len(streams)) if len(streams[index]) + len(swift[index]) < 1500][:60]
     (crate / "tests/swift.txt").write_text("".join(f"{streams[index]}|{swift[index]}\n" for index in short))
 raise SystemExit(bool(different))

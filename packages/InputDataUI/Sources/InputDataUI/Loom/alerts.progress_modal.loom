@@ -1,3 +1,4 @@
+import theme
 import ui
 
 meta background = "clear"
@@ -5,7 +6,8 @@ meta size = "fixed"
 meta acceptsFocus = false
 
 state dismissed = false
-state data = ["mode": "pending", "cancellable": false, "hairline": 0.5]
+state scale = 2 from theme.scale()
+state data = ["mode": "pending", "cancellable": false]
 
 func chrome() = [
     "isDark": false,
@@ -13,7 +15,7 @@ func chrome() = [
     "tint": "card",
     "rim": color(light: "text@0.12", dark: "#00000000"),
     "shadowColor": color(light: "text", dark: "#00000000"),
-    "hairline": data.hairline
+    "hairline": 1 / scale
 ]
 
 on cancel() {

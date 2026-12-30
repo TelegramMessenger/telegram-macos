@@ -30,13 +30,15 @@ on toggle(id) {
             choices = ["photo": id == "photo" ? !choices.photo : choices.photo, "video": id == "video" ? !choices.video : choices.video, "file": id == "file" ? !choices.file : choices.file]
         }
     } else if id == "preload" {
-        if canPreload() { autoDownload.setPreload(!data.preload) }
-    } else {
+        if category == "video" && canPreload() { autoDownload.setPreload(!data.preload) }
+    } else if contains(["privateChats", "groupChats", "channels"], id) {
         autoDownload.toggle(category, id)
     }
 }
 on select(id, index) {
-    if index >= 0 && index < count(sizeLimits) { autoDownload.setSize(category, sizeLimits[index]) }
+    if id == "size" && data.fileSize != nil && !(groupedDownloads && sourceField != "") && index >= 0 && index < count(sizeLimits) {
+        autoDownload.setSize(category, sizeLimits[index])
+    }
 }
 
 let limitSteps = 90

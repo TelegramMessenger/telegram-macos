@@ -26,7 +26,6 @@ let package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Strings", path: "../Strings"),
     ] + (portableOnly ? [.package(name: "TelegramEngine", path: engine)] : [
-        .package(name: "Postbox", path: "../../submodules/telegram-ios/submodules/Postbox"),
         .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
         .package(name: "TelegramCore", path: "../../submodules/telegram-ios/submodules/TelegramCore")
     ]),
@@ -36,7 +35,6 @@ let package = Package(
             dependencies: [
                 .product(name: "Strings", package: "Strings"), .product(name: "Colors", package: "Strings"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "Postbox", package: portableOnly ? "TelegramEngine" : "Postbox", condition: nil),
                 .product(name: "SwiftSignalKit", package: portableOnly ? "TelegramEngine" : "SSignalKit", condition: nil),
                 .product(name: "TelegramCore", package: portableOnly ? "TelegramEngine" : "TelegramCore", condition: nil)
             ]),
@@ -45,7 +43,6 @@ let package = Package(
             dependencies: [
                 "TelegramMediaResources",
                 .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
-                .product(name: "Postbox", package: portableOnly ? "TelegramEngine" : "Postbox"),
                 .product(name: "SwiftSignalKit", package: portableOnly ? "TelegramEngine" : "SSignalKit"),
                 .product(name: "TelegramCore", package: portableOnly ? "TelegramEngine" : "TelegramCore"),
                 .product(name: "Colors", package: "Strings"),

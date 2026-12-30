@@ -461,8 +461,8 @@ public enum LoomScreenCatalog {
     )
 
     static func bundles(in root: URL) -> [URL] {
-        let files = try? FileManager.default.contentsOfDirectory(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
-        return (files ?? []).filter { ["bundle", "resources"].contains($0.pathExtension) }
+        let root = root.resolvingSymlinksInPath()
+        return ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).filter { $0.hasSuffix(".bundle") || $0.hasSuffix(".resources") }.map(root.appendingPathComponent)
     }
 
     public static func bundledScreens(in root: URL? = Bundle.main.resourceURL) -> [(id: String, url: URL)] {
@@ -1273,7 +1273,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private func done() { if !handle(usesPageButton ? "primary" : "done", directInput: usesPageButton && Platform.current.input.currentEvent?.kind == .mouseUp) { onEvent?("done", []) } }
     private var sendKeyPressed: Bool {
         guard let event = Platform.current.input.currentEvent, event.kind == .keyDown else { return true }
-        return FastSettings.checkSendingAbility(for: event)
+        return InterfaceRules.checkSendingAbility(for: event)
     }
     open override func returnKeyAction() -> KeyHandlerResult {
         if let hostedReturn { return hostedReturn() }

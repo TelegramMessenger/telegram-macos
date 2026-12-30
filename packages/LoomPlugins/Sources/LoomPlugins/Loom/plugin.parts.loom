@@ -167,15 +167,15 @@ component PluginDetails(plugin, journal, journalLabels, uninstall, limit) {
         if plugin.hasEmptyChat { PluginEmptyChatSwitch(plugin: plugin) }
         PluginUpdates(plugin: plugin)
         SectionGap()
-        Header(text: "Local plugin data")
+        Header(text: l10n("Plugins.LocalData"))
         Card(trailing: 0) {
             HStack(spacing: 10, alignment: .center) {
                 VStack(spacing: 4, alignment: .leading) {
-                    RowTitle(text: "Autosave local data")
-                    Label(text: "Set-only store writes skip review on this device.", role: .callout, tone: .secondary).fillWidth()
+                    RowTitle(text: l10n("Plugins.LocalDataAutosave"))
+                    Label(text: l10n("Plugins.LocalDataAutosaveDescription"), role: .callout, tone: .secondary).fillWidth()
                 }.grow(1)
                 Switch(on: plugin.storeAutosave).onChange { emit("storeAutosave", plugin.id) }.onTap { emit("storeAutosave", plugin.id) }
-                    .id("storeAutosave:\(plugin.id)").accessibility("Autosave local data")
+                    .id("storeAutosave:\(plugin.id)").accessibility(l10n("Plugins.LocalDataAutosave"))
             }.padding(h: rowInset, v: 12).fillWidth()
         }
         if plugin.grants.count == 0 {

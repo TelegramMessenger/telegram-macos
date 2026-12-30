@@ -1,5 +1,4 @@
-import InstantPageCore; import LoomUI; import LoomCore; import Foundation; import Colors
-import Postbox
+import InstantPageCore; import LoomUI; import Foundation; import Colors
 import TelegramCore
 import DocumentXPC
 #if canImport(MacPixels)
@@ -10,24 +9,24 @@ public func registerInstantPageFormulas() { InstantPageFormulaMedia.register() }
 
 final class InstantPageFormulaMedia: EngineCustomMedia, InstantPageStoredFormula {
     private static let registration: Void = {
-        declareEncodable(InstantPageFormulaMedia.self, f: { InstantPageFormulaMedia(decoder: $0) })
+        engineDeclareEncodable(InstantPageFormulaMedia.self, f: { InstantPageFormulaMedia(decoder: $0) })
     }()
 
     static func register() { _ = registration }
 
-    let id: MediaId?
-    let peerIds: [PeerId] = []
+    let id: EngineMedia.Id?
+    let peerIds: [EnginePeer.Id] = []
     let latex: String
     private let raster: DocumentFormulaRaster?
 
-    init(id: MediaId, latex: String, raster: DocumentFormulaRaster) {
+    init(id: EngineMedia.Id, latex: String, raster: DocumentFormulaRaster) {
         self.id = id
         self.latex = latex
         self.raster = raster
     }
 
-    init(decoder: PostboxDecoder) {
-        self.id = MediaId(namespace: decoder.decodeInt32ForKey("n", orElse: 0), id: decoder.decodeInt64ForKey("i", orElse: 0))
+    init(decoder: EnginePostboxDecoder) {
+        self.id = EngineMedia.Id(namespace: decoder.decodeInt32ForKey("n", orElse: 0), id: decoder.decodeInt64ForKey("i", orElse: 0))
         self.latex = String(decoding: decoder.decodeStringForKey("latex", orElse: "").utf16.prefix(4096), as: UTF16.self)
         if let data = decoder.decodeBytesForKey("raster")?.makeData(), data.count <= 24 * 1024 * 1024,
            let value = try? JSONDecoder().decode(DocumentFormulaRaster.self, from: data), value.isValid {
@@ -35,22 +34,22 @@ final class InstantPageFormulaMedia: EngineCustomMedia, InstantPageStoredFormula
         } else { self.raster = nil }
     }
 
-    func encode(_ encoder: PostboxEncoder) {
+    func encode(_ encoder: EnginePostboxEncoder) {
         if let id {
             encoder.encodeInt32(id.namespace, forKey: "n")
             encoder.encodeInt64(id.id, forKey: "i")
         }
         encoder.encodeString(latex, forKey: "latex")
         if let raster, let data = try? JSONEncoder().encode(raster) {
-            encoder.encodeBytes(MemoryBuffer(data: data), forKey: "raster")
+            encoder.encodeBytes(EngineMemoryBuffer(data: data), forKey: "raster")
         }
     }
 
-    func isEqual(to other: Media) -> Bool {
+    func isEqual(to other: EngineRawMedia) -> Bool {
         return self === other as AnyObject
     }
 
-    func isSemanticallyEqual(to other: Media) -> Bool {
+    func isSemanticallyEqual(to other: EngineRawMedia) -> Bool {
         return isEqual(to: other)
     }
 

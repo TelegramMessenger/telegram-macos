@@ -98,12 +98,8 @@ enum L {
         static func serviceStoryExpiredMentionTextOutgoing(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StoryExpiredMentionTextOutgoing", hash: 0xe99918de78bc2faf, [p1]) }
         static func serviceStoryMentioned(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StoryMentioned", hash: 0x574e059af17808fd, [p1]) }
         static func serviceStoryMentionedYou(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StoryMentioned.You", hash: 0x69dac1e4184b607a, [p1]) }
-        static var serviceSuggestPostRefundedDeleted: String { Localization.translate(key: "Chat.Service.SuggestPost.Refunded.Deleted", hash: 0x5c713cf673002778) }
-        static var serviceSuggestPostRefundedOther: String { Localization.translate(key: "Chat.Service.SuggestPost.Refunded.Other", hash: 0xef97b1257bdac50c) }
-        static var serviceSuggestPostRefundedUser: String { Localization.translate(key: "Chat.Service.SuggestPost.Refunded.User", hash: 0x8dbb58d16852e7a5) }
         static var serviceSuggestPostStatusApproved: String { Localization.translate(key: "Chat.Service.SuggestPost.Status.Approved", hash: 0x24cb60716288b10e) }
         static var serviceSuggestPostStatusRejected: String { Localization.translate(key: "Chat.Service.SuggestPost.Status.Rejected", hash: 0x7fbffd83e3f43ea0) }
-        static func serviceSuggestPostSuccessReceived(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.SuggestPost.Success.Received", hash: 0x5269c10fbf1c0775, [p1, p2]) }
         static var serviceTodoAdded: String { Localization.translate(key: "Chat.Service.Todo.Added", hash: 0xe788db755ad8ccfe) }
         static var serviceTodoAddedMulti: String { Localization.translate(key: "Chat.Service.Todo.Added.Multi", hash: 0x20b187c71c8bb6c9) }
         static var serviceTodoAddedMultiYou: String { Localization.translate(key: "Chat.Service.Todo.Added.Multi.You", hash: 0x22aa80c5bdca8905) }
@@ -166,14 +162,6 @@ enum L {
 
     enum chatService {
         static var craftedUniqueCollectible: String { Localization.translate(key: "ChatService.CraftedUniqueCollectible", hash: 0x29f52dc7aed4917f) }
-        static func giveawayResults(_ p1: Int) -> String { Localization.translate(key: "ChatService.GiveawayResults_other", pluralHashes: .init(zeroHolder: 0x4ed3e15751d843f9, zero: 0x621904081ce28ab6, one: 0xf46d7deb3cef3741, two: 0xd8bccf5e7f683e40, few: 0xeb296212837cef71, many: 0xaa5c61cd34e238a3, other: 0x2cf6bd1b8bee9369), [p1]) }
-        static func giveawayResultsMixedUnclaimed(_ p1: Int) -> String { Localization.translate(key: "ChatService.GiveawayResultsMixedUnclaimed_other", pluralHashes: .init(zeroHolder: 0xbe58de6d353813ec, zero: 0x05b6fa2af54398c2, one: 0x2501a9ee34896761, two: 0x9ae632b7b8879b83, few: 0x02d6a8ba7c256fa4, many: 0x422520d701bc67d7, other: 0x8518e7c375789094), [p1]) }
-        static func giveawayResultsMixedUnclaimedStars(_ p1: Int) -> String { Localization.translate(key: "ChatService.GiveawayResultsMixedUnclaimed.Stars_other", pluralHashes: .init(zeroHolder: 0x76b8c096ddfddf13, zero: 0x019731f8e05c2fd7, one: 0x9eff45a289ce6db3, two: 0x37bf40ca73068e05, few: 0x15aab0ea76716a67, many: 0x6893e6f6528fa7e1, other: 0x89e7d6b515b6c171), [p1]) }
-        static func giveawayResultsMixedWinners(_ p1: Int) -> String { Localization.translate(key: "ChatService.GiveawayResultsMixedWinners_other", pluralHashes: .init(zeroHolder: 0x9c8a35602c92fd37, zero: 0xf2a07423d2e425fd, one: 0xfc141a1a8713fdf3, two: 0xa350afce1032eee9, few: 0x6e4a2d4caedbe9d7, many: 0x2b9bf5b1147d45c6, other: 0xeabea0c92475573e), [p1]) }
-        static func giveawayResultsMixedWinnersStars(_ p1: Int) -> String { Localization.translate(key: "ChatService.GiveawayResultsMixedWinners.Stars_other", pluralHashes: .init(zeroHolder: 0x18161ff48004dc7a, zero: 0x7a8ac1f97b56ffa8, one: 0x321022e07c884532, two: 0x6a8d70cdc955bb57, few: 0x66189959bedbc52b, many: 0x2acacf0badb8e48c, other: 0x4538d2206fc38709), [p1]) }
-        static func giveawayResultsNoWinners(_ p1: Int) -> String { Localization.translate(key: "ChatService.GiveawayResultsNoWinners_other", pluralHashes: .init(zeroHolder: 0x6fad54bc7a96b79a, zero: 0xf73a641bf3372ecb, one: 0x99367f4af515ba82, two: 0x80318423582dcc78, few: 0x0249cc7303a68249, many: 0x8c522a5f6a674fdb, other: 0xabd3deeff0b5e0ef), [p1]) }
-        static func giveawayResultsNoWinnersStars(_ p1: Int) -> String { Localization.translate(key: "ChatService.GiveawayResultsNoWinners.Stars_other", pluralHashes: .init(zeroHolder: 0x160ea18630a7dfa6, zero: 0x0e8e4f14dbaec22e, one: 0x8c42856852903e04, two: 0x3c658a4e6365ca04, few: 0x4340fd67ef5ee3ed, many: 0x98064e06c51b9112, other: 0xa17842f7de9edfdb), [p1]) }
-        static func giveawayResultsStars(_ p1: Int) -> String { Localization.translate(key: "ChatService.GiveawayResults.Stars_other", pluralHashes: .init(zeroHolder: 0x5de1d497ca8de447, zero: 0xe6196589dd4450e9, one: 0xb6d2b82b63863b46, two: 0xc4f44b0212a7c678, few: 0xfa2f146c92af660b, many: 0x2f0f50d270690de6, other: 0x7261f0abf8a1816a), [p1]) }
         static var phoneNumberRequest: String { Localization.translate(key: "ChatService.PhoneNumberRequest", hash: 0x7e0fc738e0ae7b58) }
         static func starsPrize(_ p1: String, _ p2: String) -> String { Localization.translate(key: "ChatService.StarsPrize", hash: 0xc70748eb5df9f1a5, [p1, p2]) }
     }

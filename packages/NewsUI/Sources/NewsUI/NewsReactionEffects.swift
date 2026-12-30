@@ -67,8 +67,8 @@ enum NewsReactionEffects {
             return
         }
         let size = CGSize(width: landing.icon.width * 2, height: landing.icon.height * 2)
-        let data = context.account.postbox.mediaBox.resourceData(file.resource, attemptSynchronously: true)
-            |> filter { $0.complete }
+        let data = context.engine.resources.data(resource: EngineMediaResource(file.resource), attemptSynchronously: true)
+            |> filter { $0.isComplete }
             |> take(1)
             |> map { $0.read() }
             |> timeout(1.0, queue: .mainQueue(), alternate: .single(nil))
@@ -140,8 +140,8 @@ enum NewsReactionEffects {
         }
         let animation = reaction |> mapToSignal { reaction -> Signal<LottieAnimation?, NoError> in
             guard let file = reaction?.aroundAnimation?._parse() else { return .single(nil) }
-            return context.account.postbox.mediaBox.resourceData(file.resource)
-                |> filter { $0.complete }
+            return context.engine.resources.data(resource: EngineMediaResource(file.resource))
+                |> filter { $0.isComplete }
                 |> take(1)
                 |> map { data in
                     data.read().map { LottieAnimation(compressed: $0, key: .init(key: .bundle("_reaction_e_\(value)"), size: animationSize, backingScale: System.backingScale.animationScale, mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd) }

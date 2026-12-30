@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import PlatformServices
+import Foundation; import PlatformServices
 import ImageDecodeXPC
 
 public enum EditImageCanvasArchive {

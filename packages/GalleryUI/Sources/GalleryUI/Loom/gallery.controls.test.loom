@@ -291,29 +291,29 @@ test "the author date is the relative medium date and short time of the server t
 
 test "the author date is written in the words of the app and the clock of the system" {
     set(now: 1763380800, person: ["id": "42", "title": "Alice"], data: ["entry": ["kind": "message"], "author": ["id": "42", "timestamp": 1763380860, "timeDifference": 60]])
-    expect(element("date").text == "today at " + clock(1763380800))
+    expect(element("date").text == "today at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763467200)
-    expect(element("date").text == "yesterday at " + clock(1763380800))
+    expect(element("date").text == "yesterday at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763294400)
-    expect(element("date").text == "tomorrow at " + clock(1763380800))
+    expect(element("date").text == "tomorrow at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763640000)
-    expect(element("date").text == "Nov 17, 2025 at " + clock(1763380800))
+    expect(element("date").text == "Nov " + str(dateParts(1763380800).day) + ", 2025 at " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }
 
 test "the author date is German with Telegram in German" {
     scenario("german")
     set(now: 1763380800)
-    expect(authorDate(["timestamp": 1763380800]) == "heute um " + clock(1763380800))
+    expect(authorDate(["timestamp": 1763380800]) == "heute um " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763640000)
-    expect(authorDate(["timestamp": 1763380800]) == "17. Nov 2025 um " + clock(1763380800))
+    expect(authorDate(["timestamp": 1763380800]) == str(dateParts(1763380800).day) + ". Nov 2025 um " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }
 
 test "the author date is Russian with Telegram in Russian" {
     scenario("russian")
     set(now: 1763467200)
-    expect(authorDate(["timestamp": 1763380800]) == "вчера в " + clock(1763380800))
+    expect(authorDate(["timestamp": 1763380800]) == "вчера в " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
     set(now: 1763640000)
-    expect(authorDate(["timestamp": 1763380800]) == "17 ноя. 2025 в " + clock(1763380800))
+    expect(authorDate(["timestamp": 1763380800]) == str(dateParts(1763380800).day) + " ноя. 2025 в " + shortTime(dateParts(1763380800).hour, dateParts(1763380800).minute))
 }
 
 test "an older profile photo keeps its date without a message link" {
@@ -379,4 +379,42 @@ test "a yes deletes the profile photo once, other picks run at once" {
     handle("controlsMenuPick", args: ["mainPhoto"])
     expectCall("ui.ask", count: 1)
     expectCall("ui.publish", args: [["perform": "mainPhoto"]], count: 1)
+}
+
+test "profile photo deletion does not stack prompts or delete after switching items, and hidden tools do not fire" {
+    scenario("noDate")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    expectCall("ui.ask", count: 1)
+    handle("controlsChanged", args: [["entry": ["kind": "photo", "videoCount": 1]]])
+    advance(15)
+    expectCall("ui.publish", count: 0)
+
+    handle("controlsChanged", args: [["entry": ["kind": "message", "ad": true]]])
+    handle("galleryTool", args: ["zoomIn"])
+    handle("galleryTool", args: ["zoomOut"])
+    handle("galleryTool", args: ["rotate"])
+    handle("galleryTool", args: ["fastSave"])
+    handle("galleryTool", args: ["share"])
+    handle("galleryTool", args: ["more"])
+    expectCall("ui.publish", count: 0)
+}
+
+test "a confirmation belongs to one photo even when both photos have no video" {
+    scenario("noDate")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    handle("stripChanged", args: [[...strip, "selectedKey": "c", "index": 2]])
+    advance(15)
+    expectCall("ui.publish", count: 0)
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    advance(15)
+    expectCall("ui.publish", args: [["perform": "deleteProfile"]], count: 1)
+}
+
+test "a new More menu invalidates a pending delete confirmation" {
+    scenario("noDate")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    handle("prepareMoreMenu", args: [["ownProfile": true, "protected": true]])
+    advance(15)
+    expectCall("ui.publish", count: 0)
 }

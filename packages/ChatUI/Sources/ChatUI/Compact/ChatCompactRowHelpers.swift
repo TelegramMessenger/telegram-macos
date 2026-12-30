@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomCore; import Foundation
+import Foundation
 import AppAnalytics
 import ChatCore
 import ChatHistoryModel

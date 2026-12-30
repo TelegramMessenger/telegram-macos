@@ -126,6 +126,13 @@ test "a proxy is deleted after a yes" {
     expectCall("proxy.remove", args: ["p2"], count: 1)
 }
 
+test "deleting a Web proxy names it by its address" {
+    scenario("confirmed")
+    handle("proxyAction", args: [["id": "p3", "edit": false]])
+    expectCall("ui.ask", args: [["title": "Office relay", "text": "This action can't be undone", "ok": "Delete", "cancel": "Cancel", "destructive": true]])
+    expectCall("proxy.remove", args: ["p3"], count: 1)
+}
+
 test "connection state takes precedence over a background probe only while active" {
     expect(proxyConnectionState(["active": true, "network": "connecting", "availability": "available"]) == "connecting")
     expect(proxyConnectionState(["active": true, "network": "waitingForNetwork"]) == "connecting")
@@ -260,4 +267,36 @@ test "the saved proxy list explains that the last server is gone" {
     set(known: ["saved": [], "active": nil])
     expect(!element("p1").exists && element("add").exists)
     expect(element("emptyServers").exists && element("emptyServers").text == "Your saved proxy list will be here.")
+}
+
+test "a long address of a proxy is shown to the end with its port" {
+    set(known: ["shortRowHeight": measureButtons ? 56 : 49, "saved": [
+        [...known.saved[0], "id": "s1", "host": "1.2.3.4", "active": false],
+        [...known.saved[0], "id": "s2", "host": "static.203.0.113.157.clients.hosting.example.static.203.0.113.157.clients.hosting.example", "active": false],
+        [...known.saved[0], "id": "s3", "address": "static.203.0.113.157.clients.hosting.example/static.203.0.113.157.clients.hosting.example", "active": false]
+    ], "active": nil])
+    set(measureButtons: false)
+    expect(element("endpoint:s2").frame.height > element("endpoint:s1").frame.height * 1.5)
+    expect(element("endpoint:s2").frame.y + element("endpoint:s2").frame.height <= element("reason:s2").frame.y)
+    expect(element("reason:s2").frame.y + element("reason:s2").frame.height <= element("s2").frame.y + element("s2").frame.height)
+    expect(element("endpoint:s3").frame.height > element("endpoint:s1").frame.height * 1.5)
+    expect(element("endpoint:s3").frame.y + element("endpoint:s3").frame.height <= element("reason:s3").frame.y)
+    expect(element("reason:s3").frame.y + element("reason:s3").frame.height <= element("s3").frame.y + element("s3").frame.height)
+    expect(element("s1").frame.height == known.shortRowHeight)
+}
+
+test "the desktop layout shows a long address of a proxy to the end, too" {
+    set(measureButtons: true)
+    set(known: ["saved": [
+        [...known.saved[0], "id": "s1", "host": "1.2.3.4", "active": false],
+        [...known.saved[0], "id": "s2", "host": "static.203.0.113.157.clients.hosting.example.static.203.0.113.157.clients.hosting.example", "active": false],
+        [...known.saved[0], "id": "s3", "address": "static.203.0.113.157.clients.hosting.example/static.203.0.113.157.clients.hosting.example", "active": false]
+    ], "active": nil])
+    expect(element("endpoint:s2").frame.height > element("endpoint:s1").frame.height * 1.5)
+    expect(element("endpoint:s2").frame.y + element("endpoint:s2").frame.height <= element("reason:s2").frame.y)
+    expect(element("reason:s2").frame.y + element("reason:s2").frame.height <= element("s2").frame.y + element("s2").frame.height)
+    expect(element("endpoint:s3").frame.height > element("endpoint:s1").frame.height * 1.5)
+    expect(element("endpoint:s3").frame.y + element("endpoint:s3").frame.height <= element("reason:s3").frame.y)
+    expect(element("reason:s3").frame.y + element("reason:s3").frame.height <= element("s3").frame.y + element("s3").frame.height)
+    expect(element("s1").frame.height == 56)
 }

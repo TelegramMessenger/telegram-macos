@@ -1,6 +1,7 @@
 title "NetworkUsage.NetworkUsage"
 meta host = "DataUsageUI.DataStoragePage"
 meta backKeyPassThrough = true
+meta abolishWhenNavigationSame = true
 meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.network_usage"
 meta priority = "medium"
@@ -28,27 +29,30 @@ func sinceLabel(time) = dates.weekdayShort(dateParts(time)) + ", " + dates.fullD
 func rows(items) = reduce(items, [], (acc, x) => acc + (contains(revealed, x.id) ? [["key": x.id, "item": x, "kind": "category", "inset": 34], ["key": x.id + ".sent", "item": x, "kind": "sent", "inset": 62], ["key": x.id + ".received", "item": x, "kind": "received", "inset": 62]] : [["key": x.id, "item": x, "kind": "category", "inset": 34]]))
 
 on toggle(id) { revealed = contains(revealed, id) ? filter(revealed, x => x != id) : revealed + [id] }
-on resetConfirmed() { network.resetUsage() }
+on resetConfirmed() { if data.ready && sum(data.items, x => x.incoming + x.outgoing) > 0 { network.resetUsage() } }
 
 SettingsScreen {
     Spacer().frame(height: sectionGap)
     if data.ready {
         let usage = map(data.items, x => categoryUsage(x))
         let total = sum(usage, x => x.count)
+        let wasReset = total == 0 && data.since > 0
         let items = sortBy(usage, x => -x.count)
         let list = rows(items)
         if total != 0 {
             let totalSize = sizeLabel(total)
             UsagePie(items: map(items, x => pieItem(x, total)), text: totalSize).fillWidth().accessibility(totalSize)
-        } else {
+        } else if wasReset {
             ZStack {
                 Surface(role: .success, shape: .capsule) {}.frame(width: 95, height: 95).transition(.bounce)
                 Icon(name: "icon.networkUsage.clearedCheck").frame(width: 100, height: 100).transition(.bounce)
             }.frame(height: 100).fillWidth().accessibility(l10n("StorageUsage.Cleared"))
+        } else {
+            Label(text: sizeLabel(total), role: .heading).textAlign(.center).frame(height: 100).fillWidth().id("emptyUsage")
         }
         Spacer().frame(height: 10)
         VStack(spacing: 0, alignment: .center) {
-            Label(text: total == 0 ? l10n("NetworkUsage.NetworkUsage.Reset") : l10n("NetworkUsage.NetworkUsage"), role: .heading).padding(leading: 1, top: 3, bottom: 3)
+            Label(text: wasReset ? l10n("NetworkUsage.NetworkUsage.Reset") : l10n("NetworkUsage.NetworkUsage"), role: .heading).padding(leading: 1, top: 3, bottom: 3).id("usageTitle")
             Label(text: data.since == 0 ? l10n("NetworkUsage.NetworkUsageSinceNever") : l10n("NetworkUsage.NetworkUsageSince", sinceLabel(data.since)), role: .footnote).padding(leading: 1).id("since")
         }.padding(h: infoInset).fillWidth()
         SectionGap()

@@ -36,11 +36,8 @@ final class DirectPlaybackTests: XCTestCase {
             XCTAssertEqual(failed.status, .paused)
             XCTAssertFalse(paused.isFailed)
 
-            let tracks = (0 ..< 2).map { APPlayback.Track(id: .id(AnyHashable($0)), resource: EngineMediaResource.Id("voice-\($0)")) }
-            let subscription = UUID(), session = UUID()
-            var queue = APPlayback(kind: .voice, rate: 1, volume: 1)
-            _ = queue.reduce(.start, from: nil, request: subscription, choice: 0)
-            _ = queue.reduce(.playlist(tracks, preferred: 1, updated: false), from: subscription, request: session, choice: 0)
+            let session = UUID()
+            var queue = makePlaybackQueue(2, kind: .voice, preferred: 1, session: session)
             _ = queue.reduce(.authorized(session, true, paused), from: session, request: UUID(), choice: 0)
             _ = queue.reduce(.status(paused), from: session, request: session, choice: 0)
             XCTAssertEqual(queue.state.status, .playing)

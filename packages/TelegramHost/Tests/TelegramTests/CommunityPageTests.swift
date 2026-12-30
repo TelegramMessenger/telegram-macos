@@ -5,12 +5,10 @@ import FeatureNavigation
 import Foundation
 import InputDataUI
 import LoomCore
-import LoomNavigation
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramHelpers
 import TelegramScreenBackend
 @testable import TelegramStart
@@ -113,7 +111,7 @@ final class CommunityPageTests: CommunityAccountTestCase {
 
     func testTheListsOfACommunityAreAnsweredByItsPageThroughTheLibrary() throws {
         let context = try XCTUnwrap(Self.context, Self.problem), topics = key(Self.topics)
-        _ = value(context.account.postbox.transaction { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in PreferencesEntry(CommunitiesState(communityIds: [Self.topics])) } })
+        _ = value(context.account.postbox.transaction { $0.updatePreferencesEntry(key: PreferencesKeys.communitiesState) { _ in EnginePreferencesEntry(CommunitiesState(communityIds: [Self.topics])) } })
         for (id, state, field) in [("community.intro", "targets", "ids"), ("community.admins", "info", "loading"), ("community.requests", "data", "loading")] {
             let page = try XCTUnwrap(id == "community.requests" ? LoomScreens.modal(id, context: context, state: ["communityId": topics])?.screen : LoomScreens.controller(id, context: context, state: ["communityId": topics, "peerId": topics]) as? LoomScreenController, id)
             page.loadViewIfNeeded(CGRect(origin: .zero, size: TelegramStart.size))

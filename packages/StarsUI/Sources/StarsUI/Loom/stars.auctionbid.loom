@@ -29,7 +29,6 @@ import amounts from "telegram:amounts"
 state request = nil
 state custom = false
 state customText = ""
-state customMaximum = 0
 state customDropSize = 0
 state opened = nil
 state now = 0 from time.now(1000, !custom && !data.finished)
@@ -153,7 +152,7 @@ on bidSliderMove(position) {
 on sliderChanged(value) {
     if data.round != nil {
         if value.custom {
-            ui.publish(["custom": true, "customText": str(data.myMinimum), "customMaximum": available(), "customDropSize": data.dropSize])
+            ui.publish(["custom": true, "customText": str(data.myMinimum), "customDropSize": data.dropSize])
         } else {
             let fraction = max(0, min(1, value.progress ?? value))
             let snap = value.snap && fraction > progress()
@@ -192,7 +191,6 @@ on primary() {
             let message = l10n("Star.Auction.Bid.AddStars", amounts.starsLabel(data.myMinimum - bid))
             if custom { error = message; ui.shake("customAmount") } else { ui.toast(message) }
         } else if bid > available() {
-            if custom { ui.done() }
             navigate.buyStars(bid - data.myBid)
         } else {
             submitting = true
@@ -204,7 +202,7 @@ on primary() {
                 canClose = true
                 if custom {
                     ui.toast(l10n("Star.Auction.Bid.CustomDescription", customDropSize), l10n("Star.Auction.Bid.Placed.Title"))
-                    ui.done(true)
+                    if amounts.wholeStars(customText) == bid { ui.done(true) } else { submitting = false; button = bidButton() }
                 } else {
                     submitting = false
                     button = bidButton()
@@ -288,9 +286,9 @@ component CustomBid() {
             Icon(name: "auctionBidInputStar", size: 24).margin(trailing: 8).offset(y: -1)
             InputRow(text: $customText, id: "customAmount", placeholder: l10n("Star.Auction.Bid.EnterBid"), limit: 10)
                 .padding(leading: 0, top: 12, bottom: 12, trailing: 0)
-            if customMaximum > 0 {
+            if data.round != nil && available() > 0 {
                 TextButton(title: l10n("Star.Auction.Bid.Max"), size: 13, color: "accent", padH: 0).margin(leading: 2).id("max")
-                    .onTap { customText = str(customMaximum); error = "" }
+                    .onTap { customText = str(available()); error = "" }
             }
         }.padding(horizontal: 14).pixelCenter()
         if error != "" { InputError(text: error) }
@@ -398,7 +396,7 @@ ZStack(alignment: .topLeading) {
             VStack(spacing: 0, alignment: .trailing) {
                 AuctionBalance(caption: l10n("Star.Purchase.Balance", ""), amount: format.number(data.balance ?? 0)).id("balance")
             }.frame(width: 70, height: 46, alignment: .trailing).offset(x: 280, y: 2).pixelCenter("round")
-            GlassButton(image: "icon.glassClose", size: 36).offset(x: 10, y: 10)
+            SheetIconButton(image: "icon.glassClose", hardImage: true).offset(x: 10, y: 10)
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }
         }.frame(width: 360, height: 46)
     }

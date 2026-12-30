@@ -629,7 +629,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
     }
 
     public func submitField(_ event: PlatformInputEvent?) -> Bool {
-        guard textMutationAllowed, event.map({ FastSettings.checkSendingAbility(for: $0) }) ?? true else { return false }
+        guard textMutationAllowed, event.map({ InterfaceRules.checkSendingAbility(for: $0) }) ?? true else { return false }
         onSubmit?(editable(native?.text ?? ""))
         return true
     }

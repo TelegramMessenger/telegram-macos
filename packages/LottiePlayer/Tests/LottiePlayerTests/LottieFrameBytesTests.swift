@@ -50,9 +50,8 @@ final class LottieFrameBytesTests: XCTestCase {
         let image = try XCTUnwrap(makeDirectFrameImage(source: pixels, width: 37, height: 23, bytesPerRow: 192))
         let size = CGSize(width: 37, height: 23)
         let key = LottieAnimationEntryKey(key: .bundle("bytes"), size: size, backingScale: 1)
-        let webm = RenderedWebmFrame(key: key, frame: 1, fps: 30, size: size, pixels: pixels, backingScale: 1)
-        let lottie = RenderedLottieFrame(key: key, fps: 30, frame: 1, size: size, pixels: pixels, backingScale: 1)
-        for image in [image, try XCTUnwrap(webm.image), try XCTUnwrap(lottie.image)] {
+        let frame = RenderedPixelFrame(key: key, frame: 1, fps: 30, size: size, pixels: pixels, backingScale: 1)
+        for image in [image, try XCTUnwrap(frame.image)] {
             XCTAssertEqual(image.width, 37)
             XCTAssertEqual(image.height, 23)
             XCTAssertEqual(image.bytesPerRow, 192)

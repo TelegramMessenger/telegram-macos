@@ -1,7 +1,5 @@
 import Foundation
-import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -16,7 +14,7 @@ final class ChatLoomDrawnMediaDrag {
     private var session: AnyObject?
     private var dragging = false
     private var approvalPending = false
-    private var approvedFile: (id: MediaResourceId, until: TimeInterval)?
+    private var approvedFile: (id: EngineRawMediaResourceId, until: TimeInterval)?
 
     deinit {
         load.dispose()
@@ -27,8 +25,8 @@ final class ChatLoomDrawnMediaDrag {
         load.set(nil)
     }
 
-    private static func allowsExport(_ message: Message, cachedData: CachedPeerData?) -> Bool {
-        func allowsExportOfContent(_ message: Message) -> Bool {
+    private static func allowsExport(_ message: EngineRawMessage, cachedData: EngineCachedPeerData?) -> Bool {
+        func allowsExportOfContent(_ message: EngineRawMessage) -> Bool {
             !message.containsSecretMedia && !message.isCopyProtected(cachedData: cachedData)
                 && message.id.peerId.namespace != Namespaces.Peer.SecretChat
                 && !message.attributes.contains { ($0 as? EphemeralMessageAttribute)?.isForwardingDisabled == true }
@@ -36,7 +34,7 @@ final class ChatLoomDrawnMediaDrag {
         return allowsExportOfContent(message) && (message.activeEphemeralReplacementMessage.map(allowsExportOfContent) ?? true)
     }
 
-    func begin(_ media: Media, message: Message, cachedData: CachedPeerData?, context: any AccountContextProtocol,
+    func begin(_ media: EngineRawMedia, message: EngineRawMessage, cachedData: EngineCachedPeerData?, context: any AccountContextProtocol,
                frame: CGRect, root: LoomView, event: PlatformInputEvent) -> Bool {
         guard !dragging, !approvalPending, Self.allowsExport(message, cachedData: cachedData),
               let resource = mediaResource(from: media), media is TelegramMediaImage || media is TelegramMediaFile,
@@ -66,7 +64,7 @@ final class ChatLoomDrawnMediaDrag {
                 if let file = media as? TelegramMediaFile {
                     return lockdownFileTemporaryCopy(file, path: data.storagePath, fileName: savedName(file))
                 }
-                return MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: savedName(nil))
+                return EngineMediaBoxContent.temporaryCopy(path: data.storagePath, fileName: savedName(nil))
             }
             |> deliverOnMainQueue
         load.set(signal.start(next: { [weak self, weak root] path in

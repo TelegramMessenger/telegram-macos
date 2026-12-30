@@ -5,7 +5,6 @@ import ChatPermissions
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import LoomCore
 import TelegramContext
 import TelegramCore
 import TelegramUtils
@@ -26,7 +25,6 @@ public struct ChatHeaderInputs {
     public var savedTags = SavedMessageTagsValue(tags: [], files: [:])
     public var account: EnginePeer?
     public var senders: [SendAsPeer]?
-    public var savedChatsAsTopics = false
     public var shortcuts: ShortcutMessageList?
     public var connectedBot: ChatBotManagerData?
     public var playedEffects: [EngineMessage.Id]?
@@ -149,7 +147,6 @@ public struct ChatHeaderInputs {
         }
         header.accountPeer = account?._asPeer()
         header.savedMessageTags = savedTags
-        header.displaySavedChatsAsTopics = savedChatsAsTopics
         header.attachItems = attachItems
         header.shortcuts = shortcuts
         header.connectedBot = connectedBot

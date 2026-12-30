@@ -1,12 +1,5 @@
 import XCTest
-import AppAnalytics
-import ChatModeTypes
-import InAppSettings
 import FeatureNavigation
-import InputDataUI
-import SwiftSignalKit
-import TelegramContext
-import TelegramCore
 @testable import PremiumUI
 
 final class PremiumAppActionsTests: XCTestCase {

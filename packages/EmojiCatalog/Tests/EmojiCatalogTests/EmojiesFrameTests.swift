@@ -1,21 +1,20 @@
 import EmojiCatalog
 import Foundation
 import LoomCore
-import Postbox
 import TelegramCore
 import XCTest
 
 final class EmojiesFrameTests: XCTestCase {
     private func item(_ id: Int64, _ emoji: String = "🪁", premium: Bool = true) -> StickerPackItem {
         let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: 0, size: nil, fileReference: nil, fileName: nil)
-        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource,
+        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource,
                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil,
                                      attributes: [.CustomEmoji(isPremium: premium, isSingleColor: false, alt: emoji, packReference: nil)], alternativeRepresentations: [])
-        return StickerPackItem(index: ItemCollectionItemIndex(index: Int32(id), id: id), file: file, indexKeys: [MemoryBuffer(data: Data(emoji.utf8))])
+        return StickerPackItem(index: EngineItemCollectionItemIndex(index: Int32(id), id: id), file: file, indexKeys: [EngineMemoryBuffer(data: Data(emoji.utf8))])
     }
 
     private func info(_ id: Int64, _ title: String = "Kites") -> StickerPackCollectionInfo {
-        StickerPackCollectionInfo(id: ItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: id), flags: [], accessHash: 0, title: title, shortName: "kites", thumbnail: nil,
+        StickerPackCollectionInfo(id: EngineItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: id), flags: [], accessHash: 0, title: title, shortName: "kites", thumbnail: nil,
                                   thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 2)
     }
 
@@ -27,7 +26,7 @@ final class EmojiesFrameTests: XCTestCase {
         EmojiesPack(kind: .featured, info: info(id, title), items: items.map(EmojiesItem.init), first: items.first)
     }
 
-    private func file(_ id: Int64) -> MediaId { MediaId(namespace: Namespaces.Media.CloudFile, id: id) }
+    private func file(_ id: Int64) -> EngineMedia.Id { EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id) }
 
     private func values(_ list: Value?, _ field: String) -> [Value?]? {
         list?.asList?.map { value in
@@ -64,11 +63,10 @@ final class EmojiesFrameTests: XCTestCase {
     }
 
     func testFoundSetsKeepTheirOrderAndTheirItems() {
-        func entry(_ pack: Int64, _ item: StickerPackItem) -> ItemCollectionViewEntry {
-            ItemCollectionViewEntry(index: ItemCollectionViewEntryIndex(collectionIndex: 0, collectionId: info(pack).id, itemIndex: item.index), item: item)
-        }
         var frame = EmojiesFrame()
-        let found = frame.found(FoundStickerSets(infos: [(info(8).id, info(8, "Boats"), nil, true), (info(7).id, info(7), nil, false)], entries: [entry(7, item(2)), entry(8, item(3)), entry(7, item(1))]))
+        let found = frame.found(FoundStickerSets(infos: [(info(8).id, info(8, "Boats"), nil, true), (info(7).id, info(7), nil, false)], entries: [(7, item(2)), (8, item(3)), (7, item(1))].map {
+            .init(index: EngineItemCollectionViewEntryIndex(collectionIndex: 0, collectionId: info($0.0).id, itemIndex: $0.1.index), item: $0.1)
+        }))
         XCTAssertEqual(found, [
             "infos": [["id": "8", "title": "Boats", "installed": true], ["id": "7", "title": "Kites", "installed": false]],
             "entries": .list([(7, 2), (8, 3), (7, 1)].map { ["pack": .string(String($0.0)), "item": EmojiesItem(item($0.1)).record()] }),
@@ -90,7 +88,7 @@ final class EmojiesFrameTests: XCTestCase {
     }
 
     func testAKeyGivesTheSameIdBackAndABrokenKeyNone() {
-        for id in [MediaId(namespace: 0, id: 5), MediaId(namespace: -1, id: .min), MediaId(namespace: .max, id: -7)] {
+        for id in [EngineMedia.Id(namespace: 0, id: 5), EngineMedia.Id(namespace: -1, id: .min), EngineMedia.Id(namespace: .max, id: -7)] {
             XCTAssertEqual(EmojiesItem.parseKey("\(id.namespace)_\(id.id)"), id)
         }
         for key in ["", "_", "5", "0_", "_5", "a_5", "0_5_6", "3000000000_1", "0_ 5"] {

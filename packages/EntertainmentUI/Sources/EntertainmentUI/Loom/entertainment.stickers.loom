@@ -254,7 +254,7 @@ on change(name) {
                 stickers.search("searched", generation, search.request, searchCategory(route), searchPreviewLimit(), searchOptions(route))
             }
         }
-    } else if name == "packs" && (selected == "saved" || selected == "recent") && count(resolvePacks(packs)[selected]) == 0 {
+    } else if name == "packs" && (selected == "saved" || selected == "recent" || selected == "specific") && count(resolvePacks(packs)[selected]) == 0 {
         selected = ""
         emit("clearScrollPin")
     } else if name == "viewport" && viewport != nil {
@@ -376,7 +376,11 @@ on selectTab(id) {
             query = ""
             search = nil
         }
-        emit("scrollToSection", id)
+        if id == "specific" && packs.group != nil && count(resolvePacks(packs).specific) == 0 {
+            stickerPanel.openStickerSet(packs.group.packId)
+        } else {
+            emit("scrollToSection", id)
+        }
     }
 }
 
@@ -513,7 +517,8 @@ on hostWillDisappear() { stickerPanel.mediaVisibility("hostWillDisappear") }
 on prepare() { stickerPanel.mediaVisibility("prepare") }
 
 component StickerCell(section, item, column) {
-    Media(cellMedia(section, item))
+    let media = cellMedia(section, item)
+    TintedMedia(name: app.rowContent(media, 0, cellSide()) ?? media, ink: "text")
         .frame(width: cellSide(), height: cellSide())
         .margin(leading: 5 + floor(max(width, 300) * column / gridColumns()) + (item.w >= 1 && item.w >= item.h ? 0 : floor((cellSide() - cellFitted(item).w) / 2)),
                 top: item.h >= 1 && item.h >= item.w ? 0 : floor((cellSide() - cellFitted(item).h) / 2))
@@ -555,7 +560,8 @@ component GridRow(row) {
 }
 
 component TabItem(tab, active) {
-    StickerPanelTab(tab: tab, active: active, selectionFill: selectionFill(), tabIcon: tabIcon(tab, active), tabLabel: tabLabel(tab))
+    let source = tab.kind == "pack" ? app.rowContent(tab.media, 0, 26) : nil
+    StickerPanelTab(tab: source == nil ? tab : [...tab, "media": source], active: active, selectionFill: selectionFill(), tabIcon: tabIcon(tab, active), tabLabel: tabLabel(tab))
 }
 
 PickerPanelScreen(restriction: restriction(), bottomInset: bottomInset, searching: searching(), offset: offset,

@@ -28,7 +28,9 @@ state channel = nil from chats.mainPeer(peerId)
 state starFunds = nil from account.stars()
 state tonFunds = nil from account.ton()
 state changedPrice = false
+state typedZero = false
 state fractional = false
+state incompleteStars = nil
 state currency = "XTR"
 state stars = 5
 state starsNanos = 0
@@ -61,6 +63,8 @@ func amountLabel(withUnit) = isTon()
     ? (withUnit ? amounts.ton(nanotons, 2) + " " + currency : amounts.plain(amounts.ton(nanotons, 2)))
     : starsLabel(stars, starsNanos, withUnit)
 func minStars() = configuredMinStars ?? 5
+func firstStars() = mode == "new" ? minStars() : 0
+func isFree() = mode != "new" && typedZero && amount() == 0
 func maxStars() = configuredMaxStars ?? 10000
 func minTon() = max(1, floor((configuredMinNanotons ?? 1000000000) / 1000000000))
 func maxTon() = max(minTon(), floor((configuredMaxNanotons ?? 10000000000000) / 1000000000))
@@ -75,7 +79,7 @@ func offerTitle() = mode == "new"
 
 on appear() {
     currency = opening.currency ?? "XTR"
-    stars = isTon() ? minStars() : (opening.amount ?? minStars())
+    stars = isTon() ? minStars() : (opening.amount ?? firstStars())
     starsNanos = isTon() ? 0 : (opening.nanos ?? 0)
     nanotons = isTon() ? (opening.amount ?? minTon() * 1000000000) : minTon() * 1000000000
     emit("refresh")
@@ -84,7 +88,7 @@ on appear() {
 on change(name) {
     if !changedPrice {
         if name == "configuredMinStars" && (opening?.currency == "TON" || opening?.amount == nil) {
-            stars = minStars()
+            stars = firstStars()
             emit("refresh")
         }
         if name == "configuredMinNanotons" && (opening?.currency != "TON" || opening?.amount == nil) {
@@ -101,14 +105,17 @@ on refresh() {
 }
 
 on select(id, index) {
-    if id == "currency" && mode == "new" {
+    if id == "currency" && mode == "new" && (index == 1) != isTon() {
+        if !isTon() { incompleteStars = fractional ? amountText : nil }
         if opened == nil { opened = terms() }
         currency = index == 0 ? "XTR" : "TON"
-        emit("refresh")
+        if !isTon() && incompleteStars != nil { emit("input", incompleteStars) }
+        else { emit("refresh") }
     }
 }
 
 on input(raw) {
+    typedZero = regexMatches(amounts.latinAmount(trim(raw)), "^0+([.,]0*)?$") == true
     let typed = isTon() ? amounts.typedGrams(raw, 2) : amounts.typedStars(raw)
     if isTon() || raw == typed || typed != "" {
         let entered = isTon() ? amounts.typedNanotons(typed) : amounts.wholeStars(typed) ?? 0
@@ -150,7 +157,7 @@ on discarded() { ui.done() }
 on primary() {
     if fractional {
         ui.shake("price")
-    } else if changedPrice && amount() < minimum() {
+    } else if changedPrice && amount() < minimum() && !isFree() {
         if isTon() {
             nanotons = minimum()
         } else {

@@ -175,13 +175,14 @@ func optionMenuItems() = (session.canMedia ? [["id": "media", "title": l10n("Pre
         ["id": "largePhotos", "title": l10n("GeneralSettings.SendLargePhotos"), "checked": largePhotos, "icon": "menu_hd"]
     ] : [])
 
-func canScheduleInMenu() = !session.isSecretChat && (session.historyOrThread || session.sendMode == "scheduled")
+func sendsToChat() = !session.isSecretChat && (session.historyOrThread || session.sendMode == "scheduled")
+func canScheduleInMenu() = sendsToChat() && (session.paidMessageStarsPerItem ?? 0) == 0
 func sendMenuItems(effects) = (sessionCanSendSilent() ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]] : [])
     + (canScheduleInMenu()
         ? [["id": "schedule", "title": l10n(session.isSelfChat ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]]
             + (!session.isSelfChat && session.sendMode != "scheduled" && session.canScheduleWhenOnline ? [["id": "online", "title": l10n("Chat.Send.SendWhenOnline"), "icon": "menu_online"]] : [])
-            + ((effects ? count(eligibleAttachments()) > 0 : sessionCanSpoiler()) ? [["id": "spoiler", "title": l10n("PreviewSender.SendAsSpoiler"), "icon": "menu_send_spoiler"]] : [])
         : [])
+    + (sendsToChat() && (effects ? count(eligibleAttachments()) > 0 : sessionCanSpoiler()) ? [["id": "spoiler", "title": l10n("PreviewSender.SendAsSpoiler"), "icon": "menu_send_spoiler"]] : [])
 
 func dialogSendItems() = sessionCanUseSendMenu() ? filter(sendMenuItems(false), a => a.id != "spoiler") : []
 func dialogLargePhoto(row) = (row.photoSide ?? 0) > 1280 || row.attachment.image == true && !row.attachment.sticker && ((row.attachment.pixelWidth ?? 0) > 1280 || (row.attachment.pixelHeight ?? 0) > 1280)
@@ -774,11 +775,11 @@ ScreenFill(fill: .card) {
                 ContentCard(targeted: dropTargeted, variant: .dropTarget) {
                     TintedLabel(text: title + "\n", font: 18, ink: "secondary").lineLimit(2).lineBreak(.middle).textAlign(.center)
                         .padding(h: 10).pixelCenter("round").accessibility(value: title, role: "staticTextValue").id("dropTitle")
-                }
-            }.fillWidth().fillHeight().dropKinds("files").onDropHover { emit("dropMoved", hovering) }.onDrop { emit("dropped", files) }
-                .transition(.fade).animation(duration: 0.25, curve: "easeOut").id("dropCard")
+                }.fillWidth().fillHeight().id("dropCard")
+            }.padding(8).fillWidth().fillHeight().dropKinds("files").onDropHover { emit("dropMoved", hovering) }.onDrop { emit("dropped", files) }
+                .transition(.fade).animation(duration: 0.25, curve: "easeOut").id("dropTarget")
         }
-    }.padding(8).fillWidth().fillHeight().hitThrough().aboveNatives()
+    }.fillWidth().fillHeight().hitThrough().aboveNatives()
         .dropKinds("files").onDropHover { if hovering { emit("dropEntered", count(files)) } else { emit("dropExited") } }.id("dropzone")
 
 }

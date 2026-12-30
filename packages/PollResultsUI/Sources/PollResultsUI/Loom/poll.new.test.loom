@@ -148,6 +148,15 @@ test "pre-send rewrite state machine handles replacement, second tap cancel and 
     expectCall("messages.sendPoll", count: 2)
 }
 
+test "An expired closing date needs another choice" {
+    handle("fieldInput", args: ["question", "Color?", []])
+    handle("fieldInput", args: ["opt_1", "Blue", []])
+    set(limitDuration: true, deadlineDate: -1)
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 0)
+    expectCall("ui.pickDate", count: 1)
+}
+
 test "switching duration off keeps the timer and hidden results out of the send" {
     scenario("tall")
     handle("fieldInput", args: ["question", "When?", []])
@@ -487,6 +496,19 @@ test "a poll with only an attachment counts as unsaved" {
     expect(hasDraft())
 }
 
+test "a look at the quiz keeps several answers and answers of others" {
+    handle("toggleMultiple")
+    handle("toggleAllowAddingOptions")
+    handle("toggleQuiz")
+    expect(pollDraft().mode == "quiz" && !allowAddingOptions)
+    handle("toggleQuiz")
+    expect(pollDraft().mode == "multiple" && allowAddingOptions && !isAnonymous)
+    handle("toggleQuiz")
+    handle("toggleShowWhoVoted")
+    handle("toggleQuiz")
+    expect(!allowAddingOptions && isAnonymous)
+}
+
 test "an attachment of a hidden quiz explanation doesn't count as unsaved" {
     set(attachments: ["solution": ["isFile": false, "image": "media:photo"]])
     expect(!hasDraft())
@@ -803,4 +825,27 @@ test "the question, the description and the options start at the row inset of th
     expect(element("description").frame.x == element("question").frame.x)
     expect(element("opt_1").frame.x > element("question").frame.x)
     expect(element("opt_2").frame.x == element("opt_1").frame.x)
+}
+
+test "the duration menu marks the current choice" {
+    expect(count(where(deadlineMenu(), "checked", true)) == 1 && where(deadlineMenu(), "checked", true)[0].id == 86400)
+    handle("deadlinePicked", args: [3600])
+    expect(count(where(deadlineMenu(), "checked", true)) == 1 && where(deadlineMenu(), "checked", true)[0].id == 3600)
+    handle("customDeadlinePicked", args: [1760529600])
+    expect(count(where(deadlineMenu(), "checked", true)) == 1 && where(deadlineMenu(), "checked", true)[0].id == "custom")
+}
+
+test "spaces around the description and the explanation of a quiz are not sent" {
+    handle("fieldInput", args: ["question", "Sky?", []])
+    handle("fieldInput", args: ["opt_1", "Blue", []])
+    handle("fieldInput", args: ["description", "   ", []])
+    expect(pollDraft().description == "")
+    handle("fieldInput", args: ["description", "  Look up ", [["type": "bold", "offset": 2, "length": 4]]])
+    expect(pollDraft().description == "Look up")
+    expect(pollDraft().descriptionEntities == [["type": "bold", "offset": 0, "length": 4]])
+    handle("toggleQuiz")
+    handle("fieldInput", args: ["explanation", "  ", []])
+    expect(pollDraft().explanation == "")
+    handle("fieldInput", args: ["explanation", " It scatters ", []])
+    expect(pollDraft().explanation == "It scatters")
 }

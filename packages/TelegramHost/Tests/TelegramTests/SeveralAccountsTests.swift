@@ -7,7 +7,6 @@ import LoomSignalBridge
 import LoomUI
 import NetworkPrimitives
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
@@ -34,7 +33,7 @@ extension XCTestCase {
 
     func person(_ id: Int64) -> EnginePeer.Id { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
 
-    func signIn(_ id: Int64, to account: UnauthorizedAccount, of manager: AccountManager<TelegramAccountManagerTypes>, state: PreferencesEntry? = nil) {
+    func signIn(_ id: Int64, to account: UnauthorizedAccount, of manager: AccountManager<TelegramAccountManagerTypes>, state: EnginePreferencesEntry? = nil) {
         let user = TelegramUser(id: person(id), accessHash: nil, firstName: "Person \(id)", lastName: nil, username: nil, phone: id == 2 ? "15550100" : nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         _ = value(account.postbox.transaction { transaction in
             transaction.setPreferencesEntry(key: PreferencesKeys.simBindState, value: state)
@@ -51,7 +50,7 @@ extension XCTestCase {
 
 extension OpenAccounts.Host {
     static func offline(at root: String, manager: OfflineAccount.Manager, server: OfflineServer = OfflineServer(),
-                        encryption: ValueBoxEncryptionParameters = OfflineAccount.encryption, supplementary: Bool = true) -> OpenAccounts.Host {
+                        encryption: EngineValueBoxEncryptionParameters = OfflineAccount.encryption, supplementary: Bool = true) -> OpenAccounts.Host {
         let network = OfflineAccount.network(server)
         let open = { (entry: AccountEntry) in
             accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: supplementary,
@@ -96,7 +95,7 @@ class OfflineAccountsTestCase: XCTestCase {
         .offline(at: folder.path, manager: shared.accountManager, server: server)
     }
 
-    func signIn(_ id: Int64, state: PreferencesEntry? = nil) throws {
+    func signIn(_ id: Int64, state: EnginePreferencesEntry? = nil) throws {
         let (account, others) = try XCTUnwrap(value(shared.openAccounts.signIns, { $0 != nil }) ?? nil)
         XCTAssertEqual(others.map { $0.1 }, shared.openAccounts.state?.accounts.map { $0.0 })
         XCTAssertEqual(others.compactMap { $0.0 }, id == 3 ? ["15550100"] : [])
@@ -224,7 +223,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         XCTAssertTrue(wait { page.runtime.value(of: "canAddAccount") == .bool(true) })
         let primary = try XCTUnwrap(left.primary)
         XCTAssertEqual(primary.peerId, person(1))
-        XCTAssertEqual((value(primary.postbox.transaction { $0.getPeer(primary.peerId) }) ?? nil)?.debugDisplayTitle, "Person 1")
+        XCTAssertEqual((value(TelegramEngine(account: primary).withStoredData { $0.peer(primary.peerId) }) ?? nil)?.debugDisplayTitle, "Person 1")
         try checkThatOnlyTheClosedAccountStops(primary, other: left.accounts[1].1)
     }
 

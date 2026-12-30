@@ -550,7 +550,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         loomRows.onScrollEvent = { [weak self] in self?.processScroll($0) ?? false }
         loomRows.onScrolled = { [weak self] in self?.processScroll() }
         loomRows.onScrolledAway = { [weak self] in self?.pane.scrolledAway = $0 }
-        loomRows.onLiveScrollEnd = { [weak self] in self?.storyRevealDidEndLiveScroll() }
+        loomRows.onLiveScrollEnd = { [weak self] in self?.storyRevealDriver.finishIfPartial() }
         loomRows.onMissedPage = { [weak self] missed, shown in
             guard let self, self.filterValue.query == missed else { return }
             self.updateFilter { $0.withUpdatedRequest(shown.request, removeAnimation: true) }

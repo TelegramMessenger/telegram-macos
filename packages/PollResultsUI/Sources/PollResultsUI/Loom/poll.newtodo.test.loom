@@ -126,6 +126,13 @@ test "paste fills the task limit when CRLF or blank lines separate the lines" {
     expect(state("tasks")[2].text == "Map")
 }
 
+test "Paste reports a shortened task even when all rows fit" {
+    set(data: [...data, "taskTextLimit": 4])
+    handle("paste", args: ["task.1", "Bread\nTea"])
+    expectCall("ui.toast", args: ["Limit Reached"], count: 1)
+    expect(tasks[0].text == "Brea" && tasks[1].text == "Tea")
+}
+
 test "paste splits unicode newlines and truncates emoji by grapheme" {
     set(data: ["ready": true, "mode": "create", "title": nil, "titleEntities": [], "tasks": [], "titleLimit": 32, "taskTextLimit": 3, "taskLimit": 10, "othersCanComplete": nil, "othersCanAdd": nil, "premium": true, "focusedTaskId": nil])
     handle("paste", args: ["task.1", "😀🎉🚀✨\n  hello  "])
@@ -208,7 +215,7 @@ test "a started checklist counts as unsaved" {
     expectCall("ui.done", count: 1)
 }
 
-test "an edited checklist is unsaved only while its text differs from the original" {
+test "undoing the text on the same task and leaving a new row blank make no changes" {
     set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [], "taskId": 2]]])
     handle("change", args: ["premium"])
     handle("addTask")
@@ -219,6 +226,22 @@ test "an edited checklist is unsaved only while its text differs from the origin
     expect(!hasDraft())
     handle("removeTask", args: ["task.2"])
     expect(hasDraft())
+}
+
+test "replacing a saved task with a new one of the same name keeps the discard prompt" {
+    set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [], "taskId": 2]]])
+    handle("change", args: ["premium"])
+    expect(!hasDraft())
+    handle("removeTask", args: ["task.2"])
+    expect(hasDraft())
+    handle("addTask")
+    handle("input", args: ["task.3", "Tickets", []])
+    expect(canSave())
+    expect(savedTodo(nil).tasks[1].text == "Tickets")
+    expect(savedTodo(nil).tasks[1].taskId == nil)
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 1)
+    expectCall("ui.unsaved", args: [false], count: 1)
 }
 
 test "a changed checklist title alone counts as unsaved" {
@@ -389,4 +412,20 @@ test "a task that lost its text still has to be filled or removed" {
     handle("removeTask", args: ["task.2"])
     handle("addTask")
     expect(state("button").enabled)
+}
+
+test "spaces around the title and the tasks are not sent and the formatting stays on its words" {
+    handle("input", args: ["title", "  Trip 🎒 ", [["type": "bold", "offset": 2, "length": 4]]])
+    handle("input", args: ["task.1", " 🙂 Pack bags  ", [["type": "italic", "offset": 4, "length": 4], ["type": "bold", "offset": 13, "length": 2]]])
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("ui.publish", args: [["title": "Trip 🎒", "titleEntities": [["type": "bold", "offset": 0, "length": 4]], "tasks": [["text": "🙂 Pack bags", "entities": [["type": "italic", "offset": 3, "length": 4]], "taskId": nil]], "othersCanComplete": true, "othersCanAdd": true, "send": true]], count: 1)
+}
+
+test "an edited checklist is saved without the spaces typed around a task" {
+    set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]]])
+    handle("change", args: ["premium"])
+    handle("input", args: ["task.1", "   Pack ", []])
+    handle("primary")
+    expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
 }

@@ -54,6 +54,17 @@ class NativeOutputTests(unittest.TestCase):
     def inputs(self):
         return self.settled(lambda: build.inputs(self.options, self.engine, self.scratch))
 
+    def test_external_bridge_is_part_of_the_whole_build_key(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOOM_RUST_LIBRARY=folder):
+            archive = Path(folder) / ("loom_bridge.lib" if build.SYSTEM == "Windows" else "libloom_bridge.a")
+            archive.write_bytes(b"one")
+            before = self.inputs()
+            self.assertIsNotNone(before)
+            archive.write_bytes(b"two")
+            self.assertNotEqual(self.inputs(), before)
+            archive.unlink()
+            self.assertIsNone(self.inputs())
+
     def generated(self):
         for path in (self.archive, self.target):
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -203,6 +214,33 @@ class NativeOutputTests(unittest.TestCase):
         self.target.unlink()
         self.assertEqual(self.inputs(), before)
         self.assertIsNone(unchanged.program(self.record, self.inputs()))
+
+    def test_external_client_archive_is_a_link_input_not_a_source_directory(self):
+        outside = self.root.parent / "external library"
+        outside.mkdir()
+        for system, name in (("Linux", "libclient_native.a"), ("Darwin", "libclient_native.a"),
+                             ("Windows", "client_native.lib")):
+            with self.subTest(system=system), patch.object(build, "SYSTEM", system), \
+                    patch.dict(os.environ, CLIENT_NATIVE_LIBRARY=str(outside)):
+                archive = outside / name
+                archive.write_bytes(b"first!")
+                initial = self.inputs()
+                self.assertIsNotNone(initial)
+                self.record_build(initial)
+                self.assertEqual(unchanged.program(self.record, self.inputs()), str(self.program))
+                (outside / "unrelated.txt").write_text("no effect")
+                self.assertEqual(self.inputs(), initial)
+                time = archive.stat().st_mtime_ns
+                archive.write_bytes(b"second")
+                os.utime(archive, ns=(time, time))
+                changed = self.inputs()
+                self.assertIsNotNone(changed)
+                self.assertNotEqual(changed, initial)
+                self.assertIsNone(unchanged.program(self.record, changed))
+                self.record_build(changed)
+                self.assertEqual(unchanged.program(self.record, self.inputs()), str(self.program))
+                archive.unlink()
+                self.assertIsNone(self.inputs())
 
     def test_rust_source_lock_and_new_file_are_still_inputs(self):
         self.generated()

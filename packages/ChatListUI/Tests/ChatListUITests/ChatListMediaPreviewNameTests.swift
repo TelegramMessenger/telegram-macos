@@ -1,11 +1,12 @@
-import AccountTestSupport; import Foundation; import InputDataUI; import LoomCore; import LoomTelegram; import LoomTelegramAPI; import Postbox; import SwiftSignalKit; import TelegramCore; import TelegramEngineBackend; import TelegramMedia; import TelegramMediaResources; import UITestSupport
+import AccountTestSupport; import Foundation; import InputDataUI; import LoomCore; import LoomTelegram; import LoomTelegramAPI; import SwiftSignalKit; @_spi(Testing) import TelegramCore; import TelegramEngineBackend; import TelegramMedia; import TelegramMediaResources; import UITestSupport
 import ChatModeTypes; import LoomUI; import TelegramContext; import TelegramUtils; import XCTest
 @testable import ChatListUI
 
-private final class DownloadsContext: TestAccountContext, FetchManagerContextProviding {
+final class DownloadsContext: TestAccountContext, FetchManagerContextProviding, LoomUIContextProviding {
+    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     let chats = try! PrivateChats()
-    private(set) lazy var fetchManager: FetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: nil)
-    init() { super.init(window: PortableWindow(size: CGSize(width: 520, height: 640))) }
+    private(set) lazy var fetchManager: FetchManager = FetchManagerImpl(engine: engine, storeManager: nil)
+    init() { super.init(window: TestWindow.make(CGSize(width: 520, height: 640))) }
     deinit { chats.close() }
     override var account: Account { chats.engine.account }
     override var engine: TelegramEngine { chats.engine }
@@ -14,19 +15,19 @@ private final class DownloadsContext: TestAccountContext, FetchManagerContextPro
 }
 
 final class ChatListMediaPreviewNameTests: XCTestCase {
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
 
     private func makePhoto(id: Int64, resource: Int64? = nil) -> TelegramMediaImage {
         let rep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 400, height: 300), resource: LocalFileMediaResource(fileId: resource ?? id), progressiveSizes: [], immediateThumbnailData: nil)
-        return TelegramMediaImage(imageId: MediaId(namespace: 1, id: id), representations: [rep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        return TelegramMediaImage(imageId: EngineMedia.Id(namespace: 1, id: id), representations: [rep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
     private func makeVideo(id: Int64, round: Bool = false, metadata: TelegramMediaVideoDisplayMetadata? = nil) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: 2, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 5, size: PixelDimensions(width: round ? 360 : 640, height: 360), flags: round ? [.instantRoundVideo] : [], preloadSize: nil, coverTime: nil, videoCodec: nil, displayMetadata: metadata)], alternativeRepresentations: [])
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: 2, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 5, size: PixelDimensions(width: round ? 360 : 640, height: 360), flags: round ? [.instantRoundVideo] : [], preloadSize: nil, coverTime: nil, videoCodec: nil, displayMetadata: metadata)], alternativeRepresentations: [])
     }
 
-    private func makeMessage(id: Int32, stableVersion: UInt32 = 7, media: [Media], attributes: [MessageAttribute] = []) -> Message {
-        Message(stableId: UInt32(id), stableVersion: stableVersion, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: attributes, media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+    private func makeMessage(id: Int32, stableVersion: UInt32 = 7, media: [EngineRawMedia], attributes: [EngineMessage.Attribute] = []) -> EngineRawMessage {
+        EngineRawMessage(stableId: UInt32(id), stableVersion: stableVersion, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: attributes, media: media, peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     func testEncodeParseFilterAndMatchPreviewMediaNames() throws {
@@ -74,14 +75,14 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
         let match = try XCTUnwrap(ChatListLoomRows.matchingPreviewMedia(for: validName, context: context) { XCTAssertEqual($0, "row-a"); return [msg1, msg2] })
         XCTAssertEqual(match.message.id, msg2.id); XCTAssertEqual(match.media.id, m2.id)
         let stale = makeMessage(id: 2, stableVersion: 99, media: [m2])
-        for rows: [Message]? in [nil, [msg1], [msg1, stale]] { XCTAssertNil(ChatListLoomRows.matchingPreviewMedia(for: validName, context: context) { _ in rows }) }
+        for rows: [EngineRawMessage]? in [nil, [msg1], [msg1, stale]] { XCTAssertNil(ChatListLoomRows.matchingPreviewMedia(for: validName, context: context) { _ in rows }) }
     }
 
     func testChangingMessageVersionKeepsOnlyMatchingPreviewLoads() throws {
         let context = DownloadsContext(), photo = makePhoto(id: 9919)
         defer { context.chats.close() }
         let images = ChatListLoomRows.RowImages(account: context.account, fallback: nil)
-        var starts = 0, current: Media? = photo, visible = true
+        var starts = 0, current: EngineRawMedia? = photo, visible = true
         let id = makeMessage(id: 10, media: [photo]).id
         images.previewItem = { _ in
             current.map { media in (id, .init(media: media, dimensions: nil, usesSharedCache: visible, signal: { _ in starts += 1; return .never() })) }
@@ -101,11 +102,11 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
     }
 
     private func film(_ id: Int64, _ qualities: [TelegramMediaFile] = []) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: MediaId(namespace: 2, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: 4), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 4, attributes: [], alternativeRepresentations: qualities)
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: 2, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: 4), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 4, attributes: [], alternativeRepresentations: qualities)
     }
-    private func storeDownload(_ postbox: Postbox, _ id: MessageId, _ file: TelegramMediaFile) {
-        postbox.mediaBox.storeResourceData(file.resource.id, data: Data(count: 4), synchronous: true)
-        _ = addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: id, resourceId: file.resource.id.stringRepresentation, timestamp: id.id, isSeen: false)).start()
+    private func storeDownload(_ engine: TelegramEngine, _ id: EngineMessage.Id, _ file: TelegramMediaFile) {
+        engine.resources.storeResourceData(id: EngineMediaResource.Id(file.resource.id.stringRepresentation), data: Data(count: 4), synchronous: true)
+        _ = engine.resources.addRecentDownloadItem(RecentDownloadItem(messageId: id, resourceId: file.resource.id.stringRepresentation, timestamp: id.id, isSeen: false)).start()
     }
     private func wait(for done: () -> Bool) { for _ in 0..<500 { if done() { return } else { RunLoop.main.run(until: Date() + 0.01) } } }
     private func downloads(_ context: DownloadsContext, screen: LoomScreenController? = nil, _ update: @escaping ([Value]) -> Void) throws -> (DownloadResources, LoomCall, LoomAppDataAccountBackend, (() -> Void)?) {
@@ -115,16 +116,16 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
     }
 
     func testDeletingADownloadRemovesTheFileOfItsRow() throws {
-        let context = DownloadsContext(), quality = film(21), films = [film(20, [quality]), quality], id = MessageId(peerId: context.chats.open.id.peerId, namespace: Namespaces.Message.Cloud, id: 2)
+        let context = DownloadsContext(), quality = film(21), films = [film(20, [quality]), quality], id = EngineMessage.Id(peerId: context.chats.open.id.peerId, namespace: Namespaces.Message.Cloud, id: 2)
         let postbox = context.account.postbox
-        _ = try context.chats.value(postbox.transaction { $0.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 2, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: id.peerId, text: "", attributes: [], media: [films[0]])], location: .UpperHistoryBlock) })
-        for film in films { storeDownload(postbox, id, film) }
+        _ = try context.chats.value(postbox.transaction { $0.addMessages([EngineTestStoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 2, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: id.peerId, text: "", attributes: [], media: [films[0]])], location: .UpperHistoryBlock) })
+        for film in films { storeDownload(context.engine, id, film) }
         var rows: [Value] = []
         let (page, call, backend, stop) = try downloads(context) { rows = $0 }
         defer { stop?() }
         wait { rows.count == 2 }
         XCTAssertTrue(page.perform(try XCTUnwrap(LoomActionRequest(.deleteDownload, [try XCTUnwrap(rows.first)])), call, backend))
-        func kept() -> [Bool] { films.map { postbox.mediaBox.completedResourcePath($0.resource) != nil } }
+        func kept() -> [Bool] { films.map { context.engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id($0.resource.id.stringRepresentation)) != nil } }
         wait { !kept()[1] }
         XCTAssertEqual(kept(), [true, false])
     }
@@ -132,8 +133,8 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
     func testReadTakesTheMentionOfAChatAndOfATopic() throws {
         let context = DownloadsContext(), message = context.chats.open, friend = message.peers[message.id.peerId]!
         let forum = try XCTUnwrap(ChatListLoomBench.sampleItems([friend], base: 1, mix: "topics")[0].renderedPeer.peer)._asPeer()
-        for (peer, thread) in [(friend, nil), (forum, 1)] as [(Peer, Int64?)] {
-            let key = MessageCounterKey(peerId: peer.id, threadId: thread, kind: .mention)
+        for (peer, thread) in [(friend, nil), (forum, 1)] as [(EngineRawPeer, Int64?)] {
+            let key = EngineMessageCounterKey(peerId: peer.id, threadId: thread, kind: .mention)
             _ = try context.chats.value(context.account.postbox.transaction { $0.updatePeersInternal([peer]) { $1 }; $0.resetMessageCounter(key, holeUpperBound: 1, count: 1, confirmed: true, answerMessageIds: []) })
             if let thread { ChatListRowItem.markTopicAsRead(context: context, peerId: peer.id, threadId: thread) } else {
                 ChatListRowItem(CGSize(width: 320, height: 70), context: context, stableId: .empty, mode: .chat, messages: [EngineMessage(message)], renderedPeer: .init(peer: .init(peer)), hasUnreadMentions: true).toggleUnread()
@@ -148,11 +149,11 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
         _ = try context.chats.value(context.account.postbox.transaction { tx in
             tx.updatePeersInternal([direct]) { $1 }
             for (number, person) in people.enumerated() {
-                _ = tx.addMessages([StoreMessage(id: MessageId(peerId: direct.id, namespace: Namespaces.Message.Cloud, id: Int32(number + 2)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: person.id.toInt64(), timestamp: 2, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: person.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
-                let data = MessageHistoryThreadData(creationDate: 1, isOwnedByMe: false, author: person.id, info: EngineMessageHistoryThread.Info(title: "", icon: nil, iconColor: 0), incomingUnreadCount: 5, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 3, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-                tx.setMessageHistoryThreadInfo(peerId: direct.id, threadId: person.id.toInt64(), info: StoredMessageHistoryThreadInfo(data: CodableEntry(data)!, summary: .init(totalUnreadCount: 5, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
+                _ = tx.addMessages([EngineTestStoreMessage(id: EngineMessage.Id(peerId: direct.id, namespace: Namespaces.Message.Cloud, id: Int32(number + 2)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: person.id.toInt64(), timestamp: 2, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: person.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
+                let data = EngineMessageHistoryThreadData(creationDate: 1, isOwnedByMe: false, author: person.id, info: EngineMessageHistoryThread.Info(title: "", icon: nil, iconColor: 0), incomingUnreadCount: 5, isMarkedUnread: false, maxIncomingReadId: 0, maxKnownMessageId: 3, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+                tx.setMessageHistoryThreadInfo(peerId: direct.id, threadId: person.id.toInt64(), info: EngineStoredMessageHistoryThreadInfo(data: EngineCodableEntry(data)!, summary: .init(totalUnreadCount: 5, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)))
             }
-            tx.setPeerThreadCombinedState(peerId: direct.id, state: StoredPeerThreadCombinedState(data: CodableEntry(data: Data()), validIndexBoundary: .init(timestamp: 0, threadId: 0, messageId: 1)))
+            tx.setPeerThreadCombinedState(peerId: direct.id, state: EngineTestStoredPeerThreadCombinedState(data: EngineCodableEntry(data: Data()), validIndexBoundary: .init(timestamp: 0, threadId: 0, messageId: 1)))
         })
         let sidebar = ForumSidebarRows(context: context, onSelect: { _, _ in }), list = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: direct.id), location: .Initial(50, nil), filter: nil, account: context.account)
         for (action, offered, state) in [("read", true, "0 false"), ("unread", false, "0 true"), ("read", true, "0 false")] {
@@ -181,16 +182,16 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
     }
 
     func testShowMessageFromDownloadsOpensTheRightChatOrTopic() throws {
-        enum Nav: Equatable { case focus(PeerId, ChatMode, Int64?, Int32?), open(PeerId, ChatMode, Int64?, Int32?) }
+        enum Nav: Equatable { case focus(EnginePeer.Id, ChatMode, Int64?, Int32?), open(EnginePeer.Id, ChatMode, Int64?, Int32?) }
         let context = DownloadsContext(), postbox = context.account.postbox, friend = context.chats.open.id.peerId, other = context.chats.locked.id.peerId, peer = try XCTUnwrap(context.chats.open.peers[friend]), topicItem = ChatListLoomBench.sampleItems([peer], base: 1, mix: "topics")[0]
-        let forum = try XCTUnwrap(topicItem.renderedPeer.peer)._asPeer(), mono = ChatListLoomBench.sampleMonoforum(peer, index: 0).0, topicId: Int64 = 42, monoThread = friend.toInt64(), items: [(PeerId, Int32, Int64?, TelegramMediaFile)] = [(friend, 10, nil, film(71)), (forum.id, 20, topicId, film(72)), (mono.id, 30, monoThread, film(73))], topic: (Int32) -> ChatMode = { .thread(mode: .topic(origin: MessageId(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: $0))) }
+        let forum = try XCTUnwrap(topicItem.renderedPeer.peer)._asPeer(), mono = ChatListLoomBench.sampleMonoforum(peer, index: 0).0, topicId: Int64 = 42, monoThread = friend.toInt64(), items: [(EnginePeer.Id, Int32, Int64?, TelegramMediaFile)] = [(friend, 10, nil, film(71)), (forum.id, 20, topicId, film(72)), (mono.id, 30, monoThread, film(73))], topic: (Int32) -> ChatMode = { .thread(mode: .topic(origin: EngineMessage.Id(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: $0))) }
         _ = try context.chats.value(postbox.transaction { tx in
             tx.updatePeersInternal([forum, mono]) { $1 }
-            if let data = topicItem.threadData, let entry = CodableEntry(data) { tx.setMessageHistoryThreadInfo(peerId: forum.id, threadId: topicId, info: StoredMessageHistoryThreadInfo(data: entry, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0))) }
-            _ = tx.addMessages(items.map { StoreMessage(id: MessageId(peerId: $0, namespace: Namespaces.Message.Cloud, id: $1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: $2, timestamp: $1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0, text: "", attributes: [], media: [$3]) }, location: .UpperHistoryBlock)
+            if let data = topicItem.threadData, let entry = EngineCodableEntry(data) { tx.setMessageHistoryThreadInfo(peerId: forum.id, threadId: topicId, info: EngineStoredMessageHistoryThreadInfo(data: entry, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0))) }
+            _ = tx.addMessages(items.map { EngineTestStoreMessage(id: EngineMessage.Id(peerId: $0, namespace: Namespaces.Message.Cloud, id: $1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: $2, timestamp: $1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: $0, text: "", attributes: [], media: [$3]) }, location: .UpperHistoryBlock)
         })
-        for (peerId, msgId, _, file) in items { storeDownload(postbox, MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: msgId), file) }
-        var rows: [String] = [], openView: (peerId: PeerId, mode: ChatMode, threadId: Int64?) = (other, .history, nil), result: Nav?
+        for (peerId, msgId, _, file) in items { storeDownload(context.engine, EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: msgId), file) }
+        var rows: [String] = [], openView: (peerId: EnginePeer.Id, mode: ChatMode, threadId: Int64?) = (other, .history, nil), result: Nav?
         let screen = try LoomScreenController(.bundled(id: "chatlist.downloads", bundle: .module), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }), (page, _, _, stop) = try downloads(context, screen: screen) { rows = $0.compactMap(\.asString) }
         defer { _ = (page, stop?()) }
         wait { rows.count == 3 }
@@ -206,7 +207,7 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
             ("other->topicB", (other, .history, nil), "_72", .open(forum.id, topic(42), topicId, 20)),
             ("topicB->topicB", (forum.id, topic(42), topicId), "_72", .focus(forum.id, topic(42), topicId, 20)),
             ("other->monoforum", (other, .history, nil), "_73", .open(mono.id, .history, monoThread, 30)),
-        ] as [(String, (PeerId, ChatMode, Int64?), String, Nav)] {
+        ] as [(String, (EnginePeer.Id, ChatMode, Int64?), String, Nav)] {
             (openView, result) = (from, nil)
             screen.onPublish?(.list([.string("goto"), .string(try XCTUnwrap(rows.first { $0.hasSuffix(suffix) }))]))
             wait { result != nil }
@@ -222,7 +223,7 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
             var global = GlobalNotificationSettingsSet.defaultSettings
             global.privateChats.enabled = !muted
             _ = try chats.value(chats.engine.account.postbox.transaction { transaction in
-                transaction.setPreferencesEntry(key: PreferencesKeys.globalNotifications, value: PreferencesEntry(GlobalNotificationSettings(toBeSynchronized: nil, remote: global)))
+                transaction.setPreferencesEntry(key: PreferencesKeys.globalNotifications, value: EnginePreferencesEntry(GlobalNotificationSettings(toBeSynchronized: nil, remote: global)))
                 transaction.updateCurrentPeerNotificationSettings([ids[1]: TelegramPeerNotificationSettings.defaultSettings.withUpdatedMuteState(.unmuted)])
                 transaction.resetIncomingReadStates(Dictionary(uniqueKeysWithValues: ids.map {
                     ($0, [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 4, count: 4, markedUnread: false)])

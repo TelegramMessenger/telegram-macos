@@ -46,7 +46,7 @@ Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"
 | Screen hosts | `packages/InputDataUI/Sources/InputDataUI/` (`LoomScreens`, `LoomScreenRegistry`, `LoomScreenController`, `LoomScreenModal`) |
 | Hook installers and app actions | `Telegram-Mac/packages-integration/hooks/` |
 | XPC services and clients | `Telegram-Mac/<Name>Service/`, `packages/<Name>XPC` |
-| Preferences | `packages/InAppSettings` (`FastSettings`) |
+| Preferences | `packages/InAppSettings` (`DeviceSettings`, `AccountPreferences`) |
 | Strings | `Telegram-Mac/en.lproj/Localizable.strings` (UTF-16) |
 | Flow tests | `packages/LoomTelegram/Tests/LoomTelegramTests/<Screen>FlowTests.swift` |
 | Crash reports | [CRASH_REPORTS.md](CRASH_REPORTS.md) |

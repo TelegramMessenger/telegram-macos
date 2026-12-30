@@ -2,7 +2,7 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 
-private func chatDateMessageCount(context: any AccountContextProtocol, location: SearchMessagesLocation, state: SearchMessagesState?) -> Signal<Int?, NoError> {
+public func chatDateMessageCount(context: any AccountContextProtocol, location: SearchMessagesLocation, state: SearchMessagesState? = nil) -> Signal<Int?, NoError> {
     return context.engine.messages.searchMessages(location: location, query: "", state: state, limit: 100)
     |> mapToSignal { result, nextState -> Signal<Int?, NoError> in
         if result.completed {
@@ -20,8 +20,4 @@ private func chatDateMessageCount(context: any AccountContextProtocol, location:
         }
         return chatDateMessageCount(context: context, location: location, state: nextState)
     }
-}
-
-public func chatDateMessageCount(context: any AccountContextProtocol, location: SearchMessagesLocation) -> Signal<Int?, NoError> {
-    chatDateMessageCount(context: context, location: location, state: nil)
 }

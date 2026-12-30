@@ -1,13 +1,12 @@
 import Foundation
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import XCTest
 @testable import TelegramMediaResources
 
 final class FetchManagerTests: XCTestCase {
     private func key(_ id: Int32, elevated: Bool = false, index: Int32? = nil, ref: FetchManagerPriority? = .userInitiated) -> FetchManagerPriorityKey {
-        FetchManagerPriorityKey(locationKey: .messageId(MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), namespace: Namespaces.Message.Cloud, id: id)), hasElevatedPriority: elevated, userInitiatedPriority: index, topReference: ref)
+        FetchManagerPriorityKey(locationKey: .messageId(EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), namespace: Namespaces.Message.Cloud, id: id)), hasElevatedPriority: elevated, userInitiatedPriority: index, topReference: ref)
     }
 
     func testPriorityKeyOrderingTopEntryAndUserMapping() {
@@ -31,7 +30,7 @@ final class FetchManagerTests: XCTestCase {
             XCTAssertEqual(top?.0, expId); XCTAssertEqual(top?.1, expPrio)
         }
 
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42))
+        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42))
         XCTAssertEqual(fetchUserLocation(.chat(peerId)), .peer(peerId))
         for (cat, type) in [(.image, .image), (.video, .video), (.file, .file), (.audio, .audio), (.generic, .other), (.call, .other), (.stickers, .other), (.voiceMessages, .other)] as [(MediaResourceStatsCategory, MediaResourceUserContentType)] {
             XCTAssertEqual(fetchUserContentType(cat), type)
@@ -208,26 +207,24 @@ final class FetchManagerTests: XCTestCase {
         }
     }
 
-    private static var openPostboxes: [Postbox] = []
+    private static var openDatabases: [EngineTestDatabase] = []
 
     private func withDownloads(_ body: (Downloads) throws -> Void) throws {
         initializeAccountManagement()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
-        var storage: Postbox?
-        let opening = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true) |> deliverOnMainQueue).start(next: {
-            if case let .postbox(postbox) = $0 { storage = postbox }
-        })
+        defer { EngineTestDatabase.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
+        let encryption = EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
+        var storage: EngineTestDatabase?
+        let opening = (TelegramEngine.openTestDatabase(path: root.path, isTemporary: true, encryptionParameters: encryption) |> deliverOnMainQueue).start(next: { storage = $0 })
         defer { opening.dispose() }
         XCTAssertTrue(waitUntil(timeout: 15) { storage != nil })
-        let postbox = try XCTUnwrap(storage)
-        Self.openPostboxes.append(postbox)
+        let database = try XCTUnwrap(storage)
+        Self.openDatabases.append(database)
         var indexed = false
-        let indexes = (combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize()) |> take(1) |> deliverOnMainQueue).start(completed: { indexed = true })
+        let indexes = (combineLatest(database.mediaBox.storageBox.totalSize(), database.mediaBox.cacheStorageBox.totalSize()) |> take(1) |> deliverOnMainQueue).start(completed: { indexed = true })
         defer { indexes.dispose() }
         XCTAssertTrue(waitUntil(timeout: 15) { indexed })
-        try body(Downloads(postbox: postbox))
+        try body(Downloads(mediaBox: database.mediaBox))
     }
 }
 
@@ -238,12 +235,12 @@ private func waitUntil(timeout: Double = 5, _ condition: () -> Bool) -> Bool {
 }
 
 private func makeTestFile(id: Int64) -> TelegramMediaFile {
-    TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/octet-stream", size: 1024, attributes: [], alternativeRepresentations: [])
+    TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/octet-stream", size: 1024, attributes: [], alternativeRepresentations: [])
 }
 
 private final class Downloads {
     final class Row {
-        var status: MediaResourceStatus?
+        var status: EngineMediaResourceStatus?
         let fetch: Disposable
         let observation = MetaDisposable()
 
@@ -255,19 +252,19 @@ private final class Downloads {
         }
     }
 
-    private typealias Request = (file: Int64, subscriber: Subscriber<MediaResourceDataFetchResult, MediaResourceDataFetchError>)
+    private typealias Request = (file: Int64, subscriber: Subscriber<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError>)
 
-    private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
     private let requests = Atomic<[Request]>(value: [])
-    private let manager: FetchManagerImpl, mediaBox: MediaBox
+    private let manager: FetchManagerImpl, mediaBox: EngineRawMediaBox
     private let summary = MetaDisposable()
     private(set) var queued: [Int32] = []
 
     var requested: [Int64] { requests.with { $0.map(\.file) } }
 
-    init(postbox: Postbox) {
-        (manager, mediaBox) = (FetchManagerImpl(postbox: postbox, storeManager: nil), postbox.mediaBox)
-        postbox.mediaBox.fetchResource = { [requests] resource, _, _ in
+    init(mediaBox: EngineRawMediaBox) {
+        (manager, self.mediaBox) = (FetchManagerImpl(mediaBox: mediaBox, storeManager: nil), mediaBox)
+        mediaBox.fetchResource = { [requests] resource, _, _ in
             Signal { subscriber in
                 _ = requests.modify { $0 + [((resource as! LocalFileMediaResource).fileId, subscriber)] }
                 return EmptyDisposable
@@ -280,7 +277,7 @@ private final class Downloads {
 
     deinit { summary.dispose() }
 
-    private func id(_ message: Int32) -> MessageId { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: message) }
+    private func id(_ message: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: message) }
 
     func start(file: Int64, message: Int32, userInitiated: Bool = true, ranges: IndexSet = IndexSet(integersIn: 0 ..< Int(Int32.max))) -> Row {
         let media = makeTestFile(id: file)
@@ -305,7 +302,7 @@ private final class Downloads {
         manager.toggleInteractiveFetchPaused(resourceId: makeTestFile(id: file).resource.id.stringRepresentation, isPaused: isPaused)
     }
 
-    private func subscriber(_ index: Int) -> Subscriber<MediaResourceDataFetchResult, MediaResourceDataFetchError>? {
+    private func subscriber(_ index: Int) -> Subscriber<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError>? {
         requests.with { $0.indices.contains(index) ? $0[index].subscriber : nil }
     }
 
