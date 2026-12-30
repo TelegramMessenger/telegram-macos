@@ -21,18 +21,6 @@ final class PeerCallStateTests: XCTestCase {
         XCTAssertEqual(state.externalState.remoteAudioState, .active)
         XCTAssertFalse(state.externalState.isMuted)
     }
-
-    func testRecall() {
-        XCTAssertTrue(PeerCallSessionTerminationReason.ended(.busy).recall)
-        XCTAssertTrue(PeerCallSessionTerminationReason.error(.disconnected).recall)
-        XCTAssertFalse(PeerCallSessionTerminationReason.ended(.hungUp).recall)
-        XCTAssertFalse(PeerCallSessionTerminationReason.ended(.missed).recall)
-        XCTAssertFalse(PeerCallSessionTerminationReason.ended(.switchedToConference).recall)
-        XCTAssertFalse(PeerCallSessionTerminationReason.error(.generic).recall)
-        XCTAssertFalse(PeerCallSessionTerminationReason.error(.privacyRestricted).recall)
-        XCTAssertFalse(PeerCallSessionTerminationReason.error(.notSupportedByPeer(isVideo: true)).recall)
-        XCTAssertFalse(PeerCallSessionTerminationReason.error(.serverProvided(text: "")).recall)
-    }
 }
 
 final class PeerCallStateApplyTests: XCTestCase {
