@@ -19,10 +19,11 @@ public struct WindowsWebNavigation: Equatable {
     public let isUserInitiated: Bool
     public let isRedirect: Bool
     public let hasBody: Bool
+    public let isFrame: Bool
 
-    public init(id: UInt64, url: String, kind: Kind = .newDocument, isUserInitiated: Bool = false, isRedirect: Bool = false, hasBody: Bool = false) {
+    public init(id: UInt64, url: String, kind: Kind = .newDocument, isUserInitiated: Bool = false, isRedirect: Bool = false, hasBody: Bool = false, isFrame: Bool = false) {
         (self.id, self.url, self.kind) = (id, url, kind)
-        (self.isUserInitiated, self.isRedirect, self.hasBody) = (isUserInitiated, isRedirect, hasBody)
+        (self.isUserInitiated, self.isRedirect, self.hasBody, self.isFrame) = (isUserInitiated, isRedirect, hasBody, isFrame)
     }
 }
 
@@ -41,6 +42,7 @@ public enum WindowsWebEvent {
     case dialog(WindowsWebDialog, String, (Bool) -> Void)
     case permission(WindowsWebPermission, (PlatformWebCaptureAnswer) -> Void)
     case resource(String, (PlatformWebResponse?) -> Void)
+    case decide(WindowsWebNavigation, (Bool) -> Void)
     case window(PlatformWindow?)
     case resized
     case closed

@@ -237,6 +237,9 @@ final class WindowsWebView: DesktopWebView, WindowsWebPageClient {
     func receive(_ event: WindowsWebEvent) {
         guard isOpen else { return refuse(event) }
         switch event {
+        case let .decide(navigation, answer):
+            let target: PlatformWebNavigationRequest.Target = navigation.isFrame ? .subframe : .mainFrame
+            decide(URL(string: navigation.url), isLink: navigation.isUserInitiated, target: target, isFromMainFrame: !navigation.isFrame, answer)
         case let .committed(id): commit(id)
         case let .completed(id, status): complete(id, status)
         case let .download(id): interrupt(id)

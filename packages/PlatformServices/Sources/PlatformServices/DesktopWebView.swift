@@ -77,8 +77,8 @@ open class DesktopWebView: PlatformWebView {
         return load
     }
 
-    public func decide(_ url: URL?, isLink: Bool, target: PlatformWebNavigationRequest.Target = .mainFrame, _ answer: @escaping (Bool) -> Void) {
-        send(.decide(PlatformWebNavigationRequest(url: url, isLink: isLink, isFromMainFrame: true, target: target), PlatformReply(fallback: false, answer)))
+    public func decide(_ url: URL?, isLink: Bool, target: PlatformWebNavigationRequest.Target = .mainFrame, isFromMainFrame: Bool = true, _ answer: @escaping (Bool) -> Void) {
+        send(.decide(PlatformWebNavigationRequest(url: url, isLink: isLink, isFromMainFrame: isFromMainFrame, target: target), PlatformReply(fallback: false, answer)))
     }
 
     public func decideNow(_ url: URL?, isLink: Bool, target: PlatformWebNavigationRequest.Target) -> Bool {
