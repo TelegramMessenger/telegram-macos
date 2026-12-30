@@ -32,7 +32,7 @@ func removeTokenResult(selected, tokenId) {
 func memberStatus(n) = counts.grouped(l10n("PrivacySettings.GroupMembersCount_other", n), n)
 
 func botStatus(username) {
-    let label = lower(l10n("Presence.bot"))
+    let label = l10n("Presence.bot")
     return username == nil ? label : "@" + username + " (" + label + ")"
 }
 
