@@ -462,3 +462,11 @@ test "the debug panel shows the log again when the file opened next has no previ
     handle("tool", args: ["clearLog"])
     expectCall("loomdev.clearLog", args: [])
 }
+
+test "the backdrop behind the AI Tools sheet says Close and closes the sheet" {
+    scenario("aiTools")
+    expect(element("aiToolsScrim").exists)
+    expect(toolsScrimName() == "Close")
+    tap("aiToolsScrim")
+    expect(!element("aiToolsSheet").exists)
+}

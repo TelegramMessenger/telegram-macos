@@ -122,3 +122,11 @@ test "The preview stripe keeps the quote palette and dash phase" {
     expect(accessoryStripe([...acc.content, "secondaryAlpha": 0.2]).offset == -2)
     expect(accessoryStripe([...acc.content, "secondaryAlpha": 0.2]).second == "accent")
 }
+
+test "the progress indicator of a composer accessory says Discard and dismisses on tap" {
+    set(acc: ["width": 320, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": "loading"])
+    expect(element("progress").exists)
+    expect(accessoryProgressDismissName() == "Discard")
+    tap("progress")
+    expectEvent("partDismiss", args: [""], count: 1)
+}
