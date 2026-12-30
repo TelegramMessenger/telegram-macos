@@ -74,6 +74,7 @@
   "ChatCore -> TextDetection": "Finds links in messages on systems without NSDataDetector",
   "DocumentTextCore -> TextDetection": "Finds links in Markdown on systems without NSDataDetector",
   "TelegramEngineBackend -> EmojiCatalog": "Turns the status and reaction picker data into the same Loom records as the emoji panel, with the one shared rule",
+  "TelegramEngineBackend -> LoomApp": "The records and values of its account pages come from LoomApp (#9004)",
   "TelegramEngineBackend -> CallDeviceRouting": "Chooses the microphone and speaker of a call by the same rules on every system",
   "TelegramEngineBackend -> ChatPermissions": "Asks itself whether the account may write in a chat instead of through a closure of the apps",
   "TelegramEngineBackend -> TextDetection": "Recognizes a copied link on systems without NSDataDetector",
