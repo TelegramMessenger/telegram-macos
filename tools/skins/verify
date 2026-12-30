@@ -449,17 +449,16 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
 
 
 def check_test(file, skin, out, profiles):
-    if use_desktop_runner():
-        command = loom_command("test", file, *screen_arguments(file, profiles))
-        code, output = run(command, desktop_environment(skin, file.stem))
-        if not code:
-            return [], {}
-        summary = re.search(r"^\d+ passed, \d+ failed$", output, re.M)
-        detail = output[summary.start():].strip() if summary else output.strip()[-800:]
-        return [f"{skin}/{file.stem}: loomc test failed\n{detail}"], {}
-    env = screen_environment(file)
-    code, output = run([env["LOOM_BIN"], "test", file, *screen_arguments(file, profiles)], env)
-    return ([f"{file.stem}: loom test failed\n{output.strip()[-800:]}"] if code else []), {}
+    desktop = use_desktop_runner()
+    env = desktop_environment(skin, file.stem) if desktop else screen_environment(file)
+    if platform.mac_ver()[0]:
+        env.pop("LOOM_BIN", None)
+    code, output = run(loom_command("test", file, *screen_arguments(file, profiles)), env)
+    if not code:
+        return [], {}
+    summary = re.search(r"^\d+ passed, \d+ failed$", output, re.M)
+    detail = output[summary.start():].strip() if summary else output.strip()[-800:]
+    return [f"{skin}/{file.stem}: loomc test failed\n{detail}"], {}
 
 
 def base_tree(revision, scratch):
@@ -572,6 +571,7 @@ def export_profiles(skin, screens, scratch, report, root=None):
     folder = Path(scratch) / ("previous" if root else "current") / skin
     folder.mkdir(parents=True)
     profiles = {}
+    tested = {is_protected(file.stem) for file in screens if root is None and file.with_suffix(".test.loom").is_file()}
     for file in screens:
         protected = is_protected(file.stem)
         if protected in profiles:
@@ -585,7 +585,7 @@ def export_profiles(skin, screens, scratch, report, root=None):
         code, output = run([env["LOOM_BIN"], "export-profile", profile], env)
         if code:
             return [f"{skin}: cannot export {profile.name} profile\n{output.strip()[-800:]}"], report, None
-        if use_desktop_runner():
+        if use_desktop_runner() or protected in tested:
             resources = ((root or ROOT) / coverage["PRELUDE"]).parent
             shutil.copy(resources / "TelegramLibraries.json", profile)
             compiler.add_modules(profile, resources / "modules")
