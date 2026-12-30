@@ -58,8 +58,8 @@ final class ShareBehaviorTests: OfflinePageTestCase {
         }
     }
 
-    func testScheduledShareKeepsRepeatPeriod() {
-        let peer = testUser(2, first: "Alice"), share = ShareContactObject(context, user: peer)
+    func testScheduledShareKeepsRepeatPeriod() throws {
+        try open(); let peer = testUser(2, first: "Alice"), share = ShareContactObject(context, user: peer)
         let schedule = { share.attributes(peer.id, sendPaidMessageStars: nil).compactMap { $0 as? OutgoingScheduleInfoMessageAttribute }.first }
         XCTAssertNil(schedule())
         share.scheduleDate = Date(timeIntervalSince1970: 1_800_000_000)
