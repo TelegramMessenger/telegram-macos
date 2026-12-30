@@ -32,6 +32,35 @@ test "a new topic is created with the letter colour it shows" {
     expectCall("peers.createForumTopic", args: ["1", "Chess", "", 13338331], count: 1)
 }
 
+test "a click on the letter of a new topic takes the next colour" {
+    set(peer: "1")
+    handle("appear")
+    set(icon: ["kind": "letter", "fileId": "", "color": 16749490, "title": "A"])
+    handle("input", args: ["name", "Chess"])
+    expect(!element("nextColor").disabled)
+    tap("nextColor")
+    expect(state("icon").color == 16478047 && state("icon").title == "Chess")
+    expectCall("ui.request", args: [["syncPicker", "letter:16478047:Chess"]], count: 1)
+    expect(colorName() == "Red")
+    tap("nextColor")
+    expect(state("icon").color == 7322096)
+    expect(colorName() == "Blue")
+    handle("done")
+    expectCall("peers.createForumTopic", args: ["1", "Chess", "", 7322096], count: 1)
+}
+
+test "only the letter of a new topic changes its colour, and not while it is saved" {
+    set(purpose: "create", name: "Chess", icon: ["kind": "letter", "fileId": "", "color": 7322096, "title": "Chess"], saving: true, submitted: fields())
+    handle("nextColor")
+    expect(state("icon").color == 7322096 && element("nextColor").disabled)
+    set(saving: false, icon: ["kind": "emoji", "fileId": "88", "color": 0, "title": ""])
+    handle("nextColor")
+    expect(iconSpec() == "emoji:88" && element("nextColor").disabled)
+    set(purpose: "edit", icon: ["kind": "letter", "fileId": "", "color": 7322096, "title": "Chess"])
+    handle("nextColor")
+    expect(state("icon").color == 7322096 && element("nextColor").disabled)
+}
+
 test "a new topic with a custom emoji leaves the letter colour to the server call" {
     set(peer: "1")
     handle("appear")
@@ -138,6 +167,16 @@ test "a topic page waits for the group, and General needs no icon picker" {
     set(threadId: "1")
     handle("appear")
     expect(editor.ready)
+}
+
+test "only a topic with an icon to choose has the heading for it" {
+    set(purpose: "edit", peer: "1", threadId: "7", name: "Design", forumInfo: ["ready": true, "manageTopics": true], pickerReady: true)
+    handle("appear")
+    expect(contains(element("iconHeading").text, "TOPIC ICON"))
+    set(titleKey: "", threadId: "1", name: "General")
+    handle("appear")
+    expect(state("general") && element("hidden").exists)
+    expect(!element("iconHeading").exists)
 }
 
 test "a second rename stays on the page and Done saves it only once" {
@@ -328,4 +367,23 @@ test "spaces added around the name of a topic are not a change and send nothing"
 test "a new topic name of only spaces is not an unsaved change" {
     set(purpose: "create", titleKey: "ForumTopic.Title.Create", originalName: "", originalIcon: emojiId(), name: "   ")
     expect(!hasDraft())
+}
+
+test "a refused new topic says so in plain words" {
+    scenario("retryCreate")
+    handle("appear")
+    type("name", "Design")
+    handle("done")
+    advance(500)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
+}
+
+test "a refused edit of a topic says so in plain words" {
+    scenario("retryEdit")
+    set(threadId: "7", name: "Design")
+    handle("appear")
+    type("name", "News")
+    handle("done")
+    advance(500)
+    expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
 }
