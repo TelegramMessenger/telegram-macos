@@ -246,11 +246,8 @@ fn eval_step(rng: &mut Rng, max_len: usize, allow_extreme: bool) -> String {
         100
     };
     for i in 0..n_prev {
-        let id = if rng.chance_pct(8) {
-            base_id.wrapping_add(rng.i64_range(0, 4))
-        } else {
-            base_id.wrapping_sub(i as i64)
-        };
+        let id =
+            if rng.chance_pct(8) { base_id.wrapping_add(rng.i64_range(0, 4)) } else { base_id.wrapping_sub(i as i64) };
         let height = if allow_extreme && rng.chance_pct(25) {
             extreme_float(rng.next() as usize)
         } else {
@@ -355,6 +352,24 @@ fn eval_step(rng: &mut Rng, max_len: usize, allow_extreme: bool) -> String {
         |id: &i64| heights.get(id).copied().unwrap_or(40.0),
     );
     let plan = HistoryMotionPlanner::plan(&changes, &vp, &ctx);
+    let animated = next.len() % 2 == 0;
+    let travel = 120.0;
+    let motion = HistoryMotionPlanner::presentation(&changes, &vp, &ctx, &vis_after, travel, animated);
+    assert_eq!((motion.slides, motion.resizes, motion.follows), (plan.slides, plan.resizes && animated, plan.follows));
+    assert_eq!(motion.exit, plan.exit.intersection(&vis_after).copied().collect());
+    assert_eq!(motion.enter.len(), plan.enter.len());
+    for (id, enter) in &plan.enter {
+        let actual = motion.enter[id];
+        match (*enter, actual) {
+            (HistoryEnter::Fade, HistoryEnter::Fade) => {}
+            (HistoryEnter::Slide(value), HistoryEnter::Slide(offset))
+            | (HistoryEnter::Rise(value), HistoryEnter::Rise(offset)) => {
+                let clipped = if travel < value { travel } else { value };
+                assert_eq!(offset.to_bits(), clipped.to_bits());
+            }
+            _ => panic!("unexpected enter for {id}: {enter:?} became {actual:?}"),
+        }
+    }
     let mut h = Hasher128::new();
     h.result(&changes, &plan);
     format!("{:016x}{:016x}", h.h1, h.h2)
@@ -386,4 +401,21 @@ fn recorded_swift_changes_match() {
         }
     }
     assert_eq!(verified, 12_000);
+}
+
+#[test]
+fn live_arrival_is_clipped_even_when_other_changes_do_not_animate() {
+    let previous = [1, 2, 3].map(HistoryChangeRow::new);
+    let mut next = vec![HistoryChangeRow::new(0)];
+    next[0].direction = HistoryRowDirection::Incoming;
+    next.extend_from_slice(&previous);
+    let viewport = HistoryChangeViewport::new(HashSet::from([1, 2, 3]), None, true, true);
+    let changes = HistoryChangeClassifier::classify(&previous, &next, &viewport);
+    let ctx =
+        HistoryMotionContext::new(HistoryMotionSuppression::None, false, false, 16.0, |_: &i32| true, |_: &i32| 40.0);
+    let motion = HistoryMotionPlanner::presentation(&changes, &viewport, &ctx, &HashSet::new(), 12.0, true);
+    assert!(changes.has_live_edge_arrivals());
+    assert!(motion.slides && !motion.resizes && !motion.follows);
+    assert_eq!(motion.enter, HashMap::from([(0, HistoryEnter::Slide(12.0))]));
+    assert!(motion.exit.is_empty());
 }
