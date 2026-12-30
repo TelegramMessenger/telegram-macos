@@ -1,8 +1,6 @@
 import XCTest
 import FoundationUtils; import Colors
-import ColorPalette
 import LoomCore
-import TelegramTheme
 @testable import LoomUI
 @testable import ChatListUI
 import InputDataUI
@@ -24,10 +22,10 @@ final class ChatListSearchFieldTests: ChatListTestCase {
         let view = field.loom
         let background = view.style.background
         field.setString("hello")
-        field.embeddedInPill = true
+        field.place(2, hint: "Search")
         XCTAssertTrue(view.isLeftOriented)
         XCTAssertEqual(view.style.background.alpha, 0)
-        field.embeddedInPill = false
+        field.place(1, hint: "Search")
         XCTAssertFalse(view.isLeftOriented)
         XCTAssertEqual(view.style.background, background)
         XCTAssertEqual(field.query, "hello")
@@ -48,9 +46,9 @@ final class ChatListSearchFieldTests: ChatListTestCase {
     func testTheBoxPlacementReachesTheChromeDocument() throws {
         let chrome = try XCTUnwrap(field.searchView as? LoomView)
         for placement in [3.0, 1] {
-            field.place(placement)
-            field.hint = "Search \(placement)"
-            XCTAssertEqual([chrome.runtime.value(of: "placement"), .string(field.loom.style.placeholder)], [.double(placement), .string("Search \(placement)")])
+            field.place(placement, hint: "Search \(placement)")
+            XCTAssertEqual(chrome.runtime.value(of: "placement"), .double(placement))
+            XCTAssertEqual(field.loom.style.placeholder, "Search \(placement)")
         }
     }
 

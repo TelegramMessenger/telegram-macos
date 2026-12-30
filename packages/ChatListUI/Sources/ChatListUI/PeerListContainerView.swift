@@ -219,9 +219,7 @@ public final class PeerListPane: LoomScreenLibrary {
             return LoomHostedControl(searchView.searchView, opacity: true) { [weak searchView] element in
                 let value = element.style.value
                 searchView?.searchView.isHidden = value == 0
-                searchView?.embeddedInPill = value == 2
-                searchView?.place(value)
-                searchView?.hint = element.style.embedState.asString ?? ""
+                searchView?.place(value, hint: element.style.embedState.asString ?? "")
             }
         case "chatlist.header.stories":
             return storiesStrip.map { LoomHostedControl($0.view, opacity: true, keepsSize: true) }

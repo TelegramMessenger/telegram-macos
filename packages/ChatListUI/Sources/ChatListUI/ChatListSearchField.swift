@@ -49,7 +49,14 @@ public final class ChatListSearchField {
 
     deinit { removeHandlers() }
 
-    func place(_ placement: Double) { _ = searchView.handle("searchPlacement", [.double(placement)]) }
+    func place(_ placement: Double, hint: String) {
+        let embedded = placement == 2
+        if loom.isLeftOriented != embedded || loom.style.placeholder != hint {
+            loom.isLeftOriented = embedded
+            refreshSearchStyle(hint)
+        }
+        _ = searchView.handle("searchPlacement", [.double(placement)])
+    }
 
     func attach(_ environment: LoomUIEnvironment) {
         let (document, origin) = environment.resolver.resolve(id: Self.documentID, bundled: Self.bundled)
@@ -66,22 +73,14 @@ public final class ChatListSearchField {
     public var searchValue: Signal<SearchState, NoError> { _searchValue.get() }
     public var isLoading: Bool { get { loom.isLoading } set { loom.isLoading = newValue } }
 
-    var hint = "" { didSet { if hint != oldValue { refreshSearchStyle() } } }
-    var embeddedInPill: Bool = false {
-        didSet {
-            guard oldValue != embeddedInPill else { return }
-            loom.isLeftOriented = embeddedInPill
-            refreshSearchStyle()
-        }
-    }
-
     private static func currentStyle(_ hint: String = "") -> LoomSearchField.Style {
-        style(SearchTheme(theme.colors.background, theme.search.iconColor, { hint }, theme.search.textColor, theme.search.placeholderColor), imageScale: theme.scaleFactor)
+        style(SearchTheme(theme.colors.background, theme.search.iconColor, { hint }, theme.search.textColor, theme.search.placeholderColor),
+              imageScale: theme.scaleFactor)
     }
 
-    func refreshSearchStyle() {
-        var style = Self.currentStyle(hint)
-        if embeddedInPill { style.background = PlatformColor.clear.cgColor }
+    func refreshSearchStyle(_ hint: String? = nil) {
+        var style = Self.currentStyle(hint ?? loom.style.placeholder)
+        if loom.isLeftOriented { style.background = PlatformColor.clear.cgColor }
         loom.style = style
     }
 

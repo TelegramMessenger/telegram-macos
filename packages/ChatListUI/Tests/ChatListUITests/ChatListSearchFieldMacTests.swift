@@ -46,6 +46,7 @@ final class ChatListSearchFieldMacTests: XCTestCase {
     func testOpeningKeepsCaretAtPlaceholder() throws {
         TestTheme.scaledOnce
         let field = ChatListSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30))
+        field.place(1, hint: "Search (⌘K)")
         let view = field.searchView, window = TestWindow.hosting(view)
         window.makeKeyAndOrderFront(nil)
         view.updateNow()
