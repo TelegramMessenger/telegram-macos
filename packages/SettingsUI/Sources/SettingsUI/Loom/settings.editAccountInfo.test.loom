@@ -449,3 +449,16 @@ test "a new bio is saved on Done without blank edges" {
     handle("done")
     expectCall("account.updateProfile", args: [nil, nil, "Analyst"], count: 1)
 }
+
+test "spaces added around the name or the bio are not an unsaved change" {
+    set(layout: 0)
+    expect(!hasDraft())
+    set(firstName: " " + firstName, lastName: lastName + "  ")
+    expect(!hasDraft())
+    set(about: about + "  ")
+    expect(!hasDraft())
+    handle("done")
+    expectCall("account.updateProfile", count: 0)
+    set(lastName: lastName + "x")
+    expect(hasDraft())
+}
