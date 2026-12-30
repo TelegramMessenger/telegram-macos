@@ -171,7 +171,6 @@ final class ChatScreenLoomHost {
         default: average = nil
         }
         view.dispatch("wallpaper", [wallpaperValue])
-        flush()
     }
 
     private(set) var security: LoomEmbeddedScreen?
