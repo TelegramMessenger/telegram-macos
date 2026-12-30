@@ -223,7 +223,7 @@ public final class ChatEditState: ValueEquatable {
     }
 
     public func withoutAddedMedia() -> ChatEditState {
-        ChatEditState(message: message.withUpdatedMedia(message.media.filter { $0 is TelegramMediaWebpage }), state: inputState, disableUrlPreview: disableUrlPreview, linkBelowMessage: linkBelowMessage, largeMedia: largeMedia)
+        ChatEditState(message: message.withUpdatedMedia(message.media.filter { $0 is TelegramMediaWebpage }), state: inputState, disableUrlPreview: disableUrlPreview, linkBelowMessage: linkBelowMessage, largeMedia: largeMedia, article: article, origin: origin, preview: preview)
     }
 
     public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState { copy(loadingState: loadingState) }
