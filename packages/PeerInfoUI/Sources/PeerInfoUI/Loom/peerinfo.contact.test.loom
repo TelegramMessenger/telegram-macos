@@ -197,3 +197,21 @@ test "moving a single name between first and last field is not treated as an uns
     set(first: "Ali", last: "")
     expect(!hasDraft())
 }
+
+test "a note of only spaces is not a change and is not saved" {
+    set(first: "Noor", last: "Ali", note: "", entities: [], draft: nil)
+    handle("appear")
+    set(note: "  \n ")
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("app.contactSave", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a note replaced by spaces is saved as no note" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "   ")
+    handle("primary")
+    expectCall("app.contactSave", args: [nil, nil, "", []], count: 1)
+}
