@@ -180,6 +180,7 @@ on picker(event) {
         premium = event.file
         premiumCard = event.preview
     } else {
+        if currentFile()?.key == event.file.key { return }
         if item == "e" { emojiFile = event.file }
         if item == "s" { stickerFile = event.file }
         zoom = 1.0

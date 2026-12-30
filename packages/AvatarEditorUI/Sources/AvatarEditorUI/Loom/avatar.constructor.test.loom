@@ -98,6 +98,16 @@ test "Dragging the sticker moves it by the fitted inset and double click resets 
     expect(ox == 0 && oy == 0)
 }
 
+test "Picking the same avatar sticker keeps its framing" {
+    handle("picker", args: [["file": ["key": "star", "width": 512, "height": 512]]])
+    handle("setZoom", args: [0.5])
+    handle("drag", args: [["x": 1, "y": -1]])
+    handle("picker", args: [["file": ["key": "star", "width": 512, "height": 512]]])
+    expect(zoom == 0.5 && ox == 1 && oy == -1)
+    handle("picker", args: [["file": ["key": "moon"]]])
+    expect(zoom == 1 && ox == 0 && oy == 0)
+}
+
 test "the exported foreground scale maps the zoom onto 0.5 to 0.8" {
     set(zoom: 0.0)
     expect(exportScale() == 0.5)
