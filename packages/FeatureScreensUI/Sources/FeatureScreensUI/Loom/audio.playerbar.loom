@@ -231,6 +231,7 @@ on expand(value) {
     emit("updateExpansion")
 }
 on resetExpansion() {
+    emit("playlistHover", false)
     emit("cancelRate")
     expanded = false
     audioPlayer.holdWindow(false)
@@ -238,6 +239,7 @@ on resetExpansion() {
     if expansion != 0 { emit("expand", 0) }
 }
 on playerChanged() {
+    scrubbing = false
     glyph = [...glyph, "held": true]
     emit("resetExpansion")
     if compact && panel != nil { audioPlayer.dismiss(panel, true) }

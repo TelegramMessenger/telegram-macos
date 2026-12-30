@@ -186,6 +186,16 @@ test "compact voice and video omit the slider and restore it on return to music"
     expect(element("progress").exists && geometry.thickness == 6)
 }
 
+test "A departing player cannot open the next playlist" {
+    set(compact: true, bar: ["title": "First", "canRepeat": true, "hasList": true])
+    handle("playlistHover", args: [true])
+    advance(100)
+    handle("playerChanged")
+    set(bar: ["title": "Second", "canRepeat": true, "hasList": true])
+    advance(310)
+    expectCall("audioPlayer.present", count: 0)
+}
+
 test "a muted track with no previous level still unmutes" {
     set(compact: false, lastVolume: nil)
     handle("size", args: [624, 0])
@@ -263,6 +273,14 @@ test "compact controls keep their full targets above the six point seek strip" {
     expect(!compact || element("mode").frame.x == 555 && element("mode").frame.width == 30 && element("mode").frame.y == 0)
     expect(!compact || element("order").frame.x == 525 && element("order").frame.width == 30 && element("order").frame.height == 30)
     expect(!compact || element("play").frame.width == 24 && element("play").frame.height == 30)
+}
+
+test "Replacing a player releases an unfinished scrub" {
+    set(compact: true, scrubbing: true, progress: 0.8)
+    handle("playerChanged")
+    set(player: ["track": ["title": "Voice", "voice": true], "timeline": ["duration": 30, "progress": 0.1]])
+    handle("playerUpdated")
+    expect(progress == 0.1 && !scrubbing)
 }
 
 test "speed click toggles the last custom rate independently for speech and music" {
