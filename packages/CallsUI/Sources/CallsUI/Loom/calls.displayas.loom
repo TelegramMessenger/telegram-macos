@@ -18,6 +18,7 @@ requires account
 
 import counts from "telegram:counts"
 import "./calls.clock.loom"
+import waitClock from "telegram:countdown"
 import app
 import nameMark from "telegram:peerStatus"
 import calls
@@ -58,6 +59,8 @@ func defaultScheduleDate() {
     let date = m != nil ? defaultScheduleDateFromMoment(m) : floor(timestamp) + 7200
     return date <= scheduleCutoff(timestamp) ? nextScheduleMinute(timestamp) : date
 }
+
+func scheduledWait(seconds) = seconds > 86400 && seconds % 86400 != 0 ? waitClock.hms(seconds) : countdown(seconds)
 
 func ofGroup() = data.isGroup || data.isSupergroup
 func headerText() = isAlone()
@@ -229,7 +232,7 @@ Screen {
                     TextButton(title: l10n(next.today ? "Time.TodayAt" : "Time.TomorrowAt", next.time), height: 40)
                         .fillWidth().id("suggested-time").onTap { scheduleDate = nextScheduleMinute(app.now()) }
                 } else {
-                    Footer(text: l10n(ofGroup() ? "DisplayMeAs.Scheduled.Desc.Group" : "DisplayMeAs.Scheduled.Desc", countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
+                    Footer(text: l10n(ofGroup() ? "DisplayMeAs.Scheduled.Desc.Group" : "DisplayMeAs.Scheduled.Desc", scheduledWait(floor(scheduleDate) - floor(now)))).id("schedule-desc")
                 }
             }
         }

@@ -112,36 +112,27 @@ final class HTMLBubblePolicyTests: XCTestCase {
     }
 
     func testBodyTagScanHandlesShortAndBoundaryInputs() {
-        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag(""))
-        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("<"))
-        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("<bod"))
-        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("<body"))
-        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("<BoDy class=x>"))
-        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("<<bod<body"))
-        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag(String(repeating: "x", count: 10_000) + "<body"))
-        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag(String(repeating: "<bod", count: 2_000)))
-        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("<bodу"))
-        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("привет<body>"))
+        for html in ["", "<", "<bod", String(repeating: "<bod", count: 2_000), "<bodу"] {
+            XCTAssertFalse(HTMLPreview(html).containsBodyTag, html)
+        }
+        for html in ["<body", "<BoDy class=x>", "<<bod<body", String(repeating: "x", count: 10_000) + "<body", "привет<body>"] {
+            XCTAssertTrue(HTMLPreview(html).containsBodyTag, html)
+        }
     }
 
     func testContainsBodyTagAndWrap() {
-        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("div"))
-        XCTAssertFalse(HTMLBubbleMarkup.containsBodyTag("<p>hi</p>"))
-        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("<body>hi</body>"))
-        XCTAssertTrue(HTMLBubbleMarkup.containsBodyTag("<BODY class='x'>hi"))
+        for html in ["div", "<p>hi</p>"] { XCTAssertFalse(HTMLPreview(html).containsBodyTag, html) }
+        for html in ["<body>hi</body>", "<BODY class='x'>hi"] { XCTAssertTrue(HTMLPreview(html).containsBodyTag, html) }
 
-        XCTAssertEqual(
-            HTMLBubbleMarkup.wrap("<span>ok</span>", dark: true, outgoing: false, activeKeys: ["a", "b"]),
-            "<!doctype html><body class=\"lc-dark lc-in on-a on-b\"><span>ok</span>"
-        )
-        XCTAssertEqual(
-            HTMLBubbleMarkup.wrap("<body>x</body>", dark: false, outgoing: true, activeKeys: []),
-            "<!doctype html><body>x</body>"
-        )
-        XCTAssertEqual(
-            HTMLBubbleMarkup.wrap("  <!DOCTYPE html><body>x</body>", dark: false, outgoing: true, activeKeys: []),
-            "  <!DOCTYPE html><body>x</body>"
-        )
+        let preview = HTMLPreview("<span>ok</span>")
+        XCTAssertEqual(preview.wrap(dark: true, outgoing: false, activeKeys: ["a", "b"]),
+                       "<!doctype html><body class=\"lc-dark lc-in on-a on-b\"><span>ok</span>")
+        XCTAssertEqual(preview.wrap(dark: false, outgoing: true, activeKeys: []),
+                       "<!doctype html><body class=\"lc-light lc-out\"><span>ok</span>")
+        XCTAssertEqual(HTMLPreview("<body>x</body>").wrap(dark: false, outgoing: true, activeKeys: []),
+                       "<!doctype html><body>x</body>")
+        XCTAssertEqual(HTMLPreview("  <!DOCTYPE html><body>x</body>").wrap(dark: false, outgoing: true, activeKeys: []),
+                       "  <!DOCTYPE html><body>x</body>")
     }
 
     func testParseChatLink() {

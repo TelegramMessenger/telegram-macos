@@ -268,7 +268,7 @@ final class StartPages {
             kinds[row["kind"] as? String ?? "", default: 0] += 1
             if let text = row["text"] as? String, !text.isEmpty { texts.append(text) }
         }
-        return ["kinds": kinds, "texts": texts, "count": texts.count]
+        return ["kinds": kinds, "texts": texts, "count": texts.count, "profileController": ((screen as? LoomScreenController)?.hostObject("peerinfo.root") as AnyObject?) != nil]
     }
 
     private func functions(of screen: LoomPresentable) -> [String: [String]] {

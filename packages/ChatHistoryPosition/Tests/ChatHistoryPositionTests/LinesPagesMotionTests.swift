@@ -2,7 +2,6 @@ import XCTest
 @testable import ChatHistoryPosition
 
 final class LinesPagesMotionTests: XCTestCase {
-    private func key(_ row: Int) -> RowKey { EngineHarness.key(row) }
     private let viewport = Viewport()
 
     func testInsetsViewportAndScaleChanges() {
@@ -19,8 +18,10 @@ final class LinesPagesMotionTests: XCTestCase {
         XCTAssertEqual(c101.result.displacement(key(102), frames: 19...39) ?? .nan, -100, accuracy: 0.5)
         XCTAssertEqual(c101.decisions.last { $0.frame == 20 }?.decision.instantReason, .viewportHeight)
 
+        var configuration = PositionConfiguration()
+        configuration.rowCurve = .easeOut(duration: 0.25)
         let pinned = EngineHarness.runChecked(Scenario(name: "C103 pinned", start: .pinned, frames: 60)
-            .at(5, .insets(topPt: nil, bottomPt: 660, curve: .easeOut(duration: 0.25))), evaluates: [.instant, .pin, .presence, .rest])
+            .at(5, .insets(topPt: nil, bottomPt: 660, curve: .easeOut(duration: 0.25))), configuration: configuration, evaluates: [.instant, .pin, .presence, .rest])
         XCTAssertEqual(pinned.result.row(key(299), at: 59)!.presentedBottomPt, 640, accuracy: 0.5)
         XCTAssertTrue(pinned.decisions.contains { $0.decision.motion == .animated(.easeOut(duration: 0.25)) })
 
@@ -61,12 +62,12 @@ final class LinesPagesMotionTests: XCTestCase {
             let engine = PositionEngine(lines: lines(old))
             _ = engine.openFixture((0..<40).map { RowSpec(key: key($0), heightPx: old.px(100), order: HistoryOrder(major: Int64($0))) }, at: .oldest)
             let start = direction == .older ? 810.0 : 2790.0
-            let tracking = Snapshot.testSnapshot(offset: old.px(start), input: .tracking(.trackpad))
+            let tracking = Snapshot.testSnapshot(offset: old.px(start))
             _ = engine.handle(.inputBegan(.trackpad), snapshot: tracking)
-            let changed = engine.apply(PositionTransaction(window: WindowEdges(containsOldest: false, containsNewest: false), lines: lines(new), cause: .scale), snapshot: tracking)
+            let changed = engine.apply(FixtureTransaction(window: WindowEdges(containsOldest: false, containsNewest: false), lines: lines(new), cause: .scale), snapshot: tracking)
             XCTAssertEqual(changed.offsetPx, new.px(start))
             XCTAssertTrue(changed.requests.isEmpty)
-            let snapshot = Snapshot.testSnapshot(offset: new.px(direction == .older ? 790 : 2810), input: .tracking(.trackpad))
+            let snapshot = Snapshot.testSnapshot(offset: new.px(direction == .older ? 790 : 2810))
             XCTAssertEqual(engine.handle(.frame, snapshot: snapshot).requests, [.loadPage(direction)])
             XCTAssertTrue(engine.handle(.frame, snapshot: snapshot).requests.isEmpty)
         }

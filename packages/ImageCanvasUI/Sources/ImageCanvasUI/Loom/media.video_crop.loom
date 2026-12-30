@@ -67,7 +67,9 @@ func clamped(r, c, k, W, H) {
     let fitH = k > 0 ? min(H, W * k) : H
     let w = min(W, max(abs(r.w), min(minimumWidth(k), fitW)))
     let h = min(H, max(abs(r.h), min(minimumHeight(c, k), fitH)))
-    return rect(min(max(0, min(r.x, r.x + r.w)), W - w), min(max(0, min(r.y, r.y + r.h)), H - h), w, h)
+    let x = k == 0 && endsWith(c, "l") ? r.x + r.w - w : min(r.x, r.x + r.w)
+    let y = k == 0 && startsWith(c, "t") ? r.y + r.h - h : min(r.y, r.y + r.h)
+    return rect(clamp(x, 0, W - w), clamp(y, 0, H - h), w, h)
 }
 func lockedTo(r, c, w, h) = c == "tl" || c == "tr"
     ? rect(r.x, r.y + (r.h - h), w, h)
@@ -99,7 +101,9 @@ func resized(c, r, cx, cy, W, H) = c == "l" ? rect(cx, r.y, (W - cx) - (W - (r.x
     : (c == "t" ? rect(r.x, cy, r.w, (H - cy) - (H - (r.y + r.h)))
     : (c == "b" ? rect(r.x, r.y, r.w, H - r.y - (H - cy))
     : crop.resized(c, r, cx, cy, W, H))))
-func dragged(d, r, px, py, W, H) = d.mode == "move" ? rect(d.ox - (d.px - ceil(px)), d.oy - (d.py - ceil(py)), r.w, r.h) : resized(d.mode, r, min(max(0, ceil(px)), W), min(max(0, ceil(py)), H), W, H)
+func dragged(d, r, px, py, W, H) = d.mode == "move" ? rect(d.ox - (d.px - ceil(px)), d.oy - (d.py - ceil(py)), r.w, r.h) :
+    resized(d.mode, r, clamp(ceil(px), endsWith(d.mode, "r") ? r.x : 0, endsWith(d.mode, "l") ? r.x + r.w : W),
+        clamp(ceil(py), startsWith(d.mode, "b") ? r.y : 0, startsWith(d.mode, "t") ? r.y + r.h : H), W, H)
 
 func result() = ["degrees": degrees, "mirrored": mirrored, "crop": selectedCrop()]
 func near(a, b) = abs(a - b) < 0.000001
@@ -151,6 +155,14 @@ on rotate() {
     degrees = wrapped(degrees + (mirrored ? -90 : 90))
     aspect = "none"
     emit("place", rotatedCrop(selectedCrop()))
+}
+
+on key(name) {
+    if name == "cmdR" {
+        emit("rotate")
+    } else {
+        ui.pass()
+    }
 }
 
 on mirror() {

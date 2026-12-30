@@ -98,7 +98,21 @@ fn testNonFollowingCausesMutationsAndStatesSuppressPinFollow() {
     assert_eq!(engine.apply(&PositionTransaction { ops: vec![RowOp::Insert { rows: vec![s1], at: InsertPoint::Start }], ..PositionTransaction::new() }, snap).pin_follow, None);
     let snap = env.snapshot(&engine, None, true);
     assert_eq!(
-        engine.apply(&PositionTransaction { ops: vec![RowOp::Update { key: RowKey(env.next_key - 1), height_px: 300, location: ChangeLocation::End, by_user: false }], ..PositionTransaction::new() }, snap).pin_follow,
+        engine
+            .apply(
+                &PositionTransaction {
+                    ops: vec![RowOp::Update {
+                        key: RowKey(env.next_key - 1),
+                        height_px: 300,
+                        location: ChangeLocation::End,
+                        order: None,
+                        by_user: false
+                    }],
+                    ..PositionTransaction::new()
+                },
+                snap
+            )
+            .pin_follow,
         None
     );
     let s2 = env.spec(80, false);

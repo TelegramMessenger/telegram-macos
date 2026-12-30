@@ -94,31 +94,6 @@ public enum HTMLBubbleLinks {
 }
 
 public enum HTMLBubbleMarkup {
-    public static func containsBodyTag(_ text: String) -> Bool {
-        let bytes = Array(text.utf8)
-        let count = bytes.count
-        if count < 5 {
-            return false
-        }
-        var i = 0
-        while i <= count - 5 {
-            if bytes[i] == 0x3C, bytes[i + 1] | 0x20 == 0x62, bytes[i + 2] | 0x20 == 0x6F, bytes[i + 3] | 0x20 == 0x64, bytes[i + 4] | 0x20 == 0x79 {
-                return true
-            }
-            i += 1
-        }
-        return false
-    }
-
-    public static func wrap(_ body: String, dark: Bool, outgoing: Bool, activeKeys: [String]) -> String {
-        if containsBodyTag(body) {
-            return body.drop(while: { $0.isWhitespace }).range(of: "<!doctype", options: [.caseInsensitive, .anchored]) == nil ? "<!doctype html>" + body : body
-        }
-        var classes = [dark ? "lc-dark" : "lc-light", outgoing ? "lc-out" : "lc-in"]
-        classes.append(contentsOf: activeKeys.map { "on-\($0)" })
-        return "<!doctype html><body class=\"\(classes.joined(separator: " "))\">" + body
-    }
-
     public static func escape(_ text: String) -> String {
         return text.replacingOccurrences(of: "&", with: "&amp;", options: .literal)
             .replacingOccurrences(of: "<", with: "&lt;", options: .literal)

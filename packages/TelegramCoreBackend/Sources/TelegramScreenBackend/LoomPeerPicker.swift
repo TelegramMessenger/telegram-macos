@@ -142,13 +142,12 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
         }
         self.screen = screen
         _ = screen.hostObject("peers.picker.session") { self }
-        let query = queryPromise.get() |> distinctUntilChanged
         let visibility = HiddenChatsContext.context(for: context.account).visibility
         let signal: Signal<(Value, Bool), NoError>
         if case let .facts(provider, linkInvation, performPeerAction) = source {
             self.peerAction = performPeerAction
             let lastQuery = Atomic<String>(value: "")
-            signal = combineLatest(query |> mapToSignal { provider($0) }, visibility) |> deliverOnMainQueue |> map { [weak self] payload, vis in
+            signal = combineLatest(queryPromise.get() |> mapToSignal { provider($0) }, visibility) |> deliverOnMainQueue |> map { [weak self] payload, vis in
                 let updated = lastQuery.swap(payload.request) != payload.request && !payload.request.isEmpty
                 return (self?.encodeFacts(payload, visibility: vis, linkInvation: linkInvation, updated: updated) ?? .null, updated)
             }
@@ -158,7 +157,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
             case .channelMembers: true
             default: false
             }
-            signal = combineLatest(makeItems(query: query), visibility) |> deliverOnMainQueue |> map { [weak self] pack, vis in
+            signal = combineLatest(makeItems(query: queryPromise.get()), visibility) |> deliverOnMainQueue |> map { [weak self] pack, vis in
                 let (items, updated, req) = pack
                 let filtered = items.filter { item in
                     guard case let .peer(peer, _, _, _, _, _) = item else { return true }
@@ -182,8 +181,10 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
         case "search": queryPromise.set(args.first?.text ?? "")
         case "loadMore": moreRows(args.first?.asInt ?? 100)
         case "inviteToBot":
-            guard args.count == 3, let bot = Int64(args[1].text), let recipients = Self.peerIds(from: args[2]) else { return }
-            let reply = { (code: String) in call.send(args[0].text, [.string(code), args[2]]) }
+            guard (args.count == 3 || args.count == 4), let bot = Int64(args[1].text), let recipients = Self.peerIds(from: args[2]) else { return }
+            let reply = { (code: String) in
+                call.send(args[0].text, args.count == 3 ? [.string(code), args[2]] : [.string(code), args[2], args[3]])
+            }
             confirmDisposable.set((context.engine.messages.inviteUsersToBot(botPeerId: EnginePeer.Id(bot), userPeerIds: recipients) |> deliverOnMainQueue).start(next: { reply("") }, error: { reply(String(describing: $0)) }))
         case "confirm":
             guard args.count >= 2 else { return }
@@ -340,11 +341,10 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
                             return answer(items, q)
                         }
                 }
-                let lower = q.lowercased()
                 let local = contacts(q)
                 let remote: Signal<([EngineRawPeer], Bool), NoError> = settings.contains(.remote)
                     ? .single(([], true)) |> then(Signal<Void, NoError>.single(()) |> delay(0.2, queue: Queue.concurrentDefaultQueue()) |> mapToSignal { _ in
-                        context.engine.contacts.searchRemotePeers(query: lower) |> map { ($0.map { $0.peer._asPeer() } + $1.map { $0.peer._asPeer() }, false) }
+                        context.engine.contacts.searchRemotePeers(query: q.lowercased()) |> map { ($0.map { $0.peer._asPeer() } + $1.map { $0.peer._asPeer() }, false) }
                     })
                     : .single(([], false))
                 return combineLatest(local, remote) |> runOn(prepareQueue) |> mapToSignal { localPeers, remotePair in

@@ -605,8 +605,17 @@ def load_baseline(root):
     if not isinstance(data, dict):
         raise ValueError(f"{BASELINE}: expected a JSON object")
     modules = data.get("modules")
-    if not isinstance(modules, dict) or data.get("total") != sum(len(names) for names in modules.values()):
-        raise ValueError(f"{BASELINE}: \"total\" doesn't match \"modules\"; change it only with --update-baseline")
+    total = data.get("total")
+    mismatch = f"{BASELINE}: \"total\" doesn't match \"modules\"; change it only with --update-baseline"
+    if not isinstance(modules, dict) or type(total) is not int:
+        raise ValueError(mismatch)
+    count = 0
+    for package, names in modules.items():
+        if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+            raise ValueError(f"{BASELINE}: expected a list of module names for {json.dumps(package)}")
+        count += len(names)
+    if total != count:
+        raise ValueError(mismatch)
     return modules
 
 

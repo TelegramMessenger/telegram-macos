@@ -70,6 +70,47 @@ test "the actions menu still opens invite links" {
     expectCall("ui.publish", args: ["inviteLinks"], count: 1)
 }
 
+test "the menu offers nothing for everyone while a search shows only some of the people" {
+    scenario("repeatSearch")
+    handle("toggleSearch")
+    handle("rightButton")
+    expectCall("ui.menu", args: ["pickAction", [
+        ["id": "search", "title": "Search", "icon": "menu_search"], ["id": "inviteLinks", "title": "Invite Links", "icon": "menu_copy_link"],
+        ["id": "approveAll", "title": "Approve All", "icon": "menu_add"], ["id": "dismissAll", "title": "Dismiss All", "icon": "menu_clear_history"]
+    ]], count: 1)
+    handle("search", args: ["zo"])
+    handle("rightButton")
+    expectCall("ui.menu", args: ["pickAction", [
+        ["id": "search", "title": "Search", "icon": "menu_search"], ["id": "inviteLinks", "title": "Invite Links", "icon": "menu_copy_link"]
+    ]], count: 1)
+    handle("search", args: [""])
+    handle("rightButton")
+    expectCall("ui.menu", args: ["pickAction", [
+        ["id": "search", "title": "Search", "icon": "menu_search"], ["id": "inviteLinks", "title": "Invite Links", "icon": "menu_copy_link"],
+        ["id": "approveAll", "title": "Approve All", "icon": "menu_add"], ["id": "dismissAll", "title": "Dismiss All", "icon": "menu_clear_history"]
+    ]], count: 2)
+}
+
+test "nobody is approved or dismissed unseen when a search begins after the menu or the question opened" {
+    scenario("repeatSearch")
+    handle("rightButton")
+    handle("toggleSearch")
+    handle("search", args: ["zo"])
+    handle("pickAction", args: ["approveAll"])
+    handle("pickAction", args: ["dismissAll"])
+    advance(25)
+    expectCall("ui.ask", count: 0)
+    handle("search", args: [""])
+    handle("pickAction", args: ["dismissAll"])
+    advance(200)
+    handle("pickAction", args: ["dismissAll"])
+    advance(25)
+    expectCall("ui.ask", count: 2)
+    handle("search", args: ["zo"])
+    advance(200)
+    expectCall("peers.reviewAllJoinRequests", count: 0)
+}
+
 test "Dismiss All asks before it declines everyone" {
     handle("pickAction", args: ["dismissAll"])
     advance(25)

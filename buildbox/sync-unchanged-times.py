@@ -2,6 +2,9 @@ import filecmp
 import os
 import sys
 
+if len(sys.argv) != 3:
+    sys.stderr.write("usage: sync-unchanged-times.py <source directory> <destination directory>\n")
+    sys.exit(2)
 source, destination = sys.argv[1:3]
 kept = 0
 for line in sys.stdin:
