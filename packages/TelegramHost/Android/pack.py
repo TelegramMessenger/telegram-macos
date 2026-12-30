@@ -14,7 +14,8 @@ sys.path.insert(0, str(PACKAGE))
 import build
 from package import app_information, copy_data
 
-IDENTIFIER = "org.telegram.loom.preview"
+LAB = os.environ.get("TELEGRAM_PHONE_LAB")
+IDENTIFIER = "org.telegram.loom.lab" if LAB else "org.telegram.loom.preview"
 CREDENTIALS = ("TELEGRAM_API_ID", "TELEGRAM_API_HASH")
 NEEDED = re.compile(r"\(NEEDED\)\s+Shared library: \[(.+)\]")
 
@@ -39,6 +40,10 @@ def gather(products, output, configuration):
     copy_data(build.ROOT, "Telegram-Mac/*.lproj/Localizable.strings", output)
     copy_data(build.ROOT, "packages/Loom/Devkit/desktop/zoneinfo", output)
     build.copy_plane(output)
+    if LAB:
+        if any(os.environ.get(name) for name in CREDENTIALS):
+            sys.exit("Lab builds must have no credentials")
+        copy(Path(LAB) / "fixtures", output / "sample-media")
     (output / "Info.plist").write_bytes(plistlib.dumps(app_information(PACKAGE, configuration.capitalize()) | {"CFBundleIdentifier": IDENTIFIER, "CFBundleName": "Telegram"} | {name: os.environ[name] for name in CREDENTIALS if os.environ.get(name)}))
     if not all(os.environ.get(name) for name in CREDENTIALS):
         print(f"warning: {' and '.join(CREDENTIALS)} are not set, so nobody can sign in", file=sys.stderr)
@@ -64,6 +69,31 @@ def archive(folder, output):
         output.with_suffix(".sha256").write_text(hashlib.file_digest(file, "sha256").hexdigest())
 
 
+def lab_libraries(found, output, strip):
+    apk = output.parents[1]
+    moving = {"libloomhost.so", "libtelegram_rust.so", "libMediaContext.so"}
+    stable = sorted((name, path) for name, path in found.items() if name not in moving)
+    key = hashlib.sha256(os.environ["LAB_BASE"].encode())
+    for name, path in stable + [("strip", strip)]:
+        stat = path.stat()
+        key.update(repr((name, path, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)).encode())
+    cache = Path(LAB) / f"native-{key.hexdigest()}.apk"
+    if cache.is_file():
+        shutil.copyfile(cache, apk / "base.apk")
+    else:
+        for name, path in stable:
+            subprocess.run([strip, "--strip-unneeded", "-o", output / name, path], check=True)
+        subprocess.run(["zip", "-q", "-1", "base.apk", *((output / name).relative_to(apk) for name, _ in stable)], cwd=apk, check=True)
+        shutil.copyfile(apk / "base.apk", cache.with_suffix(".tmp"))
+        cache.with_suffix(".tmp").replace(cache)
+        for old in cache.parent.glob("native-*.apk"):
+            if old != cache:
+                old.unlink()
+        for name, _ in stable:
+            (output / name).unlink()
+    return {name: path for name, path in found.items() if name in moving}
+
+
 def libraries(readelf, system, folders, output, roots):
     known = {path.name for path in system.glob("*.so")}
     shutil.rmtree(output, ignore_errors=True)
@@ -79,9 +109,10 @@ def libraries(readelf, system, folders, output, roots):
         found[name] = path
         dynamic = subprocess.run([readelf, "-d", "--wide", path], check=True, capture_output=True, text=True).stdout
         waiting += [(needed, None, name) for needed in NEEDED.findall(dynamic)]
-    for name, path in found.items():
-        subprocess.run([readelf.with_name("llvm-strip"), "--strip-unneeded", "-o", output / name, path], check=True)
     print(" ".join(sorted(found)))
+    strip = readelf.with_name("llvm-strip")
+    for name, path in (lab_libraries(found, output, strip) if LAB else found).items():
+        subprocess.run([strip, "--strip-unneeded", "-o", output / name, path], check=True)
 
 
 def main():

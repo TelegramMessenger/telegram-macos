@@ -73,6 +73,15 @@ class StripTests(unittest.TestCase):
             "Loom/stray.loom",
         ]))
 
+    def test_android_resources_contain_compiled_screens(self):
+        shutil.rmtree(self.app / "Contents")
+        folder = self.app / "ChatUI_ChatUI.resources/Loom"
+        folder.mkdir(parents=True)
+        for suffix in ("loom", "loomb", "mock.json"):
+            (folder / f"chat.info.{suffix}").write_bytes(b"screen")
+        self.assertIn("removed 2 Loom source file(s)", self.run_strip())
+        self.assertEqual(self.remaining(), ["ChatUI_ChatUI.resources/Loom/chat.info.loomb"])
+
     def test_an_app_without_compiled_screens_is_not_stripped(self):
         (self.app / "Contents/Resources/ChatUI_ChatUI.bundle/Contents/Resources/Loom/chat.info.loomb").unlink()
         with self.assertRaises(SystemExit):
