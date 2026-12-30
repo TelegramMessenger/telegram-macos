@@ -1176,7 +1176,7 @@ private final class PreviewSenderSession {
     func togglePaid() {
         guard !pendingActions.isClosed, !sent else { return }
         if sendingState.payAmount == nil {
-            let childAction = PreviewSenderChildAction(context: analyticsContext, isCurrent: capturePendingAction())
+            let childAction = AnalyticsDecision(context: analyticsContext, endOnResolve: false, isCurrent: capturePendingAction())
             analyticsMediaJourney?.step(.openPrice)
             guard let controller = LoomScreens.controller(
                 "media.paidprice", context: context,
@@ -1780,17 +1780,14 @@ private final class PreviewSenderSession {
         call.send(event, [.string(currentEvent.modifiers.contains(.command) ? "cmdEnter" : "enter")])
     }
 
-    func closeSent() {
-        hostModal?.closeDirectly(animationType: .noMorph)
-    }
-
     func confirmDiscard(event: String, title: String, text: String, ok: String, call: LoomCall) {
         guard !pendingActions.isClosed, !sent else { return }
         analyticsMediaJourney?.step(.openConfirmation)
-        let childAction = PreviewSenderChildAction(context: analyticsContext, isCurrent: capturePendingAction())
+        let childAction = AnalyticsDecision(context: analyticsContext, endOnResolve: false, isCurrent: capturePendingAction())
+        let navigate = hostModal?.takeNavigationAfterDismissal()
         LoomAppUI.ask(text, title: title, ok: ok, for: context.window) { [weak self] answer in
             if answer.ok {
-                childAction.resolve { call.send(event, []) }
+                childAction.resolve { call.send(event, []); navigate?() }
             } else {
                 childAction.resolve { self?.analyticsMediaJourney?.step(.cancelConfirmation) }
             }
@@ -2136,7 +2133,7 @@ private final class PreviewSenderSession {
             openSendMenu(event: event, anchorId: anchor, entries: items, showEffects: effects, effectsTitle: title, call: call)
         case .clearMessageEffect: setMessageEffect(nil)
         case let .captionReturn(event): returnKey(event: event, call: call)
-        case .closeSentDraft: closeSent()
+        case .closeSentDraft: hostModal?.closeDirectly(animationType: .noMorph)
         case let .confirmDraftDiscard(event, title, text, ok): confirmDiscard(event: event, title: title, text: text, ok: ok, call: call)
         case let .confirmSendPayment(title, text, ok, checkbox): confirmPayment(title: title, text: text, ok: ok, checkbox: checkbox)
         case let .shakeCaption(all): shakeCaption(selectAll: all)
