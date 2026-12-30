@@ -101,6 +101,11 @@ The integer keys in `style.tokens` follow these ranges.
 | profileAvatarSize | 60–120 | Diameter of the compact cover photo in points. Defaults to 120. |
 | profileGiftGlass | 0–1 | Use glass for orbiting profile gifts. Defaults to 1. |
 | profileMediaList | 0–1 | Open media categories from a list on the profile. Defaults to 0 for inline media tabs. |
+| fileRowPhoto | 32–80 | Picture of a file in the shared files of a profile, 40 by default |
+| fileRowGap | 4–24 | Space between that picture and the name, 10 by default |
+| fileRowTop | 0–20 | Space above the picture, 12 by default |
+| fileRowBottom | 0–20 | Space below the picture, 12 by default |
+| fileRowTitleTop | 0–12 | Distance of the name from the top of the picture, 2 by default |
 | memberRowHeight | 48–80 | Height of a member in the profile of a group, 64 by default |
 | memberPhoto | 32–56 | Picture of that member, 51 by default |
 | memberRowInset | 8–28 | Space at both sides of that row, 20 by default |

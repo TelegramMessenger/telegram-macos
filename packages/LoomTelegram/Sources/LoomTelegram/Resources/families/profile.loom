@@ -515,6 +515,11 @@ component ProfileLinkTile(initial, thumbnail) {
         }
     }
 }
+component ProfileFileTile(id, name, thumb) {
+    ZStack {
+        if thumb != "" { RoundedPicture(name: thumb, radius: 0).frame(width: fileRowPhoto, height: fileRowPhoto) }
+    }
+}
 component ContactEditor(title, avatar, name, phone, labels, focused, filled, invalid, actions, info, saving) {
     Screen {
         Label(text: title, role: .headline)
