@@ -62,3 +62,19 @@ test "the choices of a saved link are not a change" {
     handle("toggle", args: ["position"])
     expect(hasDraft())
 }
+
+test "a second press does not add the link again" {
+    scenario("preview")
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "a link that was refused can be corrected and is then saved once" {
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    set(address: "telegram.org", valid: true)
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
