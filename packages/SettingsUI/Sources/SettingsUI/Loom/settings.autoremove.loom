@@ -19,14 +19,9 @@ state selectedSeconds = nil
 
 func timeout() = selectedSeconds ?? current.seconds
 
-func save() {
-    if selectedSeconds != nil {
-        let value = selectedSeconds
-        selectedSeconds = nil
-        if current == nil || value != current.seconds {
-            globalAutoremove.commit(value)
-        }
-    }
+func choose(seconds) {
+    if seconds != (timeout() ?? 0) { globalAutoremove.commit(seconds) }
+    selectedSeconds = seconds
 }
 
 func timerValues(seconds) = current == nil ? [] : timer.offered(timer.autoDeleteChoices(), seconds)
@@ -40,7 +35,7 @@ func pick(id) {
             pendingSelect = seconds
             ui.confirm("confirmSelect", l10n("GlobalTimer.Confirm.Title"), l10n("GlobalTimer.Confirm.Text", timer.periodTitle(seconds)), l10n("GlobalTimer.Confirm.Ok"))
         } else {
-            selectedSeconds = current != nil && seconds == current.seconds ? nil : seconds
+            choose(seconds)
         }
     }
 }
@@ -53,7 +48,7 @@ on confirmSelect() {
     if pendingSelect != nil {
         let seconds = pendingSelect
         pendingSelect = nil
-        selectedSeconds = current != nil && seconds == current.seconds ? nil : seconds
+        choose(seconds)
     }
 }
 on link(url) {
@@ -65,11 +60,7 @@ on link(url) {
         } catch _ {}
     }
 }
-on removed() { save() }
-on back() {
-    save()
-    navigate.back()
-}
+on back() { navigate.back() }
 
 component TimerRow(value, title, selected) {
     ChoiceRow(id: str(value), title: value == 0 ? l10n("GlobalTimer.Off") : title, on: selected, mark: "icon.generalSelect")
@@ -99,4 +90,4 @@ SettingsPage(sections: [
             }
         }
     }
-}
+}.onChange(of: current.seconds) { selectedSeconds = nil }

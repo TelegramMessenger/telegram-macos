@@ -9,6 +9,7 @@ test "choices switch the mode and charging starts at ten stars" {
     tap("everyone")
     expect(state("selection").mode == "everyone")
     expect(!element("exceptions").exists)
+    expectCall("account.setMessagePrivacy", count: groupedCharges ? 0 : 3)
 }
 
 test "without Premium the locked choices explain Premium" {
@@ -59,9 +60,9 @@ test "reverting the exceptions leaves the saved rule alone" {
     scenario("paid")
     handle("appear")
     handle("exceptionsUpdated", args: [[], true])
-    handle("exceptionsUpdated", args: [[2, 1], false])
+    handle("exceptionsUpdated", args: [[2, 1], !groupedCharges])
     handle("removed")
-    expectCall("account.setMessagePrivacy", count: 0)
+    expectCall("account.setMessagePrivacy", count: groupedCharges ? 0 : 2)
 }
 
 test "confirming a changed choice saves it once" {
@@ -73,11 +74,12 @@ test "confirming a changed choice saves it once" {
     expectCall("account.setMessagePrivacy", count: 1)
 }
 
-test "leaving without confirmation only saves in the automatic editor" {
+test "without confirmation only the automatic editor saves, before it is left" {
     handle("appear")
     tap("contacts")
+    expectCall("account.setMessagePrivacy", count: groupedCharges ? 0 : 1)
     handle("removed")
-    expect(saved == !groupedCharges)
+    expectCall("account.setMessagePrivacy", count: groupedCharges ? 0 : 1)
 }
 
 test "the fee in dollars is written as the region writes a number" {
@@ -103,7 +105,7 @@ test "the fee is still there after another choice was tried" {
     tap("charge")
     expect(selection.mode == "paid" && selection.price == 250)
     handle("finishPrivacy", args: [false])
-    expectCall("account.setMessagePrivacy", count: 0)
+    expectCall("account.setMessagePrivacy", count: groupedCharges ? 0 : 2)
 }
 
 test "a fee chosen here is still there after another choice was tried" {
@@ -131,7 +133,7 @@ test "a choice of who can write is a draft until it is put back or saved" {
     handle("appear")
     expect(!hasDraft())
     tap("contacts")
-    expect(hasDraft())
+    expect(hasDraft() == groupedCharges)
     expectCall("ui.unsaved", args: [groupedCharges])
     tap("everyone")
     expect(!hasDraft())
@@ -144,7 +146,31 @@ test "people who don't pay are a draft, too" {
     scenario("paid")
     handle("appear")
     handle("exceptionsUpdated", args: [[3, 4], true])
-    expect(hasDraft())
+    expect(hasDraft() == groupedCharges)
     handle("exceptionsUpdated", args: [[2, 1], false])
     expect(!hasDraft())
+}
+
+test "a price is saved when the slider is let go, and with the keys after the last one" {
+    scenario("paid")
+    handle("appear")
+    set(priceHeld: true)
+    handle("update", args: ["price", 0.5])
+    handle("update", args: ["price", 0.6])
+    advance(1000)
+    expectCall("account.setMessagePrivacy", count: 0)
+    set(priceHeld: false)
+    handle("update", args: ["price", 0.7])
+    handle("update", args: ["price", 0.8])
+    expectCall("account.setMessagePrivacy", count: 0)
+    advance(400)
+    expectCall("account.setMessagePrivacy", args: [["mode": "paid", "price": priceAt(0.8, maximumPrice()), "nanos": 0]], count: groupedCharges ? 0 : 1)
+}
+
+test "a price that was typed is saved" {
+    scenario("paid")
+    handle("appear")
+    handle("manualPrice", args: [400])
+    handle("manualPrice", args: [400])
+    expectCall("account.setMessagePrivacy", count: groupedCharges ? 0 : 1)
 }

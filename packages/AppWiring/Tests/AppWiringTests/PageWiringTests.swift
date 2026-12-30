@@ -47,6 +47,7 @@ final class PageWiringTests: WiringTestCase {
     override func setUp() {
         super.setUp()
         AppHooks.install { nil }
+        AppData.install(libraries, backend: AppData.backend { nil })
     }
 
     private func load(_ screen: (any LoomPresentable)?, _ size: CGSize = CGSize(width: 380, height: 520)) throws -> LoomScreenController {
@@ -151,14 +152,13 @@ final class PageWiringTests: WiringTestCase {
         func record(_ open: Bool, needPremium: Bool) -> Value { ["voiceCallsEveryone": .bool(open), "groupInvitationsEveryone": .bool(open), "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": .bool(needPremium)] }
         func set(_ on: Bool) throws {
             page?.write(try XCTUnwrap(LoomWriteRequest(.setContactsOnly, [.bool(on)])), call: LoomCall(trust: .app, token: LoomCallToken { if case .success = $0 { replies += 1 } }, send: { _, _ in }))
-            waitUntil("The current settings are asked for") { server.requestCount > 15 }
         }
         let stop = page?.observe(read, call: LoomCall(trust: .app) { _, _ in }) { shown = $0 }
         defer { stop?() }
         answerPrivacy(server, [.privacyValueAllowAll], after: "The page asks")
         waitUntil("Everything is open") { shown == record(true, needPremium: true) }
         try set(true)
-        answerPrivacy(server, [.privacyValueAllowAll])
+        answerPrivacy(server, [.privacyValueAllowAll], after: "The current settings are asked for")
         waitUntil("Calls and invites are limited, messages aren't") { server.pending.with { $0.map { $0.shortMetadata.description } } == ["account.setPrivacy", "account.setPrivacy"] }
         answerPrivacy(server, [.privacyValueAllowContacts])
         answerPrivacy(server, [.privacyValueAllowContacts], after: "The settings are read again")
@@ -166,7 +166,7 @@ final class PageWiringTests: WiringTestCase {
         setPremium(true, context)
         waitUntil("Now messages can be limited, too") { shown == record(false, needPremium: false) }
         try set(false)
-        answerPrivacy(server, [.privacyValueDisallowAll])
+        answerPrivacy(server, [.privacyValueDisallowAll], after: "The current settings are asked for again")
         waitUntil("Nothing is left to take back, and that's forgotten") { replies == 2 && LockdownPreviousPrivacy.load(account: context.peerId) == nil }
         XCTAssertEqual(server.requestCount, 0)
     }
@@ -226,7 +226,6 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testAPrivacyChoiceIsSentWhileItsPageIsOpen() throws {
-        AppData.install(libraries, backend: AppData.backend { nil })
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server)
         let rule = PrivacyRuleInput(kind: .presence, current: .enableEveryone(disableFor: [:]))
         let page = try load(LoomScreens.controller("settings.privacy.selective", context: context, native: ["rule": rule]))
@@ -237,6 +236,17 @@ final class PageWiringTests: WiringTestCase {
             waitUntil("\(choice) is sent") { server.pending.with { $0.map(\.payload) } == lastSeen([sent]) }
             answerPrivacy(server, [now])
         }
+        setPremium(true, context)
+        let messages = try load(LoomScreens.controller("settings.privacy.messages", context: context, native: ["noPaidMessages": rule.current, "globalSettings": GlobalPrivacySettings.default]))
+        waitUntil("The page shows who can write") { messages.slotValue("premium") == true && messages.slotValue("selection") != .null }
+        messages.handle("open", ["contacts"])
+        answerPrivacy(server, [.privacyValueAllowAll], after: "The server is asked for the messages")
+        waitUntil("My Contacts is sent") { server.pending.with { $0.map(\.payload) } == [globalSettings(0b1010000)] }
+        let timer = try load(LoomScreens.controller("settings.autoremove", context: context))
+        timer.handle("customPicked", ["86400"])
+        XCTAssertEqual(server.requestCount, 1, "The question whether to turn it on comes first")
+        timer.handle("confirmSelect")
+        waitUntil("The timer is sent") { server.pending.with { $0.map(\.payload) } == [globalSettings(0b1010000), Api.functions.messages.setDefaultHistoryTTL(period: 86400).1.makeData()] }
     }
 
     func testALaterPrivacyChangeInAnotherWindowTakesThePlaceOfOneThatIsNotSaved() throws {
@@ -374,7 +384,6 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testANewGroupNamesThePeopleTheServerLeftOut() throws {
-        AppData.install(libraries, backend: AppData.backend { nil })
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         watch("invite.privacyLimited", asModal: true)
         let server = PendingPageServer("create", "getParticipant", "inviteToChannel"), channel = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(channel, server: server)
@@ -457,7 +466,6 @@ final class PageWiringTests: WiringTestCase {
         let server = PendingPageServer("premium.getBoostsStatus")
         let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
         let context = try channelAccount(id, server: server), peer = Value.peerKey(id)
-        AppData.install(libraries, backend: AppData.backend { nil })
         XCTAssertNil(LoomScreens.controller("channel.reactions", context: context))
         let profile = try load(LoomScreens.controller("peerinfo.reactions", context: context, state: ["peer": peer]))
         defer { profile.didRemovedFromStack() }
@@ -596,7 +604,6 @@ final class PageWiringTests: WiringTestCase {
         var sent: [EngineMedia.Id] = []
         interactions.sendGIF = { file, _, _ in sent.append(file.fileId) }
         picker.update(interactions: interactions, chatInteraction: chat)
-        AppData.install(libraries, backend: AppData.backend { nil })
         let page = try load(LoomScreens.controller("entertainment.gifs", context: context, native: ["chat": picker, "releaseDelay": 0.01]), CGSize(width: 350, height: 350))
         waitUntil("Trending GIFs are shown as long as none is saved") { page.slotValue("tab") == "trending" }
         _ = context.engine.messages.debugApplySampleUpdates { $0.replaceOrderedItemListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs, items: [saved]) }.start()
@@ -663,7 +670,6 @@ final class PageWiringTests: WiringTestCase {
         let article = webPage(url, [.details(title: .plain("More"), blocks: Array(lines[..<9]), expanded: false)] + lines)
         var asked: [[Value]] = [], articles: [InstantPageArticle] = []
         defer { articles = [] }
-        AppData.install(libraries, backend: AppData.backend { nil })
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         libraries.implementAction("scroll.to") { args, _ in asked.append(args) }
         func open() throws -> (page: LoomScreenController, view: LoomView) {
