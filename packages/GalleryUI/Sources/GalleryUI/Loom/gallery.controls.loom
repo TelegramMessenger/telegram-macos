@@ -43,7 +43,7 @@ func updateButtons(entry) {
             let canSave = !entry.protected && !media.hls
             showButtons(true, canRotate, canSave)
         } else if media.kind == "webpage" {
-            if media.playable { showButtons(true, false, false) }
+            showButtons(true, !media.playable, !media.playable && !entry.protected)
         } else {
             showButtons(false, false, false)
         }
