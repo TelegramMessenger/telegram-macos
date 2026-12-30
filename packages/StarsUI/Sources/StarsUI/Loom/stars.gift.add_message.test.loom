@@ -1,5 +1,5 @@
 test "a formatting only gift edit asks before closing" {
-    set(gift: ["scale": 1, "messageText": "Hello", "messageEntities": []])
+    set(gift: ["messageText": "Hello", "messageEntities": []])
     handle("appear")
     handle("edit", args: ["Hello", [["type": "bold", "offset": 0, "length": 5]]])
     handle("dismiss")
@@ -10,35 +10,35 @@ test "a formatting only gift edit asks before closing" {
 }
 
 test "counter stays hidden with five remaining" {
-    set(draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 0, "limit": 5, "scale": 1, "emojiWidth": 24, "emojiHeight": 24]])
+    set(scale: 1, draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 0, "limit": 5, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("inputBar").frame.height == 36)
     expect(element("input").frame.y - element("inputBar").frame.y == 9)
     expect(!element("limitCounter").exists)
 }
 
 test "one grapheme leaves four characters" {
-    set(draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 1, "limit": 5, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    set(scale: 2, draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 1, "limit": 5, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("inputBar").frame.height == 36)
     expect(element("input").frame.y - element("inputBar").frame.y == 9)
     expect(element("limitCounter").text == "4")
 }
 
 test "zero remaining and half-point input alignment" {
-    set(draft: ["input": ["textHeight": 18.25, "lineHeight": 18, "length": 2, "limit": 2, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    set(scale: 2, draft: ["input": ["textHeight": 18.25, "lineHeight": 18, "length": 2, "limit": 2, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("inputBar").frame.height == 36)
     expect(element("input").frame.y - element("inputBar").frame.y == 8.5)
     expect(element("limitCounter").text == "0")
 }
 
 test "overflow uses the error color on a standard display" {
-    set(draft: ["input": ["textHeight": 23.5, "lineHeight": 18, "length": 1, "limit": 0, "scale": 1, "emojiWidth": 24, "emojiHeight": 24]])
+    set(scale: 1, draft: ["input": ["textHeight": 23.5, "lineHeight": 18, "length": 1, "limit": 0, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("inputBar").frame.height == 36)
     expect(element("input").frame.y - element("inputBar").frame.y == 6)
     expect(element("limitCounter").text == "-1")
 }
 
 test "growing the native field grows the capsule" {
-    set(draft: ["input": ["textHeight": 62.5, "lineHeight": 18, "length": 5, "limit": 2, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    set(scale: 2, draft: ["input": ["textHeight": 62.5, "lineHeight": 18, "length": 5, "limit": 2, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("inputBar").frame.height == 74.5)
     expect(element("sendButton").frame.y - element("inputBar").frame.y == 41.5)
     expect(element("input").frame.y - element("inputBar").frame.y == 6)
@@ -46,16 +46,16 @@ test "growing the native field grows the capsule" {
 }
 
 test "overflow text is limited to three digits" {
-    set(draft: ["input": ["textHeight": 120, "lineHeight": 18, "length": 1200, "limit": 5, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    set(scale: 2, draft: ["input": ["textHeight": 120, "lineHeight": 18, "length": 1200, "limit": 5, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("inputBar").frame.height == 132)
     expect(element("input").frame.y - element("inputBar").frame.y == 6)
     expect(element("limitCounter").text == "-999")
 }
 
 test "the field has room above and below its text for the inset of the editor" {
-    set(draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 3, "limit": 200, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    set(scale: 2, draft: ["input": ["textHeight": 18, "lineHeight": 18, "length": 3, "limit": 200, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("input").frame.height == 28)
-    set(draft: ["input": ["textHeight": 120, "lineHeight": 18, "length": 250, "limit": 200, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    set(scale: 2, draft: ["input": ["textHeight": 120, "lineHeight": 18, "length": 250, "limit": 200, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("input").frame.height == 130)
     expect(element("inputBar").frame.height == 132)
 }
@@ -69,7 +69,7 @@ test "message artwork follows the caption bounds" {
 }
 
 test "button row follows the measured line height" {
-    set(draft: ["input": ["textHeight": 60, "lineHeight": 28, "length": 3, "limit": 10, "scale": 2, "emojiWidth": 24, "emojiHeight": 24]])
+    set(scale: 2, draft: ["input": ["textHeight": 60, "lineHeight": 28, "length": 3, "limit": 10, "emojiWidth": 24, "emojiHeight": 24]])
     expect(element("input").frame.width == 236)
     expect(element("sendButton").frame.y - element("inputBar").frame.y == 37)
 }
@@ -151,7 +151,7 @@ test "an oversized message shakes without submitting and a valid retry sends onc
 }
 
 test "missing config limit falls back to 200 characters matching gift preview" {
-    set(limit: nil, gift: ["scale": 1, "messageText": "", "messageEntities": []])
+    set(limit: nil, gift: ["messageText": "", "messageEntities": []])
     handle("appear")
     expect(state("draft").input.limit == 200)
 }
@@ -163,7 +163,7 @@ test "a field that reports plain text keeps the message" {
 }
 
 test "a changed message counts as unsaved until it is put back or taken" {
-    set(gift: ["scale": 1, "messageText": "Hello", "messageEntities": []])
+    set(gift: ["messageText": "Hello", "messageEntities": []])
     handle("appear")
     expect(!hasDraft())
     handle("edit", args: ["Happy birthday", []])
@@ -176,7 +176,7 @@ test "a changed message counts as unsaved until it is put back or taken" {
 }
 
 test "the cross asks before a changed message is dropped" {
-    set(gift: ["scale": 1, "messageText": "Hello", "messageEntities": []])
+    set(gift: ["messageText": "Hello", "messageEntities": []])
     handle("appear")
     handle("edit", args: ["Happy birthday", []])
     tap("dismiss")

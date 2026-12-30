@@ -1,5 +1,4 @@
 import XCTest
-import LoomCore
 import TelegramCore
 @testable import InstantPageDocument
 

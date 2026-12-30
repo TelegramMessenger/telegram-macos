@@ -516,12 +516,12 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
                 let devicesContext = sharedContext.callHost.devicesContext
                 let deviceId = devicesContext.currentCameraId
                 actions.add((devicesContext.signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] devices in
-                    let device = GroupCallCamera.withoutPicker(saved: FastSettings.defaultVideoShare(), chosen: deviceId, among: devices.camera)
+                    let device = GroupCallCamera.withoutPicker(saved: DeviceSettings.defaultVideoShare(), chosen: deviceId, among: devices.camera)
                     if let device { select(.camera(CameraCaptureDevice(device))) } else { self?.handle("notice", ["noCamera"]) }
                 }))
             case .screencast:
                 let (screens, windows) = DesktopCaptureSources().lists()
-                let target = FastSettings.defaultScreenShare()
+                let target = DeviceSettings.defaultScreenShare()
                 if let first = screens.first(where: { $0.key == target }) ?? windows.first(where: { $0.key == target }) ?? screens.first {
                     select(.desktop(first))
                 }

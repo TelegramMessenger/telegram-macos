@@ -16,4 +16,4 @@ on update(record, animation) {
     motion = animation
 }
 
-ChatInputKeyboardPart(key: "", st: ["kb": kb, "motion": motion], strip: stripMetrics)
+ChatInputKeyboardPart(key: "", st: ["kb": kb, "motion": motion], m: replyKeyboardMetrics(stripMetrics))

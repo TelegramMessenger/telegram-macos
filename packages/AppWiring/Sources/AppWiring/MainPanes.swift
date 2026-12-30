@@ -97,7 +97,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     public init(_ context: Context, frame: CGRect, shell: AppShell<Context>, pages: LoomNavigationHost, cursor: @escaping (PlatformCursorShape) -> LoomSplitCursor?) {
         columns = WindowColumns(frame: frame, list: { shell.root }, content: pages,
-                                settings: .init(width: { FastSettings.leftColumnWidth }, setWidth: FastSettings.updateLeftColumnWidth, isNarrow: { FastSettings.isMinimisize }, setNarrow: { FastSettings.isMinimisize = $0 }),
+                                settings: .init(width: { DeviceSettings.leftColumnWidth }, setWidth: DeviceSettings.updateLeftColumnWidth, isNarrow: { DeviceSettings.isMinimisize }, setNarrow: { DeviceSettings.isMinimisize = $0 }),
                                 cursor: cursor)
         (self.context, self.shell, self.pages) = (context, shell, pages)
         split.layoutTokens = LoomSkinHost.tokens
@@ -349,7 +349,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     private var selected: LoomSplitPane? {
         let topics = topicsOpen && topicsOwner === pages.controller && hasSelectedChat ? topics : nil
-        guard FastSettings.sidebarShown, hasSelectedChat, let emojiPane, emojiPane.canShow(inChat: chat?.canShowEntertainmentSidebar == true), fitsEmoji, topics == nil || prefersEmoji else { return topics }
+        guard DeviceSettings.sidebarShown, hasSelectedChat, let emojiPane, emojiPane.canShow(inChat: chat?.canShowEntertainmentSidebar == true), fitsEmoji, topics == nil || prefersEmoji else { return topics }
         return emojiPane
     }
 
@@ -375,7 +375,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         if sideWidth == nil { infoRequested = false }
         infoPane = nil
         if showsDock?(animated, replacementIsPop) == true { return }
-        if FastSettings.sidebarShown, hasSelectedChat, emojiPane == nil, let pane = EntertainmentSidebarPane(context: context) {
+        if DeviceSettings.sidebarShown, hasSelectedChat, emojiPane == nil, let pane = EntertainmentSidebarPane(context: context) {
             pane.screen.observe("canSendMessages") { [weak self] _ in self?.updateTrailing(animated: true, replacementIsPop: true) }
             emojiPane = pane
             shell.entertainmentSidebarNavigationChanged = { [weak self] in self?.updateTrailing(animated: true, replacementIsPop: true) }

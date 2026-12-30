@@ -189,7 +189,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
                 let selectedRange = self.textView.selectedRange()
                 let preserveSelectedRange = selectedRange.location != self.customTextStorage.length
                 
-                self.setAttributedString(value)
+                customTextStorage.setAttributedString(value)
                 
                 if preserveSelectedRange {
                     let clampedLocation = min(selectedRange.location, value.length)
@@ -316,9 +316,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     }
 
     static func place(_ view: LoomView, at frame: CGRect, curve: LoomCurve?) {
-        if view.frame.size != frame.size {
-            view.setFrameSize(frame.size)
-        }
+        if view.frame.size != frame.size { view.setFrameSize(frame.size) }
         guard view.frame.origin != frame.origin else { return }
         if curve == nil { view.layer?.removeAnimation(forKey: "position") }
         LoomViewSlot(view).move(to: frame, curve: curve)
@@ -332,7 +330,14 @@ public final class ChatInputTextView: PlatformTextEditorHost {
                                                    textAttached: textView.surface.hostWindow != nil, emojiAttached: containerView.window != nil)
         var textRect = layout?.text ?? CGRect(origin: .zero, size: size)
         textRect.origin.x = emptyTextShift
-        ChatInputTextView.place(editorView, at: textRect, curve: layout?.animateText == true ? curve : nil)
+        let transition = layout?.animateText == true ? curve : nil
+        if let transition, editorView.frame.height != textHeight, textHeight <= size.height {
+            let shown = scrollView.layer?.presentation()?.bounds.height
+            let inset = editorView.layer?.presentation()?.frame.minY ?? editorView.frame.minY
+            let height = shown.map { $0 - 2 * inset } ?? editorView.frame.height
+            (editorView.documentTextInput as? LoomTextEditor)?.followBottom(from: height - textHeight, curve: transition)
+        }
+        ChatInputTextView.place(editorView, at: textRect, curve: transition)
         emojiContent.place(at: textRect, curve: layout?.animateEmoji == true ? curve : nil)
 
         if let placeholder = self.placeholder, placeholder.isVisible {
@@ -642,17 +647,12 @@ extension ChatInputTextView {
         return result
     }
 
-    public func textHeightForWidth(_ width: CGFloat) -> CGFloat {
-        return loomLayoutMeasurement(forWidth: width, countLines: false).height
-    }
+    public func textHeightForWidth(_ width: CGFloat) -> CGFloat { loomLayoutMeasurement(forWidth: width, countLines: false).height }
 
     private func prepareMeasurement(for width: CGFloat) {
         let measureSize = CGSize(width: width, height: 1000000.0)
         let canTrustVersion = textView.isSettled
-        if canTrustVersion, measurementStorageVersion == storageVersion, measurement.size == measureSize {
-            return
-        }
-        if !canTrustVersion, measurement.size == measureSize, measurement.text == textView.attributedString() { return }
+        if measurement.size == measureSize, canTrustVersion ? measurementStorageVersion == storageVersion : measurement.text == textView.attributedString() { return }
         if !canTrustVersion || measurementStorageVersion != storageVersion {
             measurement.text.setAttributedString(self.textView.attributedString())
             measurementStorageVersion = canTrustVersion ? storageVersion : nil
@@ -676,10 +676,7 @@ extension ChatInputTextView {
             result = LayoutMeasurement(width: width, textHeight: source.usedRect.height + (customTextStorage.length == 0 ? 2 : 0),
                                        lineCount: countLines ? source.lineCount : nil)
         }
-        if canReuse {
-            loomMeasurement = result
-        }
-        let insets = self.insets
+        if canReuse { loomMeasurement = result }
         let height = result.textHeight + insets.top + insets.bottom + self.textView.textContainerOrigin.y * 2
         return (height, result.lineCount ?? 0)
     }
@@ -695,14 +692,7 @@ extension ChatInputTextView {
         updateTextElements()
     }
 
-    private func setAttributedString(_ attributedString: NSAttributedString) {
-        self.customTextStorage.setAttributedString(attributedString)
-    }
-
-
-    public func updateTextElements() {
-        updateTextElements(duringInsertion: false)
-    }
+    public func updateTextElements() { updateTextElements(duringInsertion: false) }
 
     private func updateTextElements(duringInsertion: Bool) {
         let normalFont = LoomFont.normal(theme.fontSize)

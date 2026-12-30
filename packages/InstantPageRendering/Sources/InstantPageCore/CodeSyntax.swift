@@ -1,4 +1,4 @@
-import LoomCore; import Foundation; import Colors
+import Foundation; import Colors
 import CodeHighlightXPC
 
 public final class SyntaxterTheme {

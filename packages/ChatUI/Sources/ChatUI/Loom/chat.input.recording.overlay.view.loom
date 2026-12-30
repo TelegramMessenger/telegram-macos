@@ -182,9 +182,9 @@ func recordingOverlayModel(v, f, d) {
             "o": f.blob.o, "od": f.blob.od
         ],
         "lock": recordingLockModel(v, f, d),
-        "pause": recordingRound(v, f.pause, "pause", !v.resuming && !v.submitting, paused ? "" : l10n("VoiceOver.Common.Pause"), "button", "", paused ? more : ["name": "", "w": 30, "h": 30], !paused),
-        "once": recordingRound(v, f.once, "once", !v.submitting, "", "checkbox", v.once ? "1" : "0", recordingIcon(v.once ? "onceOn" : "once"), false),
-        "tr": trHidden ? ["on": false] : recordingRound(v, f.tr, "tr", true, l10n("ChatRecorder.OverlayWindow.ConvertToText"), "button", "", recordingIcon("transcribe"), false),
+        "pause": recordingRound(v, f.pause, "pause", !v.resuming && !v.submitting, l10n(paused ? "ChatInput.RecordingView.Resume" : "VoiceOver.Common.Pause"), "button", "", paused ? more : ["name": "", "w": 30, "h": 30], !paused),
+        "once": recordingRound(v, f.once, "once", !v.submitting, l10n("GlobalTimer.Confirm.Title"), "checkbox", v.once ? "1" : "0", recordingIcon(v.once ? "onceOn" : "once"), false),
+        "tr": trHidden ? ["on": false] : recordingRound(v, f.tr, "tr", !v.submitting, l10n("ChatRecorder.OverlayWindow.ConvertToText"), "button", "", recordingIcon("transcribe"), false),
         "fg": "text",
         "fade": v.fade ?? 0
     ]

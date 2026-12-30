@@ -70,6 +70,27 @@ test "A dragged bubble settles in the nearest corner and one past the edge stops
     expectEvent("playOrPause", count: 0)
 }
 
+test "A bubble hidden while it is dragged over the edge comes back at full strength" {
+    set(width: 1000)
+    set(height: 800)
+    set(outside: false)
+    set(drag: nil)
+    handle("dragged", args: [150, 0, false])
+    expect(opacity == 0.35)
+    handle("hide", args: [true])
+    handle("dragged", args: [150, 0, true])
+    advance(300)
+    handle("show", args: [true])
+    expect(opacity == 1)
+}
+
+test "A screen reader hears what a press does to the floating video" {
+    set(ring: ["phase": "playing", "progress": 0.4])
+    expect(bubbleName() == "Pause")
+    set(ring: ["phase": "paused", "progress": 0.4])
+    expect(bubbleName() == "Play")
+}
+
 test "Paused progress keeps click and drag behavior" {
     set(videoLayout: nil)
     set(ring: ["phase": "paused", "progress": 0])

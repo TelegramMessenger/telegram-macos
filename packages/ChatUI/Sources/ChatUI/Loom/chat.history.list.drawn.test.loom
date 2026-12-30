@@ -390,3 +390,22 @@ test "an empty chat covers the messages and uncovers them again" {
     handle("cover", args: [false, false])
     expect(!covered)
 }
+
+test "Inline custom emojis in text and folded quotes place Media elements and honor reduced motion" {
+    scenario("inline-emoji")
+    expect(element("em0").exists && element("em0").frame.width == 18 && element("em0").frame.height == 18)
+    expect(!element("em0-p").exists)
+    expect(element("em1").exists && element("em1").frame.width == 18 && element("em1").frame.height == 18)
+    expect(element("em2").exists && element("em2-p").exists && element("em2-p").frame.width == 18)
+    handle("emojiReady", args: ["fs_unk"])
+    expect(!element("em2-p").exists)
+    expect(element("qem0").exists && element("qem0").frame.width == 18 && element("qem0").frame.height == 18)
+    expect(messageEmojiSource(["k": "fs_aaa", "m": "loop"], false) == "frames:fs_aaa:loop")
+    expect(messageEmojiSource(["k": "fs_aaa", "m": "loop"], true) == "frames:fs_aaa:still")
+    expect(messageEmojiSource(["k": "fs_aaa", "m": "still"], false) == "frames:fs_aaa:still")
+    expect(messageEmojiSource(["k": "fs_aaa", "m": "once:end=first"], false) == "frames:fs_aaa:once:end=first")
+    expect(messageEmojiSource(["k": "fs_aaa", "m": "once:count=2:end=first"], false) == "frames:fs_aaa:once:count=2:end=first")
+    expect(messageEmojiSource(["k": "fs_aaa", "m": "once:end=first"], true) == "frames:fs_aaa:still")
+    set(reducedMotion: true)
+    expect(state("reducedMotion"))
+}

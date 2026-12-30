@@ -3,8 +3,8 @@ import AppWiring
 import FeatureScreensUI
 import Foundation
 import LoomTelegramAPI
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 import TelegramEngineBackend
 import TelegramUtils
 
@@ -86,7 +86,7 @@ final class StartUpdates {
         }
     }
 
-    func perform(_ action: LoomAppDataAction, accounts: Signal<[Postbox], NoError> = .single([])) {
+    func perform(_ action: LoomAppDataAction, accounts: Signal<[TelegramEngine], NoError> = .single([])) {
         switch action {
         case .downloadUpdate where source == nil: execute(inapp: .external(link: websiteURL.absoluteString, false))
         case .checkUpdate, .downloadUpdate: updater?.check()

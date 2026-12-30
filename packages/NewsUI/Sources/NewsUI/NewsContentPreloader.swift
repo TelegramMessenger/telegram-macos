@@ -8,7 +8,7 @@ let newsPreloadPostsLimit: Int = 20
 private let newsPreloadHistoryLimit: Int = 20
 
 private func newsPreloadImage(context: any AccountContextProtocol, reference: ImageMediaReference, size: CGSize) -> Signal<Never, NoError> {
-    return chatMessagePhotoDatas(postbox: context.account.postbox, imageReference: reference, fullRepresentationSize: size, autoFetchFullSize: true)
+    return chatMessagePhotoDatas(engine: context.engine, imageReference: reference, fullRepresentationSize: size, autoFetchFullSize: true)
     |> filter { $0.fullSizeComplete }
     |> take(1)
     |> ignoreValues
@@ -29,7 +29,7 @@ private func newsPreloadMedia(context: any AccountContextProtocol, post: NewsPos
             return .complete()
         }
         let reference = FileMediaReference.message(message: MessageReference(message._asMessage()), media: file)
-        return fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(message.id.peerId), userContentType: MediaResourceUserContentType(file: file), reference: reference.resourceReference(representation.resource), statsCategory: .image)
+        return context.engine.resources.fetch(reference: reference.resourceReference(representation.resource), userLocation: .peer(message.id.peerId), userContentType: MediaResourceUserContentType(file: file), statsCategory: .image)
         |> ignoreValues
         |> `catch` { _ -> Signal<Never, NoError> in
             return .complete()
@@ -42,7 +42,7 @@ private func newsPreloadAvatar(context: any AccountContextProtocol, peer: Engine
     guard let representation = peer.smallProfileImage, let reference = PeerReference(peer._asPeer()) else {
         return .complete()
     }
-    return fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .avatar, reference: .avatar(peer: reference, resource: representation.resource), statsCategory: .image)
+    return context.engine.resources.fetch(reference: .avatar(peer: reference, resource: representation.resource), userLocation: .peer(peer.id), userContentType: .avatar, statsCategory: .image)
     |> ignoreValues
     |> `catch` { _ -> Signal<Never, NoError> in
         return .complete()

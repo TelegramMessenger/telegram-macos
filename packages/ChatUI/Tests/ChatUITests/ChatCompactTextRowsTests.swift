@@ -2,12 +2,12 @@ import TelegramCore
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    func plainTextMessage(chat: Peer, id: Int32 = 1, text: String, incoming: Bool = true, replyTo: Message? = nil) -> Message {
-        let attrs: [MessageAttribute] = replyTo.map { [ReplyMessageAttribute(messageId: $0.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)] } ?? []
-        let assoc = replyTo.map { SimpleDictionary([$0.id: $0]) } ?? SimpleDictionary()
+    func plainTextMessage(chat: EngineRawPeer, id: Int32 = 1, text: String, incoming: Bool = true, replyTo: EngineRawMessage? = nil) -> EngineRawMessage {
+        let attrs: [EngineMessage.Attribute] = replyTo.map { [ReplyMessageAttribute(messageId: $0.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)] } ?? []
+        let assoc = replyTo.map { EngineSimpleDictionary([$0.id: $0]) } ?? EngineSimpleDictionary()
         return makeChatTestMessage(
-            stableId: UInt32(id), id: MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000,
-            flags: incoming ? [.Incoming] : [], author: chat, text: text, attributes: attrs, peers: SimpleDictionary([chat.id: chat]),
+            stableId: UInt32(id), id: EngineMessage.Id(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000,
+            flags: incoming ? [.Incoming] : [], author: chat, text: text, attributes: attrs, peers: EngineSimpleDictionary([chat.id: chat]),
             associatedMessages: assoc
         )
     }
@@ -15,11 +15,11 @@ extension ChatHistoryMediaModeTests {
     func testExpiredSharedStoryBodylessRowAndRepliedExpiredStory() throws {
         applyMacEnglishStrings()
         try cardContext { context, peer, interaction in
-            let storyId = StoryId(peerId: peer.id, id: 5)
-            func expiredStory(mention: Bool = false) -> Message {
-                makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+            let storyId = EngineStoryId(peerId: peer.id, id: 5)
+            func expiredStory(mention: Bool = false) -> EngineRawMessage {
+                makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
                                     flags: [.Incoming], author: peer, media: [TelegramMediaStory(storyId: storyId, isMention: mention)],
-                                    peers: SimpleDictionary([peer.id: peer]), associatedStories: [storyId: CodableEntry(data: Data())])
+                                    peers: EngineSimpleDictionary([peer.id: peer]), associatedStories: [storyId: EngineCodableEntry(data: Data())])
             }
             let story = expiredStory()
             XCTAssertTrue(story.isExpiredStory && ChatCompactTextEntry.eligible(bubbleTestEntry(story, isRead: false), interaction: interaction, context: context))
@@ -58,18 +58,18 @@ extension ChatHistoryMediaModeTests {
 
     func testCompactTextItemFastPathsWebpageReuseAndScheduledRepeatStamps() throws {
         let context = try sharedCardAccount()
-        let groupId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(61))
+        let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(61))
         let group = makeChatTestGroup(id: groupId, title: "Creation Group", participantCount: 6)
-        let secretId = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(62))
-        let friend = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(63)), name: "Alice")
+        let secretId = EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(62))
+        let friend = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(63)), name: "Alice")
         let me = user(context.peerId, name: "Me")
         let secret = TelegramSecretChat(id: secretId, creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
-        let peers = SimpleDictionary<PeerId, Peer>([groupId: group, secretId: secret, friend.id: friend, me.id: me])
+        let peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([groupId: group, secretId: secret, friend.id: friend, me.id: me])
         let interaction = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .history)
         let secretInt = ChatInteraction(chatLocation: .peer(secretId), context: context, mode: .history)
 
-        func makeItem(peerId: PeerId = groupId, id: Int32, incoming: Bool, text: String, attrs: [MessageAttribute] = [], media: [Media] = [], via target: ChatInteraction? = nil) throws -> ChatCompactTextItem {
-            let msg = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id * 30,
+        func makeItem(peerId: EnginePeer.Id = groupId, id: Int32, incoming: Bool, text: String, attrs: [EngineMessage.Attribute] = [], media: [EngineRawMedia] = [], via target: ChatInteraction? = nil) throws -> ChatCompactTextItem {
+            let msg = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id * 30,
                                           flags: incoming ? [.Incoming] : [], author: incoming ? friend : me, text: text, attributes: attrs, media: media, peers: peers)
             let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 680, height: 0), entry: bubbleTestEntry(msg), interaction: target ?? interaction, presentation: theme, channelCommentButton: nil))
             _ = item.makeSize(680, oldWidth: 0)
@@ -99,9 +99,9 @@ extension ChatHistoryMediaModeTests {
         let wpContent = TelegramMediaWebpageLoadedContent(url: "https://example.com/post", displayUrl: "example.com/post", hash: 1, type: "article", websiteName: "Example", title: "Preview",
                                                           text: "A multi-line preview description for verifying webpage measurement reuse across resizes.", embedUrl: nil, embedType: nil, embedSize: nil,
                                                           duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)
-        let wpMsg = makeChatTestMessage(stableId: 5, id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 5), timestamp: 1_800_000_150, flags: [.Incoming], author: friend,
+        let wpMsg = makeChatTestMessage(stableId: 5, id: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 5), timestamp: 1_800_000_150, flags: [.Incoming], author: friend,
                                         text: "Check https://example.com/post", attributes: [TextEntitiesMessageAttribute(entities: [.init(range: 6 ..< 30, type: .Url)])],
-                                        media: [TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 7001), content: .Loaded(wpContent))], peers: peers)
+                                        media: [TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: 7001), content: .Loaded(wpContent))], peers: peers)
         let wpItem = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 680, height: 0), entry: bubbleTestEntry(wpMsg), interaction: interaction, presentation: theme, channelCommentButton: nil))
         let initWpSize = try XCTUnwrap(wpItem.webpageLayout?.size)
         _ = wpItem.makeSize(680, oldWidth: 0)
@@ -117,7 +117,7 @@ extension ChatHistoryMediaModeTests {
         let scheduled = ChatInteraction(chatLocation: .peer(groupId), context: context, mode: .scheduled)
         let known: [Int32] = [60, 300, 86400, 7 * 86400, 14 * 86400, 30 * 86400, 91 * 86400, 182 * 86400, 365 * 86400]
         for (index, period) in ([nil, 120] + known.map(Optional.some)).enumerated() {
-            let msg = makeChatTestMessage(stableId: UInt32(100 + index), id: MessageId(peerId: groupId, namespace: Namespaces.Message.ScheduledCloud, id: Int32(100 + index)),
+            let msg = makeChatTestMessage(stableId: UInt32(100 + index), id: EngineMessage.Id(peerId: groupId, namespace: Namespaces.Message.ScheduledCloud, id: Int32(100 + index)),
                                           timestamp: 1_800_000_600, author: me, text: "Scheduled \(index)",
                                           attributes: period.map { [OutgoingScheduleInfoMessageAttribute(scheduleTime: 1_800_000_600, repeatPeriod: $0)] } ?? [], peers: peers)
             let media = ChatCompactChrome.stampTime(msg, interaction: scheduled, date: Date(timeIntervalSince1970: TimeInterval(msg.timestamp) - context.timeDifference))
@@ -134,7 +134,7 @@ extension ChatHistoryMediaModeTests {
                 .paragraph(.concat([.plain("Victim "), .textHashtag(text: .plain("#tq8479455915"))])),
                 .paragraph(.concat([.bold(.plain("Login issue: ")), .plain("Too many attempts")]))
             ], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-            func richMsg(id: Int32, text: String, extra: [MessageAttribute] = []) -> Message {
+            func richMsg(id: Int32, text: String, extra: [EngineMessage.Attribute] = []) -> EngineRawMessage {
                 cardMessage(id: id, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedText(text)
                     .withUpdatedAttributes([RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)] + extra)
             }

@@ -5,7 +5,6 @@ import Colors
 import Foundation
 import FoundationUtils
 import LoomCore
-import LoomUI
 import PlatformServices
 import XCTest
 @testable import InputView

@@ -10,15 +10,12 @@ import XCTest
 final class PluginOverlayTests: PluginOverlayTestCase {
     private typealias JSON = [String: Any]
     private func harness(_ source: String = PluginOverlayTests.snow, entries: [JSON]? = nil, grants: [String] = ["ui.overlay"]) throws -> (LoomPluginRegistry, LoomPluginRuntime, LoomPluginOverlays) {
-        startPluginTestApplication()
         let package = try LoomPluginPackage(files: files(source, entries: entries, grants: grants))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-overlays-"))
-        try registry.install(registry.prepare(package), consent: Set(grants))
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(package, consent: Set(grants))
         let overlays = LoomPluginOverlays(runtime: runtime, theme: { .light })
         overlays.configure = { $0.windowVisible = { _ in true }; $0.reducesMotion = { false } }
         addTeardownBlock { overlays.detachAll() }
-        return (registry, runtime, overlays)
+        return (runtime.registry, runtime, overlays)
     }
 
     #if canImport(AppKit)
@@ -185,11 +182,8 @@ final class PluginOverlayTests: PluginOverlayTestCase {
     }
 
     func testBackgroundHandlerSignalsItsOverlay() throws {
-        _ = NSApplication.shared
         let handler = "import plugin\nstate context = [:]\non invoke(input) { plugin.overlay(\"run\", [\"peerId\": input.peerId]); plugin.overlay(\"ignored\") }\nText(\"\")"
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-overlays-"))
-        try registry.install(registry.prepare(signalPackage(handler: handler)), consent: ["ui.overlay", "messages.read"])
-        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let runtime = try pluginTestRuntime(signalPackage(handler: handler), consent: ["ui.overlay", "messages.read"])
         let overlays = LoomPluginOverlays(runtime: runtime, theme: { .light })
         overlays.configure = { $0.windowVisible = { _ in true }; $0.reducesMotion = { false } }
         defer { overlays.detachAll() }

@@ -1,6 +1,5 @@
 import Foundation
 import FoundationUtils
-import LoomUI
 import Strings
 
 public struct LinkPreviewContent {

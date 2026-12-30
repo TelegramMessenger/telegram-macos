@@ -1,6 +1,5 @@
 import ChatCore
 import Foundation
-import Postbox
 import TelegramCore
 import InAppSettings
 import Strings
@@ -13,9 +12,9 @@ import TelegramTheme
 public class WPMediaLayout: WPLayout {
 
     public var mediaSize:NSSize = NSZeroSize
-    public private(set) var media: Media
+    public private(set) var media: EngineRawMedia
     public let parameters:ChatMediaLayoutParameters?
-    public init(with content: TelegramMediaWebpageLoadedContent, context: any AccountContextProtocol, chatInteraction:ChatInteraction, parent:Message, fontSize: CGFloat, presentation: WPLayoutPresentation, approximateSynchronousValue: Bool, downloadSettings: AutomaticMediaDownloadSettings, autoplayMedia: AutoplayMediaPreferences, theme: TelegramPresentationTheme, mayCopyText: Bool, entities: [MessageTextEntity]? = nil, adAttribute: AdMessageAttribute? = nil, uniqueGift: StarGift.UniqueGift? = nil, isRevealed: Bool? = nil) {
+    public init(with content: TelegramMediaWebpageLoadedContent, context: any AccountContextProtocol, chatInteraction:ChatInteraction, parent:EngineRawMessage, fontSize: CGFloat, presentation: WPLayoutPresentation, approximateSynchronousValue: Bool, downloadSettings: AutomaticMediaDownloadSettings, autoplayMedia: AutoplayMediaPreferences, theme: TelegramPresentationTheme, mayCopyText: Bool, entities: [MessageTextEntity]? = nil, adAttribute: AdMessageAttribute? = nil, uniqueGift: StarGift.UniqueGift? = nil, isRevealed: Bool? = nil) {
         self.media = uniqueGift?.file ?? (content.file ?? content.image)!
         if let representations = content.image?.representations, let file = self.media as? TelegramMediaFile {
             self.media = file.withUpdatedPreviewRepresentations(representations)

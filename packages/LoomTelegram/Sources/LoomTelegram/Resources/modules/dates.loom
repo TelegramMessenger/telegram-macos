@@ -77,6 +77,13 @@ func fullDateIn(timestamp, locale, zone) {
 
 func fullDate(timestamp) = fullDateIn(timestamp, nil, nil)
 
+func dayAndTime(timestamp, now) {
+    let p = dateParts(timestamp)
+    let day = dayDiff(p, dateParts(floor(now)))
+    return day < -1 || day > 1 ? fullDate(timestamp)
+        : l10n(day == 0 ? "Time.TodayAt" : day == 1 ? "Time.TomorrowAt" : "Time.YesterdayAt", shortTime(p.hour, p.minute))
+}
+
 func presenceSeen(p, q, elapsed, locale) = elapsed < 59 ? l10n("Peer.Status.justNow")
     : elapsed < 3600 ? l10n("Peer.Status.minAgo_other", max(floor(elapsed / 60), 1))
     : dayDiff(p, q) == 0 ? l10n("LastSeen.HoursAgo_other", floor(elapsed / 3600))

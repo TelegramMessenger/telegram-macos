@@ -23,7 +23,7 @@ private final class ReleasedVideoContentView: UniversalVideoContentView {
 
     init(timestamp: Double, duration: Double) {
         self.duration = duration
-        self.placeholderStatus = MediaPlayerStatus(generationTimestamp: 0, duration: duration, dimensions: CGSize(), timestamp: timestamp, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, seekId: 0, status: .paused)
+        self.placeholderStatus = MediaPlayerStatus(generationTimestamp: 0, duration: duration, dimensions: CGSize(), timestamp: timestamp, baseRate: DeviceSettings.playingVideoRate, volume: DeviceSettings.volumeRate, seekId: 0, status: .paused)
     }
 
     var status: Signal<MediaPlayerStatus, NoError> { .single(placeholderStatus) }
@@ -100,7 +100,7 @@ public final class SVideoController {
         } else {
             fileReference = reference
         }
-        _videoFramePreview = fileReference.map { MediaPlayerFramePreview(postbox: account.postbox, fileReference: $0) }
+        _videoFramePreview = fileReference.map { MediaPlayerFramePreview(engine: context.engine, fileReference: $0) }
         return _videoFramePreview
     }
 
@@ -213,7 +213,7 @@ public final class SVideoController {
 
     public func setBaseRate(_ baseRate: Double) {
         mediaPlayer.setBaseRate(baseRate)
-        FastSettings.setPlayingVideoRate(baseRate)
+        DeviceSettings.setPlayingVideoRate(baseRate)
         if isLoaded { view.refreshOptions() }
     }
 
@@ -453,7 +453,7 @@ public final class SVideoController {
             }
         }, volume: { [weak self] value in
             self?.mediaPlayer.setVolume(value)
-            FastSettings.setVolumeRate(value)
+            DeviceSettings.setVolumeRate(value)
             self?.view.status?.volume = value
         }, toggleFullScreen: { [weak self] in self?.toggleFullScreen() },
            togglePictureInPicture: { [weak self] in self?.togglePictureInPicture() },

@@ -217,7 +217,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         }
         textView.interactions.processEnter = { [weak self] event in
             guard let self, self.textView.interactions.canMutateContent,
-                  self.plainGrowing || FastSettings.checkSendingAbility(for: event) else { return false }
+                  self.plainGrowing || InterfaceRules.checkSendingAbility(for: event) else { return false }
             self.onSubmit?(self.textView.string())
             return true
         }

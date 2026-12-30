@@ -70,7 +70,7 @@ public enum LoomPluginAssetImages {
 }
 
 public protocol LoomPluginHostImageProvider: AnyObject {
-    func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, completion: @escaping (LoomPixelImage?) -> Void) -> LoomImageRequest?
+    func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, update: @escaping (LoomPixelImage?) -> Void, completion: @escaping () -> Void) -> LoomImageRequest?
 }
 
 public enum LoomPluginImageDecoding {
@@ -99,6 +99,7 @@ final class LoomPluginImages: LoomImageSource {
     private let canSeePeer: (String) -> Bool
     private let allows: (String) -> Bool
     private var cache: [String: LoomPixelImage] = [:]
+    private var previews: Set<String> = []
     private var pixels = 0
 
     init(files: [String: Data], hostProvider: LoomPluginHostImageProvider? = nil,
@@ -123,30 +124,38 @@ final class LoomPluginImages: LoomImageSource {
             if let image = cache[name] { update(image, false); return nil }
             guard pixels < Self.maxTotalPixels, let decode = LoomPluginImageDecoding.isolatedDecode else { update(nil, false); return nil }
             return decode(data, format) { [weak self] image in
-                self?.deliver(image, named: name, maximum: LoomPluginAssetImages.maxPixelSize, update: update)
+                onMain { self?.deliver(image, named: name, maximum: LoomPluginAssetImages.maxPixelSize, update: update) }
             }
         }
         guard let hostProvider, let handle = LoomPluginImageHandle(name), isAuthorized(handle) else { update(nil, false); return nil }
-        if let image = cache[name] { update(image, false); return nil }
+        if let image = cache[name] {
+            update(image, false)
+            if size == .zero || !previews.contains(name) { return nil }
+        }
         let pixels = max(size.width, size.height) * max(1, scale)
         let targetMax = pixels.isFinite ? Int(ceil(min(CGFloat(Self.maxHostPixelDimension), max(16, pixels)))) : Self.maxHostPixelDimension
-        return hostProvider.loadHostImage(handle, maxPixelSize: targetMax) { [weak self] image in
-            self?.deliver(image, named: name, maximum: Self.maxHostPixelDimension, handle: handle, update: update)
-        }
+        var last: LoomPixelImage?
+        return hostProvider.loadHostImage(handle, maxPixelSize: targetMax, update: { [weak self] image in
+            onMain { last = self?.deliver(image, named: name, maximum: Self.maxHostPixelDimension, handle: handle, update: update) }
+        }, completion: { [weak self] in
+            onMain { if let self, let last, last === self.cache[name] { self.previews.remove(name) } }
+        })
     }
 
-    private func deliver(_ image: LoomPixelImage?, named name: String, maximum: Int, handle: LoomPluginImageHandle? = nil, update: @escaping (LoomPixelImage?, Bool) -> Void) {
-        onMain { [weak self] in
-            guard let self else { return }
-            if let handle, !self.isAuthorized(handle) { update(nil, false); return }
-            if let cached = self.cache[name] { update(cached, false); return }
-            let bounded = handle == nil ? image : image.flatMap { Self.downscale($0, maxDimension: maximum) }
-            guard let bounded, (1...maximum).contains(bounded.width), (1...maximum).contains(bounded.height),
-                  bounded.width * bounded.height <= Self.maxTotalPixels - self.pixels else { update(nil, false); return }
-            self.pixels += bounded.width * bounded.height
-            self.cache[name] = bounded
-            update(bounded, false)
-        }
+    @discardableResult
+    private func deliver(_ image: LoomPixelImage?, named name: String, maximum: Int, handle: LoomPluginImageHandle? = nil, update: (LoomPixelImage?, Bool) -> Void) -> LoomPixelImage? {
+        if let handle, !isAuthorized(handle) { update(nil, false); return nil }
+        let cached = cache[name]
+        if let cached, !previews.contains(name) { update(cached, false); return nil }
+        let used = pixels - (cached.map { $0.width * $0.height } ?? 0)
+        let bounded = handle == nil ? image : image.flatMap { Self.downscale($0, maxDimension: maximum) }
+        guard let bounded, (1...maximum).contains(bounded.width), (1...maximum).contains(bounded.height),
+              bounded.width * bounded.height <= Self.maxTotalPixels - used else { update(cached, false); return nil }
+        pixels = used + bounded.width * bounded.height
+        cache[name] = bounded
+        if handle != nil { previews.insert(name) }
+        update(bounded, false)
+        return bounded
     }
 
     private func isAuthorized(_ handle: LoomPluginImageHandle) -> Bool {

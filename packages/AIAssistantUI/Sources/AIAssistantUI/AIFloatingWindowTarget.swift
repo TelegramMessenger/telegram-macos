@@ -1,11 +1,11 @@
 import Foundation
 import PlatformServices
 import LoomUI
-import Postbox
+import TelegramCore
 
 public struct AIFloatingWindowTarget {
     public let key: String
-    public let peer: Peer?
+    public let peer: EngineRawPeer?
     public let title: String
     public let place: String
     public let rect: NSRect
@@ -17,7 +17,7 @@ public struct AIFloatingWindowTarget {
 
     public init(
         key: String,
-        peer: Peer?,
+        peer: EngineRawPeer?,
         title: String,
         place: String,
         rect: NSRect,

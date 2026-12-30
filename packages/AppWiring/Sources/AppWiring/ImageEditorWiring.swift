@@ -3,7 +3,6 @@ import Foundation
 import FoundationUtils
 import ImageCanvasUI
 import InputDataUI
-import LoomCore
 import PreviewSenderUI
 import SwiftSignalKit
 
@@ -38,7 +37,7 @@ private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> Loo
             request.setDisposable(subscription)
             request.startRendering { if request.retryEditing() { completion(false) } }
             if editedData.hasAnimatedStickers {
-                let preview = Signal<LoomPixelImage, NoError>.single(request.image) |> deliverOn(resourcesQueue) |> map { editedData.makeImage($0, interface: false) } |> deliverOnMainQueue
+                let preview = Signal<_, NoError>.single(request.image) |> deliverOn(resourcesQueue) |> map { editedData.makeImage($0, interface: false) } |> deliverOnMainQueue
                 subscription.add(preview.start(next: { if !finished { request.updatePreview($0) } }))
             }
             subscription.add(request.analyticsContext.preservingPresentation(new).start(next: { result in

@@ -39,8 +39,8 @@ extension AccountContextProtocol {
 
 extension LoomAppDataAccountHooks {
     public mutating func setPages(present: @escaping ([EngineRawPeer], LoomCall) -> Void, openPeer: @escaping (EnginePeer.Id, LoomCall) -> Void, openMessage: @escaping (EngineMessage.Id, LoomCall) -> Void,
-                                  openURL: @escaping (String, LoomCall) -> Void, block: @escaping (EnginePeer.Id, Bool, LoomCall) -> Void) {
-        (self.present, self.openPeer, self.openMessage, self.openURL, self.block) = (present, openPeer, openMessage, openURL, block)
+                                  openURL: @escaping (String, LoomCall) -> Void) {
+        (self.present, self.openPeer, self.openMessage, self.openURL) = (present, openPeer, openMessage, openURL)
     }
 
     public init(context: any AccountContextProtocol, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
@@ -51,7 +51,6 @@ extension LoomAppDataAccountHooks {
         presentStickers = { files, call in if let stickers = call.ownerScreen?.stickerFiles { files.forEach { stickers.register($0) } } }
         hostObject = { $1.ownerScreen?.hostObject($0) ?? $1.host() }
         secretText = { ($1.origin as? LoomView)?.secretField($0).text ?? "" }
-        pending = { [weak context] signal, call in (call.hostWindow ?? context?.hostWindow).map { pendingToast(signal, for: $0, shouldPresent: { !call.isCancelled }) } ?? signal }
         openPrivacyLimited = { [weak context] in context?.openPrivacyLimited($0, $1) }
         share = { [weak context] url, call in
             guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }

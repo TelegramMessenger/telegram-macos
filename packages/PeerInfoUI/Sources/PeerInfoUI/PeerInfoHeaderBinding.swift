@@ -231,7 +231,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
             player = active
             if case let .savedMusic(reference, _)? = active.currentSong?.entry { file = reference.media }
         } else {
-            player = APProfileSavedController(context: context, peer: peer, profileMusicContext: profileSavedMusic, selectedFile: musicFile, baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate)
+            player = APProfileSavedController(context: context, peer: peer, profileMusicContext: profileSavedMusic, selectedFile: musicFile, baseRate: DeviceSettings.playingMusicRate, volume: DeviceSettings.volumeRate)
             player.show()
             player.start()
         }

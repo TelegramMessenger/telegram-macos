@@ -2,21 +2,16 @@ import Foundation
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
+import TelegramCore
 import TelegramContext
 import TelegramUtils
 
 public final class LoomPeerStatusBadge {
-    private static let document: Document? = {
-        guard let url = Bundle.module.url(forResource: "peer.status.badge", withExtension: "loomb", subdirectory: "Loom"),
-              let data = try? Data(contentsOf: url) else { return nil }
-        return try? Document(data: data, limits: .bundled)
-    }()
+    private static let document = bundledStatusDocument("peer.status.badge")
 
     public let view: LoomView
     let status = PremiumStatusLayer()
     private var published: (size: CGSize, label: String)?
-    var onSize: ((CGSize) -> Void)?
 
     public convenience init?(context: LoomUIContext) {
         self.init(theme: context.theme, localize: context.localize)
@@ -36,7 +31,7 @@ public final class LoomPeerStatusBadge {
         status.onUpdate = { [weak self] in self?.publish() }
     }
 
-    public func set(_ peer: Peer, left: Bool, selected: Bool, context: any AccountContextProtocol) {
+    public func set(_ peer: EngineRawPeer, left: Bool, selected: Bool, context: any AccountContextProtocol) {
         guard published == nil, PremiumStatusControl.hasControl(peer, left: left) else { return }
         status.set(peer, account: context.account, inlinePacksContext: context.inlinePacksContext, left: left, color: nil, isSelected: selected,
                    isBig: false, animated: false, playTwice: false, isLite: isLite(.emoji), autoupdate: true)
@@ -52,7 +47,6 @@ public final class LoomPeerStatusBadge {
                                                       "label": .string(label)])))
             view.updateNow()
         }
-        onSize?(size)
     }
 }
 

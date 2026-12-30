@@ -4244,12 +4244,8 @@
         "empty": {
           "kind": "profile",
           "facts": {
-            "padding": 20,
-            "minimumWidth": 300,
-            "obstructionGap": 16,
             "background": "card",
             "vertical": true,
-            "verticalOffset": 40,
             "body": {
               "id": "empty-peer-text",
               "w": 180,
@@ -4289,9 +4285,6 @@
         "empty": {
           "kind": "profile",
           "facts": {
-            "padding": 20,
-            "minimumWidth": 300,
-            "obstructionGap": 16,
             "background": "card",
             "accent": "accent",
             "body": {

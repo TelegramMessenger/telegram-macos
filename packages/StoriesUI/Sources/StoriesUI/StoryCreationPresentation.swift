@@ -15,6 +15,7 @@ func showStoryCreator(context: any AccountContextProtocol, window: PlatformWindo
     LoomModalMorphContext.withSource(host: source) {
         guard let modal = LoomScreens.modal("stories.creation", environment: environment, account: context, state: ["session": .string(bundle.key)],
             native: ["libraries": bundle.libraries, "media": bundle.media, "layers": bundle.layers, "images": bundle.images]) else { return }
+        _ = modal.screen.hostObject("page") { bundle.page }
         modal.screen.onPublish = { [weak screen = modal.screen] in bundle.publish($0, screen?.loomView) }
         modal.screen.onEvent = { event, values in
             if event == "viewport", values.count == 2, let width = values[0].asDouble, let height = values[1].asDouble {

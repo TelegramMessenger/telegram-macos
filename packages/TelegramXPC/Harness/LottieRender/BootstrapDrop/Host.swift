@@ -44,7 +44,7 @@ func checkFrames(_ client: LottieIsolatedClient) {
     }
     let frames = (Int32(0) ..< 30).compactMap { index in
         LottieFrameBatch(frame: index, count: 1, step: 1, width: 128, height: 128, bytesPerRow: 512).flatMap { batch in
-            value { client.render(animation, batch, completion: $0) }?.frames.first
+            value { client.renderBytes(animation, batch, completion: $0) }?.0
         }
     }
     check(frames.count == 30 && frames.contains { $0.contains { $0 != 0 } }, "rendered \(frames.count)/30 frames from a real .tgs after the drop")

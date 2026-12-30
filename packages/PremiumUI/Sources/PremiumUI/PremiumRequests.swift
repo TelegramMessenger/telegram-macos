@@ -33,17 +33,17 @@ extension PremiumBoardingSession: LoomPageBackend {
         #endif
         let stickers = engine.data.get(EngineItem.OrderedLists.ListItems(collectionId: Namespaces.OrderedItemList.CloudPremiumStickers))
             |> map { $0.compactMap { $0.contents.get(RecentMediaItem.self)?.media._parse() } }
-        var header: [String: Value] = [:], gift = Value.null
+        var header: [String: Value] = ["giftId": .null, "giftLimit": .null, "days": .null, "sent": .null], gift = Value.null
         switch source {
         case let .gift(from, to, days, slug, unclaimed):
             header.merge(["days": .integer(days), "sent": .bool(from == me)]) { $1 }
-            gift = ["sent": .bool(from == me), "recipient": .bool(to == me), "unclaimed": .bool(unclaimed),
+            gift = ["sent": .bool(from == me), "recipient": .bool(to == me), "unclaimed": .bool(unclaimed), "hasCode": .bool(slug != nil),
                     "prefix": .string(context.meUrlPrefix), "rawSlug": .optionalString(slug)]
         case let .limitedGift(item):
             header.merge(["giftId": .string(String(item.file.fileId.id)), "giftLimit": .optionalInt(item.perUserLimit?.total)]) { $1 }
         default: break
         }
-        let newPerks = FastSettings.premiumPerks.map(Value.string), linkEntities = backend.hooks.linkEntities
+        let newPerks = AccountPreferences(context.account.id.int64).premiumPerks.map(Value.string), linkEntities = backend.hooks.linkEntities
         var revision = 0, logged = false
         disposables.add(combineLatest(queue: .mainQueue(), products, engine.data.get(EngineItem.Configuration.PremiumPromo()), stickers,
             engine.data.subscribe(EngineItem.Peer.Peer(id: me)), engine.data.subscribe(EngineItem.Peer.AdsEnabled(id: me)),
@@ -82,7 +82,7 @@ extension PremiumBoardingSession: LoomPageBackend {
 
     public func perform(_ action: LoomActionRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .dismissPremiumPerk(id) = action.fields else { return backend.logPremiumAccept(action) }
-        FastSettings.dismissPremiumPerk(id)
+        AccountPreferences(context.account.id.int64).dismissPremiumPerk(id)
         return true
     }
 

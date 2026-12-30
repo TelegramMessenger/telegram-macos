@@ -6,7 +6,6 @@ import Cocoa
 import PlatformServices; import Colors
 import LocalAgent
 import LoomUI
-import LoomCore
 import LoomTelegram
 import LoomTools
 import SettingsUI

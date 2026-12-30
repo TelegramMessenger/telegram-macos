@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -27,36 +26,28 @@ public struct ApplicationSharedPreferencesKeys {
     public static let dockSettings = applicationSpecificPreferencesKey(55)
 }
 
-func readObservedSetting<View, Setting: Decodable>(_ signal: Signal<View, NoError>, key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, entries: @escaping (View) -> [ValueBoxKey: PreferencesEntry]) -> Signal<Setting, NoError> {
+func readObservedSetting<View, Setting: Decodable>(_ signal: Signal<View, NoError>, key: EngineRawValueBoxKey, default initial: @autoclosure @escaping () -> Setting, entries: @escaping (View) -> [EngineRawValueBoxKey: EnginePreferencesEntry]) -> Signal<Setting, NoError> {
     return signal |> map { entries($0)[key]?.get(Setting.self) ?? initial() }
 }
 
 public extension TelegramEngine {
-    internal func observeSetting<Setting: Decodable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting) -> Signal<Setting, NoError> {
+    internal func observeSetting<Setting: Decodable>(_ key: EngineRawValueBoxKey, default initial: @autoclosure @escaping () -> Setting) -> Signal<Setting, NoError> {
         return data.subscribe(EngineData.Item.Configuration.ApplicationSpecificPreference(key: key)) |> map { $0?.get(Setting.self) ?? initial() }
     }
 
-    func updateSetting<Setting: Codable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
+    func updateSetting<Setting: Codable>(_ key: EngineRawValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
         return preferences.update(id: key) { EnginePreferencesEntry(f($0?.get(Setting.self) ?? initial())) } |> map { _ -> Void in } |> then(.single(()))
     }
 }
 
-public extension Postbox {
-    func updateSetting<Setting: Codable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
-        return transaction { transaction in
-            transaction.updatePreferencesEntry(key: key) { PreferencesEntry(f($0?.get(Setting.self) ?? initial())) }
-        }
-    }
-}
-
 public extension AccountManager {
-    internal func observeSetting<Setting: Decodable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting) -> Signal<Setting, NoError> {
+    internal func observeSetting<Setting: Decodable>(_ key: EngineRawValueBoxKey, default initial: @autoclosure @escaping () -> Setting) -> Signal<Setting, NoError> {
         return readObservedSetting(sharedData(keys: [key]), key: key, default: initial(), entries: { $0.entries })
     }
 
-    func updateSetting<Setting: Codable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
+    func updateSetting<Setting: Codable>(_ key: EngineRawValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
         return transaction { transaction in
-            transaction.updateSharedData(key) { PreferencesEntry(f($0?.get(Setting.self) ?? initial())) }
+            transaction.updateSharedData(key) { EnginePreferencesEntry(f($0?.get(Setting.self) ?? initial())) }
         }
     }
 }
@@ -71,9 +62,9 @@ public struct ApplicationSpecificItemCacheCollectionId {
     public static let richTextComposerDraft = applicationSpecificItemCacheCollectionId(9)
 }
 
-public extension ItemCacheEntryId {
-    static func key(_ id: Int64) -> ValueBoxKey {
-        let key = ValueBoxKey(length: 8)
+public extension EngineItemCacheEntryId {
+    static func key(_ id: Int64) -> EngineRawValueBoxKey {
+        let key = EngineRawValueBoxKey(length: 8)
         key.setInt64(0, value: id)
         return key
     }

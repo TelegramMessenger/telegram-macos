@@ -9,14 +9,14 @@ func makeChatTestMessage(
     forwardInfo: EngineMessage.ForwardInfo? = nil, author: EngineRawPeer? = nil, text: String = "", attributes: [EngineMessage.Attribute] = [],
     media: [EngineRawMedia] = [], peers: EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer> = EngineSimpleDictionary(),
     associatedMessages: EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage> = EngineSimpleDictionary(), associatedMessageIds: [EngineMessage.Id] = [],
-    associatedThreadInfo: EngineRawMessage.AssociatedThreadInfo? = nil, associatedStories: [EngineStoryId: EngineCodableEntry] = [:]
+    associatedThreadInfo: EngineRawMessage.AssociatedThreadInfo? = nil, associatedStories: [EngineStoryId: EngineCodableEntry] = [:], associatedMedia: [EngineMedia.Id: EngineRawMedia] = [:]
 ) -> EngineRawMessage {
     EngineRawMessage(
         stableId: stableId, stableVersion: stableVersion, id: id, globallyUniqueId: nil, groupingKey: groupingKey,
         groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: [],
         localTags: [], customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes,
         media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds,
-        associatedMedia: [:], associatedThreadInfo: associatedThreadInfo, associatedStories: associatedStories
+        associatedMedia: associatedMedia, associatedThreadInfo: associatedThreadInfo, associatedStories: associatedStories
     )
 }
 

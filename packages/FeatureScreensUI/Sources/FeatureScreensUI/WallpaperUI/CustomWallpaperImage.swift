@@ -59,7 +59,7 @@ final class WallpaperImport {
     }
     func cache(_ wallpaper: TelegramWallpaper?, account: Account, completion: @escaping () -> Void) {
         guard let wallpaper else { return completion() }
-        let current = revision, cached = moveWallpaperToCache(postbox: account.postbox, wallpaper: .init(wallpaper))
+        let current = revision, cached = moveWallpaperToCache(engine: TelegramEngine(account: account), wallpaper: .init(wallpaper))
         work.set((cached |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in if self?.revision == current { completion() } }))
     }
 }

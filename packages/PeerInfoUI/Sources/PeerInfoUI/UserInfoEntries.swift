@@ -359,7 +359,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }))
     }
     func togglePermissionsGeo() {
-        _ = updateWebAppPermissionsStateInteractively(postbox: context.account.postbox, peerId: peerId) { current in
+        _ = updateWebAppPermissionsStateInteractively(engine: context.engine, peerId: peerId) { current in
             WebAppPermissionsState(location: .init(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
         }.start()
     }
@@ -967,7 +967,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, a
         "stars": .bool((stars?.overallRevenue.amount.value ?? 0) > 0), "ton": .bool((ton?.overallRevenue.amount.value ?? 0) > 0),
         "starsBalance": .int(Int(stars?.currentBalance.amount.value ?? 0)), "tonBalance": ton.map { .string($0.currentBalance.amount.string(.ton)) } ?? .null,
         "emoji": .bool(cached?.flags.contains(.botCanManageEmojiStatus) == true), "geo": webAppLocationAllowed.map(Value.bool) ?? .null,
-        "mediaList": .bool(LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1), "showId": .bool(FastSettings.canViewPeerId)
+        "mediaList": .bool(LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1), "showId": .bool(DeviceSettings.canViewPeerId)
     ], environment: LoomStrings.shared)
 
     func agentRow(_ row: LoomRecord) -> Content {

@@ -189,7 +189,7 @@ public enum AppTheme {
 
             func cache(_ cloud: TelegramWallpaper, palette: ColorPalette, settings: WallpaperSettings? = nil) {
                 let wallpaper = settings.map { Wallpaper(cloud).withUpdatedSettings($0) } ?? Wallpaper(cloud)
-                disposables.add(moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper).start(next: { cached in
+                disposables.add(moveWallpaperToCache(engine: context.engine, wallpaper: wallpaper).start(next: { cached in
                     let associated = AssociatedWallpaper(cloud: cloud, wallpaper: cloudSettings == nil ? wallpaper : cached)
                     apply(palette, associated: associated, cached: cached)
                 }))

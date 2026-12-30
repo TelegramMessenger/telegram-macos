@@ -638,6 +638,8 @@ def main(argv):
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 3), help="modules compiled at once")
     parser.add_argument("--cache", default=os.path.expanduser("~/Library/Caches/telegram-lint-linux" if sys.platform == "darwin" else "~/.cache/telegram-lint-linux"))
     args = parser.parse_args(argv)
+    if args.jobs < 1:
+        parser.error("--jobs must be a positive integer")
     root = os.path.realpath(args.root)
     started = time.time()
     try:

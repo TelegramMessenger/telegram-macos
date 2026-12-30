@@ -24,6 +24,8 @@ state showGiftButton = false
 state saved = false
 state measureFooter = accountInfoLayout == 1
 state busy = ""
+state opened = nil
+state unsaved = false from ui.unsaved(groupedExceptions && hasDraft())
 
 func ruleTitle(kind) = [
     "presence": "PrivacySettings.LastSeen",
@@ -95,6 +97,8 @@ func exceptionValue(users, premiumUsers, bots) = groupedExceptions ? groupedExce
 
 func allGiftsDisallowed(g) = g.unlimited && g.limited && g.unique && g.premium && !g.channel
 func modesEnabled() = !(data.kind == "gifts" && allGiftsDisallowed(gifts))
+func choices() = [setting, p2p, discovery, hideReadTime, gifts, showGiftButton, data.exceptionUsers, data.enableForPremium, data.enableForBots]
+func hasDraft() = opened != nil && !saved && choices() != opened
 func modesLocked() = data.kind == "voiceMessages" && !data.premium
 func photoSection() = data.kind == "profilePhoto" && (setting == "contacts" || setting == "nobody" || count(data.exceptionUsers.disable) > 0)
 
@@ -107,6 +111,7 @@ on change(name) {
         hideReadTime = data.kind == "presence" ? data.initial.hideReadTime : nil
         gifts = data.initial.gifts ?? ["unlimited": false, "limited": false, "unique": false, "premium": false, "channel": false]
         showGiftButton = data.initial.showGiftButton ?? false
+        opened = choices()
     }
 }
 

@@ -122,7 +122,7 @@ test "a changed routine counts as unsaved until it is put back or saved" {
     handle("nextPicked", args: [1765864800])
     expect(hasDraft())
     tap("save")
-    expect(!hasDraft())
+    expect(saving && hasDraft())
     handle("saved", args: [["kind": "stopped"], nil])
     expect(hasDraft())
 }
@@ -145,4 +145,9 @@ test "a name or instructions over the limit are not saved" {
     set(name: "Digest", instructions: join(range(8001), ""))
     handle("save")
     expectCall("ai.saveRoutine", count: 0)
+}
+
+test "the next run is written in the words of the app" {
+    set(now: 1765861200)
+    expect(element("next_run").text == "Next Run today at " + shortTime(dateParts(1765861200).hour, dateParts(1765861200).minute))
 }

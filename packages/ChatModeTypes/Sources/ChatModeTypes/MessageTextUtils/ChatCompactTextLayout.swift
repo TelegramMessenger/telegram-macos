@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import LoomUI
 import PlatformServices
 
 public enum ChatCompactTextLayout {

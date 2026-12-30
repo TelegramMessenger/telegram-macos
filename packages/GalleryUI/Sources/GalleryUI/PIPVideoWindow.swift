@@ -75,9 +75,9 @@ private final class PictureInPictureSession {
         eventGlobalMonitor = Platform.current.input.monitorGlobal(mask: mask, handler: forward)
 
         if let message = item.entry.message {
-            let messageView = item.context.account.postbox.messageView(message.id) |> deliverOnMainQueue
-            lookAtMessageDisposable.set(messageView.start(next: { [weak self] view in
-                if view.message == nil {
+            let stored = item.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: message.id)) |> deliverOnMainQueue
+            lookAtMessageDisposable.set(stored.start(next: { [weak self] message in
+                if message == nil {
                     self?.hide()
                 }
             }))

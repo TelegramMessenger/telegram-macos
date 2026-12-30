@@ -8,6 +8,9 @@
     "slow": {
       "libraries": {"boosts.applyGiftCode": {"error": "premiumActive", "delayMs": 100}}
     },
+    "silent": {
+      "libraries": {"boosts.applyGiftCode": {"value": null, "delayMs": 45000}}
+    },
     "unused": {
       "state": {
         "viewportWidth": 400,

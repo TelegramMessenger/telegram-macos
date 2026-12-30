@@ -1,7 +1,6 @@
 import Foundation
 import PlatformServices
 import HostedRows
-import LoomCore
 import LoomUI
 
 extension ChatLoomDrawnService {

@@ -30,7 +30,7 @@ func changedAvatar() {
 }
 
 func fields() = [name, instructions, draftAvatar()]
-func hasDraft() = !saving && opened != nil && fields() != opened
+func hasDraft() = opened != nil && fields() != opened
 
 func saveAgent() {
     if trim(name) == "" { ui.shake("name") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {

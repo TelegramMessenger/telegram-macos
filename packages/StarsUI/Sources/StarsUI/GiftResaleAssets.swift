@@ -51,7 +51,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.state.merge(["craft": .bool(craftGiftsContext != nil), "backingScale": .double(Double(System.backingScale))]) { $1 }
+        screen.state["craft"] = .bool(craftGiftsContext != nil)
         (screen.layers, screen.images) = (cards.gridLayers, images.source(fallback: cards.images))
     }
     public func attach(_ screen: LoomScreenController) { screen.hostModal?.onAppear = GiftCardsLoom.prepareGrid }

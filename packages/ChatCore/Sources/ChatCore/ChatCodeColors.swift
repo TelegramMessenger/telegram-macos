@@ -2,8 +2,6 @@ import ChatHistoryModel
 import Colors
 import Foundation
 import InstantPageRendering
-import LoomCore
-import LoomUI
 import PlatformServices
 import TelegramCore
 import TelegramTheme

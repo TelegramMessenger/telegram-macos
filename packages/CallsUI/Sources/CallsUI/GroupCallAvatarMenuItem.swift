@@ -3,7 +3,6 @@ import InputDataUI
 import LoomCore
 import FoundationUtils
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -19,7 +18,7 @@ private final class ParticipantPhotoLayer: LoomSlotLayer {
     private let player: MediaPlayer?
     private let fetch = MetaDisposable()
 
-    init(size: NSSize, peer: Peer, photo: TelegramPeerPhoto?, account: Account) {
+    init(size: NSSize, peer: EngineRawPeer, photo: TelegramPeerPhoto?, account: Account) {
         imageLayer.layer.frame = size.bounds
         content.addSublayer(imageLayer.layer)
         if let video = photo?.image.videoRepresentations.last {
@@ -52,21 +51,21 @@ private final class ParticipantPhotoLayer: LoomSlotLayer {
         imageLayer.didDisplay = { [weak host = view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
-    private func setPhoto(_ photo: TelegramPeerPhoto?, peer: Peer, account: Account, size: CGSize) {
+    private func setPhoto(_ photo: TelegramPeerPhoto?, peer: EngineRawPeer, account: Account, size: CGSize) {
         let representations = peer.profileImageRepresentations
         guard let dimensions = representations.last?.dimensions.size else {
             imageLayer.display(generateEmptyRoundAvatar(size, peer: peer))
             return
         }
         let id = representations.first?.resource.id.hashValue ?? Int(peer.id.toInt64())
-        let image = photo?.image ?? TelegramMediaImage(imageId: MediaId(namespace: 0, id: MediaId.Id(id)), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let image = photo?.image ?? TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(id)), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: dimensions, boundingSize: size)
         let scale = System.backingScale
         imageLayer.display(chatMessagePhoto(account: account, imageReference: .standalone(media: image), peer: peer, scale: scale), arguments: arguments, cached: cachedMedia(media: image, arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: {
             cacheMedia($0, media: image, arguments: arguments, scale: scale)
         })
         if let reference = PeerReference(peer), let resource = image.representations.last?.resource {
-            fetch.set(fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .image, reference: .avatar(peer: reference, resource: resource)).start())
+            fetch.set(TelegramEngine(account: account).resources.fetch(reference: .avatar(peer: reference, resource: resource), userLocation: .peer(peer.id), userContentType: .image).start())
         }
     }
 }
@@ -82,7 +81,7 @@ private final class ParticipantPhotoGallery {
 
     deinit { request.dispose() }
 
-    func loadPhotos(peer: Peer, context: any AccountContextProtocol, size: NSSize, in loom: LoomView) {
+    func loadPhotos(peer: EngineRawPeer, context: any AccountContextProtocol, size: NSSize, in loom: LoomView) {
         let account = context.account
         request.set((peerPhotos(context: context, peerId: peer.id, force: true) |> filter { !$0.isEmpty } |> take(1) |> deliverOnMainQueue).start(next: { [weak loom, weak self] photos in
             guard let loom, let self else { return }
@@ -109,13 +108,13 @@ final class GroupCallAvatarMenuItem: ContextMenuItem {
     private let name: String
     private let makeMedia: () -> LoomViewSlot
     private lazy var media = makeMedia()
-    init(_ peer: Peer, context: any AccountContextProtocol) {
+    init(_ peer: EngineRawPeer, context: any AccountContextProtocol) {
         name = peer.displayTitle
         makeMedia = { LoomViewSlot(Self.makeView(peer: peer, context: context)) }
         super.init("")
     }
 
-    private static func makeView(peer: Peer, context: any AccountContextProtocol) -> LoomView {
+    private static func makeView(peer: EngineRawPeer, context: any AccountContextProtocol) -> LoomView {
         #if DEBUG
         let document = try? source.developmentDocument()
         #else

@@ -1,5 +1,6 @@
 import ui
 
+func additionTransition(motion) = motion.duration > 0 ? "fade/0.2|fade/0.2" : "|fade/0.2"
 func additionHelp(kind) = kind == "gigagroup_info" ? l10n("Chat.Gigagroup.Help") : ""
 func additionLabel(kind) = kind == "gigagroup_info" ? l10n("VoiceOver.Common.Info") : kind == "monoforum_suggestion" ? l10n("VoiceOver.SuggestPost") : l10n("VoiceOver.Common.Gift")
 
@@ -27,7 +28,7 @@ component ChatInputStateAddition(key, c, a, dy = 0) {
         .frame(width: 40, height: 40)
         .margin(leading: a.x, top: a.y + dy)
         .pressScale(1.03)
-        .transition("fade/0.2|fade/0.2")
+        .transition(additionTransition(c.motion))
         .animation(c.motion)
         .accessibility(additionLabel(a.kind), role: "button")
         .onTap { if a.help == true { ui.tooltip(idp + "addition." + a.id, additionHelp(a.kind)) } else { emit("partAddition", key, a.side) } }
@@ -38,7 +39,7 @@ component ChatInputStateAddition(key, c, a, dy = 0) {
         }
         .margin(leading: c.additionInk == nil ? a.x : a.side == "left" ? 3 : c.pw - 43, top: c.additionInk == nil ? a.y : floor((c.ph - 40) / 2))
         .pressOpacity(1)
-        .transition("fade/0.2|fade/0.2")
+        .transition(additionTransition(c.motion))
         .animation(c.motion)
         .accessibility(additionLabel(a.kind), role: "button")
         .onTap { if a.help == true { ui.tooltip(idp + "addition." + a.id, additionHelp(a.kind)) } else { emit("partAddition", key, a.side) } }

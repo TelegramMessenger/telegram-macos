@@ -52,6 +52,12 @@
   }
  },
  "scenarios": {
+  "silent": {
+   "libraries": {
+    "peers.reviewCommunityRequest": {"delayMs": 45000, "value": null},
+    "peers.reviewAllCommunityRequests": {"delayMs": 45000, "value": null}
+   }
+  },
   "delayed": {
    "libraries": {
     "peers.reviewCommunityRequest": {"delayMs": 100, "value": null},

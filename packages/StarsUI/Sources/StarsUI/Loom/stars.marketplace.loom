@@ -29,6 +29,7 @@ import gifts
 import navigate
 import app
 import store
+import theme
 import "telegram:giftcard"
 import amounts from "telegram:amounts"
 import counts from "telegram:counts"
@@ -42,7 +43,7 @@ state craftPickerMode = ""
 state craftTitle = "StarGift.Marketplace.SelectGifts"
 state craftBadge = nil
 state width = 420
-state backingScale = 2
+state backingScale = 2 from theme.scale()
 state funds = nil from account.stars(true)
 state data = ["ready": false] from gifts.resale()
 state now = 0 from time.now(1000, craft && craftUnlockPending())

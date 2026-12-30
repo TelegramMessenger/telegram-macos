@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 @_spi(LoomTools) import LoomUI
 import XCTest
 @testable import LoomPlugins
@@ -27,7 +26,7 @@ final class PluginHeaderTests: XCTestCase {
     }
 
     func testPluginHeaderKeepsHostControlsClickableAbovePluginAndCollapsesBadge() throws {
-        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-header-", files: files(), consent: ["ui.page", "ui.modal"])
+        let runtime = try pluginTestRuntime(LoomPluginPackage(files: files()), consent: ["ui.page", "ui.modal"])
         let (interface, page, window) = try openPluginTestPage(runtime, directoryPrefix: "loom-plugin-header-", theme: .dark)
         page.surface.pluginView.updateNow()
 
@@ -60,11 +59,11 @@ final class PluginHeaderTests: XCTestCase {
     }
 
     func testPluginChromeInsetsExposeBottomTabBarObstruction() throws {
-        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-tab-header-", files: files(entries: [
+        let runtime = try pluginTestRuntime(LoomPluginPackage(files: files(entries: [
             ["id": "tab", "point": "tab", "document": "main", "title": "Own Tab Header", "header": "plugin"]
-        ]), consent: ["ui.page"])
+        ])), consent: ["ui.page", "ui.modal"])
         let (interface, window) = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-tab-header-", theme: .dark)
-        let item = try XCTUnwrap(runtime.contributions(.tab).first)
+        let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.tab).first)
         let page = try XCTUnwrap(interface.makeTabPage(item, size: CGSize(width: 700, height: 500), leadingInset: 0))
         showPluginTestContent(page.view, in: window)
         page.view.layoutSubtreeIfNeeded()

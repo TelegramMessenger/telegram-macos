@@ -5,7 +5,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -17,7 +16,7 @@ final class ChatHistoryPhotos {
     var images: ChatLoomDrawnChromeAvatars? { list?.drawnRows.images.chrome }
     private var reveals: Value = .null
     private var facts: [Int: (item: ObjectIdentifier, empty: Bool, photo: Bool, value: Value)] = [:]
-    private var names: [PeerId: (look: [AnyHashable], name: String)] = [:]
+    private var names: [EnginePeer.Id: (look: [AnyHashable], name: String)] = [:]
     private let menuBinding = ChatAvatarMenuBinding()
     private var press: PlatformInputEvent?
 
@@ -62,7 +61,7 @@ final class ChatHistoryPhotos {
         view.handle("photoReveals", [next, .bool(released)])
     }
 
-    func storySlot(for messageId: MessageId?) -> ObjectIdentifier? {
+    func storySlot(for messageId: EngineMessage.Id?) -> ObjectIdentifier? {
         guard let messageId, let list, let start = list.lastList.firstIndex(where: { ($0 as? ChatHistoryMessageRow)?.messages.contains { $0.id == messageId } == true }) else { return nil }
         for index in stride(from: start, through: 0, by: -1) {
             let key = list.key(for: list.lastList[index])
@@ -98,7 +97,7 @@ final class ChatHistoryPhotos {
         return .record(value)
     }
 
-    static func sender(_ peer: Peer?, row: (any ChatFloatingAvatarRow)?) -> LoomRecord {
+    static func sender(_ peer: EngineRawPeer?, row: (any ChatFloatingAvatarRow)?) -> LoomRecord {
         let stats = row?.entry.additionalData.authorStoryStats, ns = row?.message?.id.peerId.namespace
         return [
             "tooltip": row?.nameHide.map(Value.string) ?? .null, "title": .string(peer?.displayTitle ?? ""),
@@ -110,7 +109,7 @@ final class ChatHistoryPhotos {
         ]
     }
 
-    private func image(_ peer: Peer, row: any ChatFloatingAvatarRow, images: ChatLoomDrawnChromeAvatars?) -> String {
+    private func image(_ peer: EngineRawPeer, row: any ChatFloatingAvatarRow, images: ChatLoomDrawnChromeAvatars?) -> String {
         let look: [AnyHashable] = [peer.smallProfileImage?.resource.id.stringRepresentation ?? "", peerDisplayLetters(peer), row.presentation.contentFilter]
         let base = ChatLoomDrawnChromeAvatars.name(peer, message: row.message)
         let known = names[peer.id].flatMap { $0.look == look ? $0.name : nil }

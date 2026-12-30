@@ -1,7 +1,6 @@
 import ContentDigest
 import Foundation
 import LoomCore
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 #if canImport(MacPixels) && !LOOM_PORTABLE
@@ -36,13 +35,13 @@ public final class IsolatedMediaFileInput: MediaDecodeInputSource {
     public static let maximumRead = 512 * 1024
     private static let identities = MemoryCache<String, (size: Int64, identity: String)>(maximumCount: 64)
     private let queue = DispatchQueue(label: "org.telegram.media.file-input", qos: .userInitiated)
-    private let reader: MediaBoxFileReader
+    private let reader: EngineMediaBoxFileReader
     public let size: Int64
     public let identity: String
 
     public init?(path: String, cancellation: MediaDecodeOpenCancellation? = nil) {
         guard cancellation?.isCancelled != true, let key = isolatedMediaFile(path)?.identity,
-              let reader = MediaBoxContent.reader(path: path), reader.contentSize > 0 else { return nil }
+              let reader = EngineMediaBoxContent.reader(path: path), reader.contentSize > 0 else { return nil }
         let known = Self.identities.value(forKey: key).flatMap { $0.size == reader.contentSize ? $0.identity : nil }
         guard let identity = known ?? Self.contentIdentity(reader: reader, path: path, key: key, cancellation: cancellation) else { return nil }
         self.reader = reader
@@ -50,7 +49,7 @@ public final class IsolatedMediaFileInput: MediaDecodeInputSource {
         self.identity = identity
     }
 
-    private static func contentIdentity(reader: MediaBoxFileReader, path: String, key: String, cancellation: MediaDecodeOpenCancellation?) -> String? {
+    private static func contentIdentity(reader: EngineMediaBoxFileReader, path: String, key: String, cancellation: MediaDecodeOpenCancellation?) -> String? {
         var hash = SHA256Digest()
         var bytes = [UInt8](repeating: 0, count: Int(min(reader.contentSize, Int64(maximumRead))))
         var offset: Int64 = 0
@@ -84,7 +83,7 @@ public final class IsolatedMediaFileInput: MediaDecodeInputSource {
 
 final class IsolatedMediaThumbnailInput: MediaDecodeInputSource {
     private let queue = DispatchQueue(label: "org.telegram.media.thumbnail-input", qos: .userInitiated)
-    private let reader: MediaBoxFileReader
+    private let reader: EngineMediaBoxFileReader
     private let cancelled: () -> Bool
     private let isCurrent: () -> Bool
     private let prefix: Data?
@@ -99,7 +98,7 @@ final class IsolatedMediaThumbnailInput: MediaDecodeInputSource {
         defer { if cloned { try? FileManager.default.removeItem(atPath: snapshot) } }
         let expected = file.identity
         let isCurrent = { cloned || isolatedMediaFile(path)?.identity == expected }
-        guard !cancelled(), let reader = MediaBoxContent.reader(path: cloned ? snapshot : path), reader.contentSize > 0, isCurrent() else { return nil }
+        guard !cancelled(), let reader = EngineMediaBoxContent.reader(path: cloned ? snapshot : path), reader.contentSize > 0, isCurrent() else { return nil }
         self.isCurrent = isCurrent
         self.reader = reader
         self.size = reader.contentSize
@@ -151,7 +150,7 @@ public final class IsolatedMediaResourceInput: MediaDecodeInputSource, MediaDeco
     }
 
     private let queue = Queue(name: "org.telegram.media.resource-input")
-    private let postbox: Postbox
+    private let engine: TelegramEngine
     private let reference: MediaResourceReference
     private let location: MediaResourceUserLocation
     private let contentType: MediaResourceUserContentType
@@ -166,15 +165,15 @@ public final class IsolatedMediaResourceInput: MediaDecodeInputSource, MediaDeco
     public let size: Int64
     public let identity: String
 
-    public init(postbox: Postbox, reference: MediaResourceReference, size: Int64, location: MediaResourceUserLocation, contentType: MediaResourceUserContentType, fetchAutomatically: Bool) {
-        self.postbox = postbox
+    public init(engine: TelegramEngine, reference: MediaResourceReference, size: Int64, location: MediaResourceUserLocation, contentType: MediaResourceUserContentType, fetchAutomatically: Bool) {
+        self.engine = engine
         self.reference = reference
         self.size = size
         self.location = location
         self.contentType = contentType
         self.fetchAutomatically = fetchAutomatically
         self.identity = "resource:\(reference.resource.id.stringRepresentation):\(size)"
-        keep.set(postbox.mediaBox.keepResource(id: reference.resource.id).start())
+        keep.set(engine.resources.keepResource(id: EngineMediaResource.Id(reference.resource.id)).start())
     }
 
     deinit {
@@ -193,7 +192,7 @@ public final class IsolatedMediaResourceInput: MediaDecodeInputSource, MediaDeco
             let id = UUID()
             let request = Read(range: range, reply: reply)
             self.requests[id] = request
-            request.subscription.set((self.postbox.mediaBox.resourceData(self.reference.resource, size: self.size, in: range, mode: .complete, notifyAboutIncomplete: self.fetchAutomatically)
+            request.subscription.set((self.engine.resources.rangeData(resource: EngineMediaResource(self.reference.resource), size: self.size, range: range, mode: .complete, notifyAboutIncomplete: self.fetchAutomatically)
                 |> deliverOn(self.queue)).start(next: { [weak self] data, complete in
                     guard let self, let request = self.requests[id] else { return }
                     if complete || data.count == count {
@@ -253,7 +252,7 @@ public final class IsolatedMediaResourceInput: MediaDecodeInputSource, MediaDeco
     }
 
     private func fetchRange(_ range: Range<Int64>, ended: @escaping () -> Void) -> Disposable {
-        (fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: location, userContentType: contentType, reference: reference, range: (range, .elevated), statsCategory: .generic)
+        (engine.resources.fetch(reference: reference, userLocation: location, userContentType: contentType, range: (range, .elevated), statsCategory: .generic)
             |> deliverOn(queue)).start(error: { _ in ended() }, completed: ended)
     }
 
@@ -268,7 +267,7 @@ public final class IsolatedMediaResourceInput: MediaDecodeInputSource, MediaDeco
     private func checkCachedRange(for id: UUID, retry: Bool) {
         guard let request = requests[id] else { return }
         request.ownsFetch = true
-        request.fetch.set((postbox.mediaBox.resourceData(reference.resource, size: size, in: request.range, mode: .partial)
+        request.fetch.set((engine.resources.rangeData(resource: EngineMediaResource(reference.resource), size: size, range: request.range, mode: .partial)
             |> then(.single((Data(), false)))
             |> take(1)
             |> deliverOn(queue)).start(next: { [weak self] data, complete in

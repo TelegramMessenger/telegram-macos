@@ -1,5 +1,4 @@
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import ThemeSettings
 import ChatHistoryModel
@@ -10,7 +9,7 @@ import TelegramTheme
 extension TelegramEngine {
     func cacheMissingChatWallpaper(_ wallpaper: Wallpaper?, for theme: TelegramPresentationTheme) -> Signal<Wallpaper, NoError>? {
         guard let wallpaper, !backgroundExists(wallpaper, palette: theme.colors) else { return nil }
-        return moveWallpaperToCache(postbox: account.postbox, wallpaper: wallpaper)
+        return moveWallpaperToCache(engine: self, wallpaper: wallpaper)
     }
 }
 
@@ -27,7 +26,7 @@ struct ChatCustomization: Equatable {
     var theme: ChatTheme?
     var wallpaper: TelegramWallpaper?
 
-    init(_ data: CachedPeerData? = nil) {
+    init(_ data: EngineCachedPeerData? = nil) {
         switch data {
         case let data as CachedUserData: (theme, wallpaper) = (data.chatTheme, data.wallpaper)
         case let data as CachedChannelData: (theme, wallpaper) = (data.chatTheme, data.wallpaper)

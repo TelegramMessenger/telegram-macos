@@ -9,6 +9,12 @@ render = mod["render"]
 
 
 class SplitPreludeTests(unittest.TestCase):
+    def test_shader_family_stays_out_of_the_core(self):
+        source = 'let speed = 1\nfunc rate() = speed\ncomponent Gem() {}\nshader shine """\nbody\n"""'
+        items = items_of(source, mod["FAMILIES"] + "/gem.loom")
+        modules, _ = assign(items, {})
+        self.assertEqual(render(items, modules), {"gem": source + "\n"})
+
     def test_multiline_declaration_text(self):
         source = 'let s = """\n\ncomponent Fake\n"""'
         items = items_of(source, "a.loom")

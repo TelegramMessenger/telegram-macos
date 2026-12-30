@@ -15,7 +15,10 @@ import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
-import Foundation; import PlatformServices; import Colors; import FoundationUtils
+import Foundation
+import PlatformServices
+import Colors
+import FoundationUtils
 
 extension ChatLoomDrawnTextFold {
     var record: Value {
@@ -228,7 +231,6 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
         case avatar(EnginePeer)
         case bundleImage(LocalBundleResource, PlatformColor?)
         case topic(ForumTopicIconResource)
-        case sticker(TelegramMediaFile, textColor: PlatformColor, tint: PlatformColor?)
     }
 
     static let prefix = "chathost:"
@@ -241,7 +243,7 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
     private static var order: [String] = []
     private static let lock = NSLock()
 
-    private weak var context: (any AccountContextProtocol)?
+    private(set) weak var context: (any AccountContextProtocol)?
     private(set) var fallback: LoomImageSource?
     private lazy var pipeline: LoomImagePipeline = {
         let pipeline = LoomImagePipeline()
@@ -264,13 +266,11 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
         switch item.source {
         case let .attribute(emoji):
             if let file = emoji.file, file.mimeType == "bundle/jpeg", let resource = file.resource as? LocalBundleResource {
-                return bundle(resource, tint: resource.color)
+                id = "\(imagePrefix)bundle:\(resource.name):\(resource.color.map(key) ?? "-"):\(resource.resize)"
+                source = .bundleImage(resource, resource.color)
             } else if let resource = emoji.file?.resource as? ForumTopicIconResource {
                 id = "\(imagePrefix)topic:\(resource.id.stringRepresentation)"
                 source = .topic(resource)
-            } else if let file = emoji.file, file.mimeType == "image/webp" {
-                id = "\(imagePrefix)sticker:\(file.resource.id.stringRepresentation):\(key(textColor)):\(emoji.color.map(key) ?? "-")"
-                source = .sticker(file, textColor: textColor, tint: emoji.color)
             } else {
                 let policy = override ?? item.playPolicy ?? .loop
                 id = "\(prefix)e:\(emoji.fileId):\(key(textColor)):\(emoji.color.map(key) ?? "-"):\(String(describing: policy))" + (tag.map { ":\($0)" } ?? "") + (checkStatus ? ":status" : "")
@@ -287,49 +287,37 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
         return store(source, id: id)
     }
 
-    static func bundle(_ file: TelegramMediaFile, tint: PlatformColor? = nil) -> String? {
-        guard file.mimeType == "bundle/jpeg", let resource = file.resource as? LocalBundleResource,
-              let icon = TelegramVectorIcons.named(resource.name), icon.size.width > 0, icon.size.height > 0 else { return nil }
-        return bundle(resource, tint: tint ?? resource.color)
-    }
-
-    private static func bundle(_ resource: LocalBundleResource, tint: PlatformColor?) -> String {
-        store(.bundleImage(resource, tint), id: "\(prefix)bundle:\(resource.name):\(tint.map(key) ?? "-"):\(resource.resize)")
-    }
-
     private static let bundleArtworks = MemoryCache<String, LoomPixelImage>(maximumCount: 64)
-
-    private static func picture(of image: LoomPixelImage, in frame: CGRect, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
-        LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace) { $0.draw(image, in: frame) }
-    }
 
     static func bundleArtwork(_ file: TelegramMediaFile, side: CGFloat, template: Bool) -> LoomPixelImage? {
         guard file.mimeType == "bundle/jpeg", let resource = file.resource as? LocalBundleResource else { return nil }
-        let scale = System.backingScale
-        let key = "\(resource.name):\(side)@\(scale):\(template ? "-" : resource.color.map(Self.key) ?? "-"):\(resource.resize)"
+        return bundleImage(resource, size: CGSize(width: side, height: side), tint: template ? nil : resource.color, scale: System.backingScale)
+    }
+
+    private static func bundleImage(_ resource: LocalBundleResource, size: CGSize, tint: PlatformColor?, scale: CGFloat) -> LoomPixelImage? {
+        let key = "\(resource.name):\(size.width)x\(size.height)@\(scale):\(tint.map(Self.key) ?? "-"):\(resource.resize)"
         if let cached = bundleArtworks.value(forKey: key) { return cached }
         guard let icon = TelegramVectorIcons.named(resource.name), icon.size.width > 0, icon.size.height > 0 else { return nil }
-        let size = CGSize(width: side, height: side)
-        let image = icon.precomposed(template ? nil : resource.color, scale: scale)
+        let image = icon.precomposed(tint, scale: scale)
         let fitted = resource.resize ? icon.size.aspectFitted(size) : icon.size
         let frame = LoomImageTransform.drawRect(fitted, in: CGRect(origin: .zero, size: size), mode: "center")
-        guard let artwork = picture(of: image, in: frame, size: size, scale: scale) else { return nil }
+        guard let artwork = LoomRaster.image(in: size.bounds, scale: scale, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: frame) }) else { return nil }
         bundleArtworks.insert(artwork, forKey: key)
         return artwork
     }
 
     private static func store(_ source: Source, id: String) -> String {
-        lock.lock()
-        defer { lock.unlock() }
-        if sources.updateValue(source, forKey: id) == nil {
-            order.append(id)
-            if order.count > limit {
-                let drop = order.prefix(order.count - limit / 2)
-                for old in drop { sources.removeValue(forKey: old) }
-                order.removeFirst(drop.count)
+        lock.withLock {
+            if sources.updateValue(source, forKey: id) == nil {
+                order.append(id)
+                if order.count > limit {
+                    let drop = order.prefix(order.count - limit / 2)
+                    for old in drop { sources.removeValue(forKey: old) }
+                    order.removeFirst(drop.count)
+                }
             }
+            return id
         }
-        return id
     }
 
     private static func key(_ color: PlatformColor) -> String {
@@ -337,11 +325,7 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
         return String(format: "%.4f,%.4f,%.4f,%.4f", rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent)
     }
 
-    static func isRegistered(_ id: String) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return sources[id] != nil
-    }
+    static func isRegistered(_ id: String) -> Bool { source(id) != nil }
 
     func owns(_ name: String) -> Bool { name.hasPrefix(Self.qualifiedImagePrefix) }
 
@@ -349,12 +333,14 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
         pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
     }
 
+    private static func source(_ id: String) -> Source? { lock.withLock { sources[id] } }
+
     private func loadStatic(_ name: String, size: CGSize, scale: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
-        Self.lock.lock()
-        let source = Self.sources[String(name.dropFirst("emoji:".count))]
-        Self.lock.unlock()
         let signal: Signal<LoomPixelImage?, NoError>
-        switch source {
+        switch Self.source(String(name.dropFirst("emoji:".count))) {
+        case let .bundleImage(resource, tint):
+            deliver(Self.bundleImage(resource, size: size, tint: tint, scale: scale), true)
+            return nil
         case let .avatar(peer):
             guard let context else { return nil }
             let value = peer._asPeer()
@@ -365,9 +351,6 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: scale)
             signal = makeTopicIcon(resource.title, resource.iconColor)
                 |> map { $0.execute(arguments, $0.data)?.makeImage() }
-        case let .sticker(file, textColor, tint):
-            guard let context else { return nil }
-            signal = customEmojiImage(file, account: context.account, size: size, scale: scale, textColor: textColor, tint: tint)
         default:
             deliver(nil, true)
             return nil
@@ -381,74 +364,18 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
         return { disposable.dispose() }
     }
 
+    func extractFrames(from layout: LoomHostTextLayout, registrations: inout [FrameSourceRegistration],
+                       seen: inout [FrameSourceDescriptor: FrameSourceRegistration], still override: Bool? = nil) -> (layout: LoomHostTextLayout, emojis: [Value]) {
+        EmojiFrames.extractFrames(from: layout, context: context, registrations: &registrations, seen: &seen, still: override,
+                                  resolveFile: { [weak context] id in context?.inlinePacksContext.load(fileId: id) ?? .single(nil) }) { id in
+            guard case let .emoji(emoji, textColor, policy, _)? = Self.source(id) else { return nil }
+            return EmojiFrameEntry(fileId: emoji.fileId, file: emoji.file, textColor: textColor,
+                                   explicitColor: emoji.color, mode: policy.frameMode())
+        }
+    }
+
     func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        guard id.hasPrefix(Self.prefix) else { return fallback?.inlineMedia(id, size: size, tint: tint) }
-        return emojiMedia(id, size: size, fitContents: false)
-    }
-
-    func reactionLayer(_ source: String, size: CGSize) -> LoomHostedLayer? {
-        return emojiMedia(String(source.dropFirst(Self.reactionPrefix.count)), size: size, fitContents: true)
-    }
-
-    private func emojiMedia(_ id: String, size: CGSize, fitContents: Bool) -> (LoomInlineMedia & LoomHostedLayer)? {
-        Self.lock.lock()
-        let registered = Self.sources[id]
-        Self.lock.unlock()
-        if case let .bundleImage(resource, tint)? = registered {
-            return ChatLoomBundleMedia(resource: resource, tint: tint, size: size)
-        }
-        guard let source = registered, let context else { return nil }
-        guard case let .emoji(emoji, textColor, policy, checkStatus) = source else { return nil }
-        return LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size,
-                                                        playPolicy: policy, checkStatus: checkStatus, textColor: textColor, fitContents: fitContents)) {
-            [weak context] in context?.isLite(.emoji) == false
-        }
-    }
-}
-
-private extension LoomImage {
-    var layerContents: Any {
-        #if canImport(AppKit) && !LOOM_PORTABLE
-        return nsImage
-        #else
-        return precomposed(nil)
-        #endif
-    }
-}
-
-private final class ChatLoomBundleMedia: LoomSlotArtwork {
-    private let artwork = SimpleLayer()
-    private let natural: CGSize
-    private let resize: Bool
-
-    init?(resource: LocalBundleResource, tint: PlatformColor?, size: CGSize) {
-        guard let icon = TelegramVectorIcons.named(resource.name), icon.size.width > 0, icon.size.height > 0 else { return nil }
-        natural = icon.size
-        resize = resource.resize
-        super.init(playsMedia: false)
-        layer.masksToBounds = true
-        layer.addSublayer(artwork)
-        if let tint {
-            let mask = SimpleLayer()
-            mask.contents = icon.layerContents
-            artwork.backgroundColor = tint.cgColor
-            artwork.mask = mask
-        } else {
-            artwork.contents = icon.layerContents
-        }
-        layout(size, scale: System.backingScale)
-    }
-
-    private func layout(_ size: CGSize, scale: CGFloat) {
-        let fitted = resize ? natural.aspectFitted(size) : natural
-        artwork.frame = CGRect(x: (size.width - fitted.width) / 2, y: (size.height - fitted.height) / 2, width: fitted.width, height: fitted.height)
-        artwork.contentsScale = scale
-        artwork.mask?.frame = artwork.bounds
-        artwork.mask?.contentsScale = scale
-    }
-
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        layout(size, scale: scale)
+        fallback?.inlineMedia(id, size: size, tint: tint)
     }
 }
 

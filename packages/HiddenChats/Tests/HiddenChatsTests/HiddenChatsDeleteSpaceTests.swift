@@ -21,14 +21,13 @@ final class HiddenChatsDeleteSpaceTests: XCTestCase {
         self.store = HiddenSpaceStore(directory: self.root.appendingPathComponent("hidden-space", isDirectory: true), parameters: HiddenSpaceKDFParameters(memoryKiB: 64, iterations: 1, lanes: 1))
         try self.store.prepare()
         try self.store.adoptUniformSlots()
-        let postbox = try OfflineAccount.database(at: self.root.appendingPathComponent("postbox").path)
-        self.context = HiddenChatsContext(accountId: AccountRecordId(rawValue: 7), userId: EnginePeer.Id(1), postbox: postbox, account: nil)
+        let account = try OfflineAccount.open(at: self.root.appendingPathComponent("account").path).account
+        self.context = HiddenChatsContext(accountId: AccountRecordId(rawValue: 7), userId: EnginePeer.Id(1), engine: TelegramEngine(account: account), account: nil)
     }
 
     override func tearDown() {
         self.context = nil
-        OfflineAccount.drainDatabaseQueue()
-        try? FileManager.default.removeItem(at: self.root)
+        OfflineAccount.removeAccountDirectory(self.root)
     }
 
     private func finish<Failure>(_ signal: Signal<Never, Failure>) {

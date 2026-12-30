@@ -9,7 +9,6 @@ import LoomCore
 import LoomUI
 import OnDeviceSpeech
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -63,7 +62,7 @@ final class GalleryRecognitionTests: XCTestCase {
         return page
     }
 
-    private func show(id: MediaId? = nil, isLoaded: Bool = true) throws {
+    private func show(id: EngineMedia.Id? = nil, isLoaded: Bool = true) throws {
         let pixels = try XCTUnwrap(PlatformImage(width: 16, height: 16, pixels: PlatformPixels(premultipliedRGBA: Data(repeating: 255, count: 16 * 16 * 4)))?.cgImage)
         photo.set(.single((LoomImage(pixels, size: CGSize(width: 16, height: 16)), id)))
         if isLoaded { loaded.set(.single(Void())) }
@@ -142,12 +141,12 @@ final class GalleryRecognitionTests: XCTestCase {
 
     func testAnAnswerIsStoredForThePhotoAndNotForARotatedOne() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gallery-recognition-" + UUID().uuidString)
-        defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) } }
+        defer { OfflineAccount.removeAccountDirectory(folder) }
         engine = TelegramEngine(account: try OfflineAccount.open(at: folder.path).account)
         defer { engine = nil }
         helpers.found = [.sample(.text, "hello")]
-        let id = MediaId(namespace: Namespaces.Media.CloudImage, id: 1)
-        for (shown, asked) in [(id, 1), (id, 1), (nil, 2), (nil, 3)] as [(MediaId?, Int)] {
+        let id = EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 1)
+        for (shown, asked) in [(id, 1), (id, 1), (nil, 2), (nil, 3)] as [(EngineMedia.Id?, Int)] {
             try show(id: shown)
             let page = try page()
             wait("recognized") { self.recognized(page) != nil }

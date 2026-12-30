@@ -1032,7 +1032,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
 
 
     public func returnKeyAction() -> KeyHandlerResult {
-        if let currentEvent = Platform.current.input.currentEvent, state == .Edit, FastSettings.checkSendingAbility(for: currentEvent) {
+        if let currentEvent = Platform.current.input.currentEvent, state == .Edit, InterfaceRules.checkSendingAbility(for: currentEvent) {
             page?.handle("action", [.string("edit")])
             return .invoked
         }

@@ -1,8 +1,8 @@
 import PlatformServices
 import Foundation
 import HTMLBubblePolicy
-import Postbox
 import SwiftSignalKit
+import TelegramCore
 import WidgetSandbox
 import LoomCore
 
@@ -75,7 +75,7 @@ public final class HTMLWidgetStorage {
         }
     }
 
-    public func removeAll(basePath: String, peerId: PeerId? = nil) {
+    public func removeAll(basePath: String, peerId: EnginePeer.Id? = nil) {
         remove(peerId.map { .peer($0.toInt64()) } ?? .all, basePath: basePath)
     }
 
@@ -86,13 +86,13 @@ public final class HTMLWidgetStorage {
         }
     }
 
-    public func pruneDeletedMessages(postbox: Postbox, basePath: String) -> Disposable {
+    public func pruneDeletedMessages(engine: TelegramEngine, basePath: String) -> Disposable {
         let disposables = DisposableSet()
         let prune = { [weak self, weak disposables] in
             guard let self = self, let disposables = disposables, self.pruning.start(basePath: basePath, now: CFAbsoluteTimeGetCurrent()) else {
                 return
             }
-            disposables.add(self.deletedMessages(postbox: postbox, basePath: basePath).start(next: { [weak self] messages in
+            disposables.add(self.deletedMessages(engine: engine, basePath: basePath).start(next: { [weak self] messages in
                 guard !messages.isEmpty else {
                     return
                 }
@@ -105,13 +105,12 @@ public final class HTMLWidgetStorage {
         return disposables
     }
 
-    private func deletedMessages(postbox: Postbox, basePath: String) -> Signal<[HTMLWidgetMessage], NoError> {
+    private func deletedMessages(engine: TelegramEngine, basePath: String) -> Signal<[HTMLWidgetMessage], NoError> {
         let messages = HTMLWidgetFiles.messages(basePath: basePath)
-        guard !messages.isEmpty else {
-            return .complete()
-        }
-        return postbox.transaction { transaction -> [HTMLWidgetMessage] in
-            return messages.filter { !transaction.messageExists(id: MessageId(peerId: PeerId($0.peerId), namespace: $0.namespace, id: $0.id)) }
+        guard !messages.isEmpty else { return .complete() }
+        let ids = Set(messages.map { EngineMessage.Id(peerId: EnginePeer.Id($0.peerId), namespace: $0.namespace, id: $0.id) })
+        return engine.messages.existingLocalMessageIds(ids) |> map { existing in
+            messages.filter { !existing.contains(EngineMessage.Id(peerId: EnginePeer.Id($0.peerId), namespace: $0.namespace, id: $0.id)) }
         }
     }
 

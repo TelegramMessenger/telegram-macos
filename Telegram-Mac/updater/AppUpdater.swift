@@ -49,7 +49,7 @@ func updateApplication(sharedContext: SharedAccountContext?) {
     switch AppUpdater.loadingState {
     case let .readyToInstall(item):
         AppUpdater.cancelStaged()
-        installAppUpdate(version: item.versionTitle, notes: item.updateText, accounts: sharedContext?.activeAccountPostboxes ?? .single([])) {
+        installAppUpdate(version: item.versionTitle, notes: item.updateText, accounts: sharedContext?.activeAccountEngines ?? .single([])) {
             AppUpdater.driver?.install(withToolAndRelaunch: true)
         }
     case .installing: break

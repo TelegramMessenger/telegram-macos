@@ -251,7 +251,7 @@ extension ChatLoomDrawnCard {
             hostIDs[ObjectIdentifier(layout)] = batch.count
             batch.append((id, host))
         }
-        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
+        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: owner.images, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost) { admitted in
             owner.cardState.sweep(alive: owner.realizedKeys.union([key]))
             guard let spans = admitted.makeSpans() else { return .generationRejected }

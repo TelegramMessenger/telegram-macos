@@ -29,7 +29,7 @@ final class ChatDrawnReactionLandingTests: XCTestCase {
         func runFrames() { while !frames.isEmpty { frames.removeFirst()() } }
     }
 
-    private let messageId = MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), namespace: Namespaces.Message.Cloud, id: 10)
+    private let messageId = EngineMessage.Id(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)), namespace: Namespaces.Message.Cloud, id: 10)
     private let like: MessageReaction.Reaction = .builtin("👍")
     private let source = NSRect(x: 10, y: 400, width: 30, height: 30)
     private var key: Landing.Key { Landing.Key(messageId: messageId, value: like) }

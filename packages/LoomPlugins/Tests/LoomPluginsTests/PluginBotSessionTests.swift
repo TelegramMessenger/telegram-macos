@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 @_spi(LoomTools) import LoomUI
 import XCTest
 @testable import LoomPlugins
@@ -7,10 +6,9 @@ import XCTest
 final class PluginBotSessionTests: PluginBotTestCase {
     private typealias JSON = [String: Any]
     private func session(grants: Set<String>, transport: LoomPluginBotTransport?) throws -> (LoomPluginRegistry, LoomView) {
-        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-bot-", files: files(bot: bot), consent: grants)
+        let runtime = try pluginTestRuntime(LoomPluginPackage(files: files(bot: bot)), consent: grants)
         runtime.botTransport = transport
-        let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
-        let session = try runtime.open(item, context: .settings)
+        let session = try runtime.open(.settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         addTeardownBlock { _ = runtime; session.cancel() }
         return (runtime.registry, view)

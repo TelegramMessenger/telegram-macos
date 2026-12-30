@@ -1,7 +1,6 @@
 import ChatPermissions
 import Foundation
 import LoomCore
-import Postbox
 import RangeSet
 import Strings
 import SwiftSignalKit
@@ -349,26 +348,49 @@ public final class StorySubscriptionOrder {
 }
 
 struct StoryDependencies {
-    var peers: [EnginePeer.Id: Peer] = [:]
+    var peers: [EnginePeer.Id: EngineRawPeer] = [:]
     var cachedStories: [EngineStoryId: EngineStoryItem?] = [:]
+}
 
-    @inline(__always)
-    mutating func add(_ item: Stories.Item, transaction: Transaction) {
-        if let views = item.views {
-            for id in views.seenPeerIds {
-                if let peer = transaction.getPeer(id) { peers[peer.id] = peer }
-            }
-        }
+func loadStoryDependencies(engine: TelegramEngine, items: [Stories.Item], extraPeerIds: [EnginePeer.Id] = []) -> Signal<StoryDependencies, NoError> {
+    var peerIds = Set(extraPeerIds), storyIds = Set<EngineStoryId>()
+    for item in items {
+        if let views = item.views { peerIds.formUnion(views.seenPeerIds) }
         if case let .known(peerId, id, _) = item.forwardInfo {
-            if let peer = transaction.getPeer(peerId) { peers[peer.id] = peer }
-            let storyId = EngineStoryId(peerId: peerId, id: id)
-            cachedStories[storyId] = .some(getCachedStory(storyId: storyId, transaction: transaction))
+            peerIds.insert(peerId)
+            storyIds.insert(EngineStoryId(peerId: peerId, id: id))
         }
-        if let id = item.authorId, let peer = transaction.getPeer(id) { peers[peer.id] = peer }
+        if let id = item.authorId { peerIds.insert(id) }
         for area in item.mediaAreas {
-            if case let .channelMessage(_, message) = area, let peer = transaction.getPeer(message.peerId) {
-                peers[peer.id] = peer
+            if case let .channelMessage(_, message) = area { peerIds.insert(message.peerId) }
+        }
+    }
+    if peerIds.isEmpty && storyIds.isEmpty { return .single(StoryDependencies()) }
+    return engine.data.get(
+        EngineDataMap(peerIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init)),
+        EngineDataMap(storyIds.map(TelegramEngine.EngineData.Item.Peer.StoredStory.init))
+    ) |> mapToSignal { peersMap, storiesMap in
+        var peers = peersMap.compactMapValues { $0?._asPeer() }
+        var nestedIds = Set<EnginePeer.Id>()
+        for case let .item(item)? in storiesMap.values {
+            if let views = item.views { nestedIds.formUnion(views.seenPeerIds) }
+            if case let .known(peerId, _, _) = item.forwardInfo { nestedIds.insert(peerId) }
+            if let id = item.authorId { nestedIds.insert(id) }
+        }
+        nestedIds.subtract(peersMap.keys)
+        let extra: Signal<[EnginePeer.Id: EnginePeer?], NoError> = nestedIds.isEmpty
+            ? .single([:])
+            : engine.data.get(EngineDataMap(nestedIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init)))
+        return extra |> map { morePeers in
+            for (id, peer) in morePeers { if let peer { peers[id] = peer._asPeer() } }
+            var cachedStories: [EngineStoryId: EngineStoryItem?] = [:]
+            for storyId in storyIds {
+                let resolved: EngineStoryItem? = if let stored = storiesMap[storyId] ?? nil, case let .item(item) = stored {
+                    projectStoredStory(from: item, peers: peers, includeChannelReference: false)
+                } else { nil }
+                cachedStories[storyId] = .some(resolved)
             }
+            return StoryDependencies(peers: peers, cachedStories: cachedStories)
         }
     }
 }
@@ -410,89 +432,64 @@ public final class StoryContentContextImpl: StoryContentContext {
             
             source.account.viewTracker.refreshCanSendMessagesForPeerIds(peerIds: [peerId])
             
-            let inputKeys: [PostboxViewKey] = [
-                PostboxViewKey.basicPeer(peerId),
-                PostboxViewKey.cachedPeerData(peerId: peerId),
-                PostboxViewKey.storiesState(key: .peer(peerId)),
-                PostboxViewKey.storyItems(peerId: peerId),
-                PostboxViewKey.storiesState(key: .local)
-            ]
-            let combinedViewSignal = source.account.postbox.combinedView(keys: inputKeys)
-            let combinedInputs = combineLatest(
-                queue: .mainQueue(),
-                self.currentFocusedIdUpdatedPromise.get(),
-                combinedViewSignal,
-                source.prefersHighQuality
+            typealias Item = TelegramEngine.EngineData.Item.Peer
+            let dataSignal = source.engine.data.subscribe(
+                Item.Peer(id: peerId), Item.CachedData(id: peerId), Item.StoryState(id: peerId),
+                Item.StoryItems(id: peerId), Item.LocalStoryState()
             )
-            let resolvedSignal: Signal<PeerContextUpdate, NoError> = combinedInputs |> mapToSignal { _, views, preferHighQualityStories -> Signal<PeerContextUpdate, NoError> in
-                return Self.resolvePeerContextUpdate(
-                    postbox: source.account.postbox,
-                    peerId: peerId,
-                    views: views,
-                    preferHighQualityStories: preferHighQualityStories
-                )
-            }
-            let mainSignal: Signal<PeerContextUpdate, NoError> = resolvedSignal |> deliverOnMainQueue
-            self.disposable = mainSignal.startStrict(next: { [weak self] update in
+            let resolvedSignal = combineLatest(queue: .mainQueue(), self.currentFocusedIdUpdatedPromise.get(), dataSignal, source.prefersHighQuality)
+            |> mapToSignal { _, data, preferHighQualityStories -> Signal<PeerContextUpdate, NoError> in
+                Self.resolvePeerContextUpdate(engine: source.engine, peer: data.0, cachedPeerData: data.1, state: data.2, entries: data.3, localState: data.4, preferHighQualityStories: preferHighQualityStories)
+            } |> deliverOnMainQueue
+            self.disposable = resolvedSignal.startStrict(next: { [weak self] update in
                 self?.applyPeerContextUpdate(update, peerId: peerId, loadIds: loadIds)
             })
         }
 
         private struct PeerContextUpdate {
-            let views: CombinedView
-            let peers: [EnginePeer.Id: Peer]
+            let peer: EnginePeer?
+            let cachedPeerData: EngineCachedPeerData?
+            let state: Stories.PeerState?
+            let entries: [EngineStoredStoryEntry]
+            let localState: Stories.LocalState?
+            let peers: [EnginePeer.Id: EngineRawPeer]
             let pendingForwardsInfo: [Int64: EngineStoryItem.ForwardInfo]
             let forwardInfoStories: [EngineStoryId: EngineStoryItem?]
             let preferHighQualityStories: Bool
         }
 
         private static func resolvePeerContextUpdate(
-            postbox: Postbox,
-            peerId: EnginePeer.Id,
-            views: CombinedView,
+            engine: TelegramEngine, peer: EnginePeer?, cachedPeerData: EngineCachedPeerData?,
+            state: Stories.PeerState?, entries: [EngineStoredStoryEntry], localState: Stories.LocalState?,
             preferHighQualityStories: Bool
         ) -> Signal<PeerContextUpdate, NoError> {
-            return postbox.transaction { transaction -> PeerContextUpdate in
-                var dependencies = StoryDependencies()
-                if let itemsView = views.views[PostboxViewKey.storyItems(peerId: peerId)] as? StoryItemsView {
-                    for item in itemsView.items {
-                        if case let .item(value)? = item.value.get(Stories.StoredItem.self) {
-                            dependencies.add(value, transaction: transaction)
-                        }
-                    }
-                }
-
+            let items: [Stories.Item] = entries.compactMap {
+                guard case let .item(value)? = $0.value.get(Stories.StoredItem.self) else { return nil }
+                return value
+            }
+            let pendingPeerIds = (localState?.items ?? []).compactMap { $0.forwardInfo?.peerId }
+            return loadStoryDependencies(engine: engine, items: items, extraPeerIds: pendingPeerIds) |> map { dependencies in
                 var pendingForwardsInfo: [Int64: EngineStoryItem.ForwardInfo] = [:]
-                if let stateView = views.views[PostboxViewKey.storiesState(key: .local)] as? StoryStatesView, let localState = stateView.value?.get(Stories.LocalState.self) {
-                    for item in localState.items {
-                        if let forwardInfo = item.forwardInfo, let peer = transaction.getPeer(forwardInfo.peerId) {
-                            pendingForwardsInfo[item.randomId] = .known(peer: EnginePeer(peer), storyId: forwardInfo.storyId, isModified: forwardInfo.isModified)
-                        }
+                for item in localState?.items ?? [] {
+                    if let forwardInfo = item.forwardInfo, let peer = dependencies.peers[forwardInfo.peerId] {
+                        pendingForwardsInfo[item.randomId] = .known(peer: EnginePeer(peer), storyId: forwardInfo.storyId, isModified: forwardInfo.isModified)
                     }
                 }
-
                 return PeerContextUpdate(
-                    views: views,
-                    peers: dependencies.peers,
-                    pendingForwardsInfo: pendingForwardsInfo,
-                    forwardInfoStories: dependencies.cachedStories,
-                    preferHighQualityStories: preferHighQualityStories
+                    peer: peer, cachedPeerData: cachedPeerData, state: state, entries: entries, localState: localState,
+                    peers: dependencies.peers, pendingForwardsInfo: pendingForwardsInfo,
+                    forwardInfoStories: dependencies.cachedStories, preferHighQualityStories: preferHighQualityStories
                 )
             }
         }
 
         private func applyPeerContextUpdate(_ update: PeerContextUpdate, peerId: EnginePeer.Id, loadIds: @escaping ([StoryKey]) -> Void) {
-            let views = update.views
-            guard let peerView = views.views[PostboxViewKey.basicPeer(peerId)] as? BasicPeerView,
-                  let stateView = views.views[PostboxViewKey.storiesState(key: .peer(peerId))] as? StoryStatesView,
-                  let peerStoryItemsView = views.views[PostboxViewKey.storyItems(peerId: peerId)] as? StoryItemsView,
-                  let peer = peerView.peer.flatMap(EnginePeer.init) else { return }
+            guard let peer = update.peer else { return }
 
             syncForwardInfoStories(update.forwardInfoStories, into: &currentForwardInfoStories, engine: source.engine)
 
-            let cachedPeerData = (views.views[PostboxViewKey.cachedPeerData(peerId: peerId)] as? CachedPeerDataView)?.cachedPeerData
-            let user = cachedPeerData as? CachedUserData
-            let channel = cachedPeerData as? CachedChannelData
+            let user = update.cachedPeerData as? CachedUserData
+            let channel = update.cachedPeerData as? CachedChannelData
             let additionalPeerData = StoryContentContextState.AdditionalPeerData(
                 areVoiceMessagesAvailable: user?.voiceMessagesAvailable ?? true,
                 canViewStats: channel?.flags.contains(.canViewStats) ?? false,
@@ -503,14 +500,14 @@ public final class StoryContentContextImpl: StoryContentContext {
                 canAvoidRestrictions: canBypassChatRestrictions(channel),
                 paidMessage: channel == nil ? user?.sendPaidMessageStars : (peer._asPeer() as? TelegramChannel)?.sendPaidMessageStars
             )
-            let state = stateView.value?.get(Stories.PeerState.self)
+            let state = update.state
 
-            var mappedItems: [EngineStoryItem] = peerStoryItemsView.items.compactMap { item in
+            var mappedItems: [EngineStoryItem] = update.entries.compactMap { item in
                 guard case let .item(value) = item.value.get(Stories.StoredItem.self) else { return nil }
                 return projectStoredStory(from: value, peers: update.peers, includeChannelReference: true)
             }
-            var totalCount = peerStoryItemsView.items.count
-            if let localState = (views.views[PostboxViewKey.storiesState(key: .local)] as? StoryStatesView)?.value?.get(Stories.LocalState.self) {
+            var totalCount = update.entries.count
+            if let localState = update.localState {
                 for item in localState.items {
                     let matches: Bool
                     switch item.target {
@@ -561,12 +558,12 @@ public final class StoryContentContextImpl: StoryContentContext {
             if let focusedIndex {
                 let mappedItem = mappedItems[focusedIndex]
                 storedFocusedId = mappedItem.id
-                let mappedFocusedIndex = peerStoryItemsView.items.firstIndex(where: { $0.id == mappedItem.id })
+                let mappedFocusedIndex = update.entries.firstIndex(where: { $0.id == mappedItem.id })
                 if let mappedFocusedIndex {
                     let lo = max(0, mappedFocusedIndex - 2)
-                    let hi = min(peerStoryItemsView.items.count - 1, mappedFocusedIndex + 2)
+                    let hi = min(update.entries.count - 1, mappedFocusedIndex + 2)
                     let loadKeys: [StoryKey] = (lo ... hi).compactMap { index in
-                        guard let item = peerStoryItemsView.items[index].value.get(Stories.StoredItem.self), case .placeholder = item else { return nil }
+                        guard let item = update.entries[index].value.get(Stories.StoredItem.self), case .placeholder = item else { return nil }
                         return StoryKey(peerId: peerId, id: item.id)
                     }
                     if !loadKeys.isEmpty { loadIds(loadKeys) }
@@ -837,7 +834,7 @@ public final class StoryContentContextImpl: StoryContentContext {
     }
 }
 
-func projectStoredStory(from item: Stories.Item, peers: [EnginePeer.Id: Peer], includeChannelReference: Bool) -> EngineStoryItem? {
+func projectStoredStory(from item: Stories.Item, peers: [EnginePeer.Id: EngineRawPeer], includeChannelReference: Bool) -> EngineStoryItem? {
     guard let media = item.media else { return nil }
     var forward = item.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, peers: peers) }
     if includeChannelReference, forward == nil {
@@ -852,53 +849,26 @@ func projectStoredStory(from item: Stories.Item, peers: [EnginePeer.Id: Peer], i
 }
 
 @inline(__always)
-private func projectStoredStory(from item: Stories.Item, media: Media, resolveForward: () -> EngineStoryItem.ForwardInfo?, peer: (EnginePeer.Id) -> Peer?) -> EngineStoryItem {
+private func projectStoredStory(from item: Stories.Item, media: EngineRawMedia, resolveForward: () -> EngineStoryItem.ForwardInfo?, peer: (EnginePeer.Id) -> EngineRawPeer?) -> EngineStoryItem {
     return EngineStoryItem(
-        id: item.id,
-        timestamp: item.timestamp,
-        expirationTimestamp: item.expirationTimestamp,
-        media: EngineMedia(media),
-        alternativeMediaList: item.alternativeMediaList.compactMap(EngineMedia.init),
-        mediaAreas: item.mediaAreas,
-        text: item.text,
-        entities: item.entities,
+        id: item.id, timestamp: item.timestamp, expirationTimestamp: item.expirationTimestamp,
+        media: EngineMedia(media), alternativeMediaList: item.alternativeMediaList.compactMap(EngineMedia.init),
+        mediaAreas: item.mediaAreas, text: item.text, entities: item.entities,
         views: item.views.flatMap { views in
-            return EngineStoryItem.Views(
-                seenCount: views.seenCount,
-                reactedCount: views.reactedCount,
-                forwardCount: views.forwardCount,
-                seenPeers: views.seenPeerIds.compactMap { id -> EnginePeer? in
-                    return peer(id).flatMap(EnginePeer.init)
-                },
-                reactions: views.reactions,
-                hasList: views.hasList
+            EngineStoryItem.Views(
+                seenCount: views.seenCount, reactedCount: views.reactedCount, forwardCount: views.forwardCount,
+                seenPeers: views.seenPeerIds.compactMap { peer($0).flatMap(EnginePeer.init) },
+                reactions: views.reactions, hasList: views.hasList
             )
         },
         privacy: item.privacy.flatMap(EngineStoryPrivacy.init),
-        isPinned: item.isPinned,
-        isExpired: item.isExpired,
-        isPublic: item.isPublic,
-        isPending: false,
-        isCloseFriends: item.isCloseFriends,
-        isContacts: item.isContacts,
-        isSelectedContacts: item.isSelectedContacts,
-        isForwardingDisabled: item.isForwardingDisabled,
-        isEdited: item.isEdited,
-        isMy: item.isMy,
-        myReaction: item.myReaction,
-        forwardInfo: resolveForward(),
+        isPinned: item.isPinned, isExpired: item.isExpired, isPublic: item.isPublic, isPending: false,
+        isCloseFriends: item.isCloseFriends, isContacts: item.isContacts, isSelectedContacts: item.isSelectedContacts,
+        isForwardingDisabled: item.isForwardingDisabled, isEdited: item.isEdited, isMy: item.isMy,
+        myReaction: item.myReaction, forwardInfo: resolveForward(),
         music: item.music.flatMap(EngineMedia.init),
-        author: item.authorId.flatMap { peer($0).flatMap(EnginePeer.init) },
-        folderIds: item.folderIds
+        author: item.authorId.flatMap { peer($0).flatMap(EnginePeer.init) }, folderIds: item.folderIds
     )
-}
-
-private func getCachedStory(storyId: EngineStoryId, transaction: Transaction) -> EngineStoryItem? {
-    guard let entry = transaction.getStory(id: storyId)?.get(Stories.StoredItem.self),
-          case let .item(item) = entry, let media = item.media else { return nil }
-    return projectStoredStory(from: item, media: media, resolveForward: {
-        item.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, transaction: transaction) }
-    }, peer: transaction.getPeer)
 }
 
 public func storyVideoPreloadRange(_ file: TelegramMediaFile) -> (Range<Int64>, EngineMediaBoxFetchPriority)? {

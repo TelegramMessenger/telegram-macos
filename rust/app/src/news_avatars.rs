@@ -1,6 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, border, find, keep};
 use std::sync::Mutex;
-use telegram_news_avatars::{Avatar, FeedRuns, Placed, PlacedRow, Row, place_run};
+use telegram_news_avatars::{Avatar, FeedRuns, Row};
 
 const MAX_ROWS: usize = 1 << 20;
 
@@ -9,7 +9,6 @@ border! {
 }
 
 border! {
-    fill telegram_news_avatars_place = place;
     fill telegram_news_avatars_rebuild = rebuild;
     fill telegram_news_avatars_scroll = scroll;
     fill telegram_news_avatars_suspend = suspend;
@@ -99,60 +98,6 @@ pub fn open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         };
         Some(Mutex::new(state))
     })
-}
-
-pub fn place(_: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Some(mut reader) = Reader::new(input) else {
-        return false;
-    };
-    let Some(mut writer) = Writer::new(output) else {
-        return false;
-    };
-    let (Some(viewport_top), Some(inset), Some(run_count)) =
-        (reader.f64(), reader.f64(), reader.count(1))
-    else {
-        return false;
-    };
-    let mut rows = Vec::new();
-    for _ in 0..run_count {
-        let Some(row_count) = reader.count(5) else {
-            return false;
-        };
-        rows.clear();
-        rows.reserve(row_count);
-        for _ in 0..row_count {
-            let (Some(top), Some(height), Some(gallery_top), Some(gallery_height), Some(gallery_offset)) = (
-                reader.f64(),
-                reader.f64(),
-                reader.f64(),
-                reader.f64(),
-                reader.f64(),
-            ) else {
-                return false;
-            };
-            rows.push(PlacedRow {
-                top,
-                height,
-                gallery_top,
-                gallery_height,
-                gallery_offset,
-            });
-        }
-        let (tag, owner, x, y) = match place_run(&rows, viewport_top, inset) {
-            None => (0u64, 0u64, 0.0, 0.0),
-            Some(Placed::Own(x)) => (1, 0, x, 0.0),
-            Some(Placed::End(x)) => (2, 0, x, 0.0),
-            Some(Placed::Pinned { owner, x, y }) => (3, owner as u64, x, y),
-        };
-        if writer.push(tag).is_none()
-            || writer.push(owner).is_none()
-            || writer.push_f64(x).is_none()
-            || writer.push_f64(y).is_none()
-        {
-            return false;
-        }
-    }
-    reader.is_empty()
 }
 
 pub fn rebuild(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -299,37 +244,7 @@ mod tests {
     }
 
     #[test]
-    fn place_and_session_round_trip() {
-        let input = words_as_bytes(&[
-            101.0f64.to_bits(),
-            50.0f64.to_bits(),
-            1,
-            3,
-            100.0f64.to_bits(),
-            200.0f64.to_bits(),
-            100.0f64.to_bits(),
-            0.0f64.to_bits(),
-            0.0f64.to_bits(),
-            300.0f64.to_bits(),
-            300.0f64.to_bits(),
-            300.0f64.to_bits(),
-            0.0f64.to_bits(),
-            0.0f64.to_bits(),
-            600.0f64.to_bits(),
-            100.0f64.to_bits(),
-            600.0f64.to_bits(),
-            0.0f64.to_bits(),
-            0.0f64.to_bits(),
-        ]);
-        let mut out = vec![0u8; 4 * 8];
-        assert!(place(0, &input, &mut out));
-        assert_eq!(word_at(&out, 0), 3);
-        assert_eq!(word_at(&out, 1), 0);
-        assert_eq!(f64::from_bits(word_at(&out, 2)), 0.0);
-        assert_eq!(f64::from_bits(word_at(&out, 3)), 62.0);
-        assert!(!place(0, &[1, 2, 3], &mut out));
-        assert!(!place(0, &input, &mut out[..8]));
-
+    fn session_round_trip() {
         let opened = open(0, &[]);
         let text = format!("{opened:?}");
         let id: u64 = text.split(['{', ':', ',']).nth(2).unwrap().trim().parse().unwrap();
@@ -350,6 +265,8 @@ mod tests {
             0.0f64.to_bits(),
         ]);
         let mut reb_out = vec![0u8; (1 + 2 * 6) * 8];
+        assert!(!rebuild(id, &[1, 2, 3], &mut reb_out));
+        assert!(!rebuild(id, &reb_in, &mut [0; 8]));
         assert!(rebuild(id, &reb_in, &mut reb_out));
         assert_eq!(word_at(&reb_out, 0), 0);
         assert_eq!(word_at(&reb_out, 1), 2);

@@ -3,7 +3,6 @@ import LoomAppKit
 #endif
 import Colors
 import Foundation
-import LoomUI
 import TelegramCore
 import XCTest
 @testable import InputView

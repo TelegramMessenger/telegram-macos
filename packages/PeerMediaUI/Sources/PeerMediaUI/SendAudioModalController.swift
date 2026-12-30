@@ -183,7 +183,7 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
             if let player = APController.current(context), player.currentSong?.resource.id == file.resource.id { _ = player.playOrPause(); return }
             let (title, performer) = file.musicText
             let wrapper = APSingleWrapper(resource: file.resource, name: title, performer: performer, duration: file.duration, id: file.fileId, file: file)
-            let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: FastSettings.volumeRate)
+            let player = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, volume: DeviceSettings.volumeRate)
             player.show()
             player.start()
         }

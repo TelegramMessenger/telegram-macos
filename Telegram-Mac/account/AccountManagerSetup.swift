@@ -1,7 +1,6 @@
 import Foundation
 import Security
 import TelegramCore
-import Postbox
 import PasscodeCore
 import PlatformServices
 import BuildConfig
@@ -322,7 +321,7 @@ func configureDatabaseDeviceKey() {
     }, owner: owner)
 }
 
-func migrateLegacyAccountPasscode(_ challenge: PostboxAccessChallengeData, encryption: AppEncryptionParameters, migrated: (String) -> Void = { _ in }) -> Bool {
+func migrateLegacyAccountPasscode(_ challenge: EnginePostboxAccessChallengeData, encryption: AppEncryptionParameters, migrated: (String) -> Void = { _ in }) -> Bool {
     let value: String
     switch challenge {
     case let .numericalPassword(current), let .plaintextPassword(current):
@@ -381,7 +380,7 @@ func makeAccountManagerAccessChallenge(basePath: String, isTemporary: Bool, isRe
                 return nil
             }
         }
-        let challenge: PostboxAccessChallengeData = hasPasscode ? .plaintextPassword(value: "") : .none
+        let challenge: EnginePostboxAccessChallengeData = hasPasscode ? .plaintextPassword(value: "") : .none
         return challenge
     }, finishInitialization: {
         guard #available(macOS 10.15, *), isMainProcess else {
@@ -397,7 +396,7 @@ enum AccountsMetadataAccess: Equatable {
     case blocked(AppEncryptionStatus)
 }
 
-func accountsMetadataAccess(deviceKey: DatabaseDeviceKeyStatus, database: ValueBoxDatabaseKeyState, guardDatabase: ValueBoxDatabaseKeyState, owner: Bool, deviceKeyVerified: () -> Bool, plaintextEnvelopeStatus: (() -> AppEncryptionStatus)? = nil) -> AccountsMetadataAccess {
+func accountsMetadataAccess(deviceKey: DatabaseDeviceKeyStatus, database: EngineValueBoxDatabaseKeyState, guardDatabase: EngineValueBoxDatabaseKeyState, owner: Bool, deviceKeyVerified: () -> Bool, plaintextEnvelopeStatus: (() -> AppEncryptionStatus)? = nil) -> AccountsMetadataAccess {
     let states = [database, guardDatabase]
     for state in states {
         if case .unavailable = state {

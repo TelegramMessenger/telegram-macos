@@ -27,7 +27,7 @@ extension ChatController {
                 guard let self else { return }
                 self.entertainmentUpdateScheduled = false
                 guard self.context.bindings.rootNavigation().controller === self.page else { return }
-                self.context.bindings.panes?.focusEmoji(FastSettings.sidebarShown, animated: false)
+                self.context.bindings.panes?.focusEmoji(DeviceSettings.sidebarShown, animated: false)
             }
         }
 
@@ -355,9 +355,10 @@ extension ChatController {
             }()
             tempImportersContext = current
             run(.joinRequests, (current.state |> filter { !$0.isLoadingMore } |> deliverOnMainQueue).start(next: { [weak self] state in
-                let check = FastSettings.canBeShownPendingRequests(state.importers.compactMap { $0.peer.peer?.id }, for: peerId, account: accountId)
+                guard let self else { return }
+                let check = AccountPreferences(self.context.account.id.int64).canBeShownPendingRequests(state.importers.compactMap { $0.peer.peer?.id }, for: peerId)
                 if check || state.importers.isEmpty {
-                    self?.chatInteraction.update { $0.withUpdatedInviteRequestsPendingPeers(state.importers) }
+                    self.chatInteraction.update { $0.withUpdatedInviteRequestsPendingPeers(state.importers) }
                 }
             }))
         } else if value.inviteRequestsPending == nil || value.inviteRequestsPending == 0 {

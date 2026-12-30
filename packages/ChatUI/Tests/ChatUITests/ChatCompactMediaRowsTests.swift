@@ -1,4 +1,5 @@
 import InAppSettings
+import PlatformServices
 import TelegramCore
 import TelegramMedia
 @testable import ChatUI
@@ -7,19 +8,19 @@ extension ChatHistoryMediaModeTests {
     func testGameMessagePreviewsEligibilityAndButtonRows() throws {
         try cardContext { context, peer, interaction in
             installPreviewHooks()
-            let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 9_300_001),
+            let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 9_300_001),
                                            representations: [.init(dimensions: PixelDimensions(width: 640, height: 360), resource: LocalFileMediaResource(fileId: 9_300_001), progressiveSizes: [], immediateThumbnailData: nil)],
                                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-            let anim = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_300_020), resource: LocalFileMediaResource(fileId: 9_300_020), mimeType: "video/mp4", size: 2048,
+            let anim = makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 9_300_020), resource: LocalFileMediaResource(fileId: 9_300_020), mimeType: "video/mp4", size: 2048,
                                              attributes: [.Animated, .Video(duration: 2, size: PixelDimensions(width: 400, height: 300), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
             let imgGame = TelegramMediaGame(gameId: 9_300_010, accessHash: 1, name: "labgame", title: "Lab Game", description: "Tap bars", image: photo, file: nil)
             let bareGame = TelegramMediaGame(gameId: 9_300_011, accessHash: 1, name: "labgame", title: "Lab Game", description: "Tap bars", image: nil, file: nil)
             let animGame = TelegramMediaGame(gameId: 9_300_012, accessHash: 1, name: "animgame", title: "Anim Game", description: "Animated", image: nil, file: anim)
 
-            func gameMsg(_ game: TelegramMediaGame, text: String = "", action: ReplyMarkupButtonAction = .callback(requiresPassword: false, data: MemoryBuffer())) -> Message {
+            func gameMsg(_ game: TelegramMediaGame, text: String = "", action: ReplyMarkupButtonAction = .callback(requiresPassword: false, data: EngineMemoryBuffer())) -> EngineRawMessage {
                 let play = ReplyMarkupMessageAttribute(rows: [.init(buttons: [.init(title: "Play", titleWhenForwarded: nil, action: action, style: nil)])], flags: [.inline], placeholder: nil)
-                return makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
-                                           flags: [.Incoming], author: peer, text: text, attributes: [play], media: [game], peers: SimpleDictionary([peer.id: peer]))
+                return makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+                                           flags: [.Incoming], author: peer, text: text, attributes: [play], media: [game], peers: EngineSimpleDictionary([peer.id: peer]))
             }
             guard case let .content(content)? = ChatCompactTextEntry.webpage(gameMsg(imgGame), allowsPreview: true) else { return XCTFail("game has preview") }
             XCTAssertTrue(content.websiteName == "Lab Game" && content.title == nil && content.text == "Tap bars" && content.image != nil)
@@ -32,7 +33,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertNotNil(ChatWebpagePreview(c, message: msg).kind)
             }
             for game in [imgGame, bareGame, animGame] {
-                for action in [ReplyMarkupButtonAction.callback(requiresPassword: false, data: MemoryBuffer()), .openWebApp] {
+                for action in [ReplyMarkupButtonAction.callback(requiresPassword: false, data: EngineMemoryBuffer()), .openWebApp] {
                     let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: bubbleTestEntry(gameMsg(game, action: action), isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
                     _ = item.makeSize(460, oldWidth: 0)
                     let preview = try XCTUnwrap(item.webpageLayout)
@@ -58,8 +59,8 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(Set((1 ... 64).map { SlotMachineValue(rawValue: Int32($0)) }).count, 64)
 
         try cardContext { _, peer, interaction in
-            func diceMsg(_ emoji: String, _ value: Int32?) -> Message {
-                makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [TelegramMediaDice(emoji: emoji, value: value)], peers: SimpleDictionary([peer.id: peer]))
+            func diceMsg(_ emoji: String, _ value: Int32?) -> EngineRawMessage {
+                makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [TelegramMediaDice(emoji: emoji, value: value)], peers: EngineSimpleDictionary([peer.id: peer]))
             }
             for value in [nil, 1, 64] as [Int32?] {
                 let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(diceMsg(slotsEmoji, value), isRead: false), interaction: interaction, presentation: theme))
@@ -77,36 +78,54 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private func drawnSticker(_ message: Message, _ interaction: ChatInteraction) throws -> (LoomView, InlineStickerItemLayer) {
-        let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
-        _ = item.makeSize(460, oldWidth: 0)
-        let owner = ChatLoomDrawnRows(textOffset: 0); owner.rowItem = { _ in item }
-        let player = ChatLoomDrawnStickerPlayer(owner: owner, key: 1)
-        let media = Node(kind: .media, props: [Prop(.image, .constant(.string("sticker"))), Prop(.maxWidth, .constant(.string("infinity"))), Prop(.maxHeight, .constant(.string("infinity")))])
-        let host = LoomView(document: Document(nodes: [media]), frame: CGRect(x: 0, y: 0, width: 200, height: 200), layers: { _ in player }, trust: .app)
-        host.updateNow()
-        return (host, try XCTUnwrap(player.layer.sublayers?.compactMap { $0 as? InlineStickerItemLayer }.first))
-    }
-
-    func testDrawnStickerKnowsTheViewThatHostsItsPlayer() throws {
-        try cardContext { _, peer, interaction in
-            let file = localTestFile(9_300_040, mime: "application/x-tgsticker", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
-            let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: SimpleDictionary([peer.id: peer]))
-            let (host, sticker) = try drawnSticker(message, interaction)
-            XCTAssertTrue(sticker.superview === host)
+    private final class StickerSource: FrameSourceProviding {
+        weak var token: FrameSourceRegistration?
+        func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? {
+            let next = FrameSourceRegistration(key: descriptor.contentId, onRelease: {})
+            token = next
+            return next
         }
+        func resolve(_ prefix: String, _ resolver: @escaping (String) -> FrameSourceResolved?) {}
+        func open(_ key: String) {}
+        func close(_ key: String) {}
+        func attach(_ sink: FrameSourceSink?) {}
+        func frames(_ request: UInt64, key: String, first: Int, count: Int, step: Int, width: Int32, height: Int32) {}
     }
 
     func testDrawnStickerPlaysOnceWithLoopingSwitchedOff() throws {
         try cardContext { context, peer, interaction in
+            let source = StickerSource(), previous = FrameSource.shared
+            FrameSource.install(source)
+            defer { FrameSource.install(previous) }
             defer { context.autoplayMedia = .defaultSettings }
             let file = localTestFile(9_300_041, mime: "application/x-tgsticker", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
-            let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: SimpleDictionary([peer.id: peer]))
+            let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: EngineSimpleDictionary([peer.id: peer]))
+            let rows = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
+            _ = rows.inlineEmoji.attach(context: context, fallback: nil)
+            let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
+            _ = item.makeSize(460, oldWidth: 0)
+            rows.rowItem = { _ in item }
             for loops in [true, false] {
                 context.autoplayMedia = AutoplayMediaPreferences.defaultSettings.with(\.loopAnimatedStickers, loops)
-                let (_, sticker) = try drawnSticker(message, interaction)
-                let policy = Mirror(reflecting: sticker).children.first { $0.label == "playPolicy" }?.value as? LottiePlayPolicy
-                XCTAssertEqual(policy, loops ? .loop : .onceEnd)
+                let expected = "frames:emoji/9300041:" + (loops ? "loop" : "once:end=last") + ":rate=30"
+                let sticker = ChatLoomDrawnElement.sticker("rt", file, CGRect(x: 0, y: 0, width: 80, height: 50))
+                XCTAssertEqual(sticker.frame, CGRect(x: 15, y: 0, width: 50, height: 50))
+                rows.images.beginScope()
+                let preview = ChatLoomDrawnElement.values([sticker, sticker], names: [String]()[...], key: 7, images: rows.images)
+                XCTAssertEqual(preview.asList?.compactMap { value -> String? in
+                    guard case let .record(fields) = value else { return nil }
+                    return fields["n"]?.asString
+                }, [expected, expected])
+                XCTAssertEqual(rows.images.frameRegistrations.count, 1)
+                _ = rows.images.endScope()
+                XCTAssertNil(source.token)
+                let lifetime = NSObject()
+                rows.begin(lifetime, key: 7, revision: 1, palette: LoomTheme.light.identity, candidate: .sticker(item.drawnSticker(textOffset: 0)))
+                guard case let .record(row) = rows.registration(for: 7)?.value, case let .record(media) = row["media"]?.asList?.first else { return XCTFail("Missing page sticker") }
+                XCTAssertEqual(media["s"]?.asString, expected)
+                XCTAssertNotNil(source.token)
+                rows.end(lifetime)
+                XCTAssertNil(source.token)
             }
         }
     }
@@ -115,16 +134,16 @@ extension ChatHistoryMediaModeTests {
         try cardContext { _, peer, interaction in
             let size = CGSize(width: 460, height: 0)
             let target = bubbleMessage(id: 5, flags: [.Incoming], peer: peer, author: peer, media: [])
-            func groupMsg(_ id: Int32, info: MessageGroupInfo, media: Media, text: String, reply: Bool = false) -> Message {
-                let attrs: [MessageAttribute] = reply ? [ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)] : []
-                return makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: Int64(info.stableId), groupInfo: info,
-                                           timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: text, attributes: attrs, media: [media], peers: SimpleDictionary([peer.id: peer]),
-                                           associatedMessages: reply ? SimpleDictionary([target.id: target]) : SimpleDictionary(), associatedMessageIds: reply ? [target.id] : [])
+            func groupMsg(_ id: Int32, info: EngineMessage.GroupInfo, media: EngineRawMedia, text: String, reply: Bool = false) -> EngineRawMessage {
+                let attrs: [EngineMessage.Attribute] = reply ? [ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)] : []
+                return makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: Int64(info.stableId), groupInfo: info,
+                                           timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: text, attributes: attrs, media: [media], peers: EngineSimpleDictionary([peer.id: peer]),
+                                           associatedMessages: reply ? EngineSimpleDictionary([target.id: target]) : EngineSimpleDictionary(), associatedMessageIds: reply ? [target.id] : [])
             }
-            func grouped(_ msgs: [Message], info: MessageGroupInfo, render: ChatItemRenderType) -> ChatHistoryEntry {
+            func grouped(_ msgs: [EngineRawMessage], info: EngineMessage.GroupInfo, render: ChatItemRenderType) -> ChatHistoryEntry {
                 .groupedPhotos(msgs.map { .MessageEntry($0, $0.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()) }, groupInfo: info)
             }
-            let (musicInfo, fileInfo) = (MessageGroupInfo(stableId: 31), MessageGroupInfo(stableId: 41))
+            let (musicInfo, fileInfo) = (EngineMessage.GroupInfo(stableId: 31), EngineMessage.GroupInfo(stableId: 41))
             func musicAlbum(caption: Bool, reply: Bool, render: ChatItemRenderType) -> ChatHistoryEntry {
                 let m0 = groupMsg(20, info: musicInfo, media: localTestFile(20, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track 20", performer: "Band", waveform: nil), .FileName(fileName: "t20.mp3")]), text: "", reply: reply)
                 let m1 = groupMsg(21, info: musicInfo, media: localTestFile(21, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track 21", performer: "Band", waveform: nil), .FileName(fileName: "t21.mp3")]), text: caption ? "Album caption" : "")
@@ -163,8 +182,8 @@ extension ChatHistoryMediaModeTests {
         try cardContext { context, peer, interaction in
             context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
             let size = CGSize(width: 460, height: 0)
-            let reactionAttrs: [MessageAttribute] = [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .custom(1), count: 1, chosenOrder: 0)], recentPeers: [], topPeers: [])]
-            func entry(_ msg: Message, _ render: ChatItemRenderType = .bubble) -> ChatHistoryEntry {
+            let reactionAttrs: [EngineMessage.Attribute] = [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .custom(1), count: 1, chosenOrder: 0)], recentPeers: [], topPeers: [])]
+            func entry(_ msg: EngineRawMessage, _ render: ChatItemRenderType = .bubble) -> ChatHistoryEntry {
                 .MessageEntry(msg, msg.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
             }
 
@@ -174,9 +193,9 @@ extension ChatHistoryMediaModeTests {
             let sticker = localTestFile(11, mime: "video/webm", attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil), .ImageSize(size: dims), .Video(duration: 2, size: dims, flags: [], preloadSize: nil, coverTime: nil, videoCodec: "vp9")])
             let replyAttr = ReplyMessageAttribute(messageId: target.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
             func stickerRow(_ reacted: Bool) throws -> ChatCompactStickerItem {
-                let msg = makeChatTestMessage(stableId: 6, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 6), timestamp: 1_800_000_000, author: author,
-                                              attributes: [replyAttr] + (reacted ? reactionAttrs : []), media: [sticker], peers: SimpleDictionary([peer.id: peer, author.id: author]),
-                                              associatedMessages: SimpleDictionary([target.id: target]), associatedMessageIds: [target.id])
+                let msg = makeChatTestMessage(stableId: 6, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 6), timestamp: 1_800_000_000, author: author,
+                                              attributes: [replyAttr] + (reacted ? reactionAttrs : []), media: [sticker], peers: EngineSimpleDictionary([peer.id: peer, author.id: author]),
+                                              associatedMessages: EngineSimpleDictionary([target.id: target]), associatedMessageIds: [target.id])
                 let item = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(msg), interaction: interaction, presentation: theme))
                 _ = item.makeSize(460, oldWidth: 0)
                 return item
@@ -189,7 +208,7 @@ extension ChatHistoryMediaModeTests {
 
             let music = localTestFile(1, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
             let round = localTestFile(2, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
-            for (media, isRound) in [(music as Media, false), (round as Media, true)] {
+            for (media, isRound) in [(music as EngineRawMedia, false), (round as EngineRawMedia, true)] {
                 for render: ChatItemRenderType in [.bubble, .list] {
                     let base = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media]), render), interaction: interaction, presentation: theme))
                     let row = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media], attributes: reactionAttrs), render), interaction: interaction, presentation: theme))
@@ -205,12 +224,12 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertGreaterThan(try XCTUnwrap(row.parameters as? ChatMediaMusicLayoutParameters).nameLayout.layoutSize.width, 0)
             }
 
-            let info = MessageGroupInfo(stableId: 9)
+            let info = EngineMessage.GroupInfo(stableId: 9)
             func album(_ reacted: Bool) -> ChatHistoryEntry {
                 let msgs = [20, 21].map { id in
                     let f = localTestFile(Int64(id) + 10, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "T\(id)", performer: "B", waveform: nil), .FileName(fileName: "t\(id).mp3")])
-                    return makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), groupingKey: Int64(info.stableId), groupInfo: info,
-                                               timestamp: 1_800_000_000, flags: [.Incoming], author: peer, attributes: (reacted && id == 20) ? reactionAttrs : [], media: [f], peers: SimpleDictionary([peer.id: peer]))
+                    return makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), groupingKey: Int64(info.stableId), groupInfo: info,
+                                               timestamp: 1_800_000_000, flags: [.Incoming], author: peer, attributes: (reacted && id == 20) ? reactionAttrs : [], media: [f], peers: EngineSimpleDictionary([peer.id: peer]))
                 }
                 return .groupedPhotos(msgs.map { entry($0) }, groupInfo: info)
             }
@@ -231,7 +250,7 @@ extension ChatHistoryMediaModeTests {
 
             let voice = localTestFile(3, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
             let doc = localTestFile(4, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
-            for media in [voice as Media, doc, localTestFile(5, mime: "application/pdf", attributes: [.FileName(fileName: "")])] {
+            for media in [voice as EngineRawMedia, doc, localTestFile(5, mime: "application/pdf", attributes: [.FileName(fileName: "")])] {
                 let base = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media]), .list), interaction: interaction, presentation: theme))
                 let row = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media], attributes: reactionAttrs), .list), interaction: interaction, presentation: theme))
                 XCTAssertGreaterThan(row.height, base.height)
@@ -244,7 +263,7 @@ extension ChatHistoryMediaModeTests {
             let size = CGSize(width: 460, height: 0)
             let round = localTestFile(2, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
             let me = user(context.peerId, name: "Me")
-            func entry(_ message: Message, _ render: ChatItemRenderType, _ monoforum: MonoforumUIState?) -> ChatHistoryEntry {
+            func entry(_ message: EngineRawMessage, _ render: ChatItemRenderType, _ monoforum: MonoforumUIState?) -> ChatHistoryEntry {
                 .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil,
                               .init(nil, .init(monoforumState: monoforum)))
             }
@@ -278,14 +297,14 @@ extension ChatHistoryMediaModeTests {
     func testGroupedAudioStaysClearOfTheTopicColumn() throws {
         try cardContext { context, peer, interaction in
             let me = user(context.peerId, name: "Me")
-            let info = MessageGroupInfo(stableId: 9)
+            let info = EngineMessage.GroupInfo(stableId: 9)
             func album(incoming: Bool, _ render: ChatItemRenderType, _ state: MonoforumUIState?) throws -> ChatCompactGroupedAudioItem {
                 let author = incoming ? peer : me
-                var peers: [PeerId: Peer] = [peer.id: peer]; peers[author.id] = author
+                var peers: [EnginePeer.Id: EngineRawPeer] = [peer.id: peer]; peers[author.id] = author
                 let entries = [Int32(20), 21].map { id -> ChatHistoryEntry in
                     let track = localTestFile(Int64(id), mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
-                    let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: Int64(info.stableId), groupInfo: info,
-                                                      timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: author, media: [track], peers: SimpleDictionary(peers))
+                    let message = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: Int64(info.stableId), groupInfo: info,
+                                                      timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: author, media: [track], peers: EngineSimpleDictionary(peers))
                     return .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(monoforumState: state)))
                 }
                 return try XCTUnwrap(ChatCompactGroupedAudioItem.make(CGSize(width: 700, height: 0), entry: .groupedPhotos(entries, groupInfo: info), interaction: interaction, presentation: theme))

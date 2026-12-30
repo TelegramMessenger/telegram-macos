@@ -1,8 +1,7 @@
 import Foundation
 import NetworkPrimitives
-import Postbox
 import SwiftSignalKit
-import TelegramCore
+@_spi(Testing) import TelegramCore
 #if canImport(OpenSSLEncryption)
 import OpenSSLEncryption
 private typealias Encryption = OpenSSLEncryptionProvider
@@ -31,8 +30,8 @@ public struct OfflineAccount {
     public typealias Manager = AccountManager<TelegramAccountManagerTypes>
     public struct NotOpened: Error {}
 
-    public static let ownId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    public static let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
+    public static let ownId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+    public static let encryption = EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
     public static let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
     public static let environment: Logger = {
         let logger = Logger(rootPath: "", basePath: "")
@@ -45,11 +44,11 @@ public struct OfflineAccount {
     public let account: Account
     public let manager: Manager
 
-    public static func drainDatabaseQueue() { Postbox.sharedQueue.sync {} }
+    public static func drainDatabaseQueue() { EngineTestDatabase.sharedQueue.sync {} }
 
     public static func removeAccountDirectory(_ root: URL) {
         Manager.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        EngineTestDatabase.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
     }
 
     public static func manager(at root: String, folder: String? = "accounts", isTemporary: Bool = false, useCaches: Bool = true) -> Manager {
@@ -65,8 +64,13 @@ public struct OfflineAccount {
                                        encryptionProvider: Encryption(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: server)
     }
 
-    public static func open(at root: String, server: NetworkEngineFactory = OfflineServer(), manager shared: Manager? = nil, ownId: PeerId = ownId, state: AuthorizedAccountState.State? = nil,
-                            methods: AccountAuxiliaryMethods = methods, _ fill: @escaping (Transaction) -> Void = { _ in }) throws -> OfflineAccount {
+    public static func open(at root: String, server: NetworkEngineFactory = OfflineServer(), manager shared: Manager? = nil, ownId: EnginePeer.Id = ownId, state: AuthorizedAccountState.State? = nil,
+                            methods: AccountAuxiliaryMethods = methods) throws -> OfflineAccount {
+        try open(at: root, server: server, manager: shared, ownId: ownId, state: state, methods: methods) { _ in }
+    }
+
+    @_spi(Testing) public static func open(at root: String, server: NetworkEngineFactory = OfflineServer(), manager shared: Manager? = nil, ownId: EnginePeer.Id = ownId, state: AuthorizedAccountState.State? = nil,
+                                           methods: AccountAuxiliaryMethods = methods, _ fill: @escaping (EngineTestTransaction) -> Void) throws -> OfflineAccount {
         let manager = shared ?? manager(at: root)
         let id = manager.transaction { $0.createRecord([.environment(AccountEnvironmentAttribute(environment: .test))]) } |> mapToSignal { id in
             stored(at: root + "/" + accountRecordIdPathName(id) + "/postbox", isTemporary: false) |> mapToSignal { postbox in
@@ -87,22 +91,16 @@ public struct OfflineAccount {
         return account
     }
 
-    public static func database(at path: String) throws -> Postbox {
+    @_spi(Testing) public static func database(at path: String) throws -> EngineTestDatabase {
         initializeAccountManagement()
         return try first(stored(at: path, isTemporary: true) |> mapToSignal { postbox in opened(postbox.mediaBox) |> map { postbox } })
     }
 
-    private static func stored(at path: String, isTemporary: Bool) -> Signal<Postbox, NoError> {
-        openPostbox(basePath: path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                    isMainProcess: true, isTemporary: isTemporary, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-        |> mapToSignal { if case let .postbox(postbox) = $0 { .single(postbox) } else { .complete() } }
-    }
+    private static func stored(at path: String, isTemporary: Bool) -> Signal<EngineTestDatabase, NoError> { TelegramEngine.openTestDatabase(path: path, isTemporary: isTemporary, encryptionParameters: encryption) }
 
-    private static func opened(_ media: MediaBox) -> Signal<Void, NoError> {
-        combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in }
-    }
+    private static func opened(_ media: EngineRawMediaBox) -> Signal<Void, NoError> { combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in } }
 
-    static func first<T>(_ signal: Signal<T, NoError>, timeout: TimeInterval = 30) throws -> T {
+    public static func first<T>(_ signal: Signal<T, NoError>, timeout: TimeInterval = 30) throws -> T {
         var value: T?
         let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
         defer { disposable.dispose() }

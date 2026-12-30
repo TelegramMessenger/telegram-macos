@@ -386,6 +386,19 @@ test "a click on the name of a downloaded file opens it like a click on its pict
     expectCall("ui.publish", count: 3)
 }
 
+test "long file names that differ only at one end don't look the same" {
+    set(data: ["ready": true, "loading": false, "selecting": false, "rows": [
+        ["id": "first", "kind": "file", "thumb": "", "title": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW iiiiiiii.zip", "status": "remote", "complete": false, "bytes": 2048, "postedAt": 1704067200],
+        ["id": "second", "kind": "file", "thumb": "", "title": "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW WWWWWiii.zip", "status": "remote", "complete": false, "bytes": 2048, "postedAt": 1704067200],
+        ["id": "third", "kind": "file", "thumb": "", "title": "iiiiiii WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW iiiiiiii.zip", "status": "remote", "complete": false, "bytes": 2048, "postedAt": 1704067200],
+        ["id": "short", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "remote", "complete": false, "bytes": 2048, "postedAt": 1704067200]
+    ]])
+    expect(element("name_first").text == data.rows[0].title && element("name_second").text == data.rows[1].title)
+    expect(element("name_first").frame.width != element("name_second").frame.width && element("name_first").frame.width != element("name_third").frame.width)
+    expect(element("name_first").frame.width <= element("first").frame.width - 78 && element("name_second").frame.width <= element("second").frame.width - 78)
+    expect(element("name_first").frame.height == element("name_short").frame.height && element("first").frame.height == element("short").frame.height)
+}
+
 test "a downloaded file that may not be saved has no download icon" {
     set(data: [...data, "rows": [
         ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "local", "complete": true, "fileProtected": true, "bytes": 2048, "postedAt": 1704067200]

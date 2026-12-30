@@ -182,7 +182,14 @@ def build(folder):
     return folder / "swift-rich"
 
 def run(program, data, *more):
-    return subprocess.run([str(program), *more], input=data, capture_output=True, text=True, check=True).stdout.splitlines()
+    output = subprocess.run([str(program), *more], input=data, capture_output=True, text=True, check=True).stdout
+    if not output.endswith("\n"):
+        raise SystemExit(f"{program}: missing final reply terminator")
+    answers = output.splitlines()
+    count = len(data.splitlines())
+    if len(answers) != count:
+        raise SystemExit(f"{program}: expected {count} replies, got {len(answers)}")
+    return answers
 
 if __name__ == "__main__":
     rust = sys.argv[1]
@@ -193,9 +200,6 @@ if __name__ == "__main__":
         data = "\n".join(inputs) + "\n"
         answers = [run(swift, data), run(rust, data)]
         differ = sum(a != b for a, b in zip(*answers))
-        if "--record" in sys.argv:
-            keep = [i for i in range(total) if len(inputs[i]) + len(answers[0][i]) < 900][:250]
-            (here / "tests/swift.txt").write_text("".join(f"{inputs[i]}\n{answers[0][i]}\n" for i in keep))
         shown = [(i, a[:300], b[:300]) for i, a, b in zip(inputs, *answers) if a != b]
         if shown:
             print("first difference:", shown[0])
@@ -209,4 +213,7 @@ if __name__ == "__main__":
         for name, program in (("Swift", swift), ("Rust", rust)):
             for label, value in zip(names_, run(program, "\n".join(bench) + "\n", "20000")):
                 print(f"{name} | {label} | {value} us")
-        sys.exit(1 if differ or len(answers[0]) != total else 0)
+        if "--record" in sys.argv:
+            keep = [i for i in range(total) if len(inputs[i]) + len(answers[0][i]) < 900][:250]
+            (here / "tests/swift.txt").write_text("".join(f"{inputs[i]}\n{answers[0][i]}\n" for i in keep))
+        sys.exit(1 if differ else 0)

@@ -4,7 +4,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import PlatformServices
-import LoomUI
 import FeatureScreensUI
 import LocalAgent
 import InputDataUI
@@ -46,7 +45,7 @@ final class SharedNotificationManager {
             var contexts: [any AppAccountContext] = appDelegate?.supportAccountContextValue?.chats.contexts ?? []
             appDelegate?.enumerateAccountContexts { contexts.append($0) }
             return contexts
-        }, hideContent: { hidden in appDelegate?.enumerateAccountContexts { setRootSplitHidden(hidden, in: $0.window) } }, erase: { eraseProfile(rootPath: rootPath) })
+        }, hideContent: { hidden in appDelegate?.enumerateApplicationContexts { $0.setContentHidden(hidden) } }, erase: { eraseProfile(rootPath: rootPath) })
         host.willLock = { LocalAgentPasscodeGate.shared.setLocked(true) }
         host.willChange = { [weak self] in self?.applyAgentAccess(for: $0) }
         host.didChange = { [weak presence] in presence?.update() }
@@ -85,9 +84,4 @@ final class SharedNotificationManager {
     }
 
     private func updateAgentAccess() { if agentAccess(for: lock.state) != appliedAgentAccess { applyAgentAccess(for: lock.state) } }
-}
-
-func setRootSplitHidden(_ hidden: Bool, in window: PlatformWindow) {
-    let hosts = window.contentHost?.subhosts.lazy.compactMap { ($0 as? LoomHost)?.appKitView }
-    hosts?.compactMap(LoomSplit.hosting).first?.isHidden = hidden
 }

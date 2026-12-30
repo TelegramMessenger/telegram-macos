@@ -1,6 +1,5 @@
 import Foundation
 @testable import InstantPageRendering
-import LoomUI
 import PlatformServices
 import TelegramCore
 import XCTest

@@ -6,7 +6,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -23,7 +22,7 @@ private struct AIAssistantSidebarDrag {
     let section: String, frame: CGRect, startY: CGFloat?
     private(set) var geometry: Value = .null
     mutating func update(in view: LoomView, dy: CGFloat, visible: [String], call: LoomCall) {
-        let headers: [Value] = visible.compactMap { k in view.element(id: "section:" + k).map { let r = view.rect(of: $0); return .record(["key": .string(k), "top": .double(r.minY), "middle": .double(r.midY)]) } }
+        let headers: [Value] = visible.compactMap { k in view.pageRect(id: "section:" + k).map { .record(["key": .string(k), "top": .double($0.minY), "middle": .double($0.midY)]) } }
         let endY = view.pageRect(id: "sidebar-end")?.minY
         geometry = .record(["section": .string(section), "top": .double(frame.minY), "width": .double(frame.width), "height": .double(frame.height), "startY": .double(startY ?? frame.midY), "dy": .double(dy), "headers": .list(headers), "endY": endY.map { Value.double(Double($0)) } ?? .null])
         call.send("sectionDrag", [geometry])
@@ -63,10 +62,10 @@ final class AIAssistantSidebarHost: LoomBoundLibrary, LoomPageBackend {
         guard let view = call.origin as? LoomView else { return }
         if ended { if let d = drag { Platform.current.cursor.pop(); call.send("sectionDrop", [.string(d.section), d.geometry]) }; drag = nil; return }
         if drag == nil {
-            guard abs(dy) > 4, let el = view.element(id: "section:" + section) else { return }
+            guard abs(dy) > 4, let frame = view.pageRect(id: "section:" + section) else { return }
             Platform.current.cursor.push(.closedHand)
             let startY = Platform.current.input.nativeEvent.map { view.convert($0.locationInWindow, from: nil).y - dy }
-            drag = AIAssistantSidebarDrag(section: section, frame: view.rect(of: el), startY: startY)
+            drag = AIAssistantSidebarDrag(section: section, frame: frame, startY: startY)
         }
         drag?.update(in: view, dy: dy, visible: visible, call: call)
     }

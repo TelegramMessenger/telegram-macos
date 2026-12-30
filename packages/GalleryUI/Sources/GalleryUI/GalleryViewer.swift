@@ -9,7 +9,6 @@ import TelegramMediaResources
 import TelegramMedia
 import InAppSettings
 import InstantPageRendering
-import Postbox
 import OnDeviceSpeech
 import TelegramTheme
 import TelegramContext
@@ -33,8 +32,8 @@ public final class GalleryInteractions {
     public var dismiss: (PlatformInputEvent) -> KeyHandlerResult = { _ in .rejected }
     public var close: () -> Void = {}
     public var showContextMenu: (PlatformInputEvent, PlatformHost) -> Void = { _, _ in }
-    var cachedPeerData: () -> CachedPeerData? = { nil }
-    public var invokeAd: (PeerId, AdMessageAttribute) -> Void = { _, _ in }
+    var cachedPeerData: () -> EngineCachedPeerData? = { nil }
+    public var invokeAd: (EnginePeer.Id, AdMessageAttribute) -> Void = { _, _ in }
     public var openLink: (String) -> Void = { _ in }
 }
 public private(set) var viewer: GalleryViewer?
@@ -45,7 +44,7 @@ private extension TelegramMediaFile {
     }
 }
 
-private func tagsForMessage(_ message: Message) -> MessageTags? {
+private func tagsForMessage(_ message: EngineRawMessage) -> EngineMessage.Tags? {
     for media in message.media {
         switch media {
         case _ as TelegramMediaImage:
@@ -61,7 +60,7 @@ private func tagsForMessage(_ message: Message) -> MessageTags? {
     return nil
 }
 
-private func gallerySource(_ media: Media) -> GallerySource<Media> {
+private func gallerySource(_ media: EngineRawMedia) -> GallerySource<EngineRawMedia> {
     switch media {
     case let invoice as TelegramMediaInvoice:
         guard let extended = invoice.extendedMedia else { return .other }
@@ -85,33 +84,33 @@ private func gallerySource(_ media: Media) -> GallerySource<Media> {
     }
 }
 
-private func mediaForMessage(message: Message, postbox: Postbox) -> Media? {
+private func mediaForMessage(message: EngineRawMessage, engine: TelegramEngine) -> EngineRawMedia? {
     galleryMedia(in: message.effectiveMedia, source: gallerySource) { media in
         guard let file = media as? TelegramMediaFile else { return false }
-        return FileManager.default.fileExists(atPath: postbox.mediaBox.resourceStoragePath(file.resource))
+        return FileManager.default.fileExists(atPath: engine.resources.resourceStoragePath(resource: EngineMediaResource(file.resource)))
     }
 }
 
-private func galleryAcceptsMessage(_ message: Message, postbox: Postbox) -> Bool {
+private func galleryAcceptsMessage(_ message: EngineRawMessage, engine: TelegramEngine) -> Bool {
     message.id.peerId.namespace == Namespaces.Peer.SecretChat
-        || (!message.containsSecretMedia && mediaForMessage(message: message, postbox: postbox) != nil)
+        || (!message.containsSecretMedia && mediaForMessage(message: message, engine: engine) != nil)
 }
 
-private func galleryMessageEntries(_ messages: [Message], context: any AccountContextProtocol) -> [ChatHistoryEntry] {
+private func galleryMessageEntries(_ messages: [EngineRawMessage], context: any AccountContextProtocol) -> [ChatHistoryEntry] {
     let history = messages.map {
-        MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
+        EngineRawMessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: EngineRawMutableMessageHistoryEntryAttributes(authorIsContact: false))
     }
     return messageEntries(history, contentConfig: context.contentConfig).filter { entry in
         guard case let .MessageEntry(message, _, _, _, _, _, _) = entry else { return true }
-        return galleryAcceptsMessage(message, postbox: context.account.postbox)
+        return galleryAcceptsMessage(message, engine: context.engine)
     }
 }
 
-private func gallerySingleEntry(_ message: Message) -> ChatHistoryEntry {
-    .MessageEntry(message, MessageIndex(message), false, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
+private func gallerySingleEntry(_ message: EngineRawMessage) -> ChatHistoryEntry {
+    .MessageEntry(message, EngineMessage.Index(message), false, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
 }
 
-private func galleryMediaIsEligible(_ media: Media) -> Bool {
+private func galleryMediaIsEligible(_ media: EngineRawMedia) -> Bool {
     media is TelegramMediaImage || (media as? TelegramMediaFile)?.galleryFacts.isEligible == true
 }
 
@@ -119,20 +118,20 @@ private func expandRichMediaEntries(_ entries: [ChatHistoryEntry]) -> [ChatHisto
     entries.flatMap { entry -> [ChatHistoryEntry] in
         guard case let .MessageEntry(message, _, read, renderType, itemType, fwd, data) = entry, message.media.isEmpty, message.richText != nil else { return [entry] }
         let expanded = expandSharedMediaMessages([message], where: galleryMediaIsEligible)
-        return expanded.count > 1 ? expanded.map { .MessageEntry($0, MessageIndex($0), read, renderType, itemType, fwd, data) } : [entry]
+        return expanded.count > 1 ? expanded.map { .MessageEntry($0, EngineMessage.Index($0), read, renderType, itemType, fwd, data) } : [entry]
     }
 }
 
 private enum GalleryMediaRoute {
     case message, playableWebpage, attachment, instantPage, instantPageContinuation
 
-    func item(for media: Media, entry: GalleryEntry, context: any AccountContextProtocol, size: NSSize, cachedData: CachedPeerData? = nil) -> MGalleryItem? {
+    func item(for media: EngineRawMedia, entry: GalleryEntry, context: any AccountContextProtocol, size: NSSize, cachedData: EngineCachedPeerData? = nil) -> MGalleryItem? {
         let item = makeItem(for: media, entry: entry, context: context, size: size, cachedData: cachedData)
         item?.cachedPeerData = cachedData
         return item
     }
 
-    private func makeItem(for media: Media, entry: GalleryEntry, context: any AccountContextProtocol, size: NSSize, cachedData: CachedPeerData?) -> MGalleryItem? {
+    private func makeItem(for media: EngineRawMedia, entry: GalleryEntry, context: any AccountContextProtocol, size: NSSize, cachedData: EngineCachedPeerData?) -> MGalleryItem? {
         if media is TelegramMediaImage { return MGalleryPhotoItem(context, entry, size) }
         if let file = media as? TelegramMediaFile {
             if self == .message, file.isVideo, !file.isAnimated { return MGalleryVideoItem(context, entry, size, cachedData: cachedData) }
@@ -151,10 +150,10 @@ private enum GalleryMediaRoute {
     }
 }
 
-private func itemFor(entry: ChatHistoryEntry, context: any AccountContextProtocol, pagerSize: NSSize, cachedData: CachedPeerData? = nil) -> MGalleryItem {
+private func itemFor(entry: ChatHistoryEntry, context: any AccountContextProtocol, pagerSize: NSSize, cachedData: EngineCachedPeerData? = nil) -> MGalleryItem {
     let galleryEntry = GalleryEntry.message(entry)
     if case let .MessageEntry(message, _, _, _, _, _, _) = entry {
-        if let media = mediaForMessage(message: message, postbox: context.account.postbox),
+        if let media = mediaForMessage(message: message, engine: context.engine),
            let item = GalleryMediaRoute.message.item(for: media, entry: galleryEntry, context: context, size: pagerSize, cachedData: cachedData) {
             return item
         }
@@ -178,26 +177,26 @@ func galleryQualityDownloads(_ reference: FileMediaReference, available: [Int]) 
 
 fileprivate struct GalleryHistoryUpdate {
     var entries: [ChatHistoryEntry]
-    var bounds: (earlierId: MessageIndex?, laterId: MessageIndex?)? = nil
-    var anchor: MessageIndex? = nil
-    var window: (lower: MessageIndex, upper: MessageIndex)? = nil
+    var bounds: (earlierId: EngineMessage.Index?, laterId: EngineMessage.Index?)? = nil
+    var anchor: EngineMessage.Index? = nil
+    var window: (lower: EngineMessage.Index, upper: EngineMessage.Index)? = nil
     var pages: [AnyHashable]? = nil
     var transition: ([ChatHistoryEntry]) -> EntryChanges<MGalleryItem>
 }
 
 private final class GalleryHistoryState {
-    let history = Atomic(value: GalleryHistory<ChatHistoryEntry, MessageIndex>(
+    let history = Atomic(value: GalleryHistory<ChatHistoryEntry, EngineMessage.Index>(
         index: { $0.index }, isContinuation: { $0.message.map { isExpandedSharedMediaMessageId($0.id) } ?? false }))
     let current = Atomic<[ChatHistoryEntry]>(value: [])
     let singlePages = Atomic<[AnyHashable]>(value: [])
     let currentIndex = Atomic<Int?>(value: nil)
-    let selectedMessageIndex = Atomic<MessageIndex?>(value: nil)
+    let selectedMessageIndex = Atomic<EngineMessage.Index?>(value: nil)
     let selectedStableId = Atomic<UInt32?>(value: nil)
     let restoringSelection = Atomic<Bool>(value: false)
-    let pendingLoad = Atomic<(anchor: MessageIndex, older: Bool)?>(value: nil)
+    let pendingLoad = Atomic<(anchor: EngineMessage.Index, older: Bool)?>(value: nil)
 }
 
-fileprivate func galleryTransition(to: [ChatHistoryEntry], context: any AccountContextProtocol, pagerSize: NSSize, cachedData: CachedPeerData? = nil) -> ([ChatHistoryEntry]) -> EntryChanges<MGalleryItem> {
+fileprivate func galleryTransition(to: [ChatHistoryEntry], context: any AccountContextProtocol, pagerSize: NSSize, cachedData: EngineCachedPeerData? = nil) -> ([ChatHistoryEntry]) -> EntryChanges<MGalleryItem> {
     return { from in
         entryChanges(from, right: to, id: \.stableId) {
             itemFor(entry: $0, context: context, pagerSize: pagerSize, cachedData: cachedData)
@@ -231,14 +230,14 @@ public class GalleryViewer {
     private let indexDisposable = MetaDisposable()
     public let interactions = GalleryInteractions()
     public let contentInteractions: (any GalleryContentInteractions)?
-    public var cachedPeerData: CachedPeerData?
+    public var cachedPeerData: EngineCachedPeerData?
     private var captureToken: CaptureExclusionManager.Token?
     fileprivate var firstStableId: AnyHashable? = nil
     public let type: GalleryAppearType
     public let chatMode: ChatMode?
     public let chatLocation: ChatLocation?
     private var liveTranslate: ChatLiveTranslateContext?
-    private init(context: any AccountContextProtocol, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil, type: GalleryAppearType, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, cachedPeerData: CachedPeerData? = nil, analyticsContext: AnalyticsContext? = nil, analyticsMessages: [Message] = []) {
+    private init(context: any AccountContextProtocol, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil, type: GalleryAppearType, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, cachedPeerData: EngineCachedPeerData? = nil, analyticsContext: AnalyticsContext? = nil, analyticsMessages: [EngineRawMessage] = []) {
         let analyticsOrigin = GalleryAnalyticsContext(accountContext: context, inherited: analyticsContext, peerId: chatLocation?.peerId)
         analyticsOrigin.restrict(messages: analyticsMessages)
         switch type {
@@ -355,7 +354,7 @@ public class GalleryViewer {
         Platform.current.application.competingWindow(excluding: window) as? LoomHostWindow ?? window
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, peerId: PeerId, firstStableId: AnyHashable, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
+    fileprivate convenience init(context: any AccountContextProtocol, peerId: EnginePeer.Id, firstStableId: AnyHashable, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .profile(peerId), chatMode: nil, chatLocation: nil)
         let pagerSize = pager.contentFrame.size
         let pages: Signal<([MGalleryItem], Int), NoError> = peerPhotosGalleryEntries(context: context, peerId: peerId, firstStableId: firstStableId) |> map { entries, selected, _ in
@@ -389,7 +388,7 @@ public class GalleryViewer {
         return pager.merge(with: changes, afterTransaction: done)
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, instantMedias: [GalleryInstantMedia], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, cachedPeerData: CachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
+    fileprivate convenience init(context: any AccountContextProtocol, instantMedias: [GalleryInstantMedia], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: EngineRawMessage? = nil, cachedPeerData: EngineCachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil, cachedPeerData: cachedPeerData)
         self.firstStableId = firstStableId
         let size = pager.contentFrame.size
@@ -399,7 +398,7 @@ public class GalleryViewer {
         observeMediaSelection()
     }
 
-    convenience init(context: any AccountContextProtocol, media: [Media], firstIndex: Int, parent: Message, cachedPeerData: CachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
+    convenience init(context: any AccountContextProtocol, media: [EngineRawMedia], firstIndex: Int, parent: EngineRawMessage, cachedPeerData: EngineCachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil, cachedPeerData: cachedPeerData)
         let size = pager.contentFrame.size
         loadInitialMedia(at: firstIndex, of: Array(media.enumerated())) { index, media in
@@ -430,13 +429,13 @@ public class GalleryViewer {
         }))
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, message: Message, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil, type: GalleryAppearType = .history, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, contextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), cachedPeerData: CachedPeerData? = nil, analyticsContext: AnalyticsContext? = nil) {
+    fileprivate convenience init(context: any AccountContextProtocol, message: EngineRawMessage, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil, type: GalleryAppearType = .history, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, contextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), cachedPeerData: EngineCachedPeerData? = nil, analyticsContext: AnalyticsContext? = nil) {
         self.init(context: context, delegate, contentInteractions, type: type, reversed: reversed, chatMode: chatMode, chatLocation: chatLocation, cachedPeerData: cachedPeerData, analyticsContext: analyticsContext, analyticsMessages: [message])
 
         let chatMode = self.chatMode
         let chatLocation = self.chatLocation
         let state = GalleryHistoryState()
-        let request = Promise<MessageIndex>()
+        let request = Promise<EngineMessage.Index>()
         let pagerSize = pager.contentFrame.size
         let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(message.id.peerId)
         self.liveTranslate = .init(peerId: message.id.peerId, context: context, visibleHistory: opensWithoutHistory ? .single([]) : nil)
@@ -464,7 +463,7 @@ public class GalleryViewer {
             self.analyticsOrigin.restrict(messages: entry.message.map { [$0] } ?? [])
             let isRestoring = state.restoringSelection.with { $0 }
             if !isRestoring {
-                _ = state.selectedMessageIndex.swap(entry.message.flatMap { MessageIndex($0) })
+                _ = state.selectedMessageIndex.swap(entry.message.flatMap { EngineMessage.Index($0) })
                 _ = state.selectedStableId.swap(entry.message?.stableId)
             }
             self.updateCaptureExclusion()
@@ -477,8 +476,8 @@ public class GalleryViewer {
             }
             _ = state.currentIndex.swap(selectedIndex)
         }))
-        let start = { request.set(.single(MessageIndex(message))) }
-        if case .directory = type, message.peers[message.id.peerId] is TelegramUser, galleryAcceptsMessage(message, postbox: context.account.postbox) {
+        let start = { request.set(.single(EngineMessage.Index(message))) }
+        if case .directory = type, message.peers[message.id.peerId] is TelegramUser, galleryAcceptsMessage(message, engine: context.engine) {
             let entries = galleryMessageEntries([message], context: context)
             let seed = GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData))
             applyHistoryUpdate(seed, message: message, context: context, pagerSize: pagerSize, reversed: reversed, state: state, loadMore: loadMore)
@@ -489,26 +488,26 @@ public class GalleryViewer {
     }
 
     private static func historyUpdateSignal(
-        context: any AccountContextProtocol, message: Message, type: GalleryAppearType,
+        context: any AccountContextProtocol, message: EngineRawMessage, type: GalleryAppearType,
         chatMode: ChatMode?, chatLocation: ChatLocation?,
         contextHolder: Atomic<ChatLocationContextHolder?>, pagerSize: NSSize,
-        index: MessageIndex, translate: ChatLiveTranslateContext.State?, singlePages: Atomic<[AnyHashable]>,
-        cachedPeerData: CachedPeerData?
+        index: EngineMessage.Index, translate: ChatLiveTranslateContext.State?, singlePages: Atomic<[AnyHashable]>,
+        cachedPeerData: EngineCachedPeerData?
     ) -> Signal<GalleryHistoryUpdate, NoError> {
-        let tags: HistoryViewInputTag?
-        if case let .directory(filter) = type { tags = .tag(filter) } else { tags = tagsForMessage(message).map(HistoryViewInputTag.tag) }
+        let tags: EngineHistoryViewInputTag?
+        if case let .directory(filter) = type { tags = .tag(filter) } else { tags = tagsForMessage(message).map(EngineHistoryViewInputTag.tag) }
         let resolvedType: GalleryAppearType = tags == nil ? .alone : type
         let mode = chatMode ?? .history
         let resolvedLocation = chatLocation ?? .peer(message.id.peerId)
-        let peerLocation = ChatLocationInput.peer(peerId: message.id.peerId, threadId: nil)
-        func locationWithinPeer() -> ChatLocationInput {
+        let peerLocation = EngineChatLocationInput.peer(peerId: message.id.peerId, threadId: nil)
+        func locationWithinPeer() -> EngineChatLocationInput {
             guard resolvedLocation.threadId != nil, resolvedLocation.peerId == message.id.peerId else { return peerLocation }
             return context.chatLocationInput(for: resolvedLocation, contextHolder: contextHolder)
         }
-        func history(at location: ChatLocationInput, tag: HistoryViewInputTag?) -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> {
-            context.account.viewTracker.aroundIdMessageHistoryViewForLocation(location, count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tag, orderStatistics: [.tag(.photoOrVideo), .tag(.photo), .tag(.video)].contains(tag) ? [.combinedLocation] : [], additionalData: [])
+        func history(at location: EngineChatLocationInput, tag: EngineHistoryViewInputTag?) -> Signal<EngineRawMessageHistoryView, NoError> {
+            context.engine.messages.history(location: location, anchor: .id(index.id), count: 50, tag: tag, ignoreRelatedChats: false, orderStatistics: [.tag(.photoOrVideo), .tag(.photo), .tag(.video)].contains(tag) ? [.combinedLocation] : [], additionalData: []) |> map(\.view)
         }
-        let historyViewSignal: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
+        let historyViewSignal: Signal<EngineRawMessageHistoryView, NoError>
         switch mode {
         case .history, .preview:
             historyViewSignal = history(at: locationWithinPeer(), tag: tags)
@@ -521,17 +520,17 @@ public class GalleryViewer {
         case .pinned:
             historyViewSignal = history(at: locationWithinPeer(), tag: .tag(.pinned))
         case .scheduled:
-            historyViewSignal = context.account.viewTracker.scheduledMessagesViewForLocation(locationWithinPeer())
+            historyViewSignal = context.engine.messages.history(location: locationWithinPeer(), anchor: .scheduled, count: 50) |> map(\.view)
         case let .customChatContents(contents):
             historyViewSignal = contents.historyView |> map {
-                (MessageHistoryView(tag: nil, namespaces: .all, entries: $0.0.entries, holeEarlier: false, holeLater: false, isLoading: false), .Generic, nil)
+                EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: $0.0.entries, holeEarlier: false, holeLater: false, isLoading: false)
             }
         case .customLink:
             historyViewSignal = .complete()
         }
         switch resolvedType {
         case .alone:
-            let messageSignal: Signal<Message?, NoError> = (mode.customChatContents?.kind.isAIAssistant == true || message.adAttribute != nil)
+            let messageSignal: Signal<EngineRawMessage?, NoError> = (mode.customChatContents?.kind.isAIAssistant == true || message.adAttribute != nil)
                 ? .single(message)
                 : context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: message.id)) |> map { $0?._asMessage() }
             return messageSignal |> map { message -> GalleryHistoryUpdate in
@@ -552,10 +551,10 @@ public class GalleryViewer {
                 })
             } |> deliverOnMainQueue
         case .history, .directory:
-            return historyViewSignal |> mapToSignal { view, _, _ in
+            return historyViewSignal |> mapToSignal { view in
                 let filtered = messageEntries(view.entries, translate: translate, contentConfig: context.contentConfig).filter { entry in
                     guard case let .MessageEntry(message, _, _, _, _, _, _) = entry else { return true }
-                    guard galleryAcceptsMessage(message, postbox: context.account.postbox) else { return false }
+                    guard galleryAcceptsMessage(message, engine: context.engine) else { return false }
                     let peer = message.peers[message.id.peerId]
                     if let group = peer as? TelegramGroup, group.membership == .Removed, case .member = group.role { return false }
                     if let channel = peer as? TelegramChannel {
@@ -567,9 +566,9 @@ public class GalleryViewer {
                     return true
                 }
                 let entries = expandRichMediaEntries(filtered)
-                let window: (lower: MessageIndex, upper: MessageIndex)? = view.entries.first.flatMap { first in
+                let window: (lower: EngineMessage.Index, upper: EngineMessage.Index)? = view.entries.first.flatMap { first in
                     view.entries.last.map { last in
-                        (view.earlierId == nil ? MessageIndex.absoluteLowerBound() : first.index, view.laterId == nil ? MessageIndex.absoluteUpperBound() : last.index)
+                        (view.earlierId == nil ? EngineMessage.Index.absoluteLowerBound() : first.index, view.laterId == nil ? EngineMessage.Index.absoluteUpperBound() : last.index)
                     }
                 }
                 return .single(GalleryHistoryUpdate(entries: entries, bounds: (view.earlierId, view.laterId), anchor: index, window: window, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)))
@@ -580,8 +579,8 @@ public class GalleryViewer {
                 return GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize))
             }
         case .secret:
-            return context.account.postbox.messageView(index.id) |> mapToSignal { view in
-                let entries = view.message.flatMap { !($0.anyMedia is TelegramMediaExpiredContent) ? [gallerySingleEntry($0)] : nil } ?? []
+            return context.engine.messages.trackMessage(id: index.id) |> mapToSignal { message in
+                let entries = message.map { $0._asMessage() }.flatMap { !($0.anyMedia is TelegramMediaExpiredContent) ? [gallerySingleEntry($0)] : nil } ?? []
                 return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)))
             }
         case .profile:
@@ -592,7 +591,7 @@ public class GalleryViewer {
         }
     }
     private func applyHistoryUpdate(
-        _ update: GalleryHistoryUpdate, message: Message, context: any AccountContextProtocol,
+        _ update: GalleryHistoryUpdate, message: EngineRawMessage, context: any AccountContextProtocol,
         pagerSize: NSSize, reversed: Bool, state: GalleryHistoryState, loadMore: @escaping (Bool) -> Void
     ) {
         let previous = state.history.with(\.entries)
@@ -623,11 +622,11 @@ public class GalleryViewer {
         }
         let selectedStable = state.selectedStableId.with { $0 }
         let (nextIndex, keep) = gallerySelection(
-            in: new, shown: (selectedStable ?? message.stableId, selectedMessage ?? MessageIndex(message)), wasSelected: selectedStable != nil,
+            in: new, shown: (selectedStable ?? message.stableId, selectedMessage ?? EngineMessage.Index(message)), wasSelected: selectedStable != nil,
             current: state.currentIndex.with { $0 }, reversed: reversed, id: { $0.message?.stableId }, index: { $0.index }
         )
         if keep, let resolvedIndex = nextIndex, resolvedIndex < new.count {
-            _ = state.selectedMessageIndex.swap(new[resolvedIndex].message.flatMap { MessageIndex($0) })
+            _ = state.selectedMessageIndex.swap(new[resolvedIndex].message.flatMap { EngineMessage.Index($0) })
             _ = state.selectedStableId.swap(new[resolvedIndex].message?.stableId)
         }
         let shown = pager.selectedItem.map { (id: $0.stableId, index: pager.currentIndex) }
@@ -666,8 +665,8 @@ public class GalleryViewer {
         }
     }
 
-    private func albumFacts(current: Message, members: [Message]) -> Value {
-        func mediaFacts(_ message: Message) -> Value {
+    private func albumFacts(current: EngineRawMessage, members: [EngineRawMessage]) -> Value {
+        func mediaFacts(_ message: EngineRawMessage) -> Value {
             let media = message.anyMedia ?? message.effectiveMedia.first
             return .record(["photo": .bool(media is TelegramMediaImage), "video": .bool(media?.isVideoFile == true),
                             "graphic": .bool(media?.isGraphicFile == true)])
@@ -717,7 +716,7 @@ public class GalleryViewer {
             facts["savedGif"] = .bool(saved)
             actions["changeGif"] = { [weak self, weak control] in
                 if saved {
-                    _ = removeSavedGif(postbox: context.account.postbox, mediaId: file.fileId).start()
+                    _ = context.engine.stickers.removeSavedGif(id: file.fileId).start()
                     if control?.hostWindow != nil {
                         self?.controls.notice("gifRemoved")
                     }
@@ -725,7 +724,7 @@ public class GalleryViewer {
                 }
                 guard let window = control?.hostWindow else { return }
                 let limits = context.premiumLimits
-                if limits.saveGif(reference, postbox: context.account.postbox, count: savedGifs.count, isPremium: context.isPremium) {
+                if limits.saveGif(reference, engine: context.engine, count: savedGifs.count, isPremium: context.isPremium) {
                     LoomAppUI.toast(L.chat.contextFavoriteGifsLimitInfo("\(limits.value(.savedGifs, premium: true))"), title: L.chat.contextFavoriteGifsLimitTitle, for: window, callback: { _ in
                         AppActions.perform(.featureShowPremiumLimit, context, (.savedGifs, nil))
                         self?.close()
@@ -745,7 +744,7 @@ public class GalleryViewer {
                     actions["sendHere"] = { [weak self] in
                         self?.close(false)
                         let copy = selected.path.get() |> take(1) |> deliverOn(resourcesQueue) |> map { path in
-                            MediaBoxContent.temporaryCopy(path: path, fileName: (path as NSString).lastPathComponent)
+                            EngineMediaBoxContent.temporaryCopy(path: path, fileName: (path as NSString).lastPathComponent)
                         }
                         _ = (copy |> deliverOnMainQueue).start(next: { file in
                             guard let file, let chat = context.openPage((any ChatPane).self)?.openChat else { return }
@@ -770,7 +769,7 @@ public class GalleryViewer {
         controls.showMenu("prepareMoreMenu", facts: .record(facts), actions: actions, options: .init(event: event, anchor: control, betterInside: true))
     }
 
-    func downloadVideo(_ file: TelegramMediaFile, message: Message) {
+    func downloadVideo(_ file: TelegramMediaFile, message: EngineRawMessage) {
         downloadToShow(file, from: message, context: context, in: { [weak self] in self?.window }) { [weak self] window, isLocal, show in
             LoomAppUI.toast(isLocal ? L.gallery.contextAlertDownloaded : L.gallery.contextAlertDownloading, for: window, callback: { _ in
                 self?.close()
@@ -790,7 +789,7 @@ public class GalleryViewer {
         })
     }
     
-    private func deleteMessages(_ messages: [Message]) {
+    private func deleteMessages(_ messages: [EngineRawMessage]) {
         guard let first = messages.first, let peer = coreMessageMainPeer(first) else { return }
         let context = self.context, mode = chatMode ?? .history, location = chatLocation ?? .peer(context.peerId)
         guard messages.allSatisfy({ canDeleteMessage($0, account: context.account, chatLocation: location, mode: mode) && !isRichSharedMediaItem($0) }) else { return }
@@ -904,7 +903,7 @@ public class GalleryViewer {
         }
         guard let file = item.entry.file ?? (item as? MGalleryGIFItem)?.media else {
             operationDisposable.set(item.export(for: window)?.fetchPhoto { resource in
-                save(TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: []))
+                save(TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: []))
             })
             return
         }
@@ -932,7 +931,7 @@ public class GalleryViewer {
         }
     }
 
-    public func openInfo(_ peerId: PeerId, _ toChat: Bool = false, _ messageId: MessageId? = nil, _ initialAction: ChatInitialAction? = nil) {
+    public func openInfo(_ peerId: EnginePeer.Id, _ toChat: Bool = false, _ messageId: EngineMessage.Id? = nil, _ initialAction: ChatInitialAction? = nil) {
         close()
         context.whereShown {
             LoomModals.closeAll(in: $0.window)
@@ -947,7 +946,7 @@ public class GalleryViewer {
         analyticsOrigin.restrict(messages: [message])
         let origin = analyticsOrigin.context
         if message.groupInfo != nil, !messages.isEmpty {
-            let share: ([Message]?) -> () -> Void = { [weak self] album in {
+            let share: ([EngineRawMessage]?) -> () -> Void = { [weak self] album in {
                 guard let self, viewer === self, self.presentationGeneration == generation else { return }
                 if let album { self.analyticsOrigin.restrict(messages: album) }
                 GalleryAppActions.showShareObserved(self.context, message, album, self.window, analyticsContext: origin)
@@ -1098,7 +1097,7 @@ public func pauseGalleryVideo() -> () -> Void {
 }
 
 func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening, from source: InteractionContentViewProtocol?, _ interactions: (any GalleryContentInteractions)?) {
-    let media: Media?, parent: Message?
+    let media: EngineRawMedia?, parent: EngineRawMessage?
     switch opening {
     case let .message(message, _, _, _, _, _, _, _): (media, parent) = (message.anyMedia ?? message.effectiveMedia.first, message)
     case let .media(items, index, message, _): (media, parent) = (items.indices.contains(index) ? items[index] : nil, message)
@@ -1115,24 +1114,24 @@ func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening,
     }
     if viewer?.window.isPutAway == true { closeGalleryViewer(false) }
     guard viewer == nil else { return }
-    _ = (galleryCachedData(for: opening, of: parent?.id.peerId, postbox: context.account.postbox) |> deliverOnMainQueue).start(next: {
+    _ = (galleryCachedData(for: opening, of: parent?.id.peerId, engine: context.engine) |> deliverOnMainQueue).start(next: {
         if viewer == nil { showGallery(context: context, opening, cachedData: $0, from: source, interactions) }
     })
 }
 
-func galleryCachedData(for opening: GalleryOpening, of chat: PeerId?, postbox: Postbox) -> Signal<CachedPeerData?, NoError> {
+func galleryCachedData(for opening: GalleryOpening, of chat: EnginePeer.Id?, engine: TelegramEngine) -> Signal<EngineCachedPeerData?, NoError> {
     if case let .message(_, type, _, _, _, _, cachedData, _) = opening, cachedData != nil || type == .recentDownloaded { return .single(cachedData) }
     guard let chat, chat.namespace == Namespaces.Peer.CloudUser else { return .single(nil) }
-    return getCachedDataView(peerId: chat, postbox: postbox) |> take(1)
+    return engine.data.get(TelegramEngine.EngineData.Item.Peer.CachedData(id: chat))
 }
 
 extension TelegramEngine {
-    func downloadedGalleryMessages() -> Signal<[Message], NoError> {
-        recentDownloadItems(postbox: account.postbox) |> mapToSignal { self.markingCopyProtected($0.map(\.message)) }
+    func downloadedGalleryMessages() -> Signal<[EngineRawMessage], NoError> {
+        resources.recentDownloadItems() |> mapToSignal { self.markingCopyProtected($0.map(\.message)) }
     }
 }
 
-private func showGallery(context: any AccountContextProtocol, _ opening: GalleryOpening, cachedData: CachedPeerData?, from source: InteractionContentViewProtocol?, _ interactions: (any GalleryContentInteractions)?) {
+private func showGallery(context: any AccountContextProtocol, _ opening: GalleryOpening, cachedData: EngineCachedPeerData?, from source: InteractionContentViewProtocol?, _ interactions: (any GalleryContentInteractions)?) {
     let gallery: GalleryViewer
     switch opening {
     case let .message(message, type, reversed, mode, location, holder, _, analyticsContext):

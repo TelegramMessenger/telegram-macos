@@ -1,7 +1,7 @@
 import XCTest
 import TelegramCore
 import InlineStickerLayer
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
+import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import TelegramTheme
 import ThemeSettings
 import ColorPalette

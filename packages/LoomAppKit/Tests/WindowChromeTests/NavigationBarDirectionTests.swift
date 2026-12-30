@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 import LoomUI
 @testable import WindowChrome
 import XCTest
@@ -13,7 +12,7 @@ final class NavigationBarDirectionTests: XCTestCase {
                             ]], frame: CGRect(x: 0, y: 0, width: 900, height: 52), trust: .app)
         view.userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
         view.updateNow()
-        return view.rect(of: try XCTUnwrap(view.element(id: "navigation.back")))
+        return try XCTUnwrap(view.pageRect(id: "navigation.back"))
     }
 
     func testRightToLeftKeepsTheBarOverItsColumn() throws {

@@ -6,64 +6,21 @@ import TelegramUtils
 import InputDataUI
 
 final class StoryListChatListRowItem {
-    
-    public enum InterfaceState : Equatable {
-        
-        public enum From {
-            case concealed
-            case revealed
-        }
-        
-        case revealed
-        case concealed
-        case empty
-        case progress(CGFloat, From, Bool)
-        
-        public var height: CGFloat {
-            switch self {
-            case .revealed:
-                return 66
-            case .concealed:
-                return 30
-            case .empty:
-                return 0
-            case let .progress(progress, _, _):
-                return 30 + 36 * progress
-            }
-        }
-        
-        public var navigationHeight: CGFloat {
-            return InterfaceState.revealed.height * self.progress + (9 * self.progress)
-        }
-        public var progress: CGFloat {
-            switch self {
-            case .revealed:
-                return 1.0
-            case .concealed:
-                return 0.0
-            case .empty:
-                return 0.0
-            case let .progress(progress, _, _):
-                return progress
-            }
-        }
-    }
-    
     public let context: any AccountContextProtocol
     public let state: EngineStorySubscriptions
     public let isArchive: Bool
     let showsAddStory: Bool
     public let open: (StoryInitialIndex?, Bool, Bool)->Void
-    let getInterfaceState: ()->InterfaceState
+    let storyReveal: StoryRevealModel
     public let reveal: ()->Void
-    init(context: any AccountContextProtocol, isArchive: Bool, state: EngineStorySubscriptions, showsAddStory: Bool = false, open:@escaping(StoryInitialIndex?, Bool, Bool)->Void, getInterfaceState: @escaping()->InterfaceState = { return .revealed }, reveal: @escaping()->Void) {
+    init(context: any AccountContextProtocol, isArchive: Bool, state: EngineStorySubscriptions, showsAddStory: Bool = false, open:@escaping(StoryInitialIndex?, Bool, Bool)->Void, storyReveal: StoryRevealModel, reveal: @escaping()->Void) {
         self.context = context
         self.isArchive = isArchive
         self.showsAddStory = showsAddStory && !isArchive
         self.state = state
         self.open = open
         self.reveal = reveal
-        self.getInterfaceState = getInterfaceState
+        self.storyReveal = storyReveal
     }
     
     var displayedAccountItem: EngineStorySubscriptions.Item? {
@@ -84,17 +41,9 @@ final class StoryListChatListRowItem {
         return itemsCount
     }
     
-    public var height: CGFloat {
-        return getInterfaceState().height
-    }
-    
-    public var progress: CGFloat {
-        return getInterfaceState().progress
-    }
-    
-    public var navigationHeight: CGFloat {
-        return getInterfaceState().navigationHeight
-    }
+    var progress: CGFloat { storyReveal.fraction }
+    var height: CGFloat { 30 + 36 * progress }
+    var navigationHeight: CGFloat { StoryRevealModel.span * progress }
 
     static func performStoryMenuAction(_ action: String, peer: EnginePeer, context: any AccountContextProtocol) {
         switch action {

@@ -54,6 +54,19 @@ test "The profile picker ignores non-users and keeps the current request version
     expect(profileId == "43" && displayProfileName() == "Ana Li")
 }
 
+test "Escape protects copy text parked behind the original URL" {
+    set(label: "Link", actionKind: "url", actionText: "https://example.org")
+    handle("appear")
+    handle("actionPicked", args: ["copyText"])
+    set(actionText: "Meeting code")
+    handle("actionPicked", args: ["url"])
+    expect(hasDraft())
+    handle("actionPicked", args: ["copyText"])
+    set(actionText: "")
+    handle("actionPicked", args: ["url"])
+    expect(!hasDraft())
+}
+
 test "a copy button without a text to copy is not made" {
     set(label: "Code")
     handle("actionPicked", args: ["copyText"])
@@ -80,6 +93,26 @@ test "a label over the limit keeps the editor open" {
     handle("primary")
     expectCall("ui.done", count: 0)
     set(label: "Code")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "an address over its limit keeps the editor open" {
+    set(label: "Code", actionText: padEnd("https://example.org/", 1025, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["url"], count: 1)
+    expectCall("ui.done", count: 0)
+    set(actionText: padEnd("https://example.org/", 1024, "a"))
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "a text to copy over its limit keeps the editor open" {
+    set(label: "Code", actionKind: "copyText", actionText: padEnd("", 4097, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["url"], count: 1)
+    expectCall("ui.done", count: 0)
+    set(actionText: padEnd("", 4096, "a"))
     handle("primary")
     expectCall("ui.done", count: 1)
 }

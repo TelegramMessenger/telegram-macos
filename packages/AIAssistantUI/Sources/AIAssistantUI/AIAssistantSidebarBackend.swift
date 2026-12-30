@@ -6,7 +6,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -105,8 +104,8 @@ final class AIAssistantSidebarState {
         prepareAvatarStickers()
         let missing = Set(store.conversations.compactMap(\.peer)).subtracting(snapshot.peers.keys)
         guard !missing.isEmpty else { return }
-        peers.set((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: PeerId($0)) })) |> map { peers in
-            Dictionary(uniqueKeysWithValues: missing.compactMap { id in (peers[PeerId(id)] ?? nil).map { (id, $0) } })
+        peers.set((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id($0)) })) |> map { peers in
+            Dictionary(uniqueKeysWithValues: missing.compactMap { id in (peers[EnginePeer.Id(id)] ?? nil).map { (id, $0) } })
         } |> deliverOnMainQueue).start(next: { [weak self] p in self?.update { $0.peers.merge(p, uniquingKeysWith: { _, n in n }) } }))
     }
 
@@ -114,7 +113,7 @@ final class AIAssistantSidebarState {
         guard let host else { return }
         let chats = host.chats, context = host.context, account = engine.account.peerId.toInt64()
         tasks.set((service.perform(account: account) { $0.tasks() } |> deliverOnMainQueue).start(next: { [weak self] t in self?.update { $0.tasks = Array(t.filter { $0.belongs(toAccount: account) }.prefix(50)) } }))
-        agents.set((service.perform { $0.agents() } |> map { list -> ([LocalAgentCustomAgent], [Int: Peer]) in
+        agents.set((service.perform { $0.agents() } |> map { list -> ([LocalAgentCustomAgent], [Int: EngineRawPeer]) in
             let p = context.engine.agentPeers(list)
             DispatchQueue.main.async { chats.agentPeersLoaded(p) }
             return (list, p)
@@ -130,7 +129,7 @@ final class AIAssistantSidebarState {
         guard let host else { return }
         let missing = Set(host.chats.hooks.flatMap { $0.chats ?? [] }).subtracting(snapshot.hookTitles.keys)
         guard !missing.isEmpty else { return }
-        hookTitles.set((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: PeerId($0)) })) |> deliverOnMainQueue).start(next: { [weak self] peers in
+        hookTitles.set((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id($0)) })) |> deliverOnMainQueue).start(next: { [weak self] peers in
             guard let self else { return }
             var resolved: [Int64: String] = [:]
             for (pid, peer) in peers { if let peer { resolved[pid.toInt64()] = peer._asPeer().displayTitle } }

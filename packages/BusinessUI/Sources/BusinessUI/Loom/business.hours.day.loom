@@ -11,12 +11,15 @@ state editing = -1
 
 func openHours() = day.open ? day.hours : []
 func nextStart() = count(openHours()) == 0 ? 540 : last(openHours()).to + 1
-func canAdd() = nextStart() < 1439
+func earlierGap(hours) = first(map(hours, (hour, i) => ["from": i == 0 ? 0 : hours[i - 1].to, "to": hour.from]), gap => gap.to > gap.from)
+func canAdd() = nextStart() < 1439 || earlierGap(openHours()) != nil
 
 on add() {
     if canAdd() {
-        let start = nextStart()
-        day = ["open": true, "hours": openHours() + [["id": reduce(openHours(), 0, (a, h) => max(a, h.id + 1)), "from": start, "to": min(start + 540, 1440)]]]
+        let hours = openHours()
+        let gap = nextStart() < 1439 ? ["from": nextStart(), "to": 1440] : earlierGap(hours)
+        let shift = ["id": reduce(hours, 0, (a, h) => max(a, h.id + 1)), "from": gap.from, "to": min(gap.from + 540, gap.to)]
+        day = ["open": true, "hours": sortBy(hours + [shift], "from")]
         ui.publish(day)
     }
 }
@@ -45,7 +48,7 @@ on toggle(id) {
 SettingsPage(sections: [
     ["rows": [["kind": "switch", "id": "open", "title": l10n("Business.Hours.Set.Title"), "on": day.open]]],
     ["id": "hours", "gap": 0],
-    ["id": "add", "footer": l10n("Business.Hours.AddSet.Info"), "hidden": any(openHours(), h => h.to == 1440)]
+    ["id": "add", "footer": l10n("Business.Hours.AddSet.Info"), "hidden": !canAdd() && any(openHours(), h => h.to == 1440)]
 ]) {
     slot section(s) {
         if s.id == "hours" {

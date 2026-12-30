@@ -3,7 +3,6 @@ import ChatCore
 import InputDataUI
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -25,10 +24,10 @@ public final class ChatLoomAttachmentPreview {
     private var parameters: ChatMediaLayoutParameters?
     private var spoiler = false
     private var size: NSSize = .zero
-    public private(set) var media: Media?
+    public private(set) var media: EngineRawMedia?
     private var kind: ChatLoomMediaView.Kind = .none
     private let archive = MetaDisposable()
-    private var archived: (id: MediaResourceId, bytes: Int64?)?
+    private var archived: (id: EngineRawMediaResourceId, bytes: Int64?)?
 
     convenience init?(context: any AccountContextProtocol, allowsBlank: Bool = false) {
         self.init(context: context, document: ChatLoomMediaView.document, allowsBlank: allowsBlank)
@@ -76,11 +75,11 @@ public final class ChatLoomAttachmentPreview {
         ChatLoomHistoryList.themeContext(theme) ?? (account as? LoomUIContextProviding)?.loomUI.context
     }
 
-    public func update(media: Media, size: NSSize, parameters: ChatMediaLayoutParameters?) {
+    public func update(media: EngineRawMedia, size: NSSize, parameters: ChatMediaLayoutParameters?) {
         update(media: media, size: size, parameters: parameters, spoiler: false)
     }
 
-    func update(media: Media, size: NSSize, parameters: ChatMediaLayoutParameters?, spoiler: Bool) {
+    func update(media: EngineRawMedia, size: NSSize, parameters: ChatMediaLayoutParameters?, spoiler: Bool) {
         self.media = media
         self.spoiler = spoiler
         kind = ChatLoomMediaView.kind(for: media)
@@ -93,7 +92,7 @@ public final class ChatLoomAttachmentPreview {
         }
     }
 
-    private func followArchive(_ media: Media) {
+    private func followArchive(_ media: EngineRawMedia) {
         guard let resource = (media as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource else {
             archive.set(nil)
             archived = nil

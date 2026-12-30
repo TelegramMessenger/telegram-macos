@@ -98,3 +98,26 @@ test "pending requests and removed users have a thousands separator" {
     expect(contains(element("pending").text, formatNumber(1234)) && contains(element("removed").text, formatNumber(5678)))
     expect(count(formatNumber(1234)) > 4)
 }
+
+test "a new name of a community that gets no answer can be saved again after 30 seconds" {
+    scenario("silent")
+    set(title: "Makers and Friends", savedTitle: "Makers")
+    handle("done")
+    advance(29999)
+    expect(saving)
+    advance(1)
+    expect(!saving && hasDraft() && title == "Makers and Friends")
+    expectCall("ui.info", args: ["Something went wrong."], count: 1)
+    handle("done")
+    expectCall("community.save", count: 2)
+    expectCall("ui.done", count: 1)
+}
+
+test "deleting a community that gets no answer can be tried again after 30 seconds" {
+    scenario("silent")
+    handle("deleteConfirmed")
+    advance(30000)
+    expect(!deleting)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}

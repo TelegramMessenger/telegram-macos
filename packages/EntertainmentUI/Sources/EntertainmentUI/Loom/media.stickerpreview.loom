@@ -61,7 +61,7 @@ func surface(item, slot, bounds, reuseEffect) {
     let layout = previewLayout(item, bounds)
     let effect = layout.effect != nil ? (reuseEffect ?? effectID(item)) : nil
     return ["slot": slot, "picture": pictureID(item, slot), "effect": effect,
-        "artwork": [["name": pictureID(item, slot), "frame": layout.frame, "radius": item.kind == "gif" ? 5 : 0]], "effects": effect == nil ? [] : [["name": effect, "frame": layout.effect]],
+        "artwork": [["name": pictureID(item, slot), "source": item.frames, "frame": layout.frame, "radius": item.kind == "gif" ? 5 : 0]], "effects": effect == nil ? [] : [["name": effect, "source": item.effectFrames, "frame": layout.effect]],
         "caption": layout.caption, "captionBottom": layout.captionBottom, "revision": item.revision]
 }
 func grow(id) = ["id": id, "kind": "grow"]

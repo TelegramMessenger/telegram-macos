@@ -4,7 +4,6 @@ import FoundationNetworking
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import LoomUI
 import MiniAppSecurity
 import PlatformServices
 import SwiftSignalKit
@@ -17,13 +16,12 @@ final class WebsitePageTests: WebPageTestCase {
     private var state = WebpageModalState()
     private var tokens: [String] = []
     private var page: WebpageModalPage?
-    private var screen: LoomScreenController? { page?.controller as? LoomScreenController }
+    private var screen: LoomScreenController? { page?.controller }
     private let states = MetaDisposable()
     private let start = URL(string: "tonsite://foundation.ton/docs")!
 
     override func setUp() {
         super.setUp()
-        installPage()
         libraries.implementAction("messages.authorizeLink") { [unowned self] values, _ in tokens.append(values.last?.text ?? "") }
     }
 

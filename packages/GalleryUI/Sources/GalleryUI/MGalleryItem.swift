@@ -349,7 +349,7 @@ public class MGalleryItem {
     }
 
     final func resourceFileStatus(_ file: TelegramMediaFile) -> Signal<EngineMediaResourceStatus, NoError> {
-        entry.message.map { chatMessageFileStatus(context: context, messageId: $0.id, file: file) } ?? context.account.postbox.mediaBox.resourceStatus(file.resource)
+        entry.message.map { chatMessageFileStatus(context: context, messageId: $0.id, file: file) } ?? (context.engine.resources.status(resource: EngineMediaResource(file.resource)) |> map { $0._asStatus() })
     }
 
     final func publishVideoPreview(_ signal: Signal<ImageDataTransformation, NoError>, size: CGSize) {
@@ -367,12 +367,12 @@ public class MGalleryItem {
     }
 
     final func export(_ file: TelegramMediaFile, for window: PlatformWindow) -> MediaExport {
-        MediaExport(entry.reference(for: file), from: context.account.postbox, for: window)
+        MediaExport(entry.reference(for: file), from: context.engine, for: window)
     }
 
     func bindResourcePath(_ resource: TelegramMediaResource, extension pathExtension: String) {
-        path.set(context.account.postbox.mediaBox.resourceData(resource, pathExtension: pathExtension)
-            |> filter { $0.complete }
+        path.set(context.engine.resources.data(resource: EngineMediaResource(resource), pathExtension: pathExtension)
+            |> filter { $0.isComplete }
             |> map { $0.storagePath })
     }
 
