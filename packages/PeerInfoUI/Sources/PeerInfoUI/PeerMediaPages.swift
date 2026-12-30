@@ -1087,7 +1087,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             let location: ChatLocation, mode: ChatMode
             if let threadInfo = threadInfo, peerId == id {
                 location = .thread(threadInfo.message)
-                if threadInfo.isMonoforumPost {
+                if threadInfo.message.isMonoforumPost {
                     mode = .history
                 } else {
                     mode = .thread(mode: .topic(origin: threadInfo.message.effectiveTopId))

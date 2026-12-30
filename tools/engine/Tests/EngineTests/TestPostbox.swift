@@ -43,3 +43,9 @@ func testPostbox(_ folder: URL) -> Postbox? {
         return combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize()) |> map { _ in postbox }
     })
 }
+
+func history(of chat: ChatLocationInput, in postbox: Postbox) -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> {
+    postbox.aroundMessageHistoryViewForLocation(chat, anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: [], count: 10,
+                                                fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [], tag: nil,
+                                                appendMessagesFromTheSameGroup: false, namespaces: .all, orderStatistics: [])
+}

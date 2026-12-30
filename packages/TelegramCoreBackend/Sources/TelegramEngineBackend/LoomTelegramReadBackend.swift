@@ -156,7 +156,7 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         |> distinctUntilChanged
     }
     func livePinnedTopics(_ peer: EnginePeer.Id) -> Signal<[Int64], NoError> { engine.loomReadPinnedTopics(peer) |> distinctUntilChanged }
-    func liveIsHiddenByCollapsedCommunity(_ peer: EnginePeer.Id) -> Signal<Bool, NoError> { engine.data.loomReadIsHiddenByCollapsedCommunity(peer) }
+    func liveIsHiddenByCollapsedCommunity(_ peer: EnginePeer.Id) -> Signal<Bool, NoError> { engine.data.isHiddenByCollapsedCommunity(peer) }
     func liveCommunities() -> Signal<[EnginePeer], NoError> {
         engine.peers.updatedCommunitiesState() |> mapToSignal { [engine] state in engine.data.loomReadStoredPeers(state.communityIds ?? []) }
     }

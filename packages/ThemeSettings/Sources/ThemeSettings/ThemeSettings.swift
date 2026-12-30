@@ -799,18 +799,12 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
         updating { $0.palette = palette.choosing(accents.first { $0.name == palette.parent && $0.cloud?.id == cloudTheme?.id }?.color) }
     }
     
-    public func withUpdatedDefaultDay(_ defaultDay: DefaultTheme) -> ThemePaletteSettings {
-        let defaultDark = self.defaultDark.paired(with: defaultDay, monochrome: .monochromeDark, standard: .nightAccent)
+    public func updatingDefaultTheme(_ theme: DefaultTheme, isDark: Bool) -> ThemePaletteSettings {
+        let paired = isDark ? defaultDay.paired(with: theme, monochrome: .monochrome, standard: .dayClassic)
+            : defaultDark.paired(with: theme, monochrome: .monochromeDark, standard: .nightAccent)
         return updating {
-            $0.defaultDay = defaultDay
-            $0.defaultDark = defaultDark
-        }
-    }
-    public func withUpdatedDefaultDark(_ defaultDark: DefaultTheme) -> ThemePaletteSettings {
-        let defaultDay = self.defaultDay.paired(with: defaultDark, monochrome: .monochrome, standard: .dayClassic)
-        return updating {
-            $0.defaultDay = defaultDay
-            $0.defaultDark = defaultDark
+            $0.defaultDay = isDark ? paired : theme
+            $0.defaultDark = isDark ? theme : paired
         }
     }
     public func withUpdatedDefaultIsDark(_ defaultIsDark: Bool) -> ThemePaletteSettings {
@@ -901,10 +895,6 @@ public func updateThemeInteractivetly(accountManager: AccountManager<TelegramAcc
 }
 
 public extension ThemePaletteSettings {
-    func updatingDefaultTheme(_ defaultTheme: DefaultTheme, isDark: Bool) -> ThemePaletteSettings {
-        isDark ? withUpdatedDefaultDark(defaultTheme) : withUpdatedDefaultDay(defaultTheme)
-    }
-
     func selectingLocalPalette(_ palette: ColorPalette) -> ThemePaletteSettings {
         withUpdatedPalette(palette).withUpdatedCloudTheme(nil)
             .updatingDefaultTheme(DefaultTheme(local: palette.parent, cloud: nil), isDark: palette.isDark)

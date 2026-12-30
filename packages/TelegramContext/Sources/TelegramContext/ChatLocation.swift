@@ -33,29 +33,11 @@ extension ChatLocation {
             return data.peerId
         }
     }
-    public var threadId: Int64? {
-        switch self {
-        case .peer:
-            return nil
-        case let .thread(replyThreadMessage):
-            return replyThreadMessage.threadId
-        }
-    }
-    public var threadMsgId: EngineMessage.Id? {
-        switch self {
-        case .peer:
-            return nil
-        case let .thread(replyThreadMessage):
-            return replyThreadMessage.effectiveTopId
-        }
-    }
+    public var threadId: Int64? { threadMessage?.threadId }
+    public var threadMsgId: EngineMessage.Id? { threadMessage?.effectiveTopId }
     public var threadMessage: ChatReplyThreadMessage? {
-        switch self {
-        case .peer:
-            return nil
-        case let .thread(replyThreadMessage):
-            return replyThreadMessage
-        }
+        guard case let .thread(message) = self else { return nil }
+        return message
     }
 
 }

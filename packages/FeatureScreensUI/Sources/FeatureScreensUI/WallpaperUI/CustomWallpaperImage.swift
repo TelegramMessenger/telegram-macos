@@ -13,11 +13,7 @@ let customWallpaperMaxPixelSide: CGFloat = 4096
 private let customWallpaperDownscaledQuality: Float = 0.9
 
 func importCustomWallpaperImage(account: Account, path: String) -> Signal<[TelegramMediaImageRepresentation]?, NoError> {
-    let read = Signal<Data?, NoError> { subscriber in
-        subscriber.putNext(customWallpaperData(path: path))
-        subscriber.putCompletion()
-        return EmptyDisposable
-    } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
+    let read = deferred { Signal<Data?, NoError>.single(customWallpaperData(path: path)) } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
     return read |> mapToSignal { data -> Signal<[TelegramMediaImageRepresentation]?, NoError> in
         return data.map { importWallpaperImage(account: account, data: $0) } ?? .single(nil)
     } |> deliverOnMainQueue

@@ -124,12 +124,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
             return reads?.interest(chatLocationInput) ?? account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(chatLocationInput, count: count, tag: tag, orderStatistics: includeCombinedLocation ? [.combinedLocation] : [])
         }, customLink: emptyCustomLink)
 
-        let isPeerHiddenByCollapsedCommunity: Signal<Bool, NoError>
-        if case let .peer(peerId) = _chatLocation {
-            isPeerHiddenByCollapsedCommunity = context.engine.peers.isHiddenByCollapsedCommunity(peerId: peerId) |> distinctUntilChanged
-        } else {
-            isPeerHiddenByCollapsedCommunity = .single(false)
-        }
+        let isPeerHiddenByCollapsedCommunity = _chatLocation.threadId == nil ? context.engine.data.isHiddenByCollapsedCommunity(_chatLocation.peerId) : .single(false)
 
         return combineLatest(signal, isPeerHiddenByCollapsedCommunity) |> map { viewData, isHiddenByCollapsed -> ChatHistoryViewUpdate in
             let (view, updateType, initialData) = viewData
@@ -302,21 +297,12 @@ public func preloadedChatHistoryViewForLocation(_ location: ChatHistoryLocation,
 
 public struct ThreadInfo {
     public var message: ChatReplyThreadMessage
-    public var isChannelPost: Bool
-    public var isMonoforumPost: Bool
     public var contextHolder: Atomic<ChatLocationContextHolder?>
 
-    public init(message: ChatReplyThreadMessage, isChannelPost: Bool, isMonoforumPost: Bool, contextHolder: Atomic<ChatLocationContextHolder?>) {
+    public init(message: ChatReplyThreadMessage, contextHolder: Atomic<ChatLocationContextHolder?>) {
         self.message = message
-        self.isChannelPost = isChannelPost
-        self.isMonoforumPost = isMonoforumPost
         self.contextHolder = contextHolder
     }
-}
-
-public enum ThreadSubject {
-    case channelPost(EngineMessage.Id)
-    case groupMessage(EngineMessage.Id)
 }
 
 public enum MissingThread {
@@ -336,24 +322,18 @@ public extension Signal where E == FetchChannelReplyThreadMessageError {
     }
 }
 
-public func fetchAndPreloadReplyThreadInfo(context: any AccountContextProtocol, subject: ThreadSubject, atMessageId: EngineMessage.Id? = nil, preload: Bool = true) -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> {
-    let messageId: EngineMessage.Id
-    switch subject {
-    case let .channelPost(id), let .groupMessage(id): messageId = id
-    }
-    return context.engine.messages.fetchChannelReplyThreadMessage(messageId: messageId, atMessageId: atMessageId?.id)
+public func fetchAndPreloadReplyThreadInfo(context: any AccountContextProtocol, messageId: EngineMessage.Id, atMessageId: EngineMessage.Id? = nil, preload: Bool = true) -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> {
+    context.engine.messages.fetchChannelReplyThreadMessage(messageId: messageId, atMessageId: atMessageId?.id)
     |> mapToSignal { replyThreadMessage -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> in
-        let holder = Atomic<ChatLocationContextHolder?>(value: nil)
-        let info = ThreadInfo(message: replyThreadMessage, isChannelPost: replyThreadMessage.isChannelPost, isMonoforumPost: replyThreadMessage.isMonoforumPost, contextHolder: holder)
+        let info = ThreadInfo(message: replyThreadMessage, contextHolder: Atomic(value: nil))
         guard preload, !replyThreadMessage.isNotAvailable else { return .single(info) }
-        let input: ChatHistoryLocation
-        switch replyThreadMessage.initialAnchor {
+        let input: ChatHistoryLocation = switch replyThreadMessage.initialAnchor {
         case .automatic:
-            input = atMessageId.map { .InitialSearch(location: .id($0, nil, nil), count: 40) } ?? .Initial(count: 40, scrollPosition: nil)
+            atMessageId.map { .InitialSearch(location: .id($0, nil, nil), count: 40) } ?? .Initial(count: 40, scrollPosition: nil)
         case let .lowerBoundMessage(index):
-            input = .Navigation(index: .message(index), anchorIndex: .message(index), count: 40, side: .upper)
+            .Navigation(index: .message(index), anchorIndex: .message(index), count: 40, side: .upper)
         }
-        return preloadedChatHistoryViewForLocation(input, context: context, chatLocation: .thread(replyThreadMessage), chatLocationContextHolder: holder, tag: nil)
+        return preloadedChatHistoryViewForLocation(input, context: context, chatLocation: .thread(replyThreadMessage), chatLocationContextHolder: info.contextHolder, tag: nil)
         |> mapToSignal { update -> Signal<ThreadInfo, NoError> in
             guard case .HistoryView = update else { return .complete() }
             return .single(info)

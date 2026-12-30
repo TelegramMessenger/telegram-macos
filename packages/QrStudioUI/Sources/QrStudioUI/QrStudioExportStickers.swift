@@ -50,11 +50,7 @@ func qrStudioDecodeExportPlane(pixelSide: Int, firstFrameOnly: Bool = false) -> 
 }
 
 func qrStudioDecodeExportPlaneSignal(pixelSide: Int) -> Signal<LoomPixelImage?, NoError> {
-    Signal { subscriber in
-        subscriber.putNext(qrStudioDecodeExportPlane(pixelSide: pixelSide, firstFrameOnly: true)?.frames.first)
-        subscriber.putCompletion()
-        return EmptyDisposable
-    } |> runOn(qrStudioExportDecodeQueue)
+    deferred { .single(qrStudioDecodeExportPlane(pixelSide: pixelSide, firstFrameOnly: true)?.frames.first) } |> runOn(qrStudioExportDecodeQueue)
 }
 
 private func qrStudioExportFrame(_ image: LoomPixelImage, side: Int, tint: PlatformColor?) -> LoomPixelImage? {

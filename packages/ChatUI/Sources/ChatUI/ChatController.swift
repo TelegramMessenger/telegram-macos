@@ -541,8 +541,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         chatInteraction.openReplyThread = { [weak self] messageId, isChannelPost, modalProgress, mode in
             let progress = LoomSpinnerBinding.current ?? (modalProgress ? self?.chatInteraction.messageProgress(messageId) : nil)
-            let subject: ThreadSubject = isChannelPost ? .channelPost(messageId) : .groupMessage(messageId)
-            let resolved = fetchAndPreloadReplyThreadInfo(context: context, subject: subject, preload: !isChannelPost)
+            let resolved = fetchAndPreloadReplyThreadInfo(context: context, messageId: messageId, preload: !isChannelPost)
             |> take(1)
             |> deliverOnMainQueue
             |> mapToSignal { [weak self] result -> Signal<LoomScreenController, FetchChannelReplyThreadMessageError> in

@@ -493,19 +493,25 @@ public final class HTMLBubbleState {
         return twidgetRenderer != nil && twidgetHost != nil
     }
 
-    public func agentState(completion: @escaping (Result<[String: Any], AgentFailure>) -> Void) {
+    private func askAgent<T>(_ completion: @escaping (Result<T, AgentFailure>) -> Void, _ ask: @escaping (RemoteWidgetRenderer) -> Void) {
         guard twidgetRenderer != nil else {
             completion(.failure(.notRunning))
             return
         }
         onTwidgetRenderer { renderer in
             if let remote = renderer as? RemoteWidgetRenderer {
-                remote.agentState { state in
-                    completion(state.map { .success($0) } ?? .failure(.notRunning))
-                }
+                ask(remote)
                 return
             }
             DispatchQueue.main.async { completion(.failure(.notRunning)) }
+        }
+    }
+
+    public func agentState(completion: @escaping (Result<[String: Any], AgentFailure>) -> Void) {
+        askAgent(completion) { remote in
+            remote.agentState { state in
+                completion(state.map { .success($0) } ?? .failure(.notRunning))
+            }
         }
     }
 
@@ -532,18 +538,10 @@ public final class HTMLBubbleState {
     }
 
     public func agentClick(element: Int?, point: CGPoint?, completion: @escaping (Result<CGPoint, AgentFailure>) -> Void) {
-        guard twidgetRenderer != nil else {
-            completion(.failure(.notRunning))
-            return
-        }
-        onTwidgetRenderer { renderer in
-            if let remote = renderer as? RemoteWidgetRenderer {
-                remote.agentClick(element: element, point: point) { clicked in
-                    completion(clicked.map { .success($0) } ?? .failure(element == nil ? .notRunning : .notFound))
-                }
-                return
+        askAgent(completion) { remote in
+            remote.agentClick(element: element, point: point) { clicked in
+                completion(clicked.map { .success($0) } ?? .failure(element == nil ? .notRunning : .notFound))
             }
-            DispatchQueue.main.async { completion(.failure(.notRunning)) }
         }
     }
 
@@ -554,18 +552,10 @@ public final class HTMLBubbleState {
             completion(.failure(.unsupportedKey))
             return
         }
-        guard twidgetRenderer != nil else {
-            completion(.failure(.notRunning))
-            return
-        }
-        onTwidgetRenderer { renderer in
-            if let remote = renderer as? RemoteWidgetRenderer {
-                remote.agentPress(keys: keys) { sent in
-                    completion(sent == events.count ? .success(sent) : .failure(.notRunning))
-                }
-                return
+        askAgent(completion) { remote in
+            remote.agentPress(keys: keys) { sent in
+                completion(sent == events.count ? .success(sent) : .failure(.notRunning))
             }
-            DispatchQueue.main.async { completion(.failure(.notRunning)) }
         }
     }
 

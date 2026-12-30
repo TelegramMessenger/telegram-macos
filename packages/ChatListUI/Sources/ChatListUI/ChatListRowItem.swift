@@ -205,18 +205,13 @@ public class ChatListRowItem: ChatListRow {
     private var savedMessagesParentPeerId: EnginePeer.Id?
     
     public var isForum: Bool {
-        if let peer = peer, peerIsChannelForum(peer) && !peer.displayForumAsTabs(splitState: context.layout) {
-            return true
-        }
-        return false
+        guard let peer else { return false }
+        return peerIsChannelForum(peer) && !peer.displayForumAsTabs(splitState: context.layout)
     }
     public var isTopic: Bool { mode.threadData != nil }
 
     public var chatLocation: ChatLocation? {
-        if let index = chatListIndex {
-            return ChatLocation.peer(index.messageIndex.id.peerId)
-        }
-        return nil
+        chatListIndex.map { .peer($0.messageIndex.id.peerId) }
     }
 
     public let mentionsCount: Int32?
@@ -283,56 +278,26 @@ public class ChatListRowItem: ChatListRow {
     public let isMuted:Bool
     
     public var isOutMessage: Bool { message.map { !$0.flags.contains(.Incoming) && $0.id.peerId != context.peerId } ?? false }
-    public var isRead:Bool {
-        switch mode {
-        case let .topic(_, data):
-            if let message = message {
-                if data.maxOutgoingReadId >= message.id.id {
-                    return true
-                }
-            }
-        default:
-            if let peer = peer as? TelegramUser {
-                if let _ = peer.botInfo {
-                    return !peer.flags.contains(.isSupport)
-                }
-                if peer.id == context.peerId {
-                    return true
-                }
-            }
-            if let peer = peer as? TelegramChannel {
-                if case .broadcast = peer.info {
-                    return true
-                }
-            }
-            if isForum, let message = message {
-                for topic in forumTopicItems.prefix(1) {
-                    if topic.maxOutgoingReadMessageId <= message.id {
-                        return true
-                    }
-                }
-                
-            }
-            if let readState = readState {
-                if let message = message {
-                    return readState.isOutgoingMessageIndexRead(EngineMessage.Index(message))
-                }
-            }
+    public var isRead: Bool {
+        if case let .topic(_, data) = mode {
+            guard let message else { return false }
+            return data.maxOutgoingReadId >= message.id.id
         }
-        
-        
-        return false
+        if let user = peer as? TelegramUser {
+            if user.botInfo != nil { return !user.flags.contains(.isSupport) }
+            if user.id == context.peerId { return true }
+        }
+        if let channel = peer as? TelegramChannel, case .broadcast = channel.info { return true }
+        if isForum, let message, let topic = forumTopicItems.first, topic.maxOutgoingReadMessageId <= message.id { return true }
+        guard let readState, let message else { return false }
+        return readState.isOutgoingMessageIndexRead(EngineMessage.Index(message))
     }
-    
-    
+
     public var isUnreadMarked: Bool { readState?.markedUnread == true }
     
-    public var isSecret:Bool {
-        if let renderedPeer = renderedPeer {
-            return renderedPeer.peers[renderedPeer.peerId]?._asPeer() is TelegramSecretChat
-        } else {
-            return false
-        }
+    public var isSecret: Bool {
+        guard let renderedPeer else { return false }
+        return renderedPeer.peers[renderedPeer.peerId]?._asPeer() is TelegramSecretChat
     }
     
     public var isSending: Bool { message?.flags.contains(.Unsent) == true }
@@ -1092,7 +1057,7 @@ public class ChatListRowItem: ChatListRow {
 
     public static func previewTopic(peerId: EnginePeer.Id, threadId: Int64, context: any AccountContextProtocol) {
         let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-        _ = (fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> take(1)).saying(.topic, in: context.window).start(next: { result in
+        _ = (fetchAndPreloadReplyThreadInfo(context: context, messageId: threadMessageId, preload: false) |> take(1)).saying(.topic, in: context.window).start(next: { result in
             showPreview(context: context, chatLocation: .thread(result.message), holder: result.contextHolder)
         })
     }

@@ -50,11 +50,7 @@ package struct StoryCreationMedia {
     }
 
     package func prepareUpload(account: Account) -> Signal<EngineStoryInputMedia?, NoError> {
-        return Signal { subscriber in
-            subscriber.putNext(self.makeUploadMedia(account: account))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(Queue.concurrentDefaultQueue())
+        return deferred { .single(self.makeUploadMedia(account: account)) } |> runOn(Queue.concurrentDefaultQueue())
     }
 
     private func makeUploadMedia(account: Account) -> EngineStoryInputMedia? {

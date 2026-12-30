@@ -200,7 +200,7 @@ final class MacAudioSampleNormalizer: PlatformAudioSampleNormalizer {
 }
 
 final class MacSampleBuffers: PlatformSampleBuffers {
-    func sampleForImmediateDisplay(_ sample: AnyObject) -> AnyObject? {
+    private func copy(of sample: AnyObject, _ mark: (NSMutableDictionary) -> Void) -> AnyObject? {
         guard let buffer = sampleBuffer(from: sample) else { return nil }
         var copy: CMSampleBuffer?
         guard CMSampleBufferCreateCopy(allocator: nil, sampleBuffer: buffer, sampleBufferOut: &copy) == noErr, let copy else {
@@ -208,23 +208,20 @@ final class MacSampleBuffers: PlatformSampleBuffers {
         }
         if let attachments = CMSampleBufferGetSampleAttachmentsArray(copy, createIfNecessary: true) as? [NSMutableDictionary],
            let attachment = attachments.first {
-            attachment.removeObject(forKey: kCMSampleAttachmentKey_DoNotDisplay)
-            attachment[kCMSampleAttachmentKey_DisplayImmediately] = true
+            mark(attachment)
         }
         return copy
     }
 
+    func sampleForImmediateDisplay(_ sample: AnyObject) -> AnyObject? {
+        copy(of: sample) {
+            $0.removeObject(forKey: kCMSampleAttachmentKey_DoNotDisplay)
+            $0[kCMSampleAttachmentKey_DisplayImmediately] = true
+        }
+    }
+
     func sampleMarkedDoNotDisplay(_ sample: AnyObject) -> AnyObject? {
-        guard let buffer = sampleBuffer(from: sample) else { return nil }
-        var copy: CMSampleBuffer?
-        guard CMSampleBufferCreateCopy(allocator: nil, sampleBuffer: buffer, sampleBufferOut: &copy) == noErr, let copy else {
-            return nil
-        }
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(copy, createIfNecessary: true) as? [NSMutableDictionary],
-           let attachment = attachments.first {
-            attachment[kCMSampleAttachmentKey_DoNotDisplay] = true
-        }
-        return copy
+        copy(of: sample) { $0[kCMSampleAttachmentKey_DoNotDisplay] = true }
     }
 
     func sampleShifted(_ sample: AnyObject, bySeconds: Double) -> AnyObject? {

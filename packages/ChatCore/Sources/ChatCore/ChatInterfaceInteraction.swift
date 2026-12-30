@@ -143,7 +143,7 @@ public final class ChatInteraction {
     public func threadInfo(_ peerId: EnginePeer.Id, holder: Atomic<ChatLocationContextHolder?>) -> ThreadInfo? {
         guard (self.presentation.isTopicMode && peerId == self.peerId) || mode.isSavedMessagesThread || self.presentation.monoforumState != nil,
               case let .thread(data) = chatLocation, data.threadId != EngineRawMessage.newTopicThreadId else { return nil }
-        return .init(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, contextHolder: holder)
+        return .init(message: data, contextHolder: holder)
     }
     
     public var mode: ChatMode { presentation.chatMode }

@@ -107,7 +107,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     }
 
     public func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[EngineMessage.Id?], NoError> {
-        return Signal { [weak self] subscriber in
+        return deferred { [weak self] () -> Signal<[EngineMessage.Id?], NoError> in
             var ids: [EngineMessage.Id?] = []
             for message in messages {
                 switch message {
@@ -117,9 +117,7 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
                     ids.append(nil)
                 }
             }
-            subscriber.putNext(ids)
-            subscriber.putCompletion()
-            return EmptyDisposable
+            return .single(ids)
         } |> runOn(Queue.mainQueue())
     }
 
@@ -132,11 +130,9 @@ public final class HTMLDemoChatContents: ChatCustomContentsProtocol {
     }
 
     public func messagesAtIds(_ ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError> {
-        return Signal { [weak self] subscriber in
+        return deferred { [weak self] () -> Signal<[EngineRawMessage], NoError> in
             let set = Set(ids)
-            subscriber.putNext(self?.messages.filter { set.contains($0.id) } ?? [])
-            subscriber.putCompletion()
-            return EmptyDisposable
+            return .single(self?.messages.filter { set.contains($0.id) } ?? [])
         } |> runOn(Queue.mainQueue())
     }
 

@@ -452,7 +452,7 @@ private extension LinkResolver {
         let firstPeer: Signal<EngineRawPeer, ResolvedLinkPeerError> = origin.preserving(resolveLinkPeerSignal(username: username, context: context) |> take(1))
         let threadSignal: Signal<(ThreadInfo, EngineRawPeer), ResolvedLinkPeerError> = firstPeer |> mapToSignal { peer in
             let messageId = EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: threadId)
-            let infoSignal: Signal<ThreadInfo, FetchChannelReplyThreadMessageError> = fetchAndPreloadReplyThreadInfo(context: context, subject: peer.isChannel ? .channelPost(messageId) : .groupMessage(messageId))
+            let infoSignal: Signal<ThreadInfo, FetchChannelReplyThreadMessageError> = fetchAndPreloadReplyThreadInfo(context: context, messageId: messageId)
             return (infoSignal |> map { ($0, peer) }) |> mapError { _ in .missing(peer.isChannel ? .post : peerIsChannelForum(peer) ? .topic : .message) }
         }
         _ = origin.preserving(pending((threadSignal |> deliverOnMainQueue) |> take(1))).start(next: { result, peer in

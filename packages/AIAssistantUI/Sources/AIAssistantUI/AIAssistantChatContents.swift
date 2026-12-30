@@ -1301,11 +1301,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private func savedMedia(_ file: AIAssistantRecord.ComposerFile?) -> Signal<Data?, NoError>? {
         guard let file, file.media != nil, let name = file.stored, name.hasPrefix("file-"), !name.contains("/") else { return nil }
         let url = history.directory.appendingPathComponent(name)
-        return Signal { subscriber in
-            subscriber.putNext(try? AIAssistantEncryptedStorage.read(from: url))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(Queue.concurrentDefaultQueue())
+        return deferred { .single(try? AIAssistantEncryptedStorage.read(from: url)) } |> runOn(Queue.concurrentDefaultQueue())
     }
 
     private func saveStagedFiles() {
@@ -1798,13 +1794,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     public func messagesAtIds(_ ids: [EngineMessage.Id], album: Bool) -> Signal<[EngineRawMessage], NoError> {
-        Signal { [weak self] subscriber in
+        deferred { [weak self] () -> Signal<[EngineRawMessage], NoError> in
             let set = Set(ids)
             let own = self?.makeMessages(requested: set) ?? []
             let quoted = ids.compactMap { id in own.contains(where: { $0.id == id }) ? nil : self?.quotedMessages[id] }
-            subscriber.putNext(own + quoted)
-            subscriber.putCompletion()
-            return EmptyDisposable
+            return .single(own + quoted)
         } |> runOn(Queue.mainQueue())
     }
 

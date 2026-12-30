@@ -194,27 +194,13 @@ public enum HLSFragmentTiming {
             return true
         }
 
-        func child(_ target: UInt32, in range: Range<Int>) -> Range<Int>? {
+        func child(_ target: UInt32? = nil, in range: Range<Int>) -> Range<Int>? {
             var position = range.lowerBound
             let limit = range.upperBound
             var found: Range<Int>?
             while position &+ 8 <= limit {
                 guard let box = readBox(at: position, limit: limit) else { return nil }
-                if found == nil && box.type == target {
-                    found = box.body
-                }
-                position = box.next
-            }
-            return found
-        }
-
-        func firstChild(in range: Range<Int>) -> Range<Int>? {
-            var position = range.lowerBound
-            let limit = range.upperBound
-            var found: Range<Int>?
-            while position &+ 8 <= limit {
-                guard let box = readBox(at: position, limit: limit) else { return nil }
-                if found == nil {
+                if found == nil && (target == nil || box.type == target) {
                     found = box.body
                 }
                 position = box.next
@@ -363,7 +349,7 @@ public enum HLSFragmentTiming {
                 track.sampleEntry = u32(stsd.lowerBound &+ 12, in: stsd)
                 if handler == Tag.soun, track.sampleEntry == Tag.mp4a,
                    stsd.lowerBound &+ 8 <= stsd.upperBound,
-                   let entry = firstChild(in: (stsd.lowerBound &+ 8) ..< stsd.upperBound) {
+                   let entry = child(in: (stsd.lowerBound &+ 8) ..< stsd.upperBound) {
                     track.plainAACSampleRate = plainAACSampleRate(entry: entry)
                 }
             }

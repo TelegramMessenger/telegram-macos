@@ -90,11 +90,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: Engine
                 }
         }
         if let resource = resource as? LocalFileVideoMediaResource, let info = PendingVideoRenders.shared.info(for: resource.path) {
-            return Signal<Data?, NoError> { subscriber in
-                subscriber.putNext(info.frame)
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
+            return deferred { Signal<Data?, NoError>.single(info.frame) }
             |> runOn(cacheThreadPool)
             |> mapToSignal { frame -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
                 if let frame = frame {

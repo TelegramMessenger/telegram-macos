@@ -164,11 +164,7 @@ private func editImage(
     cancelled: @escaping () -> Void,
     dismissed: @escaping () -> Void
 ) -> Signal<(URL, OpaqueEditedImageData?), NoError> {
-    let decoded = Signal<ImageDecodeImage?, NoError> { subscriber in
-        subscriber.putNext(isolatedCGImage(contentsOf: url))
-        subscriber.putCompletion()
-        return EmptyDisposable
-    } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue
+    let decoded = deferred { Signal<ImageDecodeImage?, NoError>.single(isolatedCGImage(contentsOf: url)) } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue
     return decoded |> mapToSignal { image -> Signal<(URL, OpaqueEditedImageData?), NoError> in
         guard let image else {
             dismissed()

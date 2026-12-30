@@ -6,11 +6,7 @@ import Foundation; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramCore
 
-public func joinChannel(context: any AccountContextProtocol, peerId: EnginePeer.Id) {
-    joinChannel(context: context, peerId: peerId, analyticsContext: nil)
-}
-
-public func joinChannel(context: any AccountContextProtocol, peerId: EnginePeer.Id, analyticsContext: AnalyticsContext?) {
+public func joinChannel(context: any AccountContextProtocol, peerId: EnginePeer.Id, analyticsContext: AnalyticsContext? = nil) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
     let presentation = origin.beginPresentation()
     defer { presentation.end() }

@@ -394,11 +394,7 @@ func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: Image
     }
 }
 
-public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, autoFetchFullSize: Bool = true) -> Signal<ImageDataTransformation, NoError> {
-    mediaGridMessagePhoto(account: account, imageReference: imageReference, scale: scale, autoFetchFullSize: autoFetchFullSize, drawsPlaceholder: true)
-}
-
-public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaReference, scale: CGFloat, autoFetchFullSize: Bool = true, drawsPlaceholder: Bool) -> Signal<ImageDataTransformation, NoError> {
+public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaReference, scale: CGFloat, autoFetchFullSize: Bool = true, drawsPlaceholder: Bool = true) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: CGSize(width: 240, height: 240), autoFetchFullSize: autoFetchFullSize)
     let images = drawsPlaceholder ? signal : signal |> filter { $0.fullSizeData != nil || $0.thumbnailData != nil }
 

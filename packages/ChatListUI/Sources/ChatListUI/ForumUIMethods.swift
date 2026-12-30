@@ -78,15 +78,8 @@ public struct ForumUI {
         }
         
         let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-        let signal: Signal<ThreadInfo?, FetchChannelReplyThreadMessageError>
-        
-        if isMonoforum {
-            signal = .single(nil)
-        } else {
-            signal = fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> map(Optional.init)
-            |> deliverOnMainQueue
-            
-        }
+        let signal: Signal<ThreadInfo?, FetchChannelReplyThreadMessageError> = isMonoforum ? .single(nil)
+            : fetchAndPreloadReplyThreadInfo(context: context, messageId: threadMessageId, preload: false) |> map(Optional.init) |> deliverOnMainQueue
         
         _ = context.engine.peers.updateForumViewAsMessages(peerId: peerId, value: false).start()
         
@@ -126,12 +119,11 @@ public struct ForumUI {
             return controller.ready.get()
         }
         
-        let threadMessage = ChatReplyThreadMessage(peerId: context.peerId, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: false, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
         let threadMessageId = makeThreadIdMessageId(peerId: context.peerId, threadId: threadId)
         
         let ready: Promise<Bool> = Promise()
         
-        context.openChat(.thread(threadMessage), mode: .thread(mode: .savedMessages(origin: threadMessageId)), focus: .init(messageId: messageId), additional: addition, style: navigationStyle ?? (animated ? .push : nil)) { controller in
+        context.openChat(.makeSaved(context.peerId, threadId: threadId), mode: .thread(mode: .savedMessages(origin: threadMessageId)), focus: .init(messageId: messageId), additional: addition, style: navigationStyle ?? (animated ? .push : nil)) { controller in
             ready.set(controller.ready.get())
         }
         
