@@ -49,6 +49,8 @@
     }
   },
   "scenarios": {
+    "confirms": {"libraries": {"ui.confirm": {"value": true}}},
+    "notPreserved": {"libraries": {"developer.freshLogin": {"error": "notPreserved"}}},
     "dark": {
       "theme": "dark",
       "actions": [
