@@ -13,6 +13,8 @@ import LoomCore
 import LoomUI
 
 public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSidebarRowsContent {
+    private let topicFrames = ChatListLoomRows.RowFrames()
+    private let rowFrames = ChatListLoomRows.RowFrames()
     private static var rootKey: String { "root" }
 
     private struct RowEntry {
@@ -84,12 +86,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 frame: .zero,
                 state: ["smoothText": .bool(smoothText)],
                 images: avatars,
-                layers: { [weak avatars] element in
-                    let name = element.style.image
-                    if name.hasPrefix(ChatListLoomBody.TopicIconLayer.prefix) { return ChatListLoomBody.TopicIconLayer(context: context) }
-                    if nativeEmoji, name.hasPrefix(LoomEmojiStatusLayer.prefix) { return LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context) }
-                    return nil
-                },
                 prefetchImages: false
             ) {
                 self.screen = screen
@@ -141,9 +137,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                                            state: ["sidebar": .bool(true)], media: { [weak self] element, _ in
             guard element.style.image == "chatlist.search.results", let controller = self?.searchController else { return nil }
             return LoomHostedControl(controller.view, opacity: true)
-        }, layers: { [context] element in
-            guard element.style.image.hasPrefix(ChatListLoomBody.TopicIconLayer.prefix) else { return nil }
-            return ChatListLoomBody.TopicIconLayer(context: context, isSidebarTag: true)
         })
         container?.onEvent = { [weak self] action, args in
             guard action == "selectIcon", let id = args.first?.asString, id.isEmpty || Int64(id) != nil else { return }
@@ -204,7 +197,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             if kind == .forum {
                 topicIcons.set(forumSearchTopicIconIDs(context: context, peerId: peerId).startStrict(next: { [weak self, weak controller, weak container] fileIds in
                     guard let self, let controller, let container, self.searchController === controller, !fileIds.isEmpty else { return }
-                    container.handle("receiveIcons", [.list(fileIds.map { .string(String($0)) })])
+                    container.handle("receiveIcons", [self.topicFrames.icons(fileIds, context: self.context)])
                 }))
             }
         }
@@ -251,7 +244,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil
         )
         let rootEntry: UIChatListEntry = .chat(rootItem, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
-        if let record = ChatListLoomRows.record(rootEntry, key: Self.rootKey, groupId: .root, savedMessages: false, context: context, width: rowWidth, dates: dateCache, topicsOverride: false) {
+        if let record = ChatListLoomRows.record(rootEntry, key: Self.rootKey, groupId: .root, savedMessages: false, context: context, width: rowWidth, dates: dateCache, topicsOverride: false, frames: rowFrames) {
             let titleOverride = kind != .channelMessages ? localizedString("Chat.Sidebar.AllMessages") : nil
             built.append((Self.rootKey, Self.patchRow(record, titleOverride: titleOverride)))
             ChatListLoomRows.appendRowPeers(rootItem, to: &peers)
@@ -271,7 +264,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             let rowKey = "t.\(threadId)"
             let space = PeerActivitySpace(peerId: parentPeer.peerId, category: .thread(threadId))
             let entry: UIChatListEntry = .chat(item, activities[space] ?? [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
-            guard let record = ChatListLoomRows.record(entry, key: rowKey, groupId: .root, savedMessages: kind == .savedMessages, context: context, width: rowWidth, dates: dateCache, topicsOverride: false) else {
+            guard let record = ChatListLoomRows.record(entry, key: rowKey, groupId: .root, savedMessages: kind == .savedMessages, context: context, width: rowWidth, dates: dateCache, topicsOverride: false, frames: rowFrames) else {
                 continue
             }
             let titleOverride = kind == .channelMessages ? item.renderedPeer.peer?._asPeer().displayTitle : nil
@@ -281,6 +274,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             if threadId == selectedThreadId { selectedId = rowKey }
         }
 
+        rowFrames.tokens = rowFrames.tokens.filter { $0.key == Self.rootKey || nextRowsById[$0.key] != nil }
         rowsById = nextRowsById
         if !peers.isEmpty { avatars.update(peers) }
 

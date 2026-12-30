@@ -1,5 +1,5 @@
 test "a screen reader hears the day of a calendar in the language of the app" {
-    expect(dayTitle(time.dayStart(2026, 2, 12), "en") == "Thursday, February 12, 2026")
-    expect(dayTitle(time.dayStart(2026, 2, 12), "de") == "Donnerstag, 12. Februar 2026")
+    expect(dayTitle(1770854400, "en") == "Thursday, February 12, 2026")
+    expect(dayTitle(1770854400, "de") == "Donnerstag, 12. Februar 2026")
     expect(grid(2026, 2, 1770897600, "de").days[11].title == "Donnerstag, 12. Februar 2026")
 }

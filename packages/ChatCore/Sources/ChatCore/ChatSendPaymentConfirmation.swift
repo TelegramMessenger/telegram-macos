@@ -72,8 +72,8 @@ public func confirmChatPaidMessages(_ interaction: ChatInteraction, count: Int, 
         }
         if result == .thrid, !interaction.presentation.alwaysPaidMessage {
             interaction.update { $0.withUpdatedAlwaysPaidMessage(true) }
-            if !FastSettings.needConfirmPaid(peer.id, price: Int(price.value)) {
-                FastSettings.toggleCofirmPaid(peer.id, price: Int(price.value))
+            if !AccountPreferences(context.account.id.int64).needConfirmPaid(peer.id, price: Int(price.value)) {
+                AccountPreferences(context.account.id.int64).togglePaidConfirmation(peer.id, price: Int(price.value))
             }
         }
         invoke()

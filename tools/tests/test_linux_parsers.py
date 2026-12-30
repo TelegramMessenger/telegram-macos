@@ -436,6 +436,62 @@ else:
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                     self.assertRegex(result.stdout, rf"\| ContentDigestTests \| .* \| \d+ \| \d+ \| {verdict} \|")
 
+    def test_malformed_xunit_report_fails_only_its_suite(self):
+        with tempfile.TemporaryDirectory(prefix="parser malformed report ") as folder:
+            root = Path(folder)
+            runner = root / "tools/test-linux-parsers"
+            runner.parent.mkdir()
+            shutil.copyfile(TOOLS / "test-linux-parsers", runner)
+            shutil.copyfile(TOOLS / "native_bash.py", runner.with_name("native_bash.py"))
+            package = root / "packages/BoundedInflate"
+            package.mkdir(parents=True)
+            (package / "Package.swift").touch()
+            fixture = root / "fixture.py"
+            fixture.write_text("""
+import json
+import os
+import sys
+from pathlib import Path
+args = sys.argv[2:]
+if args == ["--version"]:
+    print("fixture tools")
+elif "dump-package" in args:
+    print(json.dumps({"targets": [{"name": name, "type": "test", "dependencies": []}
+                                 for name in ("ContentDigestTests", "BoundedMemoryTests")]}))
+elif args[0] == "test":
+    report = Path(args[args.index("--xunit-output") + 1])
+    passed = '<testsuite><testcase name="control"/></testsuite>'
+    malformed = '<?xml version="1.0"?><testsuites><testsuite><testcase name="interrupted">'
+    if report.stem == "ContentDigestTests":
+        if os.environ["REPORT_KIND"] == "swift":
+            report.write_text(passed)
+            report.with_name(report.stem + "-swift-testing.xml").write_text(malformed)
+        else:
+            report.write_text(malformed)
+        sys.exit(int(os.environ["CHILD_CODE"]))
+    report.write_text(passed)
+else:
+    sys.exit("unexpected fixture command")
+""", encoding="utf-8")
+            prefix = [sys.executable, str(fixture)]
+            command = [sys.executable, "-B", str(runner), "--prefix",
+                       subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix),
+                       "ContentDigestTests", "BoundedMemoryTests"]
+            env = os.environ.copy()
+            summary = root / "summary.md"
+            for kind, code in (("xctest", "1"), ("xctest", "0"), ("swift", "0")):
+                with self.subTest(kind=kind, code=code):
+                    summary.unlink(missing_ok=True)
+                    result = subprocess.run(command, env=env | {"GITHUB_STEP_SUMMARY": str(summary),
+                                           "REPORT_KIND": kind, "CHILD_CODE": code}, capture_output=True,
+                                            text=True, timeout=15)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("cannot read ContentDigestTests test report", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertRegex(result.stdout, r"\| ContentDigestTests \| .* \| 0 \| \d+ \| failed \|")
+                    self.assertRegex(result.stdout, r"\| BoundedMemoryTests \| .* \| 1 \| \d+ \| passed \|")
+                    self.assertIn("| BoundedMemoryTests |", summary.read_text(encoding="utf-8"))
+
 
 class OverlapTests(unittest.TestCase):
     def test_an_overlapping_suite_does_not_remove_the_running_suites_report(self):

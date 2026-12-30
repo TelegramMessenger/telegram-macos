@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from functools import cache
 from pathlib import Path
 
@@ -321,10 +321,6 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
                 unlisted = {name for name in files if name.lower().endswith(".swift") and name not in required}
                 if all(re.search(r"\bexclude\s*:", manifest_text.get(folder, "")) for folder, _ in swift_folders[path]):
                     evaluated = {}
-                    # Describe lists sources but omits compiler settings. A manifest
-                    # can read an excluded file to choose a define, for example.
-                    # Require an explicit exclusion in the actual build environment
-                    # and include the evaluated manifest when we omit its file.
                     for folder, target_name in swift_folders[path]:
                         manifest = linked.evaluated_manifest(folder, environment)
                         if not manifest or any(t.get("pluginUsages") or t.get("type") in ("plugin", "macro") for t in manifest.get("targets", [])):
@@ -340,17 +336,12 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
                             return files
                         unlisted = {name for name in unlisted if any(not entry.is_absolute() and ".." not in entry.parts and Path(name).is_relative_to(entry) for entry in excluded)}
                         evaluated[folder] = manifest
-                    # A dependent package manifest can also read this file. Keep
-                    # every selected package's evaluated configuration in the
-                    # fingerprint, or retain the original inputs on failure.
                     for folder in sorted(manifest_text):
                         if folder not in evaluated:
                             other = linked.evaluated_manifest(folder, environment)
                             if not other or any(t.get("pluginUsages") or t.get("type") in ("plugin", "macro") for t in other.get("targets", [])):
                                 return files
                             evaluated[folder] = other
-                    # If the optional manifest is evaluated while SwiftPM is
-                    # building, it must not describe a newer excluded input.
                     verified_exclusions.add(path)
                     return {"files": {name: value for name, value in files.items() if name not in unlisted}, "manifests": [evaluated[folder] for folder in sorted(evaluated)]}
             return files
@@ -371,9 +362,6 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
             return raw
         if not swift_folders or not any(re.search(r"\bexclude\s*:", text) for text in manifest_text.values()):
             return raw
-        # This cheap digest ignores a superset of the files that could be
-        # excluded. If it differs, the conservative digest cannot match:
-        # rebuild without waiting for the optional manifest evaluations.
         static = stamp.digest(paths, *options, read=read_static)
         def record(built, snapshots=None):
             try:
@@ -391,8 +379,6 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
                 else:
                     observations[name] = record(raw)[0]
             return raw
-        # Only a potential excluded-source-only edit requires the evaluated
-        # configuration before deciding to reuse an executable.
         candidate, _ = record(raw)
         if candidate["filtered"] and candidate["filtered"] == cached["filtered"]:
             candidate["built"] = previous[0]
@@ -405,8 +391,6 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
 
 
 def excluded_snapshot(path, required):
-    # Raw bytes avoid Git subprocesses on the mandatory build path. Include
-    # newly added and Git-ignored Swift files too; a manifest can read them.
     def failed(error):
         raise error
     try:
@@ -468,7 +452,6 @@ def store_helper_fingerprint(folder, record):
         temporary.write_text(json.dumps(record), encoding="utf-8")
         os.replace(temporary, path)
     except OSError:
-        # The optional record must never stop an otherwise valid build.
         pass
 
 

@@ -49,19 +49,22 @@ final class LottieRenderProcessTests: XCTestCase {
 
     private func body(_ animation: LottieIsolatedAnimation, _ index: Int32, _ size: Size) throws -> Data {
         let batch = try XCTUnwrap(LottieFrameBatch(frame: index, count: 1, step: 1, width: size.width, height: size.height, bytesPerRow: size.row))
-        return try XCTUnwrap(LottiePayload.render(id: animation.id, batch: batch, colors: [], target: .reply).encode())
+        return try XCTUnwrap(LottiePayload.render(id: animation.id, batch: batch, colors: []).encode())
     }
 
     private func pool(_ service: IsolatedService) -> LottieRenderPool {
-        let pool = LottieRenderPool(client: LottieIsolatedClient { service })
-        pool.isMainThread = { false }
-        pool.timeout = 30
-        return pool
+        LottieRenderPool(client: LottieIsolatedClient { service })
     }
 
-    private func frame(_ renderer: LottieRemoteRenderer, _ index: Int32, _ size: Size) -> Data? {
-        var pixels = [UInt8](repeating: 0x55, count: Int(size.row) * Int(size.height))
-        return renderer.renderFrameIfPossible(with: index, pixels: &pixels, width: size.width, height: size.height, bytesPerRow: size.row) ? Data(pixels) : nil
+    private func make(_ pool: LottieRenderPool, data: Data, options: LottieRenderOptions = LottieRenderOptions(), colors: [FrameSourceKeyPathColor] = []) -> LottieFrameSourceSession? {
+        let base = options.color.flatMap { $0.count == 3 ? FrameSourceColor(red: $0[0], green: $0[1], blue: $0[2]) : nil }
+        let desc = FrameSourceDescriptor(contentId: "proc/" + UUID().uuidString, fitzModifier: options.fitzModifier, baseColor: base, keyPathColors: colors)
+        return LottieFrameSourceSession(source: pool.frameSource, descriptor: desc, data: data, timeout: 30, allowMainThread: true)
+    }
+
+    private func frame(_ renderer: LottieFrameSourceSession, _ index: Int32, _ size: Size) -> Data? {
+        var pixels = [UInt8](repeating: 0, count: max(0, Int(size.row) * Int(size.height)))
+        return renderer.render(frame: index, pixels: &pixels, width: size.width, height: size.height, bytesPerRow: size.row, timeout: 30) ? Data(pixels) : nil
     }
 
     private func frame(_ animation: PortableLottieAnimation, _ index: Int32, _ size: Size) throws -> Data {
@@ -100,7 +103,7 @@ final class LottieRenderProcessTests: XCTestCase {
     func testTheAppsClientPlaysAnimationsWithTheFramesOfTheRenderer() throws {
         let pool = pool(service())
         for name in ["menu_bookmark", "menu_apps", "fragment_username"] {
-            let data = try file(name), renderer = try XCTUnwrap(pool.makeRenderer(data: data)), local = try local(data), timing = local.lottieTiming
+            let data = try file(name), renderer = try XCTUnwrap(make(pool, data: data)), local = try local(data), timing = local.lottieTiming
             XCTAssertEqual([renderer.startFrame(), renderer.endFrame(), renderer.fps()], [timing.start, timing.end, timing.fps])
             var drawn = Set<Data>()
             for size in [Size(60, 60), Size(100, 100, 448), Size(180, 120), Size(33, 97, 160)] {
@@ -123,9 +126,8 @@ final class LottieRenderProcessTests: XCTestCase {
         defer { Platform.install(previous) }
         ProcessIsolatedBackend.install(directory: Self.programs)
         let pool = LottieRenderPool(client: LottieIsolatedClient())
-        pool.isMainThread = { false }
         pool.prewarm()
-        let data = try file("menu_bookmark"), renderer = try XCTUnwrap(pool.makeRenderer(data: data))
+        let data = try file("menu_bookmark"), renderer = try XCTUnwrap(make(pool, data: data))
         XCTAssertEqual(frame(renderer, 3, Size(64, 64)), try frame(try local(data), 3, Size(64, 64)))
         XCTAssertEqual(running().count, 1)
         withExtendedLifetime(renderer) {}
@@ -133,31 +135,34 @@ final class LottieRenderProcessTests: XCTestCase {
 
     func testAFullHelperRefusesMoreWithoutBlameAndOpensThemWhenOthersClose() throws {
         let pool = pool(service()), data = try file("menu_apps"), size = Size(512, 512), local = try local(data)
-        let large = try json(data) + Data(repeating: UInt8(ascii: " "), count: 4 << 20), key = LottieRenderPolicy.key(for: large)
-        let playing = try (0 ..< 4).map { _ in try XCTUnwrap(pool.makeRenderer(data: data)) }
-        var others: [LottieRemoteRenderer] = []
-        while others.count < 200, let next = pool.makeRenderer(data: large) { others.append(next) }
+        let large = try json(data) + Data(repeating: UInt8(ascii: " "), count: 4 << 20), key = LottieIsolatedClient.policyKey(for: large)
+        let playing = try (0 ..< 4).map { _ in try XCTUnwrap(make(pool, data: data)) }
+        var others: [LottieFrameSourceSession] = []
+        while others.count < 200, let next = make(pool, data: large) { others.append(next) }
         XCTAssertTrue((32 ..< 200).contains(others.count))
-        XCTAssertNil(pool.makeRenderer(data: large))
+        XCTAssertNil(make(pool, data: large))
         let red = try XCTUnwrap(LottieColorValue(keyPath: "**", red: 1, green: 0, blue: 0))
+        let redColor = [FrameSourceKeyPathColor(keyPath: red.keyPath, color: FrameSourceColor(red: red.red, green: red.green, blue: red.blue))]
+        var current = playing
         for index: Int32 in 0 ... 6 {
             if index == 4 {
                 local.setColor(red)
-                playing.forEach { $0.setColor(keyPath: red.keyPath, red: red.red, green: red.green, blue: red.blue) }
+                current = try (0 ..< 4).map { _ in try XCTUnwrap(make(pool, data: data, colors: redColor)) }
             }
             let expected = try frame(local, index, size)
-            for renderer in playing { XCTAssertEqual(frame(renderer, index, size), expected) }
+            for renderer in current { XCTAssertEqual(frame(renderer, index, size), expected) }
         }
-        XCTAssertEqual([pool.policy.failureCount(key), pool.policy.suspicionCount(key)], [0, 0])
+        XCTAssertEqual(pool.client.failureCount(key), 0)
+        XCTAssertFalse(pool.client.isPoisoned(key))
         others.removeLast(8)
-        awaitTrue("opened after others closed") { pool.makeRenderer(data: large) != nil }
+        awaitTrue("opened after others closed") { make(pool, data: large) != nil }
         XCTAssertEqual(backend.launches, 1)
         withExtendedLifetime(others) {}
     }
 
     func testMoreAnimationsThanFitAtOnceAllDraw() throws {
         let pool = pool(service()), data = try file("menu_apps"), size = Size(512, 512), local = try local(data)
-        let renderers = try (0 ..< 300).map { _ in try XCTUnwrap(pool.makeRenderer(data: data)) }
+        let renderers = try (0 ..< 300).map { _ in try XCTUnwrap(make(pool, data: data)) }
         for index: Int32 in [0, 9] {
             let expected = try frame(local, index, size)
             XCTAssertTrue(renderers.allSatisfy { frame($0, index, size) == expected })
@@ -172,7 +177,7 @@ final class LottieRenderProcessTests: XCTestCase {
         for _ in 0 ..< 16 {
             done.enter()
             Thread.detachNewThread { [self] in
-                if pool.makeRenderer(data: data).flatMap({ self.frame($0, 0, size) }) != expected { failures.withLock { wrong += 1 } }
+                if make(pool, data: data).flatMap({ self.frame($0, 0, size) }) != expected { failures.withLock { wrong += 1 } }
                 done.leave()
             }
         }
@@ -182,10 +187,13 @@ final class LottieRenderProcessTests: XCTestCase {
 
     func testColorsAndSkinToneReachThePixelsAndSurviveARestart() throws {
         let pool = pool(service()), data = try file("menu_apps"), size = Size(64, 64)
-        let renderer = try XCTUnwrap(pool.makeRenderer(data: data)), local = try local(data)
+        var renderer = try XCTUnwrap(make(pool, data: data))
+        let local = try local(data)
         let plain = try XCTUnwrap(frame(renderer, 5, size))
+        var applied: [FrameSourceKeyPathColor] = []
         for path in ["missing.layer", "**"] {
-            renderer.setColor(keyPath: path, red: 1, green: 0, blue: 0)
+            applied.append(FrameSourceKeyPathColor(keyPath: path, color: FrameSourceColor(red: 1, green: 0, blue: 0)))
+            renderer = try XCTUnwrap(make(pool, data: data, colors: applied))
             local.setColor(try XCTUnwrap(LottieColorValue(keyPath: path, red: 1, green: 0, blue: 0)))
             XCTAssertEqual(frame(renderer, 5, size), try frame(local, 5, size), path)
         }
@@ -200,14 +208,14 @@ final class LottieRenderProcessTests: XCTestCase {
         XCTAssertEqual(backend.launches, 2)
         let fill = #"{"v":"5","fr":30,"ip":0,"op":10,"w":64,"h":64,"layers":[{"ty":4,"nm":"é","ip":0,"op":10,"st":0,"ks":{},"shapes":[{"ty":"gr","it":[{"ty":"rc","p":{"a":0,"k":[32,32]},"s":{"a":0,"k":[64,64]},"r":{"a":0,"k":0}},{"ty":"fl","c":{"a":0,"k":[1,0.6941,0.2235,1]},"o":{"a":0,"k":100}},{"ty":"tr"}]}]}]}"#
         for (options, pixel) in [(LottieRenderOptions(), [56, 176, 255, 255]), (LottieRenderOptions(color: [0, 0, 1]), [255, 0, 0, 255]), (LottieRenderOptions(fitzModifier: 4), [34, 42, 71, 255])] as [(LottieRenderOptions, [UInt8])] {
-            let filled = try XCTUnwrap(pool.makeRenderer(data: Data(fill.utf8), options: options))
+            let filled = try XCTUnwrap(make(pool, data: Data(fill.utf8), options: options))
             XCTAssertEqual(try XCTUnwrap(frame(filled, 0, size)).prefix(4).map { $0 }, pixel)
         }
     }
 
     func testDamagedAndOversizedFilesAreRefusedByTheSameHelper() throws {
         let service = service(), pool = pool(service), data = try file("menu_bookmark")
-        let first = try XCTUnwrap(pool.makeRenderer(data: data)), process = running()
+        let first = try XCTUnwrap(make(pool, data: data)), process = running()
         var damaged = data
         damaged[damaged.count / 2] ^= 0xff
         let nested = Data((String(repeating: "[", count: 100_000)).utf8)
@@ -215,22 +223,24 @@ final class LottieRenderProcessTests: XCTestCase {
         let endless = Data(#"{"v":"5","fr":30,"ip":0,"op":10,"w":64,"h":64,"assets":[{"id":"a","layers":[{"ty":0,"refId":"a","w":64,"h":64,"ip":0,"op":10,"st":0,"ks":{}}]}],"layers":[{"ty":0,"refId":"a","w":64,"h":64,"ip":0,"op":10,"st":0,"ks":{}}]}"#.utf8)
         for input in [Data("{".utf8), Data("not lottie".utf8), Data([0xff, 0xfe, 0]), data.dropLast(), data + data, damaged, nested, bomb] {
             guard case .failure(.rejected(.malformedInput)) = outcome({ pool.client.open(Data(input), completion: $0) }) else { return XCTFail("\(input.count) bytes") }
-            XCTAssertNil(pool.makeRenderer(data: Data(input)))
+            XCTAssertNil(make(pool, data: Data(input)))
         }
-        if let renderer = pool.makeRenderer(data: endless) {
-            renderer.setColor(keyPath: "**", red: 1, green: 0, blue: 0)
+        if let renderer = make(pool, data: endless, colors: [FrameSourceKeyPathColor(keyPath: "**", color: FrameSourceColor(red: 1, green: 0, blue: 0))]) {
             _ = frame(renderer, 0, Size(64, 64))
         }
-        XCTAssertNil(pool.makeRenderer(data: data, options: LottieRenderOptions(maximumOutputSize: 64)))
-        XCTAssertNil(pool.makeRenderer(data: Data(#"{"v":"5","fr":500,"ip":0,"op":10,"w":64,"h":64,"layers":[]}"#.utf8)))
-        XCTAssertNil(pool.makeRenderer(data: Data(count: LottieRenderLimits.maximumJSONSize + 1)))
+        let oversizedOpen = outcome {
+            pool.client.open(data, options: LottieRenderOptions(maximumOutputSize: 64), completion: $0)
+        }
+        guard case .failure(.rejected) = oversizedOpen else { return XCTFail("oversized") }
+        XCTAssertNil(make(pool, data: Data(#"{"v":"5","fr":500,"ip":0,"op":10,"w":64,"h":64,"layers":[]}"#.utf8)))
+        XCTAssertNil(make(pool, data: Data(count: LottieRenderLimits.maximumJSONSize + 1)))
         XCTAssertNotNil(frame(first, 1, Size(48, 48)))
         XCTAssertEqual(running(), process)
         XCTAssertEqual(process.count, 1)
     }
 
     func testFramesStopAtTheReplyLimit() throws {
-        let service = service(), pool = pool(service), data = try file("menu_bookmark"), renderer = try XCTUnwrap(pool.makeRenderer(data: data)), process = running()
+        let service = service(), pool = pool(service), data = try file("menu_bookmark"), renderer = try XCTUnwrap(make(pool, data: data)), process = running()
         let largest = Size(4096, 4095)
         XCTAssertEqual(frame(renderer, 12, largest), try frame(try local(data), 12, largest))
         for size in [Size(4096, 4096), Size(0, 10), Size(10, 10, 36), Size(20000, 10), Size(10, 10, 42)] { XCTAssertNil(frame(renderer, 0, size)) }
@@ -251,7 +261,7 @@ final class LottieRenderProcessTests: XCTestCase {
         for index in 0 ..< 24 {
             done.enter()
             Thread.detachNewThread { [self] in
-                let renderer = pool.makeRenderer(data: files[index % 3])
+                let renderer = make(pool, data: files[index % 3])
                 for number in 0 ..< 8 where renderer.flatMap({ self.frame($0, Int32(number), size) }) != expected[index % 3][number] { failures.withLock { wrong += 1 } }
                 done.leave()
             }
@@ -262,8 +272,9 @@ final class LottieRenderProcessTests: XCTestCase {
     }
 
     func testACancelledDrawingStaysSilentAndTheHelperGoesOn() throws {
-        let service = service(), pool = pool(service), data = try file("fragment_username"), renderer = try XCTUnwrap(pool.makeRenderer(data: data))
-        let body = try body(try XCTUnwrap(renderer.animation), 0, Size(1000, 1000)), cancelled = expectation(description: "cancelled"), process = try stop()
+        let service = service(), pool = pool(service), data = try file("fragment_username"), renderer = try XCTUnwrap(make(pool, data: data))
+        let animation = try outcome { pool.client.open(data, completion: $0) }.get()
+        let body = try body(animation, 0, Size(1000, 1000)), cancelled = expectation(description: "cancelled"), process = try stop()
         let request = service.submit(LottieOperation.render.id, payload: body, timeout: 30) { result in
             XCTAssertEqual(result.map(\.count), .failure(.cancelled))
             cancelled.fulfill()
@@ -279,10 +290,11 @@ final class LottieRenderProcessTests: XCTestCase {
     }
 
     func testAKilledHelperLosesItsFrameAndTheNextFrameStartsAnother() throws {
-        let pool = pool(service()), data = try file("menu_bookmark"), renderer = try XCTUnwrap(pool.makeRenderer(data: data)), size = Size(64, 64)
-        let body = try body(try XCTUnwrap(renderer.animation), 4, size), first = try stop(), lost = expectation(description: "lost")
-        Thread.detachNewThread { [self] in
-            XCTAssertNil(frame(renderer, 4, size))
+        let pool = pool(service()), data = try file("menu_bookmark"), renderer = try XCTUnwrap(make(pool, data: data)), size = Size(64, 64)
+        let animation = try outcome { pool.client.open(data, completion: $0) }.get()
+        let body = try body(animation, 4, size), first = try stop(), lost = expectation(description: "lost")
+        pool.client.renderBytes(animation, try XCTUnwrap(LottieFrameBatch(frame: 4, count: 1, step: 1, width: size.width, height: size.height, bytesPerRow: size.row))) { result in
+            if case .success = result { XCTFail("expected lost") }
             lost.fulfill()
         }
         awaitTrue("sent") { backend.sent(body) == 1 }
@@ -292,7 +304,6 @@ final class LottieRenderProcessTests: XCTestCase {
         XCTAssertEqual(frame(renderer, 4, size), try frame(try local(data), 4, size))
         XCTAssertNotEqual(try XCTUnwrap(running().first), first)
         XCTAssertEqual(backend.launches, 2)
-        XCTAssertFalse(renderer.hasTerminalFailure)
     }
 
     func testACrashLosesTheRunningRequestsAndTheWaitingOneIsServedByTheNextHelper() throws {
@@ -318,9 +329,9 @@ final class LottieRenderProcessTests: XCTestCase {
     }
 
     func testAFileThatAlwaysEndsTheHelperIsBlockedAndOthersStillPlay() throws {
-        let pool = pool(service()), client = pool.client, fatal = empty("fatal"), rounds = LottieRenderPolicy.failuresBeforePoisoned * LottieRenderPolicy.suspicionsPerStrike
+        let pool = pool(service()), client = pool.client, fatal = empty("fatal"), rounds = LottieIsolatedClient.failuresBeforePoisoned * 2
         for round in 1 ... rounds {
-            XCTAssertFalse(client.policy.isPoisoned(LottieRenderPolicy.key(for: fatal)))
+            XCTAssertFalse(client.isPoisoned(LottieIsolatedClient.policyKey(for: fatal)))
             XCTAssertNoThrow(try outcome { client.warmUp(completion: $0) }.get())
             let process = try stop(), lost = expectation(description: "lost")
             client.open(fatal) { result in
@@ -332,10 +343,10 @@ final class LottieRenderProcessTests: XCTestCase {
             wait(for: [lost], timeout: 30)
             XCTAssertEqual(backend.launches, round)
         }
-        XCTAssertTrue(client.policy.isPoisoned(LottieRenderPolicy.key(for: fatal)))
-        XCTAssertNil(pool.makeRenderer(data: fatal))
+        XCTAssertTrue(client.isPoisoned(LottieIsolatedClient.policyKey(for: fatal)))
+        XCTAssertNil(make(pool, data: fatal))
         XCTAssertEqual([backend.launches, backend.sent(fatal)], [rounds, rounds])
-        let data = try file("menu_bookmark"), renderer = try XCTUnwrap(pool.makeRenderer(data: data))
+        let data = try file("menu_bookmark"), renderer = try XCTUnwrap(make(pool, data: data))
         XCTAssertEqual(frame(renderer, 4, Size(64, 64)), try frame(try local(data), 4, Size(64, 64)))
         XCTAssertEqual([backend.launches, backend.sent(fatal)], [rounds + 1, rounds])
     }
@@ -343,7 +354,7 @@ final class LottieRenderProcessTests: XCTestCase {
     #if os(Linux)
     func testTheProgramRunsLockedDownWithLimits() throws {
         let service = service(), own = try XCTUnwrap(HelperProcesses.status("self")["Seccomp_filters"].flatMap { Int($0) })
-        XCTAssertNotNil(pool(service).makeRenderer(data: try file("menu_bookmark")))
+        XCTAssertNotNil(make(pool(service), data: try file("menu_bookmark")))
         let process = try XCTUnwrap(running().first), status = try HelperProcesses.status("\(process)")
         XCTAssertEqual([status["NoNewPrivs"], status["Seccomp"]], ["1", "2"])
         XCTAssertGreaterThan(try XCTUnwrap(status["Seccomp_filters"].flatMap { Int($0) }), own)
@@ -363,6 +374,6 @@ final class LottieRenderProcessTests: XCTestCase {
         XCTAssertEqual(program.terminationStatus, 1)
         let pool = pool(service(ProcessIsolatedBackend(directory: Self.animations))), data = try file("menu_bookmark")
         guard case .failure(.unavailable) = outcome({ pool.client.open(data, completion: $0) }) else { return XCTFail("opened without a helper") }
-        XCTAssertNil(pool.makeRenderer(data: data))
+        XCTAssertNil(make(pool, data: data))
     }
 }

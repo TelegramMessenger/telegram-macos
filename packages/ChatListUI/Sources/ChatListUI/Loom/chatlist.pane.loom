@@ -137,7 +137,7 @@ on closeSearch(requested) {
         overlayTrack = revealTrack(overlayFrom, 0)
     }
     emit("siblingSearch", false, animated)
-    if animated { emit("leaveSearch", overlaySearch ? search : nil) }
+    if animated { emit("leaveSearch", search) }
     if outgoing != "" { emit("release", outgoing) }
     outgoing = search
     search = ""
@@ -165,10 +165,11 @@ func clipTop() = contacts ? 0 : max(0, listTop)
 ZStack(alignment: .topLeading) {
     for rows in (list == "" ? [] : [list]) key rows {
         VStack(spacing: 0) {
-            VStack(spacing: 0) { HostedPane(source: rows).id("list." + rows) }
-                .frame(height: extent()).fillWidth().margin(top: -clipTop())
-        }.frame(height: max(0, extent() - clipTop())).fillWidth().clip()
-            .margin(top: start() + clipTop()).opacity(search == "" ? opacity : 0)
+            VStack(spacing: 0) {
+                VStack(spacing: 0) { HostedPane(source: rows).id("list." + rows) }
+                    .frame(height: extent()).fillWidth().margin(top: -clipTop())
+            }.frame(height: max(0, extent() - clipTop())).fillWidth().clip().margin(top: clipTop())
+        }.frame(height: extent()).fillWidth().margin(top: start()).opacity(search == "" ? opacity : 0)
             .animation(duration: search == "" ? duration : 0, curve: "easeOut").id("viewport")
     }
     if dock { HostedPane(source: "dock").id("dock") }
@@ -179,15 +180,17 @@ ZStack(alignment: .topLeading) {
         VStack(spacing: 0) {
             SearchTabsReveal(entering: key == search, leaving: key == outgoing, opacity: overlayTrack) {
                 HostedPane(source: key).id(key)
+                    .opacity(visible && key == search ? 1 : 0)
+                    .animation(duration: visible && key == outgoing ? 0.24 : 0, curve: "easeOut")
             }.grow()
         }.frame(height: max(0, height - searchTop)).fillWidth().margin(top: searchTop)
-            .opacity(visible && key == search ? 1 : 0)
     }
     if header { HostedPane(source: "header").id("header") }
     for key in (overlaySearch ? [] : filter([outgoing, search], value => value != "")) key key {
-        VStack(spacing: 0) { HostedPane(source: key).id(key) }
-            .frame(height: max(0, height - searchTop)).fillWidth().margin(top: searchTop)
-            .opacity(visible && key == search ? 1 : 0)
-            .animation(duration: key == search && appearanceAnimated ? 0.2 : 0, curve: "easeOut")
+        VStack(spacing: 0) {
+            HostedPane(source: key).id(key)
+                .opacity(visible && key == search ? 1 : 0)
+                .animation(duration: !visible ? 0 : key == outgoing ? duration : appearanceAnimated ? 0.2 : 0, curve: "easeOut")
+        }.frame(height: max(0, height - searchTop)).fillWidth().margin(top: searchTop)
     }
 }.fillWidth().fillHeight().opacity(covered ? 0 : 1).animation(duration: coverDuration, curve: "easeOut")

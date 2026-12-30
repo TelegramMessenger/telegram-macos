@@ -1,0 +1,10 @@
+[package]
+name = "telegram-frame-source"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
+telegram-sticker-frames = { path = "../sticker-frames" }

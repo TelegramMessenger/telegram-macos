@@ -97,6 +97,7 @@ extension OfflineAccountSeed {
             let content: Content
             let rows: [Row]
             let sizes: [String: Int]
+            let stickerSet: [String]?
         }
 
         func label(_ key: String) -> String {
@@ -108,9 +109,9 @@ extension OfflineAccountSeed {
             return row.style.flatMap { deadlines[row.kind + "." + $0] } ?? deadlines[row.kind]
         }
 
-        static let extras = [voiceItem, documentItem,
-                             Item(id: 9_105, fixture: "sticker.webm"), Item(id: 9_106, fixture: "sticker.webp")] +
-            (0 ..< 12).map { Item(id: 9_200 + Int64($0), fixture: "face\($0).jpg") }
+        static let video = Item(id: 9_105, fixture: "sticker.webm"), still = Item(id: 9_106, fixture: "sticker.webp"), live = Item(id: 9_107, fixture: "live.webm")
+        static let extras = [voiceItem, documentItem, video, still] + (0 ..< 12).map { Item(id: 9_200 + Int64($0), fixture: "face\($0).jpg") } + [live]
+        var stickerSamples: [Item] { (plan.stickerSet ?? []).map { name in [Self.video, Self.still, Self.live].first { $0.fixture == name } ?? items[6] } }
         static let ticker = MetaDisposable()
         let peers = [7_770_400, 7_770_401].map { EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value($0)) }
         let authors = (0 ..< 12).map { EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(Int64($0) + 7_771_000)) }
@@ -210,7 +211,8 @@ extension OfflineAccountSeed {
         }
 
         func gift(_ id: Int64, unique: Bool) -> TelegramMediaAction {
-            let file = attachment(items[6], "application/x-tgsticker", [.Sticker(displayText: label("sticker"), packReference: nil, maskData: nil)])
+            let sample = stickerSamples.first ?? items[6]
+            let file = attachment(sample, sample.stickerMime, [.Sticker(displayText: label("sticker"), packReference: nil, maskData: nil)])
             if unique {
                 let model = StarGift.UniqueGift.Attribute.model(name: label("model"), file: file, rarity: .rare, crafted: false)
                 let gift = StarGift.UniqueGift(id: id, giftId: 42, title: label("gift"), number: 71, slug: label("slug"), owner: .peerId(authors[1]),
@@ -266,9 +268,8 @@ extension OfflineAccountSeed {
                 return (attachment(voice ? voiceItem : items[5], voice ? "audio/ogg" : "audio/mp4", [audio]), voice ? [.voiceOrInstantVideo, .voice] : [.music])
             case "stickers":
                 if row.style == "premium" { return (stickerFile(8_810_006, label("premiumSticker"), pack: .id(id: 8_800_001, accessHash: 1), premium: true), []) }
-                let video = row.style == "video", still = row.style == "static"
-                let item = video ? Self.extras[2] : still ? Self.extras[3] : items[6]
-                return (attachment(item, video ? "video/webm" : still ? "image/webp" : "application/x-tgsticker",
+                let item = row.style == "video" ? Self.video : row.style == "static" ? Self.still : items[6]
+                return (attachment(item, item.stickerMime,
                     [.Sticker(displayText: label("sticker"), packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512))]), [])
             case "documents": return (attachment(documentItem, "text/csv", []), [.file])
             case "stories": return (TelegramMediaStory(storyId: EngineStoryId(peerId: authors[row.author % 6], id: 1), isMention: false), [])

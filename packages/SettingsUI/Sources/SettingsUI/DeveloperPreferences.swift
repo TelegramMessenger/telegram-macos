@@ -9,9 +9,7 @@ import TelegramUtils
 import AccountResetSupport
 import InAppSettings
 import LoomCore; import LoomTools
-#if canImport(LoomToolsGallery)
-import LoomToolsGallery
-#endif
+import AssistantStudio
 import LoomUpdates; import LoomTelegramAPI
 
 #if DEBUG
@@ -65,15 +63,15 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             let status: [String: Value] = [
                 "ready": .bool(true),
                 "logs": .bool(logging.logToFile),
-                "animateInputEmoji": .bool(FastSettings.animateInputEmoji),
-                "nativeGraphicContext": .bool(FastSettings.useNativeGraphicContext),
+                "animateInputEmoji": .bool(DeviceSettings.animateInputEmoji),
+                "nativeGraphicContext": .bool(DeviceSettings.useNativeGraphicContext),
                 "freshLogin": .bool(DeveloperFreshLogin.isEnabled),
-                "debugWebApp": .bool(FastSettings.debugWebApp),
+                "debugWebApp": .bool(DeviceSettings.debugWebApp),
                 "downloads": networkSettings.useExperimentalDownload.map(Value.bool) ?? .null,
-                "showPeerId": .bool(FastSettings.canViewPeerId),
+                "showPeerId": .bool(DeviceSettings.canViewPeerId),
                 "showRedraws": .bool(LoomView.showsRedraws),
-                "newsSkipReadHistory": .bool(FastSettings.newsSkipReadHistory),
-                "accessibilityTree": .bool(FastSettings.accessibilityTreeEnabled),
+                "newsSkipReadHistory": .bool(DeviceSettings.newsSkipReadHistory),
+                "accessibilityTree": .bool(DeviceSettings.accessibilityTreeEnabled),
                 "newsFeed": .bool(newsFeedApiIsAvailable),
                 "debug": .bool(developerIsDebugBuild), "simulateSpeedLimit": .bool(simulatesSpeedLimit),
                 "loomTools": .bool(DeveloperLoomTools.showsDeveloper),
@@ -102,12 +100,12 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             _ = updateLoggingSettings(accountManager: context.sharedContext.accountManager) { $0.withUpdatedLogToFile(on) }.start()
             Logger.shared.logToConsole = false
             Logger.shared.logToFile = on
-        case "animateInputEmoji": if FastSettings.animateInputEmoji != on { FastSettings.toggleAnimateInputEmoji() }
-        case "nativeGraphicContext": if FastSettings.useNativeGraphicContext != on { FastSettings.toggleNativeGraphicContext() }
+        case "animateInputEmoji": if DeviceSettings.animateInputEmoji != on { DeviceSettings.toggleAnimateInputEmoji() }
+        case "nativeGraphicContext": if DeviceSettings.useNativeGraphicContext != on { DeviceSettings.toggleNativeGraphicContext() }
         case "remoteVideo", "remoteAudio", "compactMemory":
             defaults[key] = on
             UserDefaults.settings.set(on, forKey: Self.defaultsKeys[key] ?? "")
-        case "debugWebApp": if FastSettings.debugWebApp != on { FastSettings.toggleDebugWebApp() }
+        case "debugWebApp": if DeviceSettings.debugWebApp != on { DeviceSettings.toggleDebugWebApp() }
         #if DEBUG
         case "simulateSpeedLimit":
             if on { context.account.network.resetNetworkSpeedLimitToasts() }
@@ -115,9 +113,9 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         #endif
 
         case "downloads": break
-        case "showPeerId": FastSettings.canViewPeerId = on
+        case "showPeerId": DeviceSettings.canViewPeerId = on
         case "showRedraws": LoomView.showsRedraws = on
-        case "newsSkipReadHistory": FastSettings.newsSkipReadHistory = on
+        case "newsSkipReadHistory": DeviceSettings.newsSkipReadHistory = on
         case "recording" where developerIsDebugBuild: DeveloperLoomTools.recordingEnabled = on
         case "inspector", "inspectorInput":
             guard developerIsDebugBuild, let current = DeveloperLoomTools.inspector?() else { return }
@@ -126,8 +124,8 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
             if !enabled { DeveloperLoomTools.recordingEnabled = false }
             DeveloperLoomTools.setInspector?(enabled, input)
         case "accessibilityTree":
-            FastSettings.accessibilityTreeEnabled = on
-            Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
+            DeviceSettings.accessibilityTreeEnabled = on
+            Platform.accessibilityTreeEnabled = DeviceSettings.accessibilityTreeEffective
         default: return
         }
         changed()
@@ -417,7 +415,7 @@ extension DeveloperLoomTools {
     }
 
     private static func origin(_ configuration: LoomEditorConfiguration) -> String {
-        if configuration.consentKey != nil { return L.loomDeveloper.consentOriginDemo(LoomDemoCatalog.repository) }
+        if configuration.consentKey != nil { return L.loomDeveloper.consentOriginDemo(LoomDeveloperDemoRunner.repository) }
         if configuration.trustedSource != nil { return L.loomDeveloper.consentOriginScreen }
         return L.loomDeveloper.consentOriginTyped
     }

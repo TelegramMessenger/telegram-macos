@@ -33,6 +33,7 @@ final class WebTestContext: TestAccountContext, LoomUIContextProviding {
 class WebPageTestCase: XCTestCase {
     func openAccount(_ server: OfflineServer = OfflineServer(), peers: [EngineRawPeer] = []) throws {
         context.offline = try OfflineAccount.open(at: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path, server: server) { $0.updatePeersInternal(peers) { $1 } }
+        DesktopSettingsBackend.open(context.engine)
         var hooks = LoomAppDataAccountHooks(visibility: .complete())
         hooks.hostObject = { $1.ownerScreen?.hostObject($0) }
         LoomAppData.install(libraries, backend: { [backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)] _, _ in backend })
@@ -89,8 +90,7 @@ class WebPageTestCase: XCTestCase {
     }
 
     override func tearDown() {
-        let id = "\(bot.id.id._internalGetInt64Value())"
-        UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.contains(id) }.forEach(UserDefaults.standard.removeObject)
+        if let offline = context.offline { DesktopSettingsBackend.close(offline.account.id.int64) }
         LoomAsk.presentProvider = nil
         LoomToast.presentProvider = nil
         AppActions.unregister(.browserClassifyLink)

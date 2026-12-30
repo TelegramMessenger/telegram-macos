@@ -216,6 +216,7 @@ test "editing a language search clears its keyboard choice" {
     handle("key", args: ["down"])
     handle("key", args: ["down"])
     expect(mark.id == "ka")
+    set(applied: nil)
     set(query: "ger")
     expect(mark == nil)
     set(query: "ge")

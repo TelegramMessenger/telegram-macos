@@ -6,6 +6,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
+import TelegramMediaResources
 
 import TelegramTheme
 import TelegramUtils
@@ -71,6 +72,7 @@ extension ChatListLoomRows {
             savedAvatar: (.searchSaved, 20), repliesAvatar: (.chat_replies_avatar, 22),
             archiveAvatar: (.chat_filter_archive_avatar, 20), archiveHiddenAvatar: (.chat_filter_archive_avatar, 20),
         ]
+        private static let topicPrefix = "chatlist-topic:"
         private static let avatarName = "emoji:" + ChatListLoomRows.avatarEmojiPrefix
 
         init(account: Account, fallback: LoomImageSource?) {
@@ -79,7 +81,7 @@ extension ChatListLoomRows {
         }
 
         func owns(_ name: String) -> Bool {
-            name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix) || Self.listIcons[name] != nil
+            name.hasPrefix(Self.topicPrefix) || name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix) || Self.listIcons[name] != nil
         }
 
         static func inlineSticker(for id: String, stickers: LoomStickerFiles? = nil) -> (file: TelegramMediaFile, playPolicy: LottiePlayPolicy)? {
@@ -115,6 +117,15 @@ extension ChatListLoomRows {
         }
 
         func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+            if name.hasPrefix(Self.topicPrefix) {
+                let parts = name.split(separator: ":", maxSplits: 5, omittingEmptySubsequences: false)
+                guard parts.count == 6, let color = Int32(parts[3]) else { return nil }
+                let file = TopicIcon.file(title: String(parts[5]), iconColor: color, isGeneral: parts[4] == "1")
+                let signal = (file.resource as? LocalBundleResource).map { makeGeneralTopicIcon($0, scale: scale) } ?? makeTopicIcon(String(parts[5].prefix(1)), color)
+                let args = TransformImageArguments(corners: options, imageSize: size, boundingSize: size, scale: scale)
+                let load = (signal |> map { $0.execute(args, $0.data)?.makeImage() } |> deliverOnMainQueue).start(next: { update($0, false) })
+                return LoomImageRequest { load.dispose() }
+            }
             if name.hasPrefix(mediaPreviewPrefix) {
                 guard let (id, item) = previewItem?(name) else { update(nil, false); return nil }
                 let preview: Preview

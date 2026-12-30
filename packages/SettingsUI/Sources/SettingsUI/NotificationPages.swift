@@ -54,7 +54,7 @@ final class NotificationExceptions {
 
     private let context: any AccountContextProtocol, list = Promise<NotificationExceptionsList?>(nil), peerIds = ValuePromise<[EnginePeer.Id]>([], ignoreRepeated: true)
     private let disposable = MetaDisposable()
-    let inAppSounds = ValuePromise(FastSettings.inAppSounds, ignoreRepeated: true)
+    let inAppSounds = ValuePromise(DeviceSettings.inAppSounds, ignoreRepeated: true)
     private var currentList: NotificationExceptionsList?, currentIds: [EnginePeer.Id] = [], changes = 0, refused = false
 
     static func shared(_ context: any AccountContextProtocol) -> NotificationExceptions {
@@ -307,8 +307,8 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
         case "channels": toggleTag(.channel)
         case "countMessages": changeInApp { $0.with(\.totalUnreadCountDisplayCategory, $0.totalUnreadCountDisplayCategory == .messages ? .chats : .messages) }
         case "inAppSounds":
-            FastSettings.toggleInAppSouds(!FastSettings.inAppSounds)
-            exceptions.inAppSounds.set(FastSettings.inAppSounds)
+            DeviceSettings.toggleInAppSouds(!DeviceSettings.inAppSounds)
+            exceptions.inAppSounds.set(DeviceSettings.inAppSounds)
         case "contactsJoined": change { $0.contactsJoined.toggle() }
         case "secretChats": exceptions.toggle(.acceptsSecretChats)
         case "calls": exceptions.toggle(.acceptsIncomingCalls)

@@ -22,4 +22,18 @@ public extension LottiePlayPolicy {
             return .onceEnd
         }
     }
+
+    func frameMode(still: Bool = false) -> String {
+        if still { return "still" }
+        switch self {
+        case .loop: return "loop"
+        case let .loopAt(_, range): return "loop:from=\(range.lowerBound):to=\(range.upperBound)"
+        case .once, .toStart: return "once:end=first"
+        case .onceEnd: return "once:end=last"
+        case let .toEnd(from): return "once:from=\(from):end=last"
+        case let .onceToFrame(frame): return "once:to=\(frame):end=last"
+        case let .framesCount(count): return count > 1 ? "once:to=\(count - 1):end=last" : "still"
+        case let .playCount(count): return count > 0 ? "once:count=\(count):end=first" : "still"
+        }
+    }
 }

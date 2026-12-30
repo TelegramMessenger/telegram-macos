@@ -1,5 +1,4 @@
 import Colors; import Foundation; import LoomCore; import LoomSignalBridge; import LoomUI; import PlatformServices
-import struct RichTextEditorCore.Document
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -249,7 +248,9 @@ public final class DocumentCanvasSession: DocumentEditor {
 
     override func appearanceDidChange() { view.layer?.backgroundColor = .clear }
     override func takeFocus() { view.window?.makeFirstResponder(view) }
+    #if os(macOS) && !LOOM_PORTABLE
     override func discardMarkedText() { view.inputContext?.discardMarkedText() }
+    #endif
 
     override func recomputeDocumentHasSpoilers() {
         spoilerSelection = nil
@@ -257,7 +258,11 @@ public final class DocumentCanvasSession: DocumentEditor {
     }
 
     override func selectionWillBeReported() {
+        #if os(macOS) && !LOOM_PORTABLE
         view.inputContext?.invalidateCharacterCoordinates()
+        #else
+        view.needsDisplay = true
+        #endif
         restartCaretBlink()
         syncSpoilerSelection()
         updateMediaSelectionHighlight()

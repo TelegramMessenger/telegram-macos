@@ -291,14 +291,14 @@ A document reads and writes only these keys. Every other key reads as nil and re
 | `power.liquid_glass` | bool | Liquid glass |
 | `power.keys` | subset of `video`, `gif`, `stickers`, `emoji`, `emoji_effects`, `animations`, `blur`, `menu_animations` | The lite mode keys that are on, in that order |
 | `emoji.suggest`, `emoji.large`, `emoji.replace` | bool | Emoji suggestions, large emoji, text smileys replaced by emoji |
-| `contacts.by_name` | bool | Contacts sorted by name instead of by last seen (`FastSettings.contactsSort`) |
+| `contacts.by_name` | bool | Contacts sorted by name instead of by last seen (`DeviceSettings.contactsSort`) |
 | `input.channel_hashtag_used` | bool | Whether a channel hashtag suggestion has already been used |
-| `emoji.suggest_custom` | bool | Animated (custom) emoji suggested while typing (`FastSettings.suggestSwapEmoji`) |
+| `emoji.suggest_custom` | bool | Animated (custom) emoji suggested while typing (`DeviceSettings.suggestSwapEmoji`) |
 | `media.group_attachments`, `media.high_quality_stories`, `media.send_large_photos` | bool | |
 | `app.calls_tab`, `app.contacts_tab`, `app.menu_bar_icon`, `app.sidebar`, `app.translate_bar`, `app.preview_chats` | bool | Base and additional app settings |
-| `app.interface_scale` | `0` (Auto) or `50` through `200` in steps of `5`, as a string | `FastSettings.interfaceScale` |
+| `app.interface_scale` | `0` (Auto) or `50` through `200` in steps of `5`, as a string | `DeviceSettings.interfaceScale` |
 | `app.manual_interface_scale` | `50` through `200` in steps of `5`, as a string | Last percentage before switching to Auto, shared by Settings and Appearance in this profile. Changing it does not resize windows. |
-| `app.copy_formatting`, `app.empty_tips`, `app.show_ids`, `app.in_app_sounds` | bool | `FastSettings` |
+| `app.copy_formatting`, `app.empty_tips`, `app.show_ids`, `app.in_app_sounds` | bool | `DeviceSettings` |
 | `input.spell_check`, `input.grammar_check`, `input.auto_correct`, `input.smart_quotes` | bool | Text input spelling and quotes. Grammar is checked only on a Mac (`app.features().grammarCheck`) |
 | `input.send_with` | `enter` or `cmd_enter` | |
 | `app.folder_tabs` | `default`, `text`, `both` or `icons` | Folder tab appearance |

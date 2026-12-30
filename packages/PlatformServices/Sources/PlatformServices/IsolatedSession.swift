@@ -1,7 +1,6 @@
 import Foundation
-import TelegramRust
 
-final class IsolatedSession {
+struct IsolatedSession {
     enum Effect {
         case launch(UInt64)
         case send(IsolatedMessage, UInt64)
@@ -21,194 +20,412 @@ final class IsolatedSession {
 
     struct Candidate {
         let generation: UInt64
-        let frameID: UInt64
         let requestID: UInt64
         let operation: IsolatedOperation
         let request: IsolatedMessage
         let reply: IsolatedMessage
     }
 
-    private enum Step: UInt64 {
-        case tick, submit, refuse, post, refuseMessage, cancel, lease, release, giveUp, endIfIdle, arrive, violate, settle, blame, disconnect, invalidate
+    private enum Phase {
+        case stopped
+        case starting(deadline: TimeInterval)
+        case ready
     }
 
-    private static let failures: [IsolatedServiceError] = [
-        .unavailable, .unsupportedOperation, .invalidRequest, .overloaded, .cancelled,
-        .deadlineExceeded, .timeLimitExceeded, .connectionLost, .crashed, .invalidReply
-    ]
-    private let session: UInt64
+    private struct Pending {
+        let id: UInt64
+        let operation: IsolatedOperation
+        let message: IsolatedMessage
+        let deadline: TimeInterval
+        let priority: IsolatedRequestPriority
+        var wasReturned = false
+    }
+
+    private struct Running {
+        let frameID: UInt64
+        let request: Pending
+        var executionDeadline: TimeInterval
+        var graceDeadline: TimeInterval?
+
+        var isDraining: Bool { graceDeadline != nil }
+        var isWaiting: Bool { executionDeadline == .infinity }
+        var earliestDeadline: TimeInterval { min(executionDeadline, graceDeadline ?? request.deadline) }
+    }
+
+    private static let userShare = 4
+    private let limits: IsolatedLimits
+    private let concurrency: Int
+    private let waiting: Int
     private let messages: IsolatedMessageLimits?
-    private var state = TelegramIsolatedState()
-    private var records: [TelegramIsolatedEffect] = []
-    private var requests: [UInt64: (operation: IsolatedOperation, message: IsolatedMessage)] = [:]
     private var posts: [IsolatedMessage] = []
-    private var arrived: [IsolatedMessage] = []
-    private var violations: [IsolatedFrameError] = []
+    private var phase = Phase.stopped
+    private var running: [UInt64: Running] = [:]
+    private var userStreak = 0
+    private var queue: [Pending] = []
     private var decoder = IsolatedFrameDecoder()
-    private var decoding: UInt64 = 0
+    private var effects: [Effect] = []
+    private var lastID: UInt64 = 0
+    private var lastFrameID: UInt64 = 0
+    private var failures = 0
+    private var failedStarts = 0
+    private var nextLaunch: TimeInterval = 0
+    private var recentLosses: [TimeInterval] = []
+    private var idleDeadline = TimeInterval.infinity
+    private var leases: Set<UInt64> = []
+    private(set) var generation: UInt64 = 0
 
     init(limits: IsolatedLimits, concurrency: Int = 1, waiting: Int = 0, messages: IsolatedMessageLimits? = nil) {
-        var input = TelegramIsolatedLimits(
-            maximum_requests: UInt64(limits.maximumRequests), maximum_bytes: UInt64(limits.maximumBytes),
-            maximum_failed_starts: UInt64(limits.maximumFailedStarts), maximum_losses_per_minute: UInt64(limits.maximumLossesPerMinute),
-            user_requests_ahead_of_background: UInt64(limits.userRequestsAheadOfBackground), refuses_paused_requests: limits.refusesPausedRequests ? 1 : 0,
-            request_lifetime: limits.requestLifetime, startup_time: limits.startupTime, cancellation_grace: limits.cancellationGrace,
-            relaunch_delay: limits.relaunchDelay, maximum_relaunch_delay: limits.maximumRelaunchDelay, failed_start_delay: limits.failedStartDelay,
-            idle_time: limits.idleTime, concurrency: UInt64(concurrency), waiting: UInt64(waiting), maximum_message_bytes: UInt64(messages?.maximumBytes ?? 0))
-        let made = telegram_isolated_session_open(0, &input, MemoryLayout<TelegramIsolatedLimits>.size)
-        precondition(made.state == TELEGRAM_RUST_DONE)
-        session = made.id
         self.messages = messages
+        self.limits = limits
+        self.concurrency = concurrency
+        self.waiting = waiting
     }
 
-    deinit { _ = loom_bridge_free(session) }
+    private var active: [Running] { running.values.filter { !$0.isDraining }.sorted { $0.request.id < $1.request.id } }
+    private var cannotStart: Bool { failedStarts >= limits.maximumFailedStarts }
+    private var isServing: Bool { running.values.contains { !$0.isDraining } }
 
-    var generation: UInt64 { state.generation }
-    var isReady: Bool { state.flags & 2 != 0 }
-    var usage: (requests: Int, bytes: Int) { (Int(state.requests), Int(state.bytes)) }
-    var nextWake: TimeInterval? { state.flags & 4 != 0 ? state.wake : nil }
-
-    func takeEffects() -> [Effect] {
-        let count = Int(state.effects)
-        guard count > 0 else { return [] }
-        var none: UInt8 = 0
-        while records.count < count { records.append(TelegramIsolatedEffect()) }
-        let status = telegram_isolated_session_effects(session, &none, 0, &records, count * MemoryLayout<TelegramIsolatedEffect>.stride)
-        precondition(status == TELEGRAM_RUST_DONE)
-        state.effects = 0
-        defer { violations = [] }
-        return (0..<count).compactMap { effect(records[$0]) }
+    var isReady: Bool {
+        if case .ready = phase { return true }
+        return false
     }
 
-    func refuse(_ error: IsolatedServiceError) -> UInt64 {
-        ask(.refuse) { $0.detail = UInt64(Self.failures.firstIndex(of: error) ?? 0) }
-    }
-
-    func submit(_ operation: IsolatedOperation, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority = .user,
-                now: TimeInterval) -> UInt64 {
-        let id = ask(.submit, now) {
-            $0.operation = UInt64(operation.id.rawValue)
-            $0.bytes = UInt64(message.data.count)
-            $0.maximum_reply_bytes = UInt64(operation.maximumReplyBytes)
-            $0.timeout = timeout
-            $0.time_limit = operation.timeLimit
-            $0.lane = UInt64(operation.lane ?? 0)
-            $0.flags = (operation.reportsProgress ? 1 : 0) | (priority == .background ? 2 : 0) | (operation.lane == nil ? 0 : 4)
+    var usage: (requests: Int, bytes: Int) {
+        var used = (requests: queue.count, bytes: queue.reduce(0) { $0 + $1.message.data.count })
+        for work in running.values where !work.isDraining {
+            used.requests += 1
+            used.bytes += work.request.message.data.count
         }
-        requests[id] = (operation, message)
-        return id
+        return used
     }
 
-    func post(_ message: IsolatedMessage, under lease: UInt64, now: TimeInterval) {
-        let isKept = ask(.post, id: lease, flag: messages?.accepts(message, fromHelper: false) == true, now) { $0.bytes = UInt64(message.data.count) }
-        if isKept != 0 { posts.append(message) }
+    var nextWake: TimeInterval? {
+        var times = queue.map(\.deadline)
+        switch phase {
+        case .stopped: if hasWork { times.append(nextLaunch) }
+        case let .starting(deadline): times.append(deadline)
+        case .ready: if idleDeadline.isFinite { times.append(idleDeadline) }
+        }
+        let isShared = isServing
+        for work in running.values {
+            times.append(work.executionDeadline)
+            if let grace = work.graceDeadline {
+                if !isShared { times.append(grace) }
+            } else {
+                times.append(work.request.deadline)
+            }
+        }
+        return times.min()
     }
 
-    func refuseMessage(now: TimeInterval) { ask(.refuseMessage, now) }
-    func cancel(_ id: UInt64, onlyWaiting: Bool = false, now: TimeInterval) { ask(.cancel, id: id, flag: onlyWaiting, now) }
-    func lease(now: TimeInterval) -> UInt64 { ask(.lease, now) }
-    func release(_ lease: UInt64, now: TimeInterval) { ask(.release, id: lease, now) }
-    func giveUp(under lease: UInt64, now: TimeInterval) { ask(.giveUp, id: lease, now) }
-    func endIfIdle(now: TimeInterval) { ask(.endIfIdle, now) }
-    func tick(now: TimeInterval) { ask(.tick, now) }
-    func invalidate() { ask(.invalidate) }
-
-    func receive(_ message: IsolatedMessage, generation: UInt64, now: TimeInterval) {
-        tick(now: now)
-        guard isLive(generation) else { return }
-        if decoding != generation { (decoder, decoding) = (IsolatedFrameDecoder(), generation) }
-        decoder.append(message)
+    mutating func takeEffects() -> [Effect] {
+        defer { effects = [] }
+        return effects
     }
 
-    func nextCandidate(generation: UInt64, now: TimeInterval) -> Candidate? {
-        while isLive(generation), decoding == generation {
+    mutating func refuse(_ error: IsolatedServiceError) -> UInt64 {
+        lastID += 1
+        complete(lastID, .failure(error))
+        return lastID
+    }
+
+    mutating func submit(_ operation: IsolatedOperation, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority = .user,
+                         now: TimeInterval) -> UInt64 {
+        expire(now)
+        defer { pump(now) }
+        guard timeout > 0 else { return refuse(.deadlineExceeded) }
+        let used = usage
+        let keepsUserShare = priority == .background && used.requests > 0
+        let requests = limits.maximumRequests - (keepsUserShare ? limits.maximumRequests / Self.userShare : 0)
+        let bytes = limits.maximumBytes - (keepsUserShare ? limits.maximumBytes / Self.userShare : 0)
+        guard used.requests < requests, message.data.count <= bytes - used.bytes else { return refuse(.overloaded) }
+        lastID += 1
+        queue.append(Pending(id: lastID, operation: operation, message: message, deadline: now + min(timeout, limits.requestLifetime),
+                             priority: priority))
+        return lastID
+    }
+
+    private var hasWork: Bool { !queue.isEmpty || !posts.isEmpty }
+
+    mutating func post(_ message: IsolatedMessage, under lease: UInt64, now: TimeInterval) {
+        expire(now)
+        defer { pump(now) }
+        guard leases.contains(lease), messages?.accepts(message, fromHelper: false) == true else { return }
+        guard message.data.count <= limits.maximumBytes - posts.reduce(0, { $0 + $1.data.count }) else {
+            return lose(.overloaded, blaming: [], generation: generation, now: now)
+        }
+        posts.append(message)
+    }
+
+    mutating func refuseMessage(now: TimeInterval) {
+        lose(.invalidReply, blaming: [], generation: generation, now: now)
+        pump(now)
+    }
+
+    mutating func cancel(_ id: UInt64, onlyWaiting: Bool = false, now: TimeInterval) {
+        expire(now)
+        if let index = queue.firstIndex(where: { $0.id == id }) {
+            queue.remove(at: index)
+            complete(id, .failure(.cancelled))
+        } else if !onlyWaiting, let work = active.first(where: { $0.request.id == id }) {
+            abandon(work, .cancelled, now)
+        }
+        pump(now)
+    }
+
+    mutating func lease(now: TimeInterval) -> UInt64 {
+        expire(now)
+        lastID += 1
+        leases.insert(lastID)
+        idleDeadline = .infinity
+        return lastID
+    }
+
+    mutating func release(_ lease: UInt64, now: TimeInterval) {
+        expire(now)
+        leases.remove(lease)
+        pump(now)
+    }
+
+    mutating func giveUp(under lease: UInt64, now: TimeInterval) {
+        expire(now)
+        if isReady, leases.contains(lease) { lose(.timeLimitExceeded, blaming: [], generation: generation, now: now) }
+        pump(now)
+    }
+
+    mutating func endIfIdle(now: TimeInterval) {
+        expire(now)
+        if queue.isEmpty, running.isEmpty, leases.isEmpty { stop() }
+        pump(now)
+    }
+
+    mutating func tick(now: TimeInterval) {
+        expire(now)
+        pump(now)
+    }
+
+    mutating func receive(_ message: IsolatedMessage, generation: UInt64, now: TimeInterval) {
+        expire(now)
+        if isLive(generation) { decoder.append(message) }
+        pump(now)
+    }
+
+    mutating func nextCandidate(generation: UInt64, now: TimeInterval) -> Candidate? {
+        while isLive(generation) {
+            let running = self.running
+            var isStarting = false
+            if case .starting = phase { isStarting = true }
             do {
-                guard let frame = try decoder.next(admit: admit) else { return nil }
-                let header = frame.header
-                if header.kind == .message {
+                let next = try decoder.next { header in
+                    guard header.generation == generation else { throw IsolatedFrameError.unexpectedFrame }
+                    if header.kind == .ready, isStarting { return }
+                    if header.kind == .message, !isStarting, let messages {
+                        guard header.payloadBytes <= messages.maximumBytes else { throw IsolatedFrameError.excessLength }
+                        return
+                    }
+                    guard !isStarting, let work = running[header.requestID], header.operation == work.request.operation.id,
+                          header.kind == .reply || header.kind == .failure || (header.kind == .progress && work.request.operation.reportsProgress) else {
+                        throw IsolatedFrameError.unexpectedFrame
+                    }
+                    guard header.payloadBytes <= work.request.operation.maximumReplyBytes else { throw IsolatedFrameError.excessLength }
+                }
+                guard let frame = next else { return nil }
+                if isStarting {
+                    phase = .ready
+                    failedStarts = 0
+                } else if frame.header.kind == .message {
                     guard messages?.accepts(frame.message, fromHelper: true) == true else { throw IsolatedFrameError.unexpectedFrame }
-                    arrived.append(frame.message)
-                }
-                let id = ask(.arrive, id: header.requestID, now) {
-                    $0.kind = UInt64(header.kind.rawValue)
-                    $0.detail = UInt64(header.detail)
-                }
-                if let request = requests[id] {
-                    return Candidate(generation: generation, frameID: header.requestID, requestID: id, operation: request.operation,
-                                     request: request.message, reply: frame.message)
+                    failures = 0
+                    effects.append(.message(frame.message))
+                } else if frame.header.kind == .progress {
+                    guard let work = running[frame.header.requestID], !work.isDraining else { continue }
+                    effects.append(.progress(work.request.id, Double(frame.header.detail) / Double(IsolatedFrame.progressScale)))
+                } else if let work = running[frame.header.requestID], !work.isDraining {
+                    guard let code = IsolatedFailureCode(rawValue: frame.header.detail) else {
+                        return Candidate(generation: generation, requestID: work.frameID, operation: work.request.operation,
+                                         request: work.request.message, reply: frame.message)
+                    }
+                    finish(work, .failure(.rejected(code)))
+                } else {
+                    self.running[frame.header.requestID] = nil
                 }
             } catch {
-                violations.append(error as? IsolatedFrameError ?? .invalidHeader)
-                ask(.violate, now) { $0.detail = UInt64(violations.count - 1) }
+                lose(.protocolViolation(error as? IsolatedFrameError ?? .invalidHeader), generation: generation, now: now)
             }
+            pump(now)
         }
         return nil
     }
 
-    func settle(_ candidate: Candidate, isValid: Bool, now: TimeInterval) {
-        let mayHavePendingSend = state.effects != 0
-        let isAnswered = ask(.settle, id: candidate.frameID, flag: isValid, now) { $0.generation = candidate.generation }
-        guard isAnswered != 0 else { return }
-        if !mayHavePendingSend { requests[candidate.requestID] = nil }
-        arrived.append(candidate.reply)
+    mutating func settle(_ candidate: Candidate, isValid: Bool, now: TimeInterval) {
+        expire(now)
+        if isLive(candidate.generation), let work = running[candidate.requestID] {
+            if !isValid {
+                lose(.invalidReply, blaming: [candidate.requestID], generation: candidate.generation, now: now)
+            } else if work.isDraining {
+                running[candidate.requestID] = nil
+            } else {
+                finish(work, .success(candidate.reply))
+            }
+        }
+        pump(now)
     }
 
-    func disconnect(generation: UInt64, culprits: Set<UInt64> = [], now: TimeInterval) {
-        for culprit in culprits { ask(.blame, id: culprit) }
-        ask(.disconnect, now) { $0.generation = generation }
+    mutating func disconnect(generation: UInt64, culprits: Set<UInt64> = [], now: TimeInterval) {
+        expire(now)
+        if isLive(generation), case .starting = phase { failedStarts += 1 }
+        lose(.crashed, blaming: culprits, generation: generation, now: now)
+        pump(now)
     }
 
-    private func isLive(_ generation: UInt64) -> Bool { state.flags & 1 != 0 && generation == state.generation }
-
-    @discardableResult
-    private func ask(_ step: Step, id: UInt64 = 0, flag: Bool = false, _ now: TimeInterval = 0, _ change: (inout TelegramIsolatedCall) -> Void = { _ in }) -> UInt64 {
-        var call = TelegramIsolatedCall()
-        (call.step, call.id, call.flags, call.now) = (step.rawValue, id, flag ? 1 : 0, now)
-        change(&call)
-        let status = telegram_isolated_session_step(session, &call, MemoryLayout<TelegramIsolatedCall>.size, &state, MemoryLayout<TelegramIsolatedState>.size)
-        precondition(status == TELEGRAM_RUST_DONE)
-        return state.result
+    mutating func invalidate() {
+        for work in active { complete(work.request.id, .failure(.unavailable)) }
+        failQueue()
+        posts = []
+        stop()
     }
 
-    private func admit(_ header: IsolatedFrame.Header) throws {
-        var call = TelegramIsolatedCall()
-        (call.id, call.generation, call.kind) = (header.requestID, header.generation, UInt64(header.kind.rawValue))
-        (call.operation, call.detail, call.bytes) = (UInt64(header.operation.rawValue), UInt64(header.detail), UInt64(header.payloadBytes))
-        var refusal: UInt64 = 0
-        let status = telegram_isolated_session_admit(session, &call, MemoryLayout<TelegramIsolatedCall>.size, &refusal, MemoryLayout<UInt64>.size)
-        precondition(status == TELEGRAM_RUST_DONE)
-        if refusal != 0 { throw refusal == 1 ? IsolatedFrameError.excessLength : .unexpectedFrame }
+    private func isLive(_ generation: UInt64) -> Bool {
+        if case .stopped = phase { return false }
+        return generation == self.generation
     }
 
-    private func effect(_ record: TelegramIsolatedEffect) -> Effect? {
-        switch record.kind {
-        case 0: return .launch(record.generation)
-        case 1: return IsolatedFrame.Kind(rawValue: UInt8(record.code)).map { .send(frame($0, record), record.generation) }
-        case 2:
-            if decoding == record.generation { (decoder, decoding) = (IsolatedFrameDecoder(), 0) }
-            return .terminate(record.generation)
-        case 3: return .progress(record.id, Double(record.detail) / Double(IsolatedFrame.progressScale))
-        case 4: return .message(arrived.removeFirst())
-        case 5, 6:
-            requests[record.id] = nil
-            return .complete(record.id, record.kind == 5 ? .success(arrived.removeFirst()) : .failure(failure(Int(record.code), record.detail)))
-        case 7: return .lost(record.id)
-        default:
-            posts.removeFirst(Int(record.id))
-            return nil
+    private mutating func complete(_ id: UInt64, _ result: Result<IsolatedMessage, IsolatedServiceError>) {
+        effects.append(.complete(id, result))
+    }
+
+    private mutating func finish(_ work: Running, _ result: Result<IsolatedMessage, IsolatedServiceError>) {
+        running[work.frameID] = nil
+        failures = 0
+        complete(work.request.id, result)
+    }
+
+    private mutating func failQueue() {
+        for request in queue { complete(request.id, .failure(.unavailable)) }
+        queue = []
+    }
+
+    private mutating func abandon(_ work: Running, _ error: IsolatedServiceError, _ now: TimeInterval) {
+        running[work.frameID]?.graceDeadline = now + limits.cancellationGrace
+        complete(work.request.id, .failure(error))
+        send(IsolatedFrame.Header(kind: .cancel, generation: generation, requestID: work.frameID, operation: work.request.operation.id))
+    }
+
+    private mutating func lose(_ error: IsolatedServiceError, blaming culprits: Set<UInt64>? = nil, generation: UInt64, now: TimeInterval) {
+        guard isLive(generation) else { return }
+        var returned: [Pending] = []
+        for work in active {
+            if work.isWaiting, !work.request.wasReturned, culprits?.contains(work.frameID) != true {
+                returned.append(work.request)
+                returned[returned.count - 1].wasReturned = true
+            } else {
+                complete(work.request.id, .failure(culprits?.contains(work.frameID) ?? true ? error : .connectionLost))
+            }
+        }
+        if case .starting = phase { failQueue() }
+        queue = returned + queue
+        posts = []
+        delayLaunch(now)
+        stop()
+    }
+
+    private mutating func delayLaunch(_ now: TimeInterval) {
+        failures = min(failures + 1, 16)
+        let delay = failures == 1 ? 0 : limits.relaunchDelay * Double(1 << (failures - 2))
+        nextLaunch = now + (cannotStart ? limits.failedStartDelay : min(delay, limits.maximumRelaunchDelay))
+        guard limits.maximumLossesPerMinute < .max else { return }
+        recentLosses = recentLosses.filter { $0 > now - 60 } + [now]
+        if recentLosses.count >= limits.maximumLossesPerMinute { nextLaunch = max(nextLaunch, recentLosses[0] + 60) }
+    }
+
+    private mutating func stop() {
+        for lease in leases.sorted() { effects.append(.lost(lease)) }
+        leases = []
+        if case .stopped = phase { return }
+        phase = .stopped
+        running = [:]
+        idleDeadline = .infinity
+        decoder = IsolatedFrameDecoder()
+        effects.append(.terminate(generation))
+    }
+
+    private mutating func expire(_ now: TimeInterval) {
+        for request in queue where request.deadline <= now { complete(request.id, .failure(.deadlineExceeded)) }
+        queue.removeAll { $0.deadline <= now }
+        if case let .starting(deadline) = phase, deadline <= now { lose(.unavailable, generation: generation, now: now) }
+        if idleDeadline <= now { stop() }
+        guard running.values.contains(where: { $0.earliestDeadline <= now }) else { return }
+        for work in active where work.request.deadline <= now && work.executionDeadline > now { abandon(work, .deadlineExceeded, now) }
+        let overdue = Set(running.values.filter { $0.executionDeadline <= now }.map(\.frameID))
+        if !overdue.isEmpty, isServing {
+            lose(.timeLimitExceeded, blaming: overdue, generation: generation, now: now)
+        }
+        if !isServing, running.values.contains(where: { $0.isDraining && $0.earliestDeadline <= now }) { stop() }
+    }
+
+    private mutating func pump(_ now: TimeInterval) {
+        guard hasWork else {
+            startClocks(now)
+            if case .ready = phase, running.isEmpty, leases.isEmpty, idleDeadline == .infinity { idleDeadline = now + limits.idleTime }
+            return
+        }
+        idleDeadline = .infinity
+        switch phase {
+        case .starting: return
+        case .stopped:
+            guard nextLaunch <= now else { return refusePaused(now) }
+            generation += 1
+            phase = .starting(deadline: now + limits.startupTime)
+            effects.append(.launch(generation))
+            send(IsolatedFrame.Header(kind: .start, generation: generation))
+        case .ready:
+            for message in posts { send(IsolatedFrame.Header(kind: .message, generation: generation), message: message) }
+            posts = []
+            startClocks(now)
+            while let request = takeNext(now) {
+                lastFrameID += 1
+                running[lastFrameID] = Running(frameID: lastFrameID, request: request, executionDeadline: .infinity)
+                startClocks(now)
+                let allowed = min(request.operation.timeLimit, request.deadline - now)
+                send(IsolatedFrame.Header(kind: .request, generation: generation, requestID: lastFrameID, operation: request.operation.id,
+                                          detail: IsolatedFrame.milliseconds(allowed)), message: request.message)
+            }
         }
     }
 
-    private func frame(_ kind: IsolatedFrame.Kind, _ record: TelegramIsolatedEffect) -> IsolatedMessage {
-        let message = kind == .message ? posts.removeFirst() : requests[record.id]?.message ?? IsolatedMessage(Data())
-        let header = IsolatedFrame.Header(kind: kind, generation: record.generation, requestID: record.request,
-                                          operation: IsolatedOperationID(rawValue: UInt32(record.operation)), detail: UInt32(record.detail))
-        return IsolatedMessage(IsolatedFrame(header, payload: message.data).encoded, attachments: message.attachments)
+    private mutating func refusePaused(_ now: TimeInterval) {
+        guard limits.refusesPausedRequests || cannotStart else { return }
+        let latest = nextLaunch - now > limits.startupTime ? .infinity : nextLaunch
+        for request in queue where request.deadline <= latest { complete(request.id, .failure(.unavailable)) }
+        queue.removeAll { $0.deadline <= latest }
     }
 
-    private func failure(_ code: Int, _ detail: UInt64) -> IsolatedServiceError {
-        if code < Self.failures.count { return Self.failures[code] }
-        if code == Self.failures.count { return .protocolViolation(violations[Int(detail)]) }
-        return .rejected(IsolatedFailureCode(rawValue: UInt32(detail)) ?? .internalError)
+    private mutating func startClocks(_ now: TimeInterval) {
+        guard running.values.contains(where: \.isWaiting) else { return }
+        let started = running.values.sorted { $0.frameID < $1.frameID }.prefix(concurrency)
+        for work in started where work.isWaiting {
+            running[work.frameID]?.executionDeadline = now + work.request.operation.timeLimit
+        }
+    }
+
+    private mutating func takeNext(_ now: TimeInterval) -> Pending? {
+        guard !running.values.contains(where: { $0.graceDeadline ?? .infinity <= now }) else { return nil }
+        let lanes = Set(running.values.compactMap(\.request.operation.lane))
+        func isFree(_ request: Pending) -> Bool { request.operation.lane.map(lanes.contains) != true }
+        guard running.count < concurrency else {
+            let mayWait = running.count < concurrency + waiting && queue.allSatisfy { $0.priority == .user }
+            return mayWait ? queue.firstIndex(where: isFree).map { queue.remove(at: $0) } : nil
+        }
+        let backgroundSlots = max(1, concurrency - 1) - running.values.filter { $0.request.priority == .background }.count
+        let user = queue.firstIndex { $0.priority == .user && isFree($0) }
+        let background = backgroundSlots > 0 ? queue.firstIndex { $0.priority == .background && isFree($0) } : nil
+        let isBackgroundTurn = user == nil || (background != nil && userStreak >= limits.userRequestsAheadOfBackground)
+        guard let index = isBackgroundTurn ? background : user else { return nil }
+        userStreak = isBackgroundTurn || background == nil ? 0 : userStreak + 1
+        return queue.remove(at: index)
+    }
+
+    private mutating func send(_ header: IsolatedFrame.Header, message: IsolatedMessage = IsolatedMessage(Data())) {
+        effects.append(.send(IsolatedMessage(IsolatedFrame(header, payload: message.data).encoded, attachments: message.attachments), generation))
     }
 }

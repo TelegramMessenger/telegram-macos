@@ -42,4 +42,29 @@ final class ChatListSearchFieldMacTests: XCTestCase {
             XCTAssertEqual(view.clear.frame.size, themeImage(.iconSearchClear).size)
         }
     }
+
+    func testOpeningKeepsCaretAtPlaceholder() throws {
+        TestTheme.scaledOnce
+        let field = ChatListSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30))
+        let view = field.searchView, window = TestWindow.hosting(view)
+        window.makeKeyAndOrderFront(nil)
+        view.updateNow()
+        let renderer = offscreenRenderer(for: window)
+        defer { withExtendedLifetime(renderer) { window.close() } }
+        let text = try XCTUnwrap(field.loom.textInput.layer), root = try XCTUnwrap(view.layer)
+        let placeholder = try XCTUnwrap(view.attachmentLayers(id: "search-placeholder").first)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        let start = text.convert(text.bounds, to: root).minX
+        view.onEmit?("searchFocus", [])
+        XCTAssertTrue(field.loom.isResponder)
+        for _ in 0..<18 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.0 / 60))
+            let editor = try XCTUnwrap(text.presentation()), label = try XCTUnwrap(placeholder.presentation())
+            let space = try XCTUnwrap(root.presentation())
+            let x = editor.convert(editor.bounds, to: space).minX
+            XCTAssertLessThanOrEqual(x, start + 0.5)
+            XCTAssertEqual(x + 2, label.convert(label.bounds, to: space).minX, accuracy: 1)
+        }
+        XCTAssertLessThan(text.convert(text.bounds, to: root).minX, start)
+    }
 }

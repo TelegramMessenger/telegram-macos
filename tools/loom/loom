@@ -14,6 +14,7 @@ export LOOM_DEVELOPER_CLI=1
 run_loom_binary() {
     if [ "$2" = "--print-bin-path" ]; then printf '%s\n' "$1"; exit 0; fi
     case "$2" in
+        export-profile) unset LOOM_DEVELOPER_CLI ;;
         lsp|fuzz|fuzz-run|fuzz-input)
             if [[ "$OSTYPE" != darwin* && -z "${LOOM_BIN:-}" ]]; then
                 local swift="$1"

@@ -263,19 +263,19 @@ test "the saved proxy list explains that the last server is gone" {
 }
 
 test "a long address of a proxy is shown to the end with its port" {
-    set(measureButtons: false)
-    set(known: ["saved": [
+    set(known: ["shortRowHeight": measureButtons ? 56 : 49, "saved": [
         [...known.saved[0], "id": "s1", "host": "1.2.3.4", "active": false],
         [...known.saved[0], "id": "s2", "host": "static.203.0.113.157.clients.hosting.example.static.203.0.113.157.clients.hosting.example", "active": false],
         [...known.saved[0], "id": "s3", "address": "static.203.0.113.157.clients.hosting.example/static.203.0.113.157.clients.hosting.example", "active": false]
     ], "active": nil])
+    set(measureButtons: false)
     expect(element("endpoint:s2").frame.height > element("endpoint:s1").frame.height * 1.5)
     expect(element("endpoint:s2").frame.y + element("endpoint:s2").frame.height <= element("reason:s2").frame.y)
     expect(element("reason:s2").frame.y + element("reason:s2").frame.height <= element("s2").frame.y + element("s2").frame.height)
     expect(element("endpoint:s3").frame.height > element("endpoint:s1").frame.height * 1.5)
     expect(element("endpoint:s3").frame.y + element("endpoint:s3").frame.height <= element("reason:s3").frame.y)
     expect(element("reason:s3").frame.y + element("reason:s3").frame.height <= element("s3").frame.y + element("s3").frame.height)
-    expect(element("s1").frame.height == 49)
+    expect(element("s1").frame.height == known.shortRowHeight)
 }
 
 test "the desktop layout shows a long address of a proxy to the end, too" {

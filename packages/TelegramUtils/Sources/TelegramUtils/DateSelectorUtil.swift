@@ -1,6 +1,7 @@
 import Foundation
 import Localization
 import LocalizedDateFormatting
+import PlatformServices
 
 public struct DateSelectorUtil {
     public static var dayFormatter: DateFormatter {
@@ -19,8 +20,11 @@ public struct DateSelectorUtil {
     public static var chatDateFormatter: DateFormatter { LocalizedDateFormatting.shortTimeFormatter() }
     public static var chatFullDateFormatter: DateFormatter { FormatterCache.dateFormatter("selector.full") { ($0.dateStyle, $0.timeStyle) = (.medium, .medium) } }
 
+    private static let dayFields: Set<Calendar.Component> = [.year, .month, .day]
+
     public static func formatDay(_ date: Date) -> String {
-        guard date.isToday else { return dayFormatter.string(from: date) }
+        let calendar = Calendar(identifier: .gregorian)
+        guard calendar.dateComponents(dayFields, from: date) == calendar.dateComponents(dayFields, from: Date()) else { return dayFormatter.string(from: date) }
         #if canImport(Darwin)
         return dayFormatterRelative.string(from: date)
         #else
@@ -32,7 +36,7 @@ public struct DateSelectorUtil {
     public static func shortFormatTime(_ date: Date) -> String { chatDateFormatter.string(from: date) }
 
     private static func localizedFormatter(prefix: String, configure: (DateFormatter) -> Void) -> DateFormatter {
-        let locale = displayLocale
+        let locale = SystemLanguage.formats(for: appCurrentLanguage.languageCode)
         return FormatterCache.dateFormatter("\(prefix).\(locale.identifier)") {
             $0.locale = locale
             configure($0)

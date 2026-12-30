@@ -157,7 +157,6 @@ cmd_release() {
     local -a paths=(.)
     pending=$(git -C "$slot" status --porcelain --untracked-files=no --ignore-submodules=all) || die "could not check $wt for uncommitted changes"
     [ -z "$pending" ] || die "$wt has uncommitted changes; land or stash them, or pass --force"
-    # The next lease cleans untracked files. Only exempt its retained caches and links we recreate.
     for p in $(shared_inputs); do
       if [ -L "$slot/$p" ] && [ "$(readlink "$slot/$p")" = "$APP/$p" ]; then
         paths+=(":(exclude,literal)$p")

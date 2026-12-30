@@ -1179,6 +1179,10 @@ class PublicSourcesTests(unittest.TestCase):
                 self.assertNotEqual(expected, source)
                 self.assertEqual(stage.renamed(source, rules), expected)
 
+    def test_a_writer_parameter_and_a_system_write_in_the_same_file(self):
+        source = "func save(writtenBy write: @escaping (Transaction) -> Data) { let entry = write(transaction) }\nwrite(fd, bytes, count)"
+        self.assertEqual(stage.renamed(source, stage.RENAMES), source.replace("write(fd", "posix_write(fd"))
+
     def test_a_closure_with_the_name_of_a_system_call_keeps_its_name(self):
         for source in ("signal { _ in read() |> deliverOn(queue) }", "let close = { }; close()"):
             with self.subTest(source=source):
