@@ -82,7 +82,7 @@ func settingsChanged() = !isAddOption() && (
     || (mode == "quiz" && hasSelectedQuizOption())
 )
 func hasDraft() = settingsChanged() || trim(question) != "" || trim(description) != "" || (mode == "quiz" && trim(explanation) != "")
-    || any(options, o => o.text != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
+    || any(options, o => trim(o.text) != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
 
 func canSubmit() = count(longFields()) == 0 && (isAddOption()
     ? (count(options) > 0 && trim(options[count(options) - 1].text) != "")
