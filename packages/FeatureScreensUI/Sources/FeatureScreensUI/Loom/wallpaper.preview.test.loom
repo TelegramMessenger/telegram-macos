@@ -32,6 +32,29 @@ test "sharing includes the pattern settings and skips missing files" {
     expectCall("wallpaperPreview.rotate", args: [nil])
 }
 
+test "Share waits for a complete color while the drawer is open" {
+    set(data: [...data, "wallpaperKind": "color", "initialKind": "color", "argb": [4278190080]])
+    tap("toggle-color")
+    set(hexText: "#")
+    type("colors.hex", "12AB")
+    expect(hexText == "#12AB")
+    tap("share")
+    expectCall("ui.share", count: 0)
+    expectCall("ui.shake", args: ["colors.hex"], count: 1)
+    tap("toggle-color")
+    tap("share")
+    expectCall("ui.share", args: ["https://t.me/bg/000000"], count: 1)
+}
+
+test "Share accepts a complete color in the open drawer" {
+    set(data: [...data, "wallpaperKind": "color", "initialKind": "color", "argb": [4294901760]])
+    tap("toggle-color")
+    expect(hexText == "#FF0000")
+    tap("share")
+    expectCall("ui.share", args: ["https://t.me/bg/ff0000"], count: 1)
+    expectCall("ui.shake", count: 0)
+}
+
 test "Apply leaves an incomplete wallpaper color open" {
     set(data: [...data, "argb": [4278190080]])
     handle("toggleColor")
