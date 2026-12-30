@@ -17,6 +17,7 @@ import "./business.shared.loom"
 
 state loc = nil from business.location()
 state address = ""
+state automaticAddress = false
 state addressLoaded = false
 state editedPoint = nil
 state changed = false
@@ -45,22 +46,26 @@ on edited() {
 }
 on input(id, text) {
     time.cancelAwaits()
+    automaticAddress = false
     emit("edited")
 }
 on picked(lat, lon) {
     time.cancelAwaits()
     editedPoint = ["lat": lat, "lon": lon]
+    if automaticAddress { address = "" }
     emit("edited")
     if address == "" {
+        automaticAddress = true
         let street = await app.geocode(lat, lon)
         if address == "" {
-            address = street
+            address = street ?? ""
             emit("edited")
         }
     }
 }
 on removeMap() {
     time.cancelAwaits()
+    automaticAddress = false
     editedPoint = ["lat": nil, "lon": nil]
     emit("edited")
 }
