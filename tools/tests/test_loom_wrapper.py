@@ -155,6 +155,46 @@ mkdir -p "$2" && echo '{}' > "$2/profile.json"
                     result = self.run_wrapper(root, path, **environment)
                     self.assertEqual((result.returncode, result.stdout), (0, "ran contracts\n"), result.stderr)
 
+    def test_invalid_cached_swift_host_is_not_reported_ready(self):
+        for damage in ("empty", "directory", "not executable", "missing"):
+            with self.subTest(damage=damage), tempfile.TemporaryDirectory() as folder:
+                root, path = self.prepare_wrapper(folder)
+                program = path / "loomc-telegram"
+                cli = [str(path / "bash"), str(root / "tools/loom/loom")]
+                env = dict(PATH=str(path), HOME=str(root))
+
+                def run(command, **flags):
+                    return subprocess.run(cli + [command], env=dict(env, **flags), capture_output=True, text=True)
+
+                self.assertEqual(run("contracts").returncode, 0)
+                self.assertEqual(run("--print-bin-path", LOOM_CLI_NO_BUILD="1").stdout.strip(), str(program))
+                cache = root / "packages/LoomTelegram/.build/devtools"
+                stamp, key = cache / "loomc-telegram.stamp", cache / "loomc-telegram.stamp.key"
+                bridge = cache / "bridge/libloom_bridge.a"
+                saved = [file.read_bytes() for file in (stamp, key, bridge)]
+                if damage == "empty":
+                    program.write_bytes(b"")
+                elif damage == "not executable":
+                    program.chmod(0o644)
+                else:
+                    program.unlink()
+                    if damage == "directory":
+                        program.mkdir()
+
+                for command in ("--print-bin-path", "contracts"):
+                    checked = run(command, LOOM_CLI_NO_BUILD="1")
+                    self.assertEqual((checked.returncode, checked.stdout), (3, ""), checked.stderr)
+                self.assertEqual([file.read_bytes() for file in (stamp, key, bridge)], saved)
+
+                self.assertEqual(run("--print-bin-path").returncode, 1)
+                self.assertFalse(stamp.exists())
+                self.assertEqual(key.read_text(), "")
+                if damage == "directory":
+                    program.rmdir()
+                write_script(program, 'echo "ran $*"\n')
+                self.assertEqual(run("contracts").returncode, 0)
+                self.assertEqual(run("--print-bin-path", LOOM_CLI_NO_BUILD="1").stdout.strip(), str(program))
+
     def test_cache_follows_the_effective_rust_flags(self):
         with tempfile.TemporaryDirectory() as folder:
             root, path = self.prepare_wrapper(folder)
@@ -202,6 +242,21 @@ mkdir -p "$2" && echo '{}' > "$2/profile.json"
             self.assertEqual(self.run_wrapper(root, path, LOOM_FORCE_BUILD="1", RUSTFLAGS="--cfg=new").returncode, 1)
             bridge = root / "packages/LoomTelegram/.build/devtools/bridge/libloom_bridge.a"
             self.assertEqual(bridge.read_text(), "built\nbuilt\n")
+            self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 3)
+
+    def test_forced_swift_build_failure_removes_even_a_matching_stamp(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, path = self.prepare_wrapper(folder)
+            self.assertEqual(self.run_wrapper(root, path).returncode, 0)
+            self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 0)
+            cache = root / "packages/LoomTelegram/.build/devtools"
+            stamp = cache / "loomc-telegram.stamp"
+            self.assertEqual(stamp.read_text(), str(path / "loomc-telegram"))
+            write_script(path / "swift", "exit 1\n")
+            self.assertEqual(self.run_wrapper(root, path, LOOM_FORCE_BUILD="1").returncode, 1)
+            self.assertFalse(stamp.exists())
+            self.assertEqual((cache / "loomc-telegram.stamp.key").read_text(), "")
+            self.assertFalse(list(cache.glob("loomc-telegram.stamp.[0-9]*")))
             self.assertEqual(self.run_wrapper(root, path, LOOM_CLI_NO_BUILD="1").returncode, 3)
 
     def test_rust_comparison_scripts_do_not_invalidate_the_cli(self):
