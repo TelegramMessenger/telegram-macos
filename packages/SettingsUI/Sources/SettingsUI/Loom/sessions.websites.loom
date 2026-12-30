@@ -12,11 +12,13 @@ import ui
 import dates from "telegram:dates"
 import webSessions
 import "./settings.peer-title.shared.loom"
+import "telegram:refusals"
 
 state data = ["ready": false, "loading": true, "count": 0, "items": []] from webSessions.state()
 state removing = ""
 state pending = []
 state removed = []
+state attempts = [:]
 state now = 0 from time.now(60000, data.ready && count(visibleSessions()) > 0)
 
 func visibleSessions() = filter(data.items, session => !contains(removed, session.id))
@@ -30,29 +32,38 @@ on logout(id) {
         ui.confirm("logoutConfirmed", nil, l10n("WebAuthorizations.Confirm.Revoke"))
     }
 }
+async func disconnect(key) {
+    pending = pending + [key]
+    attempts[key] = (attempts[key] ?? 0) + 1
+    let own = attempts[key]
+    let limit = after(saveReplyTimeout / 1000) {
+        if attempts[key] == own && contains(pending, key) {
+            pending = filter(pending, id => id != key)
+            ui.info(refusal("timeout"))
+        }
+    }
+    var reply = nil
+    var failure = nil
+    try { reply = key == "logoutAll" ? await webSessions.removeAll() : await webSessions.remove(key) } catch err { failure = err }
+    limit.cancel()
+    let waited = attempts[key] == own && contains(pending, key)
+    if failure == nil && (key == "logoutAll" || reply == true) {
+        removed = removed + [key]
+        pending = filter(pending, id => id != key)
+    } else if waited {
+        pending = filter(pending, id => id != key)
+        if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+    }
+}
 on logoutConfirmed() {
     if removing != "" && !contains(pending, removing) {
         let hash = removing
         removing = ""
-        pending = pending + [hash]
-        try {
-            if await webSessions.remove(hash) == true { removed = removed + [hash] }
-        } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
-        pending = filter(pending, id => id != hash)
+        await disconnect(hash)
     }
 }
 on logoutAllConfirmed() {
-    if !contains(pending, "logoutAll") {
-        pending = pending + ["logoutAll"]
-        try {
-            await webSessions.removeAll()
-        } catch err {
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
-        pending = filter(pending, id => id != "logoutAll")
-    }
+    if !contains(pending, "logoutAll") { await disconnect("logoutAll") }
 }
 
 component Session(s, separated, busy = false) {

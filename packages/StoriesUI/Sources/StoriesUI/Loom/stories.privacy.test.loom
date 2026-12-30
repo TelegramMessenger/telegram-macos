@@ -284,3 +284,70 @@ test "A removal uses the membership shown when the picker opened" {
     handle("peoplePicked", args: [["bob"]])
     expectCall("stories.saveAudience", args: ["friends", ["bob"]], count: 1)
 }
+
+test "a block list that gets no answer gives the footer back" {
+    scenario("silentBlocked")
+    handle("link", args: ["select_people"])
+    advance(30000)
+    expect(pending == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15000)
+    expectCall("ui.publish", count: 0)
+}
+
+test "saving close friends that gets no answer gives the row back" {
+    scenario("silentFriends")
+    set(pending: "friends", openedAudience: [], privacy: ["selected": "everyone", "sendAs": "", "screenshots": true, "pin": true])
+    handle("peoplePicked", args: [["alice"]])
+    advance(30000)
+    expect(pending == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15000)
+    expect(privacy.selected == "friends")
+    expectCall("stories.saveAudience", count: 1)
+}
+
+test "a late saved close friends audience does not undo another choice" {
+    scenario("silentFriends")
+    set(pending: "friends", openedAudience: [], privacy: ["selected": "everyone", "sendAs": "", "screenshots": true, "pin": true])
+    handle("peoplePicked", args: [["alice"]])
+    advance(30000)
+    handle("selectAudience", args: ["contacts"])
+    advance(15000)
+    expect(privacy.selected == "contacts")
+}
+
+test "a story privacy change that gets no answer gives Done back" {
+    scenario("silentSettings")
+    handle("send")
+    advance(29999)
+    expect(pending == "submit")
+    advance(1)
+    expect(pending == "" && button.enabled)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("send")
+    expectCall("stories.post", count: 2)
+}
+
+test "a posting identity check that gets no answer can be made again" {
+    scenario("silentSender")
+    handle("senderPicked", args: ["chan"])
+    advance(30000)
+    expect(pending == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("senderChecked", args: ["chan", "available"])
+    expect(privacy.sendAs == "")
+}
+
+test "a boost status that gets no answer is limited by its own 30 seconds only" {
+    scenario("silentBoost")
+    handle("senderPicked", args: ["chan"])
+    advance(20000)
+    handle("senderChecked", args: ["chan", "boost"])
+    advance(10000)
+    expect(pending == "sender")
+    expectCall("ui.info", count: 0)
+    advance(20000)
+    expect(pending == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
