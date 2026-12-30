@@ -121,7 +121,7 @@ FillScreen(bottom: 0) {
             } else {
                 Surface(shape: .tile) { HStack(spacing: 10) {
                     StarLogo()
-                    Label(text: amounts.isFraction(amountText) ? limitText("MessagesPrivacy.Controller.EnterWholeNumber", min(balance(), maximum())) : amount() < minimum() ? limitText("Fragment.Stars.MinWithdraw", minimum()) : limitText("Fragment.Stars.MaxWithdraw", maximum()), role: .textMedium).markdown().lineLimit(2).id("limit-text")
+                    Label(text: amounts.isFraction(amountText) ? limitText("MessagesPrivacy.Controller.EnterWholeNumber", min(balance(), maximum())) : amount() < minimum() ? limitText("Fragment.Stars.MinWithdraw", minimum()) : limitText("Fragment.Stars.MaxWithdraw", min(balance(), maximum())), role: .textMedium).markdown().lineLimit(2).id("limit-text")
                     Spacer()
                 }.padding(h: 10).frame(height: 40).fillWidth() }.fillWidth().id("limit").transition(.opacity)
             }
