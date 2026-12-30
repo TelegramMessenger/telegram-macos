@@ -27,7 +27,7 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
     }
 
     final class Server: OfflineServer {
-        let answer = Atomic<Data?>(value: nil), saved = Atomic<[Data]>(value: []), transferError = Atomic<String?>(value: "PASSWORD_MISSING")
+        let answer = Atomic<Data?>(value: nil), saved = Atomic<[Data]>(value: []), refusal = Atomic<String?>(value: "PASSWORD_MISSING")
 
         override func add(_ request: NetworkEngineRequest) -> Disposable {
             let info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)
@@ -37,8 +37,8 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
             } else if request.payload.range(of: words(-1599378234)) != nil {
                 let participant = answer.with { $0 }.flatMap { request.parse(words(-541588713) + $0 + words(481674261, 0, 481674261, 0)) }
                 request.completed(participant.map { .success(.init(result: $0, info: info)) } ?? .failure(.init(error: MTRpcError(errorCode: 400, errorDescription: "USER_NOT_PARTICIPANT"), info: info)))
-            } else if request.payload.range(of: words(-146556841)) != nil {
-                request.completed(transferError.with { $0 }.map { .failure(.init(error: MTRpcError(errorCode: 400, errorDescription: $0), info: info)) } ?? .success(.init(result: request.parse(words(-484987010))!, info: info)))
+            } else if [-146556841, -907854508].contains(where: { request.payload.range(of: words($0)) != nil }) {
+                request.completed(refusal.with { $0 }.map { .failure(.init(error: MTRpcError(errorCode: 400, errorDescription: $0), info: info)) } ?? .success(.init(result: request.parse(words(-484987010))!, info: info)))
             }
             return EmptyDisposable
         }
@@ -66,9 +66,7 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
             let answered = expectation(description: item.name), ids = [chat.id, member.id].map { Value.string(String($0.toInt64())) }
             XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.channelAdminUpdate, ids + [.list(item.chosen), item.title, false])), LoomCall(token: .init { result in
                 XCTAssertEqual(try? result.get(), item.now == nil ? nil : Value.null, item.name)
-                if case let .failure(error) = result {
-                    XCTAssertEqual(error.value, "notMember", item.name)
-                }
+                if case let .failure(error) = result { XCTAssertEqual(error.value, "notMember", item.name) }
                 answered.fulfill()
             }) { _, _ in }, appData))
             wait(for: [answered], timeout: 15)
@@ -118,14 +116,16 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
         try wait { hiddenValue != nil }
         XCTAssertEqual(hiddenValue, .null)
         stopHidden()
-        for expected: String? in ["twoStepAuthMissing", nil] {
-            _ = server.transferError.swap(expected == nil ? nil : "PASSWORD_MISSING")
+        let check = LoomWriteRequest(.checkOwnershipTransfer, [ids[1]]), add = LoomWriteRequest(.channelAdminAddMember, ids)
+        let refusals: [(server: String?, request: LoomWriteRequest?, code: Value?)] = [
+            ("PASSWORD_MISSING", check, "twoStepAuthMissing"), ("USER_KICKED", add, "kicked"), ("USER_CHANNELS_TOO_MUCH", add, "tooMuchJoined"), (nil, check, nil),
+        ]
+        for (refusal, request, code) in refusals {
+            _ = server.refusal.swap(refusal)
             var result: Result<Value, LoomCallError>?
-            XCTAssertTrue(adminPage.write(try XCTUnwrap(LoomWriteRequest(.checkOwnershipTransfer, [ids[1]])), LoomCall(token: .init { result = $0 }) { _, _ in }, appData))
+            XCTAssertTrue(adminPage.write(try XCTUnwrap(request), LoomCall(token: .init { result = $0 }) { _, _ in }, appData))
             try wait { result != nil }
-            if let expected {
-                if case let .failure(error)? = result { XCTAssertEqual(error.value, .string(expected)) } else { XCTFail("expected \(expected)") }
-            } else if case .success? = result {} else { XCTFail("expected success") }
+            if case let .failure(error)? = result { XCTAssertEqual(error.value, code) } else { XCTAssertNil(code) }
         }
         var promptTitle = "", wrongPassword = false
         let transferBackend = backend {

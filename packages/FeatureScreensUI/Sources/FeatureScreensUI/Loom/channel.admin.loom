@@ -322,9 +322,7 @@ on saveChannel() {
         if !info.admin.bot {
             beginSave()
             try { late = await race(channelAdmin.addMember(peerId, adminId), time.sleep(saveReplyTimeout)) } catch e {
-                busy = ""
-                button = primaryButton()
-                ui.done()
+                emit("saved", e == "restricted" ? "" : e == "generic" ? "failed" : e)
                 return
             }
         }
