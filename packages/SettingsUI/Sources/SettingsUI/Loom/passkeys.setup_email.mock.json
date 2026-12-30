@@ -11,6 +11,7 @@
     "sendTooOften": {"state": {"email": "fixture@example.test"}, "libraries": {"account.sendLoginEmailCode": {"error": "limitExceeded"}}},
     "sendNotAllowed": {"state": {"email": "fixture@example.test"}, "libraries": {"account.sendLoginEmailCode": {"error": "emailNotAllowed"}}},
     "sendOffline": {"state": {"email": "fixture@example.test"}, "libraries": {"account.sendLoginEmailCode": {"error": "timeout"}}},
+    "slowCode": {"state": {"email": "fixture@example.test", "stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}, "libraries": {"account.verifyLoginEmail": {"value": null, "delayMs": 400}}},
     "wrongCode": {"state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}, "libraries": {"account.verifyLoginEmail": {"error": "invalidCode"}}},
     "oldCode": {"state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}, "libraries": {"account.verifyLoginEmail": {"error": "codeExpired"}}},
     "tooManyCodes": {"state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}, "libraries": {"account.verifyLoginEmail": {"error": "limitExceeded"}}},

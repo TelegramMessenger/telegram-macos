@@ -20,6 +20,7 @@ state sentEmail = ""
 state codeLength = 6
 state error = ""
 state closed = false
+state changed = false
 state nextAttempt = 0
 state activeSend = 0
 state activeVerify = 0
@@ -42,6 +43,7 @@ on appear() {
 on input(id, raw) {
     if !closed && id == "email" {
         error = ""
+        nextAttempt += 1
     }
 }
 
@@ -62,11 +64,14 @@ on codeInput(event) {
             error = ""
             try {
                 await account.verifyLoginEmail("loginEmail.code")
-                if !closed && activeVerify == attempt && stage == "code" {
-                    closed = true
-                    activeVerify = 0
+                if !closed {
+                    changed = true
                     ui.toast(l10n("Login.EmailChanged"))
-                    ui.done(true)
+                    if nextAttempt == attempt {
+                        closed = true
+                        activeVerify = 0
+                        ui.done(true)
+                    }
                 }
             } catch err {
                 if !closed && activeVerify == attempt && stage == "code" {
@@ -74,6 +79,7 @@ on codeInput(event) {
                     if err != "empty" && err != "cancelled" {
                         error = refusals.refusal(err)
                         ui.shake("code")
+                        ui.focus("code")
                     }
                 }
             }
@@ -128,6 +134,7 @@ on primary() {
             error = ""
             button = buttonFor()
             titleKey = titleFor()
+            ui.focus("email")
         }
     }
 }
@@ -136,7 +143,7 @@ on close() {
     closed = true
     activeSend = 0
     activeVerify = 0
-    ui.done()
+    if changed { ui.done(true) } else { ui.done() }
 }
 
 Screen {
