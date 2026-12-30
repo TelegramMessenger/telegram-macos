@@ -253,3 +253,15 @@ test "the device menus mark the current microphone and speaker" {
     set(devices: ["ready": true, "input": [["id": "a", "title": "AirPods"]], "output": [["id": "c", "title": "Speakers"]], "selected": ["input": "gone", "output": "gone"]])
     expect(where(deviceMenu("input"), "checked", true)[0].id == "" && where(deviceMenu("output"), "checked", true)[0].id == "")
 }
+
+test "spaces around a typed video chat title are not sent" {
+    handle("input", args: ["title", "  Friday talk "])
+    handle("willDisappear", args: [])
+    expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
+}
+
+test "the same video chat title with spaces added is not sent as a rename" {
+    handle("input", args: ["title", (call.title ?? "") + "  "])
+    handle("willDisappear", args: [])
+    expectCall("calls.setGroupTitle", count: 0)
+}
