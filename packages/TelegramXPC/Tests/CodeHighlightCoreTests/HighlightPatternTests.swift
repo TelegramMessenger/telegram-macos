@@ -168,7 +168,7 @@ final class HighlightPatternTests: XCTestCase {
 
     func testTokensNestAndGreedyOnesReplaceEarlierOnes() {
         func kinds(_ patterns: [String], _ grammars: [[Token]], _ code: String) -> [String]? {
-            spans(patterns, grammars, code)?.map { (code as NSString).substring(with: $0.range) + ":" + $0.kind.themeKey }
+            spans(patterns, grammars, code)?.map { (code as NSString).substring(with: $0.range) + ":" + $0.kind.rawValue }
         }
         XCTAssertEqual(kinds(["/\"[^\"]*\"/,,", "/#.*/y,,"], [[Token("string", 0), Token("comment", 1)]], "\"a\" # \"b\" c"), ["\"a\":string", "# \"b\" c:comment"])
         XCTAssertEqual(kinds(["/\"[^\"]*\"/,,", "/#.*/,,"], [[Token("string", 0), Token("comment", 1)]], "# \"b\" c"), ["# :comment", "\"b\":string"])
