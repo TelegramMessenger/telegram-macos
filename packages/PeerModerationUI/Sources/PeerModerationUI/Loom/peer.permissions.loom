@@ -33,6 +33,7 @@ state boosters = nil
 state sourcePrice = nil
 state sourceBoosters = nil
 state lastPrice = nil
+state priceWaits = false
 state lastBoosters = nil
 state seeded = false
 state slowShown = nil
@@ -120,6 +121,7 @@ on toggle(id) {
 }
 
 on sendPrice(sent) {
+    priceWaits = false
     try {
         await peers.setPaidMessagePrice(peerId, sent)
     } catch err {
@@ -129,6 +131,12 @@ on sendPrice(sent) {
         }
     }
 }
+
+on sendWaitingPrice() {
+    if priceWaits { emit("sendPrice", price) }
+}
+
+on willDisappear() { emit("sendWaitingPrice") }
 
 on sendBoosters(sent) {
     try {
@@ -266,7 +274,10 @@ func saveDeadlineExpired() {
 on update(id, value) {
     if id == "price" {
         price = 1 + floor(value * (data.maxStars - 1))
-        if !deferChanges { emit("sendPrice", price) }
+        if !deferChanges {
+            priceWaits = true
+            debounce("price", 1) { emit("sendWaitingPrice") }
+        }
     }
 }
 
