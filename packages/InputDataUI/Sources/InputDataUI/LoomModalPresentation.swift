@@ -227,7 +227,7 @@ public enum LoomModals {
     }
     public static func keep(_ page: AnyObject, in window: PlatformWindow) { controllers(in: window).forEach { ($0 as? LoomScreenModal)?.keptPages.append(page) } }
     public static func closeAll(in window: PlatformWindow? = nil) { closable(in: window).forEach { $0.close() } }
-    static func windowCloses(_ window: PlatformWindow) { presented(in: window, of: LoomDocumentModal.presented).filter { ($0.content as? LoomScreenModal)?.isNotice == true }.forEach { $0.close() }; closeAll(in: window) }
+    static func windowCloses(_ window: PlatformWindow) { presented(in: window, of: LoomDocumentModal.presented).filter { ($0.content as? LoomScreenModal)?.isNotice == true }.forEach { $0.close(animationType: .noneDelayed(duration: 0)) }; closeAll(in: window) }
     public static func closeAll(in window: PlatformWindow? = nil, then proceed: @escaping () -> Void) {
         let close = { closeAll(in: window); proceed() }
         if !asks(closable(in: window).flatMap { ($0.content as? ModalPresentable)?.screens ?? [] }, then: close) { close() }
