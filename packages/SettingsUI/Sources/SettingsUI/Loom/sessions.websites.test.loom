@@ -12,6 +12,19 @@ test "a pending Disconnect ignores another tap on it" {
     expectCall("webSessions.remove", count: 0)
 }
 
+test "Disconnect All disables every Disconnect until it finishes" {
+    scenario("logoutAllPending")
+    expect(element("logout-1").disabled)
+    expect(element("logout-2").disabled)
+    tap("logout-1")
+    expectCall("ui.confirm", count: 0)
+    set(pending: [])
+    expect(!element("logout-1").disabled)
+    tap("logout-1")
+    expectCall("ui.confirm", count: 1)
+    expectCall("webSessions.remove", args: ["1"], count: 1)
+}
+
 test "a failed Disconnect gives the button back with the error" {
     scenario("removeFails")
     tap("logout-2")
@@ -34,4 +47,6 @@ test "Disconnect All waits until there is a website to disconnect" {
     expect(!element("logoutAll").disabled)
     tap("logoutAll")
     expectCall("ui.confirm", count: 1)
+    expectCall("webSessions.removeAll", count: 1)
+    expect(!element("logout-3").disabled)
 }
