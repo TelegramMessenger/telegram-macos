@@ -39,27 +39,28 @@ extension ServiceTextContext {
                   let media = message.associatedMessages[reply.messageId]?.media.first as? TelegramMediaTodo,
                   let input = todoServiceInputs(action, media: media, authoredByAccount: authorId == accountPeerId),
                   input.title != nil || !input.template.isEmpty else { return ("", []) }
-            let (values, entities) = quotedTodoItems(input.items)
-            var text = input.template
-            let authorRange = text.nsstring.range(of: "{author}")
-            if authorRange.location != NSNotFound {
-                text = text.nsstring.replacingCharacters(in: authorRange, with: authorName)
-            }
-            if let title = input.title {
-                let taskRange = text.nsstring.range(of: "{task}")
-                if taskRange.location != NSNotFound {
-                    text = text.nsstring.replacingCharacters(in: taskRange, with: "'\(title)'")
+            let template = input.template
+            let author = template.range(of: "{author}", options: .literal)
+            let task = input.title == nil ? nil : template.range(of: "{task}", options: .literal)
+            let values = template.range(of: "{values}", options: .literal)
+            let fields = [author, task, values].compactMap { $0 }.sorted { $0.lowerBound < $1.lowerBound }
+
+            var text = ""
+            var entities: [MessageTextEntity] = []
+            var start = template.startIndex
+            for range in fields {
+                text += template[start..<range.lowerBound]
+                start = range.upperBound
+                if range == values {
+                    entities = appendTodoItems(input.items, to: &text)
+                } else if range == task, let title = input.title {
+                    text += "'\(title)'"
+                } else {
+                    text += authorName
                 }
             }
-            let valuesRange = text.nsstring.range(of: "{values}")
-            if valuesRange.location != NSNotFound {
-                text = text.nsstring.replacingCharacters(in: valuesRange, with: values)
-            }
-            let offset = valuesRange.location
-            let shiftedEntities = entities.map {
-                MessageTextEntity(range: ($0.range.lowerBound + offset)..<($0.range.upperBound + offset), type: $0.type)
-            }
-            return (text, shiftedEntities)
+            text += template[start...]
+            return (text, entities)
         case let .pollOptionAppended(option):
             return (L.textUtils.pollOptionAppended(authorName, option.text), [])
         case let .pollOptionDeleted(option):
@@ -70,31 +71,20 @@ extension ServiceTextContext {
     }
 }
 
-func quotedTodoItems(_ items: [TelegramMediaTodo.Item]) -> (String, [MessageTextEntity]) {
-    var resultString = ""
+private func appendTodoItems(_ items: [TelegramMediaTodo.Item], to text: inout String) -> [MessageTextEntity] {
     var entities: [MessageTextEntity] = []
-    var offset = 0
-
+    var offset = text.utf16.count
     for (index, item) in items.enumerated() {
-        resultString += "'"
-        offset += 1
-
+        let prefix = index == 0 ? "'" : ", '"
+        text += prefix
+        offset += prefix.utf16.count
         for entity in item.entities {
-            let adjustedRange = (entity.range.lowerBound + offset)..<(entity.range.upperBound + offset)
-            entities.append(MessageTextEntity(range: adjustedRange, type: entity.type))
+            let shifted = (entity.range.lowerBound + offset)..<(entity.range.upperBound + offset)
+            entities.append(MessageTextEntity(range: shifted, type: entity.type))
         }
-
-        resultString += item.text
-        offset += item.text.utf16.count
-
-        resultString += "'"
-        offset += 1
-
-        if index < items.count - 1 {
-            resultString += ", "
-            offset += 2
-        }
+        text += item.text
+        text += "'"
+        offset += item.text.utf16.count + 1
     }
-
-    return (resultString, entities)
+    return entities
 }

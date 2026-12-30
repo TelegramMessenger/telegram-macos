@@ -22,14 +22,24 @@ final class TodoServiceTextTests: XCTestCase {
         }
         let todo = message(1, media: [TelegramMediaTodo(flags: [], text: "Shopping list", textEntities: [], items: [], completions: [])])
         let reply = ReplyMessageAttribute(messageId: todo.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
-        let context = ServiceTextContext(message: message(2, attributes: [reply], associated: [todo]), peer: peer, accountPeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), authorId: peerId, authorName: "Ada", isReplied: false)
-
-        let (text, entities) = context.todoText(.todoAppendTasks([
+        let action = TelegramMediaActionType.todoAppendTasks([
             .init(text: "\u{1F34E}", entities: [], id: 1),
             .init(text: "\u{1F3B2}", entities: [.init(range: 0..<2, type: .Bold)], id: 2)
-        ]))
+        ])
+        func preview(_ author: String) -> (String, [MessageTextEntity]) {
+            let context = ServiceTextContext(message: message(2, attributes: [reply], associated: [todo]), peer: peer, accountPeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), authorId: peerId, authorName: author, isReplied: false)
+            return context.todoText(action)
+        }
+
+        let (text, entities) = preview("Ada")
 
         XCTAssertEqual(text, "Ada added new tasks '\u{1F34E}', '\u{1F3B2}' to 'Shopping list'.")
         XCTAssertEqual(entities.map { (text as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)) }, ["\u{1F3B2}"])
+
+        apply(["Chat.Service.Todo.Added.Multi": "{author} updated {task}."])
+        let omitted = preview("Ada")
+        XCTAssertEqual(omitted.0, "Ada updated 'Shopping list'.")
+        XCTAssertTrue(omitted.1.isEmpty)
+        XCTAssertEqual(preview("Ada {values}").0, "Ada {values} updated 'Shopping list'.")
     }
 }
