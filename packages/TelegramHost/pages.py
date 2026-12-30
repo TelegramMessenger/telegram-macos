@@ -64,9 +64,12 @@ def registry(folder):
                 manifest = bundle / name
                 if manifest.is_file():
                     try:
-                        headers = {page["id"]: page for page in json.loads(manifest.read_text(encoding="utf-8"))}
+                        raw = json.loads(manifest.read_text(encoding="utf-8"))
                     except (OSError, json.JSONDecodeError) as error:
                         sys.exit(f"Cannot read page registry {manifest}: {error}.")
+                    if not isinstance(raw, list) or not all(isinstance(page, dict) and isinstance(page.get("id"), str) for page in raw):
+                        sys.exit(f"Cannot read page registry {manifest}: expected a list of page objects with string ids.")
+                    headers = {page["id"]: page for page in raw}
                     for screen, page in headers.items():
                         if screen in pages and inputs(pages[screen]) != inputs(page):
                             conflicts.setdefault(screen, f"conflicting page registries in {origins[screen].name} and {bundle.name}")
