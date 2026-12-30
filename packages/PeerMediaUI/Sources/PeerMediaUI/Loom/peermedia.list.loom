@@ -248,7 +248,8 @@ func sharedLinkBody(row) {
 
 func sharedLink(raw, previous) {
     let row = linkLabels(raw)
-    let host = sharedLinkDomain((count(row.links) > 1 ? row.pageURL : nil) ?? first(row.links).url ?? "")
+    let address = (count(row.links) > 1 ? row.pageURL : nil) ?? first(row.links).url ?? ""
+    let host = contains(first(split(address, "/")) ?? "", "@") ? "" : sharedLinkDomain(address)
     let title = row.hasPage && row.title != "" || host == "" ? row.title : host
     let day = formatDate(row.postedAt, "MMMMd", appLocale.language)
     return [...row, "directory": true, "headline": title, "snippet": sharedLinkBody(row),
