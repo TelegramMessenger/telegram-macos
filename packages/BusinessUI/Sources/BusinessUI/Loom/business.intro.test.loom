@@ -113,3 +113,24 @@ test "reverting edits after a refused save disables Done in doneState" {
     handle("input", args: ["title", "Welcome"])
     expect(!canSave && saving.enabled == false)
 }
+
+test "a start page of only spaces is not a change and is not sent" {
+    set(ready: false)
+    set(intro: ["enabled": false, "title": "", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    set(title: "   ", message: " \n ")
+    handle("input", args: ["title", "   "])
+    expect(!canSave)
+    handle("done")
+    expectCall("business.setIntro", count: 0)
+}
+
+test "spaces around the start page texts are not sent" {
+    set(ready: false)
+    set(intro: ["enabled": false, "title": "", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    set(title: " Hi ", message: " Ask us \n")
+    handle("input", args: ["title", " Hi "])
+    handle("done")
+    expectCall("business.setIntro", args: ["Hi", "Ask us", ""], count: 1)
+}
