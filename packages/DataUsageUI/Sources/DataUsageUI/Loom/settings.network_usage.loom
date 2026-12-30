@@ -62,9 +62,9 @@ SettingsScreen {
                 if r.kind == "category" {
                     Row(id: r.key) {
                         RowIcon(name: glyph(r.item.id) == "" ? "icon.networkUsage." + r.item.id : glyph(r.item.id), tile: glyph(r.item.id) == "" ? "" : tint(r.item.id))
-                        RowTitle(text: title(r.item.id))
+                        RowTitle(text: title(r.item.id)).id(r.key + ".title")
                         Spacer()
-                        RowValue(text: r.item.size).lineLimit(1).padding(leading: 16)
+                        RowValue(text: r.item.size).id(r.key + ".size").lineLimit(1).padding(leading: 16)
                         Icon(name: contains(revealed, r.item.id) ? "icon.networkUsage.chevronUp" : "icon.networkUsage.chevronDown").padding(leading: 6)
                     }.onTap { emit("toggle", r.item.id) }
                 } else {
