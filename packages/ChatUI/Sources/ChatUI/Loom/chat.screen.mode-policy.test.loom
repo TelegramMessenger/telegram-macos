@@ -183,6 +183,28 @@ test "Without an eligible pin only the last local pin can be the fallback" {
     expect(output == nil)
 }
 
+test "A partly loaded pinned list is numbered by the known count" {
+    handle("format", args: [["kind": "pinnedTotal", "loaded": 90, "earlier": true, "known": 250]])
+    expect(output == 250)
+    handle("format", args: [["kind": "pinnedTotal", "loaded": 90, "later": true, "known": 250]])
+    expect(output == 250)
+    handle("format", args: [["kind": "pinnedTotal", "loaded": 90, "holeEarlier": true, "known": 250]])
+    expect(output == 250)
+    handle("format", args: [["kind": "pinnedTotal", "loaded": 90, "holeLater": true, "known": 250]])
+    expect(output == 250)
+    handle("format", args: [["kind": "pinnedTotal", "loaded": 90, "holeEarlier": true]])
+    expect(output == 90)
+    handle("format", args: [["kind": "pinnedTotal", "loaded": 90, "later": true, "known": 12]])
+    expect(output == 90)
+    handle("format", args: [["kind": "pinnedTotal", "loaded": 3, "known": 5]])
+    expect(output == 3)
+}
+
+test "A closed off history keeps the loaded number of pinned messages" {
+    handle("format", args: [["kind": "pinnedTotal", "loaded": 90, "later": true, "known": 250, "floored": true]])
+    expect(output == 90)
+}
+
 test "comments, replies and forum topics keep the parent page on the stack" {
     handle("format", args: [["kind": "primary", "mode": "history"]])
     expect(output)
