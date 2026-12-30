@@ -1,0 +1,15 @@
+[package]
+name = "telegram-android-window"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "loomhost"
+crate-type = ["cdylib"]
+
+[dependencies]
+telegram-rust = { path = "../../../../rust/app" }
+window = { package = "loomhost", path = "../../../Loom/Devkit/android/host" }
+
+[workspace]
