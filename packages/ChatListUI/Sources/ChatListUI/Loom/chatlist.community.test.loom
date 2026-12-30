@@ -302,6 +302,15 @@ test "Search results keep their order, titles and navigation arguments" {
     expect(!state("searching") && state("query") == "")
 }
 
+test "reselecting photos preserves the source and page" {
+    set(searching: true, query: "news")
+    handle("searchFilter", args: ["photos"])
+    handle("searchSource", args: ["channels"])
+    set(page: 2)
+    handle("searchFilter", args: ["photos"])
+    expect(messageSource == "channels" && page == 2)
+}
+
 test "Show as One Chat turns on when unchecked" {
     set(data: ["ready": true, "collapsed": false, "items": []])
     handle("communityMenu", args: ["one"])
