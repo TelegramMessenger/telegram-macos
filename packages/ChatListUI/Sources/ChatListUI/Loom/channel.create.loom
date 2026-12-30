@@ -33,6 +33,7 @@ state bar = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
 func labeledFields() = accountInfoLayout == 1
+func descriptionRemaining() = 255 - utf16(trim(about))
 func hasDraft() = !created && name + username + trim(about) + photo != ""
 func needsSlot() = options.requiresUsername && !revoked && count(options.channels) > 0
 func revocableChannels() = sortRevocableChannels(options.channels, linkPrefix)
@@ -55,7 +56,7 @@ on done() {
         if title == "" {
             ui.shake("name")
             scroll.to("name")
-        } else if utf16(trim(about)) > 255 {
+        } else if descriptionRemaining() < 0 {
             ui.shake("about")
             scroll.to("about")
         } else if needsSlot() {
@@ -143,7 +144,7 @@ SettingsPage(ready: options.ready, sections: [
     ["id": "revoke", "hidden": !needsSlot()],
     ["id": "username", "hidden": !canEditUsername(), "header": l10n("CreateGroup.Requires.Username.Header"), "footer": hasValidation() ? nil : l10n("CreateGroup.Requires.Username.Info")],
     ["header": labeledFields() ? nil : l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
-        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": 255, "counter": true, "multiline": true]]]
+        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": utf16(about) + descriptionRemaining(), "counter": true, "multiline": true]]]
 ]) {
     slot row(r) {
         CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("Channel.ChannelNameHolder"), limit: typedName.titleLimit()) {
