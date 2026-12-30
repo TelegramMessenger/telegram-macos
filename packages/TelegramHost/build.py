@@ -1163,6 +1163,12 @@ def native_link_inputs(cargo_folder=None, *, library="client_native", value=None
     return [str(folder), files] if files else False
 
 
+def app_link_inputs(native, window):
+    if SYSTEM == "Windows" and native is not False:
+        return [native, window_link_input(window.as_posix())]
+    return native
+
+
 def override_changed(record, current):
     """SwiftPM does not track files found by -L/-l as incremental link inputs."""
     try:
@@ -1297,7 +1303,7 @@ def build_client(options, engine, scratch):
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     native_record = scratch / f"client-native-{options.configuration}.json"
     test_record = scratch / f"client-native-tests-{options.configuration}.json"
-    linked = native_link_inputs(native_library) if override is None else override
+    linked = app_link_inputs(native_link_inputs(native_library) if override is None else override, library)
     relink = override_changed(native_record, linked)
     relink_tests = options.test and override_changed(test_record, linked)
     with short_folder(scratch) as short:
@@ -1316,7 +1322,7 @@ def build_client(options, engine, scratch):
                     (target / "TelegramHostPackageTests.xctest.exe").unlink(missing_ok=True)
         build_app("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
     output = products(options.configuration, "--scratch-path", scratch, **folders)
-    if linked is False or native_link_inputs(native_library) != linked:
+    if linked is False or app_link_inputs(native_link_inputs(native_library), library) != linked:
         # A concurrent replacement must not certify this build's link inputs.
         linked = False
         before = None

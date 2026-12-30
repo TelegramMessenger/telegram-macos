@@ -3020,6 +3020,29 @@ class ChannelTests(unittest.TestCase):
                 self.assertEqual(run(), [program])
                 self.assertEqual(program.read_bytes(), b"end")
 
+                cargo = build.run
+
+                def replace_import(*command, **kwargs):
+                    result = cargo(*command, **kwargs)
+                    if command[:2] == ("cargo", "rustc"):
+                        library = folder / "loom_gpui.dll.lib"
+                        previous = library.stat()
+                        library.write_bytes(b"next")
+                        os.utime(library, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+                    return result
+
+                self.assertEqual(run("--test"), [tests])
+                with patch.object(build, "run", replace_import):
+                    self.assertEqual(run(), [program])
+                    self.assertEqual(run(), [])
+                    self.assertEqual(run("--test"), [tests])
+                    self.assertEqual(run("--test"), [])
+
+                    with patch.object(build, "build_app", side_effect=lambda *a, **k: (folder / "loom_gpui.lib").write_bytes(b"race")):
+                        run()
+                    self.assertFalse((scratch / "last-build.json").exists())
+                    self.assertEqual(run(), [program])
+
     def app_build(self, system, configuration):
         arguments = ["build.py", "--engine", "engine", "--unchecked", "--configuration", configuration]
         scripts = []
@@ -3028,8 +3051,9 @@ class ChannelTests(unittest.TestCase):
             scripts.append(script)
             return True
 
-        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ), patch.object(sys, "argv", arguments + ["--scratch", temporary]), patch.object(shutil, "copyfile"), \
-                patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=library, bash=library,
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ), patch.object(sys, "argv", arguments + ["--scratch", temporary]), \
+                patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), **window_fixture(Path(temporary)),
+                               call_engine=lambda *_: build.CALL_ENGINE, rust_library=library, bash=library,
                                windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([]),
                                products=lambda *_, **__: Path(temporary)), \
                 patch.object(build, "inputs", return_value=None), patch.object(build, "run", cargo_outputs(Path(temporary))), \
