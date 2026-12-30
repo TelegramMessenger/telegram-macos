@@ -295,7 +295,7 @@ open class WPLayout: Equatable {
             "isAd": .bool(parent.adAttribute != nil),
             "ad": parent.adAttribute?.previewButtonText.map(Value.string) ?? .null,
             "instantPage": .bool(content.showsInstantViewMark),
-            "wallpaper": .bool(content.type == "telegram_background"),
+            "emojiSet": .bool(content.attributes.contains { if case let .stickerPack(set) = $0 { set.flags.contains(.isEmoji) } else { false } }),
             "theme": .bool(content.type == "telegram_theme" && (content.file != nil || content.isCrossplatformTheme)),
         ]
         for attribute in content.attributes {

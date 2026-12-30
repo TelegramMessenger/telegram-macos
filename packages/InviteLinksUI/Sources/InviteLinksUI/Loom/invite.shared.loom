@@ -1,3 +1,5 @@
+import countdown from "telegram:countdown"
+
 func fallback(anonymous) = anonymous ? l10n("ChatList.AuthorHidden") : l10n("Peer.DeletedUser")
 
 func peerTitle(peer) {
@@ -14,3 +16,20 @@ func peerTitle(peer) {
 func label(url) = substring(url, 0, 8) == "https://" ? substring(url, 8) : url
 
 func exhausted(used, limit) = (limit ?? 0) > 0 && (used ?? 0) >= limit
+
+func ended(link, now) = exhausted(link.joined, link.limit) || ((link.expires ?? 0) > 0 && link.expires <= floor(now))
+
+func shortCount(text, n) = n < 1000 ? text : replace(text, str(n), formatCompactNumber(n))
+func usage(link, now) {
+    let joined = link.joined ?? 0
+    let requests = link.requested ?? 0
+    let over = ended(link, now)
+    let countText = joined > 0 ? shortCount(l10n("InviteLink.JoinedNew_other", joined), joined)
+        : !over && !link.revoked && (link.limit ?? 0) > 0 ? l10n("InviteLink.CanJoin_other", link.limit)
+        : l10n("InviteLink.JoinedRevoked")
+    let summary = joined > 0 && (link.limit ?? 0) > joined ? countText + " " + l10n("InviteLink.Remaining_other", link.limit - joined)
+        : requests > 0 ? (joined > 0 ? countText + ", " : "") + shortCount(l10n("InviteLink.Requested_other", requests), requests) : countText
+    let approval = link.approval == true ? " • " + l10n("InviteLink.ApprovalRequired") : ""
+    return link.revoked ? countText : over ? countText + " " + trim(l10n("InviteLink.Sticker.Expired"))
+        : ((link.expires ?? 0) > floor(now) ? summary + " • " + l10n("InviteLink.Sticker.TimeLeft", countdown.expiry(link.expires - floor(now))) : summary) + approval
+}

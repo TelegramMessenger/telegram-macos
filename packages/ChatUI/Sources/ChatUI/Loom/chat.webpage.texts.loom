@@ -25,13 +25,15 @@ func linkAction(w) = w.link == "followResolvedName" ? resolvedNameAction(w)
     : w.link == "joinchat" ? l10n("Chat.MessageAction.RequestToJoin")
     : nil
 
-func fallbackAction(w) = w.wallpaper ? l10n("Chat.ViewBackground") : w.theme ? l10n("Chat.Action.ViewTheme") : nil
+func fallbackAction(w) = w.type == "telegram_background" ? l10n("Chat.ViewBackground") : w.theme ? l10n("Chat.Action.ViewTheme") : nil
 
 func action(w) = w.isAd ? w.ad
     : w.gift == "starGift" ? l10n("Chat.ViewCollectible")
     : w.gift == "giftAuction" ? l10n("Chat.JoinAuction")
     : w.type == "telegram_call" ? l10n("Chat.JoinGroupCall")
     : w.type == "proxy" ? l10n("Chat.ApplyProxy")
+    : w.type == "telegram_stickerset" ? l10n(w.emojiSet ? "Context.ViewEmojiSet" : "Context.ViewStickerSet")
+    : w.type == "telegram_newbot" ? l10n("CreateBot.Title")
     : w.instantPage ? l10n("Chat.InstantView")
     : linkAction(w) ?? fallbackAction(w)
 
