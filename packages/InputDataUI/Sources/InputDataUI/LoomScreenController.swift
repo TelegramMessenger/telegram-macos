@@ -140,15 +140,13 @@ public enum LoomScreenSource {
         if let id { imageNames[id] = names }
         prefetch(names)
     }
-    func resolveInitial(with resolver: LoomScreenResolver, exportAsync: Bool, bundledFallback: Document? = nil, step: (String) -> Void = { _ in }) throws -> (document: Document, origin: LoomScreenOrigin, watched: (id: String, bundled: Document)?) {
+    func resolveInitial(with resolver: LoomScreenResolver, bundledFallback: Document? = nil, step: (String) -> Void = { _ in }) throws -> (document: Document, origin: LoomScreenOrigin, watched: (id: String, bundled: Document)?) {
         guard let id else { return (try document(), .bundled, nil) }
         let bundled: Document = if let fallback = bundledFallback { (try? bundledDocument()) ?? fallback } else { try bundledDocument() }
         step("decode")
         guard bundled.meta["sensitive"]?.isTruthy != true else { return (bundled, .bundled, nil) }
         if resolver.directory != nil {
-            if exportAsync {
-                if Self.exportedDefaults.insert(id).inserted { let source = self; Self.exportQueue.async { if let text = source.bundledSource { resolver.exportDefault(id: id, source: text) } } }
-            } else if let text = bundledSource { resolver.exportDefault(id: id, source: text) }
+            if Self.exportedDefaults.insert(id).inserted { let source = self; Self.exportQueue.async { if let text = source.bundledSource { resolver.exportDefault(id: id, source: text) } } }
         }
         step("export")
         let (document, origin) = resolver.resolve(id: id, bundled: bundled, opening: true)
@@ -829,7 +827,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         #else
         let traceStep: (String) -> Void = { _ in }
         #endif
-        let resolved = try source.resolveInitial(with: environment.resolver, exportAsync: true, step: traceStep)
+        let resolved = try source.resolveInitial(with: environment.resolver, step: traceStep)
         (self.document, self.meta, self.openingState) = (resolved.document, resolved.document.meta, state)
         self.origin = resolved.origin
         self.environment = environment

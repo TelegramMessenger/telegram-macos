@@ -51,7 +51,7 @@ public final class LoomEmbeddedScreen {
 
     init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, frame: NSRect, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, initialAppearance: Appearance, appearance: Signal<Appearance, NoError>, prefetchImages: Bool = true, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, bundledFallback: Document? = nil) {
         let resolver = environment.resolver
-        guard let resolved = try? source.resolveInitial(with: resolver, exportAsync: false, bundledFallback: bundledFallback) else { return nil }
+        guard let resolved = try? source.resolveInitial(with: resolver, bundledFallback: bundledFallback) else { return nil }
         self.source = source
         self.document = resolved.document
         self.origin = resolved.origin
