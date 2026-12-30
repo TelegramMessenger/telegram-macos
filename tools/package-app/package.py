@@ -1245,6 +1245,10 @@ class App:
             sys.exit(f"cannot read package manifest {manifest}: {error}")
         if not isinstance(description, dict):
             sys.exit(f"cannot read package manifest {manifest}: expected a JSON object")
+        required = {"licenses", "programs", "smoke"}
+        required |= {"engine"} if "script" in description else {"assembled", "crates", "prebuilt", "resources", "rust", "window"}
+        if missing := sorted(required - description.keys()):
+            sys.exit(f"cannot read package manifest {manifest}: missing required fields {', '.join(missing)}")
         self.tree = tree
         self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None
