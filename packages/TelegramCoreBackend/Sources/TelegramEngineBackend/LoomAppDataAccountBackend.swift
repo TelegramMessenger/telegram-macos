@@ -945,7 +945,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let banned = if case .setBanned(_, _, true) = requestWrite.fields { true } else { false }
             let rights = banned ? TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max) : nil
             let manager = hooks.context?.peerChannelMemberCategoriesContextsManager
-            let signal = write == .addMember ? manager.map { $0.addMember(peerId: id, memberId: member) |> castError(RemovePeerMemberError.self) } : manager?.updateMemberBannedRights(peerId: id, memberId: member, bannedRights: rights)
+            let signal = requestWrite.operation == .addMember ? manager.map { $0.addMember(peerId: id, memberId: member) |> castError(RemovePeerMemberError.self) } : manager?.updateMemberBannedRights(peerId: id, memberId: member, bannedRights: rights)
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("failed") }) { [weak self] in self?.complete(call, signal ?? .complete()) }
         case .importContact(let inputFirstName, let inputLastName, let inputPhone, let note, let inputNoteEntities):
