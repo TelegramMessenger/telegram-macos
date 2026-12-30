@@ -148,3 +148,15 @@ test "a late success of an earlier choice doesn't close the page over the next o
     expectCall("ui.toast", count: 0)
     expectCall("ui.done", count: 0)
 }
+
+test "a late success keeps the page open over a choice that was changed and not sent" {
+    scenario("silent")
+    tap("boost.1")
+    handle("primary")
+    advance(30000)
+    tap("boost.4")
+    advance(15000)
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("selected") == ["boost.1", "boost.4"])
+}
