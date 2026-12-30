@@ -835,6 +835,31 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    def test_another_projects_manifest_is_rejected_before_packaging(self):
+        tree = REPOSITORY / "tools/voxel-clash"
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "output"
+            result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"), str(output)],
+                                    cwd=tree, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"cannot read package manifest {tree / 'package.json'}: missing required fields", result.stderr)
+            self.assertIn("programs", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertFalse(output.exists())
+
+    def test_script_manifest_names_the_missing_engine_field(self):
+        description = json.loads((HOST / "package.json").read_text("utf-8"))
+        del description["engine"]
+        with tempfile.TemporaryDirectory() as folder:
+            tree = Path(folder).resolve()
+            manifest, output = tree / "package.json", tree / "output"
+            manifest.write_text(json.dumps(description), "utf-8")
+            result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"),
+                                     "--tree", str(tree), str(output)], cwd=tree, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr, f"cannot read package manifest {manifest}: missing required fields engine\n")
+            self.assertFalse(output.exists())
+
     @unittest.skipUnless(sys.platform == "linux", "Linux package output")
     def test_filesystem_root_is_rejected_as_package_output(self):
         result = subprocess.run([sys.executable, "-B", str(REPOSITORY / "tools/package-app/package.py"),
