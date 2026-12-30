@@ -687,7 +687,23 @@ def system_licences(paths):
 def pacman_spdx_files(identifier: str, common: Path) -> list[Path]:
     aliases = {"GPL2": "GPL-2.0-or-later", "LGPL3": "LGPL-3.0-or-later"}
     files = []
-    for term in re.split(r" (?:AND|OR) ", identifier):
+    depth = 0
+    needs_term = True
+    for token in re.split(r"([()]| (?:AND|OR) )", identifier):
+        term = token.strip()
+        if not term:
+            continue
+        if term == "(" and needs_term:
+            depth += 1
+            continue
+        if term == ")" and not needs_term and depth:
+            depth -= 1
+            continue
+        if term in ("AND", "OR") and not needs_term:
+            needs_term = True
+            continue
+        if not needs_term or term in ("AND", "OR"):
+            return []
         match = re.fullmatch(r"([a-zA-Z0-9][a-zA-Z0-9.+-]*)(?: WITH ([a-zA-Z0-9][a-zA-Z0-9.+-]*))?", term)
         if not match:
             return []
@@ -695,7 +711,8 @@ def pacman_spdx_files(identifier: str, common: Path) -> list[Path]:
         files.append(common / f"{aliases.get(licence, licence)}.txt")
         if exception:
             files.append(common / "exceptions" / f"{exception}.txt")
-    return files if all(file.is_file() for file in files) else []
+        needs_term = False
+    return files if not depth and not needs_term and all(file.is_file() for file in files) else []
 
 
 def pacman_query(*arguments):

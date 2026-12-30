@@ -555,8 +555,12 @@ class LicenceTests(unittest.TestCase):
                          [lgpl, gpl, exception])
         self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only AND GPL-2.0-or-later WITH Linux-syscall-note OR MPL-1.1", common),
                          [lgpl, gpl, exception, mpl])
+        self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only AND (MPL-1.1)", common), [lgpl, mpl])
+        self.assertEqual(package.pacman_spdx_files("LGPL-2.1-only AND (MPL-1.1 OR (GPL2 WITH Linux-syscall-note))", common),
+                         [lgpl, mpl, gpl, exception])
         for invalid in ("LGPL-2.1-only OR Missing", "LGPL-2.1-only OR ", "LGPL-2.1-only OR ../MPL-1.1",
-                        "LGPL-2.1-only AND Missing", "LGPL-2.1-only AND ", "LGPL-2.1-only AND (MPL-1.1)",
+                        "LGPL-2.1-only AND Missing", "LGPL-2.1-only AND ", "LGPL-2.1-only AND (MPL-1.1",
+                        "LGPL-2.1-only (MPL-1.1)", "(LGPL-2.1-only AND )", "LGPL-2.1-only AND ()", "MPL-1.1)",
                         "LGPL-2.1-only AND GPL-2.0-or-later WITH Missing", "LGPL-2.1-only OR (MPL-1.1 AND MPL-2.0)"):
             with self.subTest(expression=invalid):
                 self.assertEqual(package.pacman_spdx_files(invalid, common), [])
