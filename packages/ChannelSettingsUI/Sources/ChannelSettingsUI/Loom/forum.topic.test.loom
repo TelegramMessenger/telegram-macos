@@ -314,3 +314,18 @@ test "toggling hidden is ignored without manage topics permission or outside Gen
     handle("toggle", args: ["hidden"])
     expect(!hidden && !hasDraft())
 }
+
+test "spaces added around the name of a topic are not a change and send nothing" {
+    set(purpose: "edit", titleKey: "ForumTopic.Title.Edit", originalName: "News", name: " News  ")
+    expect(!savable() && !hasDraft())
+    handle("done")
+    expectCall("peers.editForumTopic", count: 0)
+    expectCall("ui.shake", count: 0)
+    set(name: "News 2")
+    expect(savable() && hasDraft())
+}
+
+test "a new topic name of only spaces is not an unsaved change" {
+    set(purpose: "create", titleKey: "ForumTopic.Title.Create", originalName: "", originalIcon: emojiId(), name: "   ")
+    expect(!hasDraft())
+}
