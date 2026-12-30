@@ -368,7 +368,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             case "connect":
                 if let view = self.screen?.loomView { self.connect(view) }
                 stage(action)
-            case "enter", "leave", "top":
+            case "enter", "leave", "top", "retry":
                 stage(action)
             case "searchMenuSelection":
                 if let id = args.first { self.menus.pick(id) }

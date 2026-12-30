@@ -646,6 +646,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         case "connect": connect()
         case "enter": loomSearch.onStage = true
         case "top": loomSearch.scrollToTop()
+        case "retry": reviseLoomInput(keepApproval: true)
         case "leave":
             loomSearch.onStage = false
             pendingReturn = false

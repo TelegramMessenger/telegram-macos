@@ -52,6 +52,16 @@ test "a keyed result refreshes its caption and action token" {
     expectEvent("menu", args: ["global.42", 2])
 }
 
+test "a refused search offers a retry, and the answer takes its place" {
+    handle("invalidate", args: [false])
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "harbour", "listType": "", "accountPeerId": "1", "failed": true, "visibility": ["isPrivate": false, "hiddenIds": []]]])
+    expect(element("retry").visible && !element("empty").exists)
+    tap("retry")
+    expectEvent("retry", count: 1)
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "harbour", "listType": "", "accountPeerId": "1", "visibility": ["isPrivate": false, "hiddenIds": []]]])
+    expect(!element("retry").exists && element("empty").visible)
+}
+
 test "loading and empty search are distinct states" {
     set(results: [["id": "loading", "kind": "loading", "height": 350]])
     expect(element("loading").visible)

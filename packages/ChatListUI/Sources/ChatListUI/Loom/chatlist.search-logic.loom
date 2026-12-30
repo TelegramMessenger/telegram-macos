@@ -152,6 +152,8 @@ func makeSeparatorRow(section, index, buttonState, source) = [
 
 func makeEmptySearchRow(query) = ["id": "empty", "token": 0, "height": 100, "kind": "empty", "query": query]
 
+func makeFailedRow() = ["id": "failed", "token": 0, "height": 100, "kind": "failed"]
+
 func makeLoadingRow() = ["id": "loading", "token": 0, "height": 350, "kind": "loading"]
 
 func makeEmptyDirectoryRow(emptyType) = [
@@ -251,7 +253,7 @@ func filterHiddenRowsActive(rows, vis, query) {
     let isRecentList = any(rows, r => r.kind == "popular")
     let hadContent = any(rows, r => isContentRow(r))
     let hasContent = any(cleaned, r => isContentRow(r))
-    let answered = !any(cleaned, r => r.kind == "empty" || r.kind == "loading")
+    let answered = !any(cleaned, r => r.kind == "empty" || r.kind == "loading" || r.kind == "failed")
     return !isRecentList && hadContent && !hasContent && answered ? cleaned + [makeEmptySearchRow(query)] : cleaned
 }
 
@@ -352,7 +354,9 @@ export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
 
     let body = concatLists(concatLists(concatLists(concatLists(storyRows, localSection), globalSection), hashtagSection), msgSection)
     let loadingRow = narrowed && count(rawMsgs) == 0 ? mergeRecord(makeLoadingRow(), ["section": "messages", "source": msgSource, "dropdown": true]) : makeLoadingRow()
-    let assembled = loading ? body + [loadingRow] : count(rawMsgs) == 0 && (narrowed || count(body) == 0) ? body + [makeEmptySearchRow(query)] : body
+    let assembled = loading ? body + [loadingRow]
+        : (raw.failed ?? false) ? body + [makeFailedRow()]
+        : count(rawMsgs) == 0 && (narrowed || count(body) == 0) ? body + [makeEmptySearchRow(query)] : body
     return filterHiddenRows(assembled, vis, query)
 }
 
@@ -414,7 +418,7 @@ func buildGlobalPostsRows(raw) {
         ? [makeApproveRow(query, raw.postState)]
         : ((raw.loading ?? false)
             ? [makeLoadingRow()]
-            : filterHiddenRows(count(msgs) == 0 ? [makeEmptySearchRow(query)] : msgs, raw.visibility, query))
+            : filterHiddenRows((raw.failed ?? false) ? msgs + [makeFailedRow()] : (count(msgs) == 0 ? [makeEmptySearchRow(query)] : msgs), raw.visibility, query))
 }
 
 func buildForumTopicsByIconRows(raw) {

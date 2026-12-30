@@ -295,11 +295,11 @@ struct ChatListSearchSources {
                 "adPeers": .list(ads), "topics": topics, "communityPeers": .list(community),
                 "savedPeers": .list(saved), "savedIsSelf": .bool(local.savedIsSelf), "messages": found,
                 "hashtagMessages": hashtagMessages, "hashtagTotalCount": .int(Int(hashtag.0?.totalCount ?? 0)),
-                "hasCachedHashtag": .bool(hashtag.1 != nil), "stories": stories, "loading": .bool(loading)
+                "hasCachedHashtag": .bool(hashtag.1 != nil), "stories": stories, "loading": .bool(loading), "failed": .bool(messages.result?.requestError != nil)
             ]
             if let peer = local.accountPeer { fields["accountPeer"] = ChatListSearchRaw.peer(peer) }
             if let peer = local.inLinkPeer { fields["inLinkPeer"] = ChatListSearchRaw.peer(peer) }
-            return b.output(fields, loading: loading, messageState: messages.state, messageResult: messages.result)
+            return b.output(fields, loading: loading, messageState: messages.result?.requestError == nil ? messages.state : nil, messageResult: messages.result)
         }
     }
 
@@ -375,7 +375,7 @@ struct ChatListSearchSources {
             let result: Signal<SearchRawOutput, NoError> = signal |> map { result, next in
                 var b = ChatListSearchPayload(raw: .null)
                 let messages = b.messages(result, target: target, accountPeerId: ownId, threadInfo: result.threadInfo)
-                return b.output(["target": .string(ChatListSearchRaw.targetName(target)), "query": .string(query), "approvedGlobalPosts": .bool(true), "messages": messages, "loading": .bool(false)], messageState: next, messageResult: result)
+                return b.output(["target": .string(ChatListSearchRaw.targetName(target)), "query": .string(query), "approvedGlobalPosts": .bool(true), "messages": messages, "loading": .bool(false), "failed": .bool(result.requestError != nil)], messageState: result.requestError == nil ? next : nil, messageResult: result)
             }
             guard cached == nil else { return result }
             let loading = Value.record(LoomRecord(["query": .string(query), "approvedGlobalPosts": .bool(true), "loading": .bool(true)]))

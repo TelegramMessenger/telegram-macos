@@ -599,6 +599,11 @@ component SearchContent(row, active, lit) {
         PostSearchApproval(row)
     } else if row.kind == "empty" {
         ZStack { SearchEmpty(query: row.query) }.frame(height: max(row.height, viewportHeight - sum(results, item => item.kind == "empty" ? 0 : item.height))).fillWidth().id(row.id)
+    } else if row.kind == "failed" {
+        VStack(spacing: 4, alignment: .center) {
+            TintedLabel(text: l10n("UnknownError"), font: 13, ink: "darkGrayText").textAlign(.center)
+            TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("retry").onTap { emit("retry") }
+        }.frame(height: row.height).fillWidth().id(row.id)
     } else if row.kind == "disclaimer" {
         Label(text: row.title, role: .note, tone: .secondary).textAlign(.center).markdown("medium").padding(h: 10)
             .frame(height: row.height).fillWidth().id(row.id).onTap { emit("disclaimer", row.id, row.token) }.accessibility(row.title, role: "button")

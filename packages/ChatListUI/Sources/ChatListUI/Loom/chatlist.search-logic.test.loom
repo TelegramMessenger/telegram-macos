@@ -91,3 +91,12 @@ test "the messages header has a source menu only when the source filters the sea
     expect(buildActiveRows(["target": "common", "query": "ship", "messagesSource": "allChats",
         "messages": [["id": "message.10.0.1", "peerId": "10"]]], false, [], false)[0].source == "allChats")
 }
+
+test "a search the server refused says so with a retry, not no results" {
+    expect(buildActiveRows(["target": "common", "query": "news", "listType": "", "accountPeerId": "1", "failed": true], false, [], false)[0].id == "failed")
+    expect(count(buildActiveRows(["target": "common", "query": "news", "listType": "", "accountPeerId": "1", "failed": true], false, [], false)) == 1)
+    expect(buildGlobalPostsRows(["query": "news", "approvedGlobalPosts": true, "failed": true])[0].id == "failed")
+    expect(buildActiveRows(["target": "common", "query": "news", "listType": "", "accountPeerId": "1"], false, [], false)[0].id == "empty")
+    expect(count(where(buildActiveRows(["target": "common", "query": "news", "listType": "", "accountPeerId": "1", "messages": [["id": "message.10.0.1", "peerId": "10"]], "failed": true], false, [], false), "id", "message.10.0.1")) == 1)
+    expect(buildActiveRows(["target": "common", "query": "news", "listType": "", "accountPeerId": "1", "messages": [["id": "message.10.0.1", "peerId": "10"]], "failed": true], false, [], false)[count(buildActiveRows(["target": "common", "query": "news", "listType": "", "accountPeerId": "1", "messages": [["id": "message.10.0.1", "peerId": "10"]], "failed": true], false, [], false)) - 1].id == "failed")
+}
