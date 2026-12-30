@@ -1,15 +1,14 @@
 import Foundation
 import XCTest
 
-final class DesktopSearchTests: XCTestCase {
+final class DesktopSearchTests: FolderTestCase {
     private static let search = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Tests/search").standardizedFileURL
-    private var folder = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {
         #if !os(Linux)
         throw XCTSkip("the search of the Linux desktop")
         #endif
-        folder = try newFolder()
+        try super.setUpWithError()
     }
 
     private func which(_ name: String) -> String? {

@@ -58,17 +58,6 @@ final class RequestedSendWindow: LoomBoundLibrary {
     }
 }
 
-extension XCTestCase {
-    static func settles(_ isReady: () -> Bool) -> Bool {
-        wait {
-            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
-            return isReady()
-        }
-    }
-
-    func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
-}
-
 final class HiddenSpace: HiddenChatsSpaceSlot {
     let index = 0, directory: URL
     private var files: [String: Data] = [:]

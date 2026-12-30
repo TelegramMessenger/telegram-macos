@@ -16,8 +16,6 @@ final class StartArrivalsTests: OfflineAccountsTestCase {
     private var warnings: [String] = []
     private var commands: [String] { server.asked.filter { $0.contains("messages.startBot") } }
 
-    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
-
     private func link(_ bot: String, _ parameter: String) -> String { "tg://resolve?domain=\(bot)&start=\(parameter)" }
 
     private func start(_ links: [String], files: [String] = [], passcode: String? = nil) throws -> TelegramStart {
@@ -96,7 +94,7 @@ final class StartArrivalsTests: OfflineAccountsTestCase {
         XCTAssertEqual(shares(in: app), [[file]])
         button(in: app)?()
         XCTAssertTrue(wait { commands.count == 1 })
-        DispatchQueue.global().async { [folder, link = link("second_bot", "usual")] in _ = try? StartLinks.hold(folder, links: [link], openLinks: { _ in }, warn: { _ in }) }
+        DispatchQueue.global().async { [folder = folder!, link = link("second_bot", "usual")] in _ = try? StartLinks.hold(folder, links: [link], openLinks: { _ in }, warn: { _ in }) }
         XCTAssertTrue(wait { commands.count > 1 })
         XCTAssertEqual(commands.map { $0.contains("waited") }, [true, false])
     }

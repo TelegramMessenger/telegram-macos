@@ -88,7 +88,7 @@ final class StartLibrariesTests: XCTestCase {
             telegramUpdateTheme(theme.withUpdatedColors(palette), animated: false)
             let page = LoomTheme.telegram(theme.colors, nextIcon: nil)
             let environment = libraryEnvironment(libraries, theme: page)
-            let form = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as? LoomScreenModal)
+            let form = try XCTUnwrap(LoomScreens.controller("settings.about", environment: environment) as? LoomScreenModal)
             let window = ModalChromeState.context(controller: form, interactions: nil).theme
             for name in ["accent", "accentText"] {
                 XCTAssertEqual(try PlatformColor(XCTUnwrap(window.colors[name])).rgb, try PlatformColor(XCTUnwrap(page.colors[name])).rgb, "\(palette.name) \(name)")
@@ -115,15 +115,6 @@ final class StartLibrariesTests: XCTestCase {
         XCTAssertFalse(app.context.theme.isDark)
         XCTAssertEqual(dark.localize("Cancel"), "Cancel!")
         XCTAssertTrue(dark.libraries === libraries)
-    }
-
-    func testTheFormForTheNameOfThisDeviceKnowsIt() throws {
-        StartTheme.install()
-        let environment = libraryEnvironment(libraries)
-        let form = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as? LoomScreenModal).screen
-        _ = form.view
-        XCTAssertFalse(Platform.current.application.deviceModelName.isEmpty)
-        XCTAssertEqual(form.loomView?.runtime.value(of: "systemName")?.asString, Platform.current.application.deviceModelName)
     }
 
     func testAQuickReactionCanBeChosen() {

@@ -18,6 +18,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
+import mac
 import requirements
 import stamp
 from linked import LinkedSources
@@ -2384,6 +2385,21 @@ WINDOWS_FFMPEG_FILES = (
 )
 
 
+@unittest.skipIf(build.SYSTEM == "Windows", "the app of a Mac has links")
+class MacTests(unittest.TestCase):
+    def test_the_tests_run_beside_the_program_in_its_app(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(mac.subprocess, "check_output", return_value="/xcode/xctest\n"):
+            output = Path(folder)
+            programs = output / "Telegram gpui.app/Contents/MacOS"
+            programs.mkdir(parents=True)
+            bundles = [output / "DeviceNameTests.xctest", output / "TelegramTests.xctest"]
+            for bundle in bundles:
+                bundle.mkdir()
+            commands = mac.tests(output / "Telegram gpui.app", output)
+            self.assertEqual(commands, [(programs / "xctest", bundle) for bundle in bundles])
+            self.assertEqual((programs / "xctest").readlink(), Path("/xcode/xctest"))
+
+
 class CallPreflightTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -2670,7 +2686,7 @@ class FfmpegPreflightTests(unittest.TestCase):
     def preflight_probe(self, command, *, capture_output, **options):
         if command[:2] == [self.which("swift"), "build"]:
             self.assertEqual(command[-2:], ["-Xswiftc", "-use-ld=lld"])
-            self.assertEqual(options, {"stdin": subprocess.DEVNULL, "text": True})
+            self.assertEqual(options, {"stdin": subprocess.DEVNULL, "text": True, "timeout": 120})
         else:
             self.assertEqual(command[:2], ["pkg-config", "--exists"])
         return subprocess.CompletedProcess(command, 0, "", "")

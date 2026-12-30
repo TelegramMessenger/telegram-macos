@@ -25,6 +25,7 @@ final class StartFailureTests: XCTestCase {
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: base.path))
         XCTAssertNoThrow(try StartFolder(URL(fileURLWithPath: deepest)) { _ in })
+        OfflineAccountsTestCase.loggers.append(.shared)
     }
     #endif
 

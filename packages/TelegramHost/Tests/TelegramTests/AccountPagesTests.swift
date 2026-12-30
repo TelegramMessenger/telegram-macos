@@ -26,6 +26,35 @@ import ThemeSettings
 import ThemeTestSupport
 import XCTest
 
+class ShownWindows: LoomWindowPresenter {
+    private(set) var shown: [LoomPresentedWindow] = [], carried: [LoomPresentedWindow] = [], frame = CGRect.zero
+    private(set) weak var raised: LoomPresentedWindow?
+    var opened: [LoomPresentedWindow] = []
+    func present(_ window: LoomPresentedWindow) {
+        if !opened.contains(where: { $0 === window }) { opened.append(window) }
+        if !shown.contains(where: { $0 === window }) { shown.append(window) }
+        frame = window.frame
+    }
+
+    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
+    func activate(_ window: LoomPresentedWindow) { raised = window }
+    func place(_: LoomPresentedWindow, _: CGRect) {}
+    func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
+    func hidesInTray(_ window: LoomPresentedWindow) -> Bool { !shown.contains { $0 === window } }
+    func drag(_ window: LoomPresentedWindow) { carried.append(window) }
+}
+
+extension XCTestCase {
+    static func settles(_ isReady: () -> Bool) -> Bool {
+        wait {
+            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+            return isReady()
+        }
+    }
+
+    func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
+}
+
 func openOfflineAccount(in folder: URL, window: PortableWindow, prepare: (LoomUIEnvironment) -> Void = { _ in }) throws -> (context: StartContext?, libraries: StartLibraries, account: Disposable) {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let opened = try StartFolder(folder.appendingPathComponent("root"), warn: { _ in })
@@ -145,6 +174,13 @@ final class AccountPagesTests: AccountPageTestCase {
         }
     }
 
+    func testTheFormForTheNameOfThisDeviceKnowsIt() throws {
+        install(Self.usual)
+        let name = Platform.current.application.deviceModelName
+        XCTAssertFalse(name.isEmpty)
+        XCTAssertEqual(try value("systemName", in: page("sessions.renamedevice"))?.asString, name)
+    }
+
     private func opened(_ id: String) throws -> LoomScreenController {
         var page: LoomScreenController?
         _ = Self.wait {
@@ -195,9 +231,13 @@ final class AccountPagesTests: AccountPageTestCase {
         query.set("")
         XCTAssertTrue(Self.wait { page.loomView?.element(id: notes) != nil })
 
+        let ask = LoomAsk.presentProvider
+        var questions = 0
+        defer { LoomAsk.presentProvider = ask }
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in questions += 1; reply(["ok": true]) }
         page.set("menuFor", .string(notes))
         XCTAssertTrue(page.handle("rowMenu", ["delete"]))
-        XCTAssertTrue(Self.wait { texts("recent", "id", in: page) == [plan] })
+        XCTAssertTrue(Self.wait { texts("recent", "id", in: page) == [plan] } && questions == 1)
         XCTAssertNil(resources.completedResourceStoragePath(id: EngineMediaResource.Id(files[1].resource.id)))
         XCTAssertNotNil(resources.completedResourceStoragePath(id: EngineMediaResource.Id(files[0].resource.id)))
 
