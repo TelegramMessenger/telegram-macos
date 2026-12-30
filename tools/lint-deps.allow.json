@@ -53,7 +53,6 @@
   "ChatUI -> TelegramEngineBackend": "Reads its account data itself instead of through a copy of the same closures in every app",
   "ChatCore -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "ChatListUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
-  "FeatureScreensUI -> LoomApp": "The values that screens hand to pages come from the public app module (#9004)",
   "FeatureScreensUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "PeerInfoUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "PeerModerationUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
