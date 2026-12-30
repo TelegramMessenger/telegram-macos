@@ -1437,7 +1437,11 @@ enum PeerInfoBirthdayFlight {
 }
 
 func isChat(_ screen: LoomScreenHost?, with peerId: EnginePeer.Id) -> Bool { chatSession(screen).map { $0.chatLocation.peerId == peerId && $0.chatLocation.threadId == nil } ?? false }
-func openChatSearch(_ screen: LoomScreenHost?) { chatSession(screen)?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }
+func openChatSearch(_ screen: LoomScreenHost?) {
+    let chat = chatSession(screen)?.chatInteraction
+    chat?.update { $0.updatedSearchMode(.init(inSearch: true)) }
+    chat?.focusSearch()
+}
 
 func clockMinutes(every interval: Double = 5, now: @escaping () -> Date = Date.init) -> Signal<Int, NoError> {
     return Signal<Int, NoError> { subscriber in

@@ -136,6 +136,8 @@ extension ChatController {
             self.context.bindings.panes?.focusEmoji(DeviceSettings.sidebarShown, animated: true)
         }
 
+        chatInteraction.focusSearch = { [weak self] in self?.genericView.header.applySearchResponder() }
+
         chatInteraction.focusInputField = { [weak self] in
             _ = self?.context.window.makeFirstResponder(self?.firstResponder())
         }
