@@ -1,4 +1,5 @@
 import PlatformServices
+import Foundation
 import LoomCore
 import LoomUI
 import NewsRules

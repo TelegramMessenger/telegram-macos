@@ -1,3 +1,4 @@
+import Foundation
 import ChatModeTypes
 import PlatformServices; import FoundationUtils
 import SwiftSignalKit

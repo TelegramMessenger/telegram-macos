@@ -1,4 +1,4 @@
-@_spi(Testing) import AccountTestSupport
+import AccountTestSupport
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI

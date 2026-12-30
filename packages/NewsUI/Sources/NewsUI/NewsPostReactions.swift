@@ -1,3 +1,4 @@
+import Foundation
 import InputDataUI
 import LoomUI
 import SwiftSignalKit

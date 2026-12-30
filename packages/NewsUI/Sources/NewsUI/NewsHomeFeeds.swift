@@ -1,4 +1,5 @@
 import ChatCore
+import Foundation
 import InAppSettings
 import InputDataUI
 import LoomCore
