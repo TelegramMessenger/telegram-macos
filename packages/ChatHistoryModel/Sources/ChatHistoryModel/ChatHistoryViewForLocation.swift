@@ -124,12 +124,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
             return reads?.interest(chatLocationInput) ?? account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(chatLocationInput, count: count, tag: tag, orderStatistics: includeCombinedLocation ? [.combinedLocation] : [])
         }, customLink: emptyCustomLink)
 
-        let isPeerHiddenByCollapsedCommunity: Signal<Bool, NoError>
-        if case let .peer(peerId) = _chatLocation {
-            isPeerHiddenByCollapsedCommunity = context.engine.peers.isHiddenByCollapsedCommunity(peerId: peerId) |> distinctUntilChanged
-        } else {
-            isPeerHiddenByCollapsedCommunity = .single(false)
-        }
+        let isPeerHiddenByCollapsedCommunity = _chatLocation.threadId == nil ? context.engine.data.isHiddenByCollapsedCommunity(_chatLocation.peerId) : .single(false)
 
         return combineLatest(signal, isPeerHiddenByCollapsedCommunity) |> map { viewData, isHiddenByCollapsed -> ChatHistoryViewUpdate in
             let (view, updateType, initialData) = viewData

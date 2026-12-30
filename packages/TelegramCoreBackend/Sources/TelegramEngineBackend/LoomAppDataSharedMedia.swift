@@ -95,9 +95,6 @@ public extension TelegramEngine {
     }
     func discardUnsentMedia(_ id: EngineMessage.Id) { _ = messages.deleteLocalMessages(ids: [id]).start() }
     func enableSensitiveMedia() { _ = accountData.updateSensitiveContentEnabled(true).start() }
-    func profileMessages(_ ids: [EngineMessage.Id]) -> Signal<[EngineRawMessage], NoError> {
-        data.get(EngineDataList(ids.map(EngineItem.Messages.Message.init))) |> map { $0.compactMap { $0?._asMessage() } }
-    }
     func hasSavedMessages() -> Signal<Bool, NoError> {
         messages.peerThreads(peerId: account.peerId, isMonoforum: true) |> map { !$0.0.isEmpty }
     }

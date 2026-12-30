@@ -34,20 +34,10 @@ extension ChatLocation {
         }
     }
     public var threadId: Int64? {
-        switch self {
-        case .peer:
-            return nil
-        case let .thread(replyThreadMessage):
-            return replyThreadMessage.threadId
-        }
+        return self.threadMessage?.threadId
     }
     public var threadMsgId: EngineMessage.Id? {
-        switch self {
-        case .peer:
-            return nil
-        case let .thread(replyThreadMessage):
-            return replyThreadMessage.effectiveTopId
-        }
+        return self.threadMessage?.effectiveTopId
     }
     public var threadMessage: ChatReplyThreadMessage? {
         switch self {

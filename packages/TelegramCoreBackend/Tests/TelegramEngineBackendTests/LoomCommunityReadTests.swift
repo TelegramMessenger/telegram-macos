@@ -88,7 +88,7 @@ final class LoomCommunityReadTests: XCTestCase {
         let changes = ["initial", "collapse", "relink", "second collapse", "unlink"].map { expectation(description: $0) }
         var values: [Bool] = []
         let data = TelegramEngine.EngineData(accountPeerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), postbox: postbox)
-        let request = (data.loomReadIsHiddenByCollapsedCommunity(channel.id) |> deliverOnMainQueue).start(next: { hidden in
+        let request = (data.isHiddenByCollapsedCommunity(channel.id) |> deliverOnMainQueue).start(next: { hidden in
             if values.count < changes.count { changes[values.count].fulfill() }
             values.append(hidden)
         })

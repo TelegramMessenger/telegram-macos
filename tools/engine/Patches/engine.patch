@@ -1789,29 +1789,7 @@
          for peerId in array {
 --- a/Sources/Postbox/Postbox.swift
 +++ b/Sources/Postbox/Postbox.swift
-@@ -4959,6 +4959,21 @@
-         return (result, updatedTransactionState, updatedMasterClientId)
-     }
-     
-+    private func dispatchTransaction(userInteractive: Bool, _ f: @escaping () -> Void) {
-+        if self.queue.isCurrent() && self.queue.isServingFirst {
-+            return self.queue.dispatchFirst(f)
-+        }
-+        let turn: () -> Void = {
-+            self.queue.serveFirst()
-+            f()
-+        }
-+        if userInteractive {
-+            self.queue.justDispatchWithQoS(qos: DispatchQoS.userInteractive, turn)
-+        } else {
-+            self.queue.justDispatch(turn)
-+        }
-+    }
-+    
-     public func transactionSignal<T, E>(userInteractive: Bool = false, _ f: @escaping(Subscriber<T, E>, Transaction) -> Disposable, file: String = #file, line: Int = #line) -> Signal<T, E> {
-         return Signal { subscriber in
-             let disposable = MetaDisposable()
-@@ -4978,11 +4993,7 @@
+@@ -4978,11 +4978,7 @@
                      }
                  }
              }
@@ -1820,11 +1798,11 @@
 -            } else {
 -                self.queue.justDispatch(f)
 -            }
-+            self.dispatchTransaction(userInteractive: userInteractive, f)
++            self.queue.dispatchTurn(userInteractive: userInteractive, f)
              
              return disposable
          }
-@@ -5011,10 +5022,8 @@
+@@ -5011,10 +5007,8 @@
              }
              if self.queue.isCurrent() && Queue.mainQueue().isCurrent() {
                  f()
@@ -1832,11 +1810,11 @@
 -                self.queue.justDispatchWithQoS(qos: DispatchQoS.userInteractive, f)
              } else {
 -                self.queue.justDispatch(f)
-+                self.dispatchTransaction(userInteractive: userInteractive, f)
++                self.queue.dispatchTurn(userInteractive: userInteractive, f)
              }
              return EmptyDisposable
          }
-@@ -6372,6 +6381,7 @@
+@@ -6372,6 +6366,7 @@
      public let indexRules: PostboxIndexRules
      
      private let isInTransaction = Atomic<Bool>(value: false)
@@ -1844,18 +1822,18 @@
  
      init(
          queue: Queue,
-@@ -6438,6 +6448,29 @@
+@@ -6438,6 +6433,29 @@
          }
      }
  
-+    public func first<T, E>(_ reading: Signal<T, E>, of peerId: PeerId? = nil) -> Signal<T, E> {
++    public func first<T, E>(_ view: Signal<T, E>, of peerId: PeerId? = nil) -> Signal<T, E> {
 +        return Signal { [queue = self.queue, savingChatStates = self.savingChatStates] subscriber in
 +            if let peerId, savingChatStates.with({ $0[peerId] != nil }) {
-+                return reading.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
++                return view.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
 +            }
 +            let disposable = MetaDisposable()
-+            queue.dispatchFirst {
-+                disposable.set(reading.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
++            queue.startFirst {
++                disposable.set(view.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
 +            }
 +            return disposable
 +        }
@@ -1874,43 +1852,6 @@
      public func setCanBeginTransactions(_ value: Bool, afterTransactionIfRunning: @escaping () -> Void = {}) {
          let storageBox = self.mediaBox.storageBox
          self.impl.with { impl in
-@@ -6738,7 +6771,7 @@
-     }
- 
-     public func peerView(id: PeerId) -> Signal<PeerView, NoError> {
--        return Signal { subscriber in
-+        return self.first(Signal { subscriber in
-             let disposable = MetaDisposable()
- 
-             self.impl.with { impl in
-@@ -6746,7 +6779,7 @@
-             }
- 
-             return disposable
--        }
-+        })
-     }
- 
-     public func multiplePeersView(_ ids: [PeerId]) -> Signal<MultiplePeersView, NoError> {
-@@ -6939,8 +6972,8 @@
-         }
-     }
- 
--    public func combinedView(keys: [PostboxViewKey]) -> Signal<CombinedView, NoError> {
--        return Signal { subscriber in
-+    public func combinedView(keys: [PostboxViewKey], keepsTurn: Bool = false) -> Signal<CombinedView, NoError> {
-+        let view = Signal<CombinedView, NoError> { subscriber in
-             let disposable = MetaDisposable()
- 
-             self.impl.with { impl in
-@@ -6949,6 +6982,7 @@
- 
-             return disposable
-         }
-+        return keepsTurn ? view : self.first(view)
-     }
- 
-     public func installStoreMessageAction(peerId: PeerId, _ f: @escaping ([StoreMessage], Transaction) -> Void) -> Disposable {
 --- a/Sources/Postbox/SharedAccountMediaManager.swift
 +++ b/Sources/Postbox/SharedAccountMediaManager.swift
 @@ -1,4 +1,5 @@
@@ -2190,7 +2131,7 @@
      private let specific = NSObject()
      private let specialIsMainQueue: Bool
 +    private let waitingFirst = Atomic<[() -> Void]>(value: [])
-+    public private(set) var isServingFirst = false
++    private var isStartingFirst = false
      
      public var queue: DispatchQueue {
          get {
@@ -2203,27 +2144,41 @@
                  return true
              }
              return DispatchQueue.getSpecific(key: QueueSpecificKey) === self.specific
-@@ -81,6 +83,25 @@
+@@ -81,6 +83,39 @@
          self.nativeQueue.async(group: nil, qos: qos, flags: [.enforceQoS], execute: f)
      }
      
-+    public func dispatchFirst(_ f: @escaping () -> Void) {
-+        let _ = self.waitingFirst.modify { $0 + [f] }
++    public func startFirst(_ start: @escaping () -> Void) {
++        let _ = self.waitingFirst.modify { $0 + [{
++            self.isStartingFirst = true
++            start()
++            self.isStartingFirst = false
++        }] }
 +        self.justDispatchWithQoS(qos: .userInteractive, self.serveFirst)
 +    }
 +    
-+    public func serveFirst() {
-+        assert(self.isCurrent())
-+        guard !self.isServingFirst else {
++    public func dispatchTurn(userInteractive: Bool, _ f: @escaping () -> Void) {
++        if self.isCurrent() && self.isStartingFirst {
++            let _ = self.waitingFirst.modify { $0 + [f] }
 +            return
 +        }
-+        self.isServingFirst = true
++        let turn: () -> Void = {
++            self.serveFirst()
++            f()
++        }
++        if userInteractive {
++            self.justDispatchWithQoS(qos: .userInteractive, turn)
++        } else {
++            self.justDispatch(turn)
++        }
++    }
++    
++    private func serveFirst() {
 +        var turns = self.waitingFirst.swap([])
 +        while !turns.isEmpty {
 +            turns.forEach { $0() }
 +            turns = self.waitingFirst.swap([])
 +        }
-+        self.isServingFirst = false
 +    }
 +    
      public func after(_ delay: Double, _ f: @escaping() -> Void) {
@@ -3015,6 +2970,15 @@
          } else {
              return .never()
          }
+@@ -2323,7 +2323,7 @@
+     
+     public func peerView(_ peerId: PeerId, updateData: Bool = false) -> Signal<PeerView, NoError> {
+         if let account = self.account {
+-            return wrappedPeerViewSignal(peerId: peerId, signal: account.postbox.peerView(id: peerId), updateData: updateData)
++            return wrappedPeerViewSignal(peerId: peerId, signal: account.postbox.first(account.postbox.peerView(id: peerId)), updateData: updateData)
+         } else {
+             return .never()
+         }
 @@ -2432,13 +2432,7 @@
      public func callListView(type: CallListViewType, index: MessageIndex, count: Int) -> Signal<CallListView, NoError> {
          if let account = self.account {
@@ -3064,26 +3028,6 @@
      return Md5Hash(data: hashData)
  }
  
-@@ -515,7 +513,7 @@
- 
- func synchronizeSavedMessageTags(postbox: Postbox, network: Network, peerId: PeerId, threadId: Int64?, force: Bool) -> Signal<Never, NoError> {
-     let key: PostboxViewKey = .pendingMessageActions(type: .updateReaction)
--    let waitForApplySignal: Signal<Never, NoError> = postbox.combinedView(keys: [key])
-+    let waitForApplySignal: Signal<Never, NoError> = postbox.combinedView(keys: [key], keepsTurn: true)
-     |> map { views -> Bool in
-         guard let view = views.views[key] as? PendingMessageActionsView else {
-             return false
---- a/Sources/TelegramCore/State/ManagedSynchronizeGroupMessageStats.swift
-+++ b/Sources/TelegramCore/State/ManagedSynchronizeGroupMessageStats.swift
-@@ -180,7 +180,7 @@
- /// path's view runs each, then one outcome: a failure if any group's request failed (its flag kept), else a refusal if
- /// any was refused, else answered (nothing flagged: answered with no request).
- func synchronizeArchiveStatsOnce(postbox: Postbox, network: Network) -> Signal<RefreshOutcome, NoError> {
--    return postbox.combinedView(keys: [.synchronizeGroupMessageStats])
-+    return postbox.combinedView(keys: [.synchronizeGroupMessageStats], keepsTurn: true)
-     |> take(1)
-     |> map { views -> [PeerGroupAndNamespace] in
-         let view = views.views[.synchronizeGroupMessageStats] as? SynchronizeGroupMessageStatsView
 --- a/Sources/TelegramCore/State/PendingMessageManager.swift
 +++ b/Sources/TelegramCore/State/PendingMessageManager.swift
 @@ -1182,6 +1182,17 @@
@@ -3104,17 +3048,6 @@
                      |> deliverOn(self.queue)).start(next: { [weak self] next in
                          if let strongSelf = self {
                              assert(strongSelf.queue.isCurrent())
---- a/Sources/TelegramCore/State/SavedMessageTags.swift
-+++ b/Sources/TelegramCore/State/SavedMessageTags.swift
-@@ -135,7 +135,7 @@
- func managedSynchronizeSavedMessageTags(postbox: Postbox, network: Network, accountPeerId: PeerId) -> Signal<Never, NoError> {
-     let poll = Signal<Never, NoError> { subscriber in
-         let key: PostboxViewKey = .pendingMessageActions(type: .updateReaction)
--        let waitForApplySignal: Signal<Never, NoError> = postbox.combinedView(keys: [key])
-+        let waitForApplySignal: Signal<Never, NoError> = postbox.combinedView(keys: [key], keepsTurn: true)
-         |> map { views -> Bool in
-             guard let view = views.views[key] as? PendingMessageActionsView else {
-                 return false
 --- a/Sources/TelegramCore/State/Serialization.swift
 +++ b/Sources/TelegramCore/State/Serialization.swift
 @@ -281,10 +281,10 @@
@@ -3366,85 +3299,633 @@
  private func updatedRemoteContactPeers(network: Network, hash: Int64) -> Signal<(AccumulatedPeers, Int32)?, NoError> {
 --- a/Sources/TelegramCore/TelegramEngine/Data/TelegramEngineData.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Data/TelegramEngineData.swift
-@@ -134,9 +134,17 @@
-         let accountPeerId: PeerId
-         private let postbox: Postbox
- 
--        public init(accountPeerId: PeerId, postbox: Postbox) {
-+        private let keepsTurn: Bool
-+        private var inTurn: EngineData { EngineData(accountPeerId: self.accountPeerId, postbox: self.postbox, keepsTurn: true) }
-+
-+        public convenience init(accountPeerId: PeerId, postbox: Postbox) {
-+            self.init(accountPeerId: accountPeerId, postbox: postbox, keepsTurn: false)
-+        }
-+
-+        private init(accountPeerId: PeerId, postbox: Postbox, keepsTurn: Bool) {
-             self.accountPeerId = accountPeerId
+@@ -139,610 +139,33 @@
              self.postbox = postbox
-+            self.keepsTurn = keepsTurn
          }
  
-         private func _subscribe(items: [AnyPostboxViewDataItem]) -> Signal<[Any], NoError> {
-@@ -146,7 +154,7 @@
-                     keys.insert(key)
-                 }
-             }
+-        private func _subscribe(items: [AnyPostboxViewDataItem]) -> Signal<[Any], NoError> {
+-            var keys = Set<PostboxViewKey>()
+-            for item in items {
+-                for key in item.keys(data: self) {
+-                    keys.insert(key)
+-                }
+-            }
 -            return self.postbox.combinedView(keys: Array(keys))
-+            return self.postbox.combinedView(keys: Array(keys), keepsTurn: self.keepsTurn)
-             |> map { views -> [Any] in
-                 var results: [Any] = []
+-            |> map { views -> [Any] in
+-                var results: [Any] = []
+-
+-                for item in items {
+-                    results.append(item._extract(data: self, views: views.views))
+-                }
+-
+-                return results
+-            }
+-        }
+-        
+-        /*public func subscribe<each T: TelegramEngineDataItem>(_ ts: repeat each T) -> Signal<repeat each T, NoError> {
+-        }*/
+-
+-        public func subscribe<T0: TelegramEngineDataItem>(_ t0: T0) -> Signal<T0.Result, NoError> {
+-            return self._subscribe(items: [t0 as! AnyPostboxViewDataItem])
+-            |> map { results -> T0.Result in
+-                return results[0] as! T0.Result
+-            }
+-        }
+-        public func get<T0: TelegramEngineDataItem>(_ t0: T0) -> Signal<T0.Result, NoError> {
+-            return self.subscribe(t0)
+-            |> take(1)
++        public func subscribe<T: TelegramEngineDataItem>(_ item: T) -> Signal<T.Result, NoError> {
++            return self.postbox.first(self.view(item))
+         }
  
-@@ -168,7 +176,7 @@
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result
+-                )
+-            }
+-        }
+-        
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem,
+-                t2 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result, T2.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result,
+-                    results[2] as! T2.Result
+-                )
+-            }
+-        }
+-        
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem,
+-                t2 as! AnyPostboxViewDataItem,
+-                t3 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result, T2.Result, T3.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result,
+-                    results[2] as! T2.Result,
+-                    results[3] as! T3.Result
+-                )
+-            }
+-        }
+-        
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem,
+-            T4: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3,
+-            _ t4: T4
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result,
+-                T4.Result
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem,
+-                t2 as! AnyPostboxViewDataItem,
+-                t3 as! AnyPostboxViewDataItem,
+-                t4 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result, T2.Result, T3.Result, T4.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result,
+-                    results[2] as! T2.Result,
+-                    results[3] as! T3.Result,
+-                    results[4] as! T4.Result
+-                )
+-            }
++        public func get<T: TelegramEngineDataItem>(_ item: T) -> Signal<T.Result, NoError> {
++            return self.view(item) |> take(1)
+         }
+-        
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem,
+-            T4: TelegramEngineDataItem,
+-            T5: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3,
+-            _ t4: T4,
+-            _ t5: T5
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result,
+-                T4.Result,
+-                T5.Result
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem,
+-                t2 as! AnyPostboxViewDataItem,
+-                t3 as! AnyPostboxViewDataItem,
+-                t4 as! AnyPostboxViewDataItem,
+-                t5 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result, T2.Result, T3.Result, T4.Result, T5.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result,
+-                    results[2] as! T2.Result,
+-                    results[3] as! T3.Result,
+-                    results[4] as! T4.Result,
+-                    results[5] as! T5.Result
+-                )
+-            }
+-        }
+-        
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem,
+-            T4: TelegramEngineDataItem,
+-            T5: TelegramEngineDataItem,
+-            T6: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3,
+-            _ t4: T4,
+-            _ t5: T5,
+-            _ t6: T6
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result,
+-                T4.Result,
+-                T5.Result,
+-                T6.Result
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem,
+-                t2 as! AnyPostboxViewDataItem,
+-                t3 as! AnyPostboxViewDataItem,
+-                t4 as! AnyPostboxViewDataItem,
+-                t5 as! AnyPostboxViewDataItem,
+-                t6 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result, T2.Result, T3.Result, T4.Result, T5.Result, T6.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result,
+-                    results[2] as! T2.Result,
+-                    results[3] as! T3.Result,
+-                    results[4] as! T4.Result,
+-                    results[5] as! T5.Result,
+-                    results[6] as! T6.Result
+-                )
+-            }
+-        }
+-        
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem,
+-            T4: TelegramEngineDataItem,
+-            T5: TelegramEngineDataItem,
+-            T6: TelegramEngineDataItem,
+-            T7: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3,
+-            _ t4: T4,
+-            _ t5: T5,
+-            _ t6: T6,
+-            _ t7: T7
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result,
+-                T4.Result,
+-                T5.Result,
+-                T6.Result,
+-                T7.Result
+-
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem,
+-                t2 as! AnyPostboxViewDataItem,
+-                t3 as! AnyPostboxViewDataItem,
+-                t4 as! AnyPostboxViewDataItem,
+-                t5 as! AnyPostboxViewDataItem,
+-                t6 as! AnyPostboxViewDataItem,
+-                t7 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result, T2.Result, T3.Result, T4.Result, T5.Result, T6.Result, T7.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result,
+-                    results[2] as! T2.Result,
+-                    results[3] as! T3.Result,
+-                    results[4] as! T4.Result,
+-                    results[5] as! T5.Result,
+-                    results[6] as! T6.Result,
+-                    results[7] as! T7.Result
+-                )
+-            }
+-        }
+-        
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem,
+-            T4: TelegramEngineDataItem,
+-            T5: TelegramEngineDataItem,
+-            T6: TelegramEngineDataItem,
+-            T7: TelegramEngineDataItem,
+-            T8: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3,
+-            _ t4: T4,
+-            _ t5: T5,
+-            _ t6: T6,
+-            _ t7: T7,
+-            _ t8: T8
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result,
+-                T4.Result,
+-                T5.Result,
+-                T6.Result,
+-                T7.Result,
+-                T8.Result
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem,
+-                t2 as! AnyPostboxViewDataItem,
+-                t3 as! AnyPostboxViewDataItem,
+-                t4 as! AnyPostboxViewDataItem,
+-                t5 as! AnyPostboxViewDataItem,
+-                t6 as! AnyPostboxViewDataItem,
+-                t7 as! AnyPostboxViewDataItem,
+-                t8 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result, T2.Result, T3.Result, T4.Result, T5.Result, T6.Result, T7.Result, T8.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result,
+-                    results[2] as! T2.Result,
+-                    results[3] as! T3.Result,
+-                    results[4] as! T4.Result,
+-                    results[5] as! T5.Result,
+-                    results[6] as! T6.Result,
+-                    results[7] as! T7.Result,
+-                    results[8] as! T8.Result
+-                )
+-            }
++
++        public func subscribe<T0: TelegramEngineDataItem, T1: TelegramEngineDataItem, each T: TelegramEngineDataItem>(_ t0: T0, _ t1: T1, _ more: repeat each T) -> Signal<(T0.Result, T1.Result, repeat (each T).Result), NoError> {
++            return self.postbox.first(self.view(t0, t1, repeat each more))
+         }
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem,
+-            T4: TelegramEngineDataItem,
+-            T5: TelegramEngineDataItem,
+-            T6: TelegramEngineDataItem,
+-            T7: TelegramEngineDataItem,
+-            T8: TelegramEngineDataItem,
+-            T9: TelegramEngineDataItem
+-
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3,
+-            _ t4: T4,
+-            _ t5: T5,
+-            _ t6: T6,
+-            _ t7: T7,
+-            _ t8: T8,
+-            _ t9: T9
+-
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result,
+-                T4.Result,
+-                T5.Result,
+-                T6.Result,
+-                T7.Result,
+-                T8.Result,
+-                T9.Result
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem,
+-                t2 as! AnyPostboxViewDataItem,
+-                t3 as! AnyPostboxViewDataItem,
+-                t4 as! AnyPostboxViewDataItem,
+-                t5 as! AnyPostboxViewDataItem,
+-                t6 as! AnyPostboxViewDataItem,
+-                t7 as! AnyPostboxViewDataItem,
+-                t8 as! AnyPostboxViewDataItem,
+-                t9 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result, T2.Result, T3.Result, T4.Result, T5.Result, T6.Result, T7.Result, T8.Result, T9.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result,
+-                    results[2] as! T2.Result,
+-                    results[3] as! T3.Result,
+-                    results[4] as! T4.Result,
+-                    results[5] as! T5.Result,
+-                    results[6] as! T6.Result,
+-                    results[7] as! T7.Result,
+-                    results[8] as! T8.Result,
+-                    results[9] as! T9.Result
+-                )
+-            }
++
++        public func get<T0: TelegramEngineDataItem, T1: TelegramEngineDataItem, each T: TelegramEngineDataItem>(_ t0: T0, _ t1: T1, _ more: repeat each T) -> Signal<(T0.Result, T1.Result, repeat (each T).Result), NoError> {
++            return self.view(t0, t1, repeat each more) |> take(1)
+         }
+-        
+-        public func subscribe<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem,
+-            T4: TelegramEngineDataItem,
+-            T5: TelegramEngineDataItem,
+-            T6: TelegramEngineDataItem,
+-            T7: TelegramEngineDataItem,
+-            T8: TelegramEngineDataItem,
+-            T9: TelegramEngineDataItem,
+-            T10: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3,
+-            _ t4: T4,
+-            _ t5: T5,
+-            _ t6: T6,
+-            _ t7: T7,
+-            _ t8: T8,
+-            _ t9: T9,
+-            _ t10: T10
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result,
+-                T4.Result,
+-                T5.Result,
+-                T6.Result,
+-                T7.Result,
+-                T8.Result,
+-                T9.Result,
+-                T10.Result
+-            ),
+-        NoError> {
+-            return self._subscribe(items: [
+-                t0 as! AnyPostboxViewDataItem,
+-                t1 as! AnyPostboxViewDataItem,
+-                t2 as! AnyPostboxViewDataItem,
+-                t3 as! AnyPostboxViewDataItem,
+-                t4 as! AnyPostboxViewDataItem,
+-                t5 as! AnyPostboxViewDataItem,
+-                t6 as! AnyPostboxViewDataItem,
+-                t7 as! AnyPostboxViewDataItem,
+-                t8 as! AnyPostboxViewDataItem,
+-                t9 as! AnyPostboxViewDataItem,
+-                t10 as! AnyPostboxViewDataItem
+-            ])
+-            |> map { results -> (T0.Result, T1.Result, T2.Result, T3.Result, T4.Result, T5.Result, T6.Result, T7.Result, T8.Result, T9.Result, T10.Result) in
+-                return (
+-                    results[0] as! T0.Result,
+-                    results[1] as! T1.Result,
+-                    results[2] as! T2.Result,
+-                    results[3] as! T3.Result,
+-                    results[4] as! T4.Result,
+-                    results[5] as! T5.Result,
+-                    results[6] as! T6.Result,
+-                    results[7] as! T7.Result,
+-                    results[8] as! T8.Result,
+-                    results[9] as! T9.Result,
+-                    results[10] as! T10.Result
+-                )
++
++        private func view<each T: TelegramEngineDataItem>(_ items: repeat each T) -> Signal<(repeat (each T).Result), NoError> {
++            var keys = Set<PostboxViewKey>()
++            repeat keys.formUnion(((each items) as! AnyPostboxViewDataItem).keys(data: self))
++            return self.postbox.combinedView(keys: Array(keys))
++            |> map { (views: CombinedView) -> (repeat (each T).Result) in
++                return (repeat self.value(of: each items, in: views))
              }
          }
-         public func get<T0: TelegramEngineDataItem>(_ t0: T0) -> Signal<T0.Result, NoError> {
--            return self.subscribe(t0)
-+            return self.inTurn.subscribe(t0)
-             |> take(1)
-         }
  
-@@ -652,7 +660,7 @@
-                 T1.Result
-             ),
-         NoError> {
+-        
+-        public func get<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result
+-            ),
+-        NoError> {
 -            return self.subscribe(t0, t1) |> take(1)
-+            return self.inTurn.subscribe(t0, t1) |> take(1)
-         }
-         
-         public func get<
-@@ -670,7 +678,7 @@
-                 T2.Result
-             ),
-         NoError> {
+-        }
+-        
+-        public func get<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result
+-            ),
+-        NoError> {
 -            return self.subscribe(t0, t1, t2) |> take(1)
-+            return self.inTurn.subscribe(t0, t1, t2) |> take(1)
-         }
-         
-         public func get<
-@@ -691,7 +699,7 @@
-                 T3.Result
-             ),
-         NoError> {
+-        }
+-        
+-        public func get<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result
+-            ),
+-        NoError> {
 -            return self.subscribe(t0, t1, t2, t3) |> take(1)
-+            return self.inTurn.subscribe(t0, t1, t2, t3) |> take(1)
-         }
-         
-         public func get<
-@@ -715,7 +723,7 @@
-                 T4.Result
-             ),
-         NoError> {
+-        }
+-        
+-        public func get<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem,
+-            T4: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3,
+-            _ t4: T4
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result,
+-                T4.Result
+-            ),
+-        NoError> {
 -            return self.subscribe(t0, t1, t2, t3, t4) |> take(1)
-+            return self.inTurn.subscribe(t0, t1, t2, t3, t4) |> take(1)
-         }
-         
-         public func get<
-@@ -742,7 +750,7 @@
-                 T5.Result
-             ),
-         NoError> {
+-        }
+-        
+-        public func get<
+-            T0: TelegramEngineDataItem,
+-            T1: TelegramEngineDataItem,
+-            T2: TelegramEngineDataItem,
+-            T3: TelegramEngineDataItem,
+-            T4: TelegramEngineDataItem,
+-            T5: TelegramEngineDataItem
+-        >(
+-            _ t0: T0,
+-            _ t1: T1,
+-            _ t2: T2,
+-            _ t3: T3,
+-            _ t4: T4,
+-            _ t5: T5
+-        ) -> Signal<
+-            (
+-                T0.Result,
+-                T1.Result,
+-                T2.Result,
+-                T3.Result,
+-                T4.Result,
+-                T5.Result
+-            ),
+-        NoError> {
 -            return self.subscribe(t0, t1, t2, t3, t4, t5) |> take(1)
-+            return self.inTurn.subscribe(t0, t1, t2, t3, t4, t5) |> take(1)
++        private func value<T: TelegramEngineDataItem>(of item: T, in views: CombinedView) -> T.Result {
++            return (item as! AnyPostboxViewDataItem)._extract(data: self, views: views.views) as! T.Result
          }
      }
  }
@@ -3556,26 +4037,6 @@
  
      func pollContext(for postbox: Postbox, create: Bool) -> PeerStoryPollContext? {
          self.lock.lock()
---- a/Sources/TelegramCore/TelegramEngine/Messages/StoryListContext.swift
-+++ b/Sources/TelegramCore/TelegramEngine/Messages/StoryListContext.swift
-@@ -342,7 +342,7 @@
-             if self.taskState.isRefreshScheduled {
-                 self.isLoading = true
-                 
--                self.stateDisposable = (postbox.combinedView(keys: [PostboxViewKey.storiesState(key: .subscriptions(subscriptionsKey))])
-+                self.stateDisposable = (postbox.combinedView(keys: [PostboxViewKey.storiesState(key: .subscriptions(subscriptionsKey))], keepsTurn: true)
-                 |> take(1)
-                 |> deliverOn(self.queue)).start(next: { [weak self] views in
-                     guard let `self` = self else {
-@@ -364,7 +364,7 @@
-             } else if self.taskState.isLoadMoreScheduled {
-                 self.isLoading = true
-                 
--                self.stateDisposable = (postbox.combinedView(keys: [PostboxViewKey.storiesState(key: .subscriptions(subscriptionsKey))])
-+                self.stateDisposable = (postbox.combinedView(keys: [PostboxViewKey.storiesState(key: .subscriptions(subscriptionsKey))], keepsTurn: true)
-                 |> take(1)
-                 |> deliverOn(self.queue)).start(next: { [weak self] views in
-                     guard let `self` = self else {
 --- a/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
 @@ -997,7 +997,6 @@
@@ -3609,31 +4070,8 @@
              return .generic
          }
          |> mapToSignal { result -> Signal<CreateGroupResult?, CreateGroupError> in
---- a/Sources/TelegramCore/TelegramEngine/Peers/RecentPeers.swift
-+++ b/Sources/TelegramCore/TelegramEngine/Peers/RecentPeers.swift
-@@ -249,7 +249,7 @@
- }
- 
- func _internal_recentlyUsedInlineBots(postbox: Postbox) -> Signal<[(Peer, Double)], NoError> {
--    return postbox.combinedView(keys: [.orderedItemList(id: Namespaces.OrderedItemList.CloudRecentInlineBots)])
-+    return postbox.combinedView(keys: [.orderedItemList(id: Namespaces.OrderedItemList.CloudRecentInlineBots)], keepsTurn: true)
-         |> take(1)
-         |> mapToSignal { view -> Signal<[(Peer, Double)], NoError> in
-             return postbox.transaction { transaction -> [(Peer, Double)] in
 --- a/Sources/TelegramCore/TelegramEngine/Peers/TelegramEnginePeers.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Peers/TelegramEnginePeers.swift
-@@ -358,9 +358,9 @@
-         }
- 
-         public func isHiddenByCollapsedCommunity(peerId: PeerId) -> Signal<Bool, NoError> {
--            return self.account.postbox.transaction { transaction -> Bool in
-+            return self.account.postbox.first(self.account.postbox.transaction { transaction -> Bool in
-                 return isPeerHiddenByCollapsedCommunity(transaction: transaction, peerId: peerId)
--            }
-+            })
-         }
- 
-         public func toggleCommunityPeerLink(communityId: PeerId, peerId: PeerId, action: CommunityPeerLinkAction) -> Signal<Never, CommunityPeerLinkError> {
 @@ -1317,7 +1317,7 @@
          }
  
@@ -3643,6 +4081,17 @@
                  // A cleared draft keeps when it was cleared, by the device's clock as a draft's timestamp is (the truth
                  // server's drafts, finding C'; owner, 2026-11-05: "Timestamp clears (Recommended)"): a server draft older
                  // than the clear does not undo it. A draft that stays empty keeps its earlier clear.
+--- a/Sources/TelegramCore/TelegramEngine/Stickers/TelegramEngineStickers.swift
++++ b/Sources/TelegramCore/TelegramEngine/Stickers/TelegramEngineStickers.swift
+@@ -176,7 +176,7 @@
+         }
+         
+         public func savedMessageTagData() -> Signal<SavedMessageTags?, NoError> {
+-            return self.account.postbox.combinedView(keys: [PostboxViewKey.cachedItem(_internal_savedMessageTagsCacheKey())])
++            return self.account.postbox.first(self.account.postbox.combinedView(keys: [PostboxViewKey.cachedItem(_internal_savedMessageTagsCacheKey())]))
+             |> mapToSignal { views -> Signal<SavedMessageTags?, NoError> in
+                 guard let views = views.views[PostboxViewKey.cachedItem(_internal_savedMessageTagsCacheKey())] as? CachedItemView else {
+                     return .single(nil)
 --- a/Sources/TelegramCore/Themes.swift
 +++ b/Sources/TelegramCore/Themes.swift
 @@ -3,7 +3,7 @@

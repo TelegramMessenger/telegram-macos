@@ -22,7 +22,9 @@ final class MapPictureTests: XCTestCase {
         let map = telegramMediaMapFromApiGeoPoint(point, title: nil, address: nil, provider: nil, venueId: nil, venueType: nil, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil, heading: nil)
         for map in [map, coded(map), coded(coded(map))] {
             XCTAssertEqual(map.accessHash, serverHash)
-            XCTAssertEqual([map.latitude, map.longitude, map.accuracyRadius], [52.52, 13.405, 50])
+            XCTAssertEqual(map.latitude, 52.52)
+            XCTAssertEqual(map.longitude, 13.405)
+            XCTAssertEqual(map.accuracyRadius, 50)
             XCTAssertTrue(map.isEqual(to: TelegramMediaMap(latitude: 52.52, longitude: 13.405, heading: nil, accuracyRadius: 50, venue: nil)), "the hash is not part of equality")
         }
         let empty = telegramMediaMapFromApiGeoPoint(.geoPointEmpty, title: nil, address: nil, provider: nil, venueId: nil, venueType: nil, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil, heading: nil)
@@ -45,7 +47,8 @@ final class MapPictureTests: XCTestCase {
 
     func testTheRequestIsWrittenToTheWireAndReadBackWhole() throws {
         for (width, height, zoom, scale, radius) in [(1024, 16, 20, 3, 7), (320, 120, 15, 2, 50), (320, 120, 15, 2, nil)] as [(Int32, Int32, Int32, Int32, Int32?)] {
-            let picture = try XCTUnwrap(resource(width: width, height: height, zoom: zoom, scale: scale, radius: radius)), buffer = Buffer()
+            let picture = try XCTUnwrap(resource(width: width, height: height, zoom: zoom, scale: scale, radius: radius))
+            let buffer = Buffer()
             picture.apiInputLocation.serialize(buffer, true)
             let reader = BufferReader(buffer)
             XCTAssertEqual(reader.readInt32(), -1625153079)

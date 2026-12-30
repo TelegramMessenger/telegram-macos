@@ -45,6 +45,7 @@ func testPostbox(_ folder: URL) -> Postbox? {
 }
 
 func history(of chat: ChatLocationInput, in postbox: Postbox) -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> {
-    postbox.aroundMessageHistoryViewForLocation(chat, anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: [], count: 10, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [],
-                                                tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .all, orderStatistics: [])
+    postbox.aroundMessageHistoryViewForLocation(chat, anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: [], count: 10,
+                                                fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [], tag: nil,
+                                                appendMessagesFromTheSameGroup: false, namespaces: .all, orderStatistics: [])
 }

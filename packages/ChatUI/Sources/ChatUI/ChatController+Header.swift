@@ -73,7 +73,7 @@ extension ChatController {
         follow(\.header.account, engine.data.subscribe(Items.Peer.Peer(id: context.peerId)))
         if mode != .scheduled && mode != .pinned {
             follow(\.header.notifications, engine.data.subscribe(Items.NotificationSettings.Global()) |> map { .init(toBeSynchronized: nil, remote: $0._asGlobalNotificationSettings()) })
-            follow(\.header.attachItems, engine.messages.attachMenuBotsUpdates())
+            follow(\.header.attachItems, awaited: false, engine.messages.attachMenuBotsUpdates())
             follow(\.header.playedEffects, ApplicationSpecificNotice.playedMessageEffects(accountManager: context.sharedContext.accountManager))
             follow(\.header.stars, context.starsContext.state)
             if mode == .history || mode.threadMode != nil {
@@ -81,7 +81,7 @@ extension ChatController {
                 if chatInteraction.hiddenChatsFloor == nil { follow(\.header.hasScheduled, awaited: false, hasScheduled) }
             }
             if peerId.namespace == Namespaces.Peer.CloudUser {
-                follow(\.header.shortcuts, engine.accountData.shortcutMessageList(onlyRemote: true) |> map(Optional.init))
+                follow(\.header.shortcuts, awaited: false, engine.accountData.shortcutMessageList(onlyRemote: true) |> map(Optional.init))
             }
         }
         if mode == .history, peerId.namespace == Namespaces.Peer.CloudUser {
