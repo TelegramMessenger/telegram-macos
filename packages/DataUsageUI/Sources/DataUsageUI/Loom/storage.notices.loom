@@ -1,0 +1,25 @@
+state result = nil
+
+func pad(number) = padStart("\(number)", 2, "0")
+func clock(total) = total < 3600 ? pad(floor(total / 60)) + ":" + pad(total % 60)
+    : "\(floor(total / 3600)):" + pad(floor(total / 60) % 60) + ":" + pad(total % 60)
+
+func spaceText(gigabytes) = l10n("System.MemoryWarning.Text",
+    gigabytes == 0 ? l10n("System.MemoryWarning.LessThen1GB") : l10n("System.MemoryWarning.FreeSpace", gigabytes))
+
+func voiceText(sent) = sent == nil ? l10n("System.MemoryWarning.VoiceLost")
+    : l10n("System.MemoryWarning.VoiceCut", clock(floor(sent)))
+
+func videoText(length, isSent) = length == nil ? l10n("System.MemoryWarning.VideoLost")
+    : l10n(isSent ? "System.MemoryWarning.VideoCut" : "System.MemoryWarning.VideoKept", clock(ceil(length)))
+
+func warning(kind, value, isSent) = [
+    "title": l10n("System.MemoryWarning.Header"),
+    "info": kind == "space" ? spaceText(value) : kind == "voice" ? voiceText(value) : videoText(value, isSent),
+    "ok": l10n("System.MemoryWarning.OK"),
+    "third": l10n("System.MemoryWarning.DataAndStorage")
+]
+
+on warn(kind, value, isSent) { result = warning(kind, value, isSent) }
+
+Spacer()
