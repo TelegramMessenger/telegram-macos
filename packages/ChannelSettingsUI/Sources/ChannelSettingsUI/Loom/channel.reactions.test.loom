@@ -211,3 +211,26 @@ test "another reaction in a channel without its own maximum doesn't lower the ma
     advance(1)
     expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"]], "maxReactionCount": 11, "starsAllowed": false]])
 }
+
+test "returning the maximum slider to the default limit leaves no unsaved draft" {
+    set(peerId: "100", allowed: [["builtin": "👍"]], maximum: nil, paid: false, paidId: "90", available: [["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true]])
+    handle("change", args: ["available"])
+    expect(!hasDraft())
+    handle("select", args: ["max_limit", 2])
+    expect(hasDraft())
+    handle("select", args: ["max_limit", 10])
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("ui.request", args: [["opened", [["builtin": "👍"]], 11, false]], count: 1)
+}
+
+test "toggling reactions back off after moving the maximum slider leaves no unsaved draft" {
+    set(peerId: "100", allowed: "empty", maximum: nil, paid: false, paidId: "90", available: [["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true]])
+    handle("change", args: ["available"])
+    expect(!enabled && !hasDraft())
+    tap("enabled")
+    handle("select", args: ["max_limit", 3])
+    expect(hasDraft())
+    tap("enabled")
+    expect(!hasDraft())
+}

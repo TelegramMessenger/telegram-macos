@@ -247,7 +247,7 @@ SettingsPage(sections: [
                                     ReactionTitle(reaction: reaction)
                                     Spacer()
                                     RowSwitch(on: allRowsSelected() || contains(selected, selectionKey(reaction.id)))
-                                }.onTap { if hasPicker { emit("removeReaction", reaction.id) } else if !saving { toggleReaction(reaction.id) } }
+                                }.onTap { if !saving { toggleReaction(reaction.id) } }
                             }
                         }
                     }
