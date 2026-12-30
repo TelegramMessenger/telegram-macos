@@ -73,8 +73,8 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 func previewSample() = [
     "messages": [
-        ["id": 0, "author": 0, "text": l10n("SelectColor.Message1"), "time": 18 * 3600 + 18 * 60, "incoming": false, "hidden": true, "group": 0],
-        ["id": 1, "author": 0, "text": l10n("SelectColor.Message2"), "time": 18 * 3600 + 20 * 60, "incoming": true, "replyTo": 0, "group": 0,
+        ["id": 0, "author": 0, "text": l10n("SelectColor.Message1"), "time": 18 * 3600 + 18 * 60, "incoming": false, "hidden": true],
+        ["id": 1, "author": 0, "text": l10n("SelectColor.Message2"), "time": 18 * 3600 + 20 * 60, "incoming": true, "replyTo": 0,
          "webpage": ["type": "photo", "title": l10n("SelectColor.Message2.Preview.Title"), "text": l10n("SelectColor.Message2.Preview.Text")]]
     ],
     "textInset": 28,
