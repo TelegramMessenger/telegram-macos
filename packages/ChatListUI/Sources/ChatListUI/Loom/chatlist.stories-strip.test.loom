@@ -272,6 +272,41 @@ test "a vertical gesture, a mouse wheel and a gesture beside the strip pull noth
     expect(pull == nil)
 }
 
+test "a mouse wheel stops at the ends of the open row" {
+    scenario("crowd")
+    handle("windowInput", args: ["scroll", 0, 1, "", false, true, false])
+    expect(holdsWheel)
+    handle("windowInput", args: ["scroll", 0, -1, "", false, true, false])
+    expect(!holdsWheel)
+    scroll(600, id: "story-strip")
+    handle("windowInput", args: ["scroll", 0, -1, "", false, true, false])
+    expect(!holdsWheel)
+    scroll(to: 2110, id: "story-strip")
+    handle("windowInput", args: ["scroll", 0, -1, "", false, true, false])
+    expect(holdsWheel)
+    handle("windowInput", args: ["scroll", -1, 0, "", false, true, false])
+    expect(holdsWheel)
+    handle("windowInput", args: ["scroll", 0, 1, "", false, true, false])
+    expect(!holdsWheel)
+    handle("windowInput", args: ["scroll", 1, 0, "", false, true, false])
+    expect(!holdsWheel)
+}
+
+test "the wheel goes past a closed row, a row that fits, a trackpad and the space beside the row" {
+    scenario("crowd")
+    handle("windowInput", args: ["scroll", 0, 1, "", false, false, false])
+    expect(!holdsWheel)
+    handle("windowInput", args: ["scroll", 0, 1, "began", true, true, false])
+    expect(!holdsWheel)
+    handle("resize", args: [300, 30, 0, false])
+    handle("windowInput", args: ["scroll", 0, 1, "", false, true, false])
+    expect(!holdsWheel)
+    handle("resize", args: [300, 66, 1, false])
+    handle("show", args: [[stories[0], stories[1]], false])
+    handle("windowInput", args: ["scroll", 0, 1, "", false, true, false])
+    expect(!holdsWheel)
+}
+
 test "the hole for the plus lies under it in both directions" {
     expect(composerAvatarMask(52, false).path == ellipse(0, 0, 26) + ellipse(34 - 1 / backingScale, 33 - 1 / backingScale, 9 + 1 / backingScale))
     expect(composerAvatarMask(52, true).path == ellipse(0, 0, 26) + ellipse(-1 / backingScale, 33 - 1 / backingScale, 9 + 1 / backingScale))
