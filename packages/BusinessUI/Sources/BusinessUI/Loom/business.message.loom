@@ -307,7 +307,7 @@ SettingsPage(sections: [
             }
         } else {
             Card(trailing: 0) {
-                StepSliderRow(value: draft.period / 7 - 1, steps: map([7, 14, 21, 28], days => l10n("Business.GreetingMessage.NoActivity.Days_other", days)), id: "period").id("period")
+                StepSliderRow(value: draft.period / 7 - 1, steps: map([7, 14, 21, 28], days => l10n("Business.GreetingMessage.NoActivity.Days_other", days)), id: "period", label: l10n("Business.GreetingMessage.NoActivity.Title")).id("period")
             }
             Footer(text: l10n("Business.GreetingMessage.NoActivity.Info"))
         }

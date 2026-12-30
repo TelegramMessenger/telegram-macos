@@ -369,7 +369,7 @@ ZStack(alignment: .bottom) {
                     if data.peer == "" {
                         Header(text: l10n("StorageUsage.Limit.Header"))
                         Card(trailing: 0) {
-                            StepControl(variant: .quota, value: limitIndex(data.limit), steps: ["5GB", "16GB", "32GB", l10n("StorageUsage.Limit.NoLimit")], id: "limit").id("limit").accessibility(l10n("StorageUsage.Limit.Header"))
+                            StepControl(variant: .quota, value: limitIndex(data.limit), steps: ["5GB", "16GB", "32GB", l10n("StorageUsage.Limit.NoLimit")], id: "limit", label: l10n("StorageUsage.Limit.Header")).id("limit")
                         }
                         Footer(text: l10n("StorageUsage.Limit.InfoUpdated"))
                         SectionGap()

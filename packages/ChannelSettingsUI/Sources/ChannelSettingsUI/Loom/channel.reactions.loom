@@ -292,7 +292,7 @@ FillFormPage(sections: [
         ["kind": "switch", "id": "stars_allowed", "title": l10n("ChannelReactions.EnableStars"), "on": contains(selected(), paidId), "enabled": canSave]]]
 ]) {
     slot row(r) {
-        StepSliderRow(value: reactionLimit() - 1, steps: map(range(1, limit + 1), step => str(step)), id: "max_limit").id("max_limit")
+        StepSliderRow(value: reactionLimit() - 1, steps: map(range(1, limit + 1), step => str(step)), id: "max_limit", label: l10n("ChannelReactions.MaxCount.Title")).id("max_limit")
     }
     slot section(s) {
         let level = boostLevel()
