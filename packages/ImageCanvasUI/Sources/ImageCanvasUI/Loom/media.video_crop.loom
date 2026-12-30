@@ -157,6 +157,14 @@ on rotate() {
     emit("place", rotatedCrop(selectedCrop()))
 }
 
+on key(name) {
+    if name == "cmdR" {
+        emit("rotate")
+    } else {
+        ui.pass()
+    }
+}
+
 on mirror() {
     mirrored = !mirrored
     emit("place", mirroredCrop(selectedCrop()))
