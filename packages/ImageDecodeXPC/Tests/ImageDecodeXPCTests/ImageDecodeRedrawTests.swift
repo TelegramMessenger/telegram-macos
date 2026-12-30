@@ -27,6 +27,14 @@ final class ImageDecodeRedrawTests: XCTestCase {
         wait(for: [done], timeout: 5)
     }
 
+    private func assertRedrawReleases(_ client: ImageDecodeClient, _ pictures: [(Data, ImageDecodeOptions)], line: UInt = #line) {
+        XCTAssertEqual(onBackground(timeout: 10) {
+            ImageDecodeRedraw.perform { pictures.allSatisfy { client.decodeSynchronously($0.0, options: $0.1)?.image != nil } ? true : nil }
+        }, true, line: line)
+        waitUntil { client.cachedCost == 0 }
+        XCTAssertEqual(client.cachedCost, 0, line: line)
+    }
+
     private func settle() { RunLoop.current.run(until: Date().addingTimeInterval(0.3)) }
 
     func testDrawsReleasePrefetchedAndColdDecodesButPreserveOutsideAndCancelledHits() {
@@ -35,21 +43,11 @@ final class ImageDecodeRedrawTests: XCTestCase {
         let thumb = (makePhotoPayload(2, count: 2_000), ImageDecodeOptions(maxPixelSize: 150, transform: false))
         prefetch(client, [full, thumb])
         XCTAssertGreaterThan(client.cachedCost, 640 * 480 * 4)
-        XCTAssertEqual(onBackground(timeout: 10) {
-            ImageDecodeRedraw.perform { () -> Bool? in
-                guard client.decodeSynchronously(full.0, options: full.1)?.image != nil,
-                      client.decodeSynchronously(thumb.0, options: thumb.1)?.image != nil else { return nil }
-                return true
-            }
-        }, true)
-        waitUntil { client.cachedCost == 0 }
-        XCTAssertEqual(client.cachedCost, 0)
+        assertRedrawReleases(client, [full, thumb])
         XCTAssertEqual(service.callCount, 2)
 
         let cold = (makePhotoPayload(3), ImageDecodeOptions(maxPixelSize: 512))
-        XCTAssertNotNil(onBackground(timeout: 10) { ImageDecodeRedraw.perform { client.decodeSynchronously(cold.0, options: cold.1)?.image } })
-        waitUntil { client.cachedCost == 0 }
-        XCTAssertEqual(client.cachedCost, 0)
+        assertRedrawReleases(client, [cold])
         XCTAssertEqual(service.callCount, 3)
 
         let outside = (makePhotoPayload(4), ImageDecodeOptions(maxPixelSize: 512))
@@ -84,15 +82,7 @@ final class ImageDecodeRedrawTests: XCTestCase {
         XCTAssertTrue(missedAttempt.missed)
         settle()
         XCTAssertEqual(client.cachedCost, cost)
-        XCTAssertEqual(onBackground(timeout: 10) {
-            ImageDecodeRedraw.perform { () -> Bool? in
-                guard client.decodeSynchronously(cached.0, options: cached.1)?.image != nil,
-                      client.decodeSynchronously(missing.0, options: missing.1)?.image != nil else { return nil }
-                return true
-            }
-        }, true)
-        waitUntil { client.cachedCost == 0 }
-        XCTAssertEqual(client.cachedCost, 0)
+        assertRedrawReleases(client, [cached, missing])
         XCTAssertEqual(service.callCount, 2)
 
         let hit = (makePhotoPayload(8, count: 4_000), ImageDecodeOptions(maxPixelSize: 300))

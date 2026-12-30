@@ -269,7 +269,6 @@ impl Budget {
             let [resources, parent] = self.host.values(Ask::Ancestor(ancestor.handle)).await?;
             if let Value::Dictionary(resources) = resources {
                 self.dictionary(resources, 0, false, false).await?;
-                break;
             }
             if inherited.len() > MAXIMUM_DEPTH {
                 return Err(Refusal::Limit);
@@ -358,7 +357,7 @@ impl Budget {
             _ => (false, false),
         };
         let image = inline_bytes.is_some() || is_image;
-        if !image
+        if inline_bytes.is_none()
             && (content || is_form || pattern == Value::Integer(1))
             && self.content_identities.insert(stream.identity)
         {

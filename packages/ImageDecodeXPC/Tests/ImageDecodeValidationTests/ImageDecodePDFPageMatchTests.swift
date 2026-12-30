@@ -131,6 +131,8 @@ final class ImageDecodePDFPageMatchTests: XCTestCase {
         let hidden = ImageDecodePDFStreamScan.hiddenFilter
         XCTAssertEqual(match(page("Filter"), page(hidden)), [Data("abc".utf8)])
         XCTAssertNil(match(page("Filter"), page(hidden, parents: 1)))
+        func nested(_ filter: String) -> Node { Node([("Resources", .dictionary(Node())), ("Parent", .dictionary(page(filter)))]) }
+        XCTAssertEqual(match(nested("Filter"), nested(hidden)), [Data("abc".utf8)])
         XCTAssertNil(match(page("Filter", parents: 64), page(hidden, parents: 64)))
         XCTAssertNotNil(match(page("Filter", parents: 63), page(hidden, parents: 63)))
     }
