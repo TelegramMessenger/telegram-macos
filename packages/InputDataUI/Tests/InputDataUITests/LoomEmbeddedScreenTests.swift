@@ -104,6 +104,8 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let queue = DispatchQueue(label: "loom.embedded.export-test")
         let gate = DispatchSemaphore(value: 0)
         queue.async { gate.wait() }
+        var gateSignaled = false
+        defer { if !gateSignaled { gate.signal() } }
         let previousQueue = LoomScreenSource.exportQueueForTesting
         LoomScreenSource.exportQueueForTesting = queue
         defer { LoomScreenSource.exportQueueForTesting = previousQueue }
@@ -114,6 +116,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let exported = root.appendingPathComponent("\(id).default.loom")
         XCTAssertFalse(FileManager.default.fileExists(atPath: exported.path))
         gate.signal()
+        gateSignaled = true
         queue.sync {}
         XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), sourceText)
     }
