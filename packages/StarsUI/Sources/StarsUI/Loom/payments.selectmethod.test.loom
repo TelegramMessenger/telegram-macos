@@ -16,3 +16,31 @@ test "a new card closes the modal and asks checkout for the card form" {
     tap("addNew")
     expectCall("ui.done", args: ["addNew"], count: 1)
 }
+
+test "a second press on a new card asks checkout for one card form" {
+    set(methods: [])
+    tap("addNew")
+    tap("addNew")
+    expectCall("ui.done", args: ["addNew"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a saved card that is pressed twice is chosen once, and no other answer follows it" {
+    set(methods: [["title": "Visa *4242", "kind": "savedCredentials"], ["title": "Provider", "kind": "other"]])
+    tap("0")
+    tap("0")
+    tap("addNew")
+    tap("1")
+    expectCall("ui.done", args: [["select", 0]], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.publish", count: 0)
+}
+
+test "a provider can be opened again while the modal stays open" {
+    set(methods: [["title": "Visa *4242", "kind": "savedCredentials"], ["title": "Provider", "kind": "other"]])
+    tap("1")
+    tap("1")
+    expectCall("ui.publish", args: [["provider", 1]], count: 2)
+    tap("0")
+    expectCall("ui.done", args: [["select", 0]], count: 1)
+}
