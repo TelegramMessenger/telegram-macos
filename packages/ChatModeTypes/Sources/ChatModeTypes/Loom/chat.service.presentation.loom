@@ -276,15 +276,23 @@ func topicChangeText(author, byAccount, change, marker) {
     : byAccount ? l10n("Chat.Service.Group.TopicEdited.You.Title", title) : l10n("Chat.Service.Group.TopicEdited.Title", author, title)
 }
 
+func topicMessageText(f, change, name, marker) {
+    return f.created ? marker != nil ? l10n("Chat.Service.Group.TopicCreated.Icon", marker, shortTopicTitle(name))
+        : l10n("Chat.Service.Group.TopicCreated", name, name)
+        : topicChangeText(name, f.byAccount, change, marker)
+}
+
 on topic(f) {
     let change = first(f.changes)
     let icon = f.created ? f.icon : change.kind == "icon" ? change.value : nil
     let marker = icon != nil ? "~~\(icon)~~" : nil
-    let text = f.created ? marker != nil ? l10n("Chat.Service.Group.TopicCreated.Icon", marker, shortTopicTitle(f.title))
-        : l10n("Chat.Service.Group.TopicCreated", f.title, f.title)
-        : topicChangeText(f.author, f.byAccount, change, marker)
-    let position = marker != nil ? indexOf(text, marker) : -1
-    let start = position >= 0 ? utf16(substring(text, 0, position)) : nil
+    let name = f.created ? f.title : f.author
+    let text = topicMessageText(f, change, name, marker)
+    // Keep the original text. Mask matching names only to locate the icon at the same UTF-16 offset.
+    let probe = marker != nil && contains(name, marker)
+        ? topicMessageText(f, change, replace(name, "~", "_"), marker) : text
+    let position = marker != nil ? indexOf(probe, marker) : -1
+    let start = position >= 0 ? utf16(substring(probe, 0, position)) : nil
     output = ["text": text, "created": f.created, "icon": icon,
         "iconStart": start, "iconLength": start != nil ? utf16(marker) : nil]
 }
