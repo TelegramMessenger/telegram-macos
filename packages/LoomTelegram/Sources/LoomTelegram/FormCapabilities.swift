@@ -103,6 +103,7 @@ public struct LoomMenuSlider: Equatable {
 
 public struct LoomMenuEvents: Equatable {
     public let open, close, slide, more: String?
+    public let token: Value?
 
     public init(_ options: Value) {
         func name(_ key: String) -> String? {
@@ -114,6 +115,7 @@ public struct LoomMenuEvents: Equatable {
         close = name("close")
         slide = name("slide")
         more = name("more")
+        token = (options.fields ?? [:])["token"]
     }
 }
 

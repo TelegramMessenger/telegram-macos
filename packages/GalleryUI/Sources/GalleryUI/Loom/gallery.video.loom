@@ -57,7 +57,6 @@ state idleTimer = nil
 state idleDeferredByMenu = false
 state optionsMenuOpened = false
 state adMenuOpened = false
-state adMenuPending = []
 state adMenuActive = []
 state adGeneration = 0
 state adTimer = nil
@@ -224,8 +223,8 @@ on adMenu() {
     if hasAd() {
         let generation = data.ad.generation
         menuAd = generation
-        adMenuPending = adMenuPending + [generation]
-        ui.menu("adMenuPick", adMenuItems(), "", ["open": "adMenuOpen", "close": "adMenuClose"])
+        let options = ["open": "adMenuOpen", "close": "adMenuClose"] + (generation == nil ? [:] : ["token": generation])
+        ui.menu("adMenuPick", adMenuItems(), "", options)
     }
 }
 
@@ -255,9 +254,8 @@ on adChanged(ad, now, shortest, longest) {
     }
 }
 
-on adMenuOpen() {
-    let generation = first(adMenuPending) ?? (hasAd() ? data.ad.generation : nil)
-    if count(adMenuPending) > 0 { adMenuPending = slice(adMenuPending, 1, count(adMenuPending)) }
+on adMenuOpen(token) {
+    let generation = token ?? (hasAd() ? data.ad.generation : nil)
     adMenuActive = adMenuActive + [generation]
     if generation != nil { emit("adHeldFor", app.now(), generation) }
     if count(adMenuActive) == 1 {
@@ -265,9 +263,10 @@ on adMenuOpen() {
     }
 }
 
-on adMenuClose() {
-    let generation = first(adMenuActive)
-    if count(adMenuActive) > 0 { adMenuActive = slice(adMenuActive, 1, count(adMenuActive)) }
+on adMenuClose(token) {
+    let generation = token ?? first(adMenuActive)
+    let index = findIndex(adMenuActive, item => item == generation)
+    if index >= 0 { adMenuActive = slice(adMenuActive, 0, index) + slice(adMenuActive, index + 1, count(adMenuActive)) }
     if count(adMenuActive) == 0 {
         adMenuOpened = false
         if generation != nil { emit("adReleasedFor", app.now(), generation) }

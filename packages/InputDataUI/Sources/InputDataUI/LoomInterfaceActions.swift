@@ -287,10 +287,11 @@ public enum LoomInterfaceActions {
         }
         viewAction("ui.menu", count: 2) { view, args, call in
             let placement = args.count > 3 ? args[3] : .null, events = LoomMenuEvents(placement)
+            let callbackArguments = events.token.map { [$0] } ?? []
             host.show(LoomMenuItem.parse(args[1]), in: view, call, placement: placement, hover: text(args, 2).map { name in { call.send(name, [$0]) } },
                          slide: events.slide.map { name in { item, value, final in call.send(name, [item.reply, .double(value), .bool(final)]) } } ?? slider(call),
-                         open: events.open.map { name in { call.send(name, []) } },
-                         close: events.close.map { name in { call.send(name, []) } },
+                         open: events.open.map { name in { call.send(name, callbackArguments) } },
+                         close: events.close.map { name in { call.send(name, callbackArguments) } },
                          more: events.more.map { name in { call.send(name, [$0]) } }) { call.send(args[0].text, [$0]) }
         }
         viewAction("ui.menuUpdate", count: 1) { view, args, _ in view.updateMenu(LoomMenuItem.parse(args[0]), hasIcon: LoomAppMenuHooks.hasIcon) }
