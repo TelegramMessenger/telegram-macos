@@ -24,8 +24,11 @@ state pending = nil
 state saving = false
 state bar = ["title": "Affiliate.Start", "enabled": true]
 
-func durations() = [1, 3, 6, 12, 24, 36, affiliateLifetime()]
-func durationTitle(v) = v == affiliateLifetime() ? "∞" : v < 12 ? "\(v)m" : "\(floor(v / 12))y"
+func durations() {
+    let presets = [1, 3, 6, 12, 24, 36, affiliateLifetime()]
+    return (data.minDuration ?? 0) > 0 && !contains(presets, data.minDuration) ? sort(presets + [data.minDuration]) : presets
+}
+func durationTitle(v) = v == affiliateLifetime() ? "∞" : v < 12 || v % 12 != 0 ? "\(v)m" : "\(floor(v / 12))y"
 func lowest() = max(10, minimumConfig ?? 10)
 func highest() = max(lowest() + 10, maximumConfig ?? 800)
 func position(permille) = max(0, min(1000, ceil((permille - lowest()) * 1000 / (highest() - lowest()))))
