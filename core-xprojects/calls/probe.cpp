@@ -4,7 +4,9 @@
 #include <iostream>
 
 #include "AudioDeviceHelper.h"
+#include "GroupScenarios.h"
 #include "StaticThreads.h"
+#include "VideoCaptureInterfaceImpl.h"
 #include "api/audio/create_audio_device_module.h"
 #include "api/environment/environment_factory.h"
 #include "api/video/i420_buffer.h"
@@ -23,6 +25,8 @@
 #include "rtc_base/win32_socket_init.h"
 #else
 #include "modules/portal/pipewire_utils.h"
+#include "pc/video_track_source_proxy.h"
+#include "platform/tdesktop/VideoCapturerTrackSource.h"
 #endif
 
 using webrtc::AudioDeviceModule;
@@ -290,6 +294,40 @@ static bool startsWithChosenDevices() {
     return headset->microphone == 1 && headset->speakers == 1;
 }
 
+#ifndef _WIN32
+static bool sendsSmallPicture(bool usesReferenceEngine) {
+    const CallEngineID camera = call_engine_capturer("desktop_capturer_screen_-1");
+    const auto interface = call_engine::registry<call_engine::Capturer>().find(camera)->interface;
+    const auto sink = tgcalls::StaticThreads::getMediaThread()->BlockingCall([&] {
+        const auto source = static_cast<tgcalls::VideoCaptureInterfaceImpl *>(interface.get())->object()->getSyncAssumingSameThread()->source();
+        return static_cast<tgcalls::VideoCapturerTrackSource *>(static_cast<webrtc::VideoTrackSourceProxy *>(source.get())->internal())->sink();
+    });
+    const auto picture = webrtc::I420Buffer::Create(1280, 720);
+    webrtc::I420Buffer::SetBlack(picture.get());
+    group_scenarios::Room room({usesReferenceEngine, usesReferenceEngine}, false, {camera});
+    if (!room.run(20, [&] { return room.members[0].isConnected && room.members[1].isConnected; })) {
+        return false;
+    }
+    room.showVideo(0, 1);
+    const CallEngineID video = call_engine_video(room.members[1].group, "0");
+    CallEngineFrameInfo info = {};
+    int tick = 0, frames = 0;
+    room.run(20, [&] {
+        if (tick++ % 3 == 0) {
+            sink->OnFrame(webrtc::VideoFrame::Builder().set_video_frame_buffer(picture).set_timestamp_us(webrtc::TimeMicros()).build());
+        }
+        while (call_engine_next_frame(video, &info)) {
+            frames++;
+        }
+        return frames >= 10;
+    });
+    call_engine_set_capturer(room.members[0].group, 0);
+    call_engine_close(video);
+    call_engine_close(camera);
+    return frames >= 10 && info.width == 320 && info.height == 180;
+}
+#endif
+
 int main() {
 #ifdef _WIN32
     const webrtc::ScopedCOMInitializer com(webrtc::ScopedCOMInitializer::kMTA);
@@ -324,6 +362,13 @@ int main() {
         std::cerr << "a video chat starts without the chosen microphone or speakers" << std::endl;
         return 1;
     }
+#ifndef _WIN32
+    call_engine_decode_here();
+    if (!sendsSmallPicture(false) || !sendsSmallPicture(true)) {
+        std::cerr << "a camera in a video chat sends no small picture" << std::endl;
+        return 1;
+    }
+#endif
     tgcalls::Register<tgcalls::InstanceV2Impl>();
     tgcalls::Register<tgcalls::InstanceV2ReferenceImpl>();
     tgcalls::Register<tgcalls::InstanceV2CompatImpl>();
