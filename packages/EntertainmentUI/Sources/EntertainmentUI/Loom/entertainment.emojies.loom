@@ -230,6 +230,8 @@ on willAppear() {
 }
 on willDisappear() {
     cursor = nil
+    inserting = false
+    inserted = false
     hoveredCell = ""
     emojiPanel.mediaVisibility("willDisappear")
 }
