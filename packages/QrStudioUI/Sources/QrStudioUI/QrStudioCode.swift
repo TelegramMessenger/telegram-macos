@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 
 private let qrStudioCodeTrace = LoomMotionPlan("qr.code", bundle: .module)
 
