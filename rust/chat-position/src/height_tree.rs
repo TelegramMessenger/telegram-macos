@@ -622,10 +622,8 @@ impl HeightTree {
                     break;
                 }
                 rem -= s;
-                index += p.sizes[i] as usize
-                    + p.sizes[i + 1] as usize
-                    + p.sizes[i + 2] as usize
-                    + p.sizes[i + 3] as usize;
+                index +=
+                    p.sizes[i] as usize + p.sizes[i + 1] as usize + p.sizes[i + 2] as usize + p.sizes[i + 3] as usize;
                 i += 4;
             }
             let mut found = false;
@@ -980,6 +978,14 @@ impl HeightTree {
             self.refresh_ancestors_from(leaf_id, 0, parent);
         }
         true
+    }
+
+    pub(crate) fn key_at_index(&self, index: usize) -> Option<RowKey> {
+        if index >= self.total_count {
+            return None;
+        }
+        let (leaf, slot) = self.leaf_slot_at_index(index)?;
+        Some(self.key_at(NodeLoc { leaf, slot: slot as u8 }))
     }
 
     fn leaf_slot_at_index(&self, target: usize) -> Option<(u32, usize)> {
@@ -2111,7 +2117,13 @@ mod tests {
         let mut tree = HeightTree::with_capacity(64);
         let mut rows = Vec::with_capacity(300);
         for i in 0..300i64 {
-            rows.push(RowSpec::new(RowKey(i + 1), 20 + (i % 7) * 15, RowFlags::EMPTY, HistoryOrder::new(i + 1, 0), false));
+            rows.push(RowSpec::new(
+                RowKey(i + 1),
+                20 + (i % 7) * 15,
+                RowFlags::EMPTY,
+                HistoryOrder::new(i + 1, 0),
+                false,
+            ));
         }
         tree.replace_all(&rows);
         assert_eq!(tree.verify_invariants(), Ok(()));

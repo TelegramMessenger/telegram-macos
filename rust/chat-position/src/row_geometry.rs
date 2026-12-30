@@ -192,6 +192,11 @@ impl RowGeometry {
         Some(self.storage.top_of(loc))
     }
 
+    pub(crate) fn height_and_order(&self, key: RowKey) -> Option<(Px, HistoryOrder)> {
+        let loc = self.storage.locate(key)?;
+        Some((self.storage.height_at(loc), self.storage.order_at(loc)))
+    }
+
     #[inline]
     pub fn height_px(&self, key: RowKey) -> Option<Px> {
         let loc = self.storage.locate(key)?;
@@ -214,6 +219,11 @@ impl RowGeometry {
     pub fn row_at(&self, y: Px) -> Option<RowHit> {
         let (loc, top, index) = self.storage.loc_at_y(y)?;
         Some(self.make_hit(loc, top, index))
+    }
+
+    #[inline]
+    pub(crate) fn key_at_index(&self, index: usize) -> Option<RowKey> {
+        self.storage.key_at_index(index)
     }
 
     #[inline]

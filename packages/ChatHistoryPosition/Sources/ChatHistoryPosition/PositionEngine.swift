@@ -98,12 +98,18 @@ public final class PositionEngine {
         }
     }
 
-    public func apply(_ transaction: PositionTransaction, snapshot s: Snapshot) -> Decision {
-        inputBuffer.removeAll(keepingCapacity: true)
-        PositionCodec.appendSnapshot(s, to: &inputBuffer)
-        PositionCodec.appendTransaction(transaction, to: &inputBuffer)
-        guard telegram_chat_position_apply(box.id, inputBuffer, inputBuffer.count * 8, &outputBuffer, outputBuffer.count * 8) == TELEGRAM_RUST_DONE else {
-            return unanswered()
+    public func apply(_ transaction: PositionTransaction, snapshot: Snapshot, retryWithWindow: (() -> [RowSpec])? = nil) -> Decision {
+        func send(_ tx: PositionTransaction) -> Bool {
+            inputBuffer.removeAll(keepingCapacity: true)
+            PositionCodec.appendSnapshot(snapshot, to: &inputBuffer)
+            PositionCodec.appendTransaction(tx, to: &inputBuffer)
+            return telegram_chat_position_apply(box.id, inputBuffer, inputBuffer.count * 8, &outputBuffer, outputBuffer.count * 8) == TELEGRAM_RUST_DONE
+        }
+        if !send(transaction) {
+            guard case .changes = transaction.rows, let retryWithWindow else { return unanswered() }
+            var retry = transaction
+            retry.rows = .window(retryWithWindow())
+            guard send(retry) else { return unanswered() }
         }
         return readDecision()
     }
@@ -146,7 +152,12 @@ public final class PositionEngine {
         if let lines = decoded.lines {
             currentLines = lines
         }
-        return decoded.decision
+        var decision = decoded.decision
+        let end = start == 0 ? words.count : 1 + Int(words[0])
+        if cursor < end {
+            decision.removedKeys = words[cursor..<end].map { RowKey(Int64(bitPattern: $0)) }
+        }
+        return decision
     }
 }
 
@@ -187,11 +198,13 @@ enum PositionCodec {
     static func appendRowSpec(_ spec: RowSpec, to w: inout [UInt64]) {
         w.append(UInt64(bitPattern: spec.key.raw))
         w.append(UInt64(bitPattern: spec.heightPx))
-        w.append(UInt64(bitPattern: spec.order.major))
-        let packed = UInt64(UInt32(bitPattern: spec.order.minor))
-            | (UInt64(spec.flags.rawValue) << 32)
-            | (spec.isArrival ? (1 << 40) : 0)
+        w.append(UInt64(bitPattern: spec.order?.major ?? 0))
+        var packed = UInt64(spec.flags.rawValue) << 32
+        if let order = spec.order {
+            packed |= UInt64(UInt32(bitPattern: order.minor)) | (1 << 40)
+        }
         w.append(packed)
+        appendLocation(spec.location, to: &w)
     }
 
     static func appendLocation(_ location: ChangeLocation, to w: inout [UInt64]) {
@@ -201,16 +214,6 @@ enum PositionCodec {
         case .at(let y): w.append(2); w.append(UInt64(bitPattern: y))
         case .whole: w.append(3)
         case .reflow: w.append(4)
-        }
-    }
-
-    static func appendInsertPoint(_ point: InsertPoint, to w: inout [UInt64]) {
-        switch point {
-        case .start: w.append(0)
-        case .end: w.append(1)
-        case .index(let i): w.append(2); w.append(UInt64(bitPattern: Int64(i)))
-        case .after(let k): w.append(3); w.append(UInt64(bitPattern: k.raw))
-        case .before(let k): w.append(4); w.append(UInt64(bitPattern: k.raw))
         }
     }
 
@@ -229,67 +232,35 @@ enum PositionCodec {
 
     static func appendTransaction(_ tx: PositionTransaction, to w: inout [UInt64]) {
         var header = UInt64(tx.cause.rawValue)
-        switch tx.animation {
-        case .structural: break
-        case .instant: header |= 1 << 8
-        case .curve: header |= 2 << 8
-        }
-        if let window = tx.window {
-            header |= 1 << 10
-            if window.containsOldest { header |= 1 << 11 }
-            if window.containsNewest { header |= 1 << 12 }
-        }
-        if tx.lines != nil { header |= 1 << 13 }
-        if tx.linesCurve != nil { header |= 1 << 14 }
+        if !tx.animated { header |= 1 << 8 }
+        if tx.window.containsOldest { header |= 1 << 9 }
+        if tx.window.containsNewest { header |= 1 << 10 }
+        if tx.lines != nil { header |= 1 << 11 }
+        if case .changes = tx.rows { header |= 1 << 12 }
+        if tx.allowArrivals { header |= 1 << 13 }
         w.append(header)
-        w.append(UInt64(tx.ops.count))
         w.append(UInt64(tx.intents.count))
         w.append(UInt64(tx.resolutions.count))
-        if case .curve(let curve) = tx.animation { appendCurve(curve, to: &w) }
         if let lines = tx.lines { appendLines(lines, to: &w) }
-        if let linesCurve = tx.linesCurve { appendCurve(linesCurve, to: &w) }
-        for op in tx.ops {
-            switch op {
-            case .insert(let rows, let at):
-                w.append(0)
-                appendInsertPoint(at, to: &w)
-                w.append(UInt64(rows.count))
-                for row in rows { appendRowSpec(row, to: &w) }
-            case .delete(let keys):
-                w.append(1)
-                w.append(UInt64(keys.count))
-                for k in keys { w.append(UInt64(bitPattern: k.raw)) }
-            case .update(let key, let height, let location, let byUser):
-                w.append(2 | (byUser ? (1 << 8) : 0))
+        switch tx.rows {
+        case .window(let rows):
+            w.reserveCapacity(w.count + 1 + rows.count * 5)
+            w.append(UInt64(rows.count))
+            for row in rows { appendRowSpec(row, to: &w) }
+        case let .changes(count, removed, inserted, updated):
+            w.append(UInt64(bitPattern: Int64(count)))
+            w.append(UInt64(removed.count))
+            for key in removed { w.append(UInt64(bitPattern: key.raw)) }
+            w.append(UInt64(inserted.count))
+            for (index, row) in inserted {
+                w.append(UInt64(bitPattern: Int64(index)))
+                appendRowSpec(row, to: &w)
+            }
+            w.append(UInt64(updated.count))
+            for (key, heightPx, location) in updated {
                 w.append(UInt64(bitPattern: key.raw))
-                w.append(UInt64(bitPattern: height))
+                w.append(UInt64(bitPattern: heightPx))
                 appendLocation(location, to: &w)
-            case .rename(let key, let to):
-                w.append(3)
-                w.append(UInt64(bitPattern: key.raw))
-                w.append(UInt64(bitPattern: to.raw))
-            case .regroup(let members, let into, let location):
-                w.append(4)
-                w.append(UInt64(members.count))
-                for k in members { w.append(UInt64(bitPattern: k.raw)) }
-                appendRowSpec(into, to: &w)
-                appendLocation(location, to: &w)
-            case .replaceWindow(let rows):
-                w.append(5)
-                w.append(UInt64(rows.count))
-                for row in rows { appendRowSpec(row, to: &w) }
-            case .setFlags(let key, let flags):
-                w.append(6)
-                w.append(UInt64(bitPattern: key.raw))
-                w.append(UInt64(flags.rawValue))
-            case .move(let key, let point, let order):
-                w.append(7 | (order != nil ? (1 << 8) : 0))
-                w.append(UInt64(bitPattern: key.raw))
-                appendInsertPoint(point, to: &w)
-                if let order {
-                    w.append(UInt64(bitPattern: order.major))
-                    w.append(UInt64(bitPattern: Int64(order.minor)))
-                }
             }
         }
         for intent in tx.intents {
