@@ -14,9 +14,9 @@ if portableOnly && engine.isEmpty {
 package = Package(
     name: "AvatarEditorUI",
     products: [.library(name: "AvatarEditorUI", targets: ["AvatarEditorUI"])],
-    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "TelegramRust", path: "../TelegramRust")],
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC")],
     targets: [
-        .target(name: "AvatarEditorUI", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/AvatarEditorUI/FrameSequence"),
+        .target(name: "AvatarEditorUI", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC")], path: "Sources/AvatarEditorUI/FrameSequence"),
         .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/AvatarEditorUITests/FrameSequence"),
     ]
 )
@@ -34,7 +34,6 @@ let deps: [(String, String)] = [
     ("MediaDecodeXPC", "../MediaDecodeXPC"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramMedia", "../TelegramMedia"),
-    ("TelegramRust", "../TelegramRust"),
 ]
 let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
 let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]

@@ -2,10 +2,11 @@ import AccountTestSupport; import Foundation; import InputDataUI; import LoomCor
 import ChatModeTypes; import LoomUI; import TelegramContext; import TelegramUtils; import XCTest
 @testable import ChatListUI
 
-private final class DownloadsContext: TestAccountContext, FetchManagerContextProviding {
+final class DownloadsContext: TestAccountContext, FetchManagerContextProviding, LoomUIContextProviding {
+    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     let chats = try! PrivateChats()
     private(set) lazy var fetchManager: FetchManager = FetchManagerImpl(engine: engine, storeManager: nil)
-    init() { super.init(window: PortableWindow(size: CGSize(width: 520, height: 640))) }
+    init() { super.init(window: TestWindow.make(CGSize(width: 520, height: 640))) }
     deinit { chats.close() }
     override var account: Account { chats.engine.account }
     override var engine: TelegramEngine { chats.engine }

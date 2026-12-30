@@ -21,7 +21,7 @@ enum StartMenuKeys {
         }
         for (key, step) in [(KeyboardKey.Zero, 0), (.Minus, -1), (.Equal, 1)] {
             keys[key] = { [weak window] in
-                FastSettings.interfaceScale = FastSettings.steppedScale(FastSettings.interfaceScale, displayed: Int(((window.map(factor) ?? 1) * 100).rounded()), step: step)
+                DeviceSettings.interfaceScale = InterfaceRules.steppedScale(DeviceSettings.interfaceScale, displayed: Int(((window.map(factor) ?? 1) * 100).rounded()), step: step)
             }
         }
         for (key, action) in (custom ?? keys).merging([.W: { [weak window] in window?.closeOrHide() }], uniquingKeysWith: { given, _ in given }) {

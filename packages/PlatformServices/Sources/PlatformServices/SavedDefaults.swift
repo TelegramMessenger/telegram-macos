@@ -1,6 +1,8 @@
 import Foundation
 
 public extension UserDefaults {
+    static func announceSettingsChange() { NotificationCenter.default.post(name: didChangeNotification, object: standard) }
+
     #if canImport(Darwin)
     static var settings: UserDefaults { standard }
     #else
@@ -61,10 +63,7 @@ class SavedDefaults: UserDefaults {
         changed()
     }
 
-    override func synchronize() -> Bool {
-        saveSoon()
-        return true
-    }
+    override func synchronize() -> Bool { saveSoon(); return true }
 
     func remove() -> Bool {
         saving.withLock {
@@ -127,7 +126,7 @@ class SavedDefaults: UserDefaults {
 
     private func changed() {
         saveSoon()
-        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+        UserDefaults.announceSettingsChange()
     }
 
     private func saveSoon(after delay: TimeInterval = SavedDefaults.delay) {

@@ -25,9 +25,7 @@ package final class StoryRevealDriver {
         self.now = now
     }
 
-    deinit {
-        self.link?.invalidate()
-    }
+    deinit { link?.invalidate() }
 
     private struct Snapshot: Equatable {
         var fraction: CGFloat
@@ -39,92 +37,60 @@ package final class StoryRevealDriver {
         return Snapshot(fraction: self.model.fraction, animating: self.model.isAnimating, tracking: self.model.isTracking)
     }
 
+    private func update<T>(_ change: () -> T) -> T {
+        let previous = snapshot
+        defer { sync(from: previous) }
+        return change()
+    }
+
     package func handle(_ input: StoryRevealInput) -> Bool {
-        guard let table = self.table else {
-            return false
-        }
-        let previous = self.snapshot
-        let decision = self.model.handle(input, tableOffset: table.revealOffset)
-        self.sync(from: previous)
-        return decision == .consumed
+        guard let table else { return false }
+        return update { model.handle(input, tableOffset: table.revealOffset) == .consumed }
     }
 
     package func tableDidScroll() {
-        guard let table = self.table else {
-            return
-        }
-        let previous = self.snapshot
-        self.model.tableDidScroll(offset: table.revealOffset, time: self.now())
-        self.sync(from: previous)
+        guard let table else { return }
+        update { model.tableDidScroll(offset: table.revealOffset, time: now()) }
     }
 
     package func finishIfPartial() {
-        let previous = self.snapshot
-        self.model.finishIfPartial(time: self.now())
-        self.sync(from: previous)
+        update { model.finishIfPartial(time: now()) }
     }
 
     package func setRevealed(_ revealed: Bool, animated: Bool) {
-        let previous = self.snapshot
-        self.model.setRevealed(revealed, animated: animated, time: self.now())
-        self.sync(from: previous)
+        update { model.setRevealed(revealed, animated: animated, time: now()) }
     }
 
     package func setEnabled(_ enabled: Bool) {
-        guard self.model.enabled != enabled else {
-            return
+        guard model.enabled != enabled else { return }
+        update {
+            model.advance(to: now())
+            model.enabled = enabled
         }
-        let previous = self.snapshot
-        self.model.advance(to: self.now())
-        self.model.enabled = enabled
-        self.sync(from: previous)
     }
 
-    #if DEBUG
-    private(set) var ticks = 0
-    #endif
-
     func tick() {
-        #if DEBUG
-        self.ticks += 1
-        #endif
-        let previous = self.snapshot
-        self.model.advance(to: self.now())
-        self.sync(from: previous)
+        update { model.advance(to: now()) }
     }
 
     private func sync(from previous: Snapshot) {
-        if self.snapshot != previous {
-            self.didChange(previous.fraction, self.model.isTracking)
-        }
-        if let delta = self.model.takeTableDelta() {
-            self.scrollTable(by: delta)
-        }
-        if self.model.isAnimating {
-            if self.link == nil {
-                self.link = LoomScreenFrames.shared.link(maxFps: 0, { [weak self] _ in
-                    self?.tick()
-                })
-            }
-        } else if let link = self.link {
+        if snapshot != previous { didChange(previous.fraction, model.isTracking) }
+        if let delta = model.takeTableDelta() { scrollTable(by: delta) }
+        if model.isAnimating {
+            link = link ?? LoomScreenFrames.shared.link(maxFps: 0) { [weak self] _ in self?.tick() }
+        } else if let link {
             link.invalidate()
             self.link = nil
         }
     }
 
     private func scrollTable(by delta: CGFloat) {
-        guard let table = self.table else {
-            return
-        }
+        guard let table else { return }
         let limit = table.revealLimit
         let target = table.revealOffset + delta
         let y = min(max(0, target), limit)
-        if abs(table.revealOffset - y) > 0.01 {
-            table.revealScroll(to: y)
-        }
-        if target >= limit {
-            self.model.stopGlide()
-        }
+        if abs(table.revealOffset - y) > 0.01 { table.revealScroll(to: y) }
+        if target >= limit { model.stopGlide() }
     }
 
     package static func eventTime(_ event: PlatformInputEvent, now: Double) -> Double {

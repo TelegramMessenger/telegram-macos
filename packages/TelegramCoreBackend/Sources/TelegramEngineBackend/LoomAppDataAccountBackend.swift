@@ -67,6 +67,7 @@ public struct LoomAppDataAccountHooks {
     public weak var context: (any AccountContextProtocol)?
     public var features: (any LoomBackendFeatures)?
     public var walletProtection: Signal<(enabled: Bool, biometricsEnabled: Bool)?, NoError> = .single(nil)
+    public var linkEntities: (String, [MessageTextEntity]) -> Value = { _, _ in .list([]) }
     public var presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
@@ -102,7 +103,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         currentAgentSettings = settings
         return settings
     }
-    var webPages: [String: LiveSession] = [:], browsers: [String: Browser] = [:], pendingWebApps: [String: () -> Void] = [:]
     var transfers: [String: TransferSource] = [:]
     var linkPreviews: [String: (String) -> AppValueSignal] = [:]
     private var pollStats: [EngineMessage.Id: PollStatsContext] = [:]
@@ -201,9 +201,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         let accountPeerId = engine.account.peerId
         let records = LoomAppDataRecords(accountPeerId: accountPeerId, entityRecords: hooks.entityRecords)
         func updates(_ values: AppValueSignal) -> AppDataSignal { values |> map { LoomAppDataUpdate($0) } }
-        func observe(_ start: @escaping (@escaping (Value) -> Void) -> () -> Void) -> AppDataSignal {
-            Signal { subscriber in ActionDisposable(action: start { subscriber.putNext(LoomAppDataUpdate($0)) }) }
-        }
         let packInfos = stickerPackInfos
         func packUpdate(_ installed: Set<Int64>? = nil, _ body: ((StickerPackCollectionInfo, StickerPackItem?, Int32) -> Value) -> Value) -> LoomAppDataUpdate {
             var files: [TelegramMediaFile] = []
@@ -459,11 +456,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     "walletBiometricsAvailable": .bool(Platform.current.biometricsAvailable)])
             }
         case .linkPreview(let inputSession, let inputUrl): return linkPreviews[inputSession].map { updates($0(inputUrl)) }
-        case .webAppPage(let inputSession): return webPages[inputSession].map { observe($0.state) }
-        case .webAppTabs(let inputSession), .webAppFind(let inputSession):
-            guard let browser = browsers[inputSession] else { return nil }
-            if read == .webAppTabs { browser.start() }
-            return updates((read == .webAppTabs ? browser.tabs : browser.find))
         case .streamCredentials(let inputPeerId):
             guard let id = peerId((inputPeerId.map(Value.int) ?? .null)) else { return nil }
             return visible(id, engine.calls.getGroupCallStreamCredentials(peerId: id, isLiveStream: true, revokePreviousCredentials: false)
@@ -742,7 +734,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             _ = (setSensitiveContent(on) |> deliverOnMainQueue).startStandalone(next: { call.reply(["kind": $0 ? "done" : "refused"]) })
             return
         }
-        if let last = FastSettings.lastAgeVerification, last + 86400 > Date().timeIntervalSince1970 {
+        if let last = AccountPreferences(engine.account.id.int64).lastAgeVerification, last + 86400 > Date().timeIntervalSince1970 {
             return call.reply(["kind": "verifyAgain", "until": .int(Int(last + 86400)), "now": .int(Int(Date().timeIntervalSince1970))])
         }
         complete(call, engine.data.get(EngineItem.Configuration.App()), value: { config in
@@ -930,9 +922,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .createDiscussionGroup(let event, let inputTitle):
             hooks.createSupergroup(inputTitle, call) { call.send(event, [.peerKey($0)]) }
         case .loadPollTimeline(let inputPeerId, let id): if let peerId = peerId(inputPeerId) { pollStats[cloudMessage(peerId, id)]?.loadVotesGraph() }
-        case .webBiometry(let inputSession, let key), .webSetBiometry(let inputSession, let key), .webActiveAttachment(let inputSession, let key), .webRequestedButton(let inputSession, let key), .webReadStorage(let inputSession, let key), .webWriteStorage(let inputSession, let key), .webClearStorage(let inputSession, let key), .webCanSend(let inputSession, let key), .webAllowSend(let inputSession, let key), .webBlocked(let inputSession, let key), .webShareContact(let inputSession, let key), .webCustomMethod(let inputSession, let key), .webSendData(let inputSession, let key), .webEnableSensitive(let inputSession, let key):
-            webPages[inputSession]?.requests.start(action, key)
-        case .launchWebApp(let inputRequest): pendingWebApps.removeValue(forKey: inputRequest)?()
         case .fetchSharedMedia(let key, let item): transfers[key]?.activate(item, play: false, cancel: false)
         case .cancelSharedMedia(let key, let item, _): transfers[key]?.activate(item, play: false, cancel: true)
         case let .themeBubbles(on):
@@ -1421,5 +1410,22 @@ public extension TelegramEngine {
             data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
         } |> map { peer, cached in holds(peer?._asPeer(), cached) } |> take(1)
         return request |> mapToSignal { _ -> Signal<Bool, NoError> in .complete() } |> then(read)
+    }
+}
+
+public extension LoomAppDataRequests {
+    func send(_ action: LoomAppDataAction, through dispatch: (String, String) -> Void, _ start: @escaping () -> Void) {
+        dispatch(action.rawValue, reserve(action, start))
+    }
+    func run<T, E>(_ action: LoomAppDataAction, through dispatch: @escaping (String, String) -> Void, _ signal: Signal<T, E>) -> Signal<T, E> {
+        Signal { subscriber in
+            let disposable = MetaDisposable()
+            let ticket = self.reserve(action) { disposable.set(signal.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)) }
+            dispatch(action.rawValue, ticket)
+            return ActionDisposable {
+                disposable.dispose()
+                Queue.mainQueue().async { self.cancel(ticket) }
+            }
+        }
     }
 }

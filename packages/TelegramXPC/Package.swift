@@ -221,9 +221,7 @@ let package = Package(
                 "LottieRenderCore",
                 "TLottie",
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "IsolatedBulk", package: "PlatformMac"),
                 .product(name: "BoundedInflateNative", package: "BoundedInflate"),
-                .product(name: "BoundedMemory", package: "BoundedInflate"),
             ],
             path: "Tests/LottieRenderXPCTests",
             linkerSettings: [

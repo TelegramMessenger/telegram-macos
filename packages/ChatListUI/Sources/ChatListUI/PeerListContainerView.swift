@@ -16,7 +16,7 @@ import LoomUI
 struct PeerListActions {
     let context: any AccountContextProtocol
     let openStory:(StoryInitialIndex?, Bool, Bool)->Void
-    let getStoryInterfaceState:()->StoryListChatListRowItem.InterfaceState
+    let storyReveal: StoryRevealModel
     let revealStoriesState:()->Void
     let setupFilter: (ChatListFilter)->Void
     let tabsMenuItems: (ChatListFilter, Int?, Bool?)->[ContextMenuItem]
@@ -292,11 +292,9 @@ public final class PeerListPane: LoomScreenLibrary {
             updateHeading()
         }
         storiesItem = panels["hasStories"] ? state.stories.map {
-            .init(context: arguments.context, isArchive: panels["archive"], state: $0, showsAddStory: panels["addStory"], open: arguments.openStory, getInterfaceState: arguments.getStoryInterfaceState, reveal: arguments.revealStoriesState)
+            .init(context: arguments.context, isArchive: panels["archive"], state: $0, showsAddStory: panels["addStory"], open: arguments.openStory, storyReveal: arguments.storyReveal, reveal: arguments.revealStoriesState)
         } : nil
-        let foldersItem = !panels["folders"] ? nil : ChatListRevealItem(context: arguments.context, tabs: state.filterData.tabs, selected: state.filterData.filter, counters: state.filterData.badges, action: arguments.setupFilter, menuItems: arguments.tabsMenuItems, getCurrentStoriesState: { [weak self] in
-            self?.arguments?.getStoryInterfaceState()
-        })
+        let foldersItem = !panels["folders"] ? nil : ChatListRevealItem(context: arguments.context, tabs: state.filterData.tabs, selected: state.filterData.filter, counters: state.filterData.badges, action: arguments.setupFilter, menuItems: arguments.tabsMenuItems, storyReveal: storiesItem?.storyReveal)
 
         if panels["forumTitle"], let forumData = state.forumPeer {
             forum = (forumData.peer.id, .record(["title": .string(forumData.peer.displayTitle),

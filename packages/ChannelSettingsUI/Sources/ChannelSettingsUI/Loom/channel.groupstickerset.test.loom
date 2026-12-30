@@ -69,6 +69,49 @@ test "a pasted link becomes the pack short name in the document" {
     expect(packShortName("!!!", "") == "")
 }
 
+test "sticker links accept each Telegram host with or without a web scheme" {
+    expect(packShortName("https://telegram.me/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
+    expect(packShortName("http://telegram.me/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
+    expect(packShortName("telegram.me/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
+    expect(packShortName("telegram.dog/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
+    expect(packShortName("https://telegram.dog/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
+    expect(packShortName("http://telegram.dog/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
+    expect(packShortName("https://t.me/addstickers/Cats_2", "telegram.me/addstickers/") == "Cats_2")
+    expect(packShortName("http://t.me/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
+}
+
+test "emoji links accept each Telegram host and preserve the short name's case" {
+    expect(packShortName("  HTTP://T.Me/AddEmoji/MiXeD_1  ", "t.me/addemoji/") == "MiXeD_1")
+    expect(packShortName("t.me/addemoji/Faces", "telegram.dog/addemoji/") == "Faces")
+    expect(packShortName("https://t.me/addemoji/Faces", "t.me/addemoji/") == "Faces")
+    expect(packShortName("telegram.me/addemoji/Faces", "t.me/addemoji/") == "Faces")
+    expect(packShortName("http://telegram.me/addemoji/Faces", "t.me/addemoji/") == "Faces")
+    expect(packShortName("https://telegram.me/addemoji/Faces", "t.me/addemoji/") == "Faces")
+    expect(packShortName("telegram.dog/addemoji/Faces", "t.me/addemoji/") == "Faces")
+    expect(packShortName("http://telegram.dog/addemoji/Faces", "t.me/addemoji/") == "Faces")
+    expect(packShortName("https://telegram.dog/addemoji/Faces", "t.me/addemoji/") == "Faces")
+}
+
+test "links pasted after text or inside punctuation still select the pack" {
+    expect(packShortName("Animalst.me/addstickers/Cats", "t.me/addstickers/") == "Cats")
+    expect(packShortName("Animalst.me/addemoji/Cats", "t.me/addemoji/") == "Cats")
+    expect(packShortName("(t.me/addstickers/Cats)", "t.me/addstickers/") == "Cats")
+    expect(packShortName("«t.me/addstickers/Cats»", "t.me/addstickers/") == "Cats")
+    expect(packShortName("Pack:t.me/addstickers/Cats", "t.me/addstickers/") == "Cats")
+    expect(packShortName("www.t.me/addstickers/Cats", "t.me/addstickers/") == "Cats")
+    expect(packShortName("https://www.t.me/addstickers/Cats", "t.me/addstickers/") == "Cats")
+}
+
+test "only a matching pack link loses its prefix" {
+    expect(packShortName("  Cats_2  ", "t.me/addstickers/") == "Cats_2")
+    expect(packShortName("  Faces  ", "t.me/addemoji/") == "Faces")
+    expect(packShortName("https://packs.example/addemoji/Faces", "packs.example/addemoji/") == "Faces")
+    expect(packShortName("https://not.me/addstickers/Cats", "t.me/addstickers/") == "https://not.me/addstickers/Cats")
+    expect(packShortName("telegram.me/addemoji/Faces", "t.me/addstickers/") == "telegram.me/addemoji/Faces")
+    expect(packShortName("t.me/addstickers/Cats", "t.me/addemoji/") == "t.me/addstickers/Cats")
+    expect(packShortName("telegram.dog/other/Cats", "t.me/addstickers/") == "telegram.dog/other/Cats")
+}
+
 test "the link stays unsaved and cannot be typed into while the sticker set is saved" {
     scenario("slow")
     handle("open", args: ["2"])

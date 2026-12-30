@@ -16,7 +16,7 @@ extension ChatHistoryMediaModeTests {
             try mouse.send(.mouseUp, CGPoint(x: start.x + 40, y: start.y))
             let range = try XCTUnwrap(mouse.highlighted().first)
 
-            FastSettings.enableRTF = false; defer { FastSettings.enableRTF = true }
+            DeviceSettings.enableRTF = false; defer { DeviceSettings.enableRTF = true }
             let platform = Platform.current, board = MemoryPasteboard()
             Platform.install(Platform.headless(pasteboard: board))
             defer { Platform.install(platform) }

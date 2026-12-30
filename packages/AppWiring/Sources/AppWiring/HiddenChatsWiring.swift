@@ -290,9 +290,9 @@ private func scrubHiddenChatTraces(context: any AppAccountContext, peerIds: Set<
         suffixed.append((prefix: "wk2_bot_access_", suffix: "_\(numeric)"))
         suffixed.append((prefix: "qrStudioLook_", suffix: "_\(numeric)"))
     }
-    for key in defaults.dictionaryRepresentation().keys {
-        if exact.contains(key) || prefixes.contains(where: { key.hasPrefix($0) }) || suffixed.contains(where: { key.hasPrefix($0.prefix) && key.hasSuffix($0.suffix) }) {
-            defaults.removeObject(forKey: key)
-        }
+    func matches(_ key: String) -> Bool {
+        exact.contains(key) || prefixes.contains(where: { key.hasPrefix($0) }) || suffixed.contains(where: { key.hasPrefix($0.prefix) && key.hasSuffix($0.suffix) })
     }
+    DesktopSettingsBackend.account(context.account.id.int64).removeKeys(where: matches)
+    defaults.dictionaryRepresentation().keys.filter(matches).forEach(defaults.removeObject)
 }

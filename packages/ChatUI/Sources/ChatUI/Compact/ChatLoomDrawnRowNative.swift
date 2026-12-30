@@ -939,7 +939,7 @@ final class ChatLoomDrawnRowNative {
             return
         }
         let result: Bool
-        switch FastSettings.forceTouchAction {
+        switch DeviceSettings.forceTouchAction {
         case .edit:
             result = target.actions.edit()
         case .reply:

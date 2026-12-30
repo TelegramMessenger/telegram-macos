@@ -835,8 +835,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         context.entertainmentPanel?.update(with: chatInteraction)
         context.entertainmentPanel?.prepareForPresentation()
-        chatInteraction.update(animated: false, { $0.withToggledSidebarEnabled(true).withToggledSidebarShown(FastSettings.sidebarShown) })
-        context.bindings.panes?.focusEmoji(FastSettings.sidebarShown, animated: false)
+        chatInteraction.update(animated: false, { $0.withToggledSidebarEnabled(true).withToggledSidebarShown(DeviceSettings.sidebarShown) })
+        context.bindings.panes?.focusEmoji(DeviceSettings.sidebarShown, animated: false)
         if let page = self.page { context.bindings.panes?.setTopics(owner: page, page: forumSidebarController, open: genericView.forumSidebarOpen) }
 
         self.run(.failures, (context.account.pendingMessageManager.failedMessageErrorEvents(peerId: chatInteraction.peerId, isScheduled: self.mode == .scheduled)
@@ -1051,11 +1051,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             case let .reaction(value): return list.drawnReactionRect(for: item, value: value)
             }
         }
-        emojiEffects.drawnStickerPlayer = { [weak self] item in
-            guard let self, self.isLoaded() else {
-                return nil
-            }
-            return self.genericView.loomHistoryList.list.drawnStickerPlayer(for: item)
+        emojiEffects.replaySticker = { [weak self] item in
+            guard let self, self.isLoaded() else { return }
+            self.genericView.loomHistoryList.list.replaySticker(item)
         }
 
         page.analyticsScreen = ChatController.resolveAnalyticsScreen(mode: mode, chatLocation: chatLocation, accountPeerId: context.peerId)

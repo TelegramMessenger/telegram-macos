@@ -86,7 +86,7 @@ private extension ShareObject {
         return context.engine.loadedPeer(peerId) |> map { $0._asPeer() } |> mapToSignal { peer in
             let origin = origin.restricting(peerId: peer.id)
             return origin.withPresentation {
-                let forward = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, threadId: threadId, hideNames: options.hideNames, hideCaptions: options.hideCaptions, silent: FastSettings.isChannelMessagesMuted(peerId, account: context.peerId) || withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: paidStars)
+                let forward = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, threadId: threadId, hideNames: options.hideNames, hideCaptions: options.hideCaptions, silent: AccountPreferences(context.account.id.int64).isChannelMessagesMuted(peerId) || withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: paidStars)
                 let commentResult = self.sendComment(comment, allowed: peer.canSendMessage(), to: peerId, threadId: threadId, replyId: makeThreadReplySubject(peerId: peerId, threadId: threadId, isMonoforum: peer.isMonoForum), stars: paidStars)
                 return origin.preservingPresentation(commentResult |> mapToSignal { commentPart in
                     shareEnqueuePart(forward, expectedCount: messageIds.count)

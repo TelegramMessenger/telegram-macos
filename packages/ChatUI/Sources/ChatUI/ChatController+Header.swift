@@ -60,7 +60,7 @@ extension ChatController {
         let context = self.context, engine = context.engine, peerId = chatInteraction.peerId, isOwnChat = peerId == context.peerId
         mutateState {
             $0.header.isOwnChat = isOwnChat
-            $0.header.savedTopicLayout = FastSettings.monoforumState(peerId, account: context.peerId)
+            $0.header.savedTopicLayout = AccountPreferences(context.account.id.int64).monoforumState(peerId)
         }
         follow(\.header.peer, peerView.get() |> map(Optional.init))
         follow(\.header.titlePeer, titlePeer)

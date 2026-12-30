@@ -24,9 +24,9 @@ public enum EmojiesControllerMode: String {
 }
 
 extension EmojiSearchCategories {
-    var pickerRows: Value {
+    func pickerRows(_ media: (Int64) -> String? = { _ in nil }) -> Value {
         .list(groups.map { group in
-            ["id": .string(String(group.id)), "title": .string(group.title), "identifiers": .list(group.identifiers.map(Value.string)),
+            ["id": .string(String(group.id)), "media": media(group.id).map(Value.string) ?? .null, "title": .string(group.title), "identifiers": .list(group.identifiers.map(Value.string)),
              "greeting": .bool(group.kind == .greeting), "premium": .bool(group.kind == .premium)]
         })
     }

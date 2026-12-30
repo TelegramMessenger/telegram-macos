@@ -130,3 +130,19 @@ test "a missing save reply gives Username back after 30 seconds" {
     advance(15000)
     expectCall("ui.done", count: 1)
 }
+
+test "a shown Fragment name leaves the own name unchanged and Done off" {
+    set(usernames: ["username": "gold", "items": [["username": "gold", "active": true, "editable": false], ["username": "ada", "active": true, "editable": true]]])
+    handle("change", args: ["usernames"])
+    expect(name == "ada" && !hasDraft())
+    expect(!canSave)
+    handle("done")
+    expectCall("account.setUsername", count: 0)
+}
+
+test "a Fragment name alone leaves the own name empty" {
+    set(usernames: ["username": "gold", "items": [["username": "gold", "active": true, "editable": false]]])
+    handle("change", args: ["usernames"])
+    expect(name == "" && !hasDraft())
+    expect(!canSave)
+}

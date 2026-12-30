@@ -1,4 +1,6 @@
 import Foundation
+import TelegramCore
+import TelegramUtils
 import LoomCore
 import LoomUI
 import TelegramTheme
@@ -87,7 +89,7 @@ struct ChatLoomDrawnSticker {
             return (id: id, layout: layout)
         }
         guard batch.count == parts.count else { return .unsupported }
-        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
+        return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: images, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
             guard let names = images.admit(marks.map(\.image)) else { return .imagesRejected }
             guard let attachedChrome = ChatLoomDrawnRowChrome.admitAttachment(chrome, key: key, prefix: prefix, palette: palette,
@@ -129,12 +131,23 @@ struct ChatLoomDrawnSticker {
             if let item = staticItem, let file = item.staticSticker {
                 let raw = file.dimensions?.size
                 let size = (raw.flatMap { $0.width > 0 && $0.height > 0 ? $0.aspectFitted(content.size) : nil }) ?? content.size
-                if let bundle = ChatLoomDrawnInlineEmoji.bundle(file) {
-                    media.append(ChatLoomDrawnRecord.media(ChatLoomDrawnInlineEmoji.reactionPrefix + bundle, frame: content.roundedCenter(size)))
+                if let artwork = ChatLoomDrawnInlineEmoji.bundleArtwork(file, side: max(size.width, size.height), template: false),
+                   let name = images.admit([artwork])?.first {
+                    still = ChatLoomDrawnRecord.media(name, frame: content.roundedCenter(size))
                 } else {
                     guard let name = images.sticker(file, account: item.context.account, size: size, message: item.message) else { return .imagesRejected }
                     still = ChatLoomDrawnRecord.media(name, frame: content.roundedCenter(size))
                 }
+            } else if hostsMedia, let item = staticItem, let file = item.media as? TelegramMediaFile {
+                guard let source = images.stickerSource(EmojiFrameEntry(file: file)) else { return .imagesRejected }
+                let rect = EmojiFrames.fitRect(for: file, in: content)
+                var fields: LoomRecord = ["s": .string(source), "mirror": .bool(item.parameters?.mirror == true)]
+                if file.isCustomTemplateEmoji { fields["ink"] = .string(ChatLoomTextBubble.color(item.presentation.colors.text)) }
+                fields["x"] = .double(rect.minX.rounded())
+                fields["y"] = .double(rect.minY.rounded())
+                fields["w"] = .double(rect.width)
+                fields["h"] = .double(rect.height)
+                media.append(.record(fields))
             } else if hostsMedia {
                 media.append(ChatLoomDrawnRecord.media("\(Self.mediaSourcePrefix)\(key)", frame: content))
             }

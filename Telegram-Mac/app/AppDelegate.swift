@@ -7,6 +7,7 @@ import TelegramCore
 import Foundation
 import LoomAppKit; import PlatformMac
 import AppAnalytics
+import InAppSettings
 import Quartz
 import NetworkPrimitives
 import MTProtoRustEngine
@@ -125,7 +126,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         #endif
-        Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
         Platform.current.searchIndex.onRequest = { [searchRequests] in searchRequests.open($0) }
         Analytics.shared.isEnabled = false
         analyticsLaunchStart = Analytics.shared.now
@@ -179,9 +179,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         for name in [NSWindow.didChangeScreenNotification, NSWindow.didChangeScreenProfileNotification] {
             services.observe(.default, name, object: window, queue: .main) { [weak self] in self?.updateDisplayColorSpace() }
         }
-        makeLottieRenderer = { data, color, fitzModifier in
-            return LottieRemoteHooks.makeRenderer(data, color: color, fitzModifier: fitzModifier)
-        }
+        LottieRemoteHooks.install()
         AppHooks.prepareMenuIcons()
         DispatchQueue.global(qos: .utility).async {
             mirrorEnglishCatalog(into: containerUrl)
@@ -195,7 +193,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         window.contentView = v
         v.autoresizingMask = [.width, .height]
         v.autoresizesSubviews = true
-        LoomWindowScale.shared.install(on: window, percent: FastSettings.interfaceScale) { window in
+        LoomWindowScale.shared.install(on: window, percent: DeviceSettings.interfaceScale) { window in
             window is Window ? Platform.current.screens.screen(for: window.frame)?.visibleFrame ?? .zero : nil
         }
         System.updateScaleFactor(window.backingScaleFactor)
@@ -377,6 +375,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                     return status
                 }
                 let accountManager = AccountManager<TelegramAccountManagerTypes>(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: makeAccountManagerAccessChallenge(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false), encryptionParameters: encryptionParameters)
+                DesktopSettingsBackend.open(accountManager, in: URL(fileURLWithPath: rootPath))
                 openedAccountManager = accountManager
                 self.applyLeanSyncCoreDefault(accountManager: accountManager)
                 LaunchTimeline.mark("coldStart.accountManagerOpened")
@@ -916,7 +915,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     @objc private func changeInterfaceScale(_ sender: NSMenuItem) {
         guard let active = Platform.current.input.nativeEvent?.window as? Window ?? window else { return }
         let displayed = Int((LoomWindowScale.shared.metrics(for: active).factor * 100).rounded())
-        FastSettings.interfaceScale = FastSettings.steppedScale(FastSettings.interfaceScale, displayed: displayed, step: sender.tag)
+        DeviceSettings.interfaceScale = InterfaceRules.steppedScale(DeviceSettings.interfaceScale, displayed: displayed, step: sender.tag)
     }
 
     private func installServicesMenu() {
@@ -1137,6 +1136,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             clearCrashMarker(folder: containerUrl)
         }
         DatabaseKeyMigrationExitGuard.shared.applicationWillTerminate()
+        DesktopSettingsBackend.flush()
         holdDatabaseQueuesUntilExit()
         if let sharedContext = self.sharedApplicationContextValue?.sharedContext, sharedContext.hasActiveCall {
             _exit(0)

@@ -48,15 +48,18 @@ final class LottieIsolatedHelperTests: XCTestCase {
         let w: Int32 = 48, h: Int32 = 40, bpr: Int32 = 208
         let batch = { LottieFrameBatch(frame: $0, count: $1, step: $2, width: w, height: h, bytesPerRow: bpr)! }
         let middle = (animation.start + animation.end) / 2
-        let first = try wait { client.render(animation, batch(animation.start, 1, 1), completion: $0) }.get()
-        let pair = try wait { client.render(animation, batch(middle, 2, 2), completion: $0) }.get()
-        XCTAssertEqual(first.frames, [try localFrame(local, animation.start, w, h, bpr)])
-        XCTAssertEqual(pair.frames, [try localFrame(local, middle, w, h, bpr), try localFrame(local, middle + 2, w, h, bpr)])
-        XCTAssertNotEqual(first.frames[0], pair.frames[0])
-        XCTAssertTrue(first.duration >= 0 && first.duration < LottieRenderLimits.renderWatchdog)
+        let firstBatch = batch(animation.start, 1, 1)
+        let pairBatch = batch(middle, 2, 2)
+        let first = try wait { client.renderBytes(animation, firstBatch, completion: $0) }.get()
+        let pair = try wait { client.renderBytes(animation, pairBatch, completion: $0) }.get()
+        let pairFrames = LottieRenderReply.frames(pair.0, batch: pairBatch)
+        XCTAssertEqual(first.0, try localFrame(local, animation.start, w, h, bpr))
+        XCTAssertEqual(pairFrames, [try localFrame(local, middle, w, h, bpr), try localFrame(local, middle + 2, w, h, bpr)])
+        XCTAssertNotEqual(first.0, pairFrames[0])
+        XCTAssertTrue(first.1 >= 0 && first.1 < LottieRenderLimits.renderWatchdog)
         let red = try XCTUnwrap(LottieColorValue(keyPath: "**", red: 1, green: 0, blue: 0))
-        let recolored = try wait { client.render(animation, batch(middle, 1, 1), colors: [red], completion: $0) }.get()
-        XCTAssertNotEqual(recolored.frames, [pair.frames[0]])
+        let recolored = try wait { client.renderBytes(animation, batch(middle, 1, 1), colors: [red], completion: $0) }.get()
+        XCTAssertNotEqual(recolored.0, pairFrames[0])
         XCTAssertNoThrow(try wait { client.close(animation, completion: $0) }.get())
         XCTAssertEqual(cores.first?.instanceCount, 0)
     }

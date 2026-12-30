@@ -193,8 +193,8 @@ final class DataWiringTests: WiringTestCase {
     }
 
     func testTheLanguagePageShowsAndChangesWhatIsStored() throws {
-        let context = try account(), mirrored = FastSettings.rightToLeftInterfaceEnabled
-        defer { FastSettings.rightToLeftInterfaceEnabled = mirrored }
+        let context = try account(), mirrored = DeviceSettings.rightToLeftInterfaceEnabled
+        defer { DeviceSettings.rightToLeftInterfaceEnabled = mirrored }
         let pack = LocalizationInfo(languageCode: "custom", baseLanguageCode: nil, customPluralizationCode: nil, title: "Custom", localizedTitle: "My pack", isOfficial: false, totalStringCount: 1, translatedStringCount: 1, platformUrl: "")
         _ = context.engine.messages.debugApplySampleUpdates { $0.setPreferencesEntry(key: PreferencesKeys.localizationListState, value: EnginePreferencesEntry(LocalizationListState(availableOfficialLocalizations: [], availableSavedLocalizations: [pack]))) }.start()
         let page = try XCTUnwrap(LanguagePage(LoomScreenArguments(account: context))), call = LoomCall(trust: .app) { _, _ in }

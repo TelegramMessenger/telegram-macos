@@ -239,7 +239,7 @@ final class LoomAppDataTests: XCTestCase {
         ]
         for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
         XCTAssertEqual(LoomAppDataRead.allCases.filter { $0.hostKey != nil && $0.route != .scoped }, [])
-        XCTAssertEqual([LoomAppDataRead.storyViewer, .storyComposer, .storyMentions].map(\.route), [.native, .native, .native])
+        XCTAssertEqual([LoomAppDataRead.storyViewer, .storyComposer, .storyMentions, .webAppPage, .webAppTabs, .webAppFind].map(\.route), Array(repeating: .native, count: 6))
         let hostedActions: [(LoomAppDataAction, String)] = [
             (.searchStickers, "stickerGrid"), (.cancelStickerSearch, "stickerGrid"), (.retainStickerSearch, "stickerGrid"),
             (.removeRecentSticker, "stickerGrid"), (.favoriteSticker, "stickerGrid"), (.unfavoriteSticker, "stickerGrid"),
@@ -1051,15 +1051,15 @@ final class LoomAppDataTests: XCTestCase {
     func testMiniAppTicketsRequireTheOriginalSessionAndOperation() {
         let requests = LoomAppDataRequests()
         var starts = 0
-        let ticket = requests.reserve(.webReadStorage) { starts += 1 }
-        LoomAppDataRequests().start(.webReadStorage, ticket)
-        requests.start(.webWriteStorage, ticket)
+        let ticket = requests.reserve(.viewerMessage) { starts += 1 }
+        LoomAppDataRequests().start(.viewerMessage, ticket)
+        requests.start(.viewerPeer, ticket)
         XCTAssertEqual(starts, 0)
-        requests.start(.webReadStorage, ticket)
-        requests.start(.webReadStorage, ticket)
-        let other = requests.reserve(.webShareContact) { starts += 1 }
+        requests.start(.viewerMessage, ticket)
+        requests.start(.viewerMessage, ticket)
+        let other = requests.reserve(.viewerLink) { starts += 1 }
         requests.cancel(other)
-        requests.start(.webShareContact, other)
+        requests.start(.viewerLink, other)
         XCTAssertEqual(starts, 1)
     }
 
@@ -1587,7 +1587,7 @@ final class LoomAppDataTests: XCTestCase {
             (.controlDownload, ["d1", "delete"]), (.filterInventory, [["unique": true]]), (.sortInventory, ["invalid"]),
             (.reorderSaved, [["5", "5"]]), (.deleteSaved, ["bad"]), (.changeCommunityLink, ["invalid", .null]), (.payStars, [123]),
             (.loadPollVoters, [42, 0, "AQ=="]), (.copyPollText, [42, 9, ""]), (.loadCommonGroups, ["invalid"]),
-            (.roomSetVolume, ["12", .int(Int.max), false]), (.setMainTab, ["", "music"]), (.launchWebApp, [""]),
+            (.roomSetVolume, ["12", .int(Int.max), false]), (.setMainTab, ["", "music"]),
             (.cancelSharedMedia, ["files", "m1", 1]), (.fetchSharedMedia, ["files", ""]), (.enableSensitiveMedia, [""]),
             (.savedVote, [1, ["bad option"], true]), (.pollsPage, ["invalid"]), (.submitAlbumStories, [["1"], ["1"]]),
             (.mediaDeleteStories, [[4, 5], ""]), (.mediaDeleteAlbum, [9, ""]),

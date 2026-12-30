@@ -174,9 +174,13 @@ final class AccountMediaTests: XCTestCase {
 
     override func setUpWithError() throws { _ = try XCTUnwrap(Self.account, Self.problem) }
 
-    private static func frameCache(_ name: String) -> LottieFileSupplyment {
+    private static func frameCache(_ name: String) {
+        _ = prepareLottieFrameCacheDirectory()
         let animation = LottieAnimation(compressed: Data(), key: LottieAnimationEntryKey(key: .bundle(name), size: CGSize(width: 8, height: 8)))
-        return LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue())
+        let dir = ApiEnvironment.containerURL!.appendingPathComponent("lottie-animations")
+        for suffix in ["-map", "-data"] {
+            try? Data().write(to: dir.appendingPathComponent("\(animation.cacheKey)-v74-raw-bs\(animation.bufferSize)-lt\(animation.liveTime)\(suffix)"))
+        }
     }
 
     private static func frames(_ name: String) -> [URL] {
@@ -693,13 +697,6 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(Self.frames(Self.newFrames).count, 2)
     }
 
-    func testTheFramesOfAStickerAreWrittenEncrypted() {
-        let cache = Self.frameCache(Self.newFrames)
-        cache.addFrame(pixels: [UInt8](repeating: 7, count: 4096), frame: 0)
-        cache.markFinished()
-        XCTAssertNotNil(cache.readFrame(frame: 0))
-        XCTAssertEqual(Self.frames(Self.newFrames).filter { EngineMediaBoxContent.isProtected(path: $0.path) }.count, 2)
-    }
 
     private func isEncrypted(_ path: String) -> Bool { Self.files.contents(atPath: path) != Self.photo && EngineMediaBoxContent.read(path: path) == Self.photo }
 

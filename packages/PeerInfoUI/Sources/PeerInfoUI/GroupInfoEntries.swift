@@ -268,7 +268,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "memberCount": summary?.memberCount.map { .int(Int($0)) } ?? .null, "requests": .int(Int(joinRequestsCount)),
         "gigagroup": .bool(channel?.flags.contains(.isGigagroup) == true), "scam": .bool(group.isScam), "fake": .bool(group.isFake),
         "basicAbout": cachedGroup?.about.map(Value.string) ?? .null, "channelAbout": cachedChannel?.about.map(Value.string) ?? .null,
-        "usernames": .bool(!peerInfoProfileUsernames(group).isEmpty), "showId": .bool(FastSettings.canViewPeerId),
+        "usernames": .bool(!peerInfoProfileUsernames(group).isEmpty), "showId": .bool(DeviceSettings.canViewPeerId),
         "verified": .bool(group.isVerified || cachedChannel?.verification != nil),
         "stars": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true && stars != nil),
         "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)

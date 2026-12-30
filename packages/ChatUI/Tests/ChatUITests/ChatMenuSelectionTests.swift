@@ -404,9 +404,9 @@ extension ChatHistoryMediaModeTests {
             let copy = try XCTUnwrap(copied { part.handler?() }.string(forType: .string))
             XCTAssertTrue(text.hasSuffix(copy) && copy != text && copy.hasSuffix(range) && !copy.contains("["), copy)
 
-            let formatting = FastSettings.enableRTF
-            FastSettings.enableRTF = false
-            defer { FastSettings.enableRTF = formatting }
+            let formatting = DeviceSettings.enableRTF
+            DeviceSettings.enableRTF = false
+            defer { DeviceSettings.enableRTF = formatting }
             for (row, expected) in [(2, "docs and more"), (3, "https://example.org/docs")] {
                 try rows.drag(rows.point(row, 1), rows.point(row, -1))
                 let plain = try XCTUnwrap(copySelected(rows.menu(rows.beside(row))))

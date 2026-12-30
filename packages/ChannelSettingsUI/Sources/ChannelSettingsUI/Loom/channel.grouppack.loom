@@ -4,8 +4,13 @@ func displayPrefix(prefix) {
 }
 
 func shortName(text, prefix) {
-    let parts = prefix == "" ? [text] : split(text, prefix)
-    let name = count(parts) > 1 ? join(slice(parts, 1), prefix) : text
+    let input = lower(text)
+    let expected = lower(displayPrefix(prefix))
+    let link = regexExtract(input, "(https?://[a-z0-9.-]+|(www\\.)?(t\\.me|telegram\\.(me|dog)))/add(stickers|emoji)/") ?? ""
+    let route = regexExtract(displayPrefix(link), "^(www\\.)?(t\\.me|telegram\\.(me|dog))(/add(stickers|emoji)/)$", 4)
+    let own = link == "" || displayPrefix(link) == expected ? expected : (route != nil && endsWith(expected, route) ? link : "")
+    let start = own == "" ? -1 : indexOf(input, own)
+    let name = start >= 0 ? substring(text, start + count(own)) : text
     return regexExtract(name, "[\\p{L}\\p{M}\\p{N}_/]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_/])?") ?? ""
 }
 

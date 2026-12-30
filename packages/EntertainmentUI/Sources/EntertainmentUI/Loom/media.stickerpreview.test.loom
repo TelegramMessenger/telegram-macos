@@ -112,3 +112,12 @@ test "the GIF layer uses preview rounding while animations retain their transpar
     expect(surface(["revision": 0, "kind": "gif"], 0, size(300, 350), nil).artwork[0].radius == 5)
     expect(surface(["revision": 1, "kind": "animatedSticker"], 1, size(300, 350), nil).artwork[0].radius == 0)
 }
+
+test "the page keeps the effect slot when changing the frame key" {
+    set(preview: ["revision": 0, "kind": "animatedSticker", "premiumEffect": true, "frames": "frames:a:loop:tint", "effectFrames": "frames:x:loop:keep"])
+    handle("appear")
+    expect(surfaces[0].artwork[0].source == "frames:a:loop:tint" && surfaces[0].effects[0].source == "frames:x:loop:keep")
+    handle("previewDragged", args: [["revision": 1, "kind": "animatedSticker", "premiumEffect": true, "frames": "frames:b:loop", "effectFrames": "frames:y:loop:keep"]])
+    expect(surfaces[0].artwork[0].source == "frames:b:loop" && surfaces[0].effects[0].source == "frames:y:loop:keep")
+    expect(element("quickPreview.effect:0").exists && element("quickPreview.animation:1").exists)
+}

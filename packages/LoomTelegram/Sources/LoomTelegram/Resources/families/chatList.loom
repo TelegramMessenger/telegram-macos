@@ -1,3 +1,4 @@
+let storyStripTitleSize = 10
 component CommunityAvatarStack(size) {
     Image("theme:Icon_Community_AvatarStack").contentMode("stretch").frame(width: size, height: size)
         .scale(240 / 158).accessibility(role: "none")
@@ -365,6 +366,7 @@ component ChatListScrollUpButton() {
         Icon(name: "icon.chatListScrollUp", size: 38).pressImage("icon.chatListScrollUpActive")
     }.frame(width: 40, height: 40)
         .glass(radius: 999, shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
+        .focusable(false).onTap { emit("activate", "scrollUp") }
 }
 component SearchFieldFrame(facts, width, height, motion = 0, resize = 0, role = "header") {
     let inset = facts.inset ?? 10
@@ -403,7 +405,13 @@ component MonoforumHolderTag(active = false) {
     }.padding(2).background(active ? "chatHolderSelected" : color("secondary", 0.15)).cornerRadius(5)
 }
 component TopicIconMedia(name, active = false, size = 30) {
-    Media(name).tint(active ? "listSelectionText" : "accent").frame(width: size, height: size).disabled(true).accessibility(role: "none")
+    ZStack {
+        if startsWith(name, "chatlist-topic:") {
+            Image(name).contentMode("fit").frame(width: size, height: size)
+        } else {
+            Media(name).color(active ? "listSelectionText" : "accent").frame(width: size, height: size)
+        }
+    }.frame(width: size, height: size).disabled(true).accessibility(role: "none")
 }
 component TopicIconFilterTag(selected = false) {
     Image("theme:Icon_SavedMessages_Premium_Tag").tint(selected ? "accent" : "surface|white@0.1").contentMode("nine 3 5 3 15")

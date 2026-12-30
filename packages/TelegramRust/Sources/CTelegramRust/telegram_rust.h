@@ -23,7 +23,6 @@ TELEGRAM_RUST_FILL(telegram_news_reader_plan);
 uint32_t telegram_news_reader_evict(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_h264_configuration);
 TELEGRAM_RUST_ANSWER(telegram_h264_sample);
-TELEGRAM_RUST_FILL(telegram_file_suggested_name);
 TELEGRAM_RUST_ANSWER(telegram_mime_load);
 TELEGRAM_RUST_ANSWER(telegram_link_parts);
 TELEGRAM_RUST_ANSWER(telegram_link_query);
@@ -347,7 +346,6 @@ TELEGRAM_RUST_ANSWER(telegram_text_paste);
 TELEGRAM_RUST_ANSWER(telegram_draft_shortcuts);
 TELEGRAM_RUST_ANSWER(telegram_draft_expand);
 TELEGRAM_RUST_ANSWER(telegram_draft_fence);
-TELEGRAM_RUST_ANSWER(telegram_screen_compiler_open);
 TELEGRAM_RUST_ANSWER(telegram_build_screens);
 TELEGRAM_RUST_ANSWER(telegram_compile_checkout);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_unified);
@@ -466,6 +464,7 @@ TELEGRAM_RUST_FILL(telegram_gift_background_render);
 TELEGRAM_RUST_ANSWER(telegram_formula_font);
 TELEGRAM_RUST_ANSWER(telegram_formula_draw);
 TELEGRAM_RUST_FILL(telegram_formula_raster);
+TELEGRAM_RUST_ANSWER(telegram_clipboard_links);
 TELEGRAM_RUST_ANSWER(telegram_clipboard_latin1);
 TELEGRAM_RUST_ANSWER(telegram_clipboard_utf16);
 TELEGRAM_RUST_ANSWER(telegram_design_review);
@@ -591,6 +590,14 @@ TELEGRAM_RUST_ANSWER(telegram_notification_store_step);
 
 TELEGRAM_RUST_ANSWER(telegram_language_codes);
 TELEGRAM_RUST_ANSWER(telegram_sticker_key_paths);
+TELEGRAM_RUST_ANSWER(telegram_frame_source_open);
+TELEGRAM_RUST_ANSWER(telegram_frame_source_step);
+TELEGRAM_RUST_ANSWER(telegram_render_policy_open);
+TELEGRAM_RUST_ANSWER(telegram_render_policy_step);
+TELEGRAM_RUST_FILL(telegram_frame_source_kind);
+TELEGRAM_RUST_FILL(telegram_frame_source_mirror);
+TELEGRAM_RUST_FILL(telegram_frame_source_cache_read);
+TELEGRAM_RUST_FILL(telegram_frame_source_cache_store);
 TelegramRustAnswer telegram_language_sentences(uint64_t id, const char *_Nonnull input, size_t count);
 uint32_t telegram_storage_rows_order(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_ANSWER(telegram_wav_pcm_decode);
@@ -659,37 +666,6 @@ typedef struct { double omega, damping, a, b, c; } TelegramMorphSpringInput;
 typedef struct { double x, v; } TelegramMorphSpringState;
 
 TELEGRAM_RUST_RAW_FILL(telegram_morph_plan);
-
-typedef struct { double duration, start, end, cover; } TelegramAvatarTrim;
-typedef struct { int64_t start, end, thumbnail; double key_frame; } TelegramAvatarRange;
-typedef struct { double width, height, m11, m12, m21, m22, tx, ty; } TelegramAvatarGeometry;
-typedef struct { TelegramAvatarGeometry video; double x, y, width, height, view_width, view_height; } TelegramAvatarCrop;
-typedef struct { int64_t start, end, fps; } TelegramAvatarFrames;
-typedef struct { int64_t source, ticks, timescale; double progress; } TelegramAvatarFrame;
-
-TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_range);
-TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_geometry);
-TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_crop);
-TELEGRAM_RUST_RAW_FILL(telegram_avatar_video_frame);
-
-typedef struct {
-    uint64_t maximum_requests, maximum_bytes, maximum_failed_starts, maximum_losses_per_minute;
-    uint64_t user_requests_ahead_of_background, refuses_paused_requests;
-    double request_lifetime, startup_time, cancellation_grace, relaunch_delay, maximum_relaunch_delay, failed_start_delay, idle_time;
-    uint64_t concurrency, waiting, maximum_message_bytes;
-} TelegramIsolatedLimits;
-typedef struct {
-    uint64_t step, id, generation;
-    double now, timeout, time_limit;
-    uint64_t bytes, maximum_reply_bytes, operation, detail, kind, lane, flags;
-} TelegramIsolatedCall;
-typedef struct { uint64_t result, generation, requests, bytes; double wake; uint64_t flags, effects; } TelegramIsolatedState;
-typedef struct { uint64_t kind, id, generation, request, operation, detail, code; } TelegramIsolatedEffect;
-
-TELEGRAM_RUST_RAW_ANSWER(telegram_isolated_session_open);
-TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_step);
-TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_admit);
-TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_effects);
 
 typedef struct {
     uint32_t a;

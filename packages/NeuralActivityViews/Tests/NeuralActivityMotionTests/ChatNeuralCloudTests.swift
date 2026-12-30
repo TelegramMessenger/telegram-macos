@@ -39,12 +39,48 @@ final class ChatNeuralCloudTests: XCTestCase {
         XCTAssertTrue(frame.particles.allSatisfy { $0.x > 0 && $0.x < 200 && $0.y > 0 && $0.y < 120 })
         XCTAssertEqual(frame.core.x, 100)
         XCTAssertEqual(frame.core.y, 60)
+        XCTAssertFalse(cloud.engaged)
     }
 
-    func testAMorphStartsOnce() {
+    func testTheAnchorMovesTheCloud() {
+        var cloud = ChatNeuralCloud(seed: 1)
+        cloud.anchor = SIMD2(30, 40)
+        let frame = frame(&cloud, to: 1)
+        XCTAssertEqual(frame.core.x, 30)
+        XCTAssertEqual(frame.core.y, 40)
+    }
+
+    func testGrabNeedsAViewAndAPointOnTheCloud() {
+        var cloud = ChatNeuralCloud(seed: 3)
+        _ = frame(&cloud, to: 1)
+        XCTAssertFalse(cloud.grab(at: SIMD2(100, 60), time: 1, size: CGSize()))
+        XCTAssertFalse(cloud.engaged)
+        XCTAssertNil(cloud.drag(to: SIMD2(120, 60), size: size))
+        XCTAssertTrue(cloud.grab(at: SIMD2(100, 60), time: 1, size: size))
+        XCTAssertTrue(cloud.engaged)
+        let short = cloud.drag(to: SIMD2(105, 60), size: size), long = cloud.drag(to: SIMD2(120, 60), size: size)
+        XCTAssertLessThan(try XCTUnwrap(short), try XCTUnwrap(long))
+    }
+
+    func testPullingTooFarBurstsOnceAndTheCloudReturns() {
+        var cloud = ChatNeuralCloud(seed: 3)
+        _ = frame(&cloud, to: 1)
+        XCTAssertTrue(cloud.grab(at: SIMD2(100, 60), time: 1, size: size))
+        _ = cloud.drag(to: SIMD2(4000, 60), size: size)
+        assertFinite(frame(&cloud, from: 1, to: 1.6))
+        cloud.release(at: 1.6)
+        assertFinite(frame(&cloud, from: 1.6, to: 2.2))
+        XCTAssertEqual(cloud.bursts, 1)
+        assertFinite(frame(&cloud, from: 2.2, to: 14))
+        XCTAssertEqual(cloud.bursts, 1)
+        XCTAssertFalse(cloud.engaged)
+    }
+
+    func testAMorphStartsOnceAndBlocksAGrab() {
         var cloud = ChatNeuralCloud(seed: 5)
         XCTAssertEqual(frame(&cloud, to: 1).disk, .zero)
         cloud.beginMorph(at: 1, radius: 22)
+        XCTAssertFalse(cloud.grab(at: SIMD2(100, 60), time: 1, size: size))
         cloud.beginMorph(at: 1.5, radius: 50)
         let end = frame(&cloud, from: 1, to: 1 + ChatNeuralCloud.morphDuration)
         assertFinite(end)

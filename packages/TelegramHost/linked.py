@@ -127,8 +127,6 @@ class LinkedSources:
         result = sorted(manifests), {path: frozenset(names) for path, names in folders.items()}, resources
         if not fingerprint_sources:
             return result
-        # A compiler-listed Swift target has an authoritative source list. Build
-        # tools and macros may additionally read files that are not in that list.
         if any(target.get("type") in ("plugin", "macro") or target.get("module_type") in ("PluginTarget", "MacroTarget")
                or target.get("plugin_usages") or plugins.intersection([*target.get("target_dependencies", []), *target.get("product_dependencies", [])])
                for _, target in targets):

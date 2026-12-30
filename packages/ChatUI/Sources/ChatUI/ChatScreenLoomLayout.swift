@@ -10,7 +10,6 @@ struct ChatScreenFacts: LoomEncodableRecord {
     var panels: Value
     var animated: Bool
     var inputHeight: CGFloat
-    var hasHistory: Bool
     var selecting, assistant, recording, blur, serviceBlur: Bool
 }
 

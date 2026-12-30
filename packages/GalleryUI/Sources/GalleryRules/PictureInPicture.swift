@@ -9,11 +9,9 @@ package func pipRotatedFrame(_ frame: CGRect) -> CGRect {
 }
 
 package func pipAdjustedFrame(_ frame: CGRect, in visible: CGRect) -> CGRect {
-    var adjusted = frame
-    if frame.maxX > visible.maxX && frame.minX < visible.maxX { adjusted.origin.x = visible.maxX - frame.width - 30 }
-    if frame.minY < visible.minY { adjusted.origin.y = visible.minY + 30 }
-    if frame.minX < visible.minX { adjusted.origin.x = visible.minX + 30 }
-    return adjusted
+    func shift(_ start: CGFloat, _ end: CGFloat) -> CGFloat { start < 0 ? min(30 - start, end) : end < 0 ? max(end - 30, -start) : 0 }
+    return frame.offsetBy(dx: shift(frame.minX - visible.minX, visible.maxX - frame.maxX),
+                          dy: shift(frame.minY - visible.minY, visible.maxY - frame.maxY))
 }
 
 package func shouldResumePip(forcePaused: Bool, isPlaying: Bool) -> Bool {

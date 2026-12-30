@@ -38,14 +38,14 @@ final class CanvasMediaSelectionSurface {
         }
         view.onHostPrimaryPointer = { [weak self] event, point in
             guard let self else { return false }
-            switch event.type {
-            case .leftMouseDown:
+            switch event.eventKind {
+            case .primaryDown:
                 guard let key = self.region(at: point) else { return false }
                 return self.view.dispatch("pointerDown", [.string(key)], directInput: true)
-            case .leftMouseDragged:
+            case .primaryDragged:
                 self.view.nextResponder?.mouseDragged(with: event)
                 return true
-            case .leftMouseUp:
+            case .primaryUp:
                 self.view.nextResponder?.mouseUp(with: event)
                 return true
             default:
