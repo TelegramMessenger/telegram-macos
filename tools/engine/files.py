@@ -156,14 +156,17 @@ def lines(data):
     return re.findall(rb"[^\n]*\n|[^\n]+\Z", data)
 
 
-def sections(patch):
+def sections(patch: bytes) -> dict[str, bytes]:
     found = {}
     for section in re.split(rb"(?m)^(?=--- a/[^\n]*\n\+\+\+ b/[^\n]+\n@@ )", unix_newlines(patch)):
         if section:
             header = re.match(rb"--- a/([^\n]+)\n\+\+\+ b/\1\n(?=@@ )", section)
             if header is None:
                 raise ValueError(f"unreadable patch section {section[:80]!r}")
-            found[header.group(1).decode()] = section
+            name = header.group(1).decode()
+            if name in found:
+                raise ValueError(f"duplicate patch section for {name}")
+            found[name] = section
     return found
 
 

@@ -602,6 +602,8 @@ def load_baseline(root):
             data = json.load(handle)
     except FileNotFoundError:
         return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{BASELINE}: expected a JSON object")
     modules = data.get("modules")
     if not isinstance(modules, dict) or data.get("total") != sum(len(names) for names in modules.values()):
         raise ValueError(f"{BASELINE}: \"total\" doesn't match \"modules\"; change it only with --update-baseline")

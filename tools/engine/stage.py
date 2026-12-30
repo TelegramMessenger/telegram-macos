@@ -346,6 +346,13 @@ def publish_stamp(path, digest):
             pending.replace(path)
 
 
+def patch_sections(recorded: Path, data: bytes) -> dict[str, bytes]:
+    try:
+        return files.sections(data)
+    except ValueError as error:
+        sys.exit(f"cannot read {recorded.name}: {error}")
+
+
 def save(pristine, tree, *, stamp=None):
     def listing_failed(error):
         sys.exit(f"cannot save {PATCH.name}: {error}")
@@ -355,7 +362,7 @@ def save(pristine, tree, *, stamp=None):
         original = previous.read()
     if stamp is not None and not matches_stamp(stamp, patch_stamp(original)):
         sys.exit(f"cannot save {PATCH.name}: {tree} has no matching patch.stamp. Back up your edits, run stage.py without --save, then reapply your edits")
-    recorded = files.sections(original)
+    recorded = patch_sections(target, original)
     kept = []
     names = {f"{part}/{name}" for part in EDITED for root in (pristine, tree)
              for name in files.listed(root / part, onerror=listing_failed)}
@@ -388,7 +395,7 @@ def patch(base, pristine=None, recorded=None):
     changes = {}
     recorded = recorded or PATCH
     original = recorded.read_bytes()
-    for name, section in files.sections(original).items():
+    for name, section in patch_sections(recorded, original).items():
         path = extended(base / name)
         try:
             changes[path] = files.applied(path.read_bytes() if path.exists() else None, section)

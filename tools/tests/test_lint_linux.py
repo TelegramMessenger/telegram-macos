@@ -487,6 +487,18 @@ let package = Package(name: "Base", targets: [library])
         self.write(lint.BASELINE, json.dumps({"total": 5, "modules": {"Base": ["Base"]}}))
         self.assertEqual(self.run_lint("--ci")[0], 2)
 
+    def test_a_baseline_that_is_not_an_object_reports_baseline_error(self):
+        self.package("Base", [target("Base")])
+        for text in ("[]", "null", '"modules"'):
+            with self.subTest(text=text):
+                self.write(lint.BASELINE, text)
+                for argument in ("--ci", "--update-baseline"):
+                    code, output = self.run_lint(argument)
+                    self.assertEqual(code, 2)
+                    self.assertEqual(output, f"error: {lint.BASELINE}: expected a JSON object\n")
+                with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
+                    self.assertEqual(handle.read(), text)
+
     def test_nested_native_headers_invalidate_dependents(self):
         self.package("Wallet", [target("Library", kind="binary", path="Library.xcframework"), target("Wallet", {"byName": ["Library", None]})])
         self.write(lint.ALLOW, json.dumps({"linux_libraries": {"Wallet/Library": "written in Rust"}}))

@@ -115,6 +115,41 @@ class LintPlatformGatesTests(unittest.TestCase):
         self.assertEqual(self.run_lint("--update-baseline")[0], 0)
         self.assertEqual(json.loads(Path(self.root, lint.BASELINE).read_text())["files"], [])
 
+    def test_sparse_checkout_refuses_ci_and_baseline_update(self):
+        self.write(MAC, "#if os(macOS)\nstruct MacOnly {}\n#endif\n")
+        subprocess.run(["git", "-C", self.root, "add", "--", MAC], check=True)
+        subprocess.run(["git", "-C", self.root, "update-index", "--skip-worktree", "--", MAC], check=True)
+        Path(self.root, MAC).unlink()
+        baseline = Path(self.root, lint.BASELINE)
+        original = json.loads(baseline.read_text())
+        original.update(files_total=1, files=[MAC])
+        baseline.write_text(json.dumps(original) + "\n")
+        recorded = baseline.read_bytes()
+
+        for option in ("--ci", "--update-baseline"):
+            with self.subTest(option=option):
+                code, output = self.run_lint(option)
+                self.assertEqual(code, 1)
+                self.assertIn("sparse checkout", output)
+                self.assertIn(MAC, output)
+                self.assertEqual(baseline.read_bytes(), recorded)
+
+        self.assertEqual(self.run_lint()[0], 0)
+        self.write(MAC, "#if os(macOS)\nstruct MacOnly {}\n#endif\n")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.assertEqual(json.loads(baseline.read_text()), original)
+
+    def test_a_baseline_that_is_not_an_object_is_refused_and_kept(self):
+        for text in ("[]", "null"):
+            with self.subTest(text=text):
+                self.write(lint.BASELINE, text)
+                for args in (("--ci",), ("--update-baseline",)):
+                    code, output = self.run_lint(*args)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(output, f"error: {lint.BASELINE}: expected a JSON object\n")
+                self.assertEqual(Path(self.root, lint.BASELINE).read_text(), text)
+
     def test_indented_gated_types_are_detected(self):
         self.write(MAC, "struct Shared {}\n#if os(Linux)\n    struct A {}\n#else\n    struct A {}\n#endif\n")
         code, output = self.run_lint("--ci")
