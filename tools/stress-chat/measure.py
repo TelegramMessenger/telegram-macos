@@ -206,6 +206,11 @@ def measure(args):
     old = json.loads(Path(args.compare).read_text()) if args.compare else {}
     report = {"system": platform.platform(), "count": args.count, "only": args.only, "without": args.without,
               "night": args.night, "channel": args.channel, "hard": args.hard, "app": str(app), "runs": {}}
+    report["photo_pool"] = getattr(args, "photo_pool", None) or 0
+    if args.compare and type(old.get("photo_pool")) is not int:
+        raise ValueError("The old report has no valid photo-pool size. Measure the baseline again with the current tool")
+    if args.compare and old["photo_pool"] != report["photo_pool"]:
+        raise ValueError("The reports use different photo fixtures. Use the same --photo-pool setting for both")
     if args.compare and any(report[k] != old.get(k) for k in ("count", "only", "without", "channel", "hard", "night")):
         raise ValueError("The old report used a different history. Use the same count, filters, channel and hard mode")
     output = report_path(args.output, args.compare)
