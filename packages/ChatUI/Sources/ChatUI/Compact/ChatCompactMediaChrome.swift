@@ -178,25 +178,19 @@ extension ChatCompactMediaChromeRow {
         if message?.id.peerId.namespace == Namespaces.Peer.SecretChat {
             chrome.families.insert(.secret)
         }
-        func add(_ suffix: String, _ text: ChatHostSelectableText, at point: CGPoint, region: ChatLoomTextBubble.Region? = nil) -> CGRect {
-            chrome.families.formUnion(ChatLoomTextBubble.textFamilies(text) ?? [])
-            chrome.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: text.layoutSize, origin: point), region: region))
-            return CGRect(origin: point, size: text.layoutSize)
-        }
         let headerWidth = chromeContent.width - chromeHeaderLeading * 2
         if let original = mediaHeader,
            let ink = ChatCompactChrome.loomHeaderInk(headerWidth > 0 ? original.measured(blockWidth: headerWidth) : original,
                                                       leading: chromeContent.minX + chromeHeaderLeading, trailing: chromeBubble.maxX) {
             let header = ink.header
-            _ = ink.name.map { add("ln", header.author, at: $0.origin, region: .senderName) }
+            if let name = ink.name {
+                _ = chrome.add("ln", header.author, at: name.origin, region: .senderName)
+            }
             _ = chrome.addAuthorBadges(verification: header.verification, verificationFrame: ink.verification, status: header.status, statusFrame: ink.status,
                                        message: message, incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
-            var boostMarks: [ChatLoomTextBubble.Check] = []
-            _ = ink.addBoost(marks: &boostMarks, add: { add("lbb", $0, at: $1) })
-            chrome.marks += boostMarks
-            if let area = ink.boostArea { chrome.regions.append((.boost, area)) }
+            _ = ChatCompactChrome.placeBoost(header.boost, label: ink.boostLabel, icon: ink.boostIcon, suffix: "lbb", to: &chrome)
             if let badge = header.badge, let frame = ink.badge {
-                _ = add("lb", badge, at: frame.origin)
+                _ = chrome.add("lb", badge, at: frame.origin)
                 if let color = header.badgeBox, let box = ink.badgeBox(color: color, validatingFrame: false) {
                     chrome.boxes.append(box)
                 }

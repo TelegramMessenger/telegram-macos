@@ -55,7 +55,10 @@ enum ChatLoomDrawnRegionActions {
             ChatCompactForward.showPsa(type, for: root, frame: target.rootRect(frame))
             return true
         }
-        if region == .boost { target.item.chatInteraction.boostToUnrestrict(.basic); return true }
+        if region == .boost {
+            target.item.chatInteraction.boostToUnrestrict(.basic)
+            return true
+        }
         if region == .adminBadge {
             let morph = morphRegion(target: target, root: root, host: host) { current in
                 current.regions.last(where: { $0.region == .adminBadge })?.frame
