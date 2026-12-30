@@ -133,17 +133,17 @@ func runsOf(posts) {
     let indices = range(count(posts))
     let starts = filter(indices, i => i == 0 || posts[i - 1].avatar != posts[i].avatar)
     let positions = groupBy(indices, i => posts[i].avatar ?? "")
-    let today = page == 1 && data.now != nil ? dayOf(data.now) : nil
+    let today = page == 1 && data.now != nil ? dayOf(clockNow()) : nil
     return map(starts, (start, k) => runOf(start, k, starts, posts, positions, today))
 }
 
-func channelSignature() = [page, page == 1 ? data.now : 0, page == 1 ? (data.tz ?? 0) : 0, page == 1 ? appLocale.language : "", pageRows()]
+func channelSignature() = [page, page == 1 ? clockNow() : 0, page == 1 ? (data.tz ?? 0) : 0, page == 1 ? appLocale.language : "", pageRows()]
 
 func dayOf(ts) = floor((ts + (data.tz == nil ? 0 : data.tz)) / 86400)
 
 func dayBucket(day, today) = day == today ? "today" : (day == today - 1 ? "yesterday" : "d\(day)")
 
-func bucketOf(ts, today) = ts == nil ? "" : (data.now - ts < 3600 ? "now" : dayBucket(dayOf(ts), today))
+func bucketOf(ts, today) = ts == nil ? "" : (clockNow() - ts < 3600 ? "now" : dayBucket(dayOf(ts), today))
 
 func bucketTitle(bucket, ts) = bucket == "now" ? l10n("News.Channels.Now") : (bucket == "today" ? l10n("News.Channels.EarlierToday") : (bucket == "yesterday" ? l10n("News.Channels.Yesterday") : formatDate(ts, "medium", appLocale.language)))
 
@@ -631,6 +631,10 @@ on appear() {
 }
 
 on change(slot) {
+    if slot == "now" && page == 1 && data.now != nil && wideList() {
+        let today = dayOf(clockNow())
+        if any(channelList, row => row.kind == "channel" && row.bucket != bucketOf(row.date, today)) { refreshChannels() }
+    }
     if slot == "viewedVersion" {
         refreshUnread()
     }
