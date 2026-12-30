@@ -174,16 +174,16 @@ Two variants, both centered on the page background (no card around them):
 
 ```loom
 VStack(spacing: 0, alignment: .center) {
-    Media("lottie:duck_empty").frame(width: 120, height: 120)
+    Media("frames:app.duck_empty:loop").frame(width: 120, height: 120)
     Text(l10n("X.EmptyTitle")).font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(top: 16).fillWidth()
     Text(l10n("X.EmptyText")).font(.body).color(.listGray).textAlign(.center).padding(top: 6).frame(maxWidth: 340)
 }.padding(h: 40, top: 30, bottom: 24).frame(minHeight: 250).fillWidth()
 Card { ActionRow(title: l10n("X.Add"), id: "add") }
 ```
 
-**Inside a list or modal** (`share.modal.loom`, `plugin.url.loom`): duck 100–120 pt (`"lottie:duck_empty:once"` to play once), title 15 medium, text 13 `.secondary`, centered between `Spacer()`s with `frame(minHeight: 240–280)` so the modal does not jump.
+**Inside a list or modal** (`share.modal.loom`, `plugin.url.loom`): duck 100–120 pt (`"frames:app.duck_empty:once"` to play once), title 15 medium, text 13 `.secondary`, centered between `Spacer()`s with `frame(minHeight: 240–280)` so the modal does not jump.
 
-- Feature intros use a feature sticker instead of the duck: `StickerHeader(source: "lottie:<feature>", text: ...)`.
+- Feature intros use a feature sticker instead of the duck: `StickerHeader(source: "frames:app.<feature>:once", text: ...)`.
 - A search that found nothing: `SearchEmpty(query:)`, or `SearchEmptyWords(query:)` under the duck. Not before the list is loaded and the server has answered.
 - Loading uses the same box with a `Spinner()` (28–36 pt) or `LoadingState()`.
 - Errors that block the whole content (service unavailable, network) are the same inline state with a title and a hint what to do next, never a red sentence.

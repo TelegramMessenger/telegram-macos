@@ -21,7 +21,7 @@ final class AnimationNamesTests: XCTestCase {
         var found: Set<String> = [], missing: Set<String> = []
         for document in try documents() {
             let text = try String(contentsOf: document, encoding: .utf8)
-            let literals = try matches(#""lottie:(?!data:)(\w+)[:"]"#, in: text) + matches(#"\b(?:lottie\w*|hoverLottie)"?: "(\w+)""#, in: text)
+            let literals = try matches(#""(?:lottie:(?!data:)(?:app\.)?|frames:app\.)(\w+)[:"]"#, in: text) + matches(#"\b(?:lottie\w*|hoverLottie)"?: "(\w+)""#, in: text)
             for literal in literals {
                 let built = literal.hasSuffix("_") ? animations.filter { $0.hasPrefix(literal) } : [literal]
                 if built.isEmpty { missing.insert(document.lastPathComponent + ": " + literal) }

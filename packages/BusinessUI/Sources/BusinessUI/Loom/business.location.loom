@@ -119,7 +119,7 @@ SettingsPage(sections: [
         ["kind": "map", "id": "preview", "hidden": !onMap()]]],
     ["hidden": !onMap() && address == "", "rows": [["kind": "action", "id": "remove", "title": l10n("Business.Location.Remove"), "color": "red"]]]
 ]) {
-    slot section(s) { StickerHeader(source: "lottie:business_location", text: l10n("Business.Location.Header")) }
+    slot section(s) { StickerHeader(source: "frames:app.business_location:once", text: l10n("Business.Location.Header")) }
     slot row(r) {
         MapPreview(source: "map:\(currentPoint().lat),\(currentPoint().lon):\(themeKey)").frame(height: 200).fillWidth().id("map-preview").accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap { emit("pickLocation") }
     }

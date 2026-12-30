@@ -485,7 +485,7 @@ component PremiumPreview(card) {
             PickerPremiumFill(radius: 20, shimmer: true) {
                 HStack(spacing: 10) {
                     Label(text: l10n("Stickers.Premium.Unlock"), role: .headline, tone: .onColor)
-                    TintedMedia(name: "lottie:premium_unlock:tint", ink: "white").frame(width: 24, height: 24).accessibility(role: "none")
+                    TintedMedia(name: "frames:app.premium_unlock:loop:tint", ink: "white").frame(width: 24, height: 24).accessibility(role: "none")
                 }.padding(h: infoInset).frame(height: 40)
             }.frame(height: 40)
                 .pressScale(1.03).accessibility(l10n("Stickers.Premium.Unlock"), role: "button")

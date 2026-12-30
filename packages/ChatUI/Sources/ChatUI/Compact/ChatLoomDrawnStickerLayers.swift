@@ -116,7 +116,6 @@ final class ChatLoomDrawnLocalStickerLayer: LoomSlotArtwork {
 
 enum ChatLoomDrawnGiveaway {
     static func hostedLayer(argument: String) -> LoomHostedLayer? {
-        guard let sticker = LocalAnimatedSticker(rawValue: argument) else { return nil }
-        return ChatLoomDrawnLocalStickerLayer(sticker: sticker, policy: sticker.playPolicy)
+        LocalAnimatedSticker(rawValue: argument).map { ChatLoomDrawnLocalStickerLayer(sticker: $0, policy: .onceEnd) }
     }
 }

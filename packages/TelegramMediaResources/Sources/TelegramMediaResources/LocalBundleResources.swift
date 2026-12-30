@@ -5,7 +5,7 @@ import TelegramCore
 
 public protocol LocalBundleRemoteSource: AnyObject {
     func verifiedData(name: String, ext: String) -> Data?
-    func availableData(name: String, ext: String) -> Signal<Data, NoError>
+    func availableData(name: String, ext: String) -> Signal<Data, NoError>?
 }
 
 public enum LocalBundleResources {
@@ -30,6 +30,20 @@ public enum LocalBundleResources {
             return try? Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped)
         }
         return source.with { $0 }?.verifiedData(name: name, ext: ext)
+    }
+
+    public static func animation(named name: String) -> Signal<Data, NoError>? {
+        bytes(name: name, ext: "tgs").map(Signal.single) ?? source.with { $0 }?.availableData(name: name, ext: "tgs")
+    }
+
+    public static func installFrames() {
+        FrameSource.shared?.resolve("app") { name in
+            animation(named: name).map { data in
+                FrameSourceResolved(descriptor: .init(contentId: "app/" + name, tintable: true)) { done in
+                    data.start(next: { done(.init(data: $0)) }).dispose
+                }
+            }
+        }
     }
 
     public static func path(name: String, ext: String) -> String? {
@@ -84,7 +98,7 @@ public enum LocalBundleResources {
             if send(localPath()) {
                 return EmptyDisposable
             }
-            return source.with({ $0 })?.availableData(name: name, ext: ext).start(next: { bytes in
+            return source.with({ $0 })?.availableData(name: name, ext: ext)?.start(next: { bytes in
                 _ = send(export(name: name, ext: ext, data: bytes))
             }) ?? EmptyDisposable
         }

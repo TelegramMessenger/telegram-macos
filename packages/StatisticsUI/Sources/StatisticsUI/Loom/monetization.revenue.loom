@@ -116,13 +116,13 @@ component BoostTag(label) {
 component OverviewRow(ton, stars, label) {
     VStack(spacing: 2, alignment: .leading) {
         HStack(spacing: 0, alignment: .top) {
-            Media("lottie:ton_logo").frame(width: 20, height: 20).offset(y: -3).accessibility(role: "none")
+            Media("frames:app.ton_logo:once").frame(width: 20, height: 20).offset(y: -3).accessibility(role: "none")
             Spacer().frame(width: 2)
             TintedRichLabel(spans: amountSpans(balanceText(ton, true), 16, "medium", "text") + [["text": " ≈", "color": "secondary"]] + amountSpans(balanceUsd(ton, true), 14, "regular", "secondary"), font: 14)
             if stars != nil {
                 Spacer().frame(width: 20)
                 HStack(spacing: 3) {
-                    Media("lottie:star_currency_new").frame(width: 16, height: 16).accessibility(role: "none")
+                    Media("frames:app.star_currency_new:loop").frame(width: 16, height: 16).accessibility(role: "none")
                     TintedRichLabel(spans: [["text": balanceText(stars, false)], ["text": " =", "color": "secondary", "weight": "regular"]] + amountSpans(balanceUsd(stars, false), 14, "regular", "secondary"), font: 14, weight: "medium")
                 }.pixelCenter()
             }
@@ -198,7 +198,7 @@ component TransactionRow(transaction, stars) {
         Spacer().frame(width: 10)
         HStack(spacing: 3) {
             TintedLabel(text: amount, font: 14, ink: txTint(transaction), weight: "medium")
-            Media(stars ? "lottie:star_currency_new:once" : "lottie:ton_logo:once")
+            Media(stars ? "frames:app.star_currency_new:once" : "frames:app.ton_logo:once")
                 .frame(width: 16, height: 16).accessibility(role: "none")
         }.pixelCenter()
     }.padding(h: 10).frame(minHeight: 50).fillWidth().pressScale(1.03).pressOpacity(1).pixelCenter()
@@ -241,7 +241,7 @@ Screen {
                         OverviewRow(ton: revenue.totalTon, stars: revenue.totalStars, label: l10n("Monetization.Overview.Total"))
                     }
                     if isPositive(revenue.ton) {
-                        BalanceSection(title: l10n("Monetization.BalanceTitle"), balance: revenue.ton, logo: "lottie:ton_logo", isTon: true, footer: l10n(revenue.tonWithdrawal ? "Monetization.BalanceInfo" : "Monetization.Balance.ComingLaterInfo")) {
+                        BalanceSection(title: l10n("Monetization.BalanceTitle"), balance: revenue.ton, logo: "frames:app.ton_logo:once", isTon: true, footer: l10n(revenue.tonWithdrawal ? "Monetization.BalanceInfo" : "Monetization.Balance.ComingLaterInfo")) {
                             if showsTonWithdrawal() {
                                 BalanceButton(title: l10n("Monetization.BalanceWithdraw.Ton"), enabled: tonWithdrawalEnabled(), id: "withdraw-ton", loading: tonPending())
                                     .onTap { emit("withdrawTon") }
@@ -249,7 +249,7 @@ Screen {
                         }
                     }
                     if revenue.stars != nil {
-                        BalanceSection(title: l10n("Fragment.Stars.BalanceTitle"), balance: revenue.stars, logo: "lottie:star_currency_new", isTon: false, footer: l10n("Fragment.Stars.WithdrawInfo")) {
+                        BalanceSection(title: l10n("Fragment.Stars.BalanceTitle"), balance: revenue.stars, logo: "frames:app.star_currency_new:loop", isTon: false, footer: l10n("Fragment.Stars.WithdrawInfo")) {
                             VStack(spacing: 10) {
                                 BalanceButton(title: l10n("Monetization.BalanceWithdraw.Stars"), enabled: revenue.canWithdrawStars && isPositive(revenue.stars) && !locked() && !checking, lock: locked() && now > 0, id: "withdraw-stars", loading: starsPending())
                                     .onTap { emit("withdrawStars") }

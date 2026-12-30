@@ -111,7 +111,7 @@ func premiumPeriod(months) = months == 12 ? l10n("Giveaway.PaymentOptions.Year")
     : months > 12 && months % 12 == 0 ? l10n("Timer.Years_other", floor(months / 12))
     : l10n("Timer.Months_other", months)
 
-func previewSticker(s) = s.kind == "premium" ? "lottie:premium_gift_" + str(contains([3, 6], s.premiumMonths) ? s.premiumMonths : 12) + ":once" : giftStickerSource("preview", "once")
+func previewSticker(s) = s.kind == "premium" ? "frames:app.premium_gift_" + str(contains([3, 6], s.premiumMonths) ? s.premiumMonths : 12) + ":once" : giftStickerSource("preview", "once")
 
 func premiumPrice(s) = format.currency(s.premiumAmount, s.premiumCurrency) ?? ""
 

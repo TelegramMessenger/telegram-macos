@@ -273,7 +273,7 @@ component FloatingHeader() {
                         if data.currency == "ton" {
                             StarsTonLogo()
                         } else {
-                            Media("lottie:star_currency_new:once").frame(width: 15, height: 15).accessibility(role: "none")
+                            Media("frames:app.star_currency_new:once").frame(width: 15, height: 15).accessibility(role: "none")
                         }
                         if afterIcon != "" {
                             Label(text: afterIcon, role: .primary).markdown("medium").lineLimit(1)
@@ -300,7 +300,7 @@ component BalanceCard() {
     Card(trailing: 0) {
         VStack(spacing: 0, alignment: .center) {
             HStack(spacing: 0) {
-                Media(isStars ? "lottie:star_currency_new" : "lottie:ton_logo:loop")
+                Media(isStars ? "frames:app.star_currency_new:loop" : "frames:app.ton_logo:loop")
                     .frame(width: 44, height: 44).offsetY(-3).accessibility(role: "none")
                 TintedLabel(text: isStars ? groupedBalance() : tonBalanceText(), font: 40, ink: "text", weight: "medium").lineLimit(1)
             }.pixelCenter().padding(top: 10).id("balance-amount")

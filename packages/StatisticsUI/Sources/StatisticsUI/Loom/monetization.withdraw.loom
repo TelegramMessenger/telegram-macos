@@ -82,7 +82,7 @@ on primary() {
 }
 
 component StarLogo(size = 20) {
-    Media("lottie:star_currency_new:once").frame(width: size, height: size).accessibility(role: "none")
+    Media("frames:app.star_currency_new:once").frame(width: size, height: size).accessibility(role: "none")
 }
 
 FillScreen(bottom: 0) {

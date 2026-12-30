@@ -12,7 +12,7 @@ import app
 state isChannel = false
 state link = ""
 state shared = false
-state logo = "lottie:login_airplane"
+state logo = "frames:app.login_airplane:loop"
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
 
 func menuItems() = [

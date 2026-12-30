@@ -336,7 +336,7 @@ ZStack {
     } else {
         if empty() {
             VStack(spacing: 8, alignment: .center) {
-                Media("lottie:duck_empty").frame(width: 100, height: 100).accessibility(role: "none").id("empty")
+                Media("frames:app.duck_empty:loop").frame(width: 100, height: 100).accessibility(role: "none").id("empty")
                 if searching() {
                     SearchEmptyWords(query: query).id("empty_label")
                 } else {

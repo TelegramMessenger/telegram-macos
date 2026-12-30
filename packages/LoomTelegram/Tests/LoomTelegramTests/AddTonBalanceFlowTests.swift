@@ -54,7 +54,7 @@ final class AddTonBalanceFlowTests: XCTestCase, LoomEnvironment {
         let row = try XCTUnwrap(header)
         XCTAssertNil(row.style.onTap)
         XCTAssertEqual(LoomSpans.plainText(row.style.spans), "1,234.56 TON Needed\n\nYou can add funds to your balance via the third-party platform Fragment.")
-        XCTAssertEqual(sticker?.style.image, "lottie:diamond")
+        XCTAssertEqual(sticker?.style.image, "frames:app.diamond:loop")
 
         XCTAssertFalse(runtime.handle("close"))
         XCTAssertTrue(actions.isEmpty)
@@ -84,7 +84,7 @@ final class AddTonBalanceFlowTests: XCTestCase, LoomEnvironment {
             }
         }
         XCTAssertEqual(items, [
-            "media:lottie:diamond",
+            "media:frames:app.diamond:loop",
             "text:funding-header:Fragment.Ton.AddFunds.Header.Amount:1,234.56\n\nFragment.Ton.AddFunds.Header.Info",
         ])
 

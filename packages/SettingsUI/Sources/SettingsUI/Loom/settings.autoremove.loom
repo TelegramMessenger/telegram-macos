@@ -88,7 +88,7 @@ SettingsPage(sections: [
 ]) {
     slot section(s) {
         if s.id == "hero" {
-            VStack(spacing: 0, alignment: .center) { Media("lottie:global_autoremove").frame(width: 120, height: 120) }.padding(top: 10, bottom: 20).fillWidth()
+            VStack(spacing: 0, alignment: .center) { Media("frames:app.global_autoremove:loop").frame(width: 120, height: 120) }.padding(top: 10, bottom: 20).fillWidth()
         } else {
             Card {
                 for value in timerValues(timeout()) key value {

@@ -159,21 +159,21 @@ test "the upload badge uses decimal units for limits and binary units for actual
 }
 
 test "only the account limit uses the add-one animation" {
-    expect(limitLottie("dialog_pinned") == "lottie:premium_double:tint")
-    expect(limitLottie("dialogs_folder_pinned") == "lottie:premium_double:tint")
-    expect(limitLottie("saved_gifs") == "lottie:premium_double:tint")
-    expect(limitLottie("channels_public") == "lottie:premium_double:tint")
-    expect(limitLottie("dialog_filters") == "lottie:premium_double:tint")
-    expect(limitLottie("stickers_faved") == "lottie:premium_double:tint")
-    expect(limitLottie("dialog_filters_chats") == "lottie:premium_double:tint")
-    expect(limitLottie("dialog_filters_pinned") == "lottie:premium_double:tint")
-    expect(limitLottie("channels") == "lottie:premium_double:tint")
-    expect(limitLottie("caption_length") == "lottie:premium_double:tint")
-    expect(limitLottie("about") == "lottie:premium_double:tint")
-    expect(limitLottie("accounts") == "lottie:premium_addone:tint")
-    expect(limitLottie("communities_joined") == "lottie:premium_double:tint")
-    expect(limitLottie("community_invites") == "lottie:premium_double:tint")
-    expect(limitLottie("upload_max_fileparts") == "lottie:premium_double:tint")
+    expect(limitLottie("dialog_pinned") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("dialogs_folder_pinned") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("saved_gifs") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("channels_public") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("dialog_filters") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("stickers_faved") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("dialog_filters_chats") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("dialog_filters_pinned") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("channels") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("caption_length") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("about") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("accounts") == "frames:app.premium_addone:loop:tint")
+    expect(limitLottie("communities_joined") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("community_invites") == "frames:app.premium_double:loop:tint")
+    expect(limitLottie("upload_max_fileparts") == "frames:app.premium_double:loop:tint")
 }
 
 test "renders folder, upload and blocked limit states from raw numbers" {
@@ -201,7 +201,7 @@ test "renders folder, upload and blocked limit states from raw numbers" {
     ])
     expect(element("ok").exists)
     expect(!element("accept").exists)
-    expect(limitLottie("accounts") == "lottie:premium_addone:tint")
+    expect(limitLottie("accounts") == "frames:app.premium_addone:loop:tint")
 }
 
 test "the badge preserves fallback counts and actual upload size formatting" {

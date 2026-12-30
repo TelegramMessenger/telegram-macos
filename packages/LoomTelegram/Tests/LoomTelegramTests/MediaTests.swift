@@ -9,7 +9,7 @@ final class MediaTests: XCTestCase {
         let source = """
         state text = "Hours"
         Screen {
-            StickerHeader(source: "lottie:business_hours", text: text)
+            StickerHeader(source: "frames:app.business_hours:once", text: text)
             HStack(spacing: 0) { Media("emoji:5368324170671202286").frame(width: 20, height: 20); Text("a").fillWidth() }.fillWidth()
         }
         """
@@ -19,7 +19,7 @@ final class MediaTests: XCTestCase {
         _ = rt.flush()
         var media: [Element] = []
         rt.root.forEachDescendant { if $0.kind == .media { media.append($0) } }
-        XCTAssertEqual(media.map { $0.style.image }, ["lottie:business_hours", "emoji:5368324170671202286"])
+        XCTAssertEqual(media.map { $0.style.image }, ["frames:app.business_hours:once", "emoji:5368324170671202286"])
         FixedMeasurer().layout(rt, in: CGSize(width: 400, height: 600))
         XCTAssertEqual(media[0].frame.size, CGSize(width: 120, height: 120))
         XCTAssertEqual(media[0].frame.minX, 140)

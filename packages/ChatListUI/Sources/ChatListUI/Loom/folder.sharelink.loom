@@ -237,7 +237,7 @@ InfoColumn(ready: data.ready, bottom: 20, blocks: [
 ]) {
     slot custom(b) {
         let heading = hasEligible() ? l10n("ShareFolder.Title.Text_other", folderName ?? l10n("ChatList.Filter.AllChats"), count(selectedIds())) : l10n("ShareFolder.Title.Text.Empty")
-        StickerHeaderContent(source: "lottie:share_folder", size: 80, bottom: 10) {
+        StickerHeaderContent(source: "frames:app.share_folder:loop", size: 80, bottom: 10) {
             Label(text: heading, role: .primary, tone: .muted).textAlign(.center).markdown("medium")
                 .padding(top: 10).fillWidth()
         }

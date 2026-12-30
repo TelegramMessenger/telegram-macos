@@ -9,7 +9,6 @@ import FeatureScreensUI
 import Foundation
 import InputDataUI
 import Localization
-import LocalAnimations
 import LoomCompilerXPC
 import LoomCore
 import LoomUI
@@ -72,7 +71,7 @@ final class StartApp {
         StartTheme.install(isDark: isDark)
         LottieRemoteHooks.install(log: warn)
         StartStore.install()
-        AppHooks.installPeerBadges(beside: .init(claims: LocalAnimationLayers.claims, make: { element, _ in LocalAnimationLayers.make(element) }))
+        AppHooks.installPeerBadges()
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared, window: window, updates: updates)

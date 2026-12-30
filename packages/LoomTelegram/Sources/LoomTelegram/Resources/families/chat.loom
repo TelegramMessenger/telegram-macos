@@ -2216,9 +2216,9 @@ component ChatScreenBadge(count) {
 }
 component CurrencyLogo(ton, shift = 0) {
     if ton {
-        Media("lottie:ton_logo:once").color(.accent).frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
+        Media("frames:app.ton_logo:once:tint").color(.accent).frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
     } else {
-        Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
+        Media("frames:app.star_currency_new:once").frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
     }
 }
 component RecordingRoundButton(s, idp = "", namePrefix = "round.") {
@@ -2592,7 +2592,7 @@ component PinnedMessageIndicator(animated, ns, flat = false, layout) {
 }
 component PaidChatPriceChip(p, amount, narrow, gold) {
     HStack(spacing: 6, alignment: .center) {
-        Media("lottie:star_currency_new:still").frame(width: 20, height: 20).accessibility(role: "none")
+        Media("frames:app.star_currency_new:still").frame(width: 20, height: 20).accessibility(role: "none")
         Text(amount).font(size: 17, weight: .bold, design: .rounded).monospaced("digits").color(.text).lineLimit(1).id("paid-price")
         if !narrow {
             Label(l10n("Chat.EmptyPaid.PerMessage")).color("text@0.7").lineLimit(1)
@@ -2608,7 +2608,7 @@ component PaidChatBalanceLine(before, amount, after, balanceText, coverage, shor
             if before != "" {
                 Label(before, role: .callout).color("text@0.7").lineLimit(1)
             }
-            Media("lottie:star_currency_new:still").frame(width: 14, height: 14).accessibility(role: "none")
+            Media("frames:app.star_currency_new:still").frame(width: 14, height: 14).accessibility(role: "none")
             Label(amount, role: .callout).fontWeight(.semibold).monospaced("digits").lineLimit(1).counter()
             if after != "" {
                 Label(after, role: .callout).color("text@0.7").lineLimit(1)
@@ -3006,7 +3006,7 @@ component EmojiSearchStatus(data, searchShimmerCols, reduceMotion, query) {
     } else {
         VStack(spacing: 8) {
             Spacer()
-            Media(reduceMotion ? "lottie:duck_empty:still" : "lottie:duck_empty:once").frame(width: 120, height: 120)
+            Media(reduceMotion ? "frames:app.duck_empty:still" : "frames:app.duck_empty:once").frame(width: 120, height: 120)
             SearchEmptyWords(query: query)
             Spacer()
         }.fillWidth().fillHeight().padding(bottom: 56).id("searchEmpty")
@@ -3103,7 +3103,7 @@ component GifSearchStatus(search, width) {
     } else {
         VStack(spacing: 8) {
             Spacer()
-            Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+            Media("frames:app.duck_empty:once").frame(width: 120, height: 120)
             SearchEmptyWords(query: search.query)
             Spacer()
         }.fillWidth().fillHeight().id("searchEmpty")
@@ -3159,7 +3159,7 @@ component StickerSearchStatus(searchLoading, search, category, columns = 5, side
     } else {
         VStack(spacing: 8) {
             Spacer()
-            Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+            Media("frames:app.duck_empty:once").frame(width: 120, height: 120)
             SearchEmptyWords(query: category == nil ? search.request : "")
             Spacer()
         }.fillWidth().fillHeight().id("searchEmpty")
@@ -3251,7 +3251,7 @@ component PaidChatHero(size, reduced, gold) {
             Spacer().frame(width: size, height: size)
                 .particles(birthRate: 90, lifetime: 0.9, lifetimeRange: 0.3, velocity: 70, velocityRange: 30, emissionRange: 360, scale: 0.6, scaleRange: 0.3, scaleSpeed: -0.4, alphaSpeed: -1, color: gold, size: 5, shape: "circle", mode: "outline", width: 0.6, height: 0.6, x: 0.5, y: 0.5, duration: 0.25)
         }
-        Media("lottie:star_currency_new:once").frame(width: size, height: size)
+        Media("frames:app.star_currency_new:once").frame(width: size, height: size)
             .keyframes(opacity: reduced ? [] : [0, 0, 1, 1], scale: reduced ? [] : [0.3, 0.3, 1.12, 1], times: [0, 0.2, 0.7, 1], duration: 0.75, curve: "easeOut")
     }.frame(width: size * 1.5, height: size + 16).accessibility(role: "none").id("paid-hero")
 }

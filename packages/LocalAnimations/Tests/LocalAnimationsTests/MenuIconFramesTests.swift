@@ -37,10 +37,6 @@ final class MenuIconFramesTests: XCTestCase {
         }
         XCTAssertNil(icons.resolve("not_a_sticker"))
         XCTAssertNil(icons.resolve("menu_copy:hot"))
-        XCTAssertNil(LocalAnimationLayers.source("lottie:menu_smile:menu"))
-        XCTAssertNil(LocalAnimationLayers.source("lottie:menu_smile:menu:hot"))
-        XCTAssertNotNil(LocalAnimationLayers.source("lottie:menu_lighting:once"))
-        XCTAssertNotNil(LocalAnimationLayers.source("lottie:menu_smile"))
     }
 
     func testNativeMenuTemplatesRequestOneStillAndContinuePastAMissingFile() {

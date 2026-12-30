@@ -52,7 +52,6 @@ let package = Package(
             name: "LocalAnimationsTests",
             dependencies: [
                 "LocalAnimations",
-                .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Tests/LocalAnimationsTests"),

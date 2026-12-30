@@ -565,7 +565,7 @@ ZStack(alignment: .bottom) {
                             if selectedTab != -1 && count(rows) == 0 && resale == "loading" {
                                 LoadingRow(height: 135).id("gifts_loading")
                             } else if selectedTab != -1 && count(rows) == 0 && resale == "loaded" {
-                                StickerHeaderContent(source: "lottie:duck_empty") {
+                                StickerHeaderContent(source: "frames:app.duck_empty:loop") {
                                     Label(text: l10n("SelectColor.Empty"), role: .secondary).textAlign(.center).padding(top: 10, bottom: 2).fillWidth()
                                 }.id("gifts_empty")
                             }
@@ -578,7 +578,7 @@ ZStack(alignment: .bottom) {
                                 }
                             }
                             if selectedTab == -1 && count(rows) == 0 {
-                                StickerHeaderContent(source: "lottie:duck_empty", bottom: 0) {
+                                StickerHeaderContent(source: "frames:app.duck_empty:loop", bottom: 0) {
                                     Label(text: noGiftsText(), role: .headline, tone: .secondary).markdown().onLink {
                                         if count(cols) > 1 { emit("openCollection", cols[1].tab) }
                                     }.textAlign(.center).padding(top: 10).fillWidth()

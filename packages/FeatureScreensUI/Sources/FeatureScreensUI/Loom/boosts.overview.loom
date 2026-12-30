@@ -197,7 +197,7 @@ component PerkLevel(level) {
 
 FillScreen(bottom: facts.onlyFeatures || (admin() && status.next != nil) ? 20 : 0) {
     if facts.onlyFeatures {
-        StickerHeaderContent(source: "lottie:menu_lighting", size: 60, bottom: 10) {
+        StickerHeaderContent(source: "frames:app.menu_lighting:loop", size: 60, bottom: 10) {
             BoostFeaturesIntro()
         }
     } else {

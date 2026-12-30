@@ -160,7 +160,7 @@ SettingsPage(sections: [
 ]) {
     slot section(s) {
         if s.id == "header" {
-            StickerHeader(source: "lottie:business_hours", text: l10n("Business.Hours.Header"))
+            StickerHeader(source: "frames:app.business_hours:once", text: l10n("Business.Hours.Header"))
         } else {
             Card {
                 for day, i in slice(hours.days, 0, 7) key i {

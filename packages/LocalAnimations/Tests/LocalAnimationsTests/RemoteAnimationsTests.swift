@@ -39,7 +39,7 @@ final class RemoteAnimationsTests: XCTestCase {
         try store("hello")
         let animations = RemoteAnimations(manifest: try manifest(), cachesDirectory: caches.path)
         let delivered = expectation(description: "delivered")
-        let disposable = animations.availableData(name: "Duck", ext: "tgs").start(next: { data in
+        let disposable = try XCTUnwrap(animations.availableData(name: "Duck", ext: "tgs")).start(next: { data in
             XCTAssertEqual(data, Data("hello".utf8))
             delivered.fulfill()
         })
@@ -53,5 +53,7 @@ final class RemoteAnimationsTests: XCTestCase {
         let animations = RemoteAnimations(manifest: try manifest(), cachesDirectory: caches.path)
         XCTAssertNil(animations.verifiedData(name: "Duck", ext: "tgs"))
         XCTAssertNil(animations.verifiedData(name: "Other", ext: "tgs"))
+        XCTAssertNotNil(animations.availableData(name: "Duck", ext: "tgs"))
+        XCTAssertNil(animations.availableData(name: "Other", ext: "tgs"))
     }
 }

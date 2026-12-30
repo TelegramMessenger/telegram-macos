@@ -30,7 +30,7 @@ on dismiss() {
 
 MediaPlate(kind: "strong", radius: 10, continuous: true) {
     ZStack(alignment: .top) {
-        Media("lottie:" + animation).frame(width: 200, height: 150).id("animation")
+        Media("frames:app." + animation + ":once").frame(width: 200, height: 150).id("animation")
         if kind != "" {
             RichLabel(spans: captionSpans(noticeText(kind)), role: "leadBold", tone: "onColor", links: true).textAlign(.center)
                 .frame(maxWidth: 160).margin(top: 135).id("caption")

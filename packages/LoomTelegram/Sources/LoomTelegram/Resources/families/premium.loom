@@ -272,7 +272,7 @@ component PremiumFeaturesLimitCard(r, width, infoSpans) {
 }
 component BoostAcceptButton(status, group, boostGradient, applying) {
     ButtonFrame {
-        if status.next != nil { Media("lottie:menu_lighting:once").color(.white).frame(width: 24, height: 24) }
+        if status.next != nil { Media("frames:app.menu_lighting:once:tint").color(.white).frame(width: 24, height: 24) }
         Label(text: l10n(status.next == nil ? "Modal.OK" : group ? "ChannelBoost.BoostGroup" : "ChannelBoost.BoostChannel"), role: .textMedium, tone: .onColor).lineLimit(1)
     }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth()
         .gradient(colors: boostGradient, start: [0, 1], end: [1, 0])
@@ -385,7 +385,7 @@ component PremiumShimmerButton(title, colors) {
             }.frame(width: 0, height: 40)
             HStack(spacing: 10) {
                 Label(text: title, role: .headline, tone: .onColor).lineLimit(1)
-                Media("lottie:premium_double").frame(width: 24, height: 24).color(.white)
+                Media("frames:app.premium_double:loop").frame(width: 24, height: 24).color(.white)
             }.padding(h: 50).frame(height: 40).pixelCenter("round")
         }
     }.frame(height: 40).gradient(colors: colors, angle: 45).cornerRadius(20, curve: "continuous").clip()
@@ -429,7 +429,7 @@ component PublicLinkLimitButton(title, colors) {
     TextButtonFrame(title: title) {
         HStack(spacing: 10) {
             Label(text: title, role: .headline, tone: .onColor).lineLimit(1)
-            Media("lottie:premium_double").frame(width: 24, height: 24).color(.white)
+            Media("frames:app.premium_double:loop").frame(width: 24, height: 24).color(.white)
         }.padding(h: 50).frame(height: 40).pixelCenter("round")
     }.frame(height: 40).gradient(colors: colors, angle: 45).cornerRadius(20, curve: "continuous").clip()
 }

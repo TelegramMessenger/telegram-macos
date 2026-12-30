@@ -95,7 +95,7 @@ component Introduction(about, iconSize) {
                 ZStack(alignment: .topLeading) {
                     FeatureIntroHeader(fill: "clear") {
                         if kind == "grams" {
-                            Media("lottie:diamond").frame(width: 100, height: 100).id("sticker")
+                            Media("frames:app.diamond:loop").frame(width: 100, height: 100).id("sticker")
                         } else {
                             Icon(name: about.header).frame(width: 120, height: 120).accessibility("", role: "none").id("header")
                         }

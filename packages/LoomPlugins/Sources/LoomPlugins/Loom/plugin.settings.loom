@@ -20,7 +20,7 @@ state updatable = false
 
 component PluginEmptyState() {
     VStack(spacing: 0, alignment: .center) {
-        Media("lottie:duck_empty").frame(width: 120, height: 120).accessibility(role: "none")
+        Media("frames:app.duck_empty:loop").frame(width: 120, height: 120).accessibility(role: "none")
         Label(text: l10n("Plugins.EmptyTitle"), role: .heading).textAlign(.center).padding(top: 16).fillWidth()
         Label(text: l10n("Plugins.EmptyDescription"), role: .primary, tone: .muted).textAlign(.center).padding(top: 6).frame(maxWidth: 340)
     }.padding(h: 40, top: 30, bottom: 24).frame(minHeight: 250).fillWidth().id("empty")

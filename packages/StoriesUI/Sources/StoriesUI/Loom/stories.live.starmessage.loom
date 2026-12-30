@@ -93,7 +93,7 @@ component AmountControl(value) {
         ZStack(alignment: .topLeading) {
             StoryTipBadge(width: width, ratio: ratio, tint: colors[0]).id("amount-badge")
             StarsSparkles(width: width, height: 48).offset(x: badge.inset - 20, y: -10)
-            TintedMedia(name: "lottie:star_currency_new:once", ink: "white").frame(width: 30, height: 30)
+            TintedMedia(name: "frames:app.star_currency_new:once:tint", ink: "white").frame(width: 30, height: 30)
                 .margin(leading: badge.inset, top: badge.starTop)
             MeasuredText(spans: badge.spans).frame(width: badge.textWidth, height: badge.textHeight)
                 .margin(leading: badge.inset + 32, top: badge.textTop).id("amount-label")

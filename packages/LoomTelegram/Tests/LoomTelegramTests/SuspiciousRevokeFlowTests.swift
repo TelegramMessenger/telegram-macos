@@ -98,7 +98,7 @@ final class SuspiciousRevokeFlowTests: XCTestCase {
             XCTAssertEqual(badge, CGRect(x: (width - 80) / 2, y: warning.maxY + 20, width: 80, height: 80))
             XCTAssertTrue(hand.parent === badgeElement)
             XCTAssertEqual(hand.frame, CGRect(origin: .zero, size: badge.size).insetBy(dx: 5, dy: 5))
-            XCTAssertEqual(hand.style.image, "lottie:hand_animation:once")
+            XCTAssertEqual(hand.style.image, "frames:app.hand_animation:once:tint")
             XCTAssertNotNil(hand.style.foreground)
             XCTAssertEqual(title.minY, badge.maxY + 20)
             XCTAssertEqual(details.minY, title.maxY + 10)
