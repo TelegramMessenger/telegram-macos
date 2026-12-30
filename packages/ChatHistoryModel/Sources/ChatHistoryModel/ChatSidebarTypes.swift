@@ -2,10 +2,10 @@ import Foundation
 import LoomUI
 import TelegramCore
 
-public enum ChatSidebarKind: Equatable {
+public enum ChatSidebarKind: String {
     case forum
-    case savedMessages
-    case channelMessages
+    case savedMessages = "saved"
+    case channelMessages = "channel"
 
     public var showsNewTopic: Bool { self == .forum }
     public var usesSourceChats: Bool { self != .forum }

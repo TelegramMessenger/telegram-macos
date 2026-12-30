@@ -721,14 +721,7 @@ func project(_ value: ResolvePeerResult) -> Value {
     case let .result(peer): return .record(["status": "ready", "peer": projectOptional(peer, project)])
     }
 }
-func project(_ value: AddressNameAvailability) -> Value {
-    switch value {
-    case .available: return "available"
-    case .invalid: return "invalid"
-    case .taken: return "taken"
-    case .purchaseAvailable: return "purchaseAvailable"
-    }
-}
+func project(_ value: AddressNameAvailability) -> Value { .string("\(value)") }
 func project(_ value: AddressNameValidationStatus) -> Value {
     switch value {
     case .checking: return "checking"
@@ -737,15 +730,8 @@ func project(_ value: AddressNameValidationStatus) -> Value {
     }
 }
 func project(_ value: BotUsernameAvailability) -> Value {
-    switch value {
-    case .available: return "available"
-    case .invalid: return "invalid"
-    case .taken: return "taken"
-    case .purchaseAvailable: return "purchaseAvailable"
-    case .suffixNotAllowed: return "suffixNotAllowed"
-    case .premiumRequired: return "premiumRequired"
-    case .suffixLimitExceeded: return "suffixLimitExceeded"
-    }
+    if case .suffixLimitExceeded = value { return "suffixLimitExceeded" }
+    return .string("\(value)")
 }
 func project(_ value: ChannelAddressNameAssignmentAvailability) -> Value {
     switch value {

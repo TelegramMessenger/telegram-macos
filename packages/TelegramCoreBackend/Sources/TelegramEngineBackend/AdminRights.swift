@@ -84,15 +84,9 @@ public enum AdminRight: String, CaseIterable {
 public extension AddChannelMemberError {
     var code: String {
         switch self {
-        case .notMutualContact: "notMutualContact"
-        case .limitExceeded: "limitExceeded"
-        case .botDoesntSupportGroups: "botDoesntSupportGroups"
-        case .tooMuchBots: "tooMuchBots"
-        case .tooMuchJoined: "tooMuchJoined"
         case .restricted: "restricted"
-        case .kicked: "kicked"
         case .bot: "bot"
-        case .generic: "generic"
+        default: "\(self)"
         }
     }
 }

@@ -275,22 +275,8 @@ extension ChatController {
     }
 
     private func chromePresentation(_ value: ChatPresentationInterfaceState, previous oldValue: ChatPresentationInterfaceState) -> LoomRecord? {
-        func sidebarKind(_ kind: ChatSidebarKind?) -> Value {
-            switch kind {
-            case .forum: return .string("forum")
-            case .savedMessages: return .string("saved")
-            case .channelMessages: return .string("channel")
-            case nil: return .null
-            }
-        }
-        func topicMode(_ mode: MonoforumUIState?) -> Value {
-            switch mode {
-            case .vertical: return .string("vertical")
-            case .horizontal: return .string("horizontal")
-            case .sidebar: return .string("sidebar")
-            case nil: return .null
-            }
-        }
+        func sidebarKind(_ kind: ChatSidebarKind?) -> Value { kind.map { .string($0.rawValue) } ?? .null }
+        func topicMode(_ mode: MonoforumUIState?) -> Value { mode.map { .string("\($0)") } ?? .null }
         return ChatScreenLoomLayout.presentation("chromePresentation", [
             "sidebar": sidebarKind(chatSidebarKind(value)), "oldSidebar": sidebarKind(chatSidebarKind(oldValue)),
             "createTopics": ((value.mainPeer as? TelegramChannel)?.hasPermission(.createTopics)).map(Value.bool) ?? .null,

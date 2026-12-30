@@ -213,19 +213,9 @@ final class ChannelAdminPage: LoomBoundLibrary, ChannelAdminInfoPage, AnalyticsO
 
     private static func ownershipTransferErrorCode(_ error: ChatOwnershipTransferError) -> String {
         switch error {
-        case .generic: "generic"
-        case .tooMuchJoined: "tooMuchJoined"
         case .authSessionTooFresh: "authSessionTooFresh"
-        case .twoStepAuthMissing: "twoStepAuthMissing"
         case .twoStepAuthTooFresh: "twoStepAuthTooFresh"
-        case .invalidPassword: "invalidPassword"
-        case .requestPassword: "requestPassword"
-        case .restricted: "restricted"
-        case .userBlocked: "userBlocked"
-        case .adminsTooMuch: "adminsTooMuch"
-        case .userPublicChannelsTooMuch: "userPublicChannelsTooMuch"
-        case .limitExceeded: "limitExceeded"
-        case .userLocatedGroupsTooMuch: "userLocatedGroupsTooMuch"
+        default: "\(error)"
         }
     }
 
