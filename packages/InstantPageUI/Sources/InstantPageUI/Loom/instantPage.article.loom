@@ -187,7 +187,7 @@ func watchUrl(url) {
     let parts = split(url, "?")
     let path = first(parts)
     let query = count(parts) > 1 ? "&" + join(slice(parts, 1, count(parts)), "?") : ""
-    return contains(lower(path), "youtube") && contains(path, "embed/") ? replace(path, "embed/", "watch?v=") + query : url
+    return contains(lower(path), "youtube") && contains(path, "embed/") && !endsWith(path, "/embed/videoseries") ? replace(path, "embed/", "watch?v=") + query : url
 }
 func tileId(t) = t.index != nil ? "media_\(t.index)" : "media_\(t.key)"
 func tileRadius(kind) = kind == "map" ? 5 : (kind == "avatar" ? 25 : 0)
