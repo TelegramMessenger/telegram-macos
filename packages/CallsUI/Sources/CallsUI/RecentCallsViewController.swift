@@ -69,7 +69,7 @@ public func showNewCallModal(context: any AccountContextProtocol) {
     let signal = LoomPeerPicker.present(window: window, context: context, title: "", source: .contacts(topAction: ("newCallLink", createLink)), limit: limit, purpose: "newCall")
         |> castError(CreateConferenceCallError.self)
         |> mapToSignal { peerIds -> Signal<(GroupCallInfo, [EnginePeer.Id]), CreateConferenceCallError> in
-            context.engine.calls.createConferenceCall() |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue
+            pendingToast(context.engine.calls.createConferenceCall(), for: context.window) |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue
         }
     _ = signal.startStandalone(next: { info, peerIds in
         _ = context.sharedContext.callHost.joinConference(context, info, .id(id: info.id, accessHash: info.accessHash)).startStandalone(next: { callContext in
