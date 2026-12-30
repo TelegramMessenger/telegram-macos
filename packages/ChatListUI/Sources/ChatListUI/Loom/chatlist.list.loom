@@ -188,11 +188,11 @@ on reviewLogin(row, accept) {
         limit.cancel()
         let current = own == reviews
         let waited = reviewing && current
-        if waited || (failure == nil && current && reviewing && reviewSent == shown) {
+        if waited || (failure == nil && !accept && reviewing && reviewSent == shown) {
             reviewing = false
             reviews = reviews + 1
         }
-        if failure == nil && (current || (!accept && reviewSent != shown)) && reviewShown != shown {
+        if failure == nil && (current || !accept) && reviewShown != shown {
             reviewShown = shown
             if accept {
                 ui.toast(l10n("NewSessionReview.Accept.Text"), l10n("NewSessionReview.Accept.Title"), ["tap": "openSessions"])
