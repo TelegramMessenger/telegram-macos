@@ -233,6 +233,11 @@ def raw_text_findings(sources, package):
     return findings
 
 
+def fail(message):
+    sys.stderr.write(message + "\n")
+    return 2
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", default=DEFAULT_REPO)
@@ -241,6 +246,8 @@ def main():
     parser.add_argument("--json")
     parser.add_argument("--bases", action="store_true")
     args = parser.parse_args()
+    if not os.path.isdir(args.repo):
+        sys.exit(fail("a11y_lint.py: --repo %s is not a folder" % args.repo))
     if args.bases:
         for rel, name, outside in shared_base_overrides(args.repo):
             print(f"{rel}: '{name}' overrides an accessibility label and is subclassed in {', '.join(outside)}")
@@ -258,8 +265,11 @@ def main():
                         sources.append((rel, module_of(rel), strip_comments(f.read())))
     raw_text = raw_text_findings(sources, args.package)
     if args.json:
-        with open(args.json, "w", encoding="utf-8") as f:
-            json.dump(findings, f, indent=1)
+        try:
+            with open(args.json, "w", encoding="utf-8") as f:
+                json.dump(findings, f, indent=1)
+        except OSError as error:
+            sys.exit(fail("a11y_lint.py: %s: %s" % (args.json, error.strerror)))
     if args.summary:
         counts = {}
         for f in findings:
