@@ -1127,6 +1127,24 @@ test "a late answer to the first press leaves the second one waiting" {
     expectCall("ui.info", count: 2)
 }
 
+test "a late accepted login does not confirm after a revoke retry" {
+    scenario("sameTwice")
+    set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
+    tap("login-accept")
+    advance(30000)
+    tap("login-revoke")
+    expectCall("session.review", count: 2)
+    advance(15000)
+    expect(reviewing)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.modal", count: 0)
+    advance(15000)
+    expect(!reviewing)
+    expectCall("ui.info", count: 2)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.modal", count: 0)
+}
+
 test "a second refusal of a login says nothing once the first one is through" {
     scenario("sameTwice")
     set(viewportWidth: 245, rows: ["head": [["id": "login", "kind": "session", "device": "Tablet", "location": "London", "reviewId": "-42"]], "pinned": [], "rest": []])
