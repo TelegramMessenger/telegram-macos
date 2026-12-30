@@ -6,10 +6,13 @@ meta analytics = "group_call.invite_link"
 meta host = "CallsUI.CallPage"
 requires account
 
+import "telegram:refusals"
 import calls
 import ui
 import removals from "telegram:removals"
 
+state attempt = 0
+state started = 0
 state conference = ""
 state link = ""
 state shareMode = false
@@ -48,14 +51,31 @@ on linkMenuPicked(choice) {
         askingRevoke = false
         if answer?.ok && canRevoke && pending == "" {
             pending = "revoke"
+            attempt += 1
+            let mine = attempt
+            started = mine
+            let limit = after(saveReplyTimeout / 1000) {
+                if mine == attempt {
+                    attempt += 1
+                    pending = ""
+                    ui.info(refusal("timeout"))
+                }
+            }
             try {
                 let replacement = await calls.revokeConferenceLink(conference, link)
+                limit.cancel()
+                if pending == "revoke" {
+                    attempt += 1
+                    pending = ""
+                }
                 link = replacement
-                pending = ""
                 ui.toast(l10n("GroupCall.InviteLink.Revoked"))
             } catch err {
-                pending = ""
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                limit.cancel()
+                if mine == attempt {
+                    if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                    pending = ""
+                }
             }
         }
     }
@@ -63,15 +83,27 @@ on linkMenuPicked(choice) {
 on link(url) {
     if url == "open" && !shareMode && pending == "" && !askingRevoke {
         pending = "join"
+        attempt += 1
+        let mine = attempt
+        started = mine
+        let limit = after(saveReplyTimeout / 1000) {
+            attempt += 1
+            pending = ""
+            ui.toast(refusal("timeout"))
+        }
         try {
             await calls.joinConference(conference)
-            ui.done()
+            limit.cancel()
+            if started == mine { ui.done() }
         } catch err {
-            pending = ""
-            if err == "notFound" {
-                ui.info(l10n("Error.AnError"))
-            } else if err != "cancelled" {
-                ui.toast(l10n("UnknownError"))
+            limit.cancel()
+            if mine == attempt {
+                pending = ""
+                if err == "notFound" {
+                    ui.info(l10n("Error.AnError"))
+                } else if err != "cancelled" {
+                    ui.toast(l10n("UnknownError"))
+                }
             }
         }
     }
