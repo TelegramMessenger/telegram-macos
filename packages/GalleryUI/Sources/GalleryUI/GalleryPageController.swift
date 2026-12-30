@@ -179,8 +179,6 @@ public final class GalleryPageController: PageStripSource {
     public private(set) lazy var view = pager.view
     private(set) var captionPanel: GalleryCaptionPanel?
     private let livePhotoButtonDisposable = MetaDisposable()
-    private var livePhotoHoldTimer: SwiftSignalKit.Timer?
-    private var livePhotoHoldLocation: CGPoint?
     private weak var livePhotoHoldItem: MGalleryPhotoItem?
     private let window: HandlerWindow
     private let magnifyDisposable = MetaDisposable()
@@ -280,7 +278,7 @@ public final class GalleryPageController: PageStripSource {
         }
 
         window.set(.mouseDragged, with: self, priority: .low) { [weak self] event in
-            self?.cancelPendingLivePhotoHold(event)
+            self?.navigation?.handle("dragged", [.double(Double(event.locationInWindow.x)), .double(Double(event.locationInWindow.y))])
             dragged = dragged ?? event.locationInWindow
             return .rejected
         }
@@ -345,6 +343,9 @@ public final class GalleryPageController: PageStripSource {
         case "publicPhoto": movePage(to: items.count - 1, animated: true)
         case "sponsored": if let message = selectedItem?.entry.message, let ad = message.adAttribute { interactions.invokeAd(message.id.peerId, ad) }
         case "livePhoto": (selectedItem as? MGalleryPhotoItem)?.toggleLivePlayback()
+        case "hold":
+            livePhotoHoldItem = selectedItem as? MGalleryPhotoItem
+            livePhotoHoldItem?.setLivePlayback(true)
         default: break
         }
     }
@@ -576,36 +577,19 @@ public final class GalleryPageController: PageStripSource {
 
     private func startLivePhotoHold(_ event: PlatformInputEvent) {
         _ = finishLivePhotoHold()
-        guard let item = selectedItem as? MGalleryPhotoItem, item.isLivePhoto, !item.isLivePlaybackActive, !LoomModals.has(in: window),
-              let magnify = selectedMagnifyView, magnify.magnify == 1.0, magnify.recognition?.hasRecognition != true,
-              event.locationInWindow.x > 80 && event.locationInWindow.x < window.frame.width - 80,
-              magnify.mouseInContent else { return }
+        guard (selectedItem as? MGalleryPhotoItem)?.isLivePlaybackActive == false, !LoomModals.has(in: window),
+              let magnify = selectedMagnifyView, magnify.magnify == 1.0, magnify.recognition?.hasRecognition != true, magnify.mouseInContent else { return }
         let hitTestView = window.host(at: event.locationInWindow)
         if hitTestView is LoomAttributedText || magnify.hitsProgress(at: event.locationInWindow) { return }
         if let hitTestView {
             let overlays: [PlatformHost?] = [controlsView, captionPanel?.view, navigation?.view]
             for case let overlay? in overlays where hitTestView === overlay || hitTestView.isWithin(overlay) { return }
         }
-        livePhotoHoldLocation = event.locationInWindow
-        livePhotoHoldTimer = SwiftSignalKit.Timer(timeout: 0.3, repeat: false, completion: { [weak self, weak item] in
-            guard let self, let item else { return }
-            self.livePhotoHoldTimer = nil
-            self.livePhotoHoldItem = item
-            item.setLivePlayback(true)
-        }, queue: .mainQueue())
-        livePhotoHoldTimer?.start()
-    }
-
-    private func cancelPendingLivePhotoHold(_ event: PlatformInputEvent) {
-        guard livePhotoHoldTimer != nil, let location = livePhotoHoldLocation,
-              abs(location.x - event.locationInWindow.x) >= 10 || abs(location.y - event.locationInWindow.y) >= 10 else { return }
-        _ = finishLivePhotoHold()
+        navigation?.handle("pressed", [.double(Double(event.locationInWindow.x)), .double(Double(event.locationInWindow.y)), .double(Double(window.frame.width))])
     }
 
     private func finishLivePhotoHold() -> Bool {
-        livePhotoHoldTimer?.invalidate()
-        livePhotoHoldTimer = nil
-        livePhotoHoldLocation = nil
+        navigation?.handle("released")
         guard let item = livePhotoHoldItem else { return false }
         livePhotoHoldItem = nil
         item.setLivePlayback(false)
@@ -828,7 +812,6 @@ public final class GalleryPageController: PageStripSource {
     deinit {
         window.removeAllHandlers(for: self)
         [ioDisposabe, magnifyDisposable, indexDisposable, livePhotoButtonDisposable].forEach { $0.dispose() }
-        livePhotoHoldTimer?.invalidate()
     }
 }
 
