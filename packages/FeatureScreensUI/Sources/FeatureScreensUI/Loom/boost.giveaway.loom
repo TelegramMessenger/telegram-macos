@@ -178,6 +178,7 @@ on link(url) {
 }
 on submit(id) { emit("primary") }
 on primary() {
+    if buying && closable { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if setup.ready && !buying {
         if additionalPrizes && mode != "specific" && trim(prize) == "" {
             ui.shake("prize")
@@ -200,6 +201,7 @@ on primary() {
 }
 on reduceQuantity() { if !buying { quantity = 25 } }
 on launch() {
+    if buying && closable { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !buying {
         buying = true
         button = ["loading": true]
@@ -220,7 +222,7 @@ on purchaseResult(status) {
             giveaway.celebrate()
             ui.alert(l10n("Giveaway.Alert.Created"))
             ui.done()
-        } else {
+        } else if status != "pending" {
             buying = false
             canSubmit = true
             button = ["loading": false]

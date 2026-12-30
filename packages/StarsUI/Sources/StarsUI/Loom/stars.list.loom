@@ -15,6 +15,7 @@ import dates from "telegram:dates"
 import format
 import navigate
 import payments
+import "telegram:refusals"
 import ui
 import "./stars.shared.loom"
 
@@ -49,6 +50,7 @@ state revealed = false
 state buying = ""
 state bought = 0
 state closable = true
+state limit = nil
 state transactionMode = 0
 
 func replaceFirstAt(s, target, repl, idx) = idx < 0 ? s : substring(s, 0, idx) + repl + substring(s, idx + count(target))
@@ -198,16 +200,22 @@ on openAffiliate() {
 }
 
 on buy(id) {
-    if buying == "" {
+    if buying != "" && closable {
+        ui.info(l10n("Monetization.Transaction.Pending"))
+    } else if buying == "" {
         buying = id
         bought = first(filter(data.options ?? [], option => option.id == id)).amount ?? 0
         closable = false
+        limit = after(saveReplyTimeout / 1000) { closable = true }
         try {
             let result = await payments.purchaseStars(id)
-            buying = ""
+            limit.cancel()
+            buying = result == "pending" ? id : ""
+            if result == "pending" { ui.info(l10n("Monetization.Transaction.Pending")) }
             closable = true
             if result == "paid" { emit("purchased") }
         } catch err {
+            limit.cancel()
             buying = ""
             closable = true
             if err == "invoice" { ui.toast(l10n("Payments.Invoice.NotExists")) }

@@ -19,6 +19,7 @@ public protocol WindowsClipboardTransport: AnyObject {
 }
 
 public final class WindowsPasteboard: PlatformPasteboard {
+    private static let bitmaps: [WindowsClipboardFormat] = [.dibV5, .dib]
     private static let zeroWord = Data([0, 0, 0, 0])
 
     private let transport: WindowsClipboardTransport
@@ -171,23 +172,25 @@ public final class WindowsPasteboard: PlatformPasteboard {
     public func deferredPNG() -> (() -> Data?)? {
         let sequence = transport.sequenceNumber
         let formats = transport.availableFormats()
-        guard formats == [.dib] || formats == [.dibV5] else { return nil }
-        guard transport.sequenceNumber == sequence, let raw = transport.read(formats[0]) else { return { nil } }
-        return { WindowsClipboardCodec.decodeDIBToPNG(raw) }
+        guard !formats.isEmpty && formats.allSatisfy(Self.bitmaps.contains) else { return nil }
+        for format in Self.bitmaps where formats.contains(format) {
+            guard sequence == transport.sequenceNumber else { break }
+            guard let raw = transport.read(format) else { continue }
+            if format == .dib || formats.count == 1 { return { WindowsClipboardCodec.decodeDIBToPNG(raw) } }
+            if let convert = WindowsClipboardCodec.preparedBitmap(raw) { return convert }
+        }
+        return { nil }
     }
 
     public func data(forType type: PlatformPasteboardType) -> Data? {
         switch type {
         case .string, .html, .url, .fileURL:
             return string(forType: type).map { Data($0.utf8) }
-        case .png:
-            return firstValue([.png, .dibV5, .dib]) { format, raw in
-                if format != .png { return WindowsClipboardCodec.decodeDIBToPNG(raw) }
+        case .png, PlatformPasteboardType("public.jpeg"):
+            let formats: [WindowsClipboardFormat] = type == .png ? [.png] + Self.bitmaps : [.jpeg, .jpegMIME]
+            return firstValue(formats) { format, raw in
+                if Self.bitmaps.contains(format) { return WindowsClipboardCodec.decodeDIBToPNG(raw) }
                 return !raw.isEmpty && raw.count <= WindowsClipboardCodec.maxPayloadBytes ? raw : nil
-            }
-        case PlatformPasteboardType("public.jpeg"):
-            return firstValue([.jpeg, .jpegMIME]) { _, raw in
-                !raw.isEmpty && raw.count <= WindowsClipboardCodec.maxPayloadBytes ? raw : nil
             }
         default:
             guard let format = WindowsClipboardFormat(pasteboardType: type),

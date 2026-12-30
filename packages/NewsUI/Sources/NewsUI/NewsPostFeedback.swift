@@ -1,4 +1,3 @@
-import Foundation
 import InputDataUI
 import LoomCore
 import NewsRules

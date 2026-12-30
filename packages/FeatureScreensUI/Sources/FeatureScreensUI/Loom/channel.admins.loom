@@ -16,6 +16,7 @@ state data = ["kind": nil, "broadcast": false, "canDelete": false, "memberCount"
 state editing = false
 state localSign = nil
 state localShow = nil
+state signBusy = false
 state localAntispam = nil
 state antispamBusy = false
 state bar = ["title": "Navigation.Edit", "enabled": true, "hidden": true]
@@ -65,6 +66,20 @@ on open(id) {
     if id == "add" { channelAdmins.add(peerId) }
     if id != "events" && id != "add" && !editing { channelAdmins.open(peerId, id) }
 }
+async func saveSignatures(sign, show) {
+    if signBusy { return }
+    localSign = sign
+    localShow = show
+    signBusy = true
+    try {
+        await channelAdmins.setSignatures(peerId, sign, show)
+    } catch err {
+        localSign = nil
+        localShow = nil
+        if err != "cancelled" { ui.info(l10n("UnknownError")) }
+    }
+    signBusy = false
+}
 on toggle(id) {
     if id == "antispam" && !antispamBusy {
         let next = !(localAntispam ?? data.antispamOn)
@@ -78,20 +93,8 @@ on toggle(id) {
         }
         antispamBusy = false
     }
-    if id == "sign" {
-        let next = !signOn(localSign, data.signed)
-        let show = showOn(localShow, data.showProfile)
-        localSign = next
-        localShow = show
-        channelAdmins.setSignatures(peerId, next, show)
-    }
-    if id == "show" {
-        let sign = signOn(localSign, data.signed)
-        let next = !showOn(localShow, data.showProfile)
-        localSign = sign
-        localShow = next
-        channelAdmins.setSignatures(peerId, sign, next)
-    }
+    if id == "sign" { await saveSignatures(!signed(), showOn(localShow, data.showProfile)) }
+    if id == "show" { await saveSignatures(signed(), !showOn(localShow, data.showProfile)) }
 }
 on remove(id) {
     let answer = await ui.ask(removals.admin())
@@ -110,8 +113,8 @@ SettingsPage(ready: isReady(data), sections: [
         ["kind": "link", "id": "events", "title": l10n("ChannelAdmins.RecentActions")],
         ["kind": "switch", "id": "antispam", "title": l10n("ChannelAdmins.AggressiveAntiSpam"), "on": localAntispam ?? data.antispamOn, "pending": antispamBusy, "controlled": true, "hidden": !antispamShown(data)]]],
     ["hidden": !canSign(data), "gap": data.canAdd || hasAdmins() ? sectionGap : 0, "tight": true, "footer": signed() ? l10n("PeerInfo.SignMessagesAndShowAuthor.Desc") : l10n("PeerInfo.SignMessages.Desc"), "rows": [
-        ["kind": "switch", "id": "sign", "title": l10n("PeerInfo.SignMessages"), "on": signed()],
-        ["kind": "switch", "id": "show", "title": l10n("PeerInfo.ShowAuthorProfiles"), "on": showOn(localShow, data.showProfile), "hidden": !signed()]]]
+        ["kind": "switch", "id": "sign", "title": l10n("PeerInfo.SignMessages"), "on": signed(), "pending": signBusy, "controlled": true],
+        ["kind": "switch", "id": "show", "title": l10n("PeerInfo.ShowAuthorProfiles"), "on": showOn(localShow, data.showProfile), "pending": signBusy, "controlled": true, "hidden": !signed()]]]
 ]) {
     slot section(s) {
         if s.id == "admins" {

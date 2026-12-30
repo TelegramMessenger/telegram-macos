@@ -4,7 +4,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import TelegramUtils
 import NewsRules
 
 enum NewsSearchResults: Equatable {

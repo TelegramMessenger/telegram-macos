@@ -110,7 +110,7 @@ class NativeOutputTests(unittest.TestCase):
                     build.stamp.finish(folder, "sources")
                     if script == build.BRIDGE[0]:
                         self.assertFalse(build.rust_library(script, name, "", build=False))
-                        build.stamp.finish(folder, "sources", "bridge-v1:" + "0" * 64)
+                        build.stamp.finish(folder, "sources", "bridge-v1:" + "a" * 64)
                     self.assertTrue(build.rust_library(script, name, "", build=False))
 
     def test_window_metadata_filters_native_mac_and_linux_dependencies(self):

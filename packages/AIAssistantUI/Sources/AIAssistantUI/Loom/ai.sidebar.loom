@@ -231,14 +231,14 @@ component Chevron(open) {
     AssistantDisclosure(glyph: glyph, open: open)
 }
 
-component SidebarRow(id, title, symbol, color = "text", selected = false, unread = 0, detail = "", busy = false, image = nil, avatar = nil, indent = 0, project = nil, removable = false, task = nil) {
+component SidebarRow(id, title, symbol, color = "text", selected = false, unread = 0, detail = "", busy = false, image = nil, avatar = nil, indent = 0, project = nil, removable = false, task = nil, detailWidth = 90) {
     let glyph = image == nil ? assistantSidebar.symbol(symbol, 14, 20, color == "accent" ? "accent" : selected ? "text" : "grayIcon") : nil
     let isHovered = hovered == id
     RowSurface(active: selected, filled: isHovered, variant: .sidebar) {
         AssistantRowContent(title: title, color: color, glyph: glyph, image: image,
             liveAvatar: image != nil && avatar != nil && animating[avatar] ? avatar : nil,
             selected: selected, unread: unread, detail: detail, busy: busy,
-            indent: indent, isProject: project != nil, hideDetail: removable && isHovered)
+            indent: indent, isProject: project != nil, hideDetail: removable && isHovered, detailWidth: detailWidth)
         if project != nil {
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -271,10 +271,10 @@ component SidebarItem(row, section, projectChat = false) {
     let image = section == "groups" ? row.groupImage : row.image ?? row.peerImage ?? (projectChat ? nil : row.agentImage ?? row.groupImage)
     VStack(spacing: 0) {
         SidebarRow(id, rowTitle(row), rowSymbol(row, section, kind), row.paused ? "secondary" : "text",
-            selected: selected, unread: row.unread ?? 0, detail: kind == "task" ? taskDetail(row) : (section == "groups" ? row.preview : row.detail) ?? "",
+            selected: selected, unread: row.unread ?? 0, detail: kind == "task" ? taskDetail(row) : row.eventAsTitle ? "" : (section == "groups" ? row.preview : row.detail) ?? "",
             busy: !projectChat && row.busy, image: image, avatar: section == "groups" ? row.groupAvatar : row.avatar,
             indent: projectChat ? 20 : 0, project: kind == "project" ? row.id : nil,
-            removable: kind == "task" && row.status != "running", task: row.id)
+            removable: kind == "task" && row.status != "running", task: row.id, detailWidth: kind == "task" || kind == "automation" ? 140 : 90)
             .onTap {
                 if kind == "project" {
                     emit("toggle", row.id)

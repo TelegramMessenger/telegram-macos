@@ -152,7 +152,8 @@ func chromePresentation(f) {
     let pinVisibilityChanged = f.hidePin != f.oldHidePin
     let peerArrived = f.peer && !f.oldPeer
     let sidebarChanged = f.createTopics != f.oldCreateTopics || topicModeChanged || f.topicsChanged || f.locationChanged || f.sidebar != f.oldSidebar || f.title != f.oldTitle
-    let headerChanged = any(f.headerFacts, changed => changed) || pinVisibilityChanged || threadChanged || f.historyCount != f.oldHistoryCount || topicModeChanged || (f.topicsChanged && f.topicMode == "horizontal")
+    let headerChanged = any(f.headerFacts, changed => changed) || pinVisibilityChanged || threadChanged || f.historyCount != f.oldHistoryCount ||
+        f.requests != f.oldRequests || topicModeChanged || (f.topicsChanged && f.topicMode == "horizontal")
     return [
         "sidebar": sidebarChanged ? ["mode": f.sidebar != nil, "saved": f.sidebar == "saved", "wasSaved": f.oldSidebar == "saved"] : nil,
         "header": headerChanged,
@@ -180,7 +181,7 @@ func peerPanel(f) {
 }
 
 func reopensTopic(f) = f.mode != "preview" && f.topic.closed == true && f.channel != nil && (f.channel.admin || f.channel.creator || f.topic.owned)
-func asksRequests(f) = f.requests != nil && (f.requesters ?? 0) > 0 && f.topic == nil
+func asksRequests(f) = (f.requesters ?? 0) > 0 && f.requesters <= (f.requests ?? 0) && f.topic == nil
 
 func primaryPanel(f) {
     return f.fee && f.peer ? "paid" :
@@ -357,6 +358,7 @@ func paintEdges(next, selecting, duration, curve) {
 }
 
 func paintChrome(next, duration, curve) {
+    drawn = next
     nav = map(next.nav, b => [...b, "d": duration, "c": curve])
     spinner = next.progress
     paintEdges(next.edges, next.selecting, duration, curve)
@@ -644,6 +646,7 @@ func screenPlacement(g) {
 }
 
 state laidOut = nil
+state drawn = nil
 state barInputs = nil
 state barPlaced = nil
 
@@ -690,7 +693,8 @@ func repaintChrome(d) {
 on resolve(f, bar) {
     let facts = panelFacts(f)
     measureBar(facts, bar)
-    emit("screenResult", screenPlacement(resolved(facts)))
+    let plan = screenPlacement(resolved(facts))
+    emit("screenResult", [...plan, "drawn": drawn == plan.chrome])
 }
 
 on chrome(f, bar, move) {
@@ -783,7 +787,7 @@ func placeScreen(facts, g, plan, next, d, c) {
         groupCallMotionState.tickAnimation = nil
     }
     emit("anchor", plan.anchor, d, c)
-    emit("screenResult", [...plan, "head": barPlaced.plan, "widths": panelWidths(g, plan), "motion": placeMotion(d, c), "panelMotion": placeMotion(panelDuration(), "easeOut"), "slide": placeMotion(d, slideCurve(c))])
+    emit("screenResult", [...plan, "drawn": true, "head": barPlaced.plan, "widths": panelWidths(g, plan), "motion": placeMotion(d, c), "panelMotion": placeMotion(panelDuration(), "easeOut"), "slide": placeMotion(d, slideCurve(c))])
 }
 
 on open(w, h, wallpaper) {
@@ -3658,11 +3662,13 @@ ZStack(alignment: .topLeading) {
         .layoutDirection(.leftToRight)
     ZStack {
         if count(dropCards) > 0 {
-            DropZones {
-                for kind in slice(dropCards, 0, 2) key kind {
-                    DropCard(title: dropTitle(kind), desc: dropDescription(kind), targeted: dropTarget == kind)
+            DropZones(gap: 0) {
+                for kind, i in slice(dropCards, 0, 2) key kind {
+                    VStack(spacing: 0) {
+                        DropCard(title: dropTitle(kind), desc: dropDescription(kind), targeted: dropTarget == kind).id("drop." + kind)
+                    }.padding(h: 8, top: i == 0 ? 8 : 4, bottom: i == count(dropCards) - 1 ? 8 : 4).fillWidth().grow()
                         .dropKinds("files,image").onDropHover { dropTarget = hovering ? kind : "" }
-                        .onDrop { emit("dropped", kind, pasteboard) }.id("drop." + kind)
+                        .onDrop { emit("dropped", kind, pasteboard) }.id("dropArea." + kind)
                 }
             }
         }

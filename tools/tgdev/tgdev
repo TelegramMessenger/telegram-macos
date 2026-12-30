@@ -27,8 +27,14 @@ def info_path():
 
 
 def send(payload, timeout):
-    with open(info_path()) as f:
-        info = json.load(f)
+    path = info_path()
+    try:
+        with open(path, encoding="utf-8") as f:
+            info = json.load(f)
+    except (OSError, ValueError) as error:
+        sys.exit("tgdev: cannot read inspector file %s (%s)" % (path, error))
+    if not isinstance(info, dict) or not isinstance(info.get("token"), str) or not isinstance(info.get("socket"), str):
+        sys.exit("tgdev: inspector file %s must be a JSON object with a token and a socket path" % path)
     expected = os.environ.get("TGDEV_EXPECT_PID")
     if expected is not None and str(info.get("pid")) != expected:
         sys.exit("tgdev: inspector process changed")
@@ -52,7 +58,13 @@ def send(payload, timeout):
     data = b"".join(chunks)
     if not data:
         sys.exit("tgdev: empty response")
-    return json.loads(data)
+    try:
+        response = json.loads(data)
+    except ValueError as error:
+        sys.exit("tgdev: unreadable response (%s)" % error)
+    if not isinstance(response, dict):
+        sys.exit("tgdev: unreadable response (expected a JSON object, got %s)" % type(response).__name__)
+    return response
 
 
 def finite_float(value):

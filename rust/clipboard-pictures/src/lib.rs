@@ -2,6 +2,7 @@
 
 mod bands;
 mod channel;
+mod palette;
 mod reader;
 mod writer;
 

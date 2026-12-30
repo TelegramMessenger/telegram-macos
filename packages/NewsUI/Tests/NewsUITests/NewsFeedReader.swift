@@ -1,4 +1,3 @@
-import Foundation
 import UITestSupport
 import XCTest
 import LoomCompiler

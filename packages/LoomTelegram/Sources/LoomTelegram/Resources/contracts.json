@@ -3820,9 +3820,9 @@
     "AssistantRowContent": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "Icon, title, activity and unread count for an assistant sidebar row. The document owns hover, media playback and actions.",
-      "parameters": ["title", "color", "glyph", "image", "liveAvatar", "selected", "unread", "detail", "busy", "indent", "isProject", "hideDetail"],
+      "parameters": ["title", "color", "glyph", "image", "liveAvatar", "selected", "unread", "detail", "busy", "indent", "isProject", "hideDetail", "detailWidth = 90"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "title: \"Chat\", color: \"text\", glyph: [\"image\": \"music.note\", \"w\": 14, \"h\": 14], image: nil, liveAvatar: nil, selected: false, unread: 1, detail: \"\", busy: false, indent: 0, isProject: false, hideDetail: false"
+      "sample": "title: \"Chat\", color: \"text\", glyph: [\"image\": \"music.note\", \"w\": 14, \"h\": 14], image: nil, liveAvatar: nil, selected: false, unread: 1, detail: \"\", busy: false, indent: 0, isProject: false, hideDetail: false, detailWidth: 90"
     },
     "VideoCaptionLine": {
       "family": "containers", "version": 1, "protected": false,

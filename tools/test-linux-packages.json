@@ -24,7 +24,8 @@
     "SwiftMath",
     "TelegramIconsTheme",
     "UniqueGiftRenderer",
-    "WidgetRenderXPC"
+    "WidgetRenderXPC",
+    "WindowsServices"
   ],
   "engine": [
     "AppAnalytics",
@@ -99,6 +100,44 @@
     "UniqueGiftBackground",
     "WebAppUI"
   ],
+  "requiredProducts": {
+    "CallVideoLayer": "CallVideoLayer",
+    "ChatCore": "ChatCore",
+    "ChatExportUI": "ChatExportUI",
+    "ChatHeaderPanels": "ChatHeaderPanels",
+    "ChatHistoryModel": "ChatHistoryModel",
+    "ChatInputPanel": "ChatInputPanel",
+    "ChatListUI": "ChatListUI",
+    "ChatMessageContent": "ChatMessageContent",
+    "DataUsageUI": "DataUsageUI",
+    "EntertainmentUI": "EntertainmentUI",
+    "FeatureScreensUI": "FeatureScreensUI",
+    "GalleryUI": "GalleryUI",
+    "GroupCallScreenUI": "GroupCallScreenUI",
+    "HTMLBubbles": "HTMLBubbles",
+    "ImageCanvasUI": "ImageCanvasUI",
+    "InlineStickerLayer": "InlineStickerLayer",
+    "InputTextView": "InputTextView",
+    "InputView": "InputView",
+    "InstantPageRendering": "InstantPageRendering",
+    "LottiePlayer": "LottiePlayer",
+    "MediaRecorder": "MediaRecorder",
+    "ModelPreviewUI": "ModelPreviewUI",
+    "NewsUI": "NewsUI",
+    "PeerInfoUI": "PeerInfoUI",
+    "PreviewSenderUI": "PreviewSenderUI",
+    "QrStudioUI": "QrStudioUI",
+    "SceneEffects": "SceneEffects",
+    "SettingsUI": "SettingsUI",
+    "StarsUI": "StarsUI",
+    "StoriesUI": "StoriesUI",
+    "TelegramCallsCore": "TelegramCallsCore",
+    "TelegramMedia": "TelegramMedia",
+    "TelegramMediaImages": "TelegramMediaImages",
+    "TelegramUtils": "TelegramUtils",
+    "WebAppUI": "WebAppUI"
+  },
+  "refreshManifest": ["CallVideoLayer", "GroupCallScreenUI"],
   "partial": {
     "CallsMediaIsolation": {
       "targets": [
@@ -201,7 +240,8 @@
     }
   },
   "only": {
-    "LinuxServices": "linux"
+    "LinuxServices": "linux",
+    "WindowsServices": "windows"
   },
   "blocked": {
     "CallsMediaIsolation": "its helpers and tests need FFmpeg and the call library, which the CI image does not have; the rest is C++ for the call library and Objective-C++ for the Mac",

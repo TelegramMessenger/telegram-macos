@@ -288,6 +288,23 @@ test "reaction copy sends the sticker text plainly and a custom emoji with its a
     expectCall("emojiStatus.copyEmoji", args: ["b", "🔥", true])
 }
 
+test "a custom emoji becomes the quick reaction from the menu only with Premium" {
+    set(mode: "reaction", catalog: ["premium": false, "recent": [], "collectibles": [], "packs": [], "categories": []])
+    handle("showMenu", args: [["id": "0_42", "stickerText": nil, "clear": false], "emoji.recent.0_42"])
+    handle("reactionMenu", args: ["quick"])
+    expectCall("stickers.setQuickReaction", count: 0)
+    expectCall("emojiStatus.chooseMedia", args: ["chosen", "0_42", nil, "emoji.recent.0_42"], count: 1)
+    handle("chosen", args: [nil])
+    handle("showMenu", args: [["id": "0_3", "stickerText": "👍", "clear": false], "emoji.recent.0_3"])
+    handle("reactionMenu", args: ["quick"])
+    expectCall("stickers.setQuickReaction", args: [["builtin": "👍"]], count: 1)
+    set(catalog: ["premium": true, "recent": [], "collectibles": [], "packs": [], "categories": []])
+    handle("showMenu", args: [["id": "0_42", "stickerText": nil, "clear": false], "emoji.recent.0_42"])
+    handle("reactionMenu", args: ["quick"])
+    expectCall("stickers.setQuickReaction", args: [["custom": "42"]], count: 1)
+    expectCall("emojiStatus.chooseMedia", count: 1)
+}
+
 test "only the listed status durations choose an item" {
     handle("showMenu", args: [["id": "a", "customText": "🔥", "clear": false], "emoji.recent.a"])
     handle("statusMenu", args: [7200])

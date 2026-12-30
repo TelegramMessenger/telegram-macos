@@ -25,9 +25,7 @@ extension ChatHistoryMediaModeTests {
         window.orderFrontRegardless()
         defer { window.close() }
 
-        let model = ChatLoomHistoryModel(frame: frame)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.mount(model.container)
+        let (model, host) = try UITestBootstrap.historyHost(context, in: window, size: frame.size)
         let view = try host.pinsInScene()
         host.pins.photos.isEnabled = true
 

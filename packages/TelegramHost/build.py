@@ -518,9 +518,12 @@ def helpers_can_run(ready, output):
                for folder in (ready / name, output))
 
 
-def build_helper(package, name, ready, jobs, bridge=None):
+def build_helper(package, name, ready, jobs, bridge=None, paths=None):
     folder, shared = ROOT / "packages" / package, ready.parent.with_name("helpers-build")
-    built = products("release", "--scratch-path", shared, cwd=folder, **HELPER_ENVIRONMENT)
+    paths = {} if paths is None else paths
+    if folder not in paths:
+        paths[folder] = products("release", "--scratch-path", shared, cwd=folder, **HELPER_ENVIRONMENT)
+    built = paths[folder]
     program = built / PROGRAM(name)
     record = built / f".{name}-bridge.json"
     if override_changed(record, bridge):
@@ -666,6 +669,7 @@ def build_helpers_locked(output, jobs, ready, libraries):
 def build_helpers_fingerprinted(output, jobs, ready, declared, anyway, deferred):
     observations = {}
     bridges = {}
+    paths = {}
     known, usable, folders = fingerprints(LinkedSources(bundles=declared), ready, observations, deferred, bridges), bundles_ready(ready), set()
     bundles = ready / "bundles"
     reused = False
@@ -678,7 +682,7 @@ def build_helpers_fingerprinted(output, jobs, ready, declared, anyway, deferred)
         bridge = bridges.get(name)
         if not one and "LOOM_RUST_LIBRARY" in os.environ:
             bridge = False
-        folders.add(build_helper(package, name, ready / name, jobs, bridge))
+        folders.add(build_helper(package, name, ready / name, jobs, bridge, paths))
         stamp.finish(ready / name, one)
         anyway += [] if one else [name]
     if folders:

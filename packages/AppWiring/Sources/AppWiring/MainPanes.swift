@@ -346,7 +346,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         split.state.legacy != .single && split.state.legacy != .minimisize && split.canShowTrailing(width: EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: 380)
     }
     public var offersEmoji: Bool { chat?.canShowEntertainmentSidebar == true && fitsEmoji }
-    public var showsEmoji: Bool { infoPane == nil && selected is EntertainmentSidebarPane }
+    public var showsEmoji: Bool { !hasDock() && infoPane == nil && selected is EntertainmentSidebarPane }
 
     private var selected: LoomSplitPane? {
         let topics = topicsOpen && topicsOwner === pages.controller && hasSelectedChat ? topics : nil
@@ -355,6 +355,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     }
 
     public func updateTrailing(animated: Bool = false, replacementIsPop: Bool = false) {
+        defer { chat?.chatInteraction.update { $0.withToggledSidebarShown(showsEmoji) } }
         let sideWidth = LoomSkinHost.token("peerSidebarWidth", screen: "chat.screen")
         if let sideWidth, sideWidth > 0, let chat, chat.mode == .history, chat.isLoaded() {
             let header = chat.genericView.bubblesView, width = CGFloat(sideWidth)

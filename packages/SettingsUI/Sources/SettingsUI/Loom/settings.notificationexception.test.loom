@@ -186,6 +186,25 @@ test "a chosen alert or preview counts as unsaved until it is put back or saved"
     expect(hasDraft())
 }
 
+test "changing a new exception from Always Off to the inherited On is unsaved" {
+    set(isNew: true, peer: "42", settings: ["ready": true, "mute": "default", "enabled": true, "tone": "default", "cloud": []])
+    expect(muteChoice() == "off" && !hasDraft())
+    tap("alwaysOn")
+    expect(hasDraft())
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "privateChats", "on", "", ""])
+}
+
+test "restoring a new story exception to Always On leaves no draft" {
+    set(isNew: true, stories: true, category: "stories", peer: "42", settings: ["ready": true, "storyMute": "default", "categoryStoryMute": "muted", "tone": "default", "cloud": []])
+    expect(muteChoice() == "on" && !hasDraft())
+    tap("alwaysOff")
+    tap("alwaysOn")
+    expect(!hasDraft())
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "stories", "on", "", ""])
+}
+
 test "putting each choice back lets a later peer update win on Done" {
     set(peer: "42", settings: ["ready": true, "mute": "unmuted", "displayPreviews": "show", "tone": "modern.1", "cloud": []])
     handle("change", args: ["settings"])

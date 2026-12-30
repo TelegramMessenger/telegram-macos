@@ -223,6 +223,11 @@ test "a song with no performer or size keeps its file name and has no caption" {
     expectCall("media.playOrPause", args: ["untitled"], count: 1)
 }
 
+test "Profile links name the site behind a compound suffix" {
+    expect(sharedLinkDomain("https://www.bbc.co.uk/news") == "Bbc")
+    expect(sharedLinkDomain("https://example.com.au/story") == "Example")
+}
+
 test "month titles and the dates of files and links follow the Telegram language" {
     set(appLocale: ["language": "de"])
     expect(sectionTitle(["timestamp": 1760529600]) == "Oktober 2025")
@@ -262,6 +267,15 @@ test "an unheard voice keeps its date heading, broadcast author and playback tar
     expectCall("media.playOrPause", args: ["clip"], count: 1)
     set(audio: ["id": "clip", "playing": true], data: [...data, "rows": [[...data.rows[1], "consumed": true]]])
     expect(!element("unheard_clip").exists && element("playing_clip").exists)
+}
+
+test "Email headlines identify the mailbox" {
+    expect(sharedLink(["postedAt": 1729598400, "message": "team@example.org", "links": [["url": "team@example.org", "label": "team@example.org"]]], nil).headline == "team@example.org")
+    expect(sharedLink(["postedAt": 1729598400, "message": "te.am/sales@example.org", "links": [["url": "te.am/sales@example.org"]]], nil).headline == "te.am/sales@example.org")
+}
+
+test "A website headline uses its host when the query contains a mailbox" {
+    expect(sharedLink(["postedAt": 1729598400, "message": "example.org?contact=team@example.net", "host": "example.org", "links": [["url": "example.org?contact=team@example.net"]]], nil).headline == "Example")
 }
 
 test "search and history have distinct empty states" {
@@ -308,6 +322,20 @@ test "a protected link offers the menu of its row, not its address" {
     expectCall("ui.menu", count: 1)
 }
 
+test "the preview text of a shared link offers the menu of its row with its copies" {
+    set(data: ["selecting": false, "rows": [["id": "site", "kind": "link", "thumb": "", "title": "Site", "subtitle": "About the site", "canForward": true, "links": [["id": 1, "url": "https://example.org"]]]]])
+    menu("preview_site")
+    expectCall("ui.menu", args: ["rowMenu", textMenuItems(data.rows[0])], count: 1)
+    expect(textMenuItems(data.rows[0])[0].id == "copyLink")
+    expect(textMenuItems(data.rows[0])[1].id == "copyText")
+    expect(count(textMenuItems(data.rows[0])) == count(menuItems(data.rows[0])) + 3)
+    handle("rowMenu", args: ["copyLink"])
+    expectCall("ui.copy", args: ["https://example.org"], count: 1)
+    handle("rowMenu", args: ["copyText"])
+    expectCall("ui.copy", args: ["Site\nAbout the site"], count: 1)
+    expectCall("ui.copy", count: 2)
+}
+
 test "link previews preserve UTF-16 ranges and keep the heading separate" {
     set(data: ["title": "Site", "subtitle": "🐈 example.org!", "entities": [["type": "textUrl", "offset": 3, "length": 11, "url": "https://example.org"]]])
     expect(previewSpans(data, "link")[0].weight == "medium" && previewSpans(data, "link")[1].text == "\n")
@@ -317,6 +345,10 @@ test "link previews preserve UTF-16 ranges and keep the heading separate" {
     expect(previewSpans(data, "link")[4].text == "!" && previewSpans(data, "link")[4].link == nil)
     expect(count(previewSpans(["title": "Site"], "link")) == 1)
     expect(count(previewSpans([:], "link")) == 0)}
+
+test "A repeated link label cannot trim a word in the snippet" {
+    expect(sharedLinkBody(["message": "art about a cart", "links": [["label": "art", "url": "https://example.org"]]]) == "art about a cart")
+}
 
 test "file subtitles use binary units and the locale decimal separator" {
     expect(fileSizeText(0, ".") == "0 B")
@@ -402,6 +434,15 @@ test "file action icons switch on download state without changing row hit target
     expectCall("media.cancel", count: 1)
 }
 
+test "Profile preview prefers the exact section URL" {
+    set(data: ["selecting": false, "rows": [["id": "preview", "kind": "link", "directory": true, "headline": "Guide", "thumb": "", "instant": false, "pageURL": "https://example.org/guide#two", "links": [
+        ["id": 0, "url": "https://example.org/guide#one", "webURL": "https://example.org/guide#one"],
+        ["id": 1, "url": "https://example.org/guide#two", "webURL": "https://example.org/guide#two"]
+    ]]]])
+    tap("preview")
+    expectCall("navigate.link", args: ["https://example.org/guide#two"], count: 1)
+}
+
 test "a click on the name of a downloaded file opens it like a click on its picture" {
     set(data: ["selecting": false, "rows": [["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "local", "complete": true, "fileProtected": false, "bytes": 2048, "postedAt": 1704067200]]])
     tap("doc")
@@ -471,6 +512,18 @@ test "a press on a voice row does what its round button does" {
     expectCall("media.playOrPause", args: ["clip"], count: 2)
 }
 
+test "Preview matching ignores host case but preserves the path" {
+    set(data: ["selecting": false, "rows": [["id": "preview", "kind": "link", "directory": true, "headline": "Guide", "thumb": "", "instant": false, "pageURL": "https://example.org/Guide", "links": [
+        ["id": 0, "url": "https://other.org/start", "webURL": "https://other.org/start"],
+        ["id": 1, "url": "https://EXAMPLE.org/Guide", "webURL": "https://EXAMPLE.org/Guide"]
+    ]]]])
+    tap("preview")
+    expectCall("navigate.link", args: ["https://EXAMPLE.org/Guide"], count: 1)
+    expect(!matchesPage(["url": "https://example.org/guide"], "https://example.org/Guide"))
+    expect(matchesPage(["url": "https://Person@EXAMPLE.org/Guide"], "https://Person@example.org/Guide"))
+    expect(!matchesPage(["url": "https://Person@example.org/Guide"], "https://person@example.org/Guide"))
+}
+
 test "month headers format the section timestamp at render time with stable ids" {
     set(data: ["mode": "history", "locale": "en_US", "zone": "UTC", "rows": [
         ["kind": "date", "id": "date_first", "timestamp": 1767225600],
@@ -504,6 +557,15 @@ test "changing width restores the visible link when its text wraps" {
     scenario("links")
     set(viewport: ["height": 180, "y": 12, "items": [["id": "l1", "x": 0, "y": -12, "height": 96]]], width: 276)
     expectCall("scroll.to", args: ["l1", "top", false, 12], count: 1)
+}
+
+test "An Instant View link does not consume a different query value" {
+    set(data: ["selecting": false, "rows": [["id": "article", "kind": "link", "thumb": "", "instant": true, "pageURL": "https://example.org/a?next=/docs", "links": [
+        ["id": 0, "url": "https://example.org/a?next=/docs"],
+        ["id": 1, "url": "https://example.org/a?next=/docs/", "webURL": "https://example.org/a?next=/docs/"]
+    ]]]])
+    tap("link_article_1")
+    expectCall("navigate.link", args: ["https://example.org/a?next=/docs/"], count: 1)
 }
 
 test "list pagination and a return from search restore the message below a date header" {

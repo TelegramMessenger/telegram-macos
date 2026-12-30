@@ -32,6 +32,7 @@
     }
   },
   "scenarios": {
+    "tooltipLongButton": {"state": {"hoveredNav": "next", "tooltips": [{"tooltip": {"kind": "message", "revision": 2, "icon": "", "entryId": 1, "argument": "Alice"}, "dismissal": null, "width": 900, "bottom": 600}]}, "strings": {"Story.Tooltip.Button.ViewInChat": "Show this message in the conversation"}},
     "firstStory": {
       "state": {
         "data": {

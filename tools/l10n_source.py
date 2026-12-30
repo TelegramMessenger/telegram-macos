@@ -81,6 +81,7 @@ LOOM_CALLS = {"l10n", "tr", "l10nPlural"}
 METADATA = {"title", "button", "done", "cancelButton", "subtitle", "assistantTitle"}
 METADATA_KEY = re.compile(r"[\w-]+(?:\.[\w-]+)+")
 PBX_ID = r"[a-zA-Z0-9]{24}"
+XCODE_PROJECT = "Telegram.xcodeproj/project.pbxproj"
 
 
 def _string_pattern(closing: str, escape: str) -> re.Pattern[str]:
@@ -449,15 +450,20 @@ def _pbx_list(body: str, name: str) -> list[str]:
     return []
 
 
+class _PbxObjects(dict):
+    def __missing__(self, identifier):
+        raise ValueError(f"{XCODE_PROJECT}: no object {identifier}")
+
+
 def _xcode_sources(root: Path) -> dict[str, list[Path]]:
-    project = root / "Telegram.xcodeproj/project.pbxproj"
+    project = root / XCODE_PROJECT
     if not project.is_file():
         return {}
     text = project.read_text(encoding="utf-8")
     object_pattern = re.compile(rf"^\t\t({PBX_ID})(?: /\*[^\n]*?\*/)? = \{{", re.MULTILINE)
     matches = list(object_pattern.finditer(text))
     object_ends = [match.start() for match in matches[1:]] + [len(text)]
-    objects = {match[1]: text[match.end():end] for match, end in zip(matches, object_ends)}
+    objects = _PbxObjects((match[1], text[match.end():end]) for match, end in zip(matches, object_ends))
     groups = {
         child: parent
         for parent, body in objects.items()

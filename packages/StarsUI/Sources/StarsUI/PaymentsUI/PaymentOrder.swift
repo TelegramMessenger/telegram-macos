@@ -2,7 +2,12 @@ import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
 import TelegramEngineBackend
+
+enum CheckoutReply {
+    case paid, retry, failed(SendBotPaymentFormError)
+}
 
 final class PaymentOrder {
     private typealias Backend = LoomAppDataAccountBackend
@@ -27,6 +32,17 @@ final class PaymentOrder {
     }
 
     func load() -> Disposable {
+        var unresolved = false
+        if PendingPurchases.shared.run(sheet.key, receive: { [sheet, emit] (result: CheckoutReply?) in
+            guard let result else { unresolved = true; return emit(LoomAppDataUpdate(["status": "unresolved"])) }
+            let status: Value
+            switch result { case .paid: status = "paid"; case .failed: status = "failed"; case .retry: status = "cancelled" }
+            sheet.report(status)
+            emit(LoomAppDataUpdate(["status": status]))
+        }) {
+            if !unresolved { sheet.rejoined = true; emit(LoomAppDataUpdate(["status": "pending"])) }
+            return EmptyDisposable
+        }
         let source = sheet.source
         let request = engine.payments.fetchBotPaymentForm(source: source, themeParams: sheet.parameters)
         |> mapToSignal { [engine] form -> Signal<(BotPaymentForm, BotPaymentValidatedFormInfo?, EnginePeer?), BotPaymentFormRequestError> in
@@ -166,26 +182,32 @@ final class PaymentOrder {
     }
 
     func submit(_ tip: Int?, _ accepted: Bool, _ call: LoomCall) {
+        guard !sheet.submission.isInFlight else { return }
         guard let form = sheet.form, let credentials, liability == nil || accepted, sheet.submission.begin() else { return call.send("payment", ["retry"]) }
         self.credentials = nil
         if accepted, let liability { _ = sheet.preserve(sheet.liability(liability, accept: true)).startStandalone() }
         let amount = form.invoice.tip.map { min(max(0, Int64(tip ?? 0)), $0.max) }
-        let payment = engine.payments.sendBotPaymentForm(source: sheet.source, formId: form.id, validatedInfoId: validated?.id, shippingOptionId: shipping?.id, tipAmount: amount, credentials: credentials)
-        var received = false
-        func fail(_ error: SendBotPaymentFormError) {
+        PendingPurchases.shared.run(sheet.key, receive: { [sheet] (result: CheckoutReply?) in
             sheet.submission.finish()
-            call.send("payment", [.string("failed")] + StarsPaymentFormFailure(error).checkoutArguments)
-        }
-        _ = sheet.preserve(payment |> take(1) |> deliverOnMainQueue).startStandalone(next: { [sheet] result in
-            received = true
             switch result {
-            case .done:
-                sheet.submission.finish()
-                call.send("payment", ["paid"])
-            case let .externalVerificationRequired(url):
-                sheet.verification = url
-                call.send("payment", ["verify"])
+            case .paid: call.send("payment", ["paid"]); sheet.report("paid")
+            case .failed(let error):
+                call.send("payment", [.string("failed")] + StarsPaymentFormFailure(error).checkoutArguments)
+                sheet.report("failed")
+            case .retry:
+                if sheet.detached { sheet.report("cancelled") } else { call.send("payment", ["retry"]) }
+            case nil: call.send("payment", ["unresolved"])
             }
-        }, error: fail, completed: { if !received { fail(.generic) } })
+        }) { [self] finish in
+            let payment = engine.payments.sendBotPaymentForm(source: sheet.source, formId: form.id, validatedInfoId: validated?.id, shippingOptionId: shipping?.id, tipAmount: amount, credentials: credentials)
+            var received = false
+            _ = sheet.preserve(payment |> take(1) |> deliverOnMainQueue).startStandalone(next: { [sheet] result in
+                received = true
+                switch result {
+                case .done: finish(.paid)
+                case let .externalVerificationRequired(url): sheet.check(url, call, finish)
+                }
+            }, error: { finish(.failed($0)) }, completed: { if !received { finish(.failed(.generic)) } })
+        }
     }
 }

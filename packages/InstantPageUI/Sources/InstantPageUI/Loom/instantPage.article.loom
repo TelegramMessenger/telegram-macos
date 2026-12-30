@@ -183,7 +183,12 @@ func collageItem(b) {
     let n = collagePerRow(b)
     return pixelFloor((mediaAvail(b, 60) - 2 * max(0, n - 1)) / n)
 }
-func watchUrl(url) = contains(lower(url), "youtube") && contains(lower(url), "embed/") ? replace(url, "embed/", "watch?v=") : url
+func watchUrl(url) {
+    let parts = split(url, "?")
+    let path = first(parts)
+    let query = count(parts) > 1 ? "&" + join(slice(parts, 1, count(parts)), "?") : ""
+    return contains(lower(path), "youtube") && contains(path, "embed/") ? replace(path, "embed/", "watch?v=") + query : url
+}
 func tileId(t) = t.index != nil ? "media_\(t.index)" : "media_\(t.key)"
 func tileRadius(kind) = kind == "map" ? 5 : (kind == "avatar" ? 25 : 0)
 func listBulletOffsetY(fontSize) = max(2, floor((fontSize * 1.32 - 6) / 2))
@@ -312,7 +317,7 @@ on link(target) {
 
 on openUrl(url, webpageId) {
     let parsed = parseLink(url)
-    let localFragment = parsed.base == "" && doc.anchors[parsed.anchor] != nil
+    let localFragment = parsed.base == "" && (doc.anchors[parsed.anchor] != nil || doc.isComplete == false)
     if linksToTop(url, parsed) {
         emit("scrollToAnchor", "", true)
     } else if parsed.anchor != "" && (localFragment || (doc.pageUrl != "" && parsed.base == doc.pageUrl)) {
@@ -371,7 +376,7 @@ on openTile(t) {
 on slideStep(key, n, step, wrap) {
     let p = slidePages[key] ?? 0
     let t = p + step
-    if t >= 0 || wrap {
+    if n > 0 && (wrap || (t >= 0 && t < n)) {
         slideDirs[key] = step > 0 ? "pushFromRight" : "pushFromLeft"
         slidePages[key] = ((t % n) + n) % n
         slideReset += 1

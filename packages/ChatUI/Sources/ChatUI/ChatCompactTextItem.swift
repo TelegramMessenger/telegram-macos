@@ -228,7 +228,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 guard let comments = ChatCompactChrome.comments(message, isLoading: entry.additionalData.isThreadLoading, presentation: presentation) else { return nil }
                 chrome.comments = comments
             }
-            let markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation, isIncoming: isIncoming)
+            let markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation,
+                                                             isIncoming: isIncoming, isLogInteraction: interaction.isLogInteraction)
             guard markupSource.supported else { return nil }
             chrome.markup = markupSource.source
         }

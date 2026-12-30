@@ -46,6 +46,7 @@ extension PaymentSheet {
         guard let context = arguments.context, let invoice: TelegramMediaInvoice = arguments.native("invoice"),
               let source: BotPaymentInvoiceSource = arguments.state["slug"]?.asString.map({ .slug($0) }) ?? arguments.native("source") else { return nil }
         self.init(context: context, source: source, invoice: invoice, analytics: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
+        onPending = arguments.native("onPending")
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
@@ -58,14 +59,10 @@ extension PaymentSheet {
         screen.adoptAnalytics(analytics)
         guard let modal = screen.hostModal else { return }
         modal.adoptAnalyticsPresentation(analytics)
-        var deliver = screen.onResult
-        screen.onResult = { [analytics] result in
-            guard ["paid", "cancelled", "failed"].contains(result.text) else { return }
-            analytics.withPresentation {
-                let callback = deliver
-                deliver = nil
-                callback?(result)
-            }
+        deliver = screen.onResult
+        screen.onResult = { [weak self] result in
+            if result == "pending" { self?.detach() }
+            else { self?.report(result) }
         }
     }
 }
@@ -79,8 +76,36 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
     var form: BotPaymentForm?
     var info: Value = .null
     var shipping: Value = .null
-    var verification: String?
+    private var deliver: ((Value) -> Void)?, onPending: (() -> Void)?
+    private(set) var detached = false
+    private var verification: (String, (CheckoutReply) -> Void)?
+    var key: PendingPurchases.Key { .init(context.account, source) }
+
+    func report(_ result: Value) {
+        guard ["paid", "cancelled", "failed"].contains(result.text), let callback = deliver else { return }
+        deliver = nil
+        analytics.withPresentation { callback(result) }
+    }
+
+    func check(_ url: String, _ call: LoomCall, _ finish: @escaping (CheckoutReply) -> Void) {
+        verification = (url, finish)
+        if detached || order == nil { verify(call) }
+        else { call.send("payment", ["verify"]) }
+    }
+
     private var order: PaymentOrder?
+    var rejoined = false
+    private func detach() {
+        guard !detached else { return }
+        detached = true
+        onPending?()
+        onPending = nil
+    }
+
+    public func close() {
+        if submission.isInFlight || rejoined { detach() }
+        else { deliver = nil }
+    }
 
     init(context: any AccountContextProtocol, source: BotPaymentInvoiceSource, invoice: TelegramMediaInvoice, analytics: AnalyticsContext) {
         (self.context, self.invoice) = (context, invoice)
@@ -219,15 +244,9 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func verify(_ call: LoomCall) {
-        guard submission.isInFlight, let url = verification else { return }
+        guard submission.isInFlight, let (url, finish) = verification else { return }
         verification = nil
-        var resolved = false
-        let resolve: (Bool) -> Void = { [weak self] success in
-            guard let self, !resolved else { return }
-            resolved = true
-            submission.finish()
-            call.send("payment", [.string(success ? "paid" : "retry")])
-        }
+        let resolve: (Bool) -> Void = { finish($0 ? .paid : .retry) }
         let session = PaymentWebSession(url, analytics: analytics, verification: true, meUrlHost: context.meUrlHost)
         let modal = LoomScreens.present("payments.web", context: context, state: ["intent": "externalVerification"],
             native: ["session": session], window: call.window(in: context), onResult: { result in

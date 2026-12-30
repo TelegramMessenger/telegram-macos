@@ -194,7 +194,9 @@ Everything is compiled by clang 18 in release mode against libstdc++, which the 
 - `audio_device_pulse_linux.cc` and its two headers give the sound devices of PulseAudio an id, `hw:` with the numbers of the sound card and of the device, take the request for the default device, which WebRTC refuses there, and keep the name of the chosen device instead of its place in the list, which changes when another device is unplugged. While the chosen device is gone, a stream that starts uses the default one.
 - `crypto_openssl11.cpp` calls `FIPS_mode`, which OpenSSL 3 doesn't have. The build for macOS makes the same change.
 
-In six files of tgcalls it switches on what the Mac has: the sound decoders of every kind of call and all picture decoders go through `packages/CallsMediaIsolation`, so that what the other side sends is decoded in a helper process. `probe` and `group_probe` decode in their own process, the latter with `call_engine_decode_here()`. Before that, `group_probe` checks that both group engines hand every sound decoder over: nobody answers, and no voice is heard. `engine_probe` quits in the middle of such calls, as the app does.
+In six files of tgcalls it switches on what the Mac has: the sound decoders of every kind of call and all picture decoders go through `packages/CallsMediaIsolation`, so that what the other side sends is decoded in a helper process. `probe` and `group_probe` decode in their own process with `call_engine_decode_here()`. Before that, `group_probe` checks that both group engines hand every sound decoder over: nobody answers, and no voice is heard. `engine_probe` quits in the middle of such calls, as the app does.
+
+In `GroupInstanceReferenceImpl.cpp` it also gives every layer of a camera in a group call half the width and height of the layer above it. WebRTC sets a scale of 1 on the first one, and all three went out at full size. `probe` sends a camera of 1280 by 720 through both group engines and reads the smallest picture back: 320 by 180.
 
 ## Sound, cameras and screens
 

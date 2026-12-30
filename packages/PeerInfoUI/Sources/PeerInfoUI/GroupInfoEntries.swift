@@ -81,7 +81,9 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         switch key {
         case "groupType": visibilitySetup()
         case "preHistory": preHistorySetup()
-        case "stickerSet": setGroupStickerset()
+        case "stickerSet":
+            manageStep?(.openStickers)
+            pushLoomScreen("channel.groupstickerset", state: ["peerId": .string(String(peerId.toInt64()))])
         case "permissions": blacklist()
         case "topics": if role["enabled"] == .bool(false) { notice("topicsLimited", [role["limit"] ?? .null]) } else { openForumSettings() }
         default: super.perform(key, role)
@@ -205,11 +207,6 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
                 }
             })
         }))
-    }
-
-    func setGroupStickerset() {
-        manageStep?(.openStickers)
-        pushLoomScreen("channel.groupstickerset", state: ["peerId": .string(String(peerId.toInt64()))])
     }
 
     deinit { [addMemberDisposable].forEach { $0.dispose() } }

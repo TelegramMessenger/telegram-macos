@@ -1,4 +1,3 @@
-import Foundation
 import PeerDisplayName
 import LoomTelegramAPI
 import NetworkPrimitives

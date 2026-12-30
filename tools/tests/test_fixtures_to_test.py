@@ -267,6 +267,25 @@ class CommandTests(unittest.TestCase):
                 self.assertIn("stdin:2", result.stderr)
                 self.assertEqual(Path(path).read_text(encoding="utf-8"), "original\n")
 
+    def test_equivalent_literal_keys_leave_existing_tests_untouched(self):
+        path = Path(self.output_file('test "f fixtures 1" {\n    expect(f() == 0)\n}\n'))
+        original = path.read_bytes()
+        nested = [{"é": 1, "e\u0301": 2}]
+        for case in ({"args": [nested], "result": 1}, {"result": nested}):
+            with self.subTest(case=case):
+                data = '{"fn":"f","result":1}\n' + json.dumps({"fn": "f", **case})
+                result = self.run_script("--out", str(path), stdin=data)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("stdin:2: record keys", result.stderr)
+                self.assertEqual(path.read_bytes(), original)
+
+    def test_equivalent_keys_in_separate_records_keep_their_spelling(self):
+        path = Path(self.output_file())
+        data = json.dumps({"fn": "f", "result": [{"é": 1, "e": 2}, {"e\u0301": 3}]})
+        result = self.run_script("--out", str(path), stdin=data)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('expect(f() == [["é": 1, "e": 2], ["e\u0301": 3]])', path.read_text(encoding="utf-8"))
+
     def test_reads_cases_among_other_lines(self):
         lines = "Test Case started\n" + json.dumps({"fn": "f", "args": [1], "result": "1"}) + "\n{\"other\": 1}\n"
         result = self.run_script("-", stdin=lines)
@@ -309,6 +328,32 @@ class CommandTests(unittest.TestCase):
         result = self.run_script("--name", "a\rb", stdin='{"fn":"f","result":1}\n')
         self.assertEqual(result.returncode, 2)
         self.assertIn("line breaks", result.stderr)
+
+    def test_a_file_that_cannot_be_read_or_written_is_named_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cases = Path(folder, "cases.jsonl")
+            cases.write_text('{"fn":"f","result":1}\n', encoding="utf-8")
+            binary = Path(folder, "binary.test.loom")
+            binary.write_bytes(b"\xff\xfe")
+            missing = str(Path(folder, "missing.jsonl"))
+            nowhere = str(Path(folder, "nowhere", "f.test.loom"))
+            for arguments, name in (
+                ((missing,), missing),
+                ((folder,), folder),
+                ((str(binary),), str(binary)),
+                ((str(cases), "--out", folder), folder),
+                ((str(cases), "--out", str(binary)), str(binary)),
+                ((str(cases), "--out", nowhere), nowhere),
+            ):
+                with self.subTest(arguments=arguments):
+                    result = self.run_script(*arguments)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr.count("\n"), 1, result.stderr)
+                    self.assertTrue(result.stderr.startswith(f"fixtures-to-test: {name}: "), result.stderr)
+            self.assertEqual(self.run_script(str(binary)).stderr, f"fixtures-to-test: {binary}: not UTF-8 text\n")
+            self.assertEqual(binary.read_bytes(), b"\xff\xfe")
+            self.assertEqual(sorted(os.listdir(folder)), ["binary.test.loom", "cases.jsonl"])
 
     def test_check_skips_braces_in_stdout_preamble(self):
         path = self.output_file()

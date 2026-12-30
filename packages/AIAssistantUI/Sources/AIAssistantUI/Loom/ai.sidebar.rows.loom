@@ -50,6 +50,7 @@ func hookRow(hook, titles) {
     let names = filter(map(hook.chatIds, id => titles[id]), name => name != nil)
     return [
         "id": hook.id, "kind": "hook", "paused": hook.paused,
+        "eventAsTitle": hook.title == "",
         "title": hook.title != "" ? hook.title : hookEventText(hook.event, hookChats(chatCount, [])),
         "detail": hookEventText(hook.event, hookChats(chatCount, names)),
     ]

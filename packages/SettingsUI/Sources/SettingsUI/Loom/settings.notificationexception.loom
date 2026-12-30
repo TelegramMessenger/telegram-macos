@@ -62,7 +62,11 @@ func selected() {
     let id = sound != "" ? sound : savedTone()
     return tones.missingCloud(id, settings.cloud, awaitingUpload) ? "default" : id
 }
-func hasDraft() = (mute != "" && mute != savedMute()) || (previews != "" && (previews == "on") != savedPreviewsOn()) ||
+func initialMute() {
+    let start = startMute()
+    return start != "" ? start : savedMute()
+}
+func hasDraft() = (mute != "" && mute != initialMute()) || (previews != "" && (previews == "on") != savedPreviewsOn()) ||
     (sound != "" && sound != savedTone())
 func canAdd() = count(settings.cloud) < settings.maxSaved
 func tonesFull() = settings.ready && settings.cloud != nil && settings.maxSaved != nil && !canAdd()

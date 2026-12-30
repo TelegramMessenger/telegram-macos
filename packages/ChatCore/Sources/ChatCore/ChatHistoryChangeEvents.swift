@@ -2,13 +2,17 @@ import Foundation
 import HostedRows
 import TelegramCore
 import ChatHistoryChanges
-import ChatHistoryPosition
+import ChatModeTypes
 
-typealias ChatHistoryChangeRow = HistoryChangeRow<AnyHashable>
+typealias ChatHistoryChangeRow = HistoryRowSnapshot
 
 enum ChatHistoryChangeEvents {
     static let followTolerance: CGFloat = 2
-    static let composerRise: Double = 48
+
+    static func messageKey(_ id: AnyHashable) -> UInt32? {
+        if case let .message(message)? = id.base as? ChatHistoryEntryId { return message.stableId }
+        return nil
+    }
 
     static func row(_ item: HostedRowItem) -> ChatHistoryChangeRow {
         let height = Double(ChatLoomHistoryModel.rowHeight(item))
@@ -17,16 +21,16 @@ enum ChatHistoryChangeEvents {
         }
         if let separator = item as? ChatHistorySeparatorEntryRow {
             if case .DateEntry = separator.entry {
-                return ChatHistoryChangeRow(id: item.stableId, kind: .dateHeader, height: height)
+                return ChatHistoryChangeRow(id: item.stableId, messageKey: messageKey, kind: .dateHeader, height: height)
             }
-            return ChatHistoryChangeRow(id: item.stableId, kind: .separator, height: height)
+            return ChatHistoryChangeRow(id: item.stableId, messageKey: messageKey, kind: .separator, height: height)
         }
-        return ChatHistoryChangeRow(id: item.stableId, kind: item is ChatHistoryServiceEntryRow ? .service : .accessory, height: height)
+        return ChatHistoryChangeRow(id: item.stableId, messageKey: messageKey, kind: item is ChatHistoryServiceEntryRow ? .service : .accessory, height: height)
     }
 
     private static func messageRow(_ row: ChatHistoryMessageRow, height: Double) -> ChatHistoryChangeRow {
         guard let message = row.message, message.adAttribute == nil else {
-            return ChatHistoryChangeRow(id: row.stableId, kind: .accessory, height: height)
+            return ChatHistoryChangeRow(id: row.stableId, messageKey: messageKey, kind: .accessory, height: height)
         }
         let kind: HistoryRowKind
         if message.attributes.contains(where: { $0 is TypingDraftMessageAttribute }) {
@@ -57,58 +61,22 @@ enum ChatHistoryChangeEvents {
         var attributes = Hasher()
         attributes.combine(message.attributes.count)
         attributes.combine(message.flags.rawValue)
-        return ChatHistoryChangeRow(id: row.stableId, kind: kind, direction: incoming ? .incoming : .outgoing, delivery: delivery,
+        return ChatHistoryChangeRow(id: row.stableId, messageKey: messageKey, kind: kind, direction: incoming ? .incoming : .outgoing, delivery: delivery,
                                     groupKey: message.groupInfo.map { Int64($0.stableId) }, contentRevision: Int64(content.finalize()),
                                     attributeRevision: Int64(attributes.finalize()), height: height)
-    }
-
-    static func suppression(animatesRows: Bool, instantGeometry: Bool, navigates: Bool, decision: Decision) -> HistoryMotionSuppression {
-        if !animatesRows {
-            return .opening
-        }
-        if instantGeometry {
-            return .reflow
-        }
-        if navigates {
-            return .navigation
-        }
-        switch decision.instantReason {
-        case .hidden?:
-            return .hidden
-        case .reducedMotion?:
-            return .reducedMotion
-        case .openingFrameZero?:
-            return .opening
-        case .reflow?, .scale?, .viewportHeight?:
-            return .reflow
-        case .instantPlacement?, nil:
-            return .none
-        }
-    }
-
-    static func motion(_ plan: HistoryMotionPlan<AnyHashable>, ghosts: Set<AnyHashable>, maximumTravel: CGFloat) -> ChatLoomHistoryMotion {
-        var motion = ChatLoomHistoryMotion()
-        motion.slides = plan.slides
-        motion.resizes = plan.resizes
-        motion.follows = plan.follows
-        for (id, enter) in plan.enter {
-            switch enter {
-            case .fade:
-                motion.fadeIn.insert(id)
-            case let .slide(distance), let .rise(distance):
-                motion.enterOffset[id] = min(CGFloat(distance), maximumTravel)
-            }
-        }
-        for id in plan.exit where ghosts.contains(id) {
-            motion.fadeOut.insert(id)
-        }
-        return motion
     }
 }
 
 final class ChatHistoryChangeCache {
     private(set) var rows: [ChatHistoryChangeRow] = []
-    private var objects: [ObjectIdentifier] = []; let session = HistoryChangeSession<AnyHashable>()
+    private var objects: [ObjectIdentifier] = []
+    var idleSession: HistoryChangeSession?
+
+    func takeSession() -> HistoryChangeSession {
+        defer { idleSession = nil }
+        return idleSession ?? HistoryChangeSession(messageKey: ChatHistoryChangeEvents.messageKey)
+    }
+
     var containsNewest = true
 
     func sync(_ list: [HostedRowItem]) -> [ChatHistoryChangeRow] {

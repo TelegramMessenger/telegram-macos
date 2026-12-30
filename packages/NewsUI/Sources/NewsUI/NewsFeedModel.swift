@@ -9,7 +9,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import TelegramTheme
-import TelegramUtils
 
 final class NewsFeedModel {
     struct SearchLink {

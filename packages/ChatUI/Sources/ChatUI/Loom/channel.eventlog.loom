@@ -54,7 +54,7 @@ state menuEvent = ""
 state menuText = ""
 
 func searchButtonSpec(active) = ["image": active ? "theme:Icon_Pip_Close:text" : "icon.chatSearch", "label": active ? "VoiceOver.Common.Cancel" : "VoiceOver.Common.Search"]
-func eventBits() = ["newMembers": [1, 4, 16], "newAdmins": [128, 256, 524288], "leavingMembers": [2, 32], "restrictions": [16, 8, 64], "groupInfo": [512, 1024, 131072],
+func eventBits() = ["newMembers": [1, 4], "newAdmins": [128, 256, 524288], "leavingMembers": [2, 32], "restrictions": [8, 16, 32, 64], "groupInfo": [512, 1024, 131072],
     "pinnedMessages": [2048], "editedMessages": [4096], "deletedMessages": [8192], "voiceChats": [16384], "invites": [32768]]
 func filterBits(events) = events == nil ? 786431 : sum(unique(reduce(events, [], (bits, name) => bits + (eventBits()[name] ?? []))))
 

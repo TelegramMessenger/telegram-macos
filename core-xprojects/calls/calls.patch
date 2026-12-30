@@ -359,6 +359,41 @@
          const bool sandboxAudio = calls::audio::enabled();
          deps.audio_decoder_factory = calls::audio::wrapFactory(deps.audio_decoder_factory, sandboxAudio, _opusDnnWeights);
          if (sandboxAudio) deps.audio_mixer = calls::audio::makeMixer();
+@@ -1208,6 +1208,7 @@
+         }
+ 
+         // The local description gave the sender its simulcast encodings.
++        applySimulcastScale();
+         applyScreencastEncodingIfNeeded();
+     }
+ 
+@@ -1928,6 +1929,26 @@
+         return std::make_pair(stats.input_width, stats.input_height);
+     }
+ 
++    void applySimulcastScale() {
++        if (_iosInAppScreencast || !_outgoingVideoTransceiver) {
++            return;
++        }
++        const auto sender = _outgoingVideoTransceiver->sender();
++        webrtc::RtpParameters parameters = sender->GetParameters();
++        if (parameters.encodings.size() < 2) {
++            return;
++        }
++        double scale = 1.0;
++        for (auto encoding = parameters.encodings.rbegin(); encoding != parameters.encodings.rend(); ++encoding) {
++            encoding->scale_resolution_down_by = scale;
++            scale *= 2.0;
++        }
++        const webrtc::RTCError error = sender->SetParameters(parameters);
++        if (!error.ok()) {
++            RTC_LOG(LS_ERROR) << "GroupRef: Failed to scale the simulcast layers: " << error.message();
++        }
++    }
++
+     // The in-app screen capture's encodings (iosScreencastLayerParameters for the frame size: top layer
+     // at most 1 Mpx and 2 Mbit/s, low layer 240p, every layer up to 60 fps), applied whenever the
+     // sender's differ: after every negotiation step and once a second, since folding or rotating the
 --- a/tgcalls/tgcalls/platform/tdesktop/DesktopInterface.cpp
 +++ b/tgcalls/tgcalls/platform/tdesktop/DesktopInterface.cpp
 @@ -7,6 +7,8 @@

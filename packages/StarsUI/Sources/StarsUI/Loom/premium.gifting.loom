@@ -105,6 +105,7 @@ on change(name) {
 }
 
 on primary() {
+    if buying { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if gifted {
         ui.done()
     } else if canPurchase() {
@@ -119,12 +120,15 @@ on primary() {
     }
 }
 
+on checkoutPending() { emit("purchaseResult", "pending") }
 on checkoutShown() { emit("purchaseResult", "checkout") }
 
 on purchaseResult(status) {
     if buying && status == "checkout" {
         button["loading"] = false
         button["enabled"] = false
+    } else if buying && status == "pending" {
+        button["loading"] = true
     } else if buying {
         buying = false
         button["loading"] = false

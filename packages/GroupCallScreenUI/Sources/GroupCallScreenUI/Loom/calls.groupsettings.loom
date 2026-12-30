@@ -181,7 +181,9 @@ on menu(id) {
     }
 }
 on inputPicked(id) { if id == "" || any(usableInputs(), d => d.id == id) { calls.setDevice("input", id) } }
-on outputPicked(id) { calls.setDevice("output", id) }
+on outputPicked(id) {
+    if id == "" || any(devices.output, device => device.id == id) { calls.setDevice("output", id) }
+}
 
 on joinAs(id) { calls.joinGroupAs(id) }
 on startRecording() { calls.recordGroup(true, trim(recordName) != "" ? trim(recordName) : nil, recordVideo ? portrait : nil) }

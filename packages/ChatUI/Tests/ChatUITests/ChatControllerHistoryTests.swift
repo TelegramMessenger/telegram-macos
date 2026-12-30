@@ -390,6 +390,20 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.reach { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
     }
 
+    func testSearchAskedForAgainTakesTheKeysFromTheMessageField() throws {
+        let chat = try openAnna([message(1, in: anna)])
+        let composer = chat.chat.genericView.inputView.textView.responder
+        func search() { chat.chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }
+        search()
+        XCTAssertTrue(chat.reach { chat.window.focusTarget !== composer })
+        _ = chat.window.makeFirstResponder(composer)
+        search()
+        chat.chat.chatInteraction.focusSearch()
+        chat.chat.endOpening(nil, acts: false)
+        XCTAssertNotNil(chat.window.focusTarget)
+        XCTAssertTrue(chat.window.focusTarget !== composer)
+    }
+
     func testARecordingGoesToItsChatAndTakesOnlyItsOwnReply() throws {
         let replied = EngineMessage.Id(peerId: anna.id, namespace: cloud, id: 6), other = EngineMessage.Id(peerId: anna.id, namespace: cloud, id: 7)
         for (leaves, next) in [(true, nil), (true, other), (false, nil), (false, other)] as [(Bool, EngineMessage.Id?)] {

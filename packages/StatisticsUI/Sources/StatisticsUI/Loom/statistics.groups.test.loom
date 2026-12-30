@@ -173,3 +173,20 @@ test "top members use the peer record's raw title flag" {
         "inviters": [["id": "3", "inviteCount": 2]]
     ], ["3": [["id": "3", "title": "Deleted Account", "hasTitle": false]]]) == [])
 }
+
+test "the group supplies only growth and membership while it waits" {
+    scenario("loading")
+    set(data: ["dates": nil])
+    expect(element("growthGraph").exists)
+    expect(element("membersGraph").exists)
+    expect(!element("newMembersBySourceGraph").exists)
+    expect(overviewChart(nil, "membersGraph").seriesCount == 2)
+    expect(rankingPeerIds(rankings) == [])
+    set(data: ["dates": ["minDate": 1795176000, "maxDate": 1795262400], "overview": [:], "charts": [
+        "growthGraph": ["id": "growthGraph", "state": "empty"],
+        "languagesGraph": ["id": "languagesGraph", "source": "chart:languagesGraph#2", "state": "error", "error": "Too early", "failed": true]
+    ], "posters": [], "admins": [], "inviters": []])
+    expect(!element("growthGraph").exists)
+    expect(!element("membersGraph").exists)
+    expect(element("languagesGraph").exists)
+}

@@ -1,5 +1,4 @@
 import LoomCore
-import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import TelegramEngineBackend

@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import TelegramMediaResources
+import TelegramCore
 import XCTest
 @testable import TelegramHelpers
 #if os(Windows)
@@ -57,6 +58,48 @@ final class ArchiverContextTests: XCTestCase {
 
     private func archives(of id: Int64) -> [String] {
         ((try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? []).filter { $0.hasPrefix("tarchive-\(id)-") }
+    }
+
+    func testPackingWithoutStorageKeepsTheInputsAcrossRestart() throws {
+        let source = try source(77)
+        guard case let .done(url) = finish(source) else { return XCTFail() }
+        let offered = expectation(description: "ready for storage")
+        let fetch = context.fetch(source).start(next: { if case .done = $0 { offered.fulfill() } })
+        wait(for: [offered], timeout: 20)
+        fetch.dispose()
+        try FileManager.default.removeItem(at: url)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("file")), Data([1, 2, 3]))
+        let restarted = ArchiverContext(), done = expectation(description: "packed again")
+        let second = restarted.fetch(source).start(next: { if case .done = $0 { done.fulfill() } })
+        wait(for: [done], timeout: 20)
+        second.dispose()
+        restarted.remove(source)
+    }
+
+    func testFailedNoteAndExclusiveClaimWithBoundAttachment() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("tg_temp_archive_77_\(UInt64.random(in: 1 ... .max))")
+        try FileManager.default.moveItem(at: root, to: path)
+        root = path
+        guard case let .resource(file) = try source(77) else { return XCTFail() }
+        XCTAssertTrue(file.matchesStagingDirectory(bind: true))
+        let peer = EnginePeer.Id(3), id = EngineMessage.Id(peerId: peer, namespace: 1, id: 4)
+        let note = try XCTUnwrap(ArchiveTicket.note(file, owner: "account", peer: peer, message: id))
+        try FileManager.default.createDirectory(at: note, withIntermediateDirectories: false)
+        XCTAssertNil(ArchiveTicket(note, create: true))
+        XCTAssertEqual(try Data(contentsOf: path.appendingPathComponent("file")), Data([1, 2, 3]))
+        try FileManager.default.removeItem(at: note)
+        let first = try XCTUnwrap(ArchiveTicket(note, create: true))
+        defer { first.discard() }
+        XCTAssertNil(ArchiveTicket(note, create: false))
+        XCTAssertNotEqual(note, ArchiveTicket.note(file, owner: "other", peer: peer, message: id))
+        XCTAssertNil(ArchiveTicket.note(file, owner: "account", peer: EnginePeer.Id(4), message: id))
+        XCTAssertNil(ArchiveTicket.note(file, owner: "account", peer: EnginePeer.Id(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(1)), message: nil))
+        XCTAssertNotEqual(note, ArchiveTicket.note(file, owner: "account", peer: peer, message: EngineMessage.Id(peerId: peer, namespace: 1, id: 5)))
+        XCTAssertNotEqual(note, ArchiveTicket.note(file, owner: "account", peer: peer, message: nil))
+        guard case let .resource(replacement) = try source(78) else { return XCTFail() }
+        XCTAssertTrue(replacement.matchesStagingDirectory(bind: true))
+        XCTAssertFalse(file.isEqual(to: replacement))
+        XCTAssertNotEqual(note, ArchiveTicket.note(replacement, owner: "account", peer: peer, message: id))
     }
 
     func testAnArchiveOfNothingEndsWithAFailure() {

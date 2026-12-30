@@ -278,6 +278,24 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "PhotoService").read_text(), before)
         self.assertFalse((self.output / stamp.NAME).exists())
 
+    def test_helpers_of_a_package_share_one_path_query_in_each_run(self):
+        asked = []
+
+        def run(*command, cwd=None, **options):
+            if "--show-bin-path" in command:
+                asked.append(cwd.name)
+            return self.run_command(*command, cwd=cwd, **options)
+
+        with patch.object(build, "run", run), patch.object(build, "HELPERS", {"Photos": ["PhotoService", "PhotoCore"], "Films": ["FilmService"]}):
+            self.assertEqual(self.helpers(), ["PhotoService", "PhotoCore", "FilmService"])
+            self.assertEqual(asked, ["Photos", "Films"])
+            asked.clear()
+            self.assertEqual(self.helpers(), [])
+            self.assertEqual(asked, [])
+            shutil.rmtree(self.ready)
+            self.assertEqual(self.helpers(), ["PhotoService", "PhotoCore", "FilmService"])
+            self.assertEqual(asked, ["Photos", "Films"])
+
     def test_unchanged_programs_stay_in_place_and_same_size_edits_are_repaired(self):
         self.shared_windows_build()
         film = self.output / "FilmService.exe"
