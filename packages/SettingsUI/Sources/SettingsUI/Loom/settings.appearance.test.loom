@@ -297,12 +297,22 @@ test "user skin actions work on the clicked card and deletion requires confirmat
     expectCall("app.manageSkin", args: ["export", "paper", ""])
     handle("skinAction", args: ["rename"])
     expectCall("ui.modal", args: ["input.text", ["promptTitle": "Appearance.Skin.Rename", "button": ["title": "LoomDeveloper.Rename"],
-        "placeholder": "Skin name", "text": "Paper", "limit": 48, "unavailable": ["Built-in", "Desktop", "Paper", "Telegram Desktop"]], "skinNamed"])
+        "placeholder": "Skin name", "text": "Paper", "limit": 48, "unavailable": ["Built-in", "Desktop", "Telegram Desktop"]], "skinNamed"])
     handle("skinNamed", args: ["Letter"])
     expectCall("app.manageSkin", args: ["rename", "paper", "Letter"])
     handle("skinAction", args: ["delete"])
     expectCall("ui.ask", args: [["title": "Delete Skin", "text": "Delete the skin “Paper” and its local files?", "plain": true, "ok": "Delete", "destructive": true]])
     expectCall("app.manageSkin", args: ["delete", "paper", ""], count: 0)
+}
+
+test "a skin can be renamed to its own name in other letters, but not to another skin's name" {
+    handle("menu", args: ["skin.paper"])
+    handle("skinAction", args: ["rename"])
+    handle("skinNamed", args: ["desktop"])
+    handle("skinNamed", args: ["  Paper "])
+    expectCall("app.manageSkin", count: 0)
+    handle("skinNamed", args: ["PAPER"])
+    expectCall("app.manageSkin", args: ["rename", "paper", "PAPER"])
 }
 
 test "reset asks again for a replacement theme" {
