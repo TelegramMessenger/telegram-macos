@@ -239,3 +239,26 @@ test "a switch turned back after the timeout stays back when the first save land
     handle("change", args: ["data"])
     expect(enabled() && hasDraft())
 }
+
+test "a custom price chosen after a timeout survives a late success" {
+    scenario("silent")
+    set(data: ["directMessages": false])
+    handle("toggle", args: ["enabled"])
+    handle("done")
+    advance(30000)
+    handle("priceSelected", args: [623])
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(enabled() && stars() == 623)
+}
+
+test "a restored price follows the next administrator update after a refused save" {
+    scenario("refused")
+    set(monoforum: ["paidMessageStars": 500])
+    handle("update", args: ["price", 0.25])
+    handle("done")
+    expectCall("ui.info", count: 1)
+    handle("update", args: ["price", 0.05])
+    set(monoforum: ["paidMessageStars": 700])
+    expect(stars() == 700 && !hasDraft())
+}
