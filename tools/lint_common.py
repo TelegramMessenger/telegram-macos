@@ -55,6 +55,18 @@ def git_paths(root, pattern):
     return sorted(set(filter(None, result.stdout.decode("utf-8", "replace").split("\0"))))
 
 
+def check_complete_sources(root: str, pathspec, counted) -> None:
+    command = ["git", "-C", root, "ls-files", "-t", "-z", "--cached", "--", *pathspec]
+    result = subprocess.run(command, capture_output=True, check=True)
+    omitted = [
+        entry[2:] for entry in os.fsdecode(result.stdout).split("\0")
+        if entry.startswith("S ") and counted(entry[2:]) and not os.path.lexists(os.path.join(root, entry[2:]))
+    ]
+    if omitted:
+        raise RuntimeError(f"sparse checkout omits {plural(len(omitted), 'platform source')} (first: {omitted[0]}). "
+                           "Use a complete checkout before running CI or updating the baseline.")
+
+
 def package_of(path):
     return path.split("/")[1]
 
