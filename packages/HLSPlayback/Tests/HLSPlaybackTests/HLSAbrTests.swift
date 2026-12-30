@@ -83,7 +83,7 @@ final class HLSAbrTests: XCTestCase {
         }
         XCTAssertEqual(mismatches.count, 0)
     }
-    
+
     func testNextAutoLevelMatchesHLSJSGoldens() {
         let cases = HLSAbrTests.nextAutoLevelCases.filter(\.detailsLoaded)
         XCTAssertGreaterThan(cases.count, 40)
@@ -118,7 +118,7 @@ final class HLSAbrTests: XCTestCase {
         var mismatches = 0
         for r in rows {
             let context = HLSAbrTests.variedContext(r, bufferStarvationDelay: r[5])
-            return HLSAbr.findBestLevel(context, bandwidth: r[3], minAutoLevel: 0, maxAutoLevel: Int(r[2]), bufferStarvationDelay: r[5], maxStarvationDelay: r[6], bandwidthFactor: 0.95, upFactor: 0.7) ?? -1
+            let result = HLSAbr.findBestLevel(context, bandwidth: r[3], minAutoLevel: 0, maxAutoLevel: Int(r[2]), bufferStarvationDelay: r[5], maxStarvationDelay: r[6], bandwidthFactor: 0.95, upFactor: 0.7) ?? -1
             if result != Int(r[7]) {
                 mismatches += 1
                 if mismatches <= 10 {
@@ -135,7 +135,7 @@ final class HLSAbrTests: XCTestCase {
         var mismatches = 0
         for r in rows {
             let context = HLSAbrTests.variedContext(r, bufferStarvationDelay: r[5])
-            return HLSAbr.nextAutoLevel(context, estimate: r[3], currentLoadLevel: Int(r[4]))
+            let result = HLSAbr.nextAutoLevel(context, estimate: r[3], currentLoadLevel: Int(r[4]))
             if result != Int(r[6]) {
                 mismatches += 1
                 if mismatches <= 10 {
@@ -196,7 +196,7 @@ final class HLSAbrTests: XCTestCase {
     func testLevelWithoutPlaylistIsNeverSelected() {
         var context = HLSAbrTests.context(lastLoadedLevel: 1, bufferStarvationDelay: 30.0)
         context.averageSegmentDuration[3] = nil
-        return HLSAbr.findBestLevel(context, bandwidth: 100_000_000.0, minAutoLevel: 0, maxAutoLevel: 3, bufferStarvationDelay: 30.0, maxStarvationDelay: 4.0, bandwidthFactor: 0.95, upFactor: 0.7)
+        let result = HLSAbr.findBestLevel(context, bandwidth: 100_000_000.0, minAutoLevel: 0, maxAutoLevel: 3, bufferStarvationDelay: 30.0, maxStarvationDelay: 4.0, bandwidthFactor: 0.95, upFactor: 0.7)
         XCTAssertEqual(result, 2)
         XCTAssertEqual(HLSAbr.nextAutoLevel(context, estimate: 100_000_000.0, currentLoadLevel: 1), 2)
     }

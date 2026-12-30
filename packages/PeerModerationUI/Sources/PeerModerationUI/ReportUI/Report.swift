@@ -56,7 +56,7 @@ func photoReport(_ photoId: Int64, current: Signal<Int64?, NoError>, send: @esca
         "copyright": .copyright, "drugs": .illegalDrugs, "personalDetails": .personalDetails, "other": .custom,
     ]
     return { option in
-        guard let option = option.asRecord, let reason = option["id"]?.asString.flatMap({ reasons[$0] }), let comment = option["text"]?.asString else { return nil }
+        guard case let .record(option) = option, let reason = option["id"]?.asString.flatMap({ reasons[$0] }), let comment = option["text"]?.asString else { return nil }
         return current |> deliverOnMainQueue |> mapToSignal { current -> Signal<Void, NoError> in
             guard current == photoId else {
                 changed()
