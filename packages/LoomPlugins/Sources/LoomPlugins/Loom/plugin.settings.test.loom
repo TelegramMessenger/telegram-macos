@@ -59,3 +59,14 @@ test "copying a plugin blocks repeated edit and restores the menu" {
     handle("pluginMenu", args: [["edit", "org.example.fixture0"]])
     expectEvent("edit", args: ["org.example.fixture0"])
 }
+
+test "the menu of a plugin belongs to its button" {
+    fixture("pending")
+    set(copyingPlugins: [])
+    focus("more:org.example.fixture0")
+    key("Space")
+    expectCall("ui.menu", count: 1)
+    key("Tab")
+    key("Space")
+    expectEvent("add")
+}

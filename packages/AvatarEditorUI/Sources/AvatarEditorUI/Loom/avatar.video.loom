@@ -345,6 +345,8 @@ component Timeline(w, left, right, marker) {
     }
 }
 
+func coverButtonName() = l10n("VoiceOver.Common.ProfilePhoto")
+
 component Cover(c, marker, y) {
     if preview == "flying" || preview == "settled" {
         PlayheadDot().offset(x: marker - 3, y: y - 10)
@@ -354,6 +356,7 @@ component Cover(c, marker, y) {
             .offset(x: preview == "flash" ? round((editorWidth() - videoWidth()) / 2) + c.x : marker - 15, y: preview == "flash" ? playerTop() + c.y : y - 44)
             .animation(duration: 0.3, curve: "easeInOut")
             .id("cover").onTap { emit("jumpToStill") }
+            .accessibility(coverButtonName(), role: "button")
         if preview == "flash" {
             PlayheadDot(size: c.side)
                 .offset(x: round((editorWidth() - videoWidth()) / 2) + c.x, y: playerTop() + c.y)

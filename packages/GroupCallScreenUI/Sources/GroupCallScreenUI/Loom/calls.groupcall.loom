@@ -1691,11 +1691,14 @@ component MessagesList(maxHeight) {
     }
 }
 
+func messageOverlayBackdropName() = l10n("VoiceOver.Common.Close")
+
 component SendMessageOverlay(sidebar = false) {
     let leading = round((width - 350) / 2) - (sidebar ? 100 : 0)
     let bottom = isFullScreenView() && data.hasMainVideo ? 129 : 104
     ZStack(alignment: .bottomLeading) {
         CallBackdrop(kind: "scrim").fillWidth().fillHeight()
+            .accessibility(messageOverlayBackdropName(), role: "button")
             .onTap { emit("closeMessageInput") }
             .id("message-overlay-backdrop")
         VStack(spacing: 10, alignment: .center) {

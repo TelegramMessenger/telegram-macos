@@ -86,10 +86,11 @@ on mediaPane(viewport, shown, top, offset, navigationBottom) {
             "pinned": top - offset <= (navigationBottom ?? (mediaInset + 0.5))]
 }
 on clearIdentity() { pinnedMedia = false }
-on placeIdentity(center, origin, back, actions, paneTop, animated) {
+on placeIdentity(center, origin, back, actions, paneTop, animated, viewportX) {
     let available = max(1, 2 * (min(center - origin - (back ?? 52), origin + actions - center) - 8))
     let pinned = paneTop != nil && (pinnedMedia ? paneTop < barHeight + 4 : paneTop <= barHeight)
-    identity = ["available": available, "media": pinned, "fade": animated && paneTop != nil && pinned != pinnedMedia]
+    identity = ["available": available, "media": pinned, "fade": animated && paneTop != nil && pinned != pinnedMedia,
+        "titleX": sidePanel || back == nil ? nil : origin + back + 10 - (viewportX ?? 0)]
     pinnedMedia = pinned
 }
 on navigationEffect(cover, blur) {

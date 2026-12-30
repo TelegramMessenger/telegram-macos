@@ -830,6 +830,16 @@ test "Closing the color panel after an undo does not bring the undone color back
     expectCall("ui.publish", count: 2)
 }
 
+test "Undo updates both the spectrum and the unedited color field" {
+    set(data: ["selectedKind": "shape", "colorPickerOpen": true, "pickerSegment": 1, "currentColor": "#336699", "currentColorAlpha": 1, "currentRGBA": [0.2, 0.4, 0.6, 1]])
+    handle("showColorPicker")
+    handle("pickSpectrum", args: [0.5, 0.75])
+    handle("canvasChanged", args: [["colorPickerOpen": true, "currentColor": "#008C8C", "currentRGBA": [0, 0.55, 0.55, 1], "canUndo": true]])
+    handle("undo")
+    handle("canvasChanged", args: [["colorPickerOpen": true, "currentColor": "#336699", "currentRGBA": [0.2, 0.4, 0.6, 1]]])
+    expect(pickerHex == "336699" && pickerSpectrumKnob() == spectrumPosition(pickerRGBA()))
+}
+
 test "The color button speaks the current hue" {
     set(data: ["currentColor": "#0161FD", "currentColorAlpha": 1, "currentRGBA": [0.00392156862745098, 0.3803921568627451, 0.9921568627450981, 1]])
     expect(hueKey(pickerRGBA()) == "VoiceOver.Color.Blue")

@@ -888,3 +888,12 @@ test "a question and a description of only spaces are not an unsaved change" {
     set(question: " Why? ")
     expect(hasDraft())
 }
+
+test "each setting switch can be found by id and toggled directly" {
+    scenario("tall")
+    expect(element("allowRevoting.switch").exists && element("shuffleOptions.switch").exists && element("hideResults.switch").exists)
+    tap("allowRevoting.switch")
+    expect(!allowRevoting)
+    tap("hideResults.switch")
+    expect(!hideResults)
+}

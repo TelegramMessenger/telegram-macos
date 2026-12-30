@@ -633,8 +633,11 @@ component MarketplaceEdge() {
 
 func hasMarketFilters() = count(data.selectedCollections) > 0 || count(data.selected) > 0 || (count(data.currencies) > 0 && starsOnly())
 
+func searchIconName() = l10n("Gift.Market.Search")
+
 component MarketSearchField() {
     Icon(name: "icon.searchField").padding(h: 10).onTap { emit("activateSearch") }
+        .id("searchIcon").accessibility(searchIconName(), role: "button")
     ZStack(alignment: .leading) {
         if query == "" {
             Label(text: l10n("Gift.Market.Search"), role: .text, tone: .secondary).lineLimit(1)

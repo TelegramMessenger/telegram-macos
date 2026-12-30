@@ -80,13 +80,11 @@ component PluginCard(plugin) {
                 PluginTitleLines(plugin: plugin).grow(1)
                 HStack(spacing: 12, alignment: .center) {
                     Switch(on: plugin.enabled).onChange { emit("enable", plugin.id) }.onTap { emit("enable", plugin.id) }.id("enable:\(plugin.id)").accessibility(l10n("Plugins.Enabled"))
-                    ZStack {
-                        if copying {
-                            RowSpinner(size: 18)
-                        } else {
-                            MoreActionsButton(press: 0.8)
-                        }
-                    }.frame(width: 20, height: 20).busy(copying).accessibility(l10n("VoiceOver.Common.More")).tapOnPress().onTap { emit("more", plugin.id) }.id("more:\(plugin.id)")
+                    if copying {
+                        ZStack { RowSpinner(size: 18) }.frame(width: 20, height: 20).busy(true).accessibility(l10n("VoiceOver.Common.More")).id("more:\(plugin.id)")
+                    } else {
+                        MoreActionsButton(press: 0.8).accessibility(l10n("VoiceOver.Common.More")).tapOnPress().onTap { emit("more", plugin.id) }.id("more:\(plugin.id)")
+                    }
                 }
             }.fillWidth()
             if plugin.notice != "" && plugin.enabled { Label(text: plugin.notice, role: .callout, tone: .secondary).fillWidth() }

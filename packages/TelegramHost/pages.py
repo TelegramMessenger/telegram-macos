@@ -599,7 +599,10 @@ def table(pages, sources, runs, facts, code):
 
 
 def save(path, text):
-    path.write_text(text, encoding="utf-8", newline="\n")
+    try:
+        path.write_text(text, encoding="utf-8", newline="\n")
+    except OSError as error:
+        sys.exit(f"Cannot write the report to {path}: {error.strerror or error}")
 
 
 def answer(result, *, discovery=False):
@@ -692,11 +695,18 @@ def main():
     if not 0 < options.limit <= threading.TIMEOUT_MAX:
         parser.error(f"--limit must be positive and at most {threading.TIMEOUT_MAX} seconds")
     if options.output:
-        output = options.output.resolve()
-        if not output.parent.is_dir():
-            sys.exit(f"There is no folder for the output file: {output.parent}.")
-        if output.is_dir():
-            sys.exit(f"The output path is a folder: {output}.")
+        try:
+            output = options.output.resolve()
+            if not output.parent.is_dir():
+                sys.exit(f"There is no folder for the output file: {output.parent}.")
+            if output.is_dir():
+                sys.exit(f"The output path is a folder: {output}.")
+            writable = (os.access(output, os.W_OK) if output.exists() else
+                        os.access(output.parent, os.W_OK | os.X_OK))
+            if not writable:
+                sys.exit(f"Cannot write the report to {output}.")
+        except (OSError, RuntimeError) as error:
+            sys.exit(f"Cannot check the output path {options.output}: {error}")
     program = (options.program or default_program()).resolve()
     if not program.parent.is_dir():
         sys.exit(f"There is no folder beside the program: {program.parent}. Pass --program with the path printed by build.py.")

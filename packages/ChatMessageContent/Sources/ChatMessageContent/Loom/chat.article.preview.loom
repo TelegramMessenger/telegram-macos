@@ -169,6 +169,8 @@ component ArticleHits(p) {
     }
 }
 
+func mediaSpoilerName() = l10n("TextView.Transform.Spoiler")
+
 func revealSpoilers() {
     if !revealed {
         revealed = true
@@ -457,6 +459,8 @@ ZStack(alignment: .topLeading) {
             .frame(width: part.w, height: part.h).offset(x: part.x, y: part.y).id(part.key)
         if covered {
             HitArea(width: part.w, height: part.h).offset(x: part.x, y: part.y)
+                .id(part.key + "/spoiler")
+                .accessibility(mediaSpoilerName(), role: "button")
                 .aboveNatives().tapOnPress().onTap { revealedMedia[part.key] = true }
         }
     }
