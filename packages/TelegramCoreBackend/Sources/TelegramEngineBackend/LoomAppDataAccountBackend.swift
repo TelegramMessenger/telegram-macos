@@ -1005,7 +1005,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             })
         case .setSponsoredEnabled(let enabled): complete(call, engine.accountData.updateAdMessagesEnabled(enabled: enabled))
         case .setUsername(let name): complete(call, engine.peers.updateAddressName(domain: .account, name: name ?? ""))
-        case .setGroupStickerPack(let inputPeerId, _), .toggleAntispam(let inputPeerId, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .addMembers(let inputPeerId, _):
+        case .setGroupStickerPack(let inputPeerId, _), .toggleAntispam(let inputPeerId, _), .setSignatures(let inputPeerId, _, _), .addContact(let inputPeerId, _, _, _, _, _, _), .convertToBroadcastGroup(let inputPeerId), .setFactCheck(let inputPeerId, _, _, _), .removeFactCheck(let inputPeerId, _), .setAutoremove(let inputPeerId, _), .setPinnedTopics(let inputPeerId, _), .setDirectMessages(let inputPeerId, _, _), .upgradeGroup(let inputPeerId), .unlinkDiscussion(let inputPeerId), .setHistoryVisible(let inputPeerId, _), .setForum(let inputPeerId, _, _, _), .setUsernameActive(let inputPeerId, _, _), .reorderUsernames(let inputPeerId, _), .addMembers(let inputPeerId, _):
             guard let id = peerId(inputPeerId) else { return call.fail("invalid") }
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("hidden") }) { [weak self] in self?.write(on: id, requestWrite, call) }
@@ -1057,6 +1057,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.confirmed(engine.peers.toggleAntiSpamProtection(peerId: id, enabled: inputEnabled), in: id) { _, cached in
                 (cached as? CachedChannelData)?.flags.contains(.antiSpamEnabled) == inputEnabled
             } |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
+        case .setSignatures(_, let sign, let show):
+            complete(call, engine.setSignatures(sign, profiles: show, in: id) |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) })
         case .upgradeGroup: complete(call, engine.peers.convertGroupToSupergroup(peerId: id), value: { .peerKey($0) }, error: { if case .tooManyChannels = $0 { "tooManyChannels" } else { "failed" } })
         case .setHistoryVisible(_, let inputVisible): complete(call, engine.peers.updateChannelHistoryAvailabilitySettingsInteractively(peerId: id, historyAvailableForNewMembers: inputVisible))
         case .unlinkDiscussion: complete(call, engine.loomProfileView(peerId: id) |> take(1) |> castError(ChannelDiscussionGroupError.self)
@@ -1314,6 +1316,12 @@ public extension TelegramEngine {
             data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
         } |> map { peer, cached in holds(peer?._asPeer(), cached) } |> take(1)
         return request |> mapToSignal { _ -> Signal<Bool, NoError> in .complete() } |> then(read)
+    }
+    func setSignatures(_ enabled: Bool, profiles: Bool, in peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
+        confirmed(peers.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: enabled, profilesEnabled: profiles) |> timeout(5, queue: .concurrentDefaultQueue(), alternate: .complete()), in: peerId) { peer, _ in
+            guard case let .broadcast(info)? = (peer as? TelegramChannel)?.info, info.flags.contains(.messagesShouldHaveSignatures) == enabled else { return false }
+            return !enabled || info.flags.contains(.messagesShouldHaveProfiles) == profiles
+        }
     }
 }
 

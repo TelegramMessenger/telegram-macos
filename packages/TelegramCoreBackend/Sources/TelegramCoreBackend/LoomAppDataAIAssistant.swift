@@ -6,6 +6,7 @@ import LoomCore
 import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 
 public enum LoomAppDataAIAssistant {
