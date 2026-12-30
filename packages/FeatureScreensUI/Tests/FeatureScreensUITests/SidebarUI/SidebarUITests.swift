@@ -1,3 +1,4 @@
+@_spi(Testing) import AccountTestSupport
 import InAppSettings
 import InputDataUI
 import LocalAnimations
@@ -171,23 +172,18 @@ final class SidebarFolderAddChatsTests: OfflinePageTestCase {
         try open()
         let chats = (1 ... 4).map { testPeerId(Namespaces.Peer.CloudUser, Int64($0)) }, (kept, removed, added, picked) = (chats[0], chats[1], chats[2], chats[3])
         let environment = SidebarTestEnvironment(), shown = folder(2, "Work", include: [kept, removed])
-        var saved = false
-        _ = context.engine.peers.updateChatListFiltersInteractively { _ in [shown] }.start(completed: { saved = true })
-        try wait { saved }
+        _ = try OfflineAccount.first(context.engine.peers.updateChatListFiltersInteractively { _ in [shown] })
 
         performFilterMenuAction(.addChats, filter: shown, context: context, environment: environment)
         let picker = try XCTUnwrap(environment.picker)
         XCTAssertEqual(picker.shown, [kept, removed])
 
-        var changed = false, done = false
-        _ = context.engine.peers.updateChatListFiltersInteractively { _ in [folder(2, "Work", include: [added, kept])] }.start(completed: { changed = true })
-        try wait { changed }
+        var done = false
+        _ = try OfflineAccount.first(context.engine.peers.updateChatListFiltersInteractively { _ in [folder(2, "Work", include: [added, kept])] })
         _ = picker.done([kept, removed, picked]).start(completed: { done = true })
         try wait { done }
 
-        var result: [ChatListFilter]?
-        _ = context.engine.peers.updateChatListFiltersInteractively { $0 }.start(next: { result = $0 })
-        try wait { result != nil }
-        XCTAssertEqual(result?.first?.data?.includePeers.peers, [picked, added, kept])
+        let result = try OfflineAccount.first(context.engine.peers.updateChatListFiltersInteractively { $0 })
+        XCTAssertEqual(result.first?.data?.includePeers.peers, [picked, added, kept])
     }
 }
