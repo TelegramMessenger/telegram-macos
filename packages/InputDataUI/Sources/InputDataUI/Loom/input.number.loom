@@ -31,12 +31,18 @@ on appear() {
 
 on input(id, raw) {
     let parsed = text.number(raw)
+    if parsed == nil && raw != "" {
+        value = raw
+        return
+    }
     base = parsed == nil ? nil : max(1, min(parsed, 99999))
     value = displayNumber(base)
 }
 
 on submit(id) { emit("primary") }
-on primary() { ui.done(base) }
+on primary() {
+    if value != "" && text.number(value) == nil { ui.shake("value") } else { ui.done(base) }
+}
 
 FormPage(sections: [
     ["rows": [["kind": "input", "id": "value", "value": $value, "placeholder": placeholder, "limit": fieldLimit()]]]
