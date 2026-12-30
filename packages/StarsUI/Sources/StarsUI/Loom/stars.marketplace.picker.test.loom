@@ -146,3 +146,18 @@ test "return starts at the first result after clearing and retyping the search" 
     handle("key", args: ["return"])
     expect(checked == ["c", "a"])
 }
+
+test "return starts at the first result after the order changes to price" {
+    set(items: [
+        ["id": "a", "name": "Moon", "count": 3, "floorStars": 900], ["id": "b", "name": "Moonlight", "count": 2, "floorStars": 100],
+        ["id": "c", "name": "Sun", "count": 1, "floorStars": 50]
+    ], checked: ["c"], query: "moon")
+    focus("search")
+    handle("key", args: ["down"])
+    expect(mark.id == "a")
+    handle("pill", args: ["sortPrice"])
+    expect(byPrice && mark == nil)
+    expect(visible()[0].id == "b" && visible()[1].id == "a")
+    handle("key", args: ["return"])
+    expect(checked == ["c", "b"])
+}
