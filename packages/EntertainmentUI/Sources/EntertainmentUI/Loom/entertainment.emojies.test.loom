@@ -581,6 +581,18 @@ test "installing a pack updates its tab and emoji rows in the same change" {
     expectCall("emojiPanel.insertCustomEmoji", args: ["0_13", "43", nil, "a.set_43.0_13"])
 }
 
+test "Vertical emoji navigation remembers the preferred column" {
+    set(width: 345, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄", "😁", "😆", "🥹", "😅", "😂", "🤣"]]]])
+    key("down")
+    key("right")
+    key("right")
+    key("down")
+    expect(cursor.item.emoji == "🤣")
+    key("up")
+    key("return")
+    expectCall("emojiPanel.insertEmoji", args: ["😄", "u.s1_2_😄"])
+}
+
 test "compact pack skeletons keep stable ids and do not send placeholders" {
     set(width: 350, data: ["ready": true, "mode": "reactions", "userIsPremium": true, "previewBudget": 8000, "packs": [
         ["id": "42", "kind": "installed", "title": "", "count": 4, "hasCover": true, "items": [["id": "1_12"]]]

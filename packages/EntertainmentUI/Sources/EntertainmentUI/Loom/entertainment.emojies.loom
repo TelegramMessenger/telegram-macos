@@ -587,9 +587,10 @@ on moveCursor(name) {
     let i = name == "home" ? 0 : name == "end" ? lastRow : clamp((cursor.row ?? (delta < 0 ? lastRow + 1 : -1)) + delta, 0, lastRow)
     let row = rows[i]
     let lastCol = min(cols, count(row.block.items) - row.start) - 1
-    let col = name == "home" ? 0 : name == "end" ? lastCol : clamp((cursor.col ?? 0) + keyStep(name, env.rtl), 0, lastCol)
+    let preferred = name == "up" || name == "down" ? cursor.preferred ?? cursor.col ?? 0 : nil
+    let col = name == "home" ? 0 : name == "end" ? lastCol : clamp(preferred ?? ((cursor.col ?? 0) + keyStep(name, env.rtl)), 0, lastCol)
     let item = catalog.unicodeCells(row.block, row.start + col, row.start + col + 1)[0]
-    cursor = ["row": i, "col": col, "item": item]
+    cursor = ["row": i, "col": col, "preferred": preferred ?? col, "item": item]
     ui.revealMinimal("u." + item.id, delta < 0 || name == "home" ? "bottom" : "top")
 }
 
