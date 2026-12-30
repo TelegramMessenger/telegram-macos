@@ -308,11 +308,7 @@ public struct EditedImageData : Equatable {
             }
             return editImageExportToTemp(cropped).map { .success($0) } ?? .failure
         }
-        let still: Signal<EditedImageExportResult, NoError> = Signal { subscriber in
-            subscriber.putNext(export())
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(exportQueue)
+        let still: Signal<EditedImageExportResult, NoError> = deferred { .single(export()) } |> runOn(exportQueue)
 
         guard allowsAnimation, drawPaintings, data.hasAnimatedStickers, Platform.current.videoMedia != nil,
               PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else { return still }

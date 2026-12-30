@@ -1818,40 +1818,73 @@
      public let indexRules: PostboxIndexRules
      
      private let isInTransaction = Atomic<Bool>(value: false)
-+    private let savingChatStates = Atomic<[PeerId: Int]>(value: [:])
++    private let waitingWrites = Atomic<(next: Int, chats: [Int: Set<PeerId>?])>(value: (0, [:]))
  
      init(
          queue: Queue,
-@@ -6438,6 +6433,29 @@
+@@ -6438,6 +6433,34 @@
          }
      }
  
 +    public func first<T, E>(_ view: Signal<T, E>, of peerId: PeerId? = nil) -> Signal<T, E> {
-+        return Signal { [queue = self.queue, savingChatStates = self.savingChatStates] subscriber in
-+            if let peerId, savingChatStates.with({ $0[peerId] != nil }) {
-+                return view.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
++        return Signal { [queue = self.queue, waitingWrites = self.waitingWrites] subscriber in
++            let earlier = waitingWrites.with { writes in
++                writes.chats.filter { peerId != nil && $0.value?.contains(peerId!) != false }.keys
 +            }
 +            let disposable = MetaDisposable()
-+            queue.startFirst {
++            queue.startFirst(when: { waitingWrites.with { writes in !earlier.contains { writes.chats[$0] != nil } } }) {
 +                disposable.set(view.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
 +            }
 +            return disposable
 +        }
 +    }
 +
-+    public func savingChatState(of peerId: PeerId, _ f: @escaping (Transaction) -> Void) -> Signal<Void, NoError> {
-+        return deferred { [savingChatStates = self.savingChatStates] in
-+            let _ = savingChatStates.modify { $0.merging([peerId: 1], uniquingKeysWith: +) }
-+            return self.transaction { transaction in
-+                f(transaction)
-+                let _ = savingChatStates.modify { $0.merging([peerId: -1], uniquingKeysWith: +).filter { $0.value != 0 } }
++    private func waiting<T>(changing chats: Set<PeerId>?, _ write: @escaping (Transaction) -> T) -> (Transaction) -> T {
++        var id = 0
++        let _ = self.waitingWrites.modify { writes in
++            id = writes.next
++            return (id + 1, writes.chats.merging([id: chats], uniquingKeysWith: { $1 }))
++        }
++        return { [queue = self.queue, waitingWrites = self.waitingWrites] transaction in
++            defer {
++                let _ = waitingWrites.modify { writes in (writes.next, writes.chats.filter { $0.key != id }) }
++                queue.lookForFirst()
 +            }
++            return write(transaction)
 +        }
 +    }
 +
      public func setCanBeginTransactions(_ value: Bool, afterTransactionIfRunning: @escaping () -> Void = {}) {
          let storageBox = self.mediaBox.storageBox
          self.impl.with { impl in
+@@ -6449,24 +6472,13 @@
+         }
+     }
+ 
+-    public func transactionSignal<T, E>(userInteractive: Bool = false, _ f: @escaping(Subscriber<T, E>, Transaction) -> Disposable) -> Signal<T, E> {
+-        return Signal<T, E> { subscriber in
+-            let disposable = MetaDisposable()
+-
+-            self.impl.with { impl in
+-                disposable.set(impl.transactionSignal(userInteractive: userInteractive, f).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
+-            }
+-
+-            return disposable
+-        }
+-    }
+-
+-    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
++    public func transaction<T>(userInteractive: Bool = false, ignoreDisabled: Bool = false, changing chats: Set<PeerId>? = nil, _ f: @escaping(Transaction) -> T, file: String = #file, line: Int = #line) -> Signal<T, NoError> {
+         return Signal<T, NoError> { subscriber in
+             let disposable = MetaDisposable()
++            let write = self.waiting(changing: chats, f)
+ 
+             self.impl.with { impl in
+-                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, f, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
++                disposable.set(impl.transaction(userInteractive: userInteractive, ignoreDisabled: ignoreDisabled, write, file: file, line: line).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
+             }
+ 
+             return disposable
 --- a/Sources/Postbox/SharedAccountMediaManager.swift
 +++ b/Sources/Postbox/SharedAccountMediaManager.swift
 @@ -1,4 +1,5 @@
@@ -2130,7 +2163,7 @@
      private let nativeQueue: DispatchQueue
      private let specific = NSObject()
      private let specialIsMainQueue: Bool
-+    private let waitingFirst = Atomic<[() -> Void]>(value: [])
++    private let waitingFirst = Atomic<[(isReady: () -> Bool, start: () -> Void)]>(value: [])
 +    private var askedByFirst: [() -> Void]?
      
      public var queue: DispatchQueue {
@@ -2144,13 +2177,19 @@
                  return true
              }
              return DispatchQueue.getSpecific(key: QueueSpecificKey) === self.specific
-@@ -81,6 +83,37 @@
+@@ -81,6 +83,53 @@
          self.nativeQueue.async(group: nil, qos: qos, flags: [.enforceQoS], execute: f)
      }
      
-+    public func startFirst(_ start: @escaping () -> Void) {
-+        let _ = self.waitingFirst.modify { $0 + [start] }
-+        self.justDispatchWithQoS(qos: .userInteractive, self.serveFirst)
++    public func startFirst(when isReady: @escaping () -> Bool, _ start: @escaping () -> Void) {
++        let _ = self.waitingFirst.modify { $0 + [(isReady, start)] }
++        self.lookForFirst()
++    }
++    
++    public func lookForFirst() {
++        if !self.waitingFirst.with({ $0.isEmpty }) {
++            self.justDispatchWithQoS(qos: .userInteractive, self.serveFirst)
++        }
 +    }
 +    
 +    public func dispatchTurn(userInteractive: Bool, _ f: @escaping () -> Void) {
@@ -2170,7 +2209,17 @@
 +    }
 +    
 +    private func serveFirst() {
-+        for start in self.waitingFirst.swap([]) {
++        var ready: [() -> Void] = []
++        let _ = self.waitingFirst.modify { waiting in
++            waiting.filter { first in
++                let isReady = first.isReady()
++                if isReady {
++                    ready.append(first.start)
++                }
++                return !isReady
++            }
++        }
++        for start in ready {
 +            self.askedByFirst = []
 +            start()
 +            let asked = self.askedByFirst ?? []
@@ -2901,9 +2950,31 @@
                      
                      let res = md5.complete()
                      
+--- a/Sources/TelegramCore/State/AccountStateManager+ProcessBatch.swift
++++ b/Sources/TelegramCore/State/AccountStateManager+ProcessBatch.swift
+@@ -34,7 +34,7 @@
+                 
+                 let removePossiblyDeliveredMessagesUniqueIds = self?.removePossiblyDeliveredMessagesUniqueIds ?? Dictionary()
+                 
+-                return postbox.transaction { transaction -> AccountReplayedFinalState? in
++                return postbox.transaction(changing: finalState.changedChats(possiblyDelivered: removePossiblyDeliveredMessagesUniqueIds)) { transaction -> AccountReplayedFinalState? in
+                     if finalState.followUp == .discard {
+                         return nil
+                     } else {
+--- a/Sources/TelegramCore/State/AccountStateManager+ReplayPrebuilt.swift
++++ b/Sources/TelegramCore/State/AccountStateManager+ReplayPrebuilt.swift
+@@ -17,7 +17,7 @@
+         
+         let replayer = self.replayer
+         let removePossiblyDeliveredMessagesUniqueIds = self.removePossiblyDeliveredMessagesUniqueIds
+-        let signal = self.postbox.transaction { transaction -> AccountReplayedFinalState? in
++        let signal = self.postbox.transaction(changing: finalState.changedChats(possiblyDelivered: removePossiblyDeliveredMessagesUniqueIds)) { transaction -> AccountReplayedFinalState? in
+             return replayer.applyReplay(finalState, policy: .verified, removePossiblyDeliveredMessagesUniqueIds: removePossiblyDeliveredMessagesUniqueIds, transaction: transaction)
+         }
+         |> map({ ($0, finalState) })
 --- a/Sources/TelegramCore/State/AccountStateManager.swift
 +++ b/Sources/TelegramCore/State/AccountStateManager.swift
-@@ -143,9 +143,7 @@
+@@ -151,9 +151,7 @@
          let auxiliaryMethods: AccountAuxiliaryMethods
          private let ignoresShortSentMessages: Bool
          
@@ -2913,7 +2984,7 @@
  
          private var updateService: UpdateMessageService?
          private let updateServiceDisposable = MetaDisposable()
-@@ -591,11 +589,9 @@
+@@ -600,11 +598,9 @@
          
          func addUpdateGroups(_ groups: [UpdateGroup]) {
              self.queue.async {
@@ -2925,7 +2996,16 @@
                  if let core = self.core {
                      core.pushed(groups)
                  } else if self.operations.absorbUpdateGroups(groups) {
-@@ -1893,13 +1889,11 @@
+@@ -779,7 +775,7 @@
+             let replayer = self.replayer
+             let removePossiblyDeliveredMessagesUniqueIds = self.removePossiblyDeliveredMessagesUniqueIds
+             
+-            let signal = self.postbox.transaction { transaction -> AccountReplayedFinalState? in
++            let signal = self.postbox.transaction(changing: finalState.changedChats(possiblyDelivered: removePossiblyDeliveredMessagesUniqueIds)) { transaction -> AccountReplayedFinalState? in
+                 return replayer.applyReplay(finalState, policy: .verified, removePossiblyDeliveredMessagesUniqueIds: removePossiblyDeliveredMessagesUniqueIds, transaction: transaction)
+             }
+             |> deliverOn(self.queue)
+@@ -1902,13 +1898,11 @@
          }
      }
      
@@ -2992,6 +3072,28 @@
              
              let groupingPredicate: (Message, Message) -> Bool = { lhs, rhs in
                  let lhsTimestamp = ((lhs.timestamp + timezoneOffset) / (granularity)) * (granularity)
+--- a/Sources/TelegramCore/State/EmojiSearchCategories.swift
++++ b/Sources/TelegramCore/State/EmojiSearchCategories.swift
+@@ -102,7 +102,7 @@
+ }
+ 
+ func _internal_cachedEmojiSearchCategories(postbox: Postbox, kind: EmojiSearchCategories.Kind) -> Signal<EmojiSearchCategories?, NoError> {
+-    return postbox.transaction { transaction -> EmojiSearchCategories? in
++    return postbox.transaction(changing: []) { transaction -> EmojiSearchCategories? in
+         return _internal_cachedEmojiSearchCategories(transaction: transaction, kind: kind)
+     }
+ }
+--- a/Sources/TelegramCore/State/HistoryViewStateValidation.swift
++++ b/Sources/TelegramCore/State/HistoryViewStateValidation.swift
+@@ -767,7 +767,7 @@
+ }
+ 
+ private func validateScheduledMessagesBatch(postbox: Postbox, network: Network, accountPeerId: PeerId, tag: MessageTags?, messages: [Message], historyState: HistoryState) -> Signal<Void, NoError> {
+-    return postbox.transaction { transaction -> Signal<Void, NoError> in
++    return postbox.transaction(changing: []) { transaction -> Signal<Void, NoError> in
+         var signal: Signal<ValidatedMessages, MTRpcError>
+         switch historyState {
+             case let .scheduledMessages(peerId):
 --- a/Sources/TelegramCore/State/LaunchSyncTimeline.swift
 +++ b/Sources/TelegramCore/State/LaunchSyncTimeline.swift
 @@ -207,17 +207,7 @@
@@ -3046,6 +3148,17 @@
                      |> deliverOn(self.queue)).start(next: { [weak self] next in
                          if let strongSelf = self {
                              assert(strongSelf.queue.isCurrent())
+--- a/Sources/TelegramCore/State/PremiumRequiredToContact.swift
++++ b/Sources/TelegramCore/State/PremiumRequiredToContact.swift
+@@ -47,7 +47,7 @@
+ }
+ 
+ internal func _internal_updateIsPremiumRequiredToContact(account: Account, peerIds: [EnginePeer.Id]) -> Signal<[EnginePeer.Id: RequirementToContact], NoError> {
+-    return account.postbox.transaction { transaction -> ([Api.InputUser], [PeerId]) in
++    return account.postbox.transaction(changing: []) { transaction -> ([Api.InputUser], [PeerId]) in
+         var inputUsers: [Api.InputUser] = []
+         var ids: [PeerId] = []
+         for id in peerIds {
 --- a/Sources/TelegramCore/State/Serialization.swift
 +++ b/Sources/TelegramCore/State/Serialization.swift
 @@ -281,10 +281,10 @@
@@ -3108,6 +3221,66 @@
              } else {
                  return nil
              }
+--- a/Sources/TelegramCore/State/Sync/DifferencePolicy.swift
++++ b/Sources/TelegramCore/State/Sync/DifferencePolicy.swift
+@@ -190,7 +190,7 @@
+                         }
+                     }
+                     let removePossiblyDeliveredMessagesUniqueIds = possiblyDeliveredMessagesUniqueIds()
+-                    return postbox.transaction { transaction -> DifferenceOutcome in
++                    return postbox.transaction(changing: finalState.changedChats(possiblyDelivered: removePossiblyDeliveredMessagesUniqueIds)) { transaction -> DifferenceOutcome in
+                         let replayedState = replayer.applyReplay(finalState, policy: policy.replayPolicy, removePossiblyDeliveredMessagesUniqueIds: removePossiblyDeliveredMessagesUniqueIds, transaction: transaction)
+ 
+                         if let replayedState = replayedState {
+--- a/Sources/TelegramCore/State/Sync/FinalStateReplayer.swift
++++ b/Sources/TelegramCore/State/Sync/FinalStateReplayer.swift
+@@ -46,3 +46,26 @@
+         return result
+     }
+ }
++
++extension AccountFinalState {
++    func changedChats(possiblyDelivered: [Int64: PeerId]) -> Set<PeerId>? {
++        var chats = Set(possiblyDelivered.values)
++        for operation in self.state.operations {
++            switch operation {
++            case let .AddMessages(messages, _):
++                chats.formUnion(messages.map { $0.id.peerId })
++            case let .DeleteMessages(ids), let .UpdateMessagesPinned(ids, _):
++                chats.formUnion(ids.map { $0.peerId })
++            case let .EditMessage(id, _), let .UpdateMessageReactions(id, _, _, _), let .UpdateMessageImpressionCount(id, _), let .UpdateMinAvailableMessage(id), let .ReadInbox(id), let .ReadOutbox(id, _):
++                chats.insert(id.peerId)
++            case let .UpdatePeer(id, _), let .UpdateCachedPeerData(id, _), let .UpdateChannelState(id, _), let .UpdateChannelInvalidationPts(id, _), let .UpdateChannelSynchronizedUntilMessage(id, _):
++                chats.insert(id)
++            case .UpdateState, .MergeApiChats, .MergeApiUsers, .MergePeerPresences:
++                break
++            default:
++                return nil
++            }
++        }
++        return chats
++    }
++}
+--- a/Sources/TelegramCore/State/Sync/SyncSnapshot.swift
++++ b/Sources/TelegramCore/State/Sync/SyncSnapshot.swift
+@@ -553,7 +553,7 @@
+ }
+ 
+ func initialStateWithUpdateGroups(postbox: Postbox, groups: [UpdateGroup]) -> Signal<AccountMutableState?, NoError> {
+-    return postbox.transaction { transaction -> AccountMutableState? in
++    return postbox.transaction(changing: []) { transaction -> AccountMutableState? in
+         let peerIds = peerIdsFromUpdateGroups(groups)
+         let activeChannelIds = activeChannelsFromUpdateGroups(groups)
+         let associatedMessageIds = associatedMessageIdsFromUpdateGroups(groups)
+@@ -564,7 +564,7 @@
+ }
+ 
+ func initialStateWithDifference(postbox: Postbox, difference: Api.updates.Difference) -> Signal<AccountMutableState?, NoError> {
+-    return postbox.transaction { transaction -> AccountMutableState? in
++    return postbox.transaction(changing: []) { transaction -> AccountMutableState? in
+         let peerIds = peerIdsFromDifference(difference)
+         let activeChannelIds = activeChannelsFromDifference(difference)
+         let associatedMessageIds = associatedMessageIdsFromDifference(difference)
 --- a/Sources/TelegramCore/SyncCore/SyncCore_CloudFileMediaResource.swift
 +++ b/Sources/TelegramCore/SyncCore/SyncCore_CloudFileMediaResource.swift
 @@ -718,6 +718,81 @@
@@ -3927,6 +4100,26 @@
          }
      }
  }
+--- a/Sources/TelegramCore/TelegramEngine/Messages/AdMessages.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/AdMessages.swift
+@@ -71,7 +71,7 @@
+         }
+ 
+         public static func getCached(postbox: Postbox, peerId: PeerId) -> Signal<CachedState?, NoError> {
+-            return postbox.transaction { transaction -> CachedState? in
++            return postbox.transaction(changing: []) { transaction -> CachedState? in
+                 let key = ValueBoxKey(length: 8)
+                 key.setInt64(0, value: peerId.toInt64())
+                 if let entry = transaction.retrieveItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.cachedAdMessageStates, key: key))?.get(CachedState.self) {
+@@ -181,7 +181,7 @@
+         let account = self.account
+         let messageId = self.messageId
+         
+-        let signal: Signal<(interPostInterval: Int32?, startDelay: Int32?, betweenDelay: Int32?, messages: [Message]), NoError> = account.postbox.transaction { transaction -> Api.InputPeer? in
++        let signal: Signal<(interPostInterval: Int32?, startDelay: Int32?, betweenDelay: Int32?, messages: [Message]), NoError> = account.postbox.transaction(changing: []) { transaction -> Api.InputPeer? in
+             return transaction.getPeer(peerId).flatMap(apiInputPeer)
+         }
+         |> mapToSignal { inputPeer -> Signal<(interPostInterval: Int32?, startDelay: Int32?, betweenDelay: Int32?, messages: [Message]), NoError> in
 --- a/Sources/TelegramCore/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/ApplyMaxReadIndexInteractively.swift
 @@ -5,7 +5,7 @@
@@ -3934,10 +4127,30 @@
  
  func _internal_applyMaxReadIndexInteractively(postbox: Postbox, stateManager: AccountStateManager, index: MessageIndex) -> Signal<Void, NoError> {
 -    return postbox.transaction { transaction -> Void in
-+    return postbox.savingChatState(of: index.id.peerId) { transaction -> Void in
++    return postbox.transaction(changing: [index.id.peerId]) { transaction -> Void in
          _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: stateManager, index: index)
      }
  }
+--- a/Sources/TelegramCore/TelegramEngine/Messages/AttachMenuBots.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/AttachMenuBots.swift
+@@ -500,7 +500,7 @@
+ }
+ 
+ func _internal_attachMenuBots(postbox: Postbox) -> Signal<[AttachMenuBot], NoError> {
+-    return postbox.transaction { transaction -> [AttachMenuBot] in
++    return postbox.transaction(changing: []) { transaction -> [AttachMenuBot] in
+         guard let cachedBots = cachedAttachMenuBots(transaction: transaction)?.bots else {
+             return []
+         }
+@@ -520,7 +520,7 @@
+     let cacheKey: PostboxViewKey = .cachedItem(ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.attachMenuBots, key: key))
+     return postbox.combinedView(keys: [cacheKey])
+     |> mapToSignal { _ -> Signal<[AttachMenuBot], NoError> in
+-        return postbox.transaction { transaction -> [PeerId] in
++        return postbox.transaction(changing: []) { transaction -> [PeerId] in
+             return cachedAttachMenuBots(transaction: transaction)?.bots.map(\.peerId) ?? []
+         }
+         |> mapToSignal { peerIds -> Signal<[AttachMenuBot], NoError> in
 --- a/Sources/TelegramCore/TelegramEngine/Messages/AudioFileTranscription.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/AudioFileTranscription.swift
 @@ -1,11 +1,8 @@
@@ -4006,6 +4219,17 @@
  #endif
  
  public enum RequestSimpleWebViewSource : Equatable {
+--- a/Sources/TelegramCore/TelegramEngine/Messages/NextUnseenMessage.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/NextUnseenMessage.swift
+@@ -89,7 +89,7 @@
+ /// (`serverMessageCounterKinds`; 0 for the others). A local read has already left its key, so nothing pending is
+ /// subtracted.
+ func _internal_unseenMessageCounterCounts(postbox: Postbox, peerId: PeerId, threadId: Int64?) -> Signal<(mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32), NoError> {
+-    return postbox.transaction { transaction -> [MessageCounterKind] in
++    return postbox.transaction(changing: []) { transaction -> [MessageCounterKind] in
+         return serverMessageCounterKinds(transaction: transaction, peerId: peerId, threadId: threadId)
+     }
+     |> mapToSignal { kinds -> Signal<(mentionCount: Int32, reactionCount: Int32, pollVoteCount: Int32), NoError> in
 --- a/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/SearchMessages.swift
 @@ -103,9 +103,10 @@
@@ -4035,9 +4259,29 @@
  
      func pollContext(for postbox: Postbox, create: Bool) -> PeerStoryPollContext? {
          self.lock.lock()
+--- a/Sources/TelegramCore/TelegramEngine/Messages/StoryListContext.swift
++++ b/Sources/TelegramCore/TelegramEngine/Messages/StoryListContext.swift
+@@ -2863,7 +2863,7 @@
+                     return
+                 }
+                 
+-                let _ = (self.account.postbox.transaction { transaction -> State? in
++                let _ = (self.account.postbox.transaction(changing: []) { transaction -> State? in
+                     let state = stateView.value?.get(Stories.PeerState.self)
+                     
+                     var items: [Item] = []
+@@ -2950,7 +2950,7 @@
+             let account = self.account
+             let accountPeerId = account.peerId
+             let peerId = self.peerId
+-            self.pollDisposable = (self.account.postbox.transaction { transaction -> Api.InputPeer? in
++            self.pollDisposable = (self.account.postbox.transaction(changing: []) { transaction -> Api.InputPeer? in
+                 return transaction.getPeer(peerId).flatMap(apiInputPeer)
+             }
+             |> mapToSignal { inputPeer -> Signal<Never, NoError> in
 --- a/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Messages/TelegramEngineMessages.swift
-@@ -997,7 +997,6 @@
+@@ -1013,7 +1013,6 @@
              return _internal_summarizeMessage(account: self.account, messageId: messageId, translateToLang: translateToLang)
          }
          
@@ -4045,7 +4289,7 @@
          public func transcribeAudioFile(data: Data, duration: Double) -> Signal<AudioFileTranscription, AudioFileTranscriptionError> {
              return _internal_transcribeAudioFile(account: self.account, data: data, duration: duration)
          }
-@@ -1005,7 +1004,6 @@
+@@ -1021,7 +1020,6 @@
          public func getTranscriptionLanguages(peerId: EnginePeer.Id? = nil) -> Signal<[String], NoError> {
              return _internal_getTranscriptionLanguages(account: self.account, peerId: peerId)
          }
@@ -4053,6 +4297,26 @@
  
          public struct TranscriptionModel: Equatable {
              public let document: TelegramMediaFile
+@@ -2279,7 +2277,7 @@
+         /// `via`: a forward of a post of `peerId` in the chat it was read in, for the channel's peer when its access hash
+         /// is missing (`inputPeerChannelFromMessage`, reads.md §6).
+         public func reportPeerReadMetrics(peerId: EnginePeer.Id, via: EngineMessage.Id? = nil, metrics: [TelegramMessageReadMetric]) -> Signal<Never, NoError> {
+-            return self.account.postbox.transaction { transaction -> Api.InputPeer? in
++            return self.account.postbox.transaction(changing: []) { transaction -> Api.InputPeer? in
+                 return transaction.getPeer(peerId).flatMap { apiInputPeer($0, sourceMessageId: via, transaction: transaction) }
+             }
+             |> mapToSignal { inputPeer -> Signal<Never, NoError> in
+--- a/Sources/TelegramCore/TelegramEngine/Peers/CheckPeerChatServiceActions.swift
++++ b/Sources/TelegramCore/TelegramEngine/Peers/CheckPeerChatServiceActions.swift
+@@ -4,7 +4,7 @@
+ 
+ 
+ func _internal_checkPeerChatServiceActions(postbox: Postbox, peerId: PeerId) -> Signal<Void, NoError> {
+-    return postbox.transaction { transaction -> Void in
++    return postbox.transaction(changing: peerId.namespace == Namespaces.Peer.SecretChat ? [peerId] : []) { transaction -> Void in
+         transaction.applyMarkUnread(peerId: peerId, namespace: Namespaces.Message.SecretIncoming, value: false, interactive: true)
+         
+         if peerId.namespace == Namespaces.Peer.SecretChat {
 --- a/Sources/TelegramCore/TelegramEngine/Peers/CreateGroup.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Peers/CreateGroup.swift
 @@ -51,6 +51,12 @@
@@ -4070,15 +4334,44 @@
          |> mapToSignal { result -> Signal<CreateGroupResult?, CreateGroupError> in
 --- a/Sources/TelegramCore/TelegramEngine/Peers/TelegramEnginePeers.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Peers/TelegramEnginePeers.swift
-@@ -1317,7 +1317,7 @@
+@@ -1331,7 +1331,7 @@
+         }
+ 
+         public func getOpaqueChatInterfaceState(peerId: PeerId, threadId: Int64?) -> Signal<OpaqueChatInterfaceState?, NoError> {
+-            return self.account.postbox.transaction { transaction -> OpaqueChatInterfaceState? in
++            return self.account.postbox.transaction(changing: []) { transaction -> OpaqueChatInterfaceState? in
+                 let storedState: StoredPeerChatInterfaceState?
+                 if let threadId = threadId {
+                     storedState = transaction.getPeerChatThreadInterfaceState(peerId, threadId: threadId)
+@@ -1355,7 +1355,7 @@
          }
  
          public func setOpaqueChatInterfaceState(peerId: PeerId, threadId: Int64?, state: OpaqueChatInterfaceState) -> Signal<Never, NoError> {
 -            return self.account.postbox.transaction { transaction -> Void in
-+            return self.account.postbox.savingChatState(of: peerId) { transaction -> Void in
++            return self.account.postbox.transaction(changing: [peerId]) { transaction -> Void in
                  // A cleared draft keeps when it was cleared, by the device's clock as a draft's timestamp is (the truth
                  // server's drafts, finding C'; owner, 2026-11-05: "Timestamp clears (Recommended)"): a server draft older
                  // than the clear does not undo it. A draft that stays empty keeps its earlier clear.
+--- a/Sources/TelegramCore/TelegramEngine/Peers/UpdateCachedPeerData.swift
++++ b/Sources/TelegramCore/TelegramEngine/Peers/UpdateCachedPeerData.swift
+@@ -17,7 +17,7 @@
+     }
+     |> take(1)
+     |> mapToSignal { _ -> Signal<Bool, NoError> in
+-        return postbox.transaction { transaction -> Signal<Bool, NoError> in
++        return postbox.transaction(changing: []) { transaction -> Signal<Bool, NoError> in
+             guard let rawPeer = transaction.getPeer(rawPeerId) else {
+                 return .single(false)
+             }
+@@ -188,7 +188,7 @@
+     }
+     |> take(1)
+     |> mapToSignal { _ -> Signal<EnginePeerDataRefreshResult, NoError> in
+-        return postbox.transaction { transaction -> (Api.InputUser?, Peer?, PeerId) in
++        return postbox.transaction(changing: []) { transaction -> (Api.InputUser?, Peer?, PeerId) in
+             guard let rawPeer = transaction.getPeer(rawPeerId) else {
+                 if rawPeerId == accountPeerId {
+                     return (.inputUserSelf, transaction.getPeer(rawPeerId), rawPeerId)
 --- a/Sources/TelegramCore/TelegramEngine/Stickers/TelegramEngineStickers.swift
 +++ b/Sources/TelegramCore/TelegramEngine/Stickers/TelegramEngineStickers.swift
 @@ -176,7 +176,7 @@
@@ -4090,6 +4383,26 @@
              |> mapToSignal { views -> Signal<SavedMessageTags?, NoError> in
                  guard let views = views.views[PostboxViewKey.cachedItem(_internal_savedMessageTagsCacheKey())] as? CachedItemView else {
                      return .single(nil)
+@@ -398,7 +398,7 @@
+         return .single([:])
+     }
+     
+-    return postbox.transaction { transaction -> [Int64: TelegramMediaFile] in
++    return postbox.transaction(changing: []) { transaction -> [Int64: TelegramMediaFile] in
+         var cachedFiles: [Int64: TelegramMediaFile] = [:]
+         for fileId in fileIds {
+             if let file = transaction.getMedia(MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)) as? TelegramMediaFile {
+--- a/Sources/TelegramCore/TelegramEngine/Utils/EngineStoredData.swift
++++ b/Sources/TelegramCore/TelegramEngine/Utils/EngineStoredData.swift
+@@ -10,7 +10,7 @@
+ 
+     public func withStoredData<Result>(_ body: @escaping (borrowing EngineStoredData) -> Result) -> Signal<Result, NoError> {
+         let decode = self.account.postbox.seedConfiguration.decodeDisplayPeerAsRegularChat
+-        return self.account.postbox.transaction { transaction in
++        return self.account.postbox.transaction(changing: []) { transaction in
+             return body(EngineStoredData(transaction: transaction, decodeDisplayPeerAsRegularChat: decode))
+         }
+     }
 --- a/Sources/TelegramCore/Themes.swift
 +++ b/Sources/TelegramCore/Themes.swift
 @@ -3,7 +3,7 @@

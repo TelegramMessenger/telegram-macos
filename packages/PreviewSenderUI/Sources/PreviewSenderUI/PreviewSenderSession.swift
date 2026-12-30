@@ -967,11 +967,7 @@ private final class PreviewSenderSession {
         copies.add(Set(urls.map(\.path)))
         senderOptionsPending = true
         publishStateIfReady()
-        let options = Signal<([PreviewOptions], Bool), NoError> { subscriber in
-            subscriber.putNext((takeSenderOptions(for: urls), canCollagesFromUrl(urls)))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(filesQueue) |> deliverOnMainQueue
+        let options = deferred { Signal<([PreviewOptions], Bool), NoError>.single((takeSenderOptions(for: urls), canCollagesFromUrl(urls))) } |> runOn(filesQueue) |> deliverOnMainQueue
         senderOptionsDisposable.set(options.start(next: { [weak self] value, canCollage in
             guard let self, !self.pendingActions.isClosed, !self.sent, self._urls == urls else { return }
             self.senderOptionsCache = (urls, value, canCollage)
@@ -1299,11 +1295,7 @@ private final class PreviewSenderSession {
         let chatAction = chat.captureDeferredSendAction()
         let existingData = editedData[url]
         let originalUrl = existingData.flatMap { PreviewSenderImageEditorHooks.shared.originalUrl($0) } ?? url
-        let decoded: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
-            subscriber.putNext(isolatedEditorImage(contentsOf: originalUrl))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(resourcesQueue) |> deliverOnMainQueue
+        let decoded: Signal<LoomPixelImage?, NoError> = deferred { .single(isolatedEditorImage(contentsOf: originalUrl)) } |> runOn(resourcesQueue) |> deliverOnMainQueue
         editorDisposable.set(decoded.start(next: { [weak self] image in
             guard let self, !self.pendingActions.isClosed, !self.sent, edit.isActive else { return }
             guard let image else {

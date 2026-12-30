@@ -1301,11 +1301,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private func savedMedia(_ file: AIAssistantRecord.ComposerFile?) -> Signal<Data?, NoError>? {
         guard let file, file.media != nil, let name = file.stored, name.hasPrefix("file-"), !name.contains("/") else { return nil }
         let url = history.directory.appendingPathComponent(name)
-        return Signal { subscriber in
-            subscriber.putNext(try? AIAssistantEncryptedStorage.read(from: url))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(Queue.concurrentDefaultQueue())
+        return deferred { .single(try? AIAssistantEncryptedStorage.read(from: url)) } |> runOn(Queue.concurrentDefaultQueue())
     }
 
     private func saveStagedFiles() {

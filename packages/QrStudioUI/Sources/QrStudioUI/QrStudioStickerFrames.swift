@@ -149,11 +149,7 @@ final class QrStudioPlaneLayer: SimpleLayer {
             return
         }
         self.disposable?.dispose()
-        self.disposable = (Signal<QrStudioExportSticker?, NoError> { subscriber in
-            subscriber.putNext(qrStudioDecodeExportPlane(pixelSide: pixelSide))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(Queue.concurrentDefaultQueue()) |> deliverOnMainQueue).start(next: { [weak self] sticker in
+        self.disposable = (deferred { Signal<QrStudioExportSticker?, NoError>.single(qrStudioDecodeExportPlane(pixelSide: pixelSide)) } |> runOn(Queue.concurrentDefaultQueue()) |> deliverOnMainQueue).start(next: { [weak self] sticker in
             guard let self, let sticker, self.pixelSide == pixelSide else { return }
             qrStudioPlaneFrames.setObject(sticker, forKey: NSNumber(value: pixelSide))
             self.apply(sticker)

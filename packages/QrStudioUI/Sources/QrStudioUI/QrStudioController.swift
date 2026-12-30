@@ -781,11 +781,7 @@ public enum QrCard {
                     }
                     return
                 }
-                let signal = Signal<LoomPixelImage?, NoError> { subscriber in
-                    subscriber.putNext(qrStudioExportImage(scene, canvas: canvas))
-                    subscriber.putCompletion()
-                    return EmptyDisposable
-                } |> runOn(.concurrentDefaultQueue()) |> deliverOnMainQueue
+                let signal = deferred { Signal<LoomPixelImage?, NoError>.single(qrStudioExportImage(scene, canvas: canvas)) } |> runOn(.concurrentDefaultQueue()) |> deliverOnMainQueue
                 let _ = signal.start(next: { [weak self, weak window] image in
                     withExtendedLifetime(presentation) {
                         guard let self, !requiresWindow || window != nil else { return }

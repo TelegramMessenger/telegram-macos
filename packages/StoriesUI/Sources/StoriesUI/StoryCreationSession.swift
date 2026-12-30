@@ -1378,11 +1378,7 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     private func asyncOn<T>(_ queue: Queue, _ work: @escaping () -> T) -> Signal<T, NoError> {
-        Signal<T, NoError> { subscriber in
-            subscriber.putNext(work())
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(queue) |> deliverOnMainQueue
+        deferred { Signal<T, NoError>.single(work()) } |> runOn(queue) |> deliverOnMainQueue
     }
 
     private func showAlert(_ kind: String) {
@@ -2782,11 +2778,7 @@ final class StoryCreationSession: LoomPageBackend {
 
     private func render(_ clip: Clip, forPosting: Bool) -> Signal<StoryCreationMedia?, NoError> {
         let canvas = forPosting ? clip.canvas?.forPosting() : clip.canvas
-        return Signal<PlatformImage?, NoError> { subscriber in
-            subscriber.putNext(clip.collage == nil ? StoryCreationRendering.readPhoto(clip.file.url) : nil)
-            subscriber.putCompletion()
-            return EmptyDisposable
-        }
+        return deferred { Signal<PlatformImage?, NoError>.single(clip.collage == nil ? StoryCreationRendering.readPhoto(clip.file.url) : nil) }
         |> runOn(renderQueue)
         |> mapToSignal { photo in
             let adjustments = clip.preparedAdjustments(photo: photo)
