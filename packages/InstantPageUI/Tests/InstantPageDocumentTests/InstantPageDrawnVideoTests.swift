@@ -1,4 +1,3 @@
-import InstantPageCore
 import TelegramCore
 import XCTest
 @testable import InstantPageDocument

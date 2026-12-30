@@ -1,6 +1,6 @@
 import Foundation
 import InstantPageCore
-import LoomCore
+import LoomApp
 import TelegramCore
 import TelegramMediaResources
 import XCTest

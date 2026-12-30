@@ -1,7 +1,6 @@
 import Foundation; import LoomCore
 import LoomUI
 import TelegramMediaImages
-import TelegramMedia
 import TelegramUtils
 
 final class InstantPageMediaImages: LoomLayeredImageSource {

@@ -1,7 +1,7 @@
 import Foundation
 import InAppSettings
 import TelegramMedia
-import LoomCore
+import LoomApp
 import LoomTelegram
 import RangeSet
 import SwiftSignalKit

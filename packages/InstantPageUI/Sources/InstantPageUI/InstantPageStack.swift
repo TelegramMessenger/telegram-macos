@@ -3,7 +3,7 @@ import InputDataUI
 import InstantPageDocument
 import InstantPageState
 import PlatformServices
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramCore
 import SwiftSignalKit

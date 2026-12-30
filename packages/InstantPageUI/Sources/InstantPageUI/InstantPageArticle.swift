@@ -1,15 +1,11 @@
-import TelegramMedia
 import ChatModeTypes
 import Foundation
 import InAppSettings
 import InputDataUI
 import Localization
 import LoomCore
-import LoomTelegram
 import LoomTelegramAPI
-import LockdownMode
 import LoomUI
-import RangeSet
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -17,7 +13,6 @@ import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
-import Colors; import FoundationUtils
 import InstantPageDocument; import InstantPageRendering
 
 public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
@@ -35,9 +30,6 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
         default: return nil
         }
     }
-
-    public func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-    public func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 
     func publish(_ value: Value) {
         guard case let .list(command) = value, let name = command.first?.asString else { return }

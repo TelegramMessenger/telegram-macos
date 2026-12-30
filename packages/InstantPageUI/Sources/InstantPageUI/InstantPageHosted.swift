@@ -3,7 +3,7 @@ import InstantPageDocument
 import LockdownDialogs
 import LockdownMode
 import PlatformServices
-import LoomCore
+import LoomApp
 import LoomUI
 
 private final class InstantPageEmbedControl: LoomHostedControl {

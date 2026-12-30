@@ -1,10 +1,9 @@
 import Foundation
 import InstantPageDocument
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
 
 final class InstantPageMediaWatcher {
     private final class Memory {
