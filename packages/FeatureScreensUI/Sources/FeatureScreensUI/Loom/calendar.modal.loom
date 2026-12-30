@@ -273,6 +273,7 @@ on key(name) {
 }
 
 on yearPicked(year) {
+    if year == displayYear { return }
     let target = dates.yearTarget(year, displayYear, displayMonth, month, selectedDayNumber, now, appLocale.language, modalOptions, nil)
     if target != nil {
         transitionDirection = target.direction
