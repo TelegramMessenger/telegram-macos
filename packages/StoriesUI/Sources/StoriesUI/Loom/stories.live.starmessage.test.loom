@@ -14,6 +14,15 @@ test "the account balance decides whether to open a top-up" {
     expectCall("ui.done", args: [["amount": 50, "topUp": true]], count: 1)
 }
 
+test "highlighting starts above the regular price" {
+    set(minimum: 35, amount: 35, wallet: ["balance": 100])
+    handle("appear")
+    expect(amount == 36)
+    expectCall("ui.publish", args: [36])
+    handle("primary")
+    expectCall("ui.done", args: [["amount": 36, "topUp": false]])
+}
+
 test "the full balance can be sent without a top-up" {
     set(amount: 50, wallet: ["balance": 50])
     handle("primary")
@@ -38,6 +47,14 @@ test "a minimum on or above the first breakpoint keeps its original interval" {
     expect(sliderPosition(50) == 2222)
     set(sliderMinimum: 10000)
     expect(sliderPosition(10000) == 10000 && sliderAmount(10000) == 10000)
+}
+
+test "the lower slider stop respects a fifty Star minimum" {
+    set(minimum: 49, amount: 100, wallet: ["balance": 500])
+    handle("appear")
+    handle("slide", args: [0])
+    expect(amount == 50)
+    expectCall("ui.publish", args: [50])
 }
 
 test "a pin shorter than a minute is shown in seconds" {
