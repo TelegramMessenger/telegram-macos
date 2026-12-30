@@ -255,6 +255,11 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         let strings = macEnglishStrings(); applyMacEnglishStrings(strings)
         let message = try XCTUnwrap(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(1), base: 1_700_000_000)[0].messages.first?._asMessage())
         let limit = ChatListPreviewText.previewCharactersPerLine * 2
+        let icon = TelegramMediaAction(action: .topicCreated(title: "Topic ~~42~~", iconColor: 0, iconFileId: 42))
+        let topic = message.withUpdatedText("").withUpdatedMedia([icon])
+        let preview = ChatListLoomRows.previewSpans(chatListPreviewText(accountPeerId: message.id.peerId, for: topic))
+        XCTAssertEqual(ChatListLoomRows.spoken(preview, for: topic), .string("… \"Topic ~~42~~\" was created"))
+        XCTAssertEqual(LoomSpans.plainText(preview), "~~42~~ \"Topic ~~42~~\" was created")
         for sample in ChatListLoomBench.sampleTexts + ["早上好", "Привет", "👩🏽‍🔬", String(repeating: "a", count: limit)] {
             XCTAssertEqual(try XCTUnwrap(ChatListLoomRows.directPreview(message.withUpdatedText(sample))), ChatListLoomRows.previewSpans(ChatListLoomRows.previewText(ChatListPreviewText(sample))))
         }
