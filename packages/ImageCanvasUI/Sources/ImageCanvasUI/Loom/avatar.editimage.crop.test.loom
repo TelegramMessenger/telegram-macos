@@ -236,6 +236,14 @@ test "pasted items sit on the photo with eight handles around the selected one" 
     expectEvent("backdrop", count: 1)
 }
 
+test "A pasted photo can be grabbed again after dragging out" {
+    set(w: 300, h: 200, cw: 308, ch: 208, items: [["id": "a", "image": "", "x": 100, "y": 50, "w": 80, "h": 50]], selectedItem: "a")
+    handle("itemMovePress", args: ["a", true])
+    handle("itemMoveDrag", args: ["a", 400, -200])
+    handle("itemMovePress", args: ["a", false])
+    expect(items[0].x < w && items[0].y + items[0].h > 0)
+}
+
 test "pasted items move and resize from where the press started" {
     set(w: 300, h: 200, cw: 340, ch: 240, items: [["id": "2", "image": "", "x": 100, "y": 50, "w": 80, "h": 50]], selectedItem: "2")
     handle("itemMovePress", args: ["2", true])
