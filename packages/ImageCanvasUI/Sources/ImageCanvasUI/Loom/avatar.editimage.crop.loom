@@ -265,7 +265,7 @@ on resizeArea(newW, newH) {
     let my = newH / h
     w = newW
     h = newH
-    emit("setRect", round(rx * mx), round(ry * my), round(rw * mx), round(rh * my), aspect, false)
+    emit("setRect", round(rx * mx), round(ry * my), round(rw * mx), round(rh * my), aspect, true)
 }
 
 on exportRect(pw, ph) {
