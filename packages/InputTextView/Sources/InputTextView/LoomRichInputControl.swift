@@ -372,18 +372,14 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     }
 
     private func showEmojiPicker(in surface: LoomView, delay: Double) {
-        let anchor: () -> NSRect? = { [weak surface] in
-            guard let surface, let rect = surface.pageRect(id: "rich-input-emoji") else { return nil }
-            return rect.isEmpty ? nil : rect
-        }
-        guard anchor() != nil, textView.interactions.canMutateContent, let context = textView.context,
+        guard textView.interactions.canMutateContent, let context = textView.context,
               let picker = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true, "glassSurface": true]) as? LoomScreenController else { return }
         picker.onResult = { [weak self, weak picker] result in
             if case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") {
                 self?.insert(.animated(file, text: file.customEmojiText ?? file.stickerText ?? clown))
             } else if let text = result.asString { self?.insert(Updated_ChatTextInputState(string: text)) }
         }
-        LoomPopovers.show(picker, in: surface, rect: anchor, hoverDelay: delay)
+        LoomPopovers.show(picker, in: surface, element: "rich-input-emoji", hoverDelay: delay)
     }
 
     public func insert(_ string: Updated_ChatTextInputState, at location: Int? = nil) {
