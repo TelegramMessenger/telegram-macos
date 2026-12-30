@@ -80,7 +80,9 @@ on disappear() {
     emit("suspend")
 }
 on change(slot) { if slot == "byName" { sortButton = sortButtonSpec(byName) } }
-on rightButton() { settings.set("contacts.by_name", !byName) }
+on rightButton() {
+    if boxed { settings.set("contacts.by_name", !byName) }
+}
 on primary() { if contacts { ui.done() } }
 on cancel() { if contacts { ui.open("contacts.add") } }
 on scrollToTop() { emit("scroll") }
@@ -115,6 +117,7 @@ on skinChanged(tokens, inBox) {
     opacity = search == "" || overlaySearch ? 1 : 0
 }
 on showSearch(key, animated, tokens) {
+    if key == "" || key == search { return }
     overlaySearch = tokens?.searchOverlay == 1
     if overlaySearch {
         let now = time.media()
@@ -129,6 +132,7 @@ on showSearch(key, animated, tokens) {
     emit("siblingSearch", true, animated)
 }
 on closeSearch(requested) {
+    if search == "" { return }
     let animated = requested && visible
     if overlaySearch && animated {
         let now = time.media()
