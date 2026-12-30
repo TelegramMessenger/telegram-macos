@@ -401,14 +401,23 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     func handleAppear() {
-        if let point = options.storyPreviewPoint { openStoryPreview(at: point) }
+        if let point = options.storyPreviewPoint {
+            openStoryPreview(at: point)
+            return
+        }
         switch options.initialTool {
-        case "text": addText()
-        case "stickers": showStickers(anchorId: "mode-sticker")
-        case "link": editStoryLink(state.entities.last(where: { $0.storyLink != nil })?.id)
-        case "location": editStoryLocation()
-        case "reaction": addStoryReaction()
-        default: break
+        case "text":
+            addText()
+        case "stickers":
+            showStickers(anchorId: "mode-sticker")
+        case "link":
+            editStoryLink(state.entities.last(where: { $0.storyLink != nil })?.id)
+        case "location":
+            editStoryLocation()
+        case "reaction":
+            addStoryReaction()
+        default:
+            break
         }
     }
 

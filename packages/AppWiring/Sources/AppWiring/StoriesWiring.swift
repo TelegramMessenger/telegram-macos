@@ -83,7 +83,8 @@ private func makeStoryCanvas(context: any AccountContextProtocol, image: LoomPix
         entities.append(EditImageCanvasLink.migrate(url: legacyLink.url, title: legacyLink.title, coordinates: legacyLink.area.coordinates, referenceSize: referenceSize))
     }
     var applied = false
-    var options = EditImageCanvasOptions(embeddedInStory: true, storyPreviewFrame: setup.previewFrame, alone: true)
+    var options = EditImageCanvasOptions(initialTool: setup.tool, embeddedInStory: true, storyPreviewFrame: setup.previewFrame, alone: true)
+    options.storyPreviewPoint = setup.previewPoint
     options.pickStoryLocation = { window, previous, completion in
         let coordinate = if let previous { PlatformCoordinate(latitude: previous.venue.latitude, longitude: previous.venue.longitude) } else { setup.sourceLocation }
         let selection: (MediaArea.Venue, String, String?) -> Void = { completion(EditImageCanvasLocation(venue: $0, title: $1, countryCode: $2)) }
@@ -105,7 +106,6 @@ private func makeStoryCanvas(context: any AccountContextProtocol, image: LoomPix
     options.makeStoryReactionPicker = { reaction, select in (context as? any AppAccountContext).flatMap { makeStoryReactionPicker(context: $0, reaction: reaction, select: select) } }
     let reactionLimitKey = "stories_suggested_reactions_limit_" + (context.isPremium ? "premium" : "default")
     options.maximumStoryReactions = limit(reactionLimitKey, fallback: defaults.maxStoriesSuggestedReactions)
-    (options.initialTool, options.storyPreviewPoint) = (setup.tool, setup.previewPoint)
     return makeImageCanvas(image, context: context, actions: previous?.paintings ?? [], entities: entities, options: options, closed: { onResult(.bool(applied)) }, onResult: onResult) { paintings, entities in
         applied = true
         setup.output.edits = paintings.isEmpty && entities.isEmpty ? nil : RetainedStoryCanvasEdits(paintings: paintings, entities: entities)
