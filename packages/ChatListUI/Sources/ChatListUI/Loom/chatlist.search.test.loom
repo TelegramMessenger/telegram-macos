@@ -670,6 +670,13 @@ test "message facts supply the spoken preview and selected ink" {
     expect(searchMessage(results[0]).previewRTL == false)
 }
 
+test "the name of a medium in a chosen message has the ink of the chosen row" {
+    set(results: [["id": "m1", "kind": "message", "title": "Team", "chatNameWidth": 220, "previewTop": 25, "previewWidth": 180, "previewModel": ["text": "Photo, hello", "marks": [["kind": "service", "offset": 0, "length": 5]]], "height": 70]])
+    expect(searchMessage(results[0]).previewActive[0].color == "chatListService")
+    expect(dialogPreview(searchMessage(results[0]), true)[0].color == "listSelectionGray")
+    expect(dialogPreview(searchMessage(results[0]), false)[0].color == "chatListService")
+}
+
 test "five and six global peers expand and collapse by section" {
     handle("applyRaw", args: [[
         "mode": "active",

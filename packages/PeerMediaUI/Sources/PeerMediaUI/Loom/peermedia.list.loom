@@ -129,7 +129,7 @@ func menuItems(row) {
         save ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
         save && row.complete ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
         save ? ["separator": true] : nil,
-        ["title": l10n("Message.Context.Select"), "id": "select", "icon": "menu_select_messages"],
+        ["title": l10n(listSelecting() && listSelected(row) ? "AudioPicker.Deselect" : "Message.Context.Select"), "id": "select", "icon": "menu_select_messages"],
         row.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
         ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
         removable ? ["separator": true] : nil,
@@ -390,11 +390,11 @@ component MediaRow(row, announceAudio = row.kind != "link" && !listSelecting() &
             if row.day != "" {
                 TintedLabel(text: row.day, font: 14, ink: "text", weight: "semibold").lineLimit(1).padding(leading: 15).frame(height: 39).id("day_" + row.id)
             }
-            HStack(spacing: 12, alignment: .top) {
+            ProfileLinkRow {
                 if listSelecting() { MediaSelection(selected: listSelected(row)) }
                 ProfileLinkTile(initial: row.letter, thumbnail: row.thumb).id("thumb_" + row.id)
                 MediaText(row: row)
-            }.padding(leading: 15, trailing: 15, top: 8, bottom: 5).fillWidth().id(row.id)
+            }.id(row.id)
                 .onTap { openSharedLink(row, nil) }
                 .onMenu { menuRow = row.id; ui.menu("rowMenu", menuItems(row)) }
         }.fillWidth()
@@ -411,21 +411,6 @@ component MediaRow(row, announceAudio = row.kind != "link" && !listSelecting() &
     } else {
         MediaRowBody(row: row).accessibility(announceAudio ? row.title : "", value: announceAudio ? row.subtitle : nil)
     }
-}
-
-component SkeletonRows() {
-    VStack(spacing: 0) {
-        for r in [0, 1, 2, 3, 4] key r {
-            HStack(alignment: .center, spacing: 10) {
-                ShimmerBlock(radius: 8).frame(width: 40, height: 40)
-                VStack(spacing: 6, alignment: .leading) {
-                    ShimmerBlock(radius: 5).frame(width: r == 1 || r == 3 ? 160 : 210, height: 12)
-                    ShimmerBlock(radius: 4).frame(width: r == 2 ? 120 : 96, height: 10)
-                }
-                Spacer()
-            }.padding(h: rowInset, v: 12).frame(height: 64).fillWidth()
-        }
-    }.fillWidth().id("historySkeleton")
 }
 
 func listPhase() = mediaPhase(data.ready, data.loading, query(), data.rows)
@@ -449,7 +434,7 @@ ScrollView {
         if listPhase() == "noResults" {
             SearchEmpty(query: searchText()).id("searchEmpty")
         } else if listPhase() == "loading" {
-            SkeletonRows()
+            ProfileMediaLoading(kind: data.kind).id("historySkeleton")
         } else {
             if data.ready {
                 ColorFill(color: listTinted() ? "clear" : "background") {

@@ -170,7 +170,7 @@ on change(name) {
 on input(id, raw) {
     if id == "rank" {
         rankText = text.withoutEmoji(raw)
-        rank = rankText == "" && initialRank == nil ? nil : rankText
+        rank = trim(rankText) == "" && initialRank == nil ? nil : trim(rankText)
     }
 }
 

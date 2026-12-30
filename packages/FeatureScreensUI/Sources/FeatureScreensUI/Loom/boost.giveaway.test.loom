@@ -252,3 +252,13 @@ test "an unavailable prize combination explains why Start did nothing" {
     expectCall("giveaway.purchase", count: 0)
     expectCall("ui.alert", count: 1)
 }
+
+test "spaces around an additional prize are not sent with the giveaway" {
+    set(setup: [
+        "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
+        "group": false, "peerLimit": 3, "boostsPerGift": 4, "date": 1000, "maximumDate": 2000, "prepaid": nil, "appStore": false
+    ])
+    handle("change", args: ["setup"])
+    set(additionalPrizes: true, quantity: 5, months: 6, prize: "  Tesla \n")
+    expect(draft().prize == "Tesla")
+}

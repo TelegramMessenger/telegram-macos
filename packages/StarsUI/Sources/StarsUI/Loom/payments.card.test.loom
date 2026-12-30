@@ -63,3 +63,9 @@ test "the countries follow the alphabet of the language" {
     tap("country")
     expectCall("ui.pickValue", args: ["countryPicked", "Country", "AT", [["id": "AT", "title": "Österreich"], ["id": "ZW", "title": "Simbabwe"]]], count: 1)
 }
+
+test "spaces around the cardholder name are not sent to the provider" {
+    set(form: ["countries": [], "month": 5, "year": 2026], number: "4242 4242 4242 4242", expiry: "05/30", cvc: "123", hasHolder: true, holder: "  Ada Lovelace ")
+    handle("primary")
+    expectCall("payments.tokenize", args: [["number": "4242424242424242", "month": "05", "year": "30", "cvc": "123", "name": "Ada Lovelace", "country": nil, "zip": nil]], count: 1)
+}

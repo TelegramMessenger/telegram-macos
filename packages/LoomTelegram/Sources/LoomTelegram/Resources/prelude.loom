@@ -26,7 +26,6 @@ let profileColoredBody = 1
 let profileCompactHeader = 0
 let profileAvatarSize = 120
 let profileMediaList = 0
-let fileRowPhoto = 40
 let fileRowGap = 10
 let fileRowTop = 12
 let fileRowBottom = 12
@@ -667,13 +666,14 @@ component AllowedInputField(placeholder, text, allow, id) {
     TextField(placeholder, text: text).allow(allow).id(id)
 }
 component SearchRow(text, id = "search", placeholder = "") {
+    let name = placeholder == "" ? l10n("SearchField.Search") : placeholder
     HStack(spacing: 0) {
-        SearchInputFrame(placeholder: placeholder == "" ? l10n("SearchField.Search") : placeholder, filled: text != "") {
+        SearchInputFrame(placeholder: name, filled: text != "") {
             slot input(hint, insets) {
                 if insets == nil {
                     SearchField(hint, text: text).id(id).fillWidth().onChange { emit("search", id, newValue) }
                 } else {
-                    SearchField("", text: text, chrome: false).padding(leading: insets[0], trailing: insets[1]).id(id).fillWidth().onChange { emit("search", id, newValue) }
+                    SearchField("", text: text, chrome: false).accessibility(name).padding(leading: insets[0], trailing: insets[1]).id(id).fillWidth().onChange { emit("search", id, newValue) }
                 }
             }
         }
@@ -704,16 +704,17 @@ component CodeInput(count) {
 component SearchInput(text, placeholder = "", loading = false) {
     SearchField(placeholder == "" ? l10n("SearchField.Search") : placeholder, text: text).loading(loading)
 }
-component BareSearchInput(text, insets, loading = false) {
-    SearchField("", text: text, chrome: false).loading(loading).padding(leading: insets[0], trailing: insets[1])
+component BareSearchInput(text, insets, placeholder = "", loading = false) {
+    SearchField("", text: text, chrome: false).accessibility(placeholder == "" ? l10n("SearchField.Search") : placeholder).loading(loading).padding(leading: insets[0], trailing: insets[1])
 }
 component BorderedSearchInput(text, placeholder = "", loading = false) {
-    SearchInputFrame(placeholder: placeholder == "" ? l10n("SearchField.Search") : placeholder, filled: text != "") {
+    let name = placeholder == "" ? l10n("SearchField.Search") : placeholder
+    SearchInputFrame(placeholder: name, filled: text != "") {
         slot input(hint, insets) {
             if insets == nil {
                 SearchField(hint, text: text).loading(loading).background(.card).border(.separator, 1, opacity: 0.75)
             } else {
-                SearchField("", text: text, chrome: false).loading(loading).padding(leading: insets[0], trailing: insets[1]).fillWidth()
+                SearchField("", text: text, chrome: false).accessibility(name).loading(loading).padding(leading: insets[0], trailing: insets[1]).fillWidth()
             }
         }
     }
@@ -725,7 +726,7 @@ component RecipientInput(placeholder, text, tokens, failed = [], fieldId = "sear
     TokenFieldFrame(focused: focusedField == fieldId) {
         TokenFieldTokens(tokens: tokens, failed: failed) {
             slot input(native) {
-                TokenField(count(native) == count(tokens) ? placeholder : "", text: text, tokens: native, failed: failed, chrome: false).id(fieldId).frame(minWidth: 80).fillWidth()
+                TokenField(count(native) == count(tokens) ? placeholder : "", text: text, tokens: native, failed: failed, chrome: false).accessibility(placeholder).id(fieldId).frame(minWidth: 80).fillWidth()
                     .onChange { if changed == "tokenTextChanged" { emit("tokenTextChanged", newValue) } else { emit("searchChanged", newValue) } }
                     .onRemove { if id != nil { emit("removeToken", id) } else if count(tokens) > 0 { emit("removeToken", tokens[count(tokens) - 1].id) } }
             }
@@ -4102,4 +4103,7 @@ component MessageEmojiFrames(s, x = 0, y = 0, m = null, above = false) {
         Media(source).color(e.c ?? "text").frame(width: e.w, height: e.h)
             .offset(x: x + e.x, y: y + e.y).animation(m).hitThrough().accessibility(role: "none").aboveNatives(above)
     }
+}
+component ShimmerBlock(radius = 4, background = nil, color = "#748391@0.2", shine = "#748391@0.35", fill = nil, band = nil, vertical = false, within = nil, at = nil) {
+    Rect().cornerRadius(radius).gradient(type: "shimmer", colors: [color, shine, fill != nil ? fill : background == nil ? "clear" : color], outside: background, band: band, vertical: vertical, within: within, at: at)
 }

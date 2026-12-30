@@ -31,9 +31,11 @@ func reasonTags() = (video ? ["distorted_video", "pixelated_video"] : []) + ["ec
 func hashtags() = join(map(filter(reasonTags(), tag => contains(picked, tag)), tag => "#" + tag), " ")
 func message() {
     let tags = hashtags()
-    return comment + (comment != "" && tags != "" ? "\n" : "") + tags
+    let note = trim(comment)
+    return note + (note != "" && tags != "" ? "\n" : "") + tags
 }
 func hasDraft() = !submitted && message() != ""
+func remainingCommentUnits() = 255 - utf16(trim(comment))
 
 on toggle(id) {
     if submitted { return }
@@ -44,7 +46,7 @@ on toggle(id) {
     }
 }
 on primary() {
-    if utf16(comment) > 255 {
+    if remainingCommentUnits() < 0 {
         ui.shake("comment")
     } else if !submitted {
         submitted = true
@@ -67,7 +69,7 @@ FormPage(sections: [
         ["kind": "reason", "id": "silent_local", "title": l10n("CallFeedback.ReasonSilentLocal"), "on": contains(picked, "silent_local")],
         ["kind": "reason", "id": "silent_remote", "title": l10n("CallFeedback.ReasonSilentRemote"), "on": contains(picked, "silent_remote")],
         ["kind": "reason", "id": "dropped", "title": l10n("CallFeedback.ReasonDropped"), "on": contains(picked, "dropped")]]],
-    ["rows": [["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("CallFeedback.AddComment"), "limit": 255, "counter": true, "multiline": true]]],
+    ["rows": [["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("CallFeedback.AddComment"), "limit": utf16(comment) + remainingCommentUnits(), "counter": true, "multiline": true]]],
     ["footer": l10n("CallFeedback.IncludeLogsInfo"), "rows": [["kind": "reason", "id": "logs", "title": l10n("CallFeedback.IncludeLogs"), "on": logs]]]
 ]) {
     slot row(r) { ReasonSwitch(title: r.title, on: r.on, id: r.id) }

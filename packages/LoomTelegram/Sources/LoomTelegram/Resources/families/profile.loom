@@ -1,3 +1,4 @@
+let fileRowPhoto = 40
 component ProfileGradient(space, samples = 0, path = false, sampleAt = nil) {
     if path {
         Rect().gradient(space: space).cornerRadius(0.01, curve: "path")
@@ -498,10 +499,31 @@ component ProfileGiftLens(size, bend) {
 component ProfileIdentityAlignment() {
     slot align(false) {}
 }
+component ProfileMediaLoadingRows(side, rowHeight, titleHeight) {
+    VStack(spacing: 0) {
+        for r in [0, 1, 2, 3, 4] key r {
+            HStack(alignment: .center, spacing: 10) {
+                ShimmerBlock(radius: 8).frame(width: side, height: side)
+                VStack(spacing: 6, alignment: .leading) {
+                    ShimmerBlock(radius: 5).frame(width: r == 1 || r == 3 ? 160 : 210, height: titleHeight)
+                    ShimmerBlock(radius: 4).frame(width: r == 2 ? 120 : 96, height: 10)
+                }
+                Spacer()
+            }.padding(h: rowInset, v: (rowHeight - side) / 2).frame(height: rowHeight).fillWidth()
+        }
+    }.fillWidth()
+}
+component ProfileMediaLoading(kind) {
+    ProfileMediaLoadingRows(side: 40, rowHeight: 64, titleHeight: 12)
+}
 component ProfileMediaListRow(label, mode, height, previews = []) {
     HStack(alignment: .center) {
         Text(label).font(.row).color(mode == 23 ? "redUI" : "text").lineLimit(1)
     }.padding(h: rowInset).frame(height: height).fillWidth().hoverColor("highlight")
+}
+component ProfileLinkRow() {
+    HStack(spacing: 13, alignment: .top) { content }
+        .padding(leading: 15, trailing: 15, top: 7, bottom: 6).fillWidth()
 }
 component ProfileLinkTile(initial, thumbnail) {
     ZStack {

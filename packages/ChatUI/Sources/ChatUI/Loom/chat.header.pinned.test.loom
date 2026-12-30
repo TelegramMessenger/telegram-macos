@@ -460,6 +460,28 @@ test "Closing the pinned menu without a pick hides nothing" {
     expectEvent("hidePinned", count: 0)
 }
 
+test "A person who can unpin for everyone reads Unpin, not Hide" {
+    set(width: 380, panel: [
+        "totalCount": 1, "scale": 2, "previewWidth": 310,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24,
+        "telegramCall": false, "markupTitle": nil, "buttonWidth": 0, "buttonHeight": 0,
+        "tasks": false, "unpins": true,
+        "particles": ["list": "chatHeaderCluster:particles:list:2", "listH": 30, "dot": "chatHeaderCluster:particles:dot:3", "dotH": 30, "count": 1, "index": 0, "animated": false],
+        "items": [
+            [
+                "key": "1", "height": 38, "leaving": nil, "entering": false,
+                "header": [["color": "#000000ff", "size": 13, "text": "Pinned message", "weight": "medium"]], "headerHeight": 16, "headerLabel": "Pinned message",
+                "message": [["color": "#000000ff", "size": 13, "text": "Pinned text", "weight": "regular"]], "messageHeight": 16, "messageLabel": "Pinned text",
+                "mediaInset": 0, "hasMedia": false, "thumbImage": "", "thumbRound": false, "poll": "", "hasPoll": false, "pollW": 0, "pollH": 0
+            ]
+        ]
+    ])
+    menu("open", x: 5, y: 20)
+    advance(25)
+    expectCall("ui.menu", args: [[["title": "Unpin", "id": "hide", "icon": "menu_unpin"]]], count: 1)
+    expectEvent("hidePinned", args: [""], count: 1)
+}
+
 
 test "A hidden preview keeps its place and never takes the banner's click" {
     set(width: 380, panel: [

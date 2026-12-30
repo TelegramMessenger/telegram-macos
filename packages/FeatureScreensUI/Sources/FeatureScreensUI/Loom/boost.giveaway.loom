@@ -73,7 +73,7 @@ func draft() = [
     "mode": mode, "quantity": prizeCount(), "months": months, "starId": selectedStars,
     "recipients": map(recipients, "id"), "channels": map(channels, "id"), "countries": map(countries, "id"),
     "newSubscribers": receiver == "new", "showWinners": showWinners,
-    "prize": additionalPrizes && mode != "specific" ? prize : nil, "date": endDate,
+    "prize": additionalPrizes && mode != "specific" ? trim(prize) : nil, "date": endDate,
 ]
 func purchaseMessage(status) = [
     "failed": "Premium.Purchase.ErrorUnknown",

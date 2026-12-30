@@ -189,6 +189,20 @@ test "a typed title is sent once, when the settings close" {
     expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
 }
 
+test "a recording name of only spaces starts no named recording" {
+    set(recordName: "   ", recordVideo: false)
+    handle("submit", args: ["recordName"])
+    expectCall("ui.ask", count: 0)
+    handle("startRecording")
+    expectCall("calls.recordGroup", args: [true, nil, nil], count: 1)
+}
+
+test "spaces around the name of a recording are not sent" {
+    set(recordName: "  Friday talk ", recordVideo: false)
+    handle("startRecording")
+    expectCall("calls.recordGroup", args: [true, "Friday talk", nil], count: 1)
+}
+
 test "a stale recording name cannot request a stop" {
     set(recordName: "Friday", call: [...call, "recordingStart": 100])
     handle("submit", args: ["recordName"])
@@ -252,4 +266,16 @@ test "the device menus mark the current microphone and speaker" {
     expect(count(where(deviceMenu("output"), "checked", true)) == 1 && where(deviceMenu("output"), "checked", true)[0].id == "")
     set(devices: ["ready": true, "input": [["id": "a", "title": "AirPods"]], "output": [["id": "c", "title": "Speakers"]], "selected": ["input": "gone", "output": "gone"]])
     expect(where(deviceMenu("input"), "checked", true)[0].id == "" && where(deviceMenu("output"), "checked", true)[0].id == "")
+}
+
+test "spaces around a typed video chat title are not sent" {
+    handle("input", args: ["title", "  Friday talk "])
+    handle("willDisappear", args: [])
+    expectCall("calls.setGroupTitle", args: ["Friday talk", true], count: 1)
+}
+
+test "the same video chat title with spaces added is not sent as a rename" {
+    handle("input", args: ["title", (call.title ?? "") + "  "])
+    handle("willDisappear", args: [])
+    expectCall("calls.setGroupTitle", count: 0)
 }

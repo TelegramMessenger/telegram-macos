@@ -185,3 +185,9 @@ test "the known contact draft recovers at the save deadline" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "a note of only spaces and empty lines is not saved with the contact" {
+    set(firstName: "Anna", lastName: "", note: "  \n ", noteEntities: [])
+    handle("primary")
+    expectCall("contacts.add", args: [peerId, "Anna", "", phoneNumber(), "", false, []], count: 1)
+}

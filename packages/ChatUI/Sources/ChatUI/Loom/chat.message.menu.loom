@@ -120,7 +120,7 @@ func scheduledActions(m) = m.scheduledCloud && m.hasPeer && !service(m)
 
 func firstBlock(m) = present([
     quotes(m) ? entry(l10n("Chat.Message.Context.Quote"), "menu_quote", "quote") : nil,
-    m.showsPinnedSource ? ["title": l10n("Chat.MessageAction.ShowMessage"), "id": "showMessage"] : nil,
+    m.showsPinnedSource ? entry(l10n("Message.Context.Goto"), "menu_show_message", "showMessage") : nil,
     m.repliesAuthor != nil && !service(m)
         ? entry(m.repliesAuthor == "user" ? l10n("Chat.Context.BlockUser") : l10n("Chat.Context.BlockGroup"), "menu_restrict", "blockAuthor") : nil,
     !m.messageMenuLayout && scheduledActions(m) ? entry(l10n("Chat.Context.Scheduled.SendNow"), "menu_send_now", "sendNow") : nil,

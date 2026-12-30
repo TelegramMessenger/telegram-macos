@@ -29,7 +29,7 @@ state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state button = ["loading": false]
 
-func hasDraft() = !saved && firstName + lastName + phone + note != ""
+func hasDraft() = !saved && firstName + lastName + phone + trim(note) != ""
 func phoneInput(raw) {
     let value = amounts.latinDigits(str(raw))
     let characters = map(range(count(value)), index => substring(value, index, index + 1))
@@ -77,8 +77,9 @@ on primary() {
             submitted = ["first": firstName, "last": lastName, "phone": phone, "note": note]
             saving = true
             button = ["loading": true]
+            let blankNote = trim(note) == ""
             try {
-                let peerId = await contacts.import(["firstName": name.first, "lastName": name.last, "phone": phone, "note": note, "noteEntities": noteEntities])
+                let peerId = await contacts.import(["firstName": name.first, "lastName": name.last, "phone": phone, "note": blankNote ? "" : note, "noteEntities": blankNote ? [] : noteEntities])
                 if peerId != nil {
                     saved = true
                     navigate.chat(peerId)
