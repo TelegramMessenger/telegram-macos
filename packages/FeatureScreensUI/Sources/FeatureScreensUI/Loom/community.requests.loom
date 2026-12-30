@@ -26,6 +26,7 @@ state button = ["collapsed": true]
 state reviewed = []
 state pending = 0
 state reviewingAll = false
+state closed = false
 
 func currentPage() = data.hasLoadedOnce && (data.revision ?? 0) == revision
 func requests() = reviewingAll || !currentPage() ? [] : filter(data.requests, request => !contains(reviewed, request.id))
@@ -113,13 +114,18 @@ on loadMore(id) {
 }
 
 on link(url) {
-    if url == "settings" { ui.done("settings") }
+    if !closed && url == "settings" {
+        closed = true
+        ui.done("settings")
+    }
 }
 
 on preview(id) {
+    if closed { return }
     let request = find(requests(), request => request.id == id)
     if request != nil {
         if request.visible {
+            closed = true
             ui.done()
             navigate.chat(id)
         } else {
@@ -130,7 +136,8 @@ on preview(id) {
 }
 
 on messageRequester(id) {
-    if id != nil {
+    if !closed && id != nil && id != "" {
+        closed = true
         ui.done()
         navigate.chat(id)
     }

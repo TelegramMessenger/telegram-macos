@@ -17,3 +17,9 @@ test "the shared loading row stands in place of the administrators until they ar
     set(info: ["canAdd": true, "loaded": false, "ids": [], "roles": [:]], admins: [])
     expect(element("loading").exists)
 }
+
+test "cancelling contact selection does not open the admin rights editor" {
+    handle("picked", args: [nil])
+    handle("picked", args: [""])
+    expectCall("ui.open", count: 0)
+}

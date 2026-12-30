@@ -105,3 +105,15 @@ test "all requests come back when Add All gets no answer for 30 seconds" {
     expect(element("request-1").exists && element("request-3").exists && !button.collapsed)
     expectCall("ui.info", args: ["Something went wrong."], count: 1)
 }
+
+test "empty requester id is ignored and opening a public chat closes once" {
+    handle("messageRequester", args: [""])
+    handle("messageRequester", args: [nil])
+    expectCall("navigate.chat", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("preview", args: ["1"])
+    handle("preview", args: ["1"])
+    handle("link", args: ["settings"])
+    expectCall("navigate.chat", args: ["1"], count: 1)
+    expectCall("ui.done", count: 1)
+}
