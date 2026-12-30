@@ -313,6 +313,20 @@ test "a protected link offers the menu of its row, not its address" {
     expectCall("ui.menu", count: 1)
 }
 
+test "the preview text of a shared link offers the menu of its row with its copies" {
+    set(data: ["selecting": false, "rows": [["id": "site", "kind": "link", "thumb": "", "title": "Site", "subtitle": "About the site", "canForward": true, "links": [["id": 1, "url": "https://example.org"]]]]])
+    menu("preview_site")
+    expectCall("ui.menu", args: ["rowMenu", textMenuItems(data.rows[0])], count: 1)
+    expect(textMenuItems(data.rows[0])[0].id == "copyLink")
+    expect(textMenuItems(data.rows[0])[1].id == "copyText")
+    expect(count(textMenuItems(data.rows[0])) == count(menuItems(data.rows[0])) + 3)
+    handle("rowMenu", args: ["copyLink"])
+    expectCall("ui.copy", args: ["https://example.org"], count: 1)
+    handle("rowMenu", args: ["copyText"])
+    expectCall("ui.copy", args: ["Site\nAbout the site"], count: 1)
+    expectCall("ui.copy", count: 2)
+}
+
 test "link previews preserve UTF-16 ranges and keep the heading separate" {
     set(data: ["title": "Site", "subtitle": "🐈 example.org!", "entities": [["type": "textUrl", "offset": 3, "length": 11, "url": "https://example.org"]]])
     expect(previewSpans(data, "link")[0].weight == "medium" && previewSpans(data, "link")[1].text == "\n")
