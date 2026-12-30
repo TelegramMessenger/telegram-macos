@@ -74,7 +74,7 @@ final class GalleryPlayerTests: GalleryPlayerTestCase {
 
     func testNativeMediaPlayerForwardsPlaybackControlsToBackend() {
         let backend = FakeGalleryMediaBackend()
-        let player = NativeMediaPlayer(postbox: engine.account.postbox, reference: .standalone(media: file(3)), backend: backend)
+        let player = NativeMediaPlayer(engine: engine, reference: .standalone(media: file(3)), backend: backend)
         var receivedTimestamp: Double?
         let disposable = (player.status |> take(1)).start(next: { receivedTimestamp = $0.timestamp })
         disposable.dispose()

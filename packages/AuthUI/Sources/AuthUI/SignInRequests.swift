@@ -7,7 +7,6 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
@@ -93,10 +92,14 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
     private let actionDisposable = MetaDisposable()
     private let stepRequestDisposable = MetaDisposable()
     private var passkeyAvailabilityRequested = false
+    private var resettingPayment = false
 
     private let stateView = Promise<UnauthorizedAccountStateContents>()
     private var account: UnauthorizedAccount {
-        didSet { stateView.set(signInContents(engine)) }
+        didSet {
+            resettingPayment = false
+            stateView.set(signInContents(engine))
+        }
     }
     private var engine: TelegramEngineUnauthorized { .init(account: account) }
 
@@ -516,9 +519,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
 
     private func resetAccountToEmpty(_ targetAccount: UnauthorizedAccount? = nil) {
         let target = targetAccount ?? account
-        _ = target.postbox.transaction { transaction in
-            transaction.setState(UnauthorizedAccountState(isTestingEnvironment: target.testingEnvironment, masterDatacenterId: target.masterDatacenterId, contents: .empty))
-        }.start()
+        _ = TelegramEngineUnauthorized(account: target).auth.setState(state: UnauthorizedAccountState(isTestingEnvironment: target.testingEnvironment, masterDatacenterId: target.masterDatacenterId, contents: .empty)).start()
     }
 
     private func removeAuthAndSwitch(to accountId: AccountRecordId) {
@@ -630,6 +631,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
         tokenEventsDisposable.set(nil)
 
         let currentState: UnauthorizedAccountStateContents = state.state ?? .empty
+        if case .payment = currentState {} else { resettingPayment = false }
         let countdownStart = codeCountdown.start(for: currentState, now: Date().timeIntervalSince1970)
         if state.lockAfterLogin { return }
 
@@ -798,13 +800,11 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
                 ]))
 
             case .payment:
+                guard !resettingPayment else { break }
+                resettingPayment = true
                 let account = self.account
-                _ = (account.postbox.transaction { transaction -> Bool in
-                    guard let state = transaction.getState() as? UnauthorizedAccountState, case .payment = state.contents else { return false }
-                    transaction.setState(UnauthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: account.masterDatacenterId, contents: .empty))
-                    return true
-                } |> deliverOnMainQueue).start(next: { [weak self] didReset in
-                    if didReset { self?.publishPrompt("smsFee") }
+                _ = (TelegramEngineUnauthorized(account: account).auth.setState(state: UnauthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: account.masterDatacenterId, contents: .empty)) |> deliverOnMainQueue).start(completed: { [weak self] in
+                    if self?.account === account { self?.publishPrompt("smsFee") }
                 })
             }
         }

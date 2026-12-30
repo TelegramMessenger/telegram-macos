@@ -36,4 +36,33 @@ final class PluginImageAdmissionTests: XCTestCase {
         XCTAssertNil(source.loadImage("b.png", size: .zero, scale: 1) { XCTAssertNil($0); XCTAssertFalse($1) })
         XCTAssertEqual(requests, 1)
     }
+
+    func testThePhotoOfAPeerReplacesItsPreview() throws {
+        guard LoomPlatform.supportsUntrustedContent else { throw XCTSkip("Plugins require macOS 10.15") }
+        let side = LoomPluginLimits.hostImagePixelDimension, fits = LoomPluginLimits.imagePixelsPerView / (side * side), provider = PluginTestImages()
+        let images = try (0 ..< 2).map { _ in try XCTUnwrap(LoomPictureDrawing(size: CGSize(width: side, height: side)).image()) }
+        let source = LoomPluginImages(files: [:], hostProvider: provider, canSeePeer: { _ in true }, allows: { _ in true })
+        var shown: LoomPixelImage?
+        func load(_ peer: Int) -> Bool { source.loadImage("peer:0:\(peer)", size: CGSize(width: side, height: side), scale: 1) { image, _ in shown = image } != nil }
+
+        XCTAssertTrue(load(1))
+        provider.requests.last?.update(images[0])
+        provider.requests.last?.update(nil)
+        provider.requests.last?.completion()
+        shown = nil
+        XCTAssertTrue(load(1))
+        XCTAssertTrue(shown === images[0])
+        XCTAssertNotNil(source.imageSize("peer:0:1", scale: 1))
+        provider.requests.last?.update(images[1])
+        provider.requests.last?.completion()
+        XCTAssertTrue(shown === images[1])
+        provider.requests.first?.update(images[0])
+        XCTAssertTrue(shown === images[1])
+        XCTAssertFalse(load(1))
+        for peer in 2 ... fits + 1 {
+            XCTAssertTrue(load(peer))
+            provider.requests.last?.update(images[0])
+            XCTAssertEqual(shown != nil, peer <= fits, "\(peer) of \(fits)")
+        }
+    }
 }

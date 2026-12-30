@@ -20,7 +20,7 @@ final class ContextWiringTests: WiringTestCase {
     private let first = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), second = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(6))
 
     private func updateHidden(_ context: WiredAccount, _ change: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) {
-        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId, change).start()
+        _ = HiddenChatsStorage.update(engine: context.engine, userId: context.peerId, change).start()
     }
 
     func testTheBannerOfARunningExportFollowsTheNextWindow() throws {

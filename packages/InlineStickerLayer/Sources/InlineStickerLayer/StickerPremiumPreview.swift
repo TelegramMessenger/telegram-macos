@@ -3,7 +3,6 @@ import LottiePlayer
 import LoomCore
 import LoomUI
 import TelegramCore
-import Postbox
 import PlatformServices
 
 public final class StickerPremiumPreview {

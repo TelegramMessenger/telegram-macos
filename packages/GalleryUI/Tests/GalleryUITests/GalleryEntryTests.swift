@@ -303,22 +303,21 @@ final class GalleryEntryTests: XCTestCase {
     func testTheViewerKnowsAProtectedPrivateChatFromEveryDoor() throws {
         let chats = try PrivateChats()
         defer { chats.close() }
-        let postbox = chats.engine.account.postbox
         for (message, isProtected) in [(chats.open, false), (chats.locked, true)] {
             let photo = message.media[0], page = TelegramMediaWebpage(webpageId: photo.id!, content: .Pending(0, nil))
             let doors: [GalleryOpening] = [.message(message), .media([photo], parent: message), .instant([.init(index: 0, media: photo, webpage: page)], index: 0, parent: message)]
             for door in doors {
-                let cachedData = try chats.value(galleryCachedData(for: door, of: message.id.peerId, postbox: postbox))
+                let cachedData = try chats.value(galleryCachedData(for: door, of: message.id.peerId, engine: chats.engine))
                 XCTAssertEqual(GalleryEntry.media(photo, 0, message).isProtected(cachedData: cachedData), isProtected)
             }
         }
         let resource = LocalFileMediaResource(fileId: 1, size: 4)
-        postbox.mediaBox.storeResourceData(resource.id, data: Data([1, 2, 3, 4]), synchronous: true)
+        chats.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: Data([1, 2, 3, 4]), synchronous: true)
         for message in [chats.open, chats.locked] {
-            _ = addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: message.id, resourceId: resource.id.stringRepresentation, timestamp: 1, isSeen: false)).start()
+            _ = chats.engine.resources.addRecentDownloadItem(RecentDownloadItem(messageId: message.id, resourceId: resource.id.stringRepresentation, timestamp: 1, isSeen: false)).start()
         }
         let downloads = try chats.value(chats.engine.downloadedGalleryMessages() |> filter { $0.count == 2 })
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: downloads.map { ($0.id, GalleryEntry.media(image(1), 0, $0).isProtected(cachedData: nil)) }), [chats.open.id: false, chats.locked.id: true])
-        XCTAssertNil(try chats.value(galleryCachedData(for: .message(chats.locked, type: .recentDownloaded), of: chats.locked.id.peerId, postbox: postbox)))
+        XCTAssertNil(try chats.value(galleryCachedData(for: .message(chats.locked, type: .recentDownloaded), of: chats.locked.id.peerId, engine: chats.engine)))
     }
 }

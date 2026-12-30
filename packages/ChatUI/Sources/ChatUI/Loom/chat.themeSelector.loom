@@ -25,7 +25,7 @@ state pending = nil
 state saving = false
 
 func ownerId() = first(catalog.themes ?? [], tile => tile.id == selection).ownerId ?? selectedOwner
-func canApply() = ready && selection != session.installed
+func canApply() = ready && (selection != session.installed || bubbled != session.bubbled)
 func canRemoveWallpaper() = ready && session.wallpaper != (catalog.wallpapers[selection] ?? session.defaultWallpaper)
 func previewLabel(tile, labels) = tile.id == "none" ? labels.none : (tile.image == "" ? labels.loading : (tile.emoji ?? giftLabel(tile, labels.gift)))
 func giftLabel(tile, gift) = tile.giftNumber == nil ? gift : "\(gift), \(tile.giftTitle) #\(tile.giftNumber)"
@@ -65,7 +65,7 @@ on colorful() {
 on apply() {
     if canApply() && !saving {
         let id = ownerId()
-        if id == "" || id == session.peerId {
+        if id == "" || id == session.peerId || selection == session.installed {
             emit("commit")
         } else {
             pending = nil
@@ -99,8 +99,13 @@ on transferConfirmed() {
 
 on commit() {
     saving = true
-    themes.applyChat(selection, bubbled)
-    ui.done(false)
+    if selection == session.installed {
+        themes.bubbles(bubbled)
+        ui.done(true)
+    } else {
+        themes.applyChat(selection, bubbled)
+        ui.done(false)
+    }
 }
 
 on wallpaper() {

@@ -1,9 +1,8 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import HiddenChats
-func peerInfoMainPeer(_ peer: Peer?, context: any AccountContextProtocol) -> Peer? {
+func peerInfoMainPeer(_ peer: EngineRawPeer?, context: any AccountContextProtocol) -> EngineRawPeer? {
     guard let peer else {
         return nil
     }
@@ -13,7 +12,7 @@ func peerInfoMainPeer(_ peer: Peer?, context: any AccountContextProtocol) -> Pee
     return peer
 }
 
-func visibleCommonGroupsCount(context: any AccountContextProtocol, peerId: PeerId) -> Signal<Int32?, NoError> {
+func visibleCommonGroupsCount(context: any AccountContextProtocol, peerId: EnginePeer.Id) -> Signal<Int32?, NoError> {
     let hiddenChats = HiddenChatsContext.context(for: context.account)
     let account = context.account
     return hiddenChats.visibility

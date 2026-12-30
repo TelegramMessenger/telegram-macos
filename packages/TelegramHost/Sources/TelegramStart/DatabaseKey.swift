@@ -3,8 +3,8 @@ import ContentDigest
 import Foundation
 import LoomUI
 import PlatformServices
-import Postbox
 import TelegramContext
+import TelegramCore
 
 enum DatabaseKey {
     enum Failure: Error, Equatable, CustomStringConvertible {
@@ -25,7 +25,7 @@ enum DatabaseKey {
 
     static let service = "org.telegram.database.device-key.v1"
 
-    static func open(in folder: URL, secrets: PlatformSecrets, warn: (String) -> Void) throws -> (key: AppEncryptionParameters, encryption: ValueBoxEncryptionParameters?) {
+    static func open(in folder: URL, secrets: PlatformSecrets, warn: (String) -> Void) throws -> (key: AppEncryptionParameters, encryption: EngineValueBoxEncryptionParameters?) {
         let account = try account(in: folder)
         if case PlatformSecretsError.cancelled? = failure(of: { _ = try secrets.read(service: service, account: account) }) { throw Failure.locked }
         AppEncryptionParameters.setDeviceKeyProvider({ _, create in deviceKey(account, secrets: secrets, create: create) }, owner: true)
@@ -43,7 +43,7 @@ enum DatabaseKey {
         return (key, encryption)
     }
 
-    static func screenSigner(_ encryption: ValueBoxEncryptionParameters) -> LoomOverrideSigner {
+    static func screenSigner(_ encryption: EngineValueBoxEncryptionParameters) -> LoomOverrideSigner {
         LoomOverrideSigner { Data(SHA256MAC(key: Array(encryption.key.data)).authenticate(Array("org.telegram.loom.override-key.v1".utf8))) }
     }
 

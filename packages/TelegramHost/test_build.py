@@ -1212,6 +1212,57 @@ class BuildTests(unittest.TestCase):
         self.shared_windows_build()
         self.check_ready_programs()
 
+    def test_windows_loom_app_host_uses_the_window_library_reported_by_cargo(self):
+        self.shared_windows_build()
+        name = "loom-app-host"
+        self.write("packages/LoomApps/Package.swift", 'let library = Context.environment["LOOM_HOST_LIBRARY"]')
+        self.write("packages/LoomApps/Sources/LoomAppHostCLI/code.swift", "one")
+        self.git("add", "packages/LoomApps")
+        answer = package("LoomApps", [("LoomAppHostCLI", [], [])])
+        answer["products"] = [{"name": name, "targets": ["LoomAppHostCLI"]}]
+        seen, run = [], build.run
+
+        def describe(folder):
+            seen.append(("describe", os.environ.get("LOOM_HOST_LIBRARY")))
+            return self.describe(folder)
+
+        def capture(*command, **options):
+            if command[:2] == ("swift", "build") and options.get("cwd") == self.root / "packages/LoomApps":
+                step = "products" if "--show-bin-path" in command else "build"
+                seen.append((step, (os.environ | options).get("LOOM_HOST_LIBRARY")))
+                if step == "build":
+                    self.assertEqual(command.count("--disable-build-manifest-caching"), 1)
+            return run(*command, **options)
+
+        selected = self.ready.parent.as_posix()
+        last = self.ready.parent / "last-build.json"
+        with patch.dict(PACKAGES, LoomApps=answer), patch.object(build, "HELPERS", {"LoomApps": [name]}), \
+                patch.object(LinkedSources, "ask", staticmethod(describe)), patch.object(build, "run", capture), \
+                patch.dict(os.environ, LOOM_HOST_LIBRARY="old"):
+            self.assertEqual(self.build_program(), ["cargo", name])
+            self.assertEqual(seen, [(step, selected) for step in ("describe", "products", "build")])
+            self.assertTrue((self.ready.parent / "loom_gpui.lib").is_file())
+            seen.clear()
+            last.unlink()
+            os.environ["LOOM_HOST_LIBRARY"] = "other"
+            self.assertEqual(self.build_program("--only-app"), ["cargo"])
+            self.assertEqual(seen, [("describe", selected)])
+            last.unlink()
+            moved = self.root / "new target/release"
+            self.write(moved / "loom_gpui.dll.lib", "gpui")
+            with patch.object(build, "window_library", return_value=moved):
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library.*without"):
+                    self.build_program("--only-app")
+                self.assertFalse(last.exists())
+                self.assertEqual(self.build_program(), ["cargo", name])
+                self.assertEqual(seen[-1], ("build", moved.as_posix()))
+                last.unlink()
+                self.assertEqual(self.build_program(), ["cargo"])
+                (self.ready / name / "window-library.json").unlink()
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library.*without"):
+                    self.build_program("--only-app")
+                self.assertEqual(self.built, [])
+
     def test_windows_empty_cached_helper_does_not_replace_a_working_copy(self):
         self.shared_windows_build()
         self.build_program()
@@ -1393,6 +1444,82 @@ class BuildTests(unittest.TestCase):
         self.assertFalse((self.output / "Films_FilmService.bundle/removed.txt").exists())
         self.assertEqual((self.output / "Loom_Bytes.resources/owner.txt").read_text(), "app")
         self.assertEqual((self.output / "Loom_Interface.bundle").resolve(), self.root / "owned/Built.bundle")
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_linux_helper_resources_follow_a_copied_scratch_folder(self):
+        current, retired = "Films_FilmService.resources", "Photos_PhotoCore.bundle"
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        self.write("packages/Photos/Sources/PhotoCore/asset.txt", "photo")
+        self.write(f"packages/Films/bin/{current}/asset", "original")
+        self.write(f"packages/Photos/bin/{retired}/asset", "original")
+        self.helpers()
+        original = self.output.parent
+        for case in ("relative", "legacy", "upgraded", "moved"):
+            with self.subTest(case=case):
+                if case != "relative":
+                    for name in (current, retired):
+                        link = self.output / name
+                        link.unlink()
+                        link.symlink_to(self.ready / "bundles" / name, target_is_directory=True)
+                copied = self.root / f"copy {case}"
+                shutil.copytree(original, copied, symlinks=True)
+                if case == "upgraded":
+                    build.place_helpers(self.output, self.ready)
+                    self.assertFalse((self.output / current).readlink().is_absolute())
+                source = original.rename(self.root / "moved") if case == "moved" else original
+                ready, output = copied / "helpers", copied / "app"
+                (ready / "bundles" / current / "asset").write_text("replacement")
+                shutil.rmtree(ready / "bundles" / retired)
+                for _ in range(2):
+                    build.place_helpers(output, ready)
+                    self.assertEqual((output / current / "asset").read_text(), "replacement")
+                    self.assertFalse((output / current).readlink().is_absolute())
+                    self.assertFalse(os.path.lexists(output / retired))
+                for name in (current, retired):
+                    self.assertEqual((source / "helpers/bundles" / name / "asset").read_text(), "original")
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_linux_restores_a_copied_bundle_after_the_original_retires_it(self):
+        self.helpers()
+        current, retired = "Films_FilmService.resources", "Photos_PhotoCore.bundle"
+        for name in (retired, current):
+            bundle = self.ready / "bundles" / name
+            bundle.mkdir()
+            (bundle / "asset").write_text("copied")
+            (self.output / name).symlink_to(bundle, target_is_directory=True)
+        copied = self.root / "copy"
+        shutil.copytree(self.output.parent, copied, symlinks=True)
+        shutil.rmtree(copied / "helpers/bundles" / retired)
+        shutil.rmtree(self.ready / "bundles")
+        build.place_helpers(self.output, self.ready)
+        for name in (current, retired):
+            self.assertFalse(os.path.lexists(self.output / name))
+        output = copied / "app"
+        build.place_helpers(output, copied / "helpers")
+        self.assertEqual((output / current / "asset").read_text(), "copied")
+        self.assertFalse((output / current).readlink().is_absolute())
+        self.assertFalse(os.path.lexists(output / retired))
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_linux_converts_only_the_helper_cache_absolute_links(self):
+        self.helpers()
+        bundle = self.ready / "bundles/Films_FilmService.bundle"
+        bundle.mkdir()
+        link = self.output / bundle.name
+        link.symlink_to(bundle, target_is_directory=True)
+        other = self.output / "Other.resources"
+        external = self.root / "unrelated/helpers/bundles" / other.name
+        external.mkdir(parents=True)
+        other.symlink_to(external, target_is_directory=True)
+        (self.ready / "bundles" / other.name).mkdir()
+        dangling = self.output / "Missing.bundle"
+        missing = self.root / "gone/helpers/bundles" / dangling.name
+        dangling.symlink_to(missing, target_is_directory=True)
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(dangling.readlink(), missing)
+        self.assertFalse(link.readlink().is_absolute())
+        self.assertEqual(link.resolve(), bundle)
+        self.assertEqual(other.readlink(), external)
 
     def test_linux_rebuilds_an_old_or_incomplete_ready_cache(self):
         self.write("packages/Films/Sources/FilmService/asset.txt", "film")
@@ -1933,6 +2060,24 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual(target.readlink(), source)
             self.assertEqual(other.readlink(), target)
             self.assertEqual(source.read_text(), "source")
+
+    def test_windows_reuses_host_dlls_but_repairs_same_size_edits(self):
+        window, engine = self.root / "loom_gpui.dll", self.root / "engine.DLL"
+        window.write_bytes(b"window")
+        engine.write_bytes(b"data")
+        target = self.output / engine.name
+        with patch.multiple(build, SYSTEM="Windows", files=lambda *_: [window, engine], resources=lambda: []):
+            build.place_resources(None, None, self.output)
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.place_resources(None, None, self.output)
+                copy.assert_not_called()
+                self.assertEqual(build.package_files(self.output), [self.output / window.name, target])
+                before = engine.stat()
+                engine.write_bytes(b"edit")
+                os.utime(engine, ns=(before.st_atime_ns, before.st_mtime_ns))
+                build.place_resources(None, None, self.output)
+                copy.assert_called_once_with(engine, target)
+            self.assertEqual(target.read_bytes(), b"edit")
 
     def test_windows_resource_copies_keep_their_existing_behavior(self):
         current = self.checkout("checkout", "source")

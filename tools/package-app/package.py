@@ -538,7 +538,11 @@ def named_files(tree, pattern):
 
 def licence_text(tree, source):
     pattern, _, marker = source.partition("#")
-    data = named_files(tree, pattern)[0].read_bytes()
+    path = named_files(tree, pattern)[0]
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        sys.exit(f"cannot read licence {path}: {error.strerror}")
     if not marker:
         return data
     place = data.find(marker.encode())
@@ -1167,7 +1171,11 @@ def smoke(package, program, arguments):
 
 class App:
     def __init__(self, tree, jobs=None):
-        description = json.loads((tree / "package.json").read_text("utf-8"))
+        manifest = tree / "package.json"
+        try:
+            description = json.loads(manifest.read_text("utf-8"))
+        except FileNotFoundError:
+            sys.exit(f"package manifest not found: {manifest}")
         self.tree = tree
         self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None
@@ -1421,19 +1429,22 @@ def main():
             check_rust(architecture, app.tree / folder, app.rust)
     os.environ.pop("CARGO_BUILD_TARGET", None)
     output = options.output.parent.resolve() / options.output.name
+    if os.path.lexists(output):
+        sys.exit(f"{output.name or output} is already there: move it away or name a new folder")
     kind, ending = {"Windows": ("zip", "zip"), "Linux": ("gztar", "tar.gz")}.get(SYSTEM, (None, None))
     symbols = output.with_name(f"{output.name}-symbols") if kind and app.programs else None
     setup = output.with_name(f"{output.name}-setup.exe") if options.setup else None
     related = [path for path in (Path(f"{output}.{ending}") if kind else None, setup) if path is not None]
-    if os.path.lexists(output):
-        sys.exit(f"{output.name} is already there: move it away or name a new folder")
     if symbols is not None and os.path.lexists(symbols):
         sys.exit(f"{symbols.name} is already beside the new folder: move it away, it belongs to an older package")
     for older in related:
         if os.path.lexists(older):
             sys.exit(f"{older.name} is already there: move it away, it belongs to an older package")
     check_output_name_lengths(output.parent, [path for path in (output, symbols, *related) if path is not None])
-    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        sys.exit(f"cannot prepare output directory {output.parent}: {error.strerror}")
     if sys.platform == "linux":
         try:
             with tempfile.TemporaryDirectory(prefix="package-publish-", dir=output.parent) as scratch:

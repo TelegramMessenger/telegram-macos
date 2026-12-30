@@ -336,7 +336,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         prepareAccountMedia()
         #if DEBUG
         if ApiEnvironment.isolatedTestProfile != nil, ProcessInfo.processInfo.environment["TG_MEDIA_ENCRYPTION_OFF"] == "1" {
-            MediaBox.encryptsNewMediaByDefault = false
+            TelegramEngine.setEncryptsNewMediaByDefault(false)
         }
         if ApiEnvironment.isolatedTestProfile != nil, let delay = ProcessInfo.processInfo.environment["TG_MEDIA_MIGRATION_DELAY"].flatMap(Double.init) {
             MediaBox.migrationDelay = delay
@@ -364,7 +364,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                     return appEncryption.status()
                 })
                 Logger.shared.log("DatabaseKey", "accounts metadata: device key \(probe.deviceKey.rawValue), db \(probe.database), guard_db \(probe.guardDatabase), \(access)")
-                let encryptionParameters: ValueBoxEncryptionParameters?
+                let encryptionParameters: EngineValueBoxEncryptionParameters?
                 switch access {
                 case .encrypted:
                     guard let parameters = probe.encryptionParameters else {
@@ -380,7 +380,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 openedAccountManager = accountManager
                 self.applyLeanSyncCoreDefault(accountManager: accountManager)
                 LaunchTimeline.mark("coldStart.accountManagerOpened")
-                ApplicationServices.protectCaches(accountManager.mediaBox, rootPath: rootPath)
+                ApplicationServices.protectCaches(accountManager, rootPath: rootPath)
                 return .ok
             }
             let coldStart = ColdStartLaunchFlow(encryption: appEncryption, openAccountsMetadata: openAccountManager, launch: { unlocked in
@@ -513,7 +513,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private func launchAfterUnlock(accountManager: AccountManager<TelegramAccountManagerTypes>, databaseKey unlocked: DeviceSpecificEncryptionParameters, appEncryption: AppEncryptionParameters) -> AppEncryptionStatus {
         let rootPath = containerUrl!
-        let parameters: ValueBoxEncryptionParameters
+        let parameters: EngineValueBoxEncryptionParameters
         switch prepareDatabaseKeyLaunch(rootPath: rootPath, unlocked: unlocked, rotate: { databaseKeyAfterUnlock(appEncryption, unlocked: $0) }) {
         case let .blocked(status):
             Logger.shared.log("DatabaseKey", "launch blocked: no account database opens with the unlocked key, \(status.rawValue)")
@@ -553,7 +553,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         return .ok
     }
 
-    private func startDatabaseKeyRotationFinisher(encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
+    private func startDatabaseKeyRotationFinisher(encryptionParameters: EngineValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
         guard encryptionParameters.previous != nil, self.databaseKeyRotation == nil else {
             return
         }
@@ -585,7 +585,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private(set) var language: AppLanguage!
     private weak var coldStartLock: ModalPresentable?
 
-    private func launchApp(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
+    private func launchApp(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: EngineValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
         currentApplicationContext = nil
         LaunchTimeline.mark("launchApp.begin")
         armCrashMarker(folder: containerUrl)
@@ -646,7 +646,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private func finishLaunchApp(
         accountManager: AccountManager<TelegramAccountManagerTypes>,
-        encryptionParameters: ValueBoxEncryptionParameters,
+        encryptionParameters: EngineValueBoxEncryptionParameters,
         appEncryption: AppEncryptionParameters,
         rootPath: String,
         window: Window,
@@ -686,7 +686,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         observePresence(sharedApplicationContext, window: window)
     }
 
-    private func makeSharedContext(_ accountManager: AccountManager<TelegramAccountManagerTypes>, _ encryptionParameters: ValueBoxEncryptionParameters,
+    private func makeSharedContext(_ accountManager: AccountManager<TelegramAccountManagerTypes>, _ encryptionParameters: EngineValueBoxEncryptionParameters,
                                    _ appEncryption: AppEncryptionParameters, _ rootPath: String) -> SharedAccountContext {
         _ = Configuration.value(for: .source)
         let application = Platform.current.application
@@ -802,7 +802,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         LaunchTimeline.mark("context.rootViewAdded")
         context.runLaunchAction()
         #if !APP_STORE
-        services.observeUpdater(context.context.account.postbox, primary: context.context)
+        services.observeUpdater(context.context)
         #endif
         let unlocked = coldStartUnlockedWithPasscode.swap(false)
         if let url = pendingURL { processURL(url, receivedWhileLocked: unlocked) }
@@ -833,7 +833,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         revealLaunchWindow()
         if let url = pendingURL { processURL(url) }
         #if !APP_STORE
-        services.observeUpdater(context.account.postbox, primary: nil)
+        services.observeUpdater(context.account)
         #endif
     }
 
@@ -1131,7 +1131,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         LoomDeveloperHooks.shutdownTools()
         #endif
         stopServices()
-        MediaBoxPlaintextLeaseStore.shared.purgeAll()
+        TelegramEngine.purgePlaintextMediaCopies()
         disarmCrashMarker()
         if let containerUrl = self.containerUrl, !refusedProfile {
             clearCrashMarker(folder: containerUrl)

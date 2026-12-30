@@ -1,6 +1,5 @@
 import Foundation
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -29,7 +28,7 @@ public struct LaunchSettings: Codable, Equatable {
 public enum AppUpdateMessage {
     public static let entityType: MessageTextEntityType.CustomEntityType = 2
 
-    public static func text(of message: Message) -> String? {
+    public static func text(of message: EngineRawMessage) -> String? {
         guard message.id.peerId == servicePeerId, message.id.namespace == Namespaces.Message.Local, message.media.isEmpty,
               let newline = message.text.firstIndex(of: "\n") else { return nil }
         let entities = message.textEntitiesAttribute?.entities ?? []
@@ -40,29 +39,29 @@ public enum AppUpdateMessage {
         return message.text
     }
 
-    public static func storeMessage(text: String, timestamp: Int32 = Int32(Date().timeIntervalSince1970)) -> StoreMessage {
-        let attributes: [MessageAttribute] = appUpdateHeaderRange(text).map { range in
+    public static func localMessage(text: String, timestamp: Int32 = Int32(Date().timeIntervalSince1970)) -> EngineLocalMessage {
+        let attributes: [EngineMessage.Attribute] = appUpdateHeaderRange(text).map { range in
             [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: range, type: .Bold), MessageTextEntity(range: range, type: .Custom(type: entityType))])]
         } ?? []
-        return StoreMessage(peerId: servicePeerId, namespace: Namespaces.Message.Local, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: servicePeerId, text: text, attributes: attributes, media: [])
+        return EngineLocalMessage(peerId: servicePeerId, timestamp: timestamp, authorId: servicePeerId, flags: [.Incoming], text: text, attributes: attributes)
     }
 }
 
 public extension SharedAccountContextProtocol {
-    var activeAccountPostboxes: Signal<[Postbox], NoError> { activeAccounts |> map { $0.accounts.map(\.1.postbox) } }
+    var activeAccountEngines: Signal<[TelegramEngine], NoError> { activeAccounts |> map { $0.accounts.map { TelegramEngine(account: $0.1) } } }
 }
 
-public func addAppUpdateText(_ postbox: Postbox, applyText: String?) -> Signal<Never, NoError> {
-    postbox.updateSetting(ApplicationSpecificPreferencesKeys.launchSettings, default: .defaultSettings) { (current: LaunchSettings) in
+public func addAppUpdateText(_ engine: TelegramEngine, applyText: String?) -> Signal<Never, NoError> {
+    engine.updateSetting(ApplicationSpecificPreferencesKeys.launchSettings, default: .defaultSettings) { (current: LaunchSettings) in
         LaunchSettings(applyText: applyText, previousText: current.previousText, navigation: current.navigation)
     } |> ignoreValues
 }
 
-public func installAppUpdate(version: String, notes: String, withNotes: Bool = true, accounts: Signal<[Postbox], NoError>, timeout: Double = 2.0, install: @escaping () -> Void) {
+public func installAppUpdate(version: String, notes: String, withNotes: Bool = true, accounts: Signal<[TelegramEngine], NoError>, timeout: Double = 2.0, install: @escaping () -> Void) {
     guard withNotes, !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return install() }
     let text = L.appUpdate.updatedTo(version.lowercased()) + "\n\n" + notes
-    let save = accounts |> take(1) |> mapToSignal { postboxes -> Signal<Never, NoError> in
-        combineLatest(postboxes.map { addAppUpdateText($0, applyText: text) }) |> ignoreValues
+    let save = accounts |> take(1) |> mapToSignal { engines -> Signal<Never, NoError> in
+        combineLatest(engines.map { addAppUpdateText($0, applyText: text) }) |> ignoreValues
     }
     _ = (save |> SwiftSignalKit.timeout(timeout, queue: .mainQueue(), alternate: .complete()) |> deliverOnMainQueue).start(completed: install)
 }
@@ -71,14 +70,14 @@ func appUpdateHeaderRange(_ text: String) -> Range<Int>? {
     text.firstIndex(of: "\n").map { 0 ..< text[..<$0].utf16.count }
 }
 
-public func applyUpdateTextIfNeeded(_ postbox: Postbox) -> Signal<Never, NoError> {
-    postbox.transaction { transaction in
-        guard var settings = transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self),
-              let applyText = settings.applyText else { return }
+public func applyUpdateTextIfNeeded(_ engine: TelegramEngine) -> Signal<Never, NoError> {
+    engine.messages.insertLocalMessages(updatingPreference: ApplicationSpecificPreferencesKeys.launchSettings) { entry in
+        guard var settings = entry?.get(LaunchSettings.self), let applyText = settings.applyText else { return nil }
         settings.applyText = nil
-        defer { transaction.setPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings, value: PreferencesEntry(settings)) }
-        if let index = applyText.firstIndex(of: "\n"), let previous = settings.previousText, let prevIndex = previous.firstIndex(of: "\n"), applyText[index...] == previous[prevIndex...] { return }
-        _ = transaction.addMessages([AppUpdateMessage.storeMessage(text: applyText)], location: .UpperHistoryBlock)
+        if let index = applyText.firstIndex(of: "\n"), let previous = settings.previousText, let prevIndex = previous.firstIndex(of: "\n"), applyText[index...] == previous[prevIndex...] {
+            return ([], EnginePreferencesEntry(settings))
+        }
         settings.previousText = applyText
-    } |> ignoreValues
+        return ([AppUpdateMessage.localMessage(text: applyText)], EnginePreferencesEntry(settings))
+    }
 }

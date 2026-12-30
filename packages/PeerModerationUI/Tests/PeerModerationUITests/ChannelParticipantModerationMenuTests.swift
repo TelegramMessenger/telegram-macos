@@ -1,7 +1,6 @@
 import InputDataUI
 import XCTest
 import Foundation
-import LoomCore
 import LoomUI
 import PlatformServices; import FoundationUtils; import Colors
 import TelegramCore

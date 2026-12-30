@@ -4,7 +4,7 @@ import Foundation; import PlatformServices
 import ChatHistoryModel
 import LoomUI
 import HostedRows
-import LoomCore; import FoundationUtils
+import FoundationUtils
 
 enum ChatLoomDrawnRegionActions {
     @discardableResult

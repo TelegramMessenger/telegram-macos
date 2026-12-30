@@ -42,13 +42,31 @@ def write(path, data):
         f.write(data)
 
 
-def save_edit(path, original, edited):
-    write(path, edited)
-    return path, original, edited
-
-
-def restore(path, original, edited):
+def probe_site(path):
+    root = Path(REPO).resolve()
+    supplied = Path(path)
+    if supplied.is_absolute() or supplied.drive:
+        raise ValueError("--site must be a checkout-relative file")
     try:
+        resolved = (root / supplied).resolve(strict=True)
+        relative = resolved.relative_to(root)
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError("--site must resolve to a file inside this checkout") from None
+    if not resolved.is_file():
+        raise ValueError("--site must resolve to a file inside this checkout")
+    return str(relative)
+
+
+def save_edit(path, original, edited):
+    target = Path(REPO, path).resolve(strict=True)
+    write(path, edited)
+    return path, original, edited, target
+
+
+def restore(path, original, edited, target):
+    try:
+        if Path(REPO, path).resolve(strict=True) != target:
+            raise SystemExit(f"{path} now resolves to another file. Skipping undo. Check for a leftover probe.")
         current = read(path)
     except FileNotFoundError:
         raise SystemExit(f"{path} disappeared during the build. Skipping undo.") from None
@@ -361,6 +379,11 @@ def main():
         manifest = os.path.join(REPO, "packages", args.xcode_package, "Package.swift")
         if not re.fullmatch(r"[\w-]+", args.xcode_package) or not os.path.isfile(manifest):
             parser.error("expected a package name under packages/")
+    if args.site and args.scenario in ("body", "public", "internal"):
+        try:
+            args.site[0] = probe_site(args.site[0])
+        except ValueError as error:
+            parser.error(str(error))
     folder = args.dd if MAC else args.engine
     if not folder:
         parser.error("--dd is needed on the Mac" if MAC else "--engine is needed on Linux and Windows")
@@ -392,6 +415,13 @@ def run_scenario(args, folder, cancellation=None):
     for number in range(args.runs):
         if cancellation:
             cancellation.check()
+        if args.site and args.scenario in ("body", "public", "internal"):
+            try:
+                current = probe_site(args.site[0])
+            except ValueError as error:
+                sys.exit(str(error))
+            if current != args.site[0]:
+                sys.exit("--site now resolves to another file; refusing to edit it")
         saved = apply_edit(args.scenario, args.module, args.site)
         results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg, args.xcode_package, saved, cancellation))
         if saved:

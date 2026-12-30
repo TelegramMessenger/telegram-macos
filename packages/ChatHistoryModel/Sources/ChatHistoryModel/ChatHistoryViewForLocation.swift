@@ -6,7 +6,6 @@ import InputDataUI
 import PlatformServices
 import SwiftSignalKit
 import LoomCore
-import LoomUI
 import ChatModeTypes
 import TelegramContext
 import TelegramUtils

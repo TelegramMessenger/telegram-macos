@@ -6,7 +6,6 @@ import InputTextView
 import LoomCore
 import LoomUI
 import ChatModeTypes
-import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -23,7 +22,7 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
         presentationDocument.format(.string(source))?.asString ?? L.voiceOver.chatMessage
     }
 
-    let renderedMessage: Message
+    let renderedMessage: EngineRawMessage
     let isBubbled: Bool
     let historyChannelCommentButton: Bool?
     let textLayout: ChatResizableLabel
@@ -64,7 +63,7 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
                                               interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
     }
 
-    static func summary(for message: Message, restrictedText: String?, album: [Message] = [], loadingStory: Bool = false) -> String {
+    static func summary(for message: EngineRawMessage, restrictedText: String?, album: [EngineRawMessage] = [], loadingStory: Bool = false) -> String {
         let richText = message.attributes.lazy.compactMap { $0 as? RichTextMessageAttribute }.first
         let secret = message.containsSecretMedia
         let facts = (restrictedText != nil ? 1 : 0) | (loadingStory ? 2 : 0) | (secret ? 4 : 0) | (!message.text.isEmpty ? 8 : 0)
@@ -129,7 +128,7 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
         if size.width > 0 { _ = makeSize(size.width, oldWidth: 0) }
     }
 
-    private static func visibleLinks(in text: String, message: Message) -> [MessageTextEntity] {
+    private static func visibleLinks(in text: String, message: EngineRawMessage) -> [MessageTextEntity] {
         let (shown, entities) = message.shownText
         guard !entities.isEmpty else { return [] }
         let original = shown as NSString
@@ -160,10 +159,10 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
     }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != renderedMessage.id }
 
-    var message: Message? { renderedMessage }
-    var messages: [Message] { entry.messages }
-    var firstMessage: Message? { entry.firstMessage }
-    var lastMessage: Message? { messages.last }
+    var message: EngineRawMessage? { renderedMessage }
+    var messages: [EngineRawMessage] { entry.messages }
+    var firstMessage: EngineRawMessage? { entry.firstMessage }
+    var lastMessage: EngineRawMessage? { messages.last }
     var itemType: ChatItemType {
         if case let .groupedPhotos(entries, _) = entry, let type = entries.first?.itemType { return type }
         return entry.itemType ?? .Full(rank: nil, rankType: .none, header: .normal)

@@ -706,6 +706,22 @@ test "a row says who wrote the last message, its text and its date after the nam
     expect(chatSpoken(["spoken": "", "date": ""]) == "")
 }
 
+test "a row says that the last message is yours and whether it was sent and seen" {
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["id": "ada", "kind": "chat", "chatType": "private", "title": "Ada", "avatar": "peer:1", "topicIcon": "", "badge": "", "typing": "", "date": "12:04", "senderName": "", "spoken": "See you at nine",
+         "text": [["text": "See you at nine"]], "tags": [], "outgoingRead": true]
+    ]])
+    expect(chatSpoken(rows.rest[0]) == "Your message, Seen by recipient, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "outgoingRead": false]) == "Your message, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "sending": true]) == "Your message, Sending, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "failed": true]) == "Your message, Failed to send, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "chatType": "group", "senderName": "You"]) == "You, Seen by recipients, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "chatType": "broadcast", "senderName": "News"]) == "Your message, See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "dateContext": ["hasDraft": true]]) == "See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "outgoingRead": nil]) == "See you at nine, 12:04")
+    expect(chatSpoken([...rows.rest[0], "topics": true]) == "12:04")
+}
+
 test "only the Desktop list menu can start chat selection" {
     set(tokens: [:])
     expect(count(where(listRowMenu(["kind": "chat", "peer": true, "folders": [], "cloudSounds": []], "row"), "title", "Select chats")) == 0)

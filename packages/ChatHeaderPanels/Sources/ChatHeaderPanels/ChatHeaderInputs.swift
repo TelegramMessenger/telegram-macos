@@ -5,7 +5,6 @@ import ChatPermissions
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import LoomCore
 import TelegramContext
 import TelegramCore
 import TelegramUtils

@@ -768,11 +768,11 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
 
     private var sendingBatch: ChatSendingBatch {
-        return ChatSendingBatch(text: inputForSending.inputText, forwardGroups: interfaceState.forwardMessages.map(\.groupingKey))
+        ChatSendingBatch(text: inputForSending.inputText, forwardGroups: interfaceState.forwardIdsForSending.isEmpty ? [] : interfaceState.forwardMessages.map(\.groupingKey))
     }
 
     public var slowModeMultipleLocked: Bool {
-        return slowMode != nil && sendingBatch.slowModeRefusal != nil
+        slowMode != nil && (interfaceState.forwardMessages.count < interfaceState.forwardIdsForSending.count || sendingBatch.slowModeRefusal != nil)
     }
     
     public var slowModeErrorText: String? {
@@ -786,16 +786,12 @@ public final class ChatPresentationInterfaceState: Equatable {
         }
     }
     
-    public var abilityToSend:Bool {
-        if state == .normal {
-            if let suggestPost = interfaceState.suggestPost, suggestPost.amount == nil { return false }
-            if slowMode?.hasLocked == true || slowModeMultipleLocked { return false }
-            return !interfaceState.forwardMessageIds.isEmpty || sendingBatch.hasText
-        } else if let editState = interfaceState.editState {
-            return editState.hasCaptionedMedia || !effectiveInput.inputText.isEmpty
+    public var abilityToSend: Bool {
+        guard state == .normal else {
+            return interfaceState.editState.map { $0.hasCaptionedMedia || !$0.inputState.inputText.isEmpty } ?? false
         }
-        
-        return false
+        if let suggestPost = interfaceState.suggestPost, suggestPost.amount == nil { return false }
+        return slowMode?.hasLocked != true && !slowModeMultipleLocked && (!interfaceState.forwardIdsForSending.isEmpty || sendingBatch.hasText)
     }
     
     public var effectiveInput:ChatTextInputState {

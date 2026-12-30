@@ -1,17 +1,19 @@
 import InAppSettings
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
 import TelegramUtils
 
 extension TelegramEngine {
-    func searchLoadedPeer(_ id: PeerId) -> Signal<Peer, NoError> { data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { peer -> Signal<Peer, NoError> in peer.map { .single($0._asPeer()) } ?? .complete() } |> take(1) }
+    func searchLoadedPeer(_ id: EnginePeer.Id) -> Signal<EngineRawPeer, NoError> { data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { peer -> Signal<EngineRawPeer, NoError> in peer.map { .single($0._asPeer()) } ?? .complete() } |> take(1) }
 
-    func searchPeerViews(_ ids: [PeerId]) -> Signal<[PeerView], NoError> { combineLatest(ids.map { account.postbox.peerView(id: $0) }) }
+    func searchPeerViews(_ ids: [EnginePeer.Id]) -> Signal<[EngineRawPeerView], NoError> { combineLatest(ids.map(loomProfileView(peerId:))) }
 
-    func searchPeersInGroup(_ peers: [EngineRenderedPeer], group: PeerGroupId) -> Signal<[EngineRenderedPeer], NoError> {
-        return account.postbox.transaction { tx in peers.filter { tx.getPeerChatListInclusion($0.peerId).groupId == group } }
+    func searchPeersInGroup(_ peers: [EngineRenderedPeer], group: EnginePeerGroupId) -> Signal<[EngineRenderedPeer], NoError> {
+        let target = EngineChatList.Group(group)
+        return data.get(EngineDataMap(peers.map { TelegramEngine.EngineData.Item.Messages.ChatListGroup(id: $0.peerId) })) |> map { groups in
+            peers.filter { (groups[$0.peerId] ?? nil) == target }
+        }
     }
 
     func searchChatListItems(_ location: ChatListControllerLocation, loaded: Bool) -> Signal<[EngineChatList.Item], NoError> {
@@ -19,7 +21,7 @@ extension TelegramEngine {
         return (loaded ? view |> filter { !$0.list.isLoading } : view) |> take(1) |> map { $0.list.items }
     }
 
-    func searchUnreadBadges(_ peers: [(PeerId, Peer?)], requiresMembership: Bool) -> Signal<[PeerId: UnreadSearchBadge], NoError> {
+    func searchUnreadBadges(_ peers: [(EnginePeer.Id, EngineRawPeer?)], requiresMembership: Bool) -> Signal<[EnginePeer.Id: UnreadSearchBadge], NoError> {
         guard !peers.isEmpty else { return .single([:]) }
         let ids = peers.map(\.0)
         let handleThreads = peers.map { $0.1.map(peerIsChannelForum) == true }
@@ -34,7 +36,7 @@ extension TelegramEngine {
             let (stored, counts, global) = facts
             let defaults = PeerMuteRules.Defaults(global)
             let serverNow = PeerMuteRules.serverNow(timeDifference: difference)
-            var badges: [PeerId: UnreadSearchBadge] = [:]
+            var badges: [EnginePeer.Id: UnreadSearchBadge] = [:]
             for (id, handleThreads) in zip(ids, handleThreads) {
                 let peer = (stored[id] ?? nil)?._asPeer()
                 guard handleThreads == (peer.map(peerIsChannelForum) == true), let count = counts[id], count > 0 else { continue }
@@ -48,14 +50,14 @@ extension TelegramEngine {
         }
     }
 
-    func searchUnreadBadges(_ peerViews: [PeerView]) -> Signal<[PeerId: UnreadSearchBadge], NoError> {
+    func searchUnreadBadges(_ peerViews: [EngineRawPeerView]) -> Signal<[EnginePeer.Id: UnreadSearchBadge], NoError> {
         let countItems = peerViews.map {
             TelegramEngine.EngineData.Item.Messages.PeerUnreadCount(id: $0.peerId, handleThreads: peerViewMainPeer($0).map(peerIsChannelForum) == true)
         }
         let difference = account.network.globalTimeDifference
         return data.subscribe(EngineDataMap(countItems), TelegramEngine.EngineData.Item.NotificationSettings.Global()) |> map { counts, global in
             let defaults = PeerMuteRules.Defaults(global), serverNow = PeerMuteRules.serverNow(timeDifference: difference)
-            var unread: [PeerId: UnreadSearchBadge] = [:]
+            var unread: [EnginePeer.Id: UnreadSearchBadge] = [:]
             for peerView in peerViews {
                 if let count = counts[peerView.peerId], count > 0 {
                     unread[peerView.peerId] = searchUnreadBadge(count: Int32(count), settings: peerView.notificationSettings as? TelegramPeerNotificationSettings, peer: peerViewMainPeer(peerView), defaults: defaults, serverNow: serverNow)
@@ -65,8 +67,8 @@ extension TelegramEngine {
         }
     }
 
-    func storeSearchPeer(_ peer: Peer) -> Signal<PeerId, NoError> {
-        peers.ensurePeerIsLocallyAvailable(peer: EnginePeer(peer)) |> map { stored -> PeerId in
+    func storeSearchPeer(_ peer: EngineRawPeer) -> Signal<EnginePeer.Id, NoError> {
+        peers.ensurePeerIsLocallyAvailable(peer: EnginePeer(peer)) |> map { stored -> EnginePeer.Id in
             if case let .legacyGroup(group) = stored, let migrationReference = group.migrationReference {
                 return migrationReference.peerId
             }
@@ -74,57 +76,47 @@ extension TelegramEngine {
         }
     }
 
-    func searchCombinedReadStateIsUnread(_ peerId: PeerId) -> Signal<Bool, NoError> {
-        account.postbox.transaction { $0.getCombinedPeerReadState(peerId)?.isUnread ?? false }
+    func searchCombinedReadStateIsUnread(_ peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
+        data.get(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: peerId, handleThreads: false)) |> map(\.isUnread)
     }
 
-    func searchPeerFolderState(_ peerId: PeerId, fallbackPeer: EnginePeer?, readCounters: EnginePeerReadCounters, communityCategories: [PeerId: ChatListFilterPeerCategories], timestamp: Int32) -> Signal<(EnginePeer, SearchPeerFolderState)?, NoError> {
-        account.postbox.transaction { transaction -> (EnginePeer, SearchPeerFolderState)? in
-            guard let peer = transaction.getPeer(peerId) ?? fallbackPeer?._asPeer() else { return nil }
-            return (EnginePeer(peer), searchPeerFolderFacts(transaction, peer: peer, peerId: peerId, readCounters: readCounters, communityCategories: communityCategories, timestamp: timestamp).folders)
+    func searchPeerFolderState(_ peerId: EnginePeer.Id, fallbackPeer: EnginePeer?, readCounters: EnginePeerReadCounters, communityCategories: [EnginePeer.Id: ChatListFilterPeerCategories], timestamp: Int32) -> Signal<(EnginePeer, SearchPeerFolderState)?, NoError> {
+        searchPeerFolderFacts(peerId, fallbackPeer: fallbackPeer, readCounters: readCounters, communityCategories: communityCategories, timestamp: timestamp) |> map { $0.map { ($0.peer, $0.folders) } }
+    }
+
+    func searchPeerMenuSnapshot(_ peer: EnginePeer, canPin: Bool, readCounters: EnginePeerReadCounters, communityCategories: [EnginePeer.Id: ChatListFilterPeerCategories], timestamp: Int32) -> Signal<SearchPeerContextMenuSnapshot, NoError> {
+        let peerId = peer.id, isSelf = peerId == account.peerId
+        return searchPeerFolderFacts(peerId, fallbackPeer: peer, readCounters: readCounters, communityCategories: communityCategories, timestamp: timestamp) |> mapToSignal { [peers] facts in
+            guard let facts else { return .complete() }
+            return peers.getPinnedItemIds(location: .group(facts.folders.pinGroupId)) |> map { pinned in
+                let state = SearchPeerMenuState(canOpenProfile: !isSelf, canManageChat: !isSelf && facts.hasChatIndex, canPin: canPin, isMuted: facts.isMuted, isPinned: pinned.contains(.peer(peerId)))
+                return SearchPeerContextMenuSnapshot(peer: facts.peer, state: state, notificationPeerId: facts.notificationPeerId, folders: facts.folders)
+            }
         }
     }
 
-    func searchPeerMenuSnapshot(_ peer: EnginePeer, canPin: Bool, readCounters: EnginePeerReadCounters, communityCategories: [PeerId: ChatListFilterPeerCategories], timestamp: Int32) -> Signal<SearchPeerContextMenuSnapshot, NoError> {
-        let accountPeerId = account.peerId
-        return account.postbox.transaction { transaction -> SearchPeerContextMenuSnapshot in
-            let peerId = peer.id
-            let currentPeer = transaction.getPeer(peerId) ?? peer._asPeer()
-            let facts = searchPeerFolderFacts(transaction, peer: currentPeer, peerId: peerId, readCounters: readCounters, communityCategories: communityCategories, timestamp: timestamp)
-            let isSelf = peerId == accountPeerId
-            let state = SearchPeerMenuState(
-                canOpenProfile: !isSelf,
-                canManageChat: !isSelf && facts.chatIndex != nil,
-                canPin: canPin,
-                isMuted: facts.isMuted,
-                isPinned: transaction.getPinnedItemIds(groupId: facts.folders.pinGroupId).contains(.peer(peerId))
-            )
-            return SearchPeerContextMenuSnapshot(peer: EnginePeer(currentPeer), state: state, notificationPeerId: facts.notificationPeerId, folders: facts.folders)
-        }
-    }
-
-    func searchSavedThreadIsPinned(_ peerId: PeerId, threadId: Int64) -> Signal<Bool, NoError> {
+    func searchSavedThreadIsPinned(_ peerId: EnginePeer.Id, threadId: Int64) -> Signal<Bool, NoError> {
         peers.getForumChannelPinnedTopics(id: peerId) |> map { $0.contains(threadId) }
     }
+
+    private func searchPeerFolderFacts(_ peerId: EnginePeer.Id, fallbackPeer: EnginePeer?, readCounters: EnginePeerReadCounters, communityCategories: [EnginePeer.Id: ChatListFilterPeerCategories], timestamp: Int32) -> Signal<(peer: EnginePeer, notificationPeerId: EnginePeer.Id, isMuted: Bool, hasChatIndex: Bool, folders: SearchPeerFolderState)?, NoError> {
+        let item = TelegramEngine.EngineData.Item.self
+        return data.get(item.Peer.Peer(id: peerId), item.Messages.ChatListIndex(id: peerId), item.Messages.ChatListGroup(id: peerId), item.NotificationSettings.Global()) |> mapToSignal { [self] storedPeer, chatIndex, chatGroup, global in
+            guard let peer = storedPeer ?? fallbackPeer else { return .single(nil) }
+            let notificationPeerId = searchPeerNotificationPeerId(peer)
+            return combineLatest(
+                data.get(item.Peer.StoredNotificationSettings(id: notificationPeerId), item.Peer.IsContact(id: notificationPeerId)),
+                account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: peerId, threadId: nil) |> take(1)
+            ) |> map { peerData, counters in
+                let raw = peer._asPeer()
+                let isMuted = PeerMuteRules.isMuted(peerData.0?._asNotificationSettings(), byDefault: raw is TelegramCommunity ? true : PeerMuteRules.Defaults(global).isMuted(raw), serverNow: timestamp)
+                let folders = SearchPeerFolderState(groupId: chatGroup?._asGroup(), isMuted: isMuted, isUnread: readCounters.isUnread, isContact: peerData.1, hasUnreadMention: counters.mentionCount > 0, communityCategories: communityCategories)
+                return (peer, notificationPeerId, isMuted, chatIndex != nil, folders)
+            }
+        }
+    }
 }
 
-private func searchPeerFolderFacts(_ transaction: Transaction, peer: Peer, peerId: PeerId, readCounters: EnginePeerReadCounters, communityCategories: [PeerId: ChatListFilterPeerCategories], timestamp: Int32) -> (notificationPeerId: PeerId, isMuted: Bool, chatIndex: (PeerGroupId, ChatListIndex)?, folders: SearchPeerFolderState) {
-    let chatIndex = transaction.getPeerChatListIndex(peerId)
-    let notificationPeerId = searchPeerNotificationPeerId(EnginePeer(peer))
-    let settings = transaction.getPeerNotificationSettings(id: notificationPeerId) as? TelegramPeerNotificationSettings
-    let isMuted = PeerMuteRules.isMuted(settings, byDefault: !transaction.getGlobalNotificationSettings().defaultIncludePeer(peer), serverNow: timestamp)
-    let mentionCount = transaction.getMessageCounterStats(MessageCounterKey(peerId: peerId, threadId: nil, kind: .mention))?.count ?? 0
-    let folders = SearchPeerFolderState(
-        groupId: chatIndex?.0 ?? transaction.getPeerChatListInclusion(peerId).groupId,
-        isMuted: isMuted,
-        isUnread: readCounters.isUnread,
-        isContact: transaction.isPeerContact(peerId: notificationPeerId),
-        hasUnreadMention: mentionCount > 0,
-        communityCategories: communityCategories
-    )
-    return (notificationPeerId, isMuted, chatIndex, folders)
-}
-
-func searchUnreadBadge(count: Int32, settings: TelegramPeerNotificationSettings?, peer: Peer?, defaults: PeerMuteRules.Defaults, serverNow: Int32) -> UnreadSearchBadge {
+func searchUnreadBadge(count: Int32, settings: TelegramPeerNotificationSettings?, peer: EngineRawPeer?, defaults: PeerMuteRules.Defaults, serverNow: Int32) -> UnreadSearchBadge {
     PeerMuteRules.isMuted(settings, peer: peer, defaults: defaults, serverNow: serverNow) ? .muted(count) : .unmuted(count)
 }

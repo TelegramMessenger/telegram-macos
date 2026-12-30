@@ -1,6 +1,6 @@
 import XCTest
 import ChatHistoryModel
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
+import PlatformServices; import LoomSignalBridge; import Colors
 @testable import ChatUI
 
 final class ChatReferenceLoadingTests: ChatUITestCase {

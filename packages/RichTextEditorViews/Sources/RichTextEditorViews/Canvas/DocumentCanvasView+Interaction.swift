@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Foundation; import PlatformServices
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {

@@ -286,6 +286,12 @@ def helper_manifest(path, version):
     return path
 
 
+def helper_flags(name):
+    if SYSTEM == "Windows" and name == "loom-app-host" and "--disable-build-manifest-caching" not in HELPER_FLAGS:
+        return [*HELPER_FLAGS, "--disable-build-manifest-caching"]
+    return HELPER_FLAGS
+
+
 def fingerprint(sources, version, name, linked, ready=None, observations=None, pool=None):
     try:
         manifests, folders, resources, swift_folders = sources.result()
@@ -350,7 +356,7 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
             return files
 
         environment = os.environ | HELPER_ENVIRONMENT
-        options = (version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked))
+        options = (version, SYSTEM, platform.machine(), helper_flags(name), {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked))
         raw = stamp.digest(paths, *options, read=read_raw)
         if not raw or ready is None:
             return raw
@@ -493,7 +499,7 @@ def build_helper(package, name, ready, jobs):
     program = built / PROGRAM(name)
     forget_older(program)
     with short_folder(shared) as short:
-        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **HELPER_ENVIRONMENT)
+        run("swift", "build", "--product", name, *short, *helper_flags(name), "--jobs", jobs, cwd=folder, **HELPER_ENVIRONMENT)
     check_executable(program)
     if ready.exists():
         shutil.rmtree(ready)
@@ -529,13 +535,16 @@ def bundles_ready(ready):
 
 
 def check_helpers(ready):
-    known = fingerprints(ready=ready)
+    window = saved_window_library(ready)
+    with helper_window_library(window):
+        known = fingerprints(ready=ready)
     libraries = [name for script, name, sources, inside in HELPER_LIBRARIES if not rust_library(script, name, sources, inside=inside, build=False)]
     bundles = bundles_ready(ready)
     missing = libraries + [name for (_, name), one in known.items() if not bundles or not is_ready(ready / name, name, one)]
     if missing:
         first = f"Remove {', '.join(map(str, sorted(UNRECORDED)))}, which nothing says what it was built from, and run" if UNRECORDED else "Run"
         sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. {first} build.py once without it")
+    return window
 
 
 @contextmanager
@@ -573,9 +582,42 @@ def helper_cache_lock(ready):
             yield
 
 
-def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers", *, libraries=HELPER_LIBRARIES):
-    with helper_cache_lock(ready):
-        return build_helpers_locked(output, jobs, ready, libraries)
+@contextmanager
+def helper_window_library(library):
+    if library is None:
+        yield
+        return
+    previous = os.environ.get("LOOM_HOST_LIBRARY")
+    os.environ["LOOM_HOST_LIBRARY"] = library
+    try:
+        yield
+    finally:
+        if previous is None:
+            del os.environ["LOOM_HOST_LIBRARY"]
+        else:
+            os.environ["LOOM_HOST_LIBRARY"] = previous
+
+
+def saved_window_library(ready):
+    if SYSTEM != "Windows" or "LoomApps" not in HELPERS:
+        return None
+    try:
+        library = json.loads((ready / "loom-app-host/window-library.json").read_text(encoding="utf-8"))
+        if isinstance(library, str) and Path(library).is_absolute() and (Path(library) / "loom_gpui.lib").is_file():
+            return library
+    except (OSError, ValueError):
+        pass
+    sys.exit("--only-app needs the window library used by loom-app-host. Run build.py once without --only-app")
+
+
+def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers", *, libraries=HELPER_LIBRARIES, window=None):
+    with helper_cache_lock(ready), helper_window_library(window):
+        built = build_helpers_locked(output, jobs, ready, libraries)
+        if window is not None and "LoomApps" in HELPERS:
+            record = ready / "loom-app-host/window-library.json"
+            if override_changed(record, window):
+                record_override(record, window)
+        return built
 
 
 def build_helpers_locked(output, jobs, ready, libraries):
@@ -718,15 +760,47 @@ def helper_files():
     return [*resource_bundles(PACKAGE / ".build/helpers/bundles"), GRAMMARS]
 
 
-def place_helpers(output, ready):
+def place_linux_bundles(output, ready):
+    output, ready = output.resolve(), ready.resolve()
     bundles = ready / "bundles"
-    if SYSTEM == "Linux":
-        for link in output.iterdir():
-            if link.suffix in (".bundle", ".resources") and link.is_symlink() and not link.exists() and link.resolve() == (bundles / link.name).resolve():
+    relative = Path(os.path.relpath(bundles, output))
+    current = {bundle.name for bundle in resource_bundles(bundles)}
+    previous, dangling = set(), {}
+    for link in output.iterdir():
+        if link.suffix not in (".bundle", ".resources") or not link.is_symlink():
+            continue
+        target = link.readlink()
+        if target == relative / link.name:
+            if link.name not in current:
                 link.unlink()
-        for bundle in resource_bundles(bundles):
-            if not (output / bundle.name).exists():
-                place(bundle, output)
+        elif target == bundles / link.name:
+            link.unlink()
+        elif target.is_absolute() and target.parts[-3:] == ("helpers", "bundles", link.name) and output.is_relative_to(ready.parent):
+            scratch = target.parents[2]
+            peer = scratch / link.relative_to(ready.parent)
+            try:
+                owned = peer.readlink() in (target, relative / link.name)
+            except OSError:
+                owned = False
+            if owned or (link.name in current and not link.exists()):
+                previous.add(target.parent)
+                link.unlink()
+            elif not link.exists():
+                dangling[link] = target.parent
+    for link, folder in dangling.items():
+        if folder in previous:
+            link.unlink()
+    for name in current:
+        link = output / name
+        if not link.exists():
+            if link.is_symlink():
+                link.unlink()
+            link.symlink_to(relative / name, target_is_directory=True)
+
+
+def place_helpers(output, ready):
+    if SYSTEM == "Linux":
+        place_linux_bundles(output, ready)
     elif SYSTEM == "Windows":
         place_windows_bundles(output, ready)
     for names in HELPERS.values():
@@ -901,6 +975,8 @@ def place(file, output):
                 stale = target / signature.name
                 if not os.path.lexists(signature) and stale.is_file() and not stale.is_symlink() and stale.resolve() == stale.absolute():
                     stale.unlink()
+    elif file.suffix.lower() == ".dll":
+        place_helper_file(file, output / file.name)
     else:
         shutil.copy2(file, output / file.name)
 
@@ -1072,7 +1148,7 @@ def build_client(options, engine, scratch):
             sys.exit(f"Telegram can't be built here yet:\n- {linker}\n--unchecked builds without this check")
     last.unlink(missing_ok=True)
     if options.only_app and SYSTEM != "Darwin":
-        check_helpers(helpers)
+        checked_window = check_helpers(helpers)
         calls = CALL_ENGINE / architecture()
         checked = stamp.saved(calls)
     native_library = engine_library(engine, options.jobs)
@@ -1082,6 +1158,8 @@ def build_client(options, engine, scratch):
         speech_library()
     folders, information = variables(engine, library, native_library), app_information(PACKAGE, options.configuration.capitalize())
     if options.only_app and SYSTEM != "Darwin":
+        if checked_window is not None and checked_window != folders["LOOM_HOST_LIBRARY"]:
+            sys.exit("--only-app cannot reuse loom-app-host because the window library moved. Run build.py once without --only-app")
         current, unfinished = stamp.saved(calls), (calls / stamp.UNFINISHED).is_file()
         if current != checked or unfinished:
             first = f"Set {calls} aside and run" if not current and not unfinished and (calls / "SHA256SUMS").is_file() else "Run"
@@ -1129,7 +1207,8 @@ def build_client(options, engine, scratch):
     if SYSTEM != "Darwin":
         if options.only_app:
             place_helpers(output, helpers)
-        elif not build_helpers(output, options.jobs, helpers, libraries=MEDIA_LIBRARIES):
+        elif not build_helpers(output, options.jobs, helpers, libraries=MEDIA_LIBRARIES,
+                               window=folders["LOOM_HOST_LIBRARY"] if SYSTEM == "Windows" else None):
             before = None
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)

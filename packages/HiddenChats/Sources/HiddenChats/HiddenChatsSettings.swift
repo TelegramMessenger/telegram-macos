@@ -1,5 +1,4 @@
 import Foundation
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 
@@ -199,7 +198,7 @@ public enum HiddenChatsStorage {
         return accountManager.transaction { transaction -> Void in
             transaction.updateSharedData(HiddenChatsStorage.occupancyKey, { entry in
                 let current = Set((entry?.get(HiddenSpaceOccupancy.self)?.slots ?? []).map { Int($0) })
-                return PreferencesEntry(HiddenSpaceOccupancy(slots: f(current).sorted().map { Int32($0) }))
+                return EnginePreferencesEntry(HiddenSpaceOccupancy(slots: f(current).sorted().map { Int32($0) }))
             })
         }
         |> ignoreValues
@@ -238,35 +237,33 @@ public enum HiddenChatsStorage {
         |> distinctUntilChanged
     }
 
-    public static func settings(postbox: Postbox, userId: EnginePeer.Id) -> Signal<HiddenChatsSettings, NoError> {
+    public static func settings(engine: TelegramEngine, userId: EnginePeer.Id) -> Signal<HiddenChatsSettings, NoError> {
         guard let accountManager = HiddenChatsStorage.accountManager else {
-            return HiddenChatsStorage.postboxSettings(postbox: postbox)
+            return HiddenChatsStorage.engineSettings(engine: engine)
         }
-        return HiddenChatsStorage.migrate(postbox: postbox, userId: userId, accountManager: accountManager)
+        return HiddenChatsStorage.migrate(engine: engine, userId: userId, accountManager: accountManager)
         |> mapToSignal { _ -> Signal<HiddenChatsSettings, NoError> in
             return HiddenChatsStorage.sharedSettings(accountManager: accountManager, userId: userId)
         }
     }
 
-    public static func update(postbox: Postbox, userId: EnginePeer.Id, _ f: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) -> Signal<Never, NoError> {
+    public static func update(engine: TelegramEngine, userId: EnginePeer.Id, _ f: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) -> Signal<Never, NoError> {
         guard let accountManager = HiddenChatsStorage.accountManager else {
-            return HiddenChatsStorage.updatePostbox(postbox: postbox, f)
+            return HiddenChatsStorage.updateEngine(engine: engine, f)
         }
         return accountManager.transaction { transaction -> Void in
             transaction.updateSharedData(HiddenChatsStorage.key, { entry in
                 let current = entry?.get(HiddenChatsSharedData.self) ?? HiddenChatsSharedData(entries: [])
-                return PreferencesEntry(current.updating(userId, f))
+                return EnginePreferencesEntry(current.updating(userId, f))
             })
         }
         |> ignoreValues
     }
 
-    private static func migrate(postbox: Postbox, userId: EnginePeer.Id, accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<Void, NoError> {
-        return postbox.transaction { transaction -> HiddenChatsSettings? in
-            return transaction.getPreferencesEntry(key: HiddenChatsStorage.key)?.get(HiddenChatsSettings.self)
-        }
-        |> mapToSignal { legacy -> Signal<Void, NoError> in
-            guard let legacy = legacy, !legacy.isEmpty else {
+    private static func migrate(engine: TelegramEngine, userId: EnginePeer.Id, accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<Void, NoError> {
+        return engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: HiddenChatsStorage.key))
+        |> mapToSignal { entry -> Signal<Void, NoError> in
+            guard let legacy = entry?.get(HiddenChatsSettings.self), !legacy.isEmpty else {
                 return .single(Void())
             }
             return accountManager.transaction { transaction -> Void in
@@ -275,31 +272,25 @@ public enum HiddenChatsStorage {
                     if current.entries.contains(where: { $0.userId == userId.toInt64() }) {
                         return entry
                     }
-                    return PreferencesEntry(current.updating(userId, { _ in legacy }))
+                    return EnginePreferencesEntry(current.updating(userId, { _ in legacy }))
                 })
             }
         }
     }
 
-    private static func postboxSettings(postbox: Postbox) -> Signal<HiddenChatsSettings, NoError> {
-        return postbox.preferencesView(keys: [HiddenChatsStorage.key])
-        |> map { view -> HiddenChatsSettings in
-            return view.values[HiddenChatsStorage.key]?.get(HiddenChatsSettings.self) ?? .empty
+    private static func engineSettings(engine: TelegramEngine) -> Signal<HiddenChatsSettings, NoError> {
+        return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: HiddenChatsStorage.key))
+        |> map { entry -> HiddenChatsSettings in
+            return entry?.get(HiddenChatsSettings.self) ?? .empty
         }
         |> distinctUntilChanged
     }
 
-    private static func updatePostbox(postbox: Postbox, _ f: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) -> Signal<Never, NoError> {
-        return postbox.transaction { transaction -> Void in
-            transaction.updatePreferencesEntry(key: HiddenChatsStorage.key, { entry in
-                let current = entry?.get(HiddenChatsSettings.self) ?? .empty
-                let updated = f(current)
-                if updated.isEmpty {
-                    return nil
-                }
-                return PreferencesEntry(updated)
-            })
+    private static func updateEngine(engine: TelegramEngine, _ f: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) -> Signal<Never, NoError> {
+        return engine.preferences.update(id: HiddenChatsStorage.key) { entry in
+            let current = entry?.get(HiddenChatsSettings.self) ?? .empty
+            let updated = f(current)
+            return updated.isEmpty ? nil : EnginePreferencesEntry(updated)
         }
-        |> ignoreValues
     }
 }

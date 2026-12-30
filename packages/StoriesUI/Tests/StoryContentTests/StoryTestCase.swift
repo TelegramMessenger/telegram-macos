@@ -3,7 +3,6 @@ import Foundation
 import LoomCompiler
 import LoomCore
 import NetworkPrimitives
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -47,16 +46,11 @@ final class StoryServer: OfflineServer {
 class StoryTestCase: XCTestCase {
     static let ownId = author(100).id
     let server = StoryServer()
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     override func tearDown() {
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
+        OfflineAccount.removeAccountDirectory(root)
         super.tearDown()
-    }
-
-    func open(_ fill: @escaping (Transaction) -> Void) throws -> Account {
-        try OfflineAccount.open(at: root.path, server: server, ownId: Self.ownId, fill).account
     }
 
     func first<T>(_ signal: Signal<T, NoError>, line: UInt = #line) throws -> T {
@@ -65,10 +59,6 @@ class StoryTestCase: XCTestCase {
         defer { disposable.dispose() }
         wait("a value", line: line) { result != nil }
         return try XCTUnwrap(result, line: line)
-    }
-
-    func read<T>(_ account: Account, _ body: @escaping (Transaction) -> T) throws -> T {
-        try first(account.postbox.transaction(body))
     }
 
     func wait(_ what: String, line: UInt = #line, until done: () -> Bool) {

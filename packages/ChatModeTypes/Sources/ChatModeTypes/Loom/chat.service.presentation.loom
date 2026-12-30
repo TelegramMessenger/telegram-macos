@@ -1,6 +1,7 @@
 import amounts from "telegram:amounts"
 import countdown from "telegram:countdown"
 import counts from "telegram:counts"
+import dates from "telegram:dates"
 
 state output = nil
 
@@ -129,6 +130,13 @@ func copyRequestExpiry(f) = f.expired || f.timestamp + f.period < f.now ? l10n("
 
 on copyRequest(f) { output = copyRequestExpiry(f) }
 
+func sharingRequestDetails(f, name) =
+    (f.disabled ? l10n("ChatService.CopyProtection.WouldLikeDisableIncludes", name) : l10n("ChatService.CopyProtection.WouldLikeEnableIncludes", name))
+    + "\n" + l10n("ChatService.CopyProtection.ForwardingMessages")
+    + "\n" + l10n("ChatService.CopyProtection.SavingPhotosVideos")
+    + "\n" + l10n("ChatService.CopyProtection.CopyingMessages")
+    + "\n" + l10n("ChatService.CopyProtection.TakingScreenshots")
+
 on copyProtection(f) {
     let name = f.byAccount ? l10n("Chat.Service.You") : f.author
     let pending = f.expired != nil
@@ -137,7 +145,7 @@ on copyProtection(f) {
         ? f.disabled ? l10n("ChatService.CopyProtection.WouldLikeDisable", name) : l10n("ChatService.CopyProtection.WouldLikeEnable", name)
         : f.disabled ? l10n("ChatService.CopyProtection.SharingDisabled", name) : l10n("ChatService.CopyProtection.SharingEnabled", name)
     let canAnswer = pending && f.privateChat && f.incoming && !f.byAccount
-    output = expiry != nil ? ["text": expiry] : ["text": text, "name": name,
+    output = expiry != nil ? ["text": expiry] : ["text": text, "name": name, "details": pending ? sharingRequestDetails(f, name) : nil,
         "request": canAnswer ? f.disabled : nil, "accept": canAnswer ? f.disabled : nil, "reject": canAnswer ? f.previous : nil]
 }
 
@@ -430,6 +438,49 @@ on suggestedPostRefund(f) {
     output = !f.userInitiated ? l10n("Chat.Service.SuggestPost.Refunded.Deleted")
         : f.monoforum && f.canManageLinked ? l10n("Chat.Service.SuggestPost.Refunded.Other")
         : l10n("Chat.Service.SuggestPost.Refunded.User")
+}
+
+func postDate(timestamp) = dates.dateWithoutYear(timestamp)
+
+func approvedPostText(f) {
+    let ton = f.currency == "ton"
+    return join(filter([
+        f.date == nil ? "" : f.canManage ? l10n("Chat.Service.SuggestPost.Status.Publish.Outgoing", f.peer, postDate(f.date))
+            : l10n("Chat.Service.SuggestPost.Status.Publish.Incoming", f.peer, postDate(f.date)),
+        f.amount == nil ? "" : f.canManage ? l10n("Chat.Service.SuggestPost.Status.Charge.Outgoing", f.amount)
+            : l10n("Chat.Service.SuggestPost.Status.Charge.Incoming", f.amount),
+        f.amount == nil ? "" : ton ? l10n("Chat.Service.SuggestPost.Status.Release.Ton", f.peer)
+            : f.canManage ? l10n("Chat.Service.SuggestPost.Status.Release.Outgoing", f.peer)
+            : l10n("Chat.Service.SuggestPost.Status.Release.Incoming", f.peer),
+        f.amount == nil ? ""
+            : f.canManage ? ton ? l10n("Chat.Service.SuggestPost.Status.RefundCondition.Outgoing.Ton", f.peer)
+                : l10n("Chat.Service.SuggestPost.Status.RefundCondition.Outgoing", f.peer)
+            : ton ? l10n("Chat.Service.SuggestPost.Status.RefundCondition.Ton", f.peer)
+            : l10n("Chat.Service.SuggestPost.Status.RefundCondition", f.peer)
+    ], line => line != ""), "\n\n")
+}
+
+func unpaidPostText(f) = f.canManage
+    ? f.currency == "ton" ? l10n("Chat.Service.SuggestPost.Status.Rejected.Outgoing.LowBalance.Ton", f.peer)
+        : l10n("Chat.Service.SuggestPost.Status.Rejected.Outgoing.LowBalance", f.peer)
+    : f.currency == "ton" ? l10n("Chat.Service.SuggestPost.Status.Rejected.Incoming.LowBalance.Ton", f.peer)
+        : l10n("Chat.Service.SuggestPost.Status.Rejected.Incoming.LowBalance", f.peer)
+
+func rejectedPostText(f) {
+    let comment = trim(f.comment ?? "")
+    return f.incoming
+        ? comment != "" ? l10n("Chat.Service.SuggestPost.Status.Rejected.Incoming.WithComment", f.peer, comment)
+            : l10n("Chat.Service.SuggestPost.Status.Rejected.Incoming.NoComment", f.peer)
+        : comment != "" ? l10n("Chat.Service.SuggestPost.Status.Rejected.Outgoing.WithComment", comment)
+            : l10n("Chat.Service.SuggestPost.Status.Rejected.Outgoing.NoComment")
+}
+
+on suggestedPostStatus(f) {
+    let title = f.approved ? l10n("Chat.Service.SuggestPost.Status.Title")
+        : f.lowBalance ? l10n("Chat.Service.SuggestPost.Status.Rejected.LowBalanceTitle")
+        : l10n("Chat.Service.SuggestPost.Status.Rejected.Title")
+    let text = f.approved ? approvedPostText(f) : f.lowBalance ? unpaidPostText(f) : rejectedPostText(f)
+    output = "**" + title + "**" + (text != "" ? "\n\n" + text : "")
 }
 
 on noPaidMessages(f) {

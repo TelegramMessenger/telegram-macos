@@ -45,12 +45,12 @@ public func isAddressedTelegramLink(_ link: String) -> Bool {
 public func proxySettings(from url: String) -> (ProxyServerSettings?, Bool) {
     if let settings = parseWebProxySettingsLink(url) { return (settings, true) }
     guard URL(string: url) != nil else { return (nil, false) }
-    let link = url.nsstring
-    guard link.hasPrefix(telegram_scheme) else {
-        guard case let .socks(_, settings) = parseInAppLink(link, options: InAppLinkParsingOptions(hasApplyProxy: true)) else { return (nil, false) }
+    let lower = url.prefix(10).lowercased()
+    guard lower.hasPrefix(telegram_scheme) else {
+        guard case let .socks(_, settings) = parseInAppLink(url.nsstring, options: InAppLinkParsingOptions(hasApplyProxy: true)) else { return (nil, false) }
         return (settings, true)
     }
-    let action = link.substring(from: telegram_scheme.length), vars = urlVars(with: url).0
+    let action = lower.dropFirst(telegram_scheme.count), vars = urlVars(with: url).0
     if action.hasPrefix("socks") { return (parseProxySettings(vars, mtp: false), true) }
     guard action.hasPrefix("proxy"), let settings = parseProxySettings(vars, mtp: true) else { return (nil, false) }
     return (settings, true)

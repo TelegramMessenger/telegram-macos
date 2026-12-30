@@ -1,5 +1,4 @@
 import Foundation
-import LoomUI
 
 public struct CompactCaptionRules {
     public enum Entity {

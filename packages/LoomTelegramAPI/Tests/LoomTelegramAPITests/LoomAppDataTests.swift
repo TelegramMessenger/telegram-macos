@@ -239,6 +239,7 @@ final class LoomAppDataTests: XCTestCase {
         ]
         for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
         XCTAssertEqual(LoomAppDataRead.allCases.filter { $0.hostKey != nil && $0.route != .scoped }, [])
+        XCTAssertEqual([LoomAppDataRead.storyViewer, .storyComposer, .storyMentions].map(\.route), [.native, .native, .native])
         let hostedActions: [(LoomAppDataAction, String)] = [
             (.searchStickers, "stickerGrid"), (.cancelStickerSearch, "stickerGrid"), (.retainStickerSearch, "stickerGrid"),
             (.removeRecentSticker, "stickerGrid"), (.favoriteSticker, "stickerGrid"), (.unfavoriteSticker, "stickerGrid"),
@@ -675,7 +676,7 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(backend.performed, [
             "navigate.peer|42", "navigate.message|42|7", "navigate.url|tg://settings",
             "chats.mute|42|-1", "chats.mute|42|0", "chats.archive|42|true",
-            "peers.block|42|false", "ui.copy|text|", "ui.share|https://t.me/telegram",
+            "ui.copy|text|", "ui.share|https://t.me/telegram",
         ])
 
         let runtime = try runtime(backend, source: writeSource)

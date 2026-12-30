@@ -1,7 +1,6 @@
 import ChatCore
 import LoomCore
 import LoomUI
-import Postbox
 import SwiftSignalKit
 import Colors; import FoundationUtils
 import TelegramContext
@@ -134,7 +133,7 @@ extension ChatLoomDrawnWebpage {
         return false
     }
 
-    static func add(_ layout: WPLayout, frame: CGRect, message: Message, host: ChatLoomWebpageHost, drawsPattern: Bool = true, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func add(_ layout: WPLayout, frame: CGRect, message: EngineRawMessage, host: ChatLoomWebpageHost, drawsPattern: Bool = true, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard ChatLoomDrawnChrome.valid(frame) else { return false }
         let activity = layout.presentation.activity
         guard let bar = ChatLoomReplyBar(colors: activity, frame: CGRect(x: 0, y: 0, width: 3, height: frame.height)) else { return false }
@@ -303,13 +302,13 @@ extension ChatLoomDrawnWebpageMedia {
         (file.isVideo || file.isAnimated) && (kind == .interactive || kind == .instantVideo)
     }
 
-    static func autoplays(_ parameters: ChatMediaLayoutParameters, parent: Message) -> Bool {
+    static func autoplays(_ parameters: ChatMediaLayoutParameters, parent: EngineRawMessage) -> Bool {
         guard parameters.autoplay else { return false }
         if let timeout = parent.autoremoveAttribute?.timeout, timeout <= 60 { return false }
         return true
     }
 
-    static func addHiddenVideo(_ file: TelegramMediaFile, parent: Message, context: any AccountContextProtocol, parameters: ChatMediaLayoutParameters?,
+    static func addHiddenVideo(_ file: TelegramMediaFile, parent: EngineRawMessage, context: any AccountContextProtocol, parameters: ChatMediaLayoutParameters?,
                                rect: CGRect, corners: LoomImageOptions, spoiler: Bool, token: String, slot: String, ids: HiddenVideoIds,
                                anchor: String, approximate: Bool, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let account = context.account
@@ -337,7 +336,7 @@ extension ChatLoomDrawnWebpageMedia {
         return true
     }
 
-    static func addRoundVideo(_ file: TelegramMediaFile, parameters: ChatMediaLayoutParameters, parent: Message, account: Account, rect: CGRect,
+    static func addRoundVideo(_ file: TelegramMediaFile, parameters: ChatMediaLayoutParameters, parent: EngineRawMessage, account: Account, rect: CGRect,
                               token: String, player: String?, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let fileToken = ChatLoomDrawnWebpage.mediaToken(file.id) else { return false }
         let side = min(rect.width, rect.height)
@@ -363,7 +362,7 @@ extension ChatLoomDrawnWebpageMedia {
                     rect: rect, token: token, slot: "wp", id: "wp", to: &chrome)
     }
 
-    static func addDocument(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, parent: Message, context: any AccountContextProtocol,
+    static func addDocument(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, parent: EngineRawMessage, context: any AccountContextProtocol,
                             rect: CGRect, token: String, slot: String, id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let name = parameters.name else { return false }
         let hasThumb = !file.previewRepresentations.isEmpty
@@ -486,8 +485,8 @@ extension ChatLoomDrawnRichActions {
 
     static func article(_ layout: WPArticleLayout) -> Bool {
         if !layout.smallThumb, let image = layout.content.image, let representation = image.representationForDisplayAtSize(PixelDimensions(1280, 1280)) {
-            var status: MediaResourceStatus?
-            layout.context.account.postbox.mediaBox.resourceStatus(representation.resource, approximateSynchronousValue: true).start(next: { value in
+            var status: EngineMediaResource.FetchStatus?
+            layout.context.engine.resources.status(resource: EngineMediaResource(representation.resource), approximateSynchronousValue: true).start(next: { value in
                 if status == nil { status = value }
             }).dispose()
             switch status {

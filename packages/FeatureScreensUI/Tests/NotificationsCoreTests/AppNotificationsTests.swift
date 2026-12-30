@@ -2,7 +2,6 @@ import AccountTestSupport
 import HiddenChats
 import InAppSettings
 import Localization
-import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -220,7 +219,7 @@ final class AppNotificationsTests: XCTestCase {
 
     func testAHiddenChatStaysHidden() {
         let ann = ann.id
-        _ = HiddenChatsStorage.update(postbox: offline.account.postbox, userId: offline.account.peerId) { $0.adding([ann]) }.start()
+        _ = HiddenChatsStorage.update(engine: TelegramEngine(account: offline.account), userId: offline.account.peerId) { $0.adding([ann]) }.start()
         wait("hidden") { HiddenChatsContext.context(for: offline.account).current.hiddenPeerIds.contains(ann) }
         server.send("Private", from: ann, id: 1)
         server.send("Open", from: bob.id, id: 2)

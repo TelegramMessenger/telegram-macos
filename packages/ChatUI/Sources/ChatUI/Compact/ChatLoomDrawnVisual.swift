@@ -389,17 +389,16 @@ struct ChatLoomVisualBubble {
     }
 
     private static func preload(_ file: TelegramMediaFile, parent: EngineRawMessage, context: any AccountContextProtocol) -> Disposable {
-        let postbox = context.account.postbox
         if isHLSVideo(file: file) {
             let signal = HLSVideoContent.minimizedHLSQualityPreloadData(engine: context.engine, file: .message(message: MessageReference(parent), media: file),
                                                                         userLocation: .peer(parent.id.peerId), prefixSeconds: 10, autofetchPlaylist: true,
                                                                         initialQuality: FastSettings.videoQuality)
                 |> mapToSignal { fileAndRange -> Signal<Never, NoError> in
                     guard let fileAndRange else { return .complete() }
-                    return fetchedResourceRangeUntilOnDisk(engine: context.engine, resource: EngineMediaResource(fileAndRange.0.media.resource), range: fileAndRange.1,
-                                                           fetch: freeMediaFileResourceInteractiveFetched(postbox: postbox, userLocation: .peer(parent.id.peerId),
-                                                                                                          fileReference: fileAndRange.0, resource: fileAndRange.0.media.resource,
-                                                                                                          range: (fileAndRange.1, .default)))
+                    let resource = fileAndRange.0.media.resource
+                    return fetchedResourceRangeUntilOnDisk(engine: context.engine, resource: EngineMediaResource(resource), range: fileAndRange.1,
+                                                           fetch: context.engine.resources.fetch(reference: fileAndRange.0.resourceReference(resource), userLocation: .peer(parent.id.peerId),
+                                                                                                 userContentType: .init(file: fileAndRange.0.media), range: (fileAndRange.1, .default)))
                 }
             return signal.start()
         }

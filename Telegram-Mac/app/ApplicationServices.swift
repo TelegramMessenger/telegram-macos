@@ -4,7 +4,6 @@ import InputDataUI
 import NetworkPrimitives
 import LoomUI
 import Foundation
-import Postbox
 import SettingsUI
 import SwiftSignalKit
 import TelegramContext
@@ -59,9 +58,9 @@ final class ApplicationServices {
         if let app { subscriptions.add(app.language.follow(accountManager, after: localization)) }
     }
 
-    static func protectCaches(_ mediaBox: MediaBox, rootPath: String) {
-        let wallpapersPath = rootPath + "/Wallpapers"
-        let lottieCachePath = rootPath + "/lottie-animations"
+    static func protectCaches(_ accountManager: AccountManager<TelegramAccountManagerTypes>, rootPath: String) {
+        let mediaBox = accountManager.mediaBox
+        let wallpapersPath = rootPath + "/Wallpapers", lottieCachePath = rootPath + "/lottie-animations"
         let movedLegacyLottieCache = prepareLottieFrameCacheDirectory()
         mediaBox.protect(directory: wallpapersPath)
         mediaBox.protect(directory: lottieCachePath)
@@ -83,8 +82,8 @@ final class ApplicationServices {
             }
         }
         Queue.concurrentBackgroundQueue().after(30.0, {
-            let unreadable = MediaBoxContent.removeUnreadableFiles(inDirectory: wallpapersPath) + MediaBoxContent.removeUnreadableFiles(inDirectory: lottieCachePath)
-            let encrypted = MediaBoxContent.encryptPlainFiles(inDirectory: wallpapersPath)
+            let unreadable = EngineMediaBoxContent.removeUnreadableFiles(inDirectory: wallpapersPath) + EngineMediaBoxContent.removeUnreadableFiles(inDirectory: lottieCachePath)
+            let encrypted = EngineMediaBoxContent.encryptPlainFiles(inDirectory: wallpapersPath)
             if encrypted > 0 || unreadable > 0 {
                 Logger.shared.log("MediaEncryption", "encrypted \(encrypted) cached wallpapers, removed \(unreadable) cached files sealed with a previous key")
             }
@@ -118,21 +117,22 @@ final class ApplicationServices {
     func stopUpdater() { networkSettings.set(nil) }
 
     #if !APP_STORE
-    func observeUpdater(_ postbox: Postbox, primary: AccountContext?) {
-        let settings = postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> delay(5, queue: .mainQueue()) |> deliverOnMainQueue
-        networkSettings.set(settings.start(next: { [weak self, weak primary] view in
+    func observeUpdater(_ context: AccountContext) {
+        observeUpdater(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.networkSettings)) |> map { $0?.get(NetworkSettings.self)?.applicationUpdateUrlPrefix }, primary: context)
+    }
+    func observeUpdater(_ account: UnauthorizedAccount) {
+        observeUpdater(account.postbox.preferencesView(keys: [PreferencesKeys.networkSettings]) |> map { $0.values[PreferencesKeys.networkSettings]?.get(NetworkSettings.self)?.applicationUpdateUrlPrefix }, primary: nil)
+    }
+    private func observeUpdater(_ prefixes: Signal<String?, NoError>, primary: AccountContext?) {
+        networkSettings.set((prefixes |> delay(5, queue: .mainQueue()) |> deliverOnMainQueue).start(next: { [weak self, weak primary] prefix in
             guard let self else { return }
-            let prefix = view.values[PreferencesKeys.networkSettings]?.get(NetworkSettings.self)?.applicationUpdateUrlPrefix
             setAppUpdaterBaseDomain(prefix.map { $0.contains("://") ? $0 : "https://" + $0 })
-            if let primary {
-                #if STABLE || BETA || DEBUG
-                updater_resetWithUpdaterSource(.internal(context: primary))
-                #else
-                updater_resetWithUpdaterSource(.external(context: primary))
-                #endif
-            } else {
-                self.resetUpdater()
-            }
+            guard let primary else { return self.resetUpdater() }
+            #if STABLE || BETA || DEBUG
+            updater_resetWithUpdaterSource(.internal(context: primary))
+            #else
+            updater_resetWithUpdaterSource(.external(context: primary))
+            #endif
         }))
     }
 
@@ -160,30 +160,21 @@ private let plainCacheQuarantinePrefix = "lottie-animations-plain-"
 
 private func quarantinePlainCacheDirectory(_ directory: String, rootPath: String) -> String? {
     let quarantine = rootPath + "/" + plainCacheQuarantinePrefix + UUID().uuidString
-    guard rename(directory, quarantine) == 0 else {
-        return nil
-    }
-    guard (try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: nil)) != nil else {
-        return nil
-    }
+    guard rename(directory, quarantine) == 0,
+          (try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: nil)) != nil else { return nil }
     return quarantine
 }
 
 private func drainPlainCacheQuarantines(rootPath: String, into directory: String) -> (restored: Int, removed: Int) {
-    guard let names = try? FileManager.default.contentsOfDirectory(atPath: rootPath) else {
-        return (0, 0)
-    }
-    var restored = 0
-    var removed = 0
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: rootPath) else { return (0, 0) }
+    var restored = 0, removed = 0
     for name in names where name.hasPrefix(plainCacheQuarantinePrefix) {
         let quarantine = rootPath + "/" + name
         for file in (try? FileManager.default.contentsOfDirectory(atPath: quarantine)) ?? [] where !file.hasPrefix(".") {
             let path = quarantine + "/" + file
             var info = stat()
-            guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
-                continue
-            }
-            if MediaBoxContent.isProtected(path: path), renamex_np(path, directory + "/" + file, UInt32(RENAME_EXCL)) == 0 {
+            guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { continue }
+            if EngineMediaBoxContent.isProtected(path: path), renamex_np(path, directory + "/" + file, UInt32(RENAME_EXCL)) == 0 {
                 restored += 1
             } else if unlink(path) == 0 {
                 removed += 1
@@ -195,19 +186,13 @@ private func drainPlainCacheQuarantines(rootPath: String, into directory: String
 }
 
 private func removePlainCacheFiles(inDirectory directory: String) -> Int {
-    guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else {
-        return 0
-    }
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return 0 }
     var removed = 0
     for name in names where !name.hasPrefix(".") {
         let path = directory + "/" + name
         var info = stat()
-        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, !MediaBoxContent.isProtected(path: path) else {
-            continue
-        }
-        if unlink(path) == 0 {
-            removed += 1
-        }
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, !EngineMediaBoxContent.isProtected(path: path) else { continue }
+        if unlink(path) == 0 { removed += 1 }
     }
     return removed
 }

@@ -1,6 +1,5 @@
 import Colors
 import Foundation
-import LoomCore
 import XCTest
 import SwiftSignalKit
 @testable import TelegramCore

@@ -50,8 +50,7 @@ func unset() = participant.kind == "creator" ? ["addAdmins"] : ["addAdmins", "an
 func channelRights() = participant.kind == "member" && participant.rights != nil ? participant.rights
     : info.mine != nil ? minus(info.mine, unset())
     : minus(myRights(), unset())
-func groupRights() = participant.kind == "member" && participant.rights != nil ? minus(participant.rights, ["addAdmins"])
-    : minus(info.mask, ["addAdmins", "anonymous"])
+func groupRights() = minus(participant.kind == "member" && participant.rights != nil ? participant.rights : info.mask, ["addAdmins", "anonymous"])
 func openedRights() = info.kind == "group" ? groupRights() : channelRights()
 func rights() = edits ?? openedRights()
 func hasDraft() = (!updating || busy == "save") && editable() && (!sameSet(rights(), openedRights()) || (rank ?? "") != (initialRank ?? ""))
@@ -89,7 +88,7 @@ func transferErrors() = ["generic": transferError("generic"), "tooMuchJoined": t
 func canTransfer() {
     let current = rights()
     return info.kind == "group"
-        ? info.creator && !info.admin.bot && !info.admin.me && all(info.mask, r => contains(current, r))
+        ? info.creator && !info.admin.bot && !info.admin.me && all(minus(info.mask, ["anonymous"]), r => contains(current, r))
         : info.creator && !info.admin.bot && !info.admin.me && !info.admin.deleted && all(minus(info.mask, ["anonymous"]), r => contains(current, r))
 }
 func primaryButton() = ["title": editable() ? "Modal.Save" : "Modal.OK", "enabled": known() && busy != "approval", "loading": busy == "save"]
@@ -332,7 +331,7 @@ on memberAdded(e) {
 
 on saveGroup() {
     let flags = rights()
-    let isDefault = sameSet(flags, minus(info.mask, participant.admin ? ["addAdmins"] : ["addAdmins", "anonymous"]))
+    let isDefault = sameSet(flags, minus(info.mask, ["addAdmins", "anonymous"]))
     if !guardBotOn() && !participant.admin && isDefault && rank == initialRank {
         beginSave()
         channelAdmin.addGroupAdmin(peerId, adminId, "saved")
@@ -384,7 +383,7 @@ Screen {
         let owner = participant.kind == "creator"
         SectionGap()
         Header(text: l10n("Channel.Admin.WhatCanAdminDo"))
-        Rights(list: order(), current: owner ? info.mask : participant.rights ?? [], enabled: false, all: owner, guardRow: false)
+        Rights(list: order(), current: owner ? info.mask : info.kind == "group" ? groupRights() : participant.rights ?? [], enabled: false, all: owner, guardRow: false)
         Footer(text: l10n("Channel.Admin.CantEditRights"))
         if rank != nil && rank != "" {
             SectionGap()

@@ -1,6 +1,4 @@
 import Foundation
-import LoomCompiler
-import LoomCore
 import LoomTools
 import XCTest
 @testable import AssistantStudio

@@ -5,7 +5,6 @@ import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import LoomUI
 
 private final class PremiumStoreOperation {
     private static let lock = NSLock()

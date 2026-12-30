@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import LoomUI
+import Foundation; import LoomCore
 
 extension InputEditingSession {
     public var firstGlyphBaselineInEditor: NSPoint? {

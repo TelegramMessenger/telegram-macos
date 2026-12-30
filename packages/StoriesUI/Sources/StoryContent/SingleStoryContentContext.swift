@@ -1,4 +1,3 @@
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
@@ -27,22 +26,14 @@ public final class SingleStoryContentContextImpl: StoryContentContext {
         self.source = source
         self.readGlobally = readGlobally
         
-        let key = PostboxViewKey.story(id: storyId)
-        let item = source.account.postbox.combinedView(keys: [key])
-        |> map { views -> Stories.StoredItem? in
-            (views.views[key] as? StoryView)?.item?.get(Stories.StoredItem.self)
-        }
-
+        let item = source.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.StoredStory(id: storyId))
         source.account.viewTracker.refreshCanSendMessagesForPeerIds(peerIds: [storyId.peerId])
 
         self.storyDisposable = (combineLatest(queue: .mainQueue(),
             subscribeStoryPeer(source.engine.data, peerId: storyId.peerId),
-            item |> mapToSignal { item -> Signal<(Stories.StoredItem?, StoryDependencies), NoError> in
-                source.account.postbox.transaction { transaction in
-                    var dependencies = StoryDependencies()
-                    if case let .item(value)? = item { dependencies.add(value, transaction: transaction) }
-                    return (item, dependencies)
-                }
+            item |> mapToSignal { [engine = source.engine] item -> Signal<(Stories.StoredItem?, StoryDependencies), NoError> in
+                let items: [Stories.Item] = if case let .item(value)? = item { [value] } else { [] }
+                return loadStoryDependencies(engine: engine, items: items) |> map { (item, $0) }
             }, source.prefersHighQuality
         ) |> deliverOnMainQueue).startStrict(next: { [weak self] data, itemAndPeers, preferHighQualityStories in
             guard let self, let (peer, additionalPeerData) = storyPeerData(data, preferHighQualityStories: preferHighQualityStories, restrictPremium: false) else { return }

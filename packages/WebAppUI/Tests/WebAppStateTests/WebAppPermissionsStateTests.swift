@@ -28,7 +28,7 @@ final class WebAppPermissionsStateTests: XCTestCase {
     }
 
     private func update(_ id: Int64, _ change: @escaping (WebAppPermissionsState?) -> WebAppPermissionsState?) {
-        _ = outcome(updateWebAppPermissionsStateInteractively(postbox: engine.account.postbox, peerId: personId(id), change))
+        _ = outcome(updateWebAppPermissionsStateInteractively(engine: engine, peerId: personId(id), change))
     }
 
     func testPermissionsOfABotAreKeptInTheDatabase() {
@@ -45,7 +45,7 @@ final class WebAppPermissionsStateTests: XCTestCase {
     func testACancelledChangeIsNotWritten() {
         let release = DispatchSemaphore(value: 0)
         _ = engine.account.postbox.transaction { _ in release.wait() }.start()
-        let disposable = updateWebAppPermissionsStateInteractively(postbox: engine.account.postbox, peerId: personId(1)) { _ in .init(location: nil, emojiStatus: .init(isRequested: true)) }.start()
+        let disposable = updateWebAppPermissionsStateInteractively(engine: engine, peerId: personId(1)) { _ in .init(location: nil, emojiStatus: .init(isRequested: true)) }.start()
         disposable.dispose()
         release.signal()
         XCTAssertNil(entry(1))

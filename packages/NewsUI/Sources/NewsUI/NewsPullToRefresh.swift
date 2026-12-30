@@ -1,7 +1,6 @@
 import Foundation
 import InputDataUI
 import LoomCore
-import LoomUI
 import SwiftSignalKit
 import PlatformServices
 

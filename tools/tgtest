@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import glob
+import json
 import os
 import platform
 import re
@@ -103,16 +104,49 @@ def package_matches(package, names):
     custom = custom_tests(package)
     matches = {name for name in names if name in custom or conventional_target(tests, name)}
     remaining = set(names) - matches
-    if not remaining:
-        return matches
-    for path in test_sources(tests, custom):
+    for path in test_sources(tests, custom) if remaining else ():
         with open(path, encoding="utf-8", errors="replace") as handle:
             for name in defined_tests(handle.read(), remaining):
                 matches.add(name)
                 remaining.remove(name)
         if not remaining:
             break
-    return matches
+    return active_matches(package, matches) if matches and sys.platform.startswith("linux") else matches
+
+
+def active_matches(package, matches):
+    try:
+        result = subprocess.run(["swift", "package", "--package-path", package, "dump-package"],
+                                check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
+        targets = json.loads(result.stdout)["targets"]
+        if not isinstance(targets, list):
+            return matches
+        active = set()
+        base = Path(package).resolve()
+        for target in targets:
+            if target.get("type") != "test":
+                continue
+            name = target["name"]
+            if name in matches:
+                active.add(name)
+            root = (base / (target.get("path") or "Tests/" + name)).resolve()
+            if not root.is_relative_to(base) or not root.is_dir():
+                continue
+            excluded = [(root / path).resolve() for path in target.get("exclude", [])]
+            sources = target.get("sources") or ["."]
+            for source in sources:
+                source = (root / source).resolve()
+                if not source.is_relative_to(root):
+                    continue
+                files = [source] if source.is_file() else source.rglob("*.swift") if source.is_dir() else ()
+                for file in files:
+                    file = file.resolve()
+                    if file.suffix != ".swift" or not file.is_relative_to(root) or any(file == path or file.is_relative_to(path) for path in excluded):
+                        continue
+                    active.update(defined_tests(file.read_text(encoding="utf-8", errors="replace"), matches - active))
+        return active
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        return matches
 
 
 def locate(names):
@@ -227,8 +261,9 @@ def conventional_target(tests, name):
     return name == os.path.basename(name) and os.path.isdir(os.path.join(tests, name))
 
 
-def selector(package, name, modules=()):
-    if name in modules or conventional_target(test_directory(package), name):
+def selector(package, name, modules=None):
+    is_module = name in modules if modules is not None else conventional_target(test_directory(package), name)
+    if is_module:
         return "^%s\\." % re.escape(name)
     return r"[./]%s(/|$)" % re.escape(name)
 

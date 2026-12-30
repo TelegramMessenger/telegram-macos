@@ -126,6 +126,59 @@ def generated(seed, count):
         yield f"{operation} {body.hex() or '-'} {reply.hex() or '-'} {bits(duration)}"
 
 
+BATCH_BYTES = 4 * 1024 * 1024
+BATCH_CASES = 4096
+
+
+def batches(cases):
+    batch = []
+    size = 0
+    for case in cases:
+        length = len(case) + 1
+        if batch and (size + length > BATCH_BYTES or len(batch) == BATCH_CASES):
+            yield batch
+            batch, size = [], 0
+        batch.append(case)
+        size += length
+    if batch:
+        yield batch
+
+
+def answers(program, data, count):
+    output = subprocess.check_output([program], input=data)
+    if output and not output.endswith(b"\n"):
+        raise SystemExit(f"{program}: incomplete last answer")
+    rows = [row.removesuffix(b"\r").decode() for row in output.split(b"\n")[:-1]]
+    if len(rows) != count:
+        raise SystemExit(f"{program}: expected {count} answers, got {len(rows)}")
+    if any(len(row.split()) != 4 or any(c in row for c in "\r\v\f") for row in rows):
+        raise SystemExit(f"{program}: malformed answer")
+    return rows
+
+
+def compare_cases(cases, swift, rust, record=None):
+    total = differences = refused = accepted = 0
+    short = []
+    for batch in batches(cases):
+        data = "".join(case + "\n" for case in batch).encode()
+        expected = answers(swift, data, len(batch))
+        actual = answers(rust, data, len(batch))
+        for case, left, right in zip(batch, expected, actual, strict=True):
+            if left != right:
+                if differences < 3:
+                    print(case[:600], "\nSwift", left[:400], "\nRust ", right[:400])
+                differences += 1
+            refused += left.startswith("refused")
+            accepted += left.split()[0].endswith(":1")
+            if record is not None and len(short) < 300 and len(case) < 600:
+                short.append((case, left))
+        total += len(batch)
+    print(f"{total} cases, {differences} differences; refused {refused}, reply accepted {accepted}")
+    if record is not None and not differences:
+        record.write_text("".join(f"{case}\t{answer}\n" for case, answer in short), encoding="utf-8")
+    return int(bool(differences))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("out", type=Path)
@@ -134,6 +187,8 @@ def main():
     parser.add_argument("--record", action="store_true")
     parser.add_argument("--reference", required=True, type=Path, help="packages directory at f9277134b13195c362836d0d28dbaaa32a0743bd")
     args = parser.parse_args()
+    if args.count <= 0:
+        parser.error("--count must be positive")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     hashes = ['7d950b255cbcb5434c2f2bb6526f3dd73c766467eb094eabed198a5ded85964f', '221d1325bfc5415afe591caeb5a596c843d0257152434184c37777920d635336', '27852343485536c8265ee3bd567f4d5462c5bf279973b5bb423594b17585b9c7', '0a23442f9971ea1b61ced885b32d89a14c0a225364707c804b81642a7698e357']
@@ -147,20 +202,9 @@ def main():
                     "-o", swift], check=True, cwd=out)
     subprocess.run(["cargo", "build", "--release", "--example", "requests", "--target-dir", out / "target",
                     "--config", "profile.release.overflow-checks=true"], check=True, cwd=crate)
-    cases = list(generated(args.seed, args.count))
-    data = "".join(case + "\n" for case in cases).encode()
-    expected = subprocess.check_output([swift], input=data).decode().splitlines()
-    actual = subprocess.check_output([out / "target/release/examples/requests"], input=data).decode().splitlines()
-    differences = [i for i, (left, right) in enumerate(zip(expected, actual, strict=True)) if left != right]
-    for i in differences[:3]:
-        print(cases[i][:600], "\nSwift", expected[i][:400], "\nRust ", actual[i][:400])
-    refused = sum(answer.startswith("refused") for answer in expected)
-    accepted = sum(answer.split()[0].endswith(":1") for answer in expected)
-    print(f"{len(cases)} cases, {len(differences)} differences; refused {refused}, reply accepted {accepted}")
-    if args.record and not differences:
-        short = [(case, answer) for case, answer in zip(cases, expected) if len(case) < 600][:300]
-        (out / "recorded.txt").write_text("".join(f"{case}\t{answer}\n" for case, answer in short), encoding="utf-8")
-    raise SystemExit(int(bool(differences)))
+    record = out / "recorded.txt" if args.record else None
+    raise SystemExit(compare_cases(generated(args.seed, args.count), swift,
+                                   out / "target/release/examples/requests", record))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,6 @@ import LoomCore
 import Foundation
 import LoomUI
 import PlatformServices
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
@@ -19,9 +18,9 @@ public func customEmojiImage(_ file: TelegramMediaFile, account: Account, size: 
     let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: size, emptyColor: fill.map { .fill($0.cgColor) }, scale: scale)
     let data: Signal<ImageDataTransformation, NoError>
     if file.mimeType == "image/webp" {
-        data = chatMessageSticker(postbox: account.postbox, file: file.packFileReference, small: aspectSize.width <= 5, scale: scale, fetched: true)
+        data = chatMessageSticker(engine: TelegramEngine(account: account), file: file.packFileReference, small: aspectSize.width <= 5, scale: scale, fetched: true)
     } else {
-        data = chatMessageAnimatedSticker(postbox: account.postbox, file: file.packFileReference, small: aspectSize.width <= 5, scale: scale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
+        data = chatMessageAnimatedSticker(engine: TelegramEngine(account: account), file: file.packFileReference, small: aspectSize.width <= 5, scale: scale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
     }
     return data |> map { transformation in
         let context = transformation.execute(arguments, transformation.data)

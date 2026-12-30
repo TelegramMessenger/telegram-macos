@@ -146,3 +146,8 @@ test "a name or instructions over the limit are not saved" {
     handle("save")
     expectCall("ai.saveRoutine", count: 0)
 }
+
+test "the next run is written in the words of the app" {
+    set(now: 1765861200)
+    expect(element("next_run").text == "Next Run today at " + shortTime(dateParts(1765861200).hour, dateParts(1765861200).minute))
+}

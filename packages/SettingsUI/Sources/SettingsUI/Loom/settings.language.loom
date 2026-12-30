@@ -14,6 +14,7 @@ import ui
 import names from "telegram:names"
 import searchField from "telegram:searchfield"
 
+state replyTimer = nil
 state data = ["current": "", "baseLanguage": "", "saved": [], "official": [], "translateChats": false, "premium": false, "ignoredCodes": [], "translationLanguages": [], "rightToLeftLanguage": false, "rightToLeftInterface": true] from language.list()
 state packs = ["official": [], "saved": []]
 state ignoredKeys = []
@@ -187,6 +188,10 @@ on removeConfirmed(choice) {
     let target = removing
     removing = ""
     if choice == 0 && target != "" && any(packs.saved, pack => pack.code == target) {
+        if downloading == target {
+            downloading = ""
+            time.cancelAwaits()
+        }
         language.remove(target)
     }
 }
@@ -281,4 +286,13 @@ FillScreen {
         EmptyState(text: l10n("Login.ConnectionError.Info"), header: l10n("Login.ConnectionError.Header"), loading: !listTimedOut)
             .id(listTimedOut ? "language-list-error" : "language-list-loading")
     }
-}.onChange(of: query) { mark = nil }
+}.onChange(of: query) { mark = nil }.onChange(of: downloading) {
+    replyTimer.cancel()
+    if downloading != "" {
+        replyTimer = after(30) {
+            time.cancelAwaits()
+            downloading = ""
+            ui.info(l10n("UnknownError"))
+        }
+    }
+}

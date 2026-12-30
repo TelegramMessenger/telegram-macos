@@ -5,7 +5,7 @@ import Dispatch
 import InAppSettings
 import InputDataUI
 import LoomCore
-import Foundation; import LoomUI; import PlatformServices
+import Foundation; import PlatformServices
 import TelegramUtils
 
 enum ChatSendPresentation {

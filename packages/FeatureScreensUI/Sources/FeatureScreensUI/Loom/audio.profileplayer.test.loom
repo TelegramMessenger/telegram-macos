@@ -221,6 +221,28 @@ test "queue controls send the next order, clamped values and one player call eac
     expect(scrubbed == -0.5)
 }
 
+test "a song added to the profile or removed from it in the menu of a row is confirmed once the profile has changed" {
+    set(tracks: ["mode": "chat", "title": "", "anchor": "", "movable": false, "hasLater": false, "items": [["id": "t1"]]], saved: ["7"])
+    handle("trackMenu", args: ["t1", "9"])
+    handle("trackPicked", args: ["add"])
+    expectCall("audioPlaylist.setSaved", args: ["t1", true, true], count: 1)
+    expectCall("ui.toast", count: 0)
+    set(saved: ["7", "8"])
+    handle("change", args: ["saved"])
+    expectCall("ui.toast", count: 0)
+    set(saved: ["7", "8", "9"])
+    handle("change", args: ["saved"])
+    expectCall("ui.toast", args: ["Audio added to your profile"], count: 1)
+    handle("change", args: ["saved"])
+    expectCall("ui.toast", count: 1)
+    handle("trackMenu", args: ["t1", "9"])
+    handle("trackPicked", args: ["remove"])
+    expectCall("audioPlaylist.setSaved", args: ["t1", false, true], count: 1)
+    set(saved: ["7", "8"])
+    handle("change", args: ["saved"])
+    expectCall("ui.toast", args: ["Audio removed from your profile"], count: 1)
+}
+
 test "a step reveals the track it lands on and a natural change does not" {
     set(compact: true, inlinePanel: true, anchored: true)
     set(playbackData: ["track": ["trackId": "t1", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])

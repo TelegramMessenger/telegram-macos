@@ -1,7 +1,6 @@
 import Colors
 import Foundation
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
@@ -20,13 +19,13 @@ public final class LoomEmojiStatusLayer: LoomSlotLayer {
     private let status = PremiumStatusLayer()
     private let context: any AccountContextProtocol
     private let account: Account?
-    private var initialPeer: Peer?
+    private var initialPeer: EngineRawPeer?
     private weak var avatars: (any LoomPeerLookup)?
-    private let peerId: PeerId
+    private let peerId: EnginePeer.Id
     private let left: Bool
     private var selected: Bool
     private let selectedFromName: Bool
-    private var resolvedPeer: Peer?
+    private var resolvedPeer: EngineRawPeer?
     private let isBig: Bool
     private let color: PlatformColor?
     private let playTwice: Bool
@@ -49,14 +48,14 @@ public final class LoomEmojiStatusLayer: LoomSlotLayer {
                 return PlatformColor(LoomTheme.rgb(rgba >> 8, CGFloat(rgba & 255) / 255))
             }
         }
-        return LoomEmojiStatusLayer(PeerId(raw), left: parts.contains("left"), selected: fromName || element.value != 0, selectedFromName: fromName, avatars: avatars, context: context, isBig: parts.contains("big"), color: tint, autoupdate: !parts.contains("static"))
+        return LoomEmojiStatusLayer(EnginePeer.Id(raw), left: parts.contains("left"), selected: fromName || element.value != 0, selectedFromName: fromName, avatars: avatars, context: context, isBig: parts.contains("big"), color: tint, autoupdate: !parts.contains("static"))
     }
 
-    public convenience init(peer: Peer, account: Account, context: any AccountContextProtocol, isBig: Bool, selected: Bool, color: PlatformColor? = nil, playTwice: Bool = false, autoupdate: Bool = true) {
+    public convenience init(peer: EngineRawPeer, account: Account, context: any AccountContextProtocol, isBig: Bool, selected: Bool, color: PlatformColor? = nil, playTwice: Bool = false, autoupdate: Bool = true) {
         self.init(peer.id, left: false, selected: selected, selectedFromName: selected, avatars: nil, context: context, account: account, initialPeer: peer, isBig: isBig, color: color, playTwice: playTwice, autoupdate: autoupdate)
     }
 
-    private init(_ peerId: PeerId, left: Bool, selected: Bool, selectedFromName: Bool, avatars: (any LoomPeerLookup)?, context: any AccountContextProtocol, account: Account? = nil, initialPeer: Peer? = nil, isBig: Bool = false, color: PlatformColor? = nil, playTwice: Bool = false, autoupdate: Bool = true) {
+    private init(_ peerId: EnginePeer.Id, left: Bool, selected: Bool, selectedFromName: Bool, avatars: (any LoomPeerLookup)?, context: any AccountContextProtocol, account: Account? = nil, initialPeer: EngineRawPeer? = nil, isBig: Bool = false, color: PlatformColor? = nil, playTwice: Bool = false, autoupdate: Bool = true) {
         (self.peerId, self.left, self.selected, self.selectedFromName, self.avatars, self.context) = (peerId, left, selected, selectedFromName, avatars, context)
         (self.account, self.initialPeer, self.isBig, self.color, self.playTwice, self.autoupdate) = (account, initialPeer, isBig, color, playTwice, autoupdate)
         content.addSublayer(status.layer)
@@ -76,9 +75,9 @@ public final class LoomEmojiStatusLayer: LoomSlotLayer {
                 initialPeer = nil
                 set(peer)
             } else {
-                let postbox = (account ?? context.account).postbox
-                disposable.set((postbox.loadedPeerWithId(peerId) |> deliverOnMainQueue).start(next: { [weak self] peer in
-                    self?.set(peer)
+                let engine = TelegramEngine(account: account ?? context.account)
+                disposable.set((engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { [weak self] peer in
+                    if let peer { self?.set(peer._asPeer()) }
                 }))
             }
         } else if selected != nextSelected {
@@ -89,7 +88,7 @@ public final class LoomEmojiStatusLayer: LoomSlotLayer {
         }
     }
 
-    private func set(_ peer: Peer) {
+    private func set(_ peer: EngineRawPeer) {
         resolvedPeer = peer
         let contextAccount = context.account
         let account = self.account ?? contextAccount

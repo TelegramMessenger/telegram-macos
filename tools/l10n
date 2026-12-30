@@ -122,7 +122,10 @@ def generated_changes(root, targets, accessors):
             raise ValueError(f"generated output must have its own path: {path.relative_to(root).as_posix()}")
         entries = accessors[target].values()
         expected = render(entries, import_runtime=target.name != "Localization").encode() if entries else None
-        actual = read_output(path) if path.is_file() else None
+        is_file = path.is_file()
+        if expected is not None and not is_file and path.exists():
+            raise ValueError(f"{path.relative_to(root).as_posix()}: generated output path is not a regular file")
+        actual = read_output(path) if is_file else None
         if actual != expected:
             if actual is not None and not is_generated(actual):
                 raise ValueError(f"{path.relative_to(root).as_posix()}: generated output path is occupied by ordinary source")
