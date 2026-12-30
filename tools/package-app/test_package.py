@@ -1496,12 +1496,12 @@ class LinuxPackageTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("readlink"), "requires Linux and readlink")
     def test_launcher_preserves_newlines_at_the_end_of_its_directory(self):
-        script = package.LAUNCHER.replace("@PROGRAM@", "Telegram.bin").replace("@MULTIARCH@", "")
+        script = package.LAUNCHER.replace("@PROGRAM@", "readlink").replace("@MULTIARCH@", "")
         for suffix in ("", "\n", "\n\n"):
             folder = f"Release{suffix}"
             launcher = self.put(f"{folder}/Telegram", script)
             launcher.chmod(0o755)
-            binary = launcher.with_name("Telegram.bin")
+            binary = launcher.with_name("readlink")
             shutil.copy2(shutil.which("readlink"), binary)
             link = self.root / f"link-{len(suffix)}"
             link.symlink_to(launcher.relative_to(self.root))
@@ -2410,8 +2410,8 @@ int main(int argc, char **argv) {
     @unittest.skipUnless(sys.platform == "linux", "reads /proc")
     def test_a_running_app_is_not_removed(self):
         self.installed()
-        shutil.copy2(shutil.which("sleep"), self.output / "Telegram.bin")
-        running = subprocess.Popen([self.output / "Telegram.bin", "60"])
+        sleeper = shutil.copy2(shutil.which("sleep"), self.output / "sleep")
+        running = subprocess.Popen([sleeper, "60"])
         try:
             self.assertIn("Telegram is running", self.script("uninstall").stderr)
             self.assertTrue((self.output / "Telegram").exists())
