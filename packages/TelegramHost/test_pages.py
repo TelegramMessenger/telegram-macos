@@ -38,6 +38,12 @@ def shown(name, count=2, silent=(), missing=()):
 
 
 class PagesTests(unittest.TestCase):
+    def test_markdown_cells_normalize_all_line_endings(self):
+        self.assertEqual(pages.cell("first\r\nsecond\rthird\nfourth"), "first second third fourth")
+
+    def test_markdown_cells_keep_backslashes_before_pipes(self):
+        self.assertEqual(pages.cell(r"backslash \| pipe"), r"backslash \\\| pipe")
+
     def test_clicks_on_the_same_page_are_separate_and_ignore_errors_before_the_press(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
         program = pages.Program("Telegram", "day", requests, 1)
