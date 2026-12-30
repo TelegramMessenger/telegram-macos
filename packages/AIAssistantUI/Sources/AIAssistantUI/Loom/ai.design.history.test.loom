@@ -4,3 +4,24 @@ test "a version is dated in the words of the app" {
     set(now: 1766062800)
     expect(detail(["version": 1, "date": 1765803600]) == "Version 1 · Dec " + str(dateParts(1765803600).day) + ", 2025 at " + shortTime(dateParts(1765803600).hour, dateParts(1765803600).minute))
 }
+
+test "a version that is pressed twice is restored once" {
+    tap("version-1")
+    tap("version-1")
+    expectCall("ui.done", args: [1], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a press on another version after one was chosen does not restore a second one" {
+    tap("version-1")
+    tap("version-0")
+    expectCall("ui.done", args: [1], count: 1)
+    expectCall("ui.done", args: [0], count: 0)
+}
+
+test "the version that is shown is not restored" {
+    tap("version-2")
+    expectCall("ui.done", count: 0)
+    tap("version-0")
+    expectCall("ui.done", args: [0], count: 1)
+}
