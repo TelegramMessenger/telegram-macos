@@ -16,15 +16,16 @@ state data = ["ready": false, "since": 0, "items": []] from network.usage()
 state revealed = []
 state chartParticles = true
 
-func title(id) = id == "messages" ? l10n("NetworkUsage.Title.Generic") : id == "photos" ? l10n("NetworkUsage.Title.Images") : id == "videos" ? l10n("NetworkUsage.Title.Videos") : id == "audio" ? l10n("NetworkUsage.Title.Audio") : l10n("NetworkUsage.Title.Files")
-func tint(id) = id == "photos" ? "chartLightBlue" : id == "videos" ? "chartBlue" : id == "files" ? "chartGreen" : id == "audio" ? "pink" : "orange"
+func title(id) = id == "messages" ? l10n("NetworkUsage.Title.Generic") : id == "photos" ? l10n("NetworkUsage.Title.Images") : id == "videos" ? l10n("NetworkUsage.Title.Videos") : id == "audio" ? l10n("NetworkUsage.Title.Audio") : id == "stickers" ? l10n("StorageUsage.Category.Stickers") : id == "voice" ? l10n("DataAndStorage.AutomaticDownload.Voice") : id == "calls" ? l10n("ChannelEventFilter.Calls") : l10n("NetworkUsage.Title.Files")
+func tint(id) = id == "photos" ? "chartLightBlue" : id == "videos" ? "chartBlue" : id == "files" ? "chartGreen" : id == "audio" ? "pink" : id == "stickers" ? "#5856d6" : id == "voice" ? "#af52de" : id == "calls" ? "#30b0c7" : "orange"
+func glyph(id) = id == "stickers" ? "theme:Icon_Premium_Limit_Sticker" : id == "voice" ? "theme:Icon_CallUnmuted_Inline" : id == "calls" ? "theme:Icon_CallOutgoing" : ""
 func sizeLabel(bytes) = sizes.decimal(bytes)
 func categoryUsage(item) {
     let bytes = item.incoming + item.outgoing
     return [...item, "count": bytes, "size": sizeLabel(bytes)]
 }
 func badge(x, total) = x.count == 0 ? nil : [["text": amounts.percent(x.count / total, 2), "weight": "medium"], ["text": "  "], ["text": title(x.id)], ["text": "  "], ["text": x.size, "weight": "bold", "color": tint(x.id)]]
-func pieItem(x, total) = ["id": x.id, "count": max(x.count, 1), "color": tint(x.id), "badge": badge(x, total), "particle": chartParticles ? "icon.storageUsage.particle." + (x.id == "messages" ? "other" : x.id == "audio" ? "music" : x.id) : nil]
+func pieItem(x, total) = ["id": x.id, "count": max(x.count, 1), "color": tint(x.id), "badge": badge(x, total), "particle": chartParticles ? "icon.storageUsage.particle." + (x.id == "messages" || x.id == "calls" ? "other" : x.id == "audio" || x.id == "voice" ? "music" : x.id) : nil]
 func sinceLabel(time) = dates.weekdayShort(dateParts(time)) + ", " + dates.fullDate(time)
 func rows(items) = reduce(items, [], (acc, x) => acc + (contains(revealed, x.id) ? [["key": x.id, "item": x, "kind": "category", "inset": 34], ["key": x.id + ".sent", "item": x, "kind": "sent", "inset": 62], ["key": x.id + ".received", "item": x, "kind": "received", "inset": 62]] : [["key": x.id, "item": x, "kind": "category", "inset": 34]]))
 
@@ -60,7 +61,7 @@ SettingsScreen {
             for r, i in list key r.key {
                 if r.kind == "category" {
                     Row(id: r.key) {
-                        RowIcon(name: "icon.networkUsage." + r.item.id)
+                        RowIcon(name: glyph(r.item.id) == "" ? "icon.networkUsage." + r.item.id : glyph(r.item.id), tile: glyph(r.item.id) == "" ? "" : tint(r.item.id))
                         RowTitle(text: title(r.item.id))
                         Spacer()
                         RowValue(text: r.item.size).lineLimit(1).padding(leading: 16)

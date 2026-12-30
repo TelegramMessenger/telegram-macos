@@ -120,3 +120,49 @@ test "exception edits follow the page save policy" {
     handle("removed")
     expectCall("account.savePrivacyRule", count: groupedExceptions ? 0 : 2)
 }
+
+test "the text under who can find me follows the choice" {
+    set(data: ["kind": "phoneNumber", "premium": true, "initial": ["setting": "nobody", "discovery": true]])
+    handle("change", args: ["data"])
+    expect(element("discoveryInfo").text == "Users who have your number saved in their contacts will also see it on Telegram.")
+    handle("open", args: ["discovery.contacts"])
+    expect(element("discoveryInfo").text == "Users who add your number to their contacts will see it on Telegram only if they are your contacts.")
+    handle("open", args: ["discovery.everybody"])
+    expect(element("discoveryInfo").text == "Users who have your number saved in their contacts will also see it on Telegram.")
+}
+
+test "Hide Read Time is offered only when someone can't see the last seen" {
+    set(data: ["kind": "presence", "premium": true, "initial": ["setting": "everybody", "hideReadTime": true],
+        "exceptionUsers": ["disable": [], "enable": [], "p2pDisable": [], "p2pEnable": []]])
+    handle("change", args: ["data"])
+    expect(!element("hideReadTime").exists)
+    handle("open", args: ["contacts"])
+    expect(element("hideReadTime").exists && hideReadTime)
+    handle("open", args: ["everybody"])
+    expect(!element("hideReadTime").exists)
+    set(data: [...data, "exceptionUsers": [...data.exceptionUsers, "disable": [1]]])
+    expect(element("hideReadTime").exists)
+}
+
+test "Hide Read Time is left out of what is saved while it is hidden" {
+    set(data: ["kind": "presence", "premium": true, "initial": ["setting": "everybody", "hideReadTime": false],
+        "exceptionUsers": ["disable": [], "enable": [], "p2pDisable": [], "p2pEnable": []]])
+    handle("change", args: ["data"])
+    handle("open", args: ["nobody"])
+    tap("hideReadTime")
+    expect(hideReadTime)
+    handle("open", args: ["everybody"])
+    handle("finishRule")
+    expectCall("account.savePrivacyRule", args: [["setting": "everybody", "p2p": nil, "discovery": nil, "hideReadTime": nil,
+        "gifts": ["unlimited": false, "limited": false, "unique": false, "premium": false, "channel": false], "showGiftButton": false]])
+}
+
+test "Hide Read Time is saved while it is offered" {
+    set(data: ["kind": "presence", "premium": true, "initial": ["setting": "nobody", "hideReadTime": false],
+        "exceptionUsers": ["disable": [], "enable": [], "p2pDisable": [], "p2pEnable": []]])
+    handle("change", args: ["data"])
+    tap("hideReadTime")
+    handle("finishRule")
+    expectCall("account.savePrivacyRule", args: [["setting": "nobody", "p2p": nil, "discovery": nil, "hideReadTime": true,
+        "gifts": ["unlimited": false, "limited": false, "unique": false, "premium": false, "channel": false], "showGiftButton": false]])
+}

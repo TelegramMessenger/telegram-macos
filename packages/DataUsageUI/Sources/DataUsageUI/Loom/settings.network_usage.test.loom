@@ -41,3 +41,14 @@ test "stale reset confirmations do not reset empty network statistics" {
     handle("resetConfirmed")
     expectCall("network.resetUsage", count: 0)
 }
+
+test "calls, voice messages and stickers have their own names, colours and rows" {
+    expect(title("calls") == "Calls" && title("voice") == "Voice Messages" && title("stickers") == "Stickers")
+    expect(tint("calls") != tint("messages") && tint("voice") != tint("messages") && tint("stickers") != tint("messages"))
+    expect(element("calls").text == "Calls " + sizeLabel(30000000))
+}
+
+test "Reset Statistics is offered after calls alone" {
+    set(data: ["ready": true, "since": 0, "items": [["id": "messages", "incoming": 0, "outgoing": 0], ["id": "calls", "incoming": 700, "outgoing": 300]]])
+    expect(!element("reset").disabled && element("calls").text == "Calls " + sizeLabel(1000))
+}
