@@ -132,7 +132,7 @@ final class ChatInputAccessoryResolution {
             model = ChatInputAccessoryPreview(.edit(edit.message), context: context)
             editLoading = edit.loadingState
             dismiss = cancelEdit
-            menu = ["kind": "edit", "media": .bool(!edit.message.media.isEmpty), "inverted": .bool(edit.invertMedia), "added": .bool(edit.addedMedia)]
+            menu = ["kind": "edit", "media": .bool(!edit.message.media.isEmpty), "movesCaption": .bool(edit.message.media.contains(where: \.isInteractiveMedia)), "inverted": .bool(edit.invertMedia), "added": .bool(edit.addedMedia)]
             pick = { [menu] id in
                 let change = ChatInputRootPlanner.shared.resolve("accessoryPick", [menu, .string(id), .null], document: nil)
                 if change["media"] == .bool(false) {
