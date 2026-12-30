@@ -4,7 +4,7 @@
   "scenarios": {
     "next-upgrade-failed": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": true, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": true, "hasUniqueGift": true, "mode": "quickLook", "ownerIsAddress": false, "profileSaved": false, "transactionTitle": null, "ready": true, "header": {"uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": false}}}, "gifts.nextUpgrade": {"value": false}}},
     "resalePayment": {"state": {"resalePending": true, "canClose": false, "button": {"loading": true}}},
-    "pending": {"libraries": {"gifts.detail": {"value": {"ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false, "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": true, "header": {"linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null, "backdropKey": "", "modelKey": ""}, "menu": {"ownerIsAccount": true, "pinned": false, "isThemeAvailable": true, "hasCraftChance": true, "canMoveToGifts": true, "canManage": true}}}}, "state": {"canClose": false, "unlisting": true}},
+    "pending": {"libraries": {"gifts.detail": {"value": {"ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false, "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": true, "header": {"linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null, "backdropKey": "", "modelKey": ""}, "menu": {"ownerIsAccount": true, "pinned": false, "isThemeAvailable": true, "hasCraftChance": true, "canMoveToGifts": true, "canManage": true}}}}, "state": {"canClose": false, "unlisting": true}},
     "error": {"state": {}},
     "rtl": {"direction": "rtl"},
     "done": {"state": {}},
@@ -13,7 +13,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": true,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       },
       "menu": {
@@ -26,7 +26,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       },
       "menu": {"ownerIsGroupCreator": true, "pinned": true, "canManage": true}
@@ -35,7 +35,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": false,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       },
       "menu": {
@@ -46,7 +46,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "onSale": {"ton": false, "value": 500},
         "backdropKey": "", "modelKey": ""
       },
@@ -58,7 +58,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42",
         "giftSender": "Alice",
         "onSale": {"ton": false, "value": 500}, "backdropKey": "", "modelKey": "", "giftMessage": {"text": "Happy birthday!", "entities": [], "avatar": ""}
       },
@@ -70,7 +70,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42",
         "giftSender": "Alice",
         "onSale": {"ton": false, "value": 500}, "backdropKey": "", "modelKey": "", "giftMessage": {"text": "Happy birthday!", "entities": [], "avatar": ""},
         "quickAction": {
@@ -85,7 +85,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       },
       "menu": {"usesOnchainSale": true, "manages": true}
@@ -94,7 +94,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       },
       "menu": {"usesOnchainSale": true, "isListedOnchain": true}
@@ -103,7 +103,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": true, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42",
         "giftSender": "Alice",
         "backdropKey": "", "modelKey": "", "giftMessage": {"text": "Happy birthday!", "entities": [], "avatar": ""}
       },
@@ -113,7 +113,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       },
       "menu": {
@@ -125,7 +125,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       },
       "menu": {"hasOwner": true}
@@ -134,7 +134,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       },
       "menu": {"hasOwner": true, "hasResalePrice": true}
@@ -143,7 +143,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false,
       "acceptsOnchainGift": true, "isConfirmingOnchainSale": false, "profileSaved": true,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       },
       "menu": {
@@ -162,7 +162,7 @@
       "ready": true, "mode": "quickLook", "hasUniqueGift": false, "converted": false,
       "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": null,
       "header": {
-        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null,
+        "linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null,
         "backdropKey": "", "modelKey": ""
       }
     }}}},

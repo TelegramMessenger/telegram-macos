@@ -708,6 +708,15 @@ test "the pin limit comes from the server and never blocks unpinning" {
     expectCall("ui.toast", args: ["Gift Unpinned"], count: 1)
 }
 
+test "the link of a gift is the address Telegram gave it, not its title" {
+    fixture("owned")
+    set(data: [...state("data"), "header": [...state("data").header, "uniqueTitle": "B-Day Candle", "uniqueNumber": 1, "uniqueSlug": "BDayCandle-1"]])
+    handle("headerMenu", args: ["copyLink"])
+    expectCall("ui.copy", args: ["https://t.me/nft/BDayCandle-1", "Copied to Clipboard"])
+    handle("tileAction", args: ["share"])
+    expectCall("ui.share", args: ["https://t.me/nft/BDayCandle-1"])
+}
+
 test "copying the link shows Copied" {
     fixture("owned")
     handle("headerMenu", args: ["copyLink"])

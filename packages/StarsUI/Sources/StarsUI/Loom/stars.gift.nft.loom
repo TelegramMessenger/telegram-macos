@@ -599,7 +599,7 @@ on performAction(id, menu) {
             return
         }
         if id == "copyLink" || id == "share" {
-            let link = collectibleLink(data.header.linkPrefix, data.header.uniqueTitle, data.header.uniqueNumber)
+            let link = collectibleLink(data.header.linkPrefix, data.header.uniqueSlug)
             if link != "" {
                 if id == "share" { ui.share(link) }
                 else { ui.copy(link, data.menu != nil ? l10n("Context.Alert.Copied") : "") }
