@@ -1249,6 +1249,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAModelInAChatShowsItsPictureAndOpens() throws {
+        guard ProcessInfo.processInfo.environment["TELEGRAM_TEST_ALONE"] != nil else { return try runAlone("testAModelInAChatShowsItsPictureAndOpens") }
         useHelpers().handleChannels("ModelPreviewService", ModelPreviewGLTF.host)
         let pictures = LoomPictureBackends.current, missing = LoomScreenConfiguration.missingLibrary
         defer { (LoomPictureBackends.current, LoomScreenConfiguration.missingLibrary) = (pictures, missing) }
@@ -1285,7 +1286,6 @@ final class AccountMediaTests: XCTestCase {
         let middle = try XCTUnwrap(tile).convert(CGPoint(x: 160, y: 120), to: nil)
         for kind in [PlatformEventKind.mouseDown, .mouseUp] { window.sendEvent(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, location: middle)) }
         XCTAssertTrue(Self.wait { LoomModals.controllers(in: window).count == 1 })
-        LoomPopovers.closeAll(in: window)
         for modal in LoomModals.controllers(in: window) { modal.modal?.close() }
     }
 
