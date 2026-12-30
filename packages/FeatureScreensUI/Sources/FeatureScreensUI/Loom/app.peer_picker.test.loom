@@ -597,6 +597,7 @@ test "a late success from a timed-out invitation cannot finish the same retry" {
     handle("primary")
     advance(30000)
     handle("primary")
+    expectCall("ui.request", args: [["inviteToBot", "invited", "77", ["1"], 2]], count: 1)
     handle("invited", args: ["", ["1"], 1])
     expect(confirming)
     expectCall("ui.done", count: 0)

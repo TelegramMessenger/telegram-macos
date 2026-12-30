@@ -200,7 +200,8 @@ on tapActionButton(entryId, closes) {
 
 on submit(ids) {
     if !confirming && ids != asked && (count(ids) > 0 || !invitesToBot()) {
-        let botInvite = invitesToBot(), run = sendRun + (botInvite ? 1 : 0)
+        let botInvite = invitesToBot()
+        let run = sendRun + (botInvite ? 1 : 0)
         if botInvite {
             confirming = true
             button = buttonFor()
@@ -222,7 +223,7 @@ on submit(ids) {
     }
 }
 
-on invited(refusal, ids, run = nil) {
+on invited(refusal, ids, run) {
     if run != nil && run != sendRun { return }
     if !confirming && (refusal != "" || query != sentQuery) { return }
     if !isSingle() && (count(ids) != count(selected) || any(ids, id => !isSelected(id))) { return }
