@@ -1903,6 +1903,25 @@ printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
                 server.shutdown()
                 worker.join()
 
+    def test_read_timeout_resumes_after_written_blocks(self):
+        import hashlib
+        from unittest.mock import MagicMock
+        first, second = MagicMock(), MagicMock()
+        first.__enter__.return_value = first
+        first.length = 6
+        first.headers = {"Accept-Ranges": "bytes"}
+        first.read.side_effect = [b"abc", TimeoutError("stalled")]
+        second.__enter__.return_value = second
+        second.status = 206
+        second.headers = {"Content-Range": "bytes 3-5/6"}
+        second.read.side_effect = [b"def", b""]
+        target, digest = io.BytesIO(), hashlib.sha256()
+        with patch.object(generated.urllib.request, "urlopen", side_effect=[first, second]) as opened:
+            generated.download_archive("https://example.invalid/tool", target, digest)
+        self.assertEqual(opened.call_args.args[0].get_header("Range"), "bytes=3-")
+        self.assertEqual(target.getvalue(), b"abcdef")
+        self.assertEqual(digest.digest(), hashlib.sha256(b"abcdef").digest())
+
     def test_short_download_reports_interruption_before_checksum_check(self):
         class ShortResponse(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
