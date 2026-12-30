@@ -48,7 +48,7 @@ package = Package(
             name: "PollResultsUI",
             dependencies: [
                 "PollDraftRules",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
@@ -60,7 +60,7 @@ package = Package(
             name: "PollResultsUITests",
             dependencies: [
                 "PollResultsUI",
-                .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "InputView", package: "InputView"),

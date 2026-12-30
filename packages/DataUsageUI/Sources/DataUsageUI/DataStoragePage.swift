@@ -3,7 +3,6 @@ import InAppSettings
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
-import LoomUI
 import OnDeviceSpeech
 import SwiftSignalKit
 import TelegramContext
