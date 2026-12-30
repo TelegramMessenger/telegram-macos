@@ -203,3 +203,8 @@ test "comments and replies are counted with a separator" {
     handle("menu", args: [["action": false, "saved": false, "preview": false, "log": false, "storyMention": false, "mode": "history", "chatMode": "history", "threadMode": false, "textCopyAllowed": true, "failed": false, "unsent": false, "sending": false, "incoming": true, "protected": false, "scheduled": false, "scheduledCloud": false, "processing": false, "hasPeer": true, "peerAlive": true, "sameChat": true, "ephemeral": false, "ephemeralNoReply": false, "canReply": true, "pollOption": false, "canDelete": true, "canEdit": false, "textLayout": true, "premium": false, "premiumBlocked": false, "fromAdPromo": false, "assistantLayout": false, "canViewAuthor": false, "showsPinnedSource": false, "translating": false, "summarizing": false, "textSelected": false, "muteTranslate": false, "translateEnabled": true, "untranslated": ["en"], "rich": false, "isPoll": false, "knownPlainPeer": true, "selectedText": false, "translations": ["message": ["lang": "de"]], "mediaStory": false, "groupPhotos": 0, "editFiles": [], "pinned": false, "pinRule": "user", "forward": ["submenu": false], "threadRoot": false, "readStats": false, "isRead": true, "channelNotAdmin": false, "factCheck": false, "canReport": false, "updatingMedia": false, "thread": ["comments": false, "count": 12]]])
     expect(count(where(state("items"), "title", "View 12 Replies")) == 1)
 }
+
+test "the way from a pinned message to its place is named as in the other lists" {
+    expect(firstBlock(["showsPinnedSource": true]) == [["title": "Show Message", "icon": "menu_show_message", "id": "showMessage"]])
+    expect(firstBlock(["showsPinnedSource": false]) == [])
+}
