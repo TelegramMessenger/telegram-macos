@@ -138,6 +138,12 @@ test "a window too low for the controls gets a taller preview" {
     expect(modalSize == [256, 390])
 }
 
+test "removing a pattern keeps the two color angle" {
+    set(data: [...data, "hasPattern": true, "argb": [0, 16777215], "rotation": 45])
+    handle("selectPattern", args: ["none"])
+    expectCall("wallpaperPreview.rotate", args: [45])
+}
+
 test "applying for both people has its own row, so the name can be read" {
     set(data: [...data, "chatPeerIsUser": true, "chatPeerName": "Alexandra Konstantinopolskaya"])
     expect(element("toggle-for-both").frame.y > element("toggle-color").frame.y + element("toggle-color").frame.height)

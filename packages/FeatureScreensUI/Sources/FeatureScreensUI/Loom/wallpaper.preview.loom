@@ -221,7 +221,9 @@ on hex(id, text) {
 }
 
 on selectPattern(id) {
+    let angle = id == "none" && data.hasPattern && count(data.argb) == 2 ? data.rotation : nil
     wallpaperPreview.selectPattern(id)
+    if angle != nil { wallpaperPreview.rotate(angle) }
 }
 
 on sliderChange(id, value) {
