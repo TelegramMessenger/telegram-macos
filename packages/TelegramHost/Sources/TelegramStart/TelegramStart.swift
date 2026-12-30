@@ -128,8 +128,8 @@ public final class TelegramStart {
         }
     }
 
-    public func start(first screen: String? = nil, state: [String: Value] = [:], sample: String? = nil, story: Int64? = nil) {
-        whenOpen { $0.start(first: screen, state: state, sample: sample, story: story) }
+    public func start(first screen: String? = nil, peer: Int? = nil, sample: String? = nil, story: Int64? = nil) {
+        whenOpen { $0.start(first: screen, peer: peer, sample: sample, story: story) }
     }
 
     public func open(_ id: String, state: [String: Value] = [:]) -> Bool {
