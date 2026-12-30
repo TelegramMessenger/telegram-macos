@@ -94,6 +94,15 @@ def lab_libraries(found, output, strip):
     return {name: path for name, path in found.items() if name in moving}
 
 
+def check_bridge(nm, libraries):
+    def symbols(name, mode):
+        output = subprocess.check_output([nm, "-D", mode, "-j", libraries[name]], text=True)
+        return {s for s in output.splitlines() if s.startswith("loom_")}
+    missing = symbols("libTelegram.so", "--undefined-only") - symbols("libloomhost.so", "--defined-only")
+    if missing:
+        sys.exit("Swift requires absent Loom symbols: " + ", ".join(sorted(missing)))
+
+
 def libraries(readelf, system, folders, output, roots):
     known = {path.name for path in system.glob("*.so")}
     shutil.rmtree(output, ignore_errors=True)
@@ -109,6 +118,8 @@ def libraries(readelf, system, folders, output, roots):
         found[name] = path
         dynamic = subprocess.run([readelf, "-d", "--wide", path], check=True, capture_output=True, text=True).stdout
         waiting += [(needed, None, name) for needed in NEEDED.findall(dynamic)]
+    if LAB:
+        check_bridge(readelf.with_name("llvm-nm"), found)
     print(" ".join(sorted(found)))
     strip = readelf.with_name("llvm-strip")
     for name, path in (lab_libraries(found, output, strip) if LAB else found).items():
