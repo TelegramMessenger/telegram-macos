@@ -130,7 +130,7 @@ on preview(id) {
             navigate.chat(id)
         } else {
             let chat = request.peer == nil ? nil : ["id": id, "title": request.peer.title, "user": request.peer.user ? request.peer : nil]
-            ui.modal("community.private_chat", ["chat": chat, "memberCount": request.members, "requestedById": request.requester.id, "canMessage": request.requester.id != nil], "messageRequester")
+            ui.modal("community.private_chat", ["chat": chat, "memberCount": request.members, "requestedById": request.requester.id, "canMessage": request.requester.id != nil && request.requester.id != ""], "messageRequester")
         }
     }
 }
