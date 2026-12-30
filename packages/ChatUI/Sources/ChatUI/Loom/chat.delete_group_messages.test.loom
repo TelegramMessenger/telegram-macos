@@ -193,3 +193,9 @@ test "An administrator who may not be edited is not chosen for banning" {
 test "An author with only a number is named by the number" {
     expect(authorTitle(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
 }
+
+test "the switch of Send Media says its name and how many kinds are allowed" {
+    scenario("restrict")
+    expect(element("permission.media.switch").exists)
+    expect(mediaSwitchName("Send Media", "9/10") == "Send Media, 9/10")
+}
