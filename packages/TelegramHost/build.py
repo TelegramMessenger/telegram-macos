@@ -141,6 +141,7 @@ def rust_library(script, name, sources, *arguments, inside="", build=True, cargo
     ready = all(file.is_file() for file in outputs)
     cargo_ready = cargo_tree is None or all((cargo_tree / path).is_file() for path in (
         "Cargo.toml", "Cargo.lock", "src/lib.rs", "patched/tinyasr/Cargo.toml", "patched/tinyasr/src/lib.rs",
+        "upstream/tinylid/Cargo.toml", "upstream/tinylid/src/lib.rs",
     ))
     if not build and (not ready or not cargo_ready):
         return False
