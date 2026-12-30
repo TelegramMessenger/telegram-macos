@@ -41,7 +41,7 @@ final class GalleryRecognitionTests: XCTestCase {
         LoomToast.presentProvider = { [unowned self] request, _ in toasts.append(request.text); return nil }
         InputDataUIHooks.install(mainWindow: main, loomEnvironment: { [environment] _ in environment })
         libraries.implementAction("ui.copy") { [unowned self] text, _ in pasteboard.copy(text[0].text); toasts.append(text[1].text) }
-        libraries.implementAction("ui.menu") { [unowned self] menu, call in self.menu = (menu[1].asList ?? [], { call.send(menu[0].text, [.string($0)]) }) }
+        libraries.implementAction("ui.menu") { [unowned self] menu, call in self.menu = (menu[1].asList ?? [], { call.send(menu[0].text, [.string($0)]); settle() }) }
     }
 
     override func tearDown() {
