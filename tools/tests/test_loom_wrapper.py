@@ -356,6 +356,37 @@ mkdir -p "$2" && echo '{}' > "$2/profile.json"
                     test.write_text("third")
                     cached(3)
 
+    def test_cache_follows_the_native_mac_color_target(self):
+        for system, library, environment, native in (
+            ("Darwin", "libloom_bridge.dylib", {}, True),
+            ("Darwin", "libloom_bridge.dylib", dict(LOOM_PORTABLE="1"), False),
+            ("Darwin", "libloom_bridge.dylib", dict(LOOM_PORTABLE="1", TELEGRAM_ENGINE="engine"), True),
+            ("Linux", "libloom_bridge.a", {}, False),
+            ("MINGW64_NT", "loom_bridge.lib", {}, False),
+        ):
+            with self.subTest(system=system, environment=environment), tempfile.TemporaryDirectory() as folder:
+                root, path = self.prepare_wrapper(folder, system, library)
+
+                def run(expected=0, **flags):
+                    result = self.run_wrapper(root, path, **environment, **flags)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+
+                for name, needed in (("Package.swift", native), ("Sources/PlatformColorMac/Color.swift", native),
+                                     ("Sources/PlatformAudioMac/Audio.swift", False)):
+                    with self.subTest(source=name):
+                        source = root / "packages/PlatformMac" / name
+                        source.parent.mkdir(parents=True, exist_ok=True)
+                        source.write_text("first\n", encoding="utf-8")
+                        subprocess.run(["git", "-C", str(root), "add", "--", str(source)], check=True)
+                        run()
+                        run(LOOM_CLI_NO_BUILD="1")
+                        source.write_text("second\n", encoding="utf-8")
+                        run(3 if needed else 0, LOOM_CLI_NO_BUILD="1")
+                        run()
+                        run(LOOM_CLI_NO_BUILD="1")
+                        source.unlink()
+                        run(3 if needed else 0, LOOM_CLI_NO_BUILD="1")
+
     def test_invalidates_cache_after_edits_and_deletions(self):
         names = ("Words.swift", "Space File.swift", "Слово.swift",
                  "Line\nBreak.swift", "Текст с пробелами.swift")
