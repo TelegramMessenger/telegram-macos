@@ -5,6 +5,15 @@ test "both readers use the same account font setting" {
     expectCall("articles.setSerif", args: [false], count: 1)
 }
 
+test "the font menu names the fonts as Appearance does and marks the chosen one" {
+    set(serif: false)
+    handle("menuRequested")
+    expect(state("menu") == [["id": "sans", "title": "System", "icon": "menu_check_selected"], ["id": "serif", "title": "Serif", "icon": nil]])
+    set(serif: true)
+    handle("menuRequested")
+    expect(state("menu") == [["id": "sans", "title": "System", "icon": nil], ["id": "serif", "title": "Serif", "icon": "menu_check_selected"]])
+}
+
 test "a push slides the new page over the old one and settles on it" {
     set(stack: [], pages: [], findOpen: false)
     handle("openPage", args: [["key": "p1", "title": "One", "websiteName": "Site"]])
