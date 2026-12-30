@@ -1309,6 +1309,20 @@ class PageSelectionTests(unittest.TestCase):
             folder.mkdir(parents=True)
             self.assertEqual(self.refuse(folder / "Telegram"), "There are no pages beside the program")
 
+    def test_an_output_path_that_cannot_be_written_is_refused_before_the_pages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            missing = Path(temporary) / "nope" / "report.md"
+            folder = Path(temporary).resolve()
+            program = folder / "Telegram"
+            with patch.object(sys, "argv", ["pages.py", "--program", str(program), "--output", str(missing)]):
+                with self.assertRaises(SystemExit) as stopped:
+                    pages.main()
+            self.assertEqual(stopped.exception.code, f"There is no folder for the output file: {missing.resolve().parent}.")
+            with patch.object(sys, "argv", ["pages.py", "--program", str(program), "--output", str(folder)]):
+                with self.assertRaises(SystemExit) as stopped:
+                    pages.main()
+            self.assertEqual(stopped.exception.code, f"The output path is a folder: {folder}.")
+
     def test_a_program_that_cannot_start_is_refused_in_one_sentence(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(pages, "documents", return_value={}), \
                 patch.object(pages, "registry", return_value=({"chat.screen": {"id": "chat.screen"}}, {})):
