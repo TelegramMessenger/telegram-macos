@@ -52,11 +52,12 @@ on reconcile(current, mine, opened, appends) {
         let rows = filter(map(mine.tasks, t => retryTask(t, before, latest)), t => t != nil)
         let added = filter(current.tasks, t => before[str(t.taskId)] == nil)
         let titleChanged = mine.title != opened.title || (mine.titleEntities ?? []) != (opened.titleEntities ?? [])
+        let complete = mine.othersCanComplete == opened.othersCanComplete ? current.othersCanComplete : mine.othersCanComplete
         result = [...current,
             "title": titleChanged ? mine.title : current.title,
             "titleEntities": titleChanged ? mine.titleEntities : current.titleEntities,
-            "othersCanComplete": mine.othersCanComplete == opened.othersCanComplete ? current.othersCanComplete : mine.othersCanComplete,
-            "othersCanAdd": mine.othersCanAdd == opened.othersCanAdd ? current.othersCanAdd : mine.othersCanAdd,
+            "othersCanComplete": complete,
+            "othersCanAdd": complete && (mine.othersCanAdd == opened.othersCanAdd ? current.othersCanAdd : mine.othersCanAdd),
             "tasks": rows + added]
     }
 }
