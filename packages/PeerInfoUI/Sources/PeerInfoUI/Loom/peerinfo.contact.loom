@@ -57,11 +57,11 @@ on primary() {
     invalid = name.first == ""
     if invalid { ui.focus("firstName"); return }
     let rename = name != typedName.person(draft.firstName, draft.lastName)
-    let changed = note != (draft.note ?? "") || entities != (draft.entities ?? [])
+    let changed = typedNote() != (draft.note ?? "") || entities != (draft.entities ?? [])
     if !rename && !changed { ui.done(); return }
     if changed && utf16(note) > noteLimit { ui.shake("note"); return }
     saving = true
-    app.contactSave(rename ? name.first : nil, rename ? name.last : nil, changed ? note : nil, entities)
+    app.contactSave(rename ? name.first : nil, rename ? name.last : nil, changed ? typedNote() : nil, entities)
 }
 on cancel() { if !saving { ui.done() } }
 on perform(action) {
@@ -72,7 +72,8 @@ on perform(action) {
     if action == "reset" && !paid && resettable() { app.contactPhotoReset() }
 }
 
-func hasDraft() = draft != nil && (typedName.person(first, last) != typedName.person(draft.firstName, draft.lastName) || note != (draft.note ?? "") || entities != (draft.entities ?? []))
+func typedNote() = trim(note) == "" ? "" : note
+func hasDraft() = draft != nil && (typedName.person(first, last) != typedName.person(draft.firstName, draft.lastName) || typedNote() != (draft.note ?? "") || entities != (draft.entities ?? []))
 func resettable() = personalPhoto && profilePhoto
 func contactActions(name) = (paid ? [] : (
     (birthday ? [] : [["id": "birthday", "title": l10n("ContactEditor.Birthday")]])
