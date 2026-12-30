@@ -268,12 +268,11 @@ extension ChatHistoryMediaModeTests {
             for _ in 0 ..< 3 { _ = expiredRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2) }
             XCTAssertEqual(invalidations, 0)
 
-            let openP = makeQuiz(voted: false, isQuiz: false, openAnswers: true)
-            let closedP = makeQuiz(voted: false, isQuiz: false, openAnswers: false)
-            let closedRow = try pollRow(poll: closedP, in: context)
-            let openRow = try pollRow(poll: openP, in: context)
-            XCTAssertGreaterThan(openRow.item.geometry?.height ?? 0, closedRow.item.geometry?.height ?? 0)
-            XCTAssertTrue(try XCTUnwrap(openRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)).extras.anchors.contains { $0.0 == "poll:addOption" })
+            let long = [TelegramMediaPollOption(text: String(repeating: "Long ", count: 60), entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil)]
+            let closedRow = try pollRow(poll: makeQuiz(voted: false, isQuiz: false, options: long), in: context)
+            let openRow = try pollRow(poll: makeQuiz(voted: false, isQuiz: false, openAnswers: true, options: long), in: context)
+            let add = try XCTUnwrap(openRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)?.extras.anchors.first { $0.0 == "poll:addOption" }?.1.height)
+            XCTAssertTrue(add < 60 && abs(openRow.item.height - closedRow.item.height - add) < 1)
             XCTAssertFalse(closedRow.item.activate("poll:addOption"))
 
             let botRow = try pollRow(poll: makeQuiz(voted: false), bot: true, in: context)
