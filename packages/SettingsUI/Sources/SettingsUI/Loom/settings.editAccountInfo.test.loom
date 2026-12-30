@@ -449,3 +449,23 @@ test "a new bio is saved on Done without blank edges" {
     handle("done")
     expectCall("account.updateProfile", args: [nil, nil, "Analyst"], count: 1)
 }
+
+test "Return in the overview saves only the bio and stays, as Return in its field does" {
+    set(layout: 1)
+    handle("willAppear")
+    handle("input", args: ["about", "An analyst"])
+    handle("done")
+    expectCall("account.updateProfile", args: [nil, nil, "An analyst"], count: 1)
+    expectCall("ui.success", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(profileBar().hidden)
+}
+
+test "Return in an untouched overview does not close it" {
+    set(layout: 1)
+    handle("willAppear")
+    expect(profileBar().hidden)
+    handle("done")
+    expectCall("account.updateProfile", count: 0)
+    expectCall("ui.done", count: 0)
+}

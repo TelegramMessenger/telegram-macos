@@ -178,7 +178,9 @@ on saveBio() {
 }
 
 on done() {
-    if canSave {
+    if layout == 1 {
+        emit("saveBio")
+    } else if canSave {
         let name = typedName.person(firstName, lastName)
         if bioTooLong() {
             ui.shake("about")
