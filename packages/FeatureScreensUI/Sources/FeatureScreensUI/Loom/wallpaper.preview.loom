@@ -50,6 +50,7 @@ state forBoth = false
 state mode = "normal"
 state phase = 0
 state explicitlyNone = false
+state invertedPattern = false
 state hexText = ""
 state hexFor = ""
 state opened = nil
@@ -233,7 +234,10 @@ on sliderChange(id, value) {
 }
 
 on setIntensity(value) {
-    wallpaperPreview.setIntensity(((data.wallpaperIntensity ?? 0) < 0 ? -1 : 1) * clamp(round(value), 0, 100))
+    let intensity = data.wallpaperIntensity ?? 0
+    if intensity != 0 { invertedPattern = intensity < 0 }
+    let strength = clamp(round(value), 0, 100)
+    wallpaperPreview.setIntensity(invertedPattern ? -strength : strength)
 }
 
 on apply() {

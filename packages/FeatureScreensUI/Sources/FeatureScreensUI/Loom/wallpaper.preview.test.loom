@@ -70,6 +70,21 @@ test "adjusting an inverted pattern preserves its sign" {
     expectCall("wallpaperPreview.setIntensity", args: [-45])
 }
 
+test "turning an inverted pattern down to zero and back up keeps it inverted" {
+    set(data: [...data, "hasPattern": true, "intensity": -40, "wallpaperIntensity": -40])
+    handle("sliderChange", args: ["intensity-slider", 0])
+    expectCall("wallpaperPreview.setIntensity", args: [0])
+    set(data: [...data, "intensity": 0, "wallpaperIntensity": 0])
+    handle("sliderChange", args: ["intensity-slider", 25])
+    expectCall("wallpaperPreview.setIntensity", args: [-25])
+}
+
+test "a pattern starting at zero uses positive intensity" {
+    set(data: [...data, "hasPattern": true, "intensity": 0, "wallpaperIntensity": 0])
+    handle("sliderChange", args: ["intensity-slider", 25])
+    expectCall("wallpaperPreview.setIntensity", args: [25])
+}
+
 test "applying a wallpaper closes only the picker and preview in this window" {
     handle("apply")
     expectCall("wallpaperPreview.apply", args: [false])
