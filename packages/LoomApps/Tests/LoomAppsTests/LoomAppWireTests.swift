@@ -1,5 +1,5 @@
 @testable import LoomAppsCore
-import LoomCore
+import LoomApp
 import XCTest
 
 final class LoomAppWireTests: XCTestCase {

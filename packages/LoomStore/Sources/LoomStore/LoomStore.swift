@@ -1,8 +1,8 @@
 import ContentDigest
 import Foundation
+import LoomApp
 import LoomAssetClient
 import LoomAssetWire
-import LoomCore
 
 public enum LoomStoreOp: Equatable {
     case set(String, Value)

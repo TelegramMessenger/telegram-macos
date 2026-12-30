@@ -1,5 +1,5 @@
 import LoomAppsCore
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import XCTest
 
