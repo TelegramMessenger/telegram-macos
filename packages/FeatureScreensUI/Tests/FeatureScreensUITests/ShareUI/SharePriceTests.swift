@@ -37,20 +37,19 @@ final class SharePriceTests: OfflinePageTestCase {
 
     private lazy var backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
 
-    private func submit(_ share: ShareObject, to peers: [EnginePeer.Id], threads: [EnginePeer.Id: Int64] = [:], comment: String = "", mode: String = "send", onResult: ((SharePickerResult) -> Void)? = nil) throws -> Value? {
+    private func submit(_ share: ShareObject, to peers: [EnginePeer.Id], threads: [EnginePeer.Id: Int64] = [:], comment: String = "", mode: String = "send", schedule: Int = 0, onResult: ((SharePickerResult) -> Void)? = nil) throws -> Value? {
         let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: onResult, forwardJourney: nil, shareJourney: nil)
         var answer: Value?
         let threadValues = Dictionary(uniqueKeysWithValues: threads.map { (String($0.key.toInt64()), Value.string(String($0.value))) })
-        XCTAssertTrue(host.perform(try XCTUnwrap(LoomActionRequest(.shareSubmit, ["done", .list(peers.map { .string(String($0.toInt64())) }), .record(threadValues), .string(comment), .list([]), .string(mode), 0, "sendButton"])), LoomCall { answer = $1.first }, backend))
+        XCTAssertTrue(host.perform(try XCTUnwrap(LoomActionRequest(.shareSubmit, ["done", .list(peers.map { .string(String($0.toInt64())) }), .record(threadValues), .string(comment), .list([]), .string(mode), .int(schedule), "sendButton"])), LoomCall { answer = $1.first }, backend))
         try wait { answer != nil }
         host.close()
         return answer
     }
 
     private func items(_ host: ShareHost, _ arguments: [Value]) throws -> LoomRecord {
-        let request = try XCTUnwrap(LoomReadRequest(.shareItems, arguments))
         var answer: LoomRecord?
-        let stop = try XCTUnwrap(host.observe(request, LoomCall { _, _ in }, backend) { update in
+        let stop = try XCTUnwrap(host.observe(try XCTUnwrap(LoomReadRequest(.shareItems, arguments)), LoomCall { _, _ in }, backend) { update in
             if case let .record(fields) = update.value, fields["rows"]?.asList != nil { answer = fields }
         })
         defer { stop() }
@@ -61,8 +60,13 @@ final class SharePriceTests: OfflinePageTestCase {
     private func offeredRows(_ share: ShareObject, focused: Bool) throws -> [LoomRecord] {
         let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
         defer { host.close() }
-        let rows = try XCTUnwrap(items(host, ["", .bool(focused), 0, "", "", false, false, 50])["rows"]?.asList)
-        return rows.compactMap { if case let .record(row) = $0 { return row }; return nil }
+        return try XCTUnwrap(items(host, ["", .bool(focused), 0, "", "", false, false, 50])["rows"]?.asList).compactMap { if case let .record(row) = $0 { return row }; return nil }
+    }
+
+    private func message(_ id: Int32, from user: TelegramUser, album: Int64? = nil) -> EngineRawMessage {
+        EngineRawMessage(stableId: UInt32(id), stableVersion: 0, id: EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: album,
+            groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "m", attributes: [], media: [],
+            peers: EngineSimpleDictionary([user.id: user]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
     func testTheChatListSaysWhetherOlderChatsFollowIt() throws {
@@ -82,7 +86,7 @@ final class SharePriceTests: OfflinePageTestCase {
     func testEveryKindOfChooserAsksBeforeOfferingSavedMessages() throws {
         let me = testUser(1)
         try open(peers: [me])
-        let message = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: me.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "m", attributes: [], media: [], peers: EngineSimpleDictionary([me.id: me]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        let message = message(1, from: me)
         let story = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         let nobody: ([EnginePeer.Id]) -> Signal<Never, NoError> = { _ in .complete() }
         let chat: ([EnginePeer.Id], Int64?) -> Signal<Never, NoError> = { _, _ in .complete() }
@@ -117,9 +121,7 @@ final class SharePriceTests: OfflinePageTestCase {
         try open(peers: [testUser(1), hidden, visible])
         let account = context.account, visibility = HiddenChatsContext.context(for: account)
         defer { HiddenChatsContext.remove(accountId: account.id) }
-        let ready = expectation(description: "both recent")
-        _ = combineLatest([hidden, visible].map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.id) }).start(completed: { ready.fulfill() })
-        waitForExpectations(timeout: 15)
+        _ = try OfflineAccount.first(combineLatest([hidden, visible].map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.id) }))
         let filters: [ChatSelection.Filter] = [.folder, .topic(["users"]), .button(.users), .chats(["users"], canWrite: false), .chats(["users", "bots"], canWrite: false)]
         for hide in [false, true] {
             if hide {
@@ -137,10 +139,7 @@ final class SharePriceTests: OfflinePageTestCase {
 
     private func localMessages(in peerId: EnginePeer.Id) throws -> [EngineRawMessage] {
         let local = Namespaces.Message.Local
-        var items: [EngineRawMessage]?
-        _ = (context.engine.withStoredData { $0.messages(peerId: peerId, namespace: local, from: .lowerBound(peerId: peerId, namespace: local), includeFrom: true, to: .upperBound(peerId: peerId, namespace: local), limit: 20) } |> deliverOnMainQueue).start(next: { items = $0 })
-        try wait { items != nil }
-        return items ?? []
+        return try OfflineAccount.first(context.engine.withStoredData { $0.messages(peerId: peerId, namespace: local, from: .lowerBound(peerId: peerId, namespace: local), includeFrom: true, to: .upperBound(peerId: peerId, namespace: local), limit: 20) })
     }
 
     func testForwardReportsIncompleteWhenAChatDropsTheComment() throws {
@@ -193,25 +192,17 @@ final class SharePriceTests: OfflinePageTestCase {
                 }
             }
         }.account
-        let ready = expectation(description: "stored")
-        _ = combineLatest(cases.map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.peer.id) }).start(completed: { ready.fulfill() })
-        waitForExpectations(timeout: 15)
+        _ = try OfflineAccount.first(combineLatest(cases.map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.peer.id) }))
 
-        let share = Share(context), call = LoomCall { _, _ in }
+        let share = Share(context)
         let host = ShareHost(share: share, presentation: nil, origin: shareAnalyticsContext(context), completion: nil, resultCompletion: nil, forwardJourney: nil, shareJourney: nil)
         var listed: [String: Int] = [:], threads: [String: [String]] = [:]
-        let stops = try ["", forum, direct].map { chat in
-            let request = try XCTUnwrap(LoomReadRequest(.shareItems, ["", true, 0, chat.isEmpty ? "" : "forum", .string(chat), false, false, 50]))
-            return try XCTUnwrap(host.observe(request, call, backend) { update in
-                guard case let .record(fields) = update.value, case let .list(rows)? = fields["rows"] else { return }
-                for case let .record(row) in rows {
-                    if !chat.isEmpty { threads[chat, default: []].append(row["threadId"]?.asString ?? "") }
-                    else if case let .string(id)? = row["peerId"], case let .int(price)? = row["paidStars"] { listed[id] = price }
-                }
-            })
+        for chat in ["", forum, direct] {
+            for case let .record(row) in try XCTUnwrap(items(host, ["", true, 0, chat.isEmpty ? "" : "forum", .string(chat), false, false, 50])["rows"]?.asList) {
+                if !chat.isEmpty { threads[chat, default: []].append(row["threadId"]?.asString ?? "") }
+                else if case let .string(id)? = row["peerId"], case let .int(price)? = row["paidStars"] { listed[id] = price }
+            }
         }
-        defer { stops.forEach { $0() } }
-        do { try wait { threads.count == 2 && cases.allSatisfy { listed[String($0.peer.id.toInt64())] != nil } } } catch { XCTFail("rows: \(listed.sorted { $0.key < $1.key })"); throw error }
 
         _ = try submit(share, to: cases.map(\.peer.id))
         XCTAssertNotNil(share.submitted)
@@ -285,7 +276,7 @@ final class SharePriceTests: OfflinePageTestCase {
     }
 
     func testSlowModeAllowsSingleOutgoingMessageAndBlocksExtraComment() throws {
-        let user = testUser(2, accessHash: .personal(1)), groups = [13, 14, 15].map { testChannel($0, accessHash: .personal(1), broadcast: false, groupFlags: [.slowModeEnabled], price: $0 == 15 ? 50 : nil) }
+        let user = testUser(2, accessHash: .personal(1)), groups = [13, 14, 15, 16].map { testChannel($0, accessHash: .personal(1), broadcast: false, groupFlags: [.slowModeEnabled], price: $0 == 15 ? 50 : nil) }
         context.offline = try OfflineAccount.open(at: root.path) { tx in
             tx.updatePeersInternal([testUser(1), user] + groups, update: { _, u in u })
             tx.updatePeerCachedData(peerIds: [groups[2].id], update: { _, _ in CachedChannelData().withUpdatedSlowModeValidUntilTimestamp(Int32(Date().timeIntervalSince1970) + 600) })
@@ -294,8 +285,7 @@ final class SharePriceTests: OfflinePageTestCase {
             let picker = ChatSelection(context, filter) { ids, _ in XCTAssertEqual(ids, [groups[2].id]); return .complete() }
             XCTAssertEqual(try submit(picker, to: [groups[2].id]), ["status": "done", "toast": .string(picker.successText)])
         }
-        let m1 = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "m", attributes: [], media: [], peers: EngineSimpleDictionary([user.id: user]), associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        let story = TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 1), isMention: false), gid = Value.string(String(groups[0].id.toInt64()))
+        let m1 = message(1, from: user), story = TelegramMediaStory(storyId: EngineStoryId(peerId: user.id, id: 1), isMention: false), gid = Value.string(String(groups[0].id.toInt64()))
         let blocked: Value = ["status": "blocked", "failedIds": .list([gid]), "target": "comment", "targetId": gid, "waitSeconds": .null]
         for (share, text) in [
             (ForwardMessagesObject(context, messages: [m1]), "hi"),
@@ -305,7 +295,21 @@ final class SharePriceTests: OfflinePageTestCase {
             (ShareImageObject(context, image: Data([1]), link: "https://t.me/+x"), "hi"),
             (ShareImageObject(context, png: nil, caption: "", preview: nil, selected: nil), String(repeating: "a", count: 4097)),
         ] as [(ShareObject, String)] { XCTAssertEqual(try submit(share, to: [groups[0].id], comment: text), blocked) }
-        if case let .record(r)? = try submit(ForwardMessagesObject(context, messages: [m1, m1]), to: [groups[0].id]) { XCTAssertNotEqual(r["status"], "blocked") } else { XCTFail() }
+        let pair = [m1, message(2, from: user)], album = [3, 4].map { message($0, from: user, album: 5) }
+        let cases: [(name: String, messages: [EngineRawMessage], mode: String, chats: ArraySlice<TelegramChannel>, stops: Bool)] = [
+            ("one message twice", [m1, m1], "send", groups[...0], false),
+            ("two without sound", pair, "silent", groups[...0], true),
+            ("two to several chats", pair, "normal", groups[...1], true),
+            ("a message and an album", [m1] + album, "silent", groups[...0], true),
+            ("one album", album, "silent", groups[...0], false),
+            ("two that open the chat", pair, "normal", groups[...0], false),
+            ("two on schedule", pair, "schedule", groups[3...], false),
+        ]
+        for item in cases {
+            let answer = try submit(ForwardMessagesObject(context, messages: item.messages), to: item.chats.map(\.id), mode: item.mode, schedule: Int(Date().timeIntervalSince1970) + 3600)
+            guard case let .record(fields)? = answer else { XCTFail(item.name); continue }
+            XCTAssertEqual(fields["status"] == "blocked", item.stops, item.name)
+        }
         let link = ShareLinkObject(context, link: "https://example.com", text: "hi"), textOnly = ShareImageObject(context, png: nil, caption: "hi", preview: nil, selected: nil)
         XCTAssertEqual(try submit(link, to: [groups[0].id], comment: "hi"), ["status": "done", "toast": .string(link.successText)])
         XCTAssertEqual(try submit(link, to: [groups[0].id], comment: "hi"), ["status": "blocked", "failedIds": .list([gid]), "target": "token", "targetId": gid, "waitSeconds": .null])
