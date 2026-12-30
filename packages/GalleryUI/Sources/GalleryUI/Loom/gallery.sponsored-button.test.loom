@@ -37,3 +37,17 @@ test "A tap reaches the host, leaving fades the button and reports when it is go
     advance(200)
     expectEvent("left", count: 1)
 }
+
+test "leaving ignores taps and duplicate leave calls, and an empty button does not activate" {
+    set(content: ["title": ""])
+    tap("sponsoredButton")
+    expectEvent("activate", count: 0)
+
+    set(content: ["title": "Open Channel"])
+    handle("leave")
+    handle("leave")
+    tap("sponsoredButton")
+    advance(200)
+    expectEvent("activate", count: 0)
+    expectEvent("left", count: 1)
+}

@@ -23,6 +23,7 @@ state overBar = false
 state phase = "hidden"
 state phaseTimer = nil
 state idleTimer = nil
+state askingDelete = false
 state now = 0 from time.now(60000, onScreen())
 
 func isImageOrVideo(media) = media.kind == "image" || media.video == true
@@ -203,8 +204,20 @@ on notice(kind) {
 }
 
 on controlsMenuPick(id) {
-    let answer = id == "deleteProfile" ? await ui.ask(removals.businessMessage(l10n("ProfilePhotos.Actions.DeleteAProfilePhoto"))) : ["ok": true]
-    if answer.ok { ui.publish(["perform": id]) }
+    if id == "deleteProfile" {
+        if !askingDelete {
+            let entry = data.entry
+            askingDelete = true
+            var answer = nil
+            try {
+                answer = await ui.ask(removals.businessMessage(l10n("ProfilePhotos.Actions.DeleteAProfilePhoto")))
+            } catch _ {}
+            askingDelete = false
+            if answer?.ok && data.entry == entry { ui.publish(["perform": id]) }
+        }
+    } else {
+        ui.publish(["perform": id])
+    }
 }
 
 on galleryDismiss() { ui.publish("dismiss") }
@@ -216,17 +229,17 @@ on galleryDate() { if author().dateLink { ui.publish("openMessage") } }
 on galleryHover(part, hovering) { hover = hovering ? part : (hover == part ? "" : hover) }
 on galleryTool(id) {
     if id == "zoomOut" {
-        ui.publish("zoomOut")
+        if shown.zoom && canZoomOut() { ui.publish("zoomOut") }
     } else if id == "zoomIn" {
-        ui.publish("zoomIn")
+        if shown.zoom && canZoomIn() { ui.publish("zoomIn") }
     } else if id == "rotate" {
-        ui.publish("rotate")
+        if shown.rotate { ui.publish("rotate") }
     } else if id == "fastSave" {
-        ui.publish("fastSave")
+        if shown.fastSave { ui.publish("fastSave") }
     } else if id == "share" {
-        ui.publish("share")
+        if canShare() { ui.publish("share") }
     } else if id == "more" {
-        ui.publish("more")
+        if !ad() { ui.publish("more") }
     }
 }
 

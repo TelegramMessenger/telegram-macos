@@ -380,3 +380,22 @@ test "a yes deletes the profile photo once, other picks run at once" {
     expectCall("ui.ask", count: 1)
     expectCall("ui.publish", args: [["perform": "mainPhoto"]], count: 1)
 }
+
+test "profile photo deletion does not stack prompts or delete after switching items, and hidden tools do not fire" {
+    scenario("noDate")
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    handle("controlsMenuPick", args: ["deleteProfile"])
+    expectCall("ui.ask", count: 1)
+    handle("controlsChanged", args: [["entry": ["kind": "photo", "videoCount": 1]]])
+    advance(15)
+    expectCall("ui.publish", count: 0)
+
+    handle("controlsChanged", args: [["entry": ["kind": "message", "ad": true]]])
+    handle("galleryTool", args: ["zoomIn"])
+    handle("galleryTool", args: ["zoomOut"])
+    handle("galleryTool", args: ["rotate"])
+    handle("galleryTool", args: ["fastSave"])
+    handle("galleryTool", args: ["share"])
+    handle("galleryTool", args: ["more"])
+    expectCall("ui.publish", count: 0)
+}

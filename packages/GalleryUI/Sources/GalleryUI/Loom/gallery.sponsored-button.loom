@@ -13,8 +13,10 @@ func titleSpans() = content.title == "" ? [] : [["text": content.title, "size": 
 func titleSize() = text.measure(titleSpans(), ["size": 13, "weight": "medium", "rendered": true], nil, 1)
 
 on leave() {
-    leaving = true
-    after(0.2) { emit("left") }
+    if !leaving {
+        leaving = true
+        after(0.2) { emit("left") }
+    }
 }
 
 ZStack(alignment: .topLeading) {
@@ -32,7 +34,7 @@ ZStack(alignment: .topLeading) {
     .pressScale(1.03)
     .pressOpacity(1)
     .tapOnPress()
-    .onTap { emit("activate") }
+    .onTap { if !leaving && content.title != "" { emit("activate") } }
     .accessibility(content.title, role: "button")
     .id("sponsoredButton")
 }.fillWidth().fillHeight()
