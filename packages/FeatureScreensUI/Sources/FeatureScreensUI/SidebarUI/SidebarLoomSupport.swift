@@ -1,6 +1,6 @@
 import LoomUI
 import LocalAnimations
-import LoomCore
+import LoomApp
 import LoomTelegram
 import TelegramCore
 import TelegramTheme
