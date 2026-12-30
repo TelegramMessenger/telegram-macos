@@ -179,7 +179,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
             if let file = animatedFile(entry, cell) {
                 _ = interaction.appendText(.animated(file, text: (file.customEmojiText ?? file.stickerText ?? clown).fixed), selectedRange: selection)
             } else if clues.indices.contains(cell - files.count) { _ = interaction.appendText(clues[cell - files.count], selectedRange: selection) }
-        } else if start > 0 { _ = interaction.appendText(text, selectedRange: start - 1 ..< input.selectionRange.upperBound) }
+        } else if start > 0 { _ = interaction.appendText(text, selectedRange: start - 1 ..< input.selectionRange.upperBound + (text.isEmpty && string[range.upperBound...].hasPrefix(" ") ? 1 : 0)) }
     }
 
     func inlineAudio(_ key: String) -> APSingleWrapper? {
@@ -232,7 +232,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         case let .webView(botId, _, url): if id.hasSuffix(":open") { chatInteraction.loadAndOpenInlineWebview(botId: botId, url: url) }
         case let .shortcut(shortcut):
             chatInteraction.sendMessageShortcut(shortcut)
-            chatInteraction.clearInput()
+            replaceQuery(chatInteraction, entry: entry, cell: cell, text: "")
         case .setupQuickReplies: if id.hasSuffix(":open") { chatInteraction.openEditReplies() }
         case let .command(command):
             if let slowMode = chatInteraction.presentation.slowMode, slowMode.hasLocked { return showSlowModeTooltip(rowID, slowMode: slowMode) }
