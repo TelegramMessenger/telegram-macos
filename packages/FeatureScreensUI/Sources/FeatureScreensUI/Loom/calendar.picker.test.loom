@@ -246,6 +246,16 @@ test "an earlier year slides in from the left and a later one from the right" {
     expect(displayYear == 2025 && displayMonth == 2 && transitionDirection == "pushFromRight")
 }
 
+test "a suggested birthday must be visible before adding" {
+    set(suggested: true, height: 394, initialDate: 612316800, now: 1770897600, lowYear: 1900, canBeNoYear: true)
+    handle("appear")
+    tap("previous")
+    handle("addSuggested")
+    expectCall("ui.done", count: 0)
+    tap("day.27")
+    expect(canAdd())
+}
+
 test "the left and right keys follow the arrows on screen, also in a right-to-left interface" {
     expect(element("previous").frame.x < element("next").frame.x)
     handle("key", args: ["left"])
