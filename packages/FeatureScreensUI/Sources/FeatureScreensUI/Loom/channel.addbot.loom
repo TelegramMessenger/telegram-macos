@@ -191,12 +191,15 @@ component BotRow(avatar, title, status) {
     }.pixelCenter().padding(leading: 14, top: 2, bottom: 1, trailing: 14).frame(height: 59).fillWidth().id("bot")
 }
 
+func groupSwitchName(title, picked, total) = "\(title), \(picked)/\(total)"
+
 component RightGroupRow(title, picked, total, on, id, enabled) {
     PressRow {
     HStack(spacing: 0) {
         RichLabel(spans: [["text": title, "role": "list"], ["text": " \(picked)/\(total)", "role": "count"]], tone: enabled ? "" : "secondary").lineLimit(1).padding(top: 2, bottom: 1)
         Spacer()
         HStack(spacing: 0) { RowSwitch(on: on, enabled: enabled) }.onTap { if enabled { emit("toggle", id) } }.id("\(id).switch")
+            .accessibility(groupSwitchName(title, picked, total), role: "switch", value: on)
     }.padding(h: rowInset).frame(height: listRowHeight).fillWidth()
     }.fillWidth().disabled(!enabled).onTap { if enabled { emit("expand", id) } }.id(id)
 }
