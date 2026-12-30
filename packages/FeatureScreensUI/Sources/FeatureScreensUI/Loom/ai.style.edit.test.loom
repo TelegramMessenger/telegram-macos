@@ -212,3 +212,25 @@ test "the icon and author wait for Save including a late picker result" {
     tap("displayAuthor")
     expect(fileId == "6" && !displayAuthor)
 }
+
+test "over-limit fields shake, empty icon pick keeps selection, unknown open ignored, and unchanged closes once" {
+    scenario("editing")
+    handle("appear")
+    handle("picked", args: [nil])
+    handle("picked", args: [""])
+    expect(fileId == "5")
+    handle("open", args: ["other"])
+    expectCall("ui.confirmOption", count: 0)
+    set(name: padEnd("", 13, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("aiStyles.edit", count: 0)
+    set(name: "Pirate", instructions: padEnd("", 1025, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["instructions"], count: 1)
+    expectCall("aiStyles.edit", count: 0)
+    set(instructions: "Arr")
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
