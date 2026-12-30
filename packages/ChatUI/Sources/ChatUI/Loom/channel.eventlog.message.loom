@@ -110,6 +110,7 @@ func serviceMessage(e) {
         : e.kind == "unlinkedGroup" ? (l10n("Channel.EventLog.MessageChangedUnlinkedGroup", actor))
         : e.kind == "callMuted" ? (e.enabled ? l10n("Channel.AdminLog.MutedParticipant", actor, detail) : l10n("Channel.AdminLog.UnmutedMutedParticipant", actor, detail))
         : e.kind == "callVolume" ? (l10n("Channel.AdminLog.ChangedParticipantVolume", actor, detail, extra))
+        : e.kind == "publicApproval" ? l10n(e.group ? "ChatService.UserJoinedGroupByRequest" : "ChatService.UserJoinedChannelByRequest", actor)
         : e.kind == "approved" ? (l10n("Channel.AdminLog.JoinedViaRequest", actor, detail, extra))
         : e.kind == "deleted" ? (e.count > 1 ? (e.enabled ? l10n("EventLog.Service.DeletedMessageMultiple.Hide_other", actor, e.count, detail) : l10n("EventLog.Service.DeletedMessageMultiple.Show_other", actor, e.count, detail)) : l10n("EventLog.Service.DeletedMessage", actor))
         : ""
@@ -165,6 +166,7 @@ func serviceKind(e, group) = e.kind == "linkedPeer" ? (e.updated != nil ? "linke
     : e.kind == "topicEdited" ? topicChange(e)
     : e.kind == "links" ? linkChange(e)
     : e.kind == "topicPinned" && e.value == nil ? "topicUnpinned"
+    : e.kind == "approved" && (e.value ?? "") == "" ? "publicApproval"
     : contains(["deleteInvite", "editInvite", "revokeInvite", "joinInvite", "approved"], e.kind) && e.value == nil ? ""
     : contains(["approved", "callMuted", "callVolume"], e.kind) && e.member == nil ? "" : e.kind
 
