@@ -257,7 +257,7 @@ func botSettingsMenuItems() = [
 
 func botRevokeQuestion() = removals.question(nil, l10n("ChatToolsActions.RemoveBotThisChatTitle"), l10n("VoiceChat.RemovePeer.Confirm.OK"))
 
-func pinnedMenuItems(p) = [["title": l10n(p.unpins ? "Message.Context.Unpin" : "Chat.Context.Pinned.Hide"), "id": "hide", "icon": "menu_unpin"]]
+func pinnedMenuItems(p) = [["title": l10n(p.unpins ? "Message.Context.Unpin" : "Chat.Context.Pinned.Hide"), "id": "hide", "icon": p.unpins ? "menu_unpin" : "menu_hide"]]
 
 component HeaderBotManager(p, width, ns) {
     ZStack(alignment: .topLeading) {
