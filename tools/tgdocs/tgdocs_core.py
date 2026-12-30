@@ -518,13 +518,24 @@ def load_cache(name):
     return data
 
 
+class CacheWriteError(Exception):
+    pass
+
+
 def save_cache(name, data):
-    os.makedirs(CACHE_DIR, exist_ok=True)
     path = os.path.join(CACHE_DIR, name)
     temporary = "%s.%d.tmp" % (path, os.getpid())
-    with open(temporary, "wb") as handle:
-        marshal.dump(data, handle)
-    os.replace(temporary, path)
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(temporary, "wb") as handle:
+            marshal.dump(data, handle)
+        os.replace(temporary, path)
+    except OSError as error:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise CacheWriteError("%s: cannot write the cache (%s)" % (rel(path), error.strerror)) from error
 
 
 _modules_cache = None
@@ -1042,6 +1053,14 @@ def command_lint(args, as_json):
 
 
 def main(argv):
+    try:
+        return run(argv)
+    except CacheWriteError as error:
+        sys.stderr.write("tgdocs: %s\n" % error)
+        return 2
+
+
+def run(argv):
     as_json = "--json" in argv
     args = [a for a in argv if a != "--json"]
     if not args or args[0] in ("-h", "--help", "help"):

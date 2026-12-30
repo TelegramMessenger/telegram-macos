@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import statistics
 import subprocess
 import sys
@@ -1352,6 +1353,45 @@ class TgdocsShowTests(unittest.TestCase):
             code = tgdocs_core.command_show(["docs/notes.md:" + "9" * 5000], True)
         self.assertEqual(code, 2)
         self.assertIn("line requires", err.getvalue())
+
+
+class TgdocsCacheWriteTests(unittest.TestCase):
+    def checkout(self, root):
+        catalog = Path(root) / tgdocs_modules.LIBRARIES_PATH
+        catalog.parent.mkdir(parents=True)
+        catalog.write_text("[]", encoding="utf-8")
+        (Path(root) / "Telegram-Mac/packages-integration/hooks").mkdir(parents=True)
+        (Path(root) / "docs").mkdir()
+        (Path(root) / "docs/HOW_TO.md").write_text("# How\n\n## Paint a fence\n\nUse the green paint.\n", encoding="utf-8")
+        (Path(root) / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
+
+    def run_tgdocs(self, root, *command):
+        return subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), *command], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def test_a_cache_that_cannot_be_written_is_named_without_a_traceback(self):
+        def build_is_a_file(root):
+            (Path(root) / ".build").write_text("", encoding="utf-8")
+            return ".build/tgdocs/modules.marshal"
+
+        def index_is_a_folder(root):
+            (Path(root) / ".build/tgdocs/index.marshal").mkdir(parents=True)
+            return ".build/tgdocs/index.marshal"
+
+        for prepare in (build_is_a_file, index_is_a_folder):
+            for command in (["search", "fence"], ["reindex"]):
+                with self.subTest(case=prepare.__name__, command=command), tempfile.TemporaryDirectory() as root:
+                    self.checkout(root)
+                    self.assertEqual(self.run_tgdocs(root, "search", "fence").returncode, 0)
+                    shutil.rmtree(Path(root) / ".build")
+                    name = prepare(root)
+                    result = self.run_tgdocs(root, *command)
+                    error = result.stderr.decode("utf-8")
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertEqual(len(error.splitlines()), 1, error)
+                    self.assertTrue(error.startswith("tgdocs: %s: cannot write the cache (" % name), error)
+                    if prepare is index_is_a_folder:
+                        self.assertEqual(sorted(os.listdir(Path(root) / ".build/tgdocs")), ["index.marshal", "modules.marshal"])
 
 
 if __name__ == "__main__":
