@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -46,6 +47,14 @@ def build_compiler(manifest, target):
     return programs.pop()
 
 
+def runnable(program):
+    try:
+        info = program.stat()
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size > 0 and (os.name == "nt" or os.access(program, os.X_OK))
+
+
 def arguments(args, root, modules):
     command = list(args)
     if command[0] in {"diff", "new", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"}:
@@ -64,7 +73,6 @@ def arguments(args, root, modules):
 
 
 def main(swift, build, key, *args):
-    Path(build).mkdir(parents=True, exist_ok=True)
     root = Path(__file__).resolve().parents[2]
     target = Path(build) / "rust"
     if shared := os.environ.get("CARGO_TARGET_DIR"):
@@ -89,16 +97,22 @@ def main(swift, build, key, *args):
     rust = default
     if requested or (saved and saved != compiler_key(default)):
         rust = native_compiler()
-    if not rust.is_file() or saved != compiler_key(rust):
+    if saved != compiler_key(rust) or not runnable(rust):
         if os.environ.get("LOOM_CLI_NO_BUILD") == "1":
             print("the Rust compiler is out of date. Run tools/loom/loom check to rebuild it.", file=sys.stderr)
             return 3
+        Path(build).mkdir(parents=True, exist_ok=True)
         built = build_compiler(manifest, target)
         if not requested and built == default.resolve():
             rust = default
         elif rust == default:
             rust = native_compiler()
-        if built != rust.resolve() or not rust.is_file():
+        if not runnable(rust) and rust.is_file() and built == target.resolve() / rust.relative_to(target):
+            native = ["--target", rust.parent.parent.name] if rust != default else []
+            subprocess.run(["cargo", "clean", "--manifest-path", manifest, "--target-dir", target, "--package", "loom-cli",
+                            "--locked", "--offline", "--release", "--quiet", *native], check=True)
+            built = build_compiler(manifest, target)
+        if built != rust.resolve() or not runnable(rust):
             sys.exit(f"Cargo did not build a native loomc at {rust}")
         with tempfile.NamedTemporaryFile(mode="w", dir=build, delete=False) as fresh:
             fresh.write(compiler_key(rust))
