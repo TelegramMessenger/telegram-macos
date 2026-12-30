@@ -163,6 +163,22 @@ test "the button loads and the window stays open until the server answers" {
     expectCall("ui.done", count: 1)
 }
 
+test "a gift link without an answer lets the window close after 30 seconds" {
+    scenario("silent")
+    set(data: ["ready": true, "linkBase": "t.me/giftcode/", "slug": "abc123", "fromPeerId": "1", "toPeerId": "2", "accountPeerId": "2", "months": 12, "date": 1700000000, "usedDate": nil])
+    handle("primary")
+    advance(29999)
+    expect(!closable)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(closable)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 1)
+    advance(16000)
+    expectCall("ui.confetti", count: 0)
+    expectCall("ui.toast", count: 1)
+}
+
 test "used gift and no-recipient states update header, footer, and button" {
     set(viewportWidth: 280, data: [
         "ready": true,

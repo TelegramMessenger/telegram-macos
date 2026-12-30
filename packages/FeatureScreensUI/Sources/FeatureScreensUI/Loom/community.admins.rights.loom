@@ -12,6 +12,8 @@ meta host = "FeatureScreensUI.CommunityHost"
 import peers
 import ui
 import removals from "telegram:removals"
+import "telegram:refusals"
+import time
 import "./channel.admin.errors.loom"
 
 state communityId = ""
@@ -57,8 +59,8 @@ func changes() = ["changeInfo": changed("changeInfo"), "manageLinkedPeers": chan
 func save(value) {
     phase = "updating"
     try {
-        await peers.setCommunityAdmin(communityId, editor.id, value, editor.role == "admin")
-        received(nil)
+        let late = await race(peers.setCommunityAdmin(communityId, editor.id, value, editor.role == "admin"), time.sleep(saveReplyTimeout))
+        received(late == nil ? nil : refusal("timeout"))
     } catch error { received(adminRightsError(error, true)) }
 }
 

@@ -15,7 +15,7 @@ test "clearing a new admin title does not convert the basic group" {
     handle("input", args: ["rank", ""])
     handle("primary")
     expectCall("channelAdmin.upgrade", count: 0)
-    expectCall("channelAdmin.addGroupAdmin", args: ["100", "77", "saved"], count: 1)
+    expectCall("channelAdmin.addGroupAdmin", args: ["100", "77"], count: 1)
 }
 
 test "adding a group admin puts permissions before the title and omits dismissal" {
@@ -31,13 +31,13 @@ test "adding a group admin puts permissions before the title and omits dismissal
 test "a new admin is not anonymous unless the switch is on" {
     set(info: ["kind": "group", "creator": true, "guardBot": false, "mask": ["changeInfo", "anonymous", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "member", "admin": false], rank: "boss")
     handle("primary")
-    expectCall("channelAdmin.upgrade", args: ["", "", "saved", ["changeInfo"], "boss", false])
+    expectCall("channelAdmin.upgrade", args: ["", "", ["changeInfo"], "boss", false])
     set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "addAdmins"], "mask": ["changeInfo", "anonymous", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": true]], participant: ["kind": "none", "admin": false], updating: false, busy: "")
     handle("primary")
-    expectCall("channelAdmin.update", args: ["", "", "saved", ["changeInfo"], "boss", false], count: 1)
+    expectCall("channelAdmin.update", args: ["", "", ["changeInfo"], "boss", false], count: 1)
     set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "anonymous", "addAdmins"], "mask": ["changeInfo", "anonymous", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": true]], updating: false, busy: "")
     handle("primary")
-    expectCall("channelAdmin.update", args: ["", "", "saved", ["changeInfo"], "boss", false], count: 2)
+    expectCall("channelAdmin.update", args: ["", "", ["changeInfo"], "boss", false], count: 2)
 }
 
 test "an admin of a basic group isn't anonymous until the switch is turned on" {
@@ -46,13 +46,13 @@ test "an admin of a basic group isn't anonymous until the switch is turned on" {
     expect(rights() == ["changeInfo", "deleteMessages"] && !hasDraft())
     handle("input", args: ["rank", "boss"])
     handle("primary")
-    expectCall("channelAdmin.upgrade", args: ["", "", "saved", ["changeInfo", "deleteMessages"], "boss", false], count: 1)
+    expectCall("channelAdmin.upgrade", args: ["", "", ["changeInfo", "deleteMessages"], "boss", false], count: 1)
     set(updating: false, busy: "")
     tap("addAdmins")
     expect(canTransfer())
     tap("anonymous")
     handle("primary")
-    expectCall("channelAdmin.upgrade", args: ["", "", "saved", ["changeInfo", "deleteMessages", "addAdmins", "anonymous"], "boss", false], count: 1)
+    expectCall("channelAdmin.upgrade", args: ["", "", ["changeInfo", "deleteMessages", "addAdmins", "anonymous"], "boss", false], count: 1)
 }
 
 test "Save without a change leaves a basic group as it is" {
@@ -93,6 +93,7 @@ test "a bot processes the join requests only after the question is answered" {
 }
 
 test "a refused switch of the join requests goes back to what Telegram has" {
+    scenario("approvals")
     set(peerId: "100", adminId: "77", info: ["kind": "supergroup", "guardBot": false, "admin": ["id": "77", "title": "Helper", "bot": true, "guardBot": true]])
     handle("approveMembers")
     handle("toggle", args: ["joinRequests"])
@@ -100,22 +101,23 @@ test "a refused switch of the join requests goes back to what Telegram has" {
     handle("primary")
     expect(busy == "approval" && joinRequestsOn() && !button.enabled)
     expectCall("channelAdmin.joinRequests", count: 1)
-    expectCall("channelAdmin.joinRequests", args: ["100", "77", "approvalOn", true], count: 1)
-    handle("approvalOn", args: ["failed"])
+    expectCall("channelAdmin.joinRequests", args: ["100", "77", true], count: 1)
+    advance(100)
     expect(!joinRequestsOn())
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     handle("approveMembers")
-    handle("approvalOn", args: [""])
-    expect(joinRequestsOn())
+    advance(100)
+    expect(busy == "" && joinRequestsOn())
     handle("toggle", args: ["joinRequests"])
-    expect(!joinRequestsOn())
-    expectCall("channelAdmin.joinRequests", args: ["100", "77", "approvalOff", false], count: 1)
-    handle("approvalOn", args: [""])
     expect(busy == "approval" && !joinRequestsOn())
-    handle("approvalOff", args: ["failed"])
-    expect(busy == "")
-    expect(joinRequestsOn())
+    expectCall("channelAdmin.joinRequests", args: ["100", "77", false], count: 1)
+    advance(100)
+    expect(busy == "" && joinRequestsOn())
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
+    handle("toggle", args: ["joinRequests"])
+    advance(30000)
+    expect(busy == "" && joinRequestsOn())
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 3)
 }
 
 test "a refused dismissal or bot says so and lets the window go on" {
@@ -139,7 +141,7 @@ test "dismissing an admin goes after a yes" {
     set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "addAdmins"], "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false]], participant: ["kind": "member", "admin": true, "rights": ["changeInfo"], "editable": true], rank: "", updating: false, busy: "")
     expect(canDismiss())
     handle("open", args: ["dismiss"])
-    expectCall("channelAdmin.update", args: ["", "", "dismissed", nil, "", false], count: 1)
+    expectCall("channelAdmin.update", args: ["", "", nil, "", false], count: 1)
 }
 
 test "changed admin rights count as unsaved until they are saved" {
@@ -188,4 +190,76 @@ test "return in the title of an admin saves as Save does" {
     key("return")
     expect(updating)
     expectCall("channelAdmin.upgrade", count: 1)
+}
+
+test "a late answer to the rights of an admin leaves the next try alone" {
+    scenario("late")
+    handle("right", args: ["postMessages"])
+    handle("primary")
+    advance(29999)
+    expect(updating && button.loading)
+    advance(1)
+    expect(!updating && !button.loading && hasDraft())
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("primary")
+    expectCall("channelAdmin.update", count: 2)
+    advance(29999)
+    expect(updating && button.loading)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(!updating && !button.loading && hasDraft())
+    handle("primary")
+    advance(10000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 2)
+}
+
+test "a late answer to a dismissal leaves the next try alone" {
+    scenario("late")
+    handle("open", args: ["dismiss"])
+    advance(29999)
+    expect(updating)
+    advance(1)
+    expect(!updating)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("open", args: ["dismiss"])
+    advance(29999)
+    expect(updating)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(!updating)
+    handle("open", args: ["dismiss"])
+    advance(10000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 2)
+}
+
+test "a new admin is added first, and a member who can't be added closes the window" {
+    scenario("new-member")
+    set(peerId: "100", adminId: "77", info: ["kind": "supergroup", "creator": true, "guardBot": false, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false]], participant: ["kind": "none", "admin": false])
+    handle("primary")
+    advance(30000)
+    expect(!updating && !button.loading)
+    expectCall("ui.info", count: 1)
+    handle("primary")
+    expectCall("channelAdmin.addMember", args: ["100", "77"], count: 2)
+    expectCall("channelAdmin.update", count: 0)
+    advance(100)
+    expect(updating && button.loading)
+    expectCall("channelAdmin.update", args: ["100", "77", ["changeInfo"], nil, false], count: 1)
+    set(updating: false, busy: "")
+    handle("primary")
+    advance(100)
+    expectCall("channelAdmin.update", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a small group that becomes a big one for the rights of an admin is waited for" {
+    set(info: ["kind": "group", "creator": true, "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false, "me": false]], participant: ["kind": "none", "admin": false], rank: nil, initialRank: nil)
+    handle("input", args: ["rank", "Editor"])
+    handle("primary")
+    expectCall("channelAdmin.upgrade", count: 1)
+    advance(45000)
+    expect(updating && busy == "save")
+    expectCall("ui.info", count: 0)
 }

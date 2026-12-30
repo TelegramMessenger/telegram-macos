@@ -17,3 +17,17 @@ test "the number of members is grouped" {
     set(memberCount: 0)
     expect(memberStatus() == "")
 }
+
+test "a chat that gets no answer can be added again after 30 seconds" {
+    scenario("silent")
+    handle("primary")
+    advance(29999)
+    expect(phase == "saving")
+    advance(1)
+    expect(phase == "idle")
+    expectCall("ui.info", args: ["Something went wrong."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("peers.linkCommunity", count: 2)
+    expectCall("ui.done", count: 1)
+}

@@ -280,6 +280,22 @@ test "the screen closes by itself once the server accepts a gift code" {
     expectCall("ui.done", count: 1)
 }
 
+test "a gift code without an answer lets the screen close after 30 seconds" {
+    scenario("silent-code")
+    set(data: ["source": "gift", "isPremium": false, "canPay": true, "gift": ["sent": false, "unclaimed": true, "hasCode": true, "recipient": true, "slug": "abc123"], "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
+    handle("buy")
+    advance(29999)
+    expect(!closable && accepting)
+    advance(1)
+    expect(closable && !accepting)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    advance(16000)
+    expectCall("ui.confetti", count: 0)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
 test "an ads switch that the server refuses says so" {
     scenario("refused-ads")
     handle("toggle", args: ["toggle_ads"])
