@@ -246,11 +246,12 @@ ZStack(alignment: .topLeading) {
                 }.pixelCenter("round").fillWidth().id("nameRow")
             }
             SectionGap()
-            Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon"))
             if general {
                 Card { SwitchRow(title: l10n("ForumTopic.Edit.General.Show"), on: !hidden, id: "hidden", enabled: canManage()) }
                 Footer(text: l10n("ForumTopic.Edit.General.Info"))
                 SectionGap()
+            } else {
+                Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon")).id("iconHeading")
             }
         }
         if !general {

@@ -169,6 +169,16 @@ test "a topic page waits for the group, and General needs no icon picker" {
     expect(editor.ready)
 }
 
+test "only a topic with an icon to choose has the heading for it" {
+    set(purpose: "edit", peer: "1", threadId: "7", name: "Design", forumInfo: ["ready": true, "manageTopics": true], pickerReady: true)
+    handle("appear")
+    expect(contains(element("iconHeading").text, "TOPIC ICON"))
+    set(titleKey: "", threadId: "1", name: "General")
+    handle("appear")
+    expect(state("general") && element("hidden").exists)
+    expect(!element("iconHeading").exists)
+}
+
 test "a second rename stays on the page and Done saves it only once" {
     scenario("slowEdit")
     set(threadId: "7", name: "Design", originalIcon: "88")
