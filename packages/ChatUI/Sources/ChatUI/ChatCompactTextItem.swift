@@ -525,12 +525,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
     var peer: EngineRawPeer? { chrome.peer }
 
-    func openInfo() {
-        guard let peer = chrome.peer, peer.id.id._internalGetInt64Value() != 0, let message else { return }
-        context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
-        chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
-    }
-
     static func showsDate(_ interaction: ChatInteraction) -> Bool {
         interaction.mode.customChatContents.map { $0.kind.isLocalConversation } ?? true
     }

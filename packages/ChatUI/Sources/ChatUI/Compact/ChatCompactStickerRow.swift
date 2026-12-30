@@ -1,3 +1,4 @@
+import ChatModeTypes
 import LoomUI
 import Foundation
 import ChatCore

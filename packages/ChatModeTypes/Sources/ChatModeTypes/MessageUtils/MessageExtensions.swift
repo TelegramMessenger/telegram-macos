@@ -53,9 +53,13 @@ public extension EngineRawMessage {
         return self.textEntities?.entities ?? []
     }
     
-    var isImported: Bool { forwardInfo?.flags.contains(.isImported) == true }
+    var isImported: Bool {
+        forwardInfo?.flags.contains(.isImported) == true
+    }
     var shownForward: EngineMessage.ForwardInfo? { isImported ? nil : forwardInfo }
-    var forwardSender: EngineRawPeer? { forwardInfo.flatMap { $0.author ?? $0.authorSignature.map(TelegramUser.named) } }
+    var forwardSender: EngineRawPeer? {
+        forwardInfo.flatMap { $0.author ?? $0.authorSignature.map(TelegramUser.named) }
+    }
 
     func hasRestrictedContent(_ contentSettings: ContentSettings?) -> Bool {
         #if APP_STORE || DEBUG

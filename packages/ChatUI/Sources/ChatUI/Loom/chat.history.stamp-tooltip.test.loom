@@ -76,7 +76,9 @@ test "the dates of a message are written in the language of the app with the clo
 test "an imported message says so beside the time, with the original time when it differs" {
     handle("edit", args: [["imported": true]])
     expect(state("text") == "imported")
-    handle("edit", args: [["imported": true, "sent": 1500000000]])
+    handle("edit", args: [["imported": true, "sent": 1500000000, "timestamp": 1500000000, "now": 1800000000]])
+    expect(state("text") == "imported")
+    handle("edit", args: [["imported": true, "sent": 1500000000, "timestamp": 1500001000, "now": 1800000000]])
     expect(state("text") == importedTime(1500000000, 1800000000) + " imported")
     expect(contains(importedTime(1500000000, 1500172800), "17") && !contains(importedTime(1500000000, 1500172800), "day at"))
     expect(contains(importedLabel(["sent": 1500000000], 1500000000), "today at "))

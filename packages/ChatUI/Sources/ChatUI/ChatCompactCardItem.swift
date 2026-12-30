@@ -555,12 +555,6 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         region == .verification ? openVerification() : performChrome(region, message: firstMessage, isSharable: isSharable, chrome: chrome)
     }
 
-    func openInfo() {
-        guard let peer = chrome.peer, peer.id.id._internalGetInt64Value() != 0, let message = firstMessage else { return }
-        context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
-        chatInteraction.openInfoFromMessage(peer.id, !(peer is TelegramUser), nil, nil, message: message)
-    }
-
     private var family: ChatLoomBubbleFamilies {
         ChatCompactChrome.families(chrome.chat).union(cardFamily)
     }

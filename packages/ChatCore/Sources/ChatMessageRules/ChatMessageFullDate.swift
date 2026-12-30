@@ -42,7 +42,8 @@ public struct ChatMessageFullDate {
             "untilOnline": .bool(untilOnline),
             "untilOnlineTime": .bool(untilOnlineTime),
             "edited": .bool(edited),
-            "cloud": .bool(cloud), "imported": .bool(imported)
+            "cloud": .bool(cloud),
+            "imported": .bool(imported)
         ]
         record["signature"] = signature.map(Value.string)
         record["editDate"] = editDate.map { .int(Int($0)) }
