@@ -102,6 +102,9 @@ FillScreen(bottom: data.ready ? 20 : 0) {
                     if data.publicShares > 0 {
                         OverviewTile(id: "publicShares", title: l10n("Stats.MessagePublicForwardsTitle"), value: format.number(data.publicShares))
                     }
+                    if data.reactions != nil {
+                        OverviewTile(id: "reactions", title: l10n("PeerInfo.Reactions"), value: format.number(data.reactions))
+                    }
                     OverviewTile(id: "privateShares", title: l10n(privateSharesKey(isStory)), value: "≈" + format.number(privateShares(data.totalShares, data.publicShares)))
                 } else {
                     for index in range(3) key index {
