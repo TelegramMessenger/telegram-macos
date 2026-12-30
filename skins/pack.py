@@ -270,6 +270,7 @@ def loom_command(*arguments):
 
 def test_contracts(folder=None, *, environment=None):
     env = dict(os.environ if environment is None else environment, LOOM_SKIN_STRICT="1", LOOM_LOCALE="en_US", LOOM_TIMEZONE="UTC")
+    env.pop("LOOM_BIN", None)
     env.pop("LOOM_SKIN_SOURCE", None)
     env.pop("LOOM_SKIN_PROTECTED", None)
     if folder:

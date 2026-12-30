@@ -638,7 +638,7 @@ def explain_trees(paths):
     loom_bin = os.environ.get("LOOM_BIN")
     if not loom_bin:
         return " (semantic diff unavailable without LOOM_BIN)"
-    code, output = run(loom_command("diff", *paths, "--json"))
+    code, output = run(loom_command("diff", *paths, "--json"), dict(os.environ, LOOM_BIN=""), stderr=None)
     if code:
         return " (tree comparison failed)"
     changes = json.loads(output)["changes"]
