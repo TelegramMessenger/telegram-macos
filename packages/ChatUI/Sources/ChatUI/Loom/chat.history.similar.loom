@@ -2,9 +2,9 @@ let similarAvatar = 60
 let similarTile = 80
 
 component SimilarChannels(s, k) {
-    ZStack(alignment: .topLeading) {
+    ContentCard(width: s.w, fill: s.fill, radius: 10, variant: "storyGrid") {
         HStack(spacing: 8, alignment: .center) {
-            Text(l10n("PeerMedia.SimilarChannels")).font(size: 13, weight: "medium").color(s.ink).lineLimit(1)
+            TintedLabel(text: l10n("PeerMedia.SimilarChannels"), font: 13, ink: s.ink, weight: "medium").lineLimit(1)
             Spacer()
             ImageButton(image: "icon.stickerPanelClear", width: 24, height: 24, radius: 12)
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("similar.close.\(k)").onTap { emit("similarChannels", k, "toggle") }
@@ -20,22 +20,24 @@ component SimilarChannels(s, k) {
                         .accessibility(l10n("PeerMedia.SimilarChannels.MoreChannels") + ", +" + str(s.more), role: "button")
                 }
             }.padding(h: 10)
-        }.frame(width: s.w, height: s.h - 40).margin(top: 40)
-    }.frame(width: s.w, height: s.h).background(s.fill).cornerRadius(10).clip().offset(x: s.x, y: s.y).id("similar.\(k)")
+        }.frame(width: s.w, height: s.h - 40)
+    }.frame(height: s.h).offset(x: s.x, y: s.y).id("similar.\(k)")
 }
 
 component SimilarChannelTile(s, k, id, image, title, count, icon) {
     VStack(spacing: 9, alignment: .center) {
         ZStack(alignment: .bottom) {
             Avatar(image: image, size: similarAvatar, shape: "circle").opacity(icon == "" ? 1 : 0.4)
-            ZStack {
-                HStack(spacing: 2, alignment: .center) {
-                    if icon != "" { Image(icon).tint("#FFFFFF").frame(width: 10, height: 10) }
-                    Text(count).font(size: 10, weight: "medium").color("#FFFFFF").lineLimit(1)
-                }.padding(h: 5).frame(height: 16).background("#8A8F98").cornerRadius(8)
-            }.padding(2).background(s.fill).cornerRadius(10).offset(y: 5)
+            ContentPill(fill: s.fill, variant: "tinted") {
+                ContentPill(fill: "#8A8F98", variant: "tinted") {
+                    HStack(spacing: 2, alignment: .center) {
+                        if icon != "" { Glyph(name: icon, color: "#FFFFFF").frame(width: 10, height: 10) }
+                        TintedLabel(text: count, font: 10, ink: "#FFFFFF", weight: "medium").lineLimit(1)
+                    }.padding(h: 5).frame(height: 16)
+                }.margin(2)
+            }.offset(y: 5)
         }.frame(width: similarAvatar, height: similarAvatar)
-        Text(title).font(size: 12).color(icon == "" ? s.ink : s.secondary).textAlign(.center).lineLimit(2).frame(width: similarTile - 8)
+        TintedLabel(text: title, font: 12, ink: icon == "" ? s.ink : s.secondary).textAlign(.center).lineLimit(2).frame(width: similarTile - 8)
     }.justify(.start).frame(width: similarTile, height: s.h - 40).pressScale(0.97)
         .id("similar.\(k)." + id).onTap { emit("similarChannels", k, id) }
 }
