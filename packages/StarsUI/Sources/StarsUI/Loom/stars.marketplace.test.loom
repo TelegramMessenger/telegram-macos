@@ -180,6 +180,44 @@ test "completed counts follow server then collection availability then the catal
     expect(marketCountText == "45")
 }
 
+test "Model link retains the thirty third choice" {
+    expect(count(linkIds("model", [
+        ["name": "Model1", "id": "model:1"],
+        ["name": "Model2", "id": "model:2"],
+        ["name": "Model3", "id": "model:3"],
+        ["name": "Model4", "id": "model:4"],
+        ["name": "Model5", "id": "model:5"],
+        ["name": "Model6", "id": "model:6"],
+        ["name": "Model7", "id": "model:7"],
+        ["name": "Model8", "id": "model:8"],
+        ["name": "Model9", "id": "model:9"],
+        ["name": "Model10", "id": "model:10"],
+        ["name": "Model11", "id": "model:11"],
+        ["name": "Model12", "id": "model:12"],
+        ["name": "Model13", "id": "model:13"],
+        ["name": "Model14", "id": "model:14"],
+        ["name": "Model15", "id": "model:15"],
+        ["name": "Model16", "id": "model:16"],
+        ["name": "Model17", "id": "model:17"],
+        ["name": "Model18", "id": "model:18"],
+        ["name": "Model19", "id": "model:19"],
+        ["name": "Model20", "id": "model:20"],
+        ["name": "Model21", "id": "model:21"],
+        ["name": "Model22", "id": "model:22"],
+        ["name": "Model23", "id": "model:23"],
+        ["name": "Model24", "id": "model:24"],
+        ["name": "Model25", "id": "model:25"],
+        ["name": "Model26", "id": "model:26"],
+        ["name": "Model27", "id": "model:27"],
+        ["name": "Model28", "id": "model:28"],
+        ["name": "Model29", "id": "model:29"],
+        ["name": "Model30", "id": "model:30"],
+        ["name": "Model31", "id": "model:31"],
+        ["name": "Model32", "id": "model:32"],
+        ["name": "Model33", "id": "model:33"]
+    ], "Model1,Model2,Model3,Model4,Model5,Model6,Model7,Model8,Model9,Model10,Model11,Model12,Model13,Model14,Model15,Model16,Model17,Model18,Model19,Model20,Model21,Model22,Model23,Model24,Model25,Model26,Model27,Model28,Model29,Model30,Model31,Model32,Model33")) == 33)
+}
+
 test "balance menu receives localized Stars and very small Grams from raw balances" {
     set(data: ["ready": true, "stars": 1250, "grams": 1, "groupingSeparator": ".", "decimalSeparator": ","])
     handle("openBalance")
