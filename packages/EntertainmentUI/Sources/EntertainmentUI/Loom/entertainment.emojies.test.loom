@@ -1020,3 +1020,89 @@ test "Cancel keeps the recent emoji, and an emoji of a pack has no such item" {
         ["id": "copy", "title": "Copy", "icon": "menu_copy"]
     ]])
 }
+
+test "a picker without a panel around it releases after eight seconds" {
+    handle("willAppear")
+    handle("willDisappear")
+    handle("willDisappear")
+    advance(7999)
+    expectCall("emojiPanel.mediaVisibility", args: ["release"], count: 0)
+    advance(1)
+    expectCall("emojiPanel.mediaVisibility", args: ["release"], count: 1)
+}
+
+test "showing the emoji panel cancels its release" {
+    handle("willAppear")
+    handle("willDisappear")
+    handle("hostWillAppear")
+    advance(20000)
+    expectCall("emojiPanel.mediaVisibility", args: ["release"], count: 0)
+    handle("hostWillDisappear")
+    advance(8000)
+    expectCall("emojiPanel.mediaVisibility", args: ["release"], count: 1)
+}
+
+test "preparing released emoji rebuilds them offstage and lets them go again" {
+    handle("prepare")
+    expectCall("emojiPanel.mediaVisibility", args: ["rebuild"], count: 0)
+    handle("willAppear")
+    handle("willDisappear")
+    advance(8000)
+    handle("prepare")
+    expectCall("emojiPanel.mediaVisibility", args: ["rebuild"], count: 1)
+    expect(!shown && !dataReleased)
+    set(data: ["ready": true, "mode": "emoji"])
+    handle("change", args: ["data"])
+    expectCall("emojiPanel.mediaVisibility", args: ["offstage"], count: 1)
+    advance(7999)
+    expectCall("emojiPanel.mediaVisibility", args: ["release"], count: 1)
+    advance(1)
+    expectCall("emojiPanel.mediaVisibility", args: ["release"], count: 2)
+}
+
+test "emoji shown before the rebuild finishes stay on stage" {
+    handle("willAppear")
+    handle("willDisappear")
+    advance(8000)
+    handle("prepare")
+    handle("willAppear")
+    set(data: ["ready": true, "mode": "emoji"])
+    handle("change", args: ["data"])
+    expectCall("emojiPanel.mediaVisibility", args: ["offstage"], count: 0)
+    advance(20000)
+    expectCall("emojiPanel.mediaVisibility", args: ["release"], count: 1)
+}
+
+test "a rebuild that never finished is released and asked for again" {
+    handle("willAppear")
+    handle("willDisappear")
+    advance(8000)
+    handle("prepare")
+    advance(8000)
+    expectCall("emojiPanel.mediaVisibility", args: ["release"], count: 2)
+    set(data: ["ready": true, "mode": "emoji"])
+    handle("change", args: ["data"])
+    expectCall("emojiPanel.mediaVisibility", args: ["offstage"], count: 0)
+    handle("willAppear")
+    expectCall("emojiPanel.mediaVisibility", args: ["rebuild"], count: 2)
+}
+
+test "a tab that left the screen runs none of its earlier timers" {
+    handle("willAppear")
+    handle("playAppearance", args: [["1": true], true])
+    handle("willDisappear")
+    advance(1000)
+    expect(count(keys(carriedReactions)) == 1)
+}
+
+test "a search still waiting when the tab comes back runs out of time again" {
+    handle("willAppear")
+    handle("queryChanged", args: ["smile"])
+    handle("willDisappear")
+    advance(1000)
+    handle("willAppear")
+    advance(19999)
+    expect(!searchTimedOut)
+    advance(1)
+    expect(searchTimedOut)
+}

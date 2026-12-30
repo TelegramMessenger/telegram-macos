@@ -45,3 +45,135 @@ test "the panel transfers visibility to its pager on first open and reuse" {
     expectEvent("hidePages", count: 1)
     expectEvent("deactivate", count: 1)
 }
+
+test "only the selected tab appears and leaves with the panel" {
+    handle("pick", args: [1])
+    handle("tabsAttach")
+    handle("tabsWillAppear", args: [false])
+    handle("tabsDidAppear", args: [false])
+    expectEvent("appearance", args: ["willAppear", 1, true])
+    expectEvent("appearance", args: ["didAppear", 1, false])
+    expectEvent("appearance", count: 2)
+    handle("tabsWillDisappear", args: [true])
+    handle("tabsDidDisappear", args: [false])
+    expectEvent("appearance", args: ["willDisappear", 1, true])
+    expectEvent("appearance", args: ["didDisappear", 1, false])
+    expectEvent("appearance", count: 4)
+}
+
+test "a swipe shows the next tab and settles after its animation" {
+    handle("tabsWillAppear", args: [false])
+    handle("tabsDidAppear", args: [false])
+    expectEvent("appearance", count: 2)
+    handle("tabTrack", args: [0.2])
+    handle("tabTrack", args: [0.6])
+    expectEvent("appearance", args: ["willAppear", 1, true], count: 1)
+    expectEvent("appearance", count: 3)
+    handle("pick", args: [1])
+    handle("tabCommit", args: [1])
+    expectEvent("appearance", args: ["willDisappear", 0, true])
+    expectEvent("appearance", count: 4)
+    advance(399)
+    expectEvent("appearance", count: 4)
+    advance(1)
+    expectEvent("appearance", args: ["didDisappear", 0, true])
+    expectEvent("appearance", args: ["didAppear", 1, true])
+    expectEvent("appearance", count: 6)
+}
+
+test "only the newest settle counts" {
+    handle("tabsWillAppear", args: [false])
+    handle("tabsDidAppear", args: [false])
+    expectEvent("appearance", count: 2)
+    handle("pick", args: [1])
+    handle("tabCommit", args: [1])
+    expectEvent("appearance", count: 4)
+    advance(200)
+    handle("tabsSettled")
+    advance(399)
+    expectEvent("appearance", count: 4)
+    advance(1)
+    expectEvent("appearance", args: ["didDisappear", 0, true])
+    expectEvent("appearance", args: ["didAppear", 1, true])
+    expectEvent("appearance", count: 6)
+}
+
+test "a new swipe finishes the one before" {
+    handle("tabsWillAppear", args: [false])
+    handle("tabsDidAppear", args: [false])
+    expectEvent("appearance", count: 2)
+    handle("pick", args: [1])
+    handle("tabCommit", args: [1])
+    handle("tabTrack", args: [1.3])
+    expectEvent("appearance", args: ["didDisappear", 0, true])
+    expectEvent("appearance", args: ["didAppear", 1, true])
+    expectEvent("appearance", args: ["willAppear", 2, true])
+    expectEvent("appearance", count: 7)
+    advance(400)
+    expectEvent("appearance", count: 7)
+}
+
+test "a prepared tab is dismissed unless the swipe holds it" {
+    handle("tabsWillAppear", args: [false])
+    handle("tabsDidAppear", args: [false])
+    expectEvent("appearance", count: 2)
+    handle("tabPrepare", args: [1])
+    handle("tabCancel", args: [1])
+    expectEvent("appearance", args: ["willAppear", 1, true])
+    expectEvent("appearance", args: ["willDisappear", 1, false])
+    expectEvent("appearance", args: ["didDisappear", 1, false])
+    expectEvent("appearance", count: 5)
+    handle("tabTrack", args: [0.5])
+    handle("tabCancel", args: [1])
+    expectEvent("appearance", args: ["willAppear", 1, true], count: 2)
+    expectEvent("appearance", count: 6)
+}
+
+test "hiding the panel during a swipe dismisses both tabs and its timer" {
+    handle("tabsWillAppear", args: [false])
+    handle("tabsDidAppear", args: [false])
+    expectEvent("appearance", count: 2)
+    handle("pick", args: [2])
+    handle("tabCommit", args: [2])
+    handle("tabsWillDisappear", args: [false])
+    handle("tabsDidDisappear", args: [false])
+    expectEvent("appearance", args: ["didDisappear", 0, true])
+    expectEvent("appearance", args: ["willDisappear", 2, false])
+    expectEvent("appearance", args: ["didDisappear", 2, false])
+    expectEvent("appearance", count: 7)
+    advance(1000)
+    expectEvent("appearance", count: 7)
+}
+
+test "tabs outside the panel are ignored" {
+    set(page: 2)
+    handle("tabsWillAppear", args: [false])
+    handle("tabsDidAppear", args: [false])
+    expectEvent("appearance", count: 2)
+    handle("tabTrack", args: [2.4])
+    handle("tabCommit", args: [-1])
+    handle("tabCommit", args: [2])
+    handle("tabCommit", args: [3])
+    expectEvent("appearance", count: 2)
+    expect(shownTab == nil || shownTab == 2)
+}
+
+test "a panel with one tab shows only that tab" {
+    set(data: ["tabs": ["emoji"], "dark": false])
+    handle("tabsAttach")
+    handle("tabsWillAppear", args: [false])
+    handle("tabsDidAppear", args: [false])
+    handle("tabTrack", args: [0.5])
+    expectEvent("appearance", args: ["willAppear", 0, true])
+    expectEvent("appearance", args: ["didAppear", 0, false])
+    expectEvent("appearance", count: 2)
+}
+
+test "a panel told its tabs late still shows the tab it attached" {
+    handle("tabsAttach")
+    set(data: ["tabs": ["stickers", "gifs"], "dark": false])
+    handle("tabsWillAppear", args: [false])
+    handle("tabsDidAppear", args: [false])
+    expectEvent("appearance", args: ["willAppear", 0, true])
+    expectEvent("appearance", count: 2)
+}

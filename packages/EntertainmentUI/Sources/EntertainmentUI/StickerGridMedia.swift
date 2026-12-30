@@ -99,7 +99,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
 
     let context: any AccountContextProtocol
     let chat: StickersPanelChat
-    let lifecycle = EmojiesDataLifecycle()
+    private var releaseData: (() -> Void)?, rebuildData: (() -> Void)?, isShown = false
     let featuredPacks = PanelFeaturedPacks()
     let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     let peerId = ValuePromise<EnginePeer.Id>(EnginePeer.Id(0), ignoreRepeated: true)
@@ -186,7 +186,6 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         dragDisposable.dispose()
         menuDisposable.dispose()
         featuredPacks.stop()
-        lifecycle.invalidate()
     }
 
     public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -261,12 +260,16 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     private func observeRelease(_ emit: @escaping (Value) -> Void) -> () -> Void {
-        lifecycle.attach(release: { [weak self] in
+        releaseData = { [weak self] in
             let position = self?.view?.scrollPosition()
             self?.release()
             emit(["active": true, "position": position.map { ["key": $0.key, "offset": .double(Double($0.offset))] } ?? .null])
-        }, rebuild: { emit(["active": false]) })
-        return { [weak self] in self?.lifecycle.invalidate() }
+        }
+        rebuildData = { emit(["active": false]) }
+        return { [weak self] in
+            self?.releaseData = nil
+            self?.rebuildData = nil
+        }
     }
 
     private func viewport(_ call: LoomCall, scrolled: Bool, _ includeOffset: Bool) -> Value {
@@ -370,11 +373,24 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         if let position {
             view?.setScrollPosition(position)
         }
-        lifecycle.didApplyTransition()
     }
 
     func visibility(_ event: String) {
-        lifecycle.visibility(event, onStage: onStage.set, beforeDisappearing: { activity(false) })
+        switch event {
+        case "willAppear":
+            isShown = true
+            onStage.set(true)
+        case "willDisappear":
+            isShown = false
+            activity(false)
+            onStage.set(false)
+        case "offstage": onStage.set(false)
+        case "release": releaseData?()
+        case "rebuild":
+            onStage.set(true)
+            rebuildData?()
+        default: break
+        }
     }
 
     func observeChat() {
@@ -394,7 +410,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     func scrolled() {
-        guard viewport.reportsChoosing(visible: lifecycle.isVisible) else { return }
+        guard viewport.reportsChoosing(visible: isShown) else { return }
         activity(true)
     }
 
