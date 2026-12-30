@@ -1,5 +1,7 @@
 component HeaderGlyph(icon, width, height, id = "", close = false, variant = "action") {
-    let ink = id == "addSubscriber" || id == "searchOlder" || id == "searchNewer" ? "rowText" : contains(["infoActive", "searchFrom", "searchCalendar"], id) ? "accent" : "grayIcon"
+    let ink = id == "addSubscriber" || id == "searchOlder" || id == "searchNewer" ? "rowText" : contains(["infoActive", "searchFrom", "searchCalendar"], id) ? "accent"
+        : id == "pinnedList" || id == "pinnedClose" ? "#999999|#737E87" : "grayIcon"
+    let over = ink == "accent" ? ink : ink == "rowText" ? "rowText@0.65" : "#8A8A8A|#DCDCDC"
     let glyphs = ["addSubscriber": "td_menu_invite", "search": "td_top_bar_search", "call": "td_top_bar_call", "groupCall": "td_top_bar_group_call",
         "newsExpand": "td_top_bar_news_expand", "newsCollapse": "td_top_bar_news_collapse",
         "infoPanel": "td_top_bar_profile", "infoActive": "td_top_bar_profile",
@@ -10,14 +12,14 @@ component HeaderGlyph(icon, width, height, id = "", close = false, variant = "ac
             if close {
                 Icon(name: icon).frame(width: width, height: height)
             } else {
-                Rect().frame(width: 32, height: 32).background("#999999|#737E87").hover(background: "#8A8A8A|#ABB3BA")
-                    .mask(path: "M15.83,8.47L15.3,8.83L9.17,14.97L8.7,15.5L8.67,16.17L8.7,16.5L9.17,17.03L15.33,23.17L15.83,23.53L16.17,23.53L16.63,23.17L16.67,22.5L16.5,22.27L11.17,16.83L11.5,16.73L22.83,16.73L23.17,16.67L23.43,16.5L23.63,16.17L23.63,15.83L23.17,15.33L22.83,15.27L11.5,15.27L11.17,15.17L16.67,9.5L16.63,8.83L16.17,8.47Z").accessibility(role: "none")
+                Rect().frame(width: 40, height: 40).background("#999999|#737E87").hoverColor("#8A8A8A|#DCDCDC")
+                    .mask(path: "M19.83,12.47L19.3,12.83L13.17,18.97L12.7,19.5L12.67,20.17L12.7,20.5L13.17,21.03L19.33,27.17L19.83,27.53L20.17,27.53L20.63,27.17L20.67,26.5L20.5,26.27L15.17,20.83L15.5,20.73L26.83,20.73L27.17,20.67L27.43,20.5L27.63,20.17L27.63,19.83L27.17,19.33L26.83,19.27L15.5,19.27L15.17,19.17L20.67,13.5L20.63,12.83L20.17,12.47Z").accessibility(role: "none")
             }
         } else if id == "menu" {
-            Svg("""<svg viewBox="0 0 96 96" width="32" height="32"><circle cx="48" cy="30" r="6" fill="currentColor"/><circle cx="48" cy="48" r="6" fill="currentColor"/><circle cx="48" cy="66" r="6" fill="currentColor"/></svg>""")
-                .color(ink).hoverTint("rowText@0.65").frame(width: 32, height: 32).accessibility(role: "none")
+            Rect().frame(width: 40, height: 40).background(ink).hoverColor(over)
+                .mask(path: "M18,14A2,2 0 1 1 22,14A2,2 0 1 1 18,14ZM18,20A2,2 0 1 1 22,20A2,2 0 1 1 18,20ZM18,26A2,2 0 1 1 22,26A2,2 0 1 1 18,26Z").accessibility(role: "none")
         } else if glyphs[id] != nil {
-            Image(glyphs[id]).tint(ink).hoverTint(ink == "accent" ? ink : "rowText@0.65")
+            Image(glyphs[id]).tint(ink).hoverTint(over)
                 .contentMode("fit").frame(width: 32, height: 32).rotation(id == "searchOlder" ? 180 : 0).accessibility(role: "none").offset(y: id == "groupCall" ? 1 : 0)
         } else {
             Icon(name: icon).frame(width: width, height: height)
