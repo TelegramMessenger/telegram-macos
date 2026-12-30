@@ -192,9 +192,7 @@ private final class HistoryDriver {
             return send(.liveEdge(entries, request: edge.request, place))
         }
         guard !answers.isEmpty else { return }
-        let answer = answers.removeFirst()
-        let inputs = [request?.input.id, preload?.input.id]
-        if inputs.contains(answer.input.id) { send(.answered(answer, place)) }
+        send(.answered(answers.removeFirst(), place))
     }
 
     func present() {
@@ -351,7 +349,11 @@ final class ChatHistoryMachineTests: ChatUITestCase {
         driver.send(.cancelJump)
         driver.settle()
         XCTAssertTrue(driver.visible.contains(500))
+        driver.stored.holes = [841 ... 890]
         driver.jump(.newest)
+        guard let input = driver.machine.preload?.input else { return XCTFail("Expected a jump to the newest window") }
+        driver.send(.answered(.init(input: input, window: .init(messages: [driver.stored.index(530)], holeLater: true)), driver.place))
+        XCTAssertNotNil(driver.machine.preload)
         driver.settle()
         XCTAssertEqual(driver.shown.last, 900)
     }
