@@ -2,7 +2,6 @@ import InputDataUI
 import LoomUI
 import MiniAppSecurity
 import PlatformServices
-import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import WebAppUI

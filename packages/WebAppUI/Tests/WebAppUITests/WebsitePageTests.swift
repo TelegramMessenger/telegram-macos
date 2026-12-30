@@ -2,8 +2,7 @@
 import FoundationNetworking
 #endif
 import InputDataUI
-import LoomCore
-import LoomTelegram
+import LoomApp
 import MiniAppSecurity
 import PlatformServices
 import SwiftSignalKit

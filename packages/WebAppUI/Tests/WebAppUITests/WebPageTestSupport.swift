@@ -1,12 +1,9 @@
 @_spi(Testing) import AccountTestSupport
 import AppAnalytics
-import BuildConfig
-import ColorPalette
-import FeatureNavigation
 import InAppSettings
 import InputDataUI
 @testable import LockdownMode
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import PlatformServices
@@ -14,7 +11,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 @testable import TelegramEngineBackend; import LoomTelegramAPI
-import TelegramTheme
 import UITestSupport
 import XCTest
 @testable import WebAppUI
@@ -79,13 +75,13 @@ class WebPageTestCase: XCTestCase {
         Platform.install(Platform.headless(windows: windows, webViews: webViews, capturePermissions: permissions))
         LockdownMode.defaults = UserDefaults(suiteName: suite)!
         window = TestWindow.make(CGSize(width: 420, height: 600))
-        libraries.implementAction("ui.publish") { values, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.onPublish?(values.first ?? .null) }
+        libraries.implementAction("ui.publish") { values, call in call.ownerScreen?.onPublish?(values.first ?? .null) }
         context = WebTestContext(window: window, loomUI: LoomUIEnvironment { [libraries] in
             var environment = LoomUIContext(theme: .light, localize: { $0 })
             environment.libraries = libraries
             return environment
         })
-        libraries.implementAction("ui.done") { values, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.finish(values.first ?? .null) }
+        libraries.implementAction("ui.done") { values, call in call.ownerScreen?.finish(values.first ?? .null) }
         InputDataUIHooks.install(mainWindow: { [unowned self] in window })
         AppActions.register(.browserClassifyLink) { [unowned self] _, url in linkKinds[url] ?? .other }
         AppActions.register(.browserOpenLink) { [unowned self] _, input in opened.append(input.0); leavesApp.append(input.2) }

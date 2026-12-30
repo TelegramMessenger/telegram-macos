@@ -1,11 +1,10 @@
 import InputDataUI
 import Foundation
-import LoomCore
+import LoomApp
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import Strings
 
 final class InstantViewPage: BrowserPage {
     private let session: any BrowserInstantViewSession

@@ -10,7 +10,6 @@ import LockdownDialogs
 import LoomCore
 import LoomTelegramAPI; import LoomUI
 import MiniAppSecurity
-import TelegramMediaImages
 import PlatformServices
 
 func WebGamePage(context: any AccountContextProtocol, messageId: EngineMessage.Id, gameUrl: String, browser: BrowserLinkManager) -> WebpageModalPage? {
@@ -172,6 +171,4 @@ extension WebGameSession: LoomPageBackend {
         }
         return true
     }
-
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }

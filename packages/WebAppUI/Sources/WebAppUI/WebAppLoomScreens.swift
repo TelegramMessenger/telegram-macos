@@ -1,8 +1,5 @@
-import InputDataUI
 import SwiftSignalKit
 import TelegramContext
-import TelegramCore
-import TelegramUtils
 
 public enum WebAppLoomScreens {
     public static func register() {
