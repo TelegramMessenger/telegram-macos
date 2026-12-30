@@ -2131,7 +2131,7 @@
      private let specific = NSObject()
      private let specialIsMainQueue: Bool
 +    private let waitingFirst = Atomic<[() -> Void]>(value: [])
-+    private var isStartingFirst = false
++    private var askedByFirst: [() -> Void]?
      
      public var queue: DispatchQueue {
          get {
@@ -2144,22 +2144,18 @@
                  return true
              }
              return DispatchQueue.getSpecific(key: QueueSpecificKey) === self.specific
-@@ -81,6 +83,39 @@
+@@ -81,6 +83,37 @@
          self.nativeQueue.async(group: nil, qos: qos, flags: [.enforceQoS], execute: f)
      }
      
 +    public func startFirst(_ start: @escaping () -> Void) {
-+        let _ = self.waitingFirst.modify { $0 + [{
-+            self.isStartingFirst = true
-+            start()
-+            self.isStartingFirst = false
-+        }] }
++        let _ = self.waitingFirst.modify { $0 + [start] }
 +        self.justDispatchWithQoS(qos: .userInteractive, self.serveFirst)
 +    }
 +    
 +    public func dispatchTurn(userInteractive: Bool, _ f: @escaping () -> Void) {
-+        if self.isCurrent() && self.isStartingFirst {
-+            let _ = self.waitingFirst.modify { $0 + [f] }
++        if self.isCurrent() && self.askedByFirst != nil {
++            self.askedByFirst?.append(f)
 +            return
 +        }
 +        let turn: () -> Void = {
@@ -2174,10 +2170,12 @@
 +    }
 +    
 +    private func serveFirst() {
-+        var turns = self.waitingFirst.swap([])
-+        while !turns.isEmpty {
-+            turns.forEach { $0() }
-+            turns = self.waitingFirst.swap([])
++        for start in self.waitingFirst.swap([]) {
++            self.askedByFirst = []
++            start()
++            let asked = self.askedByFirst ?? []
++            self.askedByFirst = nil
++            asked.forEach { $0() }
 +        }
 +    }
 +    

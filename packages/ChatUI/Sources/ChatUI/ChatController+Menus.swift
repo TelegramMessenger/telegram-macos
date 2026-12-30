@@ -293,7 +293,7 @@ extension ChatController {
                 if data.isMonoforumPost || data.peerId == context.peerId {
                     peerId = EnginePeer.Id(data.threadId)
                 } else {
-                    threadInfo = ThreadInfo(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, contextHolder: chatLocationContextHolder)
+                    threadInfo = ThreadInfo(message: data, contextHolder: chatLocationContextHolder)
                 }
             }
             navigationController?.modal?.close()

@@ -69,11 +69,7 @@ public struct ForumUI {
             if context.layout == .single { context.bindings.rootNavigation().gotoEmpty(navigationStyle != ViewControllerStyle.none) }
         })
     }
-    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
-        return openTopic(threadId, peerId: peerId, context: context, messageId: messageId, animated: animated, addition: addition, initialAction: initialAction, isMonoforum: isMonoforum, analyticsContext: nil, navigationStyle: navigationStyle)
-    }
-
-    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil, cancelled: @escaping () -> Void = {}) -> Signal<Bool, NoError> {
+    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, analyticsContext: AnalyticsContext? = nil, navigationStyle: ViewControllerStyle? = nil, cancelled: @escaping () -> Void = {}) -> Signal<Bool, NoError> {
         let origin = ForumNavigationOrigin(context: context, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }
@@ -86,15 +82,8 @@ public struct ForumUI {
         }
         
         let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-        let signal: Signal<ThreadInfo?, FetchChannelReplyThreadMessageError>
-        
-        if isMonoforum {
-            signal = .single(nil)
-        } else {
-            signal = fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> map(Optional.init)
-            |> deliverOnMainQueue
-            
-        }
+        let thread = fetchAndPreloadReplyThreadInfo(context: context, messageId: threadMessageId, preload: false) |> map(Optional.init) |> deliverOnMainQueue
+        let signal = isMonoforum ? .single(nil) : thread
         
         _ = context.engine.peers.updateForumViewAsMessages(peerId: peerId, value: false).start()
         

@@ -297,21 +297,12 @@ public func preloadedChatHistoryViewForLocation(_ location: ChatHistoryLocation,
 
 public struct ThreadInfo {
     public var message: ChatReplyThreadMessage
-    public var isChannelPost: Bool
-    public var isMonoforumPost: Bool
     public var contextHolder: Atomic<ChatLocationContextHolder?>
 
-    public init(message: ChatReplyThreadMessage, isChannelPost: Bool, isMonoforumPost: Bool, contextHolder: Atomic<ChatLocationContextHolder?>) {
+    public init(message: ChatReplyThreadMessage, contextHolder: Atomic<ChatLocationContextHolder?>) {
         self.message = message
-        self.isChannelPost = isChannelPost
-        self.isMonoforumPost = isMonoforumPost
         self.contextHolder = contextHolder
     }
-}
-
-public enum ThreadSubject {
-    case channelPost(EngineMessage.Id)
-    case groupMessage(EngineMessage.Id)
 }
 
 public enum MissingThread {
@@ -331,15 +322,11 @@ public extension Signal where E == FetchChannelReplyThreadMessageError {
     }
 }
 
-public func fetchAndPreloadReplyThreadInfo(context: any AccountContextProtocol, subject: ThreadSubject, atMessageId: EngineMessage.Id? = nil, preload: Bool = true) -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> {
-    let messageId: EngineMessage.Id
-    switch subject {
-    case let .channelPost(id), let .groupMessage(id): messageId = id
-    }
-    return context.engine.messages.fetchChannelReplyThreadMessage(messageId: messageId, atMessageId: atMessageId?.id)
+public func fetchAndPreloadReplyThreadInfo(context: any AccountContextProtocol, messageId: EngineMessage.Id, atMessageId: EngineMessage.Id? = nil, preload: Bool = true) -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> {
+    context.engine.messages.fetchChannelReplyThreadMessage(messageId: messageId, atMessageId: atMessageId?.id)
     |> mapToSignal { replyThreadMessage -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> in
         let holder = Atomic<ChatLocationContextHolder?>(value: nil)
-        let info = ThreadInfo(message: replyThreadMessage, isChannelPost: replyThreadMessage.isChannelPost, isMonoforumPost: replyThreadMessage.isMonoforumPost, contextHolder: holder)
+        let info = ThreadInfo(message: replyThreadMessage, contextHolder: holder)
         guard preload, !replyThreadMessage.isNotAvailable else { return .single(info) }
         let input: ChatHistoryLocation
         switch replyThreadMessage.initialAnchor {
