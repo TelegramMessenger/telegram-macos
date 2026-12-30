@@ -58,10 +58,10 @@ impl<'a> Colors<'a> {
             return self.filter.apply_color(Self::source(px));
         }
         let (key, place) = self.key(px);
-        if let Some(known) = self.places.get(place) {
-            if known.0 == key {
-                return known.1;
-            }
+        if let Some(known) = self.places.get(place)
+            && known.0 == key
+        {
+            return known.1;
         }
         let color = self.filter.apply_color(Self::source(px));
         if let Some(known) = self.places.get_mut(place) {
