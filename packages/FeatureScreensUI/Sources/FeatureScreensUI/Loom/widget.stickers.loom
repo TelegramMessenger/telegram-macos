@@ -13,6 +13,7 @@ import "./widget.shared.loom"
 state data = nil from stickers.preferences()
 state packs = [] from stickers.featured()
 state shownPacks = []
+state addedPacks = []
 
 func cellWidth(packs) = 290 / max(1, count(packs))
 func sample(items, seed) = map(slice(sortBy(range(count(items)), i => random(seed + i)), 0, 3), i => items[i])
@@ -25,8 +26,14 @@ on change(name) {
 
 on packAdded(shortName) {
     let index = findIndex(shownPacks, pack => pack.shortName == shortName)
-    if index >= 0 && count(packs) > 0 {
-        shownPacks[index] = packs[floor(random(floor(app.now() * 1000)) * count(packs))]
+    if index >= 0 {
+        addedPacks = addedPacks + [shortName]
+        let fresh = filter(packs, pack => !contains(addedPacks, pack.shortName) && !any(shownPacks, shown => shown.id == pack.id))
+        if count(fresh) > 0 {
+            shownPacks[index] = fresh[floor(random(floor(app.now() * 1000)) * count(fresh))]
+        } else {
+            shownPacks = filter(shownPacks, pack => pack.shortName != shortName)
+        }
     }
 }
 
