@@ -252,3 +252,17 @@ test "the channel description counter ignores padding and counts interior spaces
     expectCall("ui.shake", args: ["about"], count: 1)
     expectCall("peers.createChannel", count: 0)
 }
+
+test "a new channel that gets no answer can be created again after 30 seconds" {
+    scenario("silent")
+    handle("done")
+    advance(29999)
+    expect(creating && bar.loading)
+    advance(1)
+    expect(!creating && !bar.loading && name == "Design News" && hasDraft())
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+    handle("done")
+    expectCall("peers.createChannel", count: 2)
+    advance(15000)
+    expectCall("ui.done", count: 0)
+}

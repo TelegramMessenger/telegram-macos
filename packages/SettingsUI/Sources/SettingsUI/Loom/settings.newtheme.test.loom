@@ -198,3 +198,17 @@ test "spaces added around the suggested theme name are not an unsaved change" {
     set(name: " Classic Jets ")
     expect(hasDraft())
 }
+
+test "a new theme that gets no answer can be created again after 30 seconds" {
+    scenario("silent")
+    handle("primary")
+    advance(29999)
+    expect(creating && button.loading)
+    advance(1)
+    expect(!creating && !button.loading && name == "Frozen Jet")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("primary")
+    expectCall("themes.create", count: 2)
+    advance(15000)
+    expectCall("app.exportTheme", count: 0)
+}
