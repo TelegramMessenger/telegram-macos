@@ -34,8 +34,9 @@ GROUP_PAGES = {
 }
 CHANNEL_PAGES = {
     "peer.members", "peer.blocklist", "statistics.message", "invite.privacyLimited",
-    "monetization.revenue", "monetization.stars", "monetization.withdraw",
+    "monetization.revenue", "monetization.stars", "monetization.withdraw", "channel.eventlog",
 }
+NATIVE_PEER_PAGES = {"channel.eventlog", "chat.export"}
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
 NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack trace|^\d+\s+\S+\s+0x")
 STARTUP = 90
@@ -234,7 +235,7 @@ def request(page, source):
     sample = {"id": screen, "state": given}
     if screen == "settings.selectcolor.parent":
         sample["peer"] = ACCOUNT_PEER
-    elif "peer" in slots:
+    elif "peer" in slots or screen in NATIVE_PEER_PAGES:
         sample["peer"] = chat
     return sample
 
