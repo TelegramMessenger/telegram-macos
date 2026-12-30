@@ -130,8 +130,8 @@ component ChannelChargeSlider() {
             }.fillWidth()
             RowValue(text: price()).onTap { emit("editPrice") }.id("editPrice").accessibility(l10n("VoiceOver.Common.SetPrice"), role: "button", value: price())
         }.fillWidth()
-        LineSlider(id: "price", value: sliderIndex(stars(), extra), min: 0, max: max(1, sliderIndex(maximumStars(), extra)), step: 1)
-            .frame(height: 15).fillWidth().id("price").accessibility(l10n("ChannelMessages.PriceTitle"), value: price())
+        LineSlider(id: "price", value: sliderIndex(stars(), extra), min: 0, max: max(1, sliderIndex(maximumStars(), extra)), step: 1, label: l10n("ChannelMessages.PriceTitle"), spoken: price())
+            .frame(height: 15).fillWidth().id("price")
     }.padding(leading: 24, trailing: 24, bottom: 16).fillWidth()
 }
 

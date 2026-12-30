@@ -3133,13 +3133,14 @@ component MediaAccessory(a) {
         }
     }.frame(width: a.w, height: a.h).offset(x: a.x, y: a.y)
 }
-component LineSlider(id, value, min = 0, max = 100, step = 1, role = "settings") {
+component LineSlider(id, value, min = 0, max = 100, step = 1, role = "settings", label = "", spoken = "") {
     Slider(value, min: min, max: max, lineWidth: 5, step: step)
         .tint(.accent)
         .background(.track)
         .borderColor(.separator)
         .color(.card)
         .onChange { emit("sliderChange", id, newValue) }
+        .accessibility(label, value: spoken == "" ? str(value) : spoken)
 }
 component SkeletonBlock(radius = 5, tone = "standard") {
     Rect().background(tone == "faint" ? color(light: "#000000", dark: "#ffffff", opacity: 0.06) : (tone == "ink" ? "text@0.06" : (tone == "inkSubtle" ? "text@0.05" : color(light: "black", dark: "white", opacity: 0.07)))).cornerRadius(radius)

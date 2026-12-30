@@ -386,12 +386,11 @@ ZStack(alignment: .topLeading) {
                         VStack(spacing: 3) {
                             Label(text: l10n("Chat.WP.Intensity"), role: .secondary)
                                 .accessibility(role: "none")
-                            LineSlider(id: "intensity-slider", value: data.intensity, step: 5, role: "preview")
+                            LineSlider(id: "intensity-slider", value: data.intensity, step: 5, role: "preview", label: l10n("Chat.WP.Intensity"), spoken: "\(data.intensity)%")
                                 .id("intensity-slider")
                                 .frame(height: 12)
                                 .fillWidth()
                                 .margin(h: 4)
-                                .accessibility(l10n("Chat.WP.Intensity"), value: "\(data.intensity)%")
                         }
                             .padding(h: 10, top: 10)
                             .fillWidth()
