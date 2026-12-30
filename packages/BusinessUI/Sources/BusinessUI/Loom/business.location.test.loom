@@ -162,3 +162,12 @@ test "reverting edits after a refused save disables Done in doneState" {
     handle("input", args: ["address", "1 Infinite Loop"])
     expect(!changed && saving.enabled == false)
 }
+
+test "spaces and empty lines around a business address are not saved" {
+    set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    set(address: "  Tashkent \n")
+    handle("edited")
+    handle("done")
+    expectCall("business.setLocation", args: ["Tashkent", nil, nil], count: 1)
+}
