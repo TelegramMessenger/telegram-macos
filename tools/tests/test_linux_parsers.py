@@ -88,7 +88,7 @@ class ClosureTests(unittest.TestCase):
         self.assertEqual(tool.closure(manifest, "CoreTests", "linux"), (["Core", "CoreTests", "Native"], ["Payload"], ["Loom"]))
         self.assertEqual(tool.closure(manifest, "CoreTests", "windows"), (["Core", "CoreTests", "Native", "Pipe"], ["Payload"], ["Loom"]))
         for suite in ["Core", "Missing"]:
-            with self.assertRaises(SystemExit):
+            with self.assertRaisesRegex(tool.ManifestError, "not a test target of Demo"):
                 tool.closure(manifest, suite, "linux")
 
     def test_follows_build_tool_plugins(self):
@@ -460,8 +460,13 @@ elif "dump-package" in args:
     if os.environ["REPORT_KIND"] == "manifest" and not marker.exists():
         marker.touch()
         sys.exit(1)
-    print(json.dumps({"targets": [{"name": name, "type": "test", "dependencies": []}
-                                 for name in ("ContentDigestTests", "BoundedMemoryTests")]}))
+    targets = [{"name": name, "type": "test", "dependencies": []}
+               for name in ("ContentDigestTests", "BoundedMemoryTests")]
+    if os.environ["REPORT_KIND"] == "missing":
+        targets.pop(0)
+    elif os.environ["REPORT_KIND"] == "regular":
+        targets[0]["type"] = "regular"
+    print(json.dumps({"name": "BoundedInflate", "targets": targets}))
 elif args[0] == "test":
     report = Path(args[args.index("--xunit-output") + 1])
     passed = '<testsuite><testcase name="control"/></testsuite>'
@@ -483,7 +488,8 @@ else:
                        "ContentDigestTests", "BoundedMemoryTests"]
             env = os.environ.copy()
             summary = root / "summary.md"
-            for kind, code in (("xctest", "1"), ("xctest", "0"), ("swift", "0"), ("manifest", "0")):
+            for kind, code in (("xctest", "1"), ("xctest", "0"), ("swift", "0"),
+                               ("manifest", "0"), ("missing", "0"), ("regular", "0")):
                 with self.subTest(kind=kind, code=code):
                     summary.unlink(missing_ok=True)
                     result = subprocess.run(command, env=env | {"GITHUB_STEP_SUMMARY": str(summary),
@@ -493,10 +499,12 @@ else:
                     if kind == "manifest":
                         self.assertIn("ContentDigestTests: cannot read", result.stderr)
                         self.assertIn("Package.swift", result.stderr)
+                    elif kind in ("missing", "regular"):
+                        self.assertIn("ContentDigestTests: not a test target of BoundedInflate", result.stderr)
                     else:
                         self.assertIn("cannot read ContentDigestTests test report", result.stderr)
                     self.assertNotIn("Traceback", result.stderr)
-                    verdict = "failed: manifest" if kind == "manifest" else "failed"
+                    verdict = "failed" if kind in ("xctest", "swift") else "failed: manifest"
                     self.assertRegex(result.stdout, rf"\| ContentDigestTests \| .* \| 0 \| \d+ \| {verdict} \|")
                     self.assertRegex(result.stdout, r"\| BoundedMemoryTests \| .* \| 1 \| \d+ \| passed \|")
                     self.assertIn("| BoundedMemoryTests |", summary.read_text(encoding="utf-8"))
