@@ -83,19 +83,19 @@ test "rows preserve each source's order and captions" {
     expect(element("r42_0_70").text == "Report.pdf Show In Finder")
 }
 
-test "nonlocal rows and local thumbnails send their own id" {
+test "rows and local thumbnails send their own id" {
     tap("d42_0_70")
     tap("d42_0_51")
     tap("d42_0_39")
     tap("d42_0_24")
     tap("r42_0_19")
-    expectCall("ui.publish", args: [["open", "r42_0_19"]], count: 0)
+    expectCall("ui.publish", args: [["open", "r42_0_19"]], count: 1)
     tap("thumb_r42_0_19")
     expectCall("downloads.control", args: ["d42_0_70", "start"])
     expectCall("downloads.control", args: ["d42_0_51", "pause"])
     expectCall("downloads.control", args: ["d42_0_39", "resume"])
     expectCall("downloads.control", args: ["d42_0_24"], count: 0)
-    expectCall("ui.publish", args: [["open", "r42_0_19"]])
+    expectCall("ui.publish", args: [["open", "r42_0_19"]], count: 2)
 }
 
 test "Tab goes from one download to the next and never stops on the preview of the same row" {
