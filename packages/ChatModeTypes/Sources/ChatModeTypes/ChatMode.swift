@@ -721,18 +721,30 @@ public enum ChatMode : ValueEquatable {
     case customLink(contents: ChatCustomLinkContent)
     
     public var customChatContents: ChatCustomContentsProtocol? {
-        if case let .customChatContents(contents) = self { return contents }
-        return nil
+        switch self {
+        case let .customChatContents(contents):
+            return contents
+        default:
+            return nil
+        }
     }
     
     public var customChatLink: ChatCustomLinkContent? {
-        if case let .customLink(contents) = self { return contents }
-        return nil
+        switch self {
+        case let .customLink(contents):
+            return contents
+        default:
+            return nil
+        }
     }
 
     public var threadMode: ReplyThreadMode? {
-        if case let .thread(mode) = self { return mode }
-        return nil
+        switch self {
+        case let .thread(mode):
+            return mode
+        default:
+            return nil
+        }
     }
     public var isSavedMessagesThread: Bool {
         if case .savedMessages = threadMode { return true }
@@ -743,9 +755,25 @@ public enum ChatMode : ValueEquatable {
         return false
     }
     
-    public func activityCategory(_ threadId: Int64?) -> PeerActivitySpace.Category { threadId.map { .thread($0) } ?? .global }
     
-    public var tagMask: EngineMessage.Tags? { self == .pinned ? .pinned : nil }
+    public func activityCategory(_ threadId: Int64?) -> PeerActivitySpace.Category {
+        let activityCategory: PeerActivitySpace.Category
+        if let threadId {
+            activityCategory = .thread(threadId)
+        } else {
+            activityCategory = .global
+        }
+        return activityCategory
+    }
+    
+    public var tagMask: EngineMessage.Tags? {
+        switch self {
+        case .pinned:
+            return .pinned
+        default:
+            return nil
+        }
+    }
     
     public var isThreadMode: Bool {
         switch threadMode {
@@ -758,5 +786,12 @@ public enum ChatMode : ValueEquatable {
         return false
     }
     
-    public var originId: EngineMessage.Id? { threadMode?.originId }
+    public var originId: EngineMessage.Id? {
+        switch self {
+        case let .thread(mode):
+            return mode.originId
+        default:
+            return nil
+        }
+    }
 }

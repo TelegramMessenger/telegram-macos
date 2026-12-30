@@ -12,6 +12,8 @@ public enum BusinessCustomChats {
         LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], native: ["mode": mode, "action": action as Any], presentation: .push)
     }
 
+    public static func acceptsQuickReplyShortcut(_ shortcut: String) -> Bool { !shortcut.isEmpty && shortcut.count <= 40 }
+
     public static func openQuickReply(context: any AccountContextProtocol, shortcut: String, id: Int32?) { openEditor(context, .quickReplyMessageInput(shortcut: shortcut), shortcut: shortcut, id: id) }
     public static func openMessage(context: any AccountContextProtocol, away: Bool, shortcutId: Int32?) {
         openEditor(context, away ? .awayMessageInput : .greetingMessageInput, shortcut: away ? "away" : "hello", id: shortcutId)
@@ -28,7 +30,7 @@ public enum BusinessLinkChats {
     typealias Link = TelegramBusinessChatLinks.Link
     typealias Edit = (_ text: ChatTextInputState?, _ name: String?) -> Signal<Link, AddBusinessChatLinkError>
 
-    private static var turns: [String: Signal<Void, NoError>] = [:]
+    private(set) static var turns: [String: Promise<Void>] = [:]
 
     private final class Request {
         let answer = MetaDisposable()
@@ -51,8 +53,9 @@ public enum BusinessLinkChats {
             return send(Link(url: url, message: text?.inputText ?? link.message, entities: text?.messageTextEntities() ?? link.entities, title: title.isEmpty ? nil : title, viewCount: link.viewCount))
         }
         return Signal { subscriber in
-            let turn = turns[url] ?? .single(()), done = Promise<Void>()
-            turns[url] = done.get() |> take(1)
+            let turn = turns[url].map { $0.get() |> take(1) } ?? .single(()), done = Promise<Void>()
+            turns[url] = done
+            _ = (done.get() |> take(1) |> deliverOnMainQueue).startStandalone(next: { if turns[url] === done { turns[url] = nil } })
             return (turn |> castError(AddBusinessChatLinkError.self) |> mapToSignal { edit } |> afterDisposed { done.set(turn) })
                 .start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
         }
@@ -73,14 +76,16 @@ public enum BusinessLinkChats {
     static func contents(_ link: Link, edit: @escaping Edit, askName: @escaping (String, @escaping (Value) -> Void) -> Void, saved: @escaping () -> Void, refused: @escaping () -> Void) -> ChatCustomLinkContent {
         let contents = ChatCustomLinkContent(link: link.url, name: link.title ?? "", text: .init(inputText: link.message, selectionRange: link.message.length ..< link.message.length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: link.entities))))
         let request = Request()
+        var savedName = contents.name, renames = 0
         contents.editName = { [weak contents] in
             guard let contents, !request.isRunning else { return }
             askName(contents.name) { [weak contents] result in
                 guard let name = result.asString, let contents, !request.isRunning, contents.name != name else { return }
-                let previous = contents.name
+                renames += 1
+                let rename = renames
                 contents.name = name
-                _ = edit(nil, name).startStandalone(error: { [weak contents] _ in
-                    if let contents, contents.name == name { contents.name = previous }
+                _ = edit(nil, name).startStandalone(next: { savedName = $0.title ?? "" }, error: { [weak contents] _ in
+                    if rename == renames { contents?.name = savedName }
                     refused()
                 })
             }

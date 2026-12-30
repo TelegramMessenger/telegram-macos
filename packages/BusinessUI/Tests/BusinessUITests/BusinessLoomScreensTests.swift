@@ -17,6 +17,12 @@ final class BusinessLoomScreensTests: XCTestCase {
         XCTAssertNil(LoomScreens.controller("business.location", environment: environment, account: nil))
     }
 
+    func testQuickReplyShortcutLimitCountsCharactersNotBytes() {
+        XCTAssertTrue(BusinessCustomChats.acceptsQuickReplyShortcut(String(repeating: "\u{3042}", count: 40)))
+        XCTAssertFalse(BusinessCustomChats.acceptsQuickReplyShortcut(String(repeating: "a", count: 41)))
+        XCTAssertFalse(BusinessCustomChats.acceptsQuickReplyShortcut(""))
+    }
+
     func testSelectedMessagesExpandEachAlbumOnlyOnce() {
         struct Item { let id: Int; let group: Int? }
         let items = [Item(id: 1, group: 10), Item(id: 2, group: 10), Item(id: 3, group: 10), Item(id: 4, group: 20), Item(id: 5, group: 20), Item(id: 6, group: nil)]
@@ -118,12 +124,14 @@ final class BusinessLoomScreensTests: XCTestCase {
             _ = edit("b", named: true)
             left.dispose()
             XCTAssertEqual(sent.map(\.url), [old.url, "b"])
+            XCTAssertEqual(BusinessLinkChats.turns.count, 2)
             kept = sent[0]
             answers[0].putCompletion()
             XCTAssertEqual(sent.last, .init(url: old.url, message: "Prices", entities: [], title: "Orders", viewCount: 0))
             answers[2].putError(.generic)
             XCTAssertEqual(sent.count, 4)
             answers.forEach { $0.putCompletion() }
+            XCTAssertTrue(BusinessLinkChats.turns.isEmpty)
         }
     }
 
@@ -146,6 +154,24 @@ final class BusinessLoomScreensTests: XCTestCase {
             server.answers.first?.putError(.generic)
             XCTAssertEqual(contents.name, "Shop")
             XCTAssertEqual(server.refused, names.count)
+        }
+    }
+
+    func testARefusedNameReturnsToTheLastOneTheServerKept() {
+        for (firstIsKept, name) in [(false, "Shop"), (true, "Orders")] {
+            let server = LinkServer(), contents = server.open()
+            for name in ["Orders", "Prices"] {
+                server.nameResult = .string(name)
+                contents.editName?()
+            }
+            if firstIsKept {
+                server.answers[0].putNext(.init(url: contents.link, message: "Hello", entities: [], title: "Orders", viewCount: 0))
+            } else {
+                server.answers[0].putError(.generic)
+            }
+            XCTAssertEqual(contents.name, "Prices")
+            server.answers[1].putError(.generic)
+            XCTAssertEqual(contents.name, name)
         }
     }
 }

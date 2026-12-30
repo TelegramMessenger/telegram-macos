@@ -38,7 +38,7 @@ func linkMenu(link) = [
 
 on change(slot) {
     if slot == "source" || slot == "limitConfig" {
-        if given != nil && any(source ?? [], l => l.link == given.link && l.name != given.old) { given = nil }
+        if given != nil && any(source ?? [], l => l.link == given.link && !any(given.old, n => n == l.name)) { given = nil }
         links = ["ready": source != nil, "limit": limitConfig ?? 5, "items": named(source ?? [])]
     } else if slot == "owner" || slot == "prefixConfig" {
         me = derivedMe()
@@ -86,7 +86,8 @@ on renamed(name) {
     let link = renaming
     renaming = ""
     if link != "" && name != nil && any(links.items, l => l.link == link) {
-        given = ["link": link, "name": name, "old": first(source ?? links.items, l => l.link == link)?.name ?? ""]
+        let old = given != nil && given.link == link ? given.old + [given.name] : [first(source ?? links.items, l => l.link == link)?.name ?? ""]
+        given = ["link": link, "name": name, "old": old]
         links["items"] = named(links.items)
         business.renameLink(link, name)
     }

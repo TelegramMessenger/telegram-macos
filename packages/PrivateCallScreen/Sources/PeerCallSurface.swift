@@ -116,10 +116,6 @@ public enum PeerCallChromePrewarm {
     }
 
     public static func run(dark: Bool, environment: LoomUIEnvironment? = nil) {
-        run(dark: dark, environment: environment, onLoaded: nil)
-    }
-
-    static func run(dark: Bool, environment: LoomUIEnvironment?, onLoaded: ((LoomScreenController, PeerCallMedia) -> Void)?) {
         autoreleasepool {
             _ = try? LoomScreenSource.bundled(id: "call.peer", bundle: .module).bundledDocument()
             LoomMaterialWarmup.warm("dark", dark: dark)
@@ -131,7 +127,6 @@ public enum PeerCallChromePrewarm {
                 let size = NSSize(width: 720, height: 560)
                 media.update(PeerCallSurfaceUpdate(state: PeerCallState(), arguments: Arguments(openSettings: {}, addMembers: { _ in }), size: size, animated: false, videos: []))
                 controller.loomView?.updateNow()
-                onLoaded?(controller, media)
             }
         }
     }

@@ -434,7 +434,7 @@ public enum AppLibrary {
             BusinessLinkChats.open(context: context, url: url)
         }
         accountAction("navigate.quickReply") { context, args, _ in
-            guard let shortcut = args.first?.asString, !shortcut.isEmpty else { return }
+            guard let shortcut = args.first?.asString, BusinessCustomChats.acceptsQuickReplyShortcut(shortcut) else { return }
             BusinessCustomChats.openQuickReply(context: context, shortcut: shortcut, id: args.count > 1 ? args[1].asInt.flatMap(Int32.init(exactly:)) : nil)
         }
         accountAction("navigate.upgradedChat") { context, args, call in

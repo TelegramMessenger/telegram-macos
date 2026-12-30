@@ -46,3 +46,30 @@ test "a new name stays while the links are read from the server again" {
     handle("change", args: ["source"])
     expect(links.items[0].name == "Phone")
 }
+
+test "the last of two quick names stays while the first one is saved" {
+    set(source: [["link": "a", "name": "Shop", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    set(renaming: "a")
+    handle("renamed", args: ["Orders"])
+    set(renaming: "a")
+    handle("renamed", args: ["Prices"])
+    expectCall("business.renameLink", count: 2)
+    set(source: [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    expect(links.items[0].name == "Prices")
+    handle("renameRefused", args: ["a"])
+    expect(links.items[0].name == "Orders")
+}
+
+test "two refused names bring back the saved one" {
+    set(source: [["link": "a", "name": "Shop", "text": "", "entities": [], "clicks": 0]])
+    handle("change", args: ["source"])
+    set(renaming: "a")
+    handle("renamed", args: ["Orders"])
+    set(renaming: "a")
+    handle("renamed", args: ["Prices"])
+    handle("renameRefused", args: ["a"])
+    handle("renameRefused", args: ["a"])
+    expect(links.items[0].name == "Shop")
+}

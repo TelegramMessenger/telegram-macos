@@ -35,11 +35,7 @@ public final class CallVideoPictures: CallVideo {
 
     var isWatched: Bool { !watchers.isEmpty }
 
-    public func watch(size: CGSize, show: @escaping (LoomPixelImage) -> Void) -> () -> Void {
-        watch(size: size, backdrop: nil, show: show)
-    }
-
-    public func watch(size: CGSize, backdrop: ((LoomPixelImage) -> Void)?, show: @escaping (LoomPixelImage) -> Void) -> () -> Void {
+    public func watch(size: CGSize, backdrop: ((LoomPixelImage) -> Void)? = nil, show: @escaping (LoomPixelImage) -> Void) -> () -> Void {
         nextWatcher += 1
         let id = nextWatcher
         watchers[id] = (size, show, backdrop)
