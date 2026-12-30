@@ -54,7 +54,7 @@ extension ChatControllerView {
         textInputSuggestionsView?.updateRect(animated: animated)
     }
 
-    func screenPlan(for facts: [Value]? = nil) -> LoomRecord? { screenLayout?.request("resolve", facts ?? screenFacts) }
+    func screenPlan() -> LoomRecord? { screenLayout?.request("resolve", screenFacts) }
 
     private var screenFacts: [Value] {
         let width = frame.width, presentation = chatInteraction.presentation
@@ -109,11 +109,8 @@ public final class ChatControllerView: ChatInputDelegate {
     var chatTheme: TelegramPresentationTheme? {
         didSet {
             guard chatTheme != oldValue else { return }
-            if appliedChatTheme != chatTheme ?? theme {
-                applyChatTheme()
-            } else {
-                bubblesView.updatePresentation(chatInteraction.presentation, force: true)
-            }
+            if appliedChatTheme != chatTheme ?? theme { applyChatTheme() }
+            else { bubblesView.updatePresentation(chatInteraction.presentation, force: true) }
         }
     }
     private var appliedChatTheme = theme
@@ -139,9 +136,7 @@ public final class ChatControllerView: ChatInputDelegate {
         screenLayout = layout
         screenHost = host
         view = host.view
-        if let bottom = initial?["bottom"]?.asFiniteDouble {
-            _ = chatInteraction.bottomInset.swap(CGFloat(bottom))
-        }
+        if let bottom = initial?["bottom"]?.asFiniteDouble { _ = chatInteraction.bottomInset.swap(CGFloat(bottom)) }
         let historyFrame = initial?.rect("history") ?? frameRect.size.bounds
         _ = ChatLoomHistoryModel.installTwidgetResolver
         let model = ChatLoomHistoryModel(frame: historyFrame)
@@ -167,9 +162,7 @@ public final class ChatControllerView: ChatInputDelegate {
 
         screenHost.partClaims = { [weak bubblesView, weak composer = inputView.document] in bubblesView?.claims($0) == true || composer?.claims($0) == true }
         header.glassStack = bubblesView
-        bubblesView.updateHeaderLayout = { [weak self] animated in
-            self?.updateLayout(animated ? "header" : .null)
-        }
+        bubblesView.updateHeaderLayout = { [weak self] in self?.updateLayout($0 ? "header" : .null) }
         inputView.delegate = self
         screenHost.onEvent = { [weak self, weak chatInteraction] name, args in
             guard name == "tap" else {
@@ -229,9 +222,15 @@ public final class ChatControllerView: ChatInputDelegate {
     var isPlaced: Bool { !bubblesView.awaitsLayout && refreshHeaderIfPlaced() }
 
     func refreshHeaderIfPlaced() -> Bool {
-        guard !holdsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan(for: placed.facts),
-              plan.keys.allSatisfy({ $0 == "chrome" || $0 == "anchor" || plan[$0] == placed.screen[$0] }) else { return false }
-        if bubblesView.awaitsLayout { mountHeader(placed.screen, animated: false) }
+        guard !holdsLayout, let previous = placed?.facts else { return false }
+        let facts = screenFacts, bar = facts[1] != previous[1]
+        guard facts[0] == previous[0], let plan = screenLayout?.request("resolve", bar ? [facts[0], facts[1], .bool(true)] : facts),
+              !bar || plan["head"] != nil, plan.keys.allSatisfy({ $0 == "chrome" || $0 == "anchor" || $0 == "head" || plan[$0] == placed?.screen[$0] }) else { return false }
+        if bar {
+            placed?.facts = facts
+            placed?.screen["head"] = plan["head"]
+        }
+        if bar || bubblesView.awaitsLayout, let placed { mountHeader(placed.screen, animated: false) }
         return true
     }
 
