@@ -1,7 +1,6 @@
 import XCTest
 import FeatureNavigation
 import InputDataUI
-import LoomCore
 import TelegramContext
 @testable import StoriesUI
 

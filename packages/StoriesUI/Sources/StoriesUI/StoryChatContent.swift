@@ -9,7 +9,6 @@ import TelegramMediaImages
 import TelegramMedia
 
 import HiddenChats
-import LoomCore
 
 private func preferHighQualityStoriesSignal(
     context: any AccountContextProtocol,
