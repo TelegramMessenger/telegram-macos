@@ -12,26 +12,16 @@ import XCTest
 private func title(_ text: String) -> Data { Data([3]) + Data(text.utf8) }
 
 final class ChannelAdminsPageTests: OfflinePageTestCase {
-    final class RequestServer: OfflineServer {
-        let sent = Atomic<[(flags: Int32, request: Data)]>(value: [])
-        let method: Int32
-        init(_ method: Int32) { self.method = method }
-
-        override func add(_ request: NetworkEngineRequest) -> Disposable {
-            if let found = request.payload.range(of: words(method)) {
-                let flags = request.payload[found.upperBound...].prefix(4).reversed().reduce(Int32(0)) { $0 << 8 | Int32($1) }
-                _ = sent.modify { $0 + [(flags, request.payload[found.upperBound...])] }
-            }
-            return EmptyDisposable
-        }
-    }
-
     final class Server: OfflineServer {
+        var captureMethod: Int32?
         let answer = Atomic<Data?>(value: nil), saved = Atomic<[Data]>(value: []), refusal = Atomic<String?>(value: "PASSWORD_MISSING")
 
         override func add(_ request: NetworkEngineRequest) -> Disposable {
             let info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)
-            if request.payload.range(of: words(-1701270168)) != nil, let rights = request.payload.range(of: words(1605510357)) {
+            if let captureMethod {
+                guard let found = request.payload.range(of: words(captureMethod)) else { return EmptyDisposable }
+                _ = saved.modify { $0 + [request.payload[found.upperBound...]] }
+            } else if request.payload.range(of: words(-1701270168)) != nil, let rights = request.payload.range(of: words(1605510357)) {
                 _ = saved.modify { $0 + [request.payload[rights.upperBound...]] }
                 request.completed(.success(.init(result: request.parse(words(-484987010))!, info: info)))
             } else if request.payload.range(of: words(-1599378234)) != nil {
@@ -66,7 +56,9 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
             let answered = expectation(description: item.name), ids = [chat.id, member.id].map { Value.string(String($0.toInt64())) }
             XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.channelAdminUpdate, ids + [.list(item.chosen), item.title, false])), LoomCall(token: .init { result in
                 XCTAssertEqual(try? result.get(), item.now == nil ? nil : Value.null, item.name)
-                if case let .failure(error) = result { XCTAssertEqual(error.value, "notMember", item.name) }
+                if case let .failure(error) = result {
+                    XCTAssertEqual(error.value, "notMember", item.name)
+                }
                 answered.fulfill()
             }) { _, _ in }, appData))
             wait(for: [answered], timeout: 15)
@@ -75,16 +67,17 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
     }
 
     func testTurningJoinRequestsOffTakesThemFromTheBot() throws {
-        let server = RequestServer(248260120), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), bot = testUser(2, accessHash: .personal(1))
+        let server = Server(), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), bot = testUser(2, accessHash: .personal(1))
+        server.captureMethod = 248260120
         try open(server, peers: [chat, bot])
         let appData = backend()
         let page = try XCTUnwrap(ChannelAdminPage(LoomScreenArguments(account: context, native: ["peerId": chat.id, "adminId": bot.id])))
         for on in [true, false] {
             XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.channelAdminJoinRequests, [.string(String(chat.id.toInt64())), .string(String(bot.id.toInt64())), .bool(on)])), LoomCall { _, _ in }, appData))
-            try wait { !server.sent.with { $0 }.isEmpty }
-            let sent = server.sent.swap([])[0]
-            XCTAssertEqual(sent.flags, 1, "the bot field is sent")
-            XCTAssertEqual(sent.request.range(of: words(-1182234929)) != nil, !on, "the empty bot is sent only to take the requests away")
+            try wait { !server.saved.with { $0 }.isEmpty }
+            let sent = server.saved.swap([])[0]
+            XCTAssertEqual(sent.prefix(4), words(1), "the bot field is sent")
+            XCTAssertEqual(sent.range(of: words(-1182234929)) != nil, !on, "the empty bot is sent only to take the requests away")
         }
     }
 
@@ -116,16 +109,22 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
         try wait { hiddenValue != nil }
         XCTAssertEqual(hiddenValue, .null)
         stopHidden()
-        let check = LoomWriteRequest(.checkOwnershipTransfer, [ids[1]]), add = LoomWriteRequest(.channelAdminAddMember, ids)
         let refusals: [(server: String?, request: LoomWriteRequest?, code: Value?)] = [
-            ("PASSWORD_MISSING", check, "twoStepAuthMissing"), ("USER_KICKED", add, "kicked"), ("USER_CHANNELS_TOO_MUCH", add, "tooMuchJoined"), (nil, check, nil),
+            ("PASSWORD_MISSING", LoomWriteRequest(.checkOwnershipTransfer, [ids[1]]), "twoStepAuthMissing"),
+            ("USER_KICKED", LoomWriteRequest(.channelAdminAddMember, ids), "kicked"),
+            ("USER_CHANNELS_TOO_MUCH", LoomWriteRequest(.channelAdminAddMember, ids), "tooMuchJoined"),
+            (nil, LoomWriteRequest(.checkOwnershipTransfer, [ids[1]]), nil),
         ]
         for (refusal, request, code) in refusals {
             _ = server.refusal.swap(refusal)
             var result: Result<Value, LoomCallError>?
             XCTAssertTrue(adminPage.write(try XCTUnwrap(request), LoomCall(token: .init { result = $0 }) { _, _ in }, appData))
             try wait { result != nil }
-            if case let .failure(error)? = result { XCTAssertEqual(error.value, code) } else { XCTAssertNil(code) }
+            if case let .failure(error)? = result {
+                XCTAssertEqual(error.value, code)
+            } else {
+                XCTAssertNil(code)
+            }
         }
         var promptTitle = "", wrongPassword = false
         let transferBackend = backend {
