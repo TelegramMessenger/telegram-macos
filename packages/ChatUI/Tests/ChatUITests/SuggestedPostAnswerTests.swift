@@ -1,6 +1,7 @@
 import SwiftSignalKit
 import TelegramCore
 @testable import ChatCore
+@testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
     func testASuggestedPostIsAnsweredOnceAndLosesItsButtons() throws {
@@ -21,7 +22,13 @@ extension ChatHistoryMediaModeTests {
                 })
                 answer.approve(agreed: ["stars", 500, 0, 1_797_508_800, false])
             }
-            XCTAssertEqual(SuggestedPostAnswer.markup(post(nil))?.rows.map(\.buttons.count), [2, 1])
+            let pending = post(nil)
+            let regular = ChatCompactChrome.markupSource(EngineMessage(pending), entry: bubbleTestEntry(pending), presentation: theme, isIncoming: true, isLogInteraction: false)
+            XCTAssertEqual(regular.source?.rows.map(\.count), [2, 1])
+            let log = ChatCompactChrome.markupSource(EngineMessage(pending), entry: bubbleTestEntry(pending), presentation: theme, isIncoming: true, isLogInteraction: true)
+            XCTAssertTrue(log.supported)
+            XCTAssertNil(log.source)
+            XCTAssertEqual(SuggestedPostAnswer.markup(pending)?.rows.map(\.buttons.count), [2, 1])
             XCTAssertNil(SuggestedPostAnswer.markup(post(.accepted)))
             for _ in 0 ..< 3 { press(post(nil)) }
             XCTAssertEqual(replies.count, 1)
