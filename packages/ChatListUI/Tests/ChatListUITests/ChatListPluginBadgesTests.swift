@@ -9,7 +9,7 @@ import XCTest
 final class ChatListPluginBadgesTests: ChatListTestCase {
     func testBadgesMountAtDrawnRowFramesAndRecycleOnScroll() throws {
         let list = try KeyboardList(selected: 1, height: 280)
-        let view = list.view, scroll = list.scroll
+        let view = list.view
 
         let badgeDocument = try LoomCompiler.compile(#"Text("Tag")"#)
         let targets: Set<String> = ["chat-2", "chat-3", "chat-10"]
@@ -30,29 +30,20 @@ final class ChatListPluginBadgesTests: ChatListTestCase {
         XCTAssertEqual(factoryCalls.count, 2)
         for key in ["chat-2", "chat-3"] {
             let badge = try XCTUnwrap(created[key])
-            let row = try XCTUnwrap(view.element(id: key))
-            let rect = view.renderedFrame(row)
-            XCTAssertTrue(badge.superview === view)
             XCTAssertEqual(badge.allowsHitTest?(CGPoint(x: 5, y: 5)), false)
-            XCTAssertEqual(badge.frame.origin.x, rect.maxX - badge.frame.width - 12, accuracy: 0.5)
-            XCTAssertEqual(badge.frame.origin.y, rect.minY + 5, accuracy: 0.5)
+            try expectBadge(badge, on: key, in: view)
         }
 
         badges?.update(in: view, badge: makeBadge)
         XCTAssertEqual(factoryCalls.count, 2)
 
-        view.scroll(scroll, toOffset: 560, animated: false)
-        view.updateNow()
+        list.scrollTo(560)
         badges?.update(in: view, badge: makeBadge)
 
         XCTAssertNil(created["chat-2"]?.superview)
         XCTAssertNil(created["chat-3"]?.superview)
         let badge10 = try XCTUnwrap(created["chat-10"])
-        let row10 = try XCTUnwrap(view.element(id: "chat-10"))
-        let rect10 = view.renderedFrame(row10)
-        XCTAssertTrue(badge10.superview === view)
-        XCTAssertEqual(badge10.frame.origin.x, rect10.maxX - badge10.frame.width - 12, accuracy: 0.5)
-        XCTAssertEqual(badge10.frame.origin.y, rect10.minY + 5, accuracy: 0.5)
+        try expectBadge(badge10, on: "chat-10", in: view)
 
         badges = nil
         XCTAssertNil(badge10.superview)
@@ -85,10 +76,13 @@ final class ChatListPluginBadgesTests: ChatListTestCase {
         }
 
         let badge = try XCTUnwrap(mounted)
-        let row = try XCTUnwrap(view.element(id: "row-2"))
-        let rect = view.renderedFrame(row)
-        XCTAssertTrue(badge.superview === view)
-        XCTAssertEqual(badge.frame.origin.x, rect.maxX - badge.frame.width - 12, accuracy: 0.5)
-        XCTAssertEqual(badge.frame.origin.y, rect.minY + 5, accuracy: 0.5)
+        try expectBadge(badge, on: "row-2", in: view)
+    }
+
+    private func expectBadge(_ badge: LoomView, on key: String, in view: LoomView, file: StaticString = #filePath, line: UInt = #line) throws {
+        let rect = view.renderedFrame(try XCTUnwrap(view.element(id: key), file: file, line: line))
+        XCTAssertTrue(badge.superview === view, file: file, line: line)
+        XCTAssertEqual(badge.frame.origin.x, rect.maxX - badge.frame.width - 12, accuracy: 0.5, file: file, line: line)
+        XCTAssertEqual(badge.frame.origin.y, rect.minY + 5, accuracy: 0.5, file: file, line: line)
     }
 }
