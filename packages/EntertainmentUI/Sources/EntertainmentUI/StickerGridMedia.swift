@@ -100,7 +100,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     let context: any AccountContextProtocol
     let chat: StickersPanelChat
     let lifecycle = EmojiesDataLifecycle()
-    let featuredPacks = PanelFeaturedPacks<FeaturedStickerPackItem>(isUnread: { $0.unread }, id: { AnyHashable($0.info.id) })
+    let featuredPacks = PanelFeaturedPacks()
     let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     let peerId = ValuePromise<EnginePeer.Id>(EnginePeer.Id(0), ignoreRepeated: true)
     private let viewport = StickerViewport()
