@@ -1318,7 +1318,7 @@ public extension TelegramEngine {
         return request |> mapToSignal { _ -> Signal<Bool, NoError> in .complete() } |> then(read)
     }
     func setSignatures(_ enabled: Bool, profiles: Bool, in peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
-        confirmed(peers.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: enabled, profilesEnabled: profiles), in: peerId) { peer, _ in
+        confirmed(peers.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: enabled, profilesEnabled: profiles) |> timeout(5, queue: .concurrentDefaultQueue(), alternate: .complete()), in: peerId) { peer, _ in
             guard case let .broadcast(info)? = (peer as? TelegramChannel)?.info, info.flags.contains(.messagesShouldHaveSignatures) == enabled else { return false }
             return !enabled || info.flags.contains(.messagesShouldHaveProfiles) == profiles
         }
