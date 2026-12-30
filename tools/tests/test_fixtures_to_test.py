@@ -310,6 +310,32 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("line breaks", result.stderr)
 
+    def test_a_file_that_cannot_be_read_or_written_is_named_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cases = Path(folder, "cases.jsonl")
+            cases.write_text('{"fn":"f","result":1}\n', encoding="utf-8")
+            binary = Path(folder, "binary.test.loom")
+            binary.write_bytes(b"\xff\xfe")
+            missing = str(Path(folder, "missing.jsonl"))
+            nowhere = str(Path(folder, "nowhere", "f.test.loom"))
+            for arguments, name in (
+                ((missing,), missing),
+                ((folder,), folder),
+                ((str(binary),), str(binary)),
+                ((str(cases), "--out", folder), folder),
+                ((str(cases), "--out", str(binary)), str(binary)),
+                ((str(cases), "--out", nowhere), nowhere),
+            ):
+                with self.subTest(arguments=arguments):
+                    result = self.run_script(*arguments)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr.count("\n"), 1, result.stderr)
+                    self.assertTrue(result.stderr.startswith(f"fixtures-to-test: {name}: "), result.stderr)
+            self.assertEqual(self.run_script(str(binary)).stderr, f"fixtures-to-test: {binary}: not UTF-8 text\n")
+            self.assertEqual(binary.read_bytes(), b"\xff\xfe")
+            self.assertEqual(sorted(os.listdir(folder)), ["binary.test.loom", "cases.jsonl"])
+
     def test_check_skips_braces_in_stdout_preamble(self):
         path = self.output_file()
         stdout = 'building {demo}\n' + json.dumps({"tests": [{"name": "f fixtures 1", "file": path}]})

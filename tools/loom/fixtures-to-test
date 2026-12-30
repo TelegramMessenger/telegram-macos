@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import io
 import json
 import os
 import re
@@ -173,11 +174,24 @@ def reject_constant(token):
     raise ValueError(f"{token} is not a JSON number")
 
 
+def unreadable(path, error):
+    reason = "not UTF-8 text" if isinstance(error, UnicodeDecodeError) else error.strerror
+    return FixtureError(f"{path}: {reason}")
+
+
+def opened(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return io.StringIO(handle.read())
+    except (OSError, UnicodeDecodeError) as error:
+        raise unreadable(path, error) from error
+
+
 def read_cases(paths):
     cases = []
     skipped = 0
     for path in paths or ["-"]:
-        handle = sys.stdin if path == "-" else open(path, encoding="utf-8")
+        handle = sys.stdin if path == "-" else opened(path)
         with handle:
             for number, line in enumerate(handle, 1):
                 if number == 1:
@@ -251,12 +265,15 @@ def generated_block(prefix):
 
 def write(path, text, prefix):
     existing = ""
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as handle:
-            existing = handle.read()
-    kept = generated_block(prefix).sub("", existing).rstrip("\n")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write((kept + "\n\n" if kept else "") + text)
+    try:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                existing = handle.read()
+        kept = generated_block(prefix).sub("", existing).rstrip("\n")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write((kept + "\n\n" if kept else "") + text)
+    except (OSError, UnicodeDecodeError) as error:
+        raise unreadable(path, error) from error
 
 
 def parse_report(stdout):
