@@ -51,15 +51,19 @@ func lockedRect(r, corner, prev, W, H, k) {
     return rect(min(max(0, ax), W - ww), min(max(0, ay), H - hh), ww, hh)
 }
 
-func freeRect(r, W, H) {
+func freeRect(r, corner, prev, W, H) {
     let sw = min(W, max(40, r.w))
     let sh = min(H, max(40, r.h))
-    return rect(min(max(0, r.x), W - sw), min(max(0, r.y), H - sh), sw, sh)
+    let left = corner == "tl" || corner == "bl"
+    let top = corner == "tl" || corner == "tr"
+    let x = corner == "" ? min(max(0, r.x), W - sw) : left ? max(0, prev.x + prev.w - sw) : min(prev.x, W - sw)
+    let y = corner == "" ? min(max(0, r.y), H - sh) : top ? max(0, prev.y + prev.h - sh) : min(prev.y, H - sh)
+    return rect(x, y, sw, sh)
 }
 
 func applyRect(r, corner, prev, W, H, a, force) {
     let k = ratio(a, W, H)
-    return W <= 0 || H <= 0 ? rect(0, 0, 0, 0) : (k > 0 && (corner != "" || force || a == "square") ? lockedRect(r, corner, prev, W, H, k) : freeRect(r, W, H))
+    return W <= 0 || H <= 0 ? rect(0, 0, 0, 0) : (k > 0 && (corner != "" || force || a == "square") ? lockedRect(r, corner, prev, W, H, k) : freeRect(r, corner, prev, W, H))
 }
 
 func highlighted() {
