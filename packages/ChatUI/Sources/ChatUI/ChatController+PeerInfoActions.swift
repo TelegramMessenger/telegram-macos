@@ -14,7 +14,6 @@ extension ChatController {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: EnginePeer.Id = self.chatInteraction.peerId
-        let mode = self.mode
         let openInfo: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?, AnalyticsContext) -> Void = { [weak self] peerId, toChat, postId, action, analyticsContext in
             if let strongSelf = self {
                 if let contents = strongSelf.mode.customChatContents, contents.openAuthor(peerId) {
@@ -29,8 +28,6 @@ extension ChatController {
                 if case let .album(id, collection) = action {
                     album = id
                     mediaMode = collection
-                } else {
-                    album = nil
                 }
                 
                 let source = strongSelf.opensLinksInRoot ? nil : strongSelf.page
@@ -41,15 +38,10 @@ extension ChatController {
                         if let postId = postId {
                             var fromId: EngineMessage.Id? = nil
                             var pollOptionId: Data? = nil
-                            if let action = action {
-                                switch action {
-                                case let .source(id, _):
-                                    fromId = id
-                                case let .pollOption(optionData):
-                                    pollOptionId = optionData
-                                default:
-                                    break
-                                }
+                            if case let .source(id, _) = action {
+                                fromId = id
+                            } else if case let .pollOption(optionData) = action {
+                                pollOptionId = optionData
                             }
                             strongSelf.chatInteraction.focusMessageId(fromId, .init(messageId: postId, string: nil, pollOptionId: pollOptionId), TableScrollState.CenterEmpty)
                         }
@@ -58,13 +50,13 @@ extension ChatController {
                             strongSelf.chatInteraction.invokeInitialAction()
                         }
                     } else if source == nil || source?.navigationController != nil {
-                        context.openChat(.peer(peerId), in: source?.navigationController, focus: .init(messageId: postId), action: action, additional: !mode.isSavedMessagesThread, analyticsContext: origin)
+                        context.openChat(.peer(peerId), in: source?.navigationController, focus: .init(messageId: postId), action: action, additional: !strongSelf.mode.isSavedMessagesThread, analyticsContext: origin)
                     }
                 } else if source == nil || source?.navigationController != nil {
                     let threadInfo = strongSelf.chatInteraction.threadInfo(peerId, holder: strongSelf.chatLocationContextHolder)
                     let stories = peerId == strongSelf.chatInteraction.peerId ? strongSelf.stories : nil
                     let mediaOnly = peerId == context.peerId || peerId == EnginePeer.Id(anonymousSavedMessagesId)
-                    if mode.isSavedMessagesThread && (mediaOnly || LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") != 1) {
+                    if strongSelf.mode.isSavedMessagesThread && (mediaOnly || LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") != 1) {
                         pushPeerMedia(from: source, context: context, peerId: peerId, thread: threadInfo, inherited: origin)
                     } else {
                         ChatUIHooks.pushPeerInfoObserved(source, context, peerId, threadInfo, stories, mediaMode, album, analyticsContext: origin)
