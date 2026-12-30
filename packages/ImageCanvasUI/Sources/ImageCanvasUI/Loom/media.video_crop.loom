@@ -147,7 +147,7 @@ on cropDoubleTap(x, y) {
     let r = current(s.width, s.height)
     if inside(x, y, r.x, r.y, r.w, r.h) {
         let k = ratio(aspect, s.width, s.height)
-        commitCrop(settle(clamped(rect(0, 0, s.width, s.height), "", k, s.width, s.height), crop.corner(ceil(x), ceil(y), highlighted(r, s.width, s.height)), k, s.width, s.height), s.width, s.height)
+        commitCrop(settle(rect(0, 0, s.width, s.height), "", k, s.width, s.height), s.width, s.height)
     }
 }
 

@@ -104,6 +104,13 @@ test "an ultratall video resets to the whole frame and keeps a centered square" 
     expectCall("ui.done", args: [["degrees": 0, "mirrored": false, "crop": selectedCrop()]], count: 1)
 }
 
+test "Double tapping inside a square corner resets to the same center" {
+    set(stillWidth: 16, stillHeight: 9, width: 720, height: 600)
+    handle("aspectPicked", args: ["square"])
+    handle("cropDoubleTap", args: [148, 375])
+    expect(box.r == rect(147, 0, 378, 378))
+}
+
 test "a normal video keeps its minimum handle size and centered square" {
     set(stillWidth: 16, stillHeight: 9, width: 720, height: 600)
     expect(fitSize().width == 672 && fitSize().height == 378)
