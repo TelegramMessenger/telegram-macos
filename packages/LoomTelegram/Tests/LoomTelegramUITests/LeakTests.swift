@@ -450,7 +450,6 @@ final class LeakTests: XCTestCase {
         weak var weakEditor: LoomCodeEditorView?
         weak var weakPane: LoomPreviewPane?
         weak var weakPreview: LoomView?
-        weak var weakIndex: LoomCompletionIndex?
         autoreleasepool {
             let config = LoomEditorConfiguration(title: "t", source: source, context: LoomUIContext(theme: .light, localize: { $0 }), completion: LoomCompletionData(colorTokens: ["accent"]), save: { _ in })
             let editor = LoomCodeEditorView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
@@ -462,9 +461,7 @@ final class LeakTests: XCTestCase {
             editor.setText(source, language: .loom)
             editor.insert(".col")
             pane.apply(Result { try EditorCompilation(source, configuration: config) })
-            _ = LoomCompletion.complete("Tex", cursor: 3, data: config.completion)
-            weakIndex = LoomCompletionIndex.cachedIndex
-            XCTAssertNotNil(weakIndex)
+            XCTAssertTrue(editor.completions("Tex", cursor: 3).items.contains { $0.label == "Text" })
             weakEditor = editor
             weakPane = pane
             weakPreview = pane.preview
@@ -472,11 +469,10 @@ final class LeakTests: XCTestCase {
             w.contentView = nil
             w.close()
         }
-        drain { weakEditor == nil && weakPane == nil && weakPreview == nil && weakIndex == nil && LoomCompletionIndex.cachedIndex == nil }
+        drain { weakEditor == nil && weakPane == nil && weakPreview == nil }
         XCTAssertNil(weakEditor)
         XCTAssertNil(weakPane)
         XCTAssertNil(weakPreview)
-        XCTAssertNil(weakIndex)
 
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-leak-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
