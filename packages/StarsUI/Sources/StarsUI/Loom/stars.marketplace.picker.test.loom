@@ -89,6 +89,15 @@ test "selecting and clearing crafted models preserves independent selections" {
     expect(checked == ["model:3"])
 }
 
+test "model selection is protected until reset" {
+    set(items: [["id": "a", "name": "Moon", "count": 2], ["id": "b", "name": "Sun", "count": 1]], started: false, checked: [])
+    handle("appear")
+    handle("toggle", args: ["a"])
+    expectCall("ui.unsaved", args: [true])
+    handle("reset")
+    expect(!changed())
+}
+
 test "a rarity is named or given as a percentage" {
     expect(rarityText(["rarity": 0]) == "<0.1%")
     expect(rarityText(["rarity": 3]) == "0.3%")
