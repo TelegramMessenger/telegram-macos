@@ -2425,7 +2425,6 @@ component DocumentFile(a, v) {
             Text(v.at).contentTransition("textMorph").font(size: 13).monospaced("digits").color(a.gc).offset(x: a.ax, y: a.ay)
         }
     }.frame(width: a.cw, height: a.ch).margin(leading: a.cx, top: a.cy)
-        .onTap { emit("chatAudio", a.id, "thumb") }.id("document.\(a.id)")
 }
 component PollOptionBar(e) {
     Rect().background(e.bc).frame(width: e.bw, height: e.bh).cornerRadius(0, curve: "continuous").opacity(1 - e.s)
