@@ -21,6 +21,7 @@ import gifts
 import theme
 import format
 import peers
+import amounts from "telegram:amounts"
 import "./wallet.collectible.colors.loom"
 import "./wallet.gram-format.loom"
 import "./wallet.collectible.text.loom"
@@ -633,12 +634,10 @@ component DetailsRow(row, columnWidth, showSeparator) {
     CollectibleDetailsRow(row: row, columnWidth: columnWidth, showSeparator: showSeparator, addressSpans: row.spans, openingValue: openingValue)
 }
 
-func purchaseDigits(value, point) = filter(range(min(4, count(value) - point - 1)), k => contains("123456789", substring(value, point + k + 1, point + k + 2)))
-func purchaseTail(value, point) = regexExtract(substring(value, point + 1), "^[0-9]*([^0-9].*)$", 1) ?? ""
-func purchasePoint(value, unit) = regexMatches(unit, "[0-9]\\.[0-9]") ? count(regexExtract(value, "^(.*[0-9])\\.[0-9]", 1) ?? value) : -1
-func purchaseCut(value, point, digits) = substring(value, 0, count(digits) == 0 ? point : point + last(digits) + 2)
-func purchaseAmount(value, point) = point < 0 || point >= count(value) ? value : purchaseCut(value, point, purchaseDigits(value, point)) + purchaseTail(value, point)
-func purchasePrice(amount, currency) = purchaseAmount(format.currency(amount, currency), purchasePoint(format.currency(amount, currency), format.currency(1, currency)))
+func purchasePrice(amount, currency) {
+    let value = format.currency(amount, currency, true)
+    return upper(currency ?? "") == "TON" ? amounts.fourPlaces(value) : value
+}
 
 func usernameRows(d) = ((owner.title ?? d.peerTitle ?? "") == "" ? [] : [["id": "owner", "label": l10n("Wallet.CollectibleDetailsController.Owner"), "value": owner.title ?? d.peerTitle]])
     + [["id": "purchased", "label": l10n("Wallet.Username.Purchased"), "value": d.date ?? formatDate(d.purchaseDate, "d MMM yyyy", locale.language)],
