@@ -8,7 +8,6 @@
       "username": "durov",
       "screenHeight": 740,
       "baseColor": "#1c1d1e",
-      "isLight": false,
       "ink": "#050506",
       "glassBase": [
         0.2455,
@@ -32,48 +31,14 @@
       "usernameW": 100,
       "usernameH": 30,
       "usernameSlot": 0,
-      "fillColors": [
-        "#ff5a7a",
-        "#2481cc"
-      ],
       "hasPaidPrice": true,
       "codeRemoveFee": false,
       "codeExpires": false,
       "lookKind": "color",
-      "selectedThemeId": "t2",
       "paletteKind": "b",
       "paletteId": 1,
       "backdropId": 1,
-      "hasThemeId": true,
       "giftId": "g1",
-      "themes": [
-        {
-          "id": "t1",
-          "colors": [
-            "#ff8a00"
-          ]
-        },
-        {
-          "id": "t2",
-          "colors": [
-            "#2481cc",
-            "#73baff"
-          ]
-        },
-        {
-          "id": "t3",
-          "colors": [
-            "#e1f5c4",
-            "#a8e6cf",
-            "#56ab2f",
-            "#2a9d8f"
-          ]
-        },
-        {
-          "id": "t4",
-          "colors": []
-        }
-      ],
       "palettes": [
         {
           "id": 1,
@@ -118,7 +83,6 @@
     },
     "pill": {
       "kind": 1,
-      "isLight": false,
       "title": [
         {
           "text": "Remove fee",
@@ -142,8 +106,7 @@
       "detailY": 4,
       "scale": 2,
       "price": 50,
-      "remainingSeconds": 0,
-      "fade": 0.2
+      "remainingSeconds": 0
     }
   },
   "scenarios": {
@@ -158,7 +121,6 @@
           "username": "durov",
           "screenHeight": 740,
           "baseColor": "#f1f1f1",
-          "isLight": true,
           "ink": "#050506",
           "glassBase": [
             0.95,
@@ -182,48 +144,14 @@
           "usernameW": 100,
           "usernameH": 30,
           "usernameSlot": 0,
-          "fillColors": [
-            "#ff5a7a",
-            "#2481cc"
-          ],
           "hasPaidPrice": true,
           "codeRemoveFee": false,
           "codeExpires": false,
           "lookKind": "color",
-          "selectedThemeId": "t2",
           "paletteKind": "b",
           "paletteId": 1,
           "backdropId": 1,
-          "hasThemeId": true,
           "giftId": "g1",
-          "themes": [
-            {
-              "id": "t1",
-              "colors": [
-                "#ff8a00"
-              ]
-            },
-            {
-              "id": "t2",
-              "colors": [
-                "#2481cc",
-                "#73baff"
-              ]
-            },
-            {
-              "id": "t3",
-              "colors": [
-                "#e1f5c4",
-                "#a8e6cf",
-                "#56ab2f",
-                "#2a9d8f"
-              ]
-            },
-            {
-              "id": "t4",
-              "colors": []
-            }
-          ],
           "palettes": [
             {
               "id": 1,
@@ -268,7 +196,6 @@
         },
         "pill": {
           "kind": 0,
-          "isLight": true,
           "title": [
             {
               "text": "Remove fee",
@@ -292,8 +219,7 @@
           "detailY": 4,
           "scale": 2,
           "price": 50,
-          "remainingSeconds": 0,
-          "fade": 0.2
+          "remainingSeconds": 0
         }
       }
     },
@@ -314,7 +240,6 @@
           "username": "durov",
           "screenHeight": 740,
           "baseColor": "#1c1d1e",
-          "isLight": false,
           "ink": "#050506",
           "glassBase": [
             0.2455,
@@ -338,48 +263,14 @@
           "usernameW": 100,
           "usernameH": 30,
           "usernameSlot": 0,
-          "fillColors": [
-            "#ff5a7a",
-            "#2481cc"
-          ],
           "hasPaidPrice": true,
           "codeRemoveFee": false,
           "codeExpires": false,
           "lookKind": "color",
-          "selectedThemeId": "t2",
           "paletteKind": "b",
           "paletteId": 1,
           "backdropId": 1,
-          "hasThemeId": true,
           "giftId": "g1",
-          "themes": [
-            {
-              "id": "t1",
-              "colors": [
-                "#ff8a00"
-              ]
-            },
-            {
-              "id": "t2",
-              "colors": [
-                "#2481cc",
-                "#73baff"
-              ]
-            },
-            {
-              "id": "t3",
-              "colors": [
-                "#e1f5c4",
-                "#a8e6cf",
-                "#56ab2f",
-                "#2a9d8f"
-              ]
-            },
-            {
-              "id": "t4",
-              "colors": []
-            }
-          ],
           "palettes": [
             {
               "id": 1,
@@ -435,7 +326,6 @@
           "username": "durov",
           "screenHeight": 740,
           "baseColor": "#1c1d1e",
-          "isLight": false,
           "ink": "#050506",
           "glassBase": [
             0.2455,
@@ -459,48 +349,14 @@
           "usernameW": 100,
           "usernameH": 30,
           "usernameSlot": 0,
-          "fillColors": [
-            "#ff5a7a",
-            "#2481cc"
-          ],
           "hasPaidPrice": true,
           "codeRemoveFee": false,
           "codeExpires": false,
           "lookKind": "gift",
-          "selectedThemeId": "t2",
           "paletteKind": "b",
           "paletteId": 1,
           "backdropId": 1,
-          "hasThemeId": true,
           "giftId": "g1",
-          "themes": [
-            {
-              "id": "t1",
-              "colors": [
-                "#ff8a00"
-              ]
-            },
-            {
-              "id": "t2",
-              "colors": [
-                "#2481cc",
-                "#73baff"
-              ]
-            },
-            {
-              "id": "t3",
-              "colors": [
-                "#e1f5c4",
-                "#a8e6cf",
-                "#56ab2f",
-                "#2a9d8f"
-              ]
-            },
-            {
-              "id": "t4",
-              "colors": []
-            }
-          ],
           "palettes": [
             {
               "id": 1,
@@ -556,7 +412,6 @@
           "username": "durov",
           "screenHeight": 740,
           "baseColor": "#1c1d1e",
-          "isLight": false,
           "ink": "#050506",
           "glassBase": [
             0.2455,
@@ -580,48 +435,14 @@
           "usernameW": 100,
           "usernameH": 30,
           "usernameSlot": 0,
-          "fillColors": [
-            "#ff5a7a",
-            "#2481cc"
-          ],
           "hasPaidPrice": true,
           "codeRemoveFee": false,
           "codeExpires": false,
           "lookKind": "color",
-          "selectedThemeId": "t2",
           "paletteKind": "b",
           "paletteId": 1,
           "backdropId": 1,
-          "hasThemeId": true,
           "giftId": "g1",
-          "themes": [
-            {
-              "id": "t1",
-              "colors": [
-                "#ff8a00"
-              ]
-            },
-            {
-              "id": "t2",
-              "colors": [
-                "#2481cc",
-                "#73baff"
-              ]
-            },
-            {
-              "id": "t3",
-              "colors": [
-                "#e1f5c4",
-                "#a8e6cf",
-                "#56ab2f",
-                "#2a9d8f"
-              ]
-            },
-            {
-              "id": "t4",
-              "colors": []
-            }
-          ],
           "palettes": [
             {
               "id": 1,
@@ -662,7 +483,6 @@
           "username": "",
           "screenHeight": 740,
           "baseColor": "#1c1d1e",
-          "isLight": false,
           "ink": "#050506",
           "glassBase": [
             0.2455,
@@ -686,45 +506,14 @@
           "usernameW": 100,
           "usernameH": 30,
           "usernameSlot": 0,
-          "fillColors": [],
           "hasPaidPrice": false,
           "codeRemoveFee": false,
           "codeExpires": false,
           "lookKind": "color",
-          "selectedThemeId": "t2",
           "paletteKind": "b",
           "paletteId": 1,
           "backdropId": 1,
-          "hasThemeId": true,
           "giftId": "g1",
-          "themes": [
-            {
-              "id": "t1",
-              "colors": [
-                "#ff8a00"
-              ]
-            },
-            {
-              "id": "t2",
-              "colors": [
-                "#2481cc",
-                "#73baff"
-              ]
-            },
-            {
-              "id": "t3",
-              "colors": [
-                "#e1f5c4",
-                "#a8e6cf",
-                "#56ab2f",
-                "#2a9d8f"
-              ]
-            },
-            {
-              "id": "t4",
-              "colors": []
-            }
-          ],
           "palettes": [
             {
               "id": 1,

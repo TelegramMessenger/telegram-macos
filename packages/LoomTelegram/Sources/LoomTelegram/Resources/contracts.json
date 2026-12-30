@@ -9567,13 +9567,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spark: true, ink: \"#3388ee\", size: 12"
     },
-    "QrStudioGradientDisc": {
-      "family": "containers", "version": 1, "protected": false,
-      "summary": "A clipped disc of size points filled with the colours of a QR editor theme: two colours as a vertical gradient, more as a wallpaper gradient.",
-      "parameters": ["colors", "size"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "colors: [\"#2481cc\", \"#73baff\"], size: 48"
-    },
     "QrStudioRevealMask": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "The feathered alpha mask for the QR Studio backdrop reveal: a square of side points with an opaque white disc through radius 0.72 and a linear fade to a transparent edge.",
@@ -9629,13 +9622,6 @@
       "parameters": ["spans", "smooth", "digits"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spans: [[\"text\": \"0:55\"]], smooth: false, digits: true"
-    },
-    "QrStudioGradientText": {
-      "family": "containers", "version": 1, "protected": false,
-      "summary": "The username of the QR card as a diagonal gradient of the chosen colours, masked by the same caption as the underlying card.",
-      "parameters": ["colors", "height", "spans", "smooth", "x", "y", "width", "textHeight"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "colors: [\"#ff5a7a\", \"#2481cc\"], height: 319, spans: [[\"text\": \"@DUROV\"]], smooth: false, x: 100, y: 262, width: 100, textHeight: 30"
     },
     "StorageAudioToggle": {
       "family": "settings", "version": 1, "protected": false,

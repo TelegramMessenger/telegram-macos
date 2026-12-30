@@ -477,12 +477,6 @@ component QrStudioCanvas(color) {
 component QrStudioSelectionRing(size, radius, curve, ink) {
     Rect().color(.clear).frame(width: size, height: size).cornerRadius(radius, curve: curve).border(ink, 2)
 }
-component QrStudioGradientDisc(colors, size) {
-    let gradient = count(colors) == 2
-        ? ["colors": colors, "start": [0.5, 0], "end": [0.5, 1]]
-        : ["colors": colors, "type": "wallpaper", "phase": 0]
-    Rect().gradient(gradient).frame(width: size, height: size).cornerRadius(size / 2).clip()
-}
 component QrStudioRevealMask(side) {
     Rect().frame(width: side, height: side).gradient(type: "radial", colors: ["#ffffffff", "#ffffffff", "#ffffff00"], stops: [0, 0.72, 1], start: [0.5, 0.5], end: [1, 1])
 }
@@ -549,20 +543,6 @@ component QrStudioCardFace(height, ink, colors, shape, logo, line, plane = "") {
 }
 component QrStudioCaption(spans, smooth, digits) {
     Text(spans: spans).monospaced(digits ? "digits" : false).kerning(-0.24).smoothFonts(smooth)
-}
-component QrStudioGradientText(colors, height, spans, smooth, x, y, width, textHeight) {
-    Rect()
-        .frame(width: 300, height: height)
-        .gradient(colors: colors, start: [0, 0], end: [1, 1])
-        .mask {
-            ZStack(alignment: .topLeading) {
-                QrStudioCaption(spans: spans, smooth: smooth, digits: false)
-                    .lineLimit(1)
-                    .frame(width: width, height: textHeight)
-                    .offset(x: x, y: y)
-                    .accessibility(role: "none")
-            }.frame(width: 300, height: height)
-        }
 }
 component AssistantDropLine() {
     Rect().background(.accent).cornerRadius(1)

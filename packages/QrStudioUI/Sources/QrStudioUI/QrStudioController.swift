@@ -91,7 +91,7 @@ public enum QrCard {
         private enum TaskKey { case export, appearance }
         private struct SharePreferences: Codable {
             let kind: Int32, colorId: Int32?, emojiUnicode: [String], emojiFileIds: [Int64], giftId: Int64?
-            let codeRemoveFee: Bool?, codeExpires: Bool?, themeId: String?, backdropId: Int32?
+            let codeRemoveFee: Bool?, codeExpires: Bool?, backdropId: Int32?
             let gift: StarGift.UniqueGift?, giftReference: StarGiftReference?
 
             var record: Value {
@@ -191,7 +191,6 @@ public enum QrCard {
                 case let .color(palette): return QrStudioMeshBackgroundView(palette: palette)
                 case let .emoji(items, palette): return QrStudioEmojiPatternView(context: self.context, files: items.map(\.file), palette: palette)
                 case let .gift(gift): return QrStudioGiftPatternView(context: self.context, gift: gift)
-                case let .theme(theme): return QrStudioThemeBackgroundView(context: self.context, theme: theme)
                 }
             }
             self.stage.updateContent = { content, backdrop in
@@ -253,7 +252,6 @@ public enum QrCard {
             look.giftId = style.giftId
             look.colorId = style.colorId
             look.backdropId = style.backdropId
-            look.themeId = style.themeId
             look.kind = .init(name: style.kind)
             look.emoji = style.emoji.compactMap { symbol in
                 switch symbol {
@@ -286,7 +284,7 @@ public enum QrCard {
             let record = SharePreferences(kind: style.kind == "emoji" ? 1 : style.kind == "gift" ? 2 : 0, colorId: style.colorId,
                 emojiUnicode: style.emoji.map { if case let .text(text) = $0 { return text }; return "" },
                 emojiFileIds: style.emoji.map { if case let .custom(id) = $0 { return id }; return 0 },
-                giftId: style.giftId, codeRemoveFee: style.removeFee, codeExpires: style.expires, themeId: style.themeId,
+                giftId: style.giftId, codeRemoveFee: style.removeFee, codeExpires: style.expires,
                 backdropId: style.backdropId, gift: selected?.0, giftReference: selected?.1)
             if let data = try? JSONEncoder().encode(record) { UserDefaults.settings.set(data, forKey: key) }
         }
@@ -309,7 +307,7 @@ public enum QrCard {
                     case let .custom(id): return context.isPremium ? .custom(id) : nil
                     }
                 } : []
-                let backdrop = style.themeId == nil ? style.backdropId : nil
+                let backdrop = style.backdropId
                 if reactions.isEmpty && backdrop == nil {
                     update = .default
                     target = Self.shareThemeRecord(.default)
@@ -734,20 +732,13 @@ public enum QrCard {
                 }
                 let screenSize = self.modalSize
                 let screenCard = QrStudioCardMetrics.cardRect(screen: screenSize, cardSize: state.size, showsUsername: state.username != nil)
-                let backdrop = self.look.backdrop
-                let isLight = backdrop.isLight
                 let ink = self.look.ink.platformColor
                 func finish(_ bg: QrStudioExportScene.Background) {
-                    completion(QrStudioExportScene(background: bg, card: cardImage, screenSize: screenSize, screenCard: screenCard, isLight: isLight))
+                    completion(QrStudioExportScene(background: bg, card: cardImage, screenSize: screenSize, screenCard: screenCard))
                 }
-                switch backdrop {
+                switch self.look.backdrop {
                 case let .color(palette):
                     finish(.mesh(palette.colors))
-                    return EmptyDisposable
-                case .theme:
-                    var snapshot: LoomPixelImage?
-                    self.stage.forEachContent { if let view = $0 as? QrStudioThemeBackgroundView { snapshot = view.snapshotImage(scale: canvas.scale) } }
-                    if let snapshot { finish(.image(snapshot)) } else { completion(nil) }
                     return EmptyDisposable
                 case let .emoji(items, palette):
                     let side = Int(56.0 * canvas.scale)
@@ -841,12 +832,11 @@ public enum QrCard {
                 let price: Int64
                 let removeFee, expires: Bool
                 let remaining: Double
-                let isLight: Bool
                 let scale: CGFloat
             }
-            self.pillEffects.update(state: self.codeState, ink: self.look.ink, isLight: self.look.backdrop.isLight)
+            self.pillEffects.update(state: self.codeState)
             let fee = Fee(price: price, removeFee: self.codeState.removeFee, expires: self.codeState.expires,
-                          remaining: self.codeState.remaining(at: QrStudioClock.now), isLight: self.look.backdrop.isLight, scale: self.pillEffects.scale)
+                          remaining: self.codeState.remaining(at: QrStudioClock.now), scale: self.pillEffects.scale)
             self.pillPromise.set((try? LoomValueEncoder.encode(fee)) ?? .null)
         }
 
@@ -884,26 +874,21 @@ public enum QrCard {
                 self.stage.forEachContent { ($0 as? QrStudioEmojiPatternView)?.templateTintColor = inkColor }
             }
 
-            let fillColors: [QrStudioColor]? = if case let .theme(themeItem) = backdrop, !themeItem.colors.isEmpty { themeItem.colors } else { nil }
             let cardSize = QrStudioCardMetrics.cardSize(showsUsername: username != nil)
             let bounceToken = backdrop.signature + resolvedLink
             if let lastBounceToken = self.lastBounceToken, lastBounceToken != bounceToken, animates {
                 self.cardBounce += 1
             }
             self.lastBounceToken = bounceToken
-            self.codeView.apply(link: resolvedLink, ink: ink, fillColors: fillColors, cardSize: cardSize, animates: animates)
+            self.codeView.apply(link: resolvedLink, ink: ink, animates: animates)
             let usernameLabel = username.map { QrStudioUsernameLabel.make(username: $0, cardSize: cardSize) }
-            self.cardState = QrStudioCardState(size: cardSize, ink: ink, fillColors: fillColors, username: usernameLabel)
+            self.cardState = QrStudioCardState(size: cardSize, ink: ink, username: usernameLabel)
             let usernameText = self.registerUsername(label: usernameLabel, ink: ink)
-            let fillHex = (fillColors.map(qrStudioCardGradientColors) ?? []).map(\.hex)
 
             self.publishPill()
             self.syncEmojiPickers()
 
             let glassBase = backdrop.glassBase
-            let themes: [Value] = self.look.themes.map { item in
-                .record(["id": .string(item.id), "colors": .list(item.colors.map { .string($0.hex) })])
-            }
             let palettes: [Value] = self.look.backdrops.compactMap { palette in
                 guard case let .backdrop(value) = palette.id else { return nil }
                 return .record(["id": .int(Int(value)), "colors": .list(palette.colors.map { .string($0.hex) })])
@@ -919,7 +904,6 @@ public enum QrCard {
                 "username": .string(username ?? ""),
                 "screenHeight": .double(Double(size.height)),
                 "baseColor": .string(backdrop.baseColor.hex),
-                "isLight": .bool(backdrop.isLight),
                 "ink": .string(ink.hex),
                 "glassBase": .list([.double(Double(glassBase.r)), .double(Double(glassBase.g)), .double(Double(glassBase.b))]),
                 "panelIsDark": .bool(self.panelIsDark),
@@ -932,19 +916,15 @@ public enum QrCard {
                 "usernameW": .double(Double(usernameText.size.width)),
                 "usernameH": .double(Double(usernameText.size.height)),
                 "usernameSlot": .int(self.usernameSlot),
-                "fillColors": .list(fillHex.map(Value.string)),
                 "hasPaidPrice": .bool(self.paidPrice != nil),
                 "codeRemoveFee": .bool(self.codeState.removeFee),
                 "codeExpires": .bool(self.codeState.expires),
             ]
             state["lookKind"] = .string(self.look.kind.name)
-            state["selectedThemeId"] = .string(self.look.selectedTheme?.id ?? "")
             state["paletteKind"] = .string(self.look.palette.id.map { if case .backdrop = $0 { "b" } else { "c" } } ?? "")
             state["paletteId"] = self.look.palette.id.map { switch $0 { case let .backdrop(v), let .color(v): .int(Int(v)) } } ?? .null
             state["backdropId"] = self.look.backdropId.map { .int(Int($0)) } ?? .null
-            state["hasThemeId"] = .bool(self.look.themeId != nil)
             state["giftId"] = .string(self.look.giftId.map(String.init) ?? "")
-            state["themes"] = .list(themes)
             state["palettes"] = .list(palettes)
             state["giftsLoaded"] = .bool(self.areGiftsLoaded)
             state["gifts"] = .list(gifts)

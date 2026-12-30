@@ -14,7 +14,7 @@ final class QrStudioExportSceneTests: QrStudioPictureTestCase {
     }
 
     private func export(_ background: QrStudioExportScene.Background) throws -> LoomPixelImage {
-        let scene = QrStudioExportScene(background: background, card: try solid(.white), screenSize: size, screenCard: screenCard, isLight: true)
+        let scene = QrStudioExportScene(background: background, card: try solid(.white), screenSize: size, screenCard: screenCard)
         return try XCTUnwrap(qrStudioExportImage(scene, canvas: .screen(size: size, scale: 2)))
     }
 
@@ -46,7 +46,7 @@ final class QrStudioExportSceneTests: QrStudioPictureTestCase {
     }
 
     func testCardCastsItsShadowDownwards() throws {
-        let image = try export(.image(try solid(.loomSRGB(red: 0.5, green: 0.5, blue: 0.5, alpha: 1))))
+        let image = try export(.mesh([QrStudioColor(0.5, 0.5, 0.5)]))
         let above = try red(image, 200, Int(screenCard.minY) - 8)
         let below = try red(image, 200, Int(screenCard.maxY) + 8)
         let far = try red(image, 200, 40)
