@@ -30,6 +30,7 @@ import "./wallet.gram-format.loom"
 import "./wallet.gift-deposit-width.loom"
 import "./wallet.error.text.loom"
 import "telegram:avatar"
+import "telegram:refusals"
 
 state deposit = nil
 state appearance = ["dark": false, "monochrome": false] from app.theme()
@@ -42,6 +43,8 @@ state feeEstimate = nil from gifts.depositFee()
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state moving = false
 state closable = true
+state limit = nil
+state closed = false
 state button = ["loading": false]
 
 func depositProfileName(name) = name == "" ? l10n("AccountSettings.MyProfile") : name
@@ -57,19 +60,29 @@ on appear() {
     updateSheet()
 }
 
+func leave(moves) {
+    if !closed {
+        closed = true
+        ui.done(moves)
+    }
+}
+
 on primary() {
     if !moving {
         moving = true
         closable = false
+        limit = after(saveReplyTimeout / 1000) { closable = true }
         button = ["loading": true]
         gifts.prepareDeposit()
     }
 }
 
 on moved(ok, failure) {
+    if closed { return }
     if ok {
-        ui.done(true)
+        leave(true)
     } else {
+        limit.cancel()
         moving = false
         closable = true
         button = ["loading": false]
@@ -84,8 +97,10 @@ func failureSpec(failure) = walletAlertSpec([
 
 on failed(failure) { let answer = await ui.ask(failureSpec(failure)) }
 
+on close() { leave(false) }
+
 on cancel() {
-    if !moving { ui.done(false) }
+    if closable { leave(false) }
 }
 
 func depositFee(nanograms) {

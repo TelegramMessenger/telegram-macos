@@ -31,3 +31,54 @@ test "a failed disconnect keeps the sheet and frees its button" {
     expect(button.enabled && button.title == "Wallet.ConnectedAppsController.Disconnect")
     expectCall("ui.done", count: 0)
 }
+
+test "a disconnect without an answer lets the sheet close after 30 seconds and isn't started twice" {
+    set(app: ["id": "7", "name": "Fragment", "domain": "fragment.com", "url": "https://fragment.com", "icon": "walletApp:7"])
+    handle("primary")
+    advance(29999)
+    expect(!closable)
+    advance(1)
+    expect(closable && !button.enabled)
+    handle("primary")
+    expectCall("payments.disconnectWallet", count: 1)
+    expectCall("ui.ask", count: 0)
+}
+
+test "a late answer ends the disconnect once, and a new one waits its own 30 seconds" {
+    set(app: ["id": "7", "name": "Fragment", "domain": "fragment.com", "url": "https://fragment.com", "icon": "walletApp:7"])
+    handle("primary")
+    advance(30000)
+    handle("disconnected", args: [false])
+    expectCall("payments.disconnectWallet", count: 1)
+    expectCall("ui.ask", count: 1)
+    expect(closable && button.enabled)
+    handle("primary")
+    advance(20000)
+    handle("disconnected", args: [false])
+    handle("primary")
+    expectCall("payments.disconnectWallet", count: 3)
+    advance(29999)
+    expect(!closable)
+    advance(1)
+    expect(closable)
+    handle("disconnected", args: [true])
+    expectCall("payments.disconnectWallet", count: 3)
+    expectCall("ui.done", args: ["Fragment disconnected."], count: 1)
+}
+
+test "an answer after the sheet was closed neither asks nor finishes again" {
+    set(app: ["id": "7", "name": "Fragment", "domain": "fragment.com", "url": "https://fragment.com", "icon": "walletApp:7"])
+    handle("primary")
+    advance(30000)
+    handle("close")
+    expectCall("ui.done", args: [nil], count: 1)
+    handle("disconnected", args: [false])
+    expectCall("ui.ask", count: 0)
+    handle("disconnected", args: [true])
+    set(apps: ["ready": true, "items": []])
+    handle("change", args: ["apps"])
+    handle("close")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    expectCall("payments.disconnectWallet", count: 1)
+}

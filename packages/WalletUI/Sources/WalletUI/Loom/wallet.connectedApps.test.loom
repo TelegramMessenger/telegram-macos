@@ -30,3 +30,75 @@ test "a failed disconnect reports the error and restores actions" {
     expect(idle)
     expectCall("ui.ask", args: [["text": "Unable to disconnect these apps. Please try again.", "title": "Telegram", "ok": "OK", "single": true, "palette": "wallet"]], count: 1)
 }
+
+test "disconnecting all apps without an answer lets the window close after 30 seconds" {
+    scenario("confirmed")
+    tap("disconnectAll")
+    expectCall("payments.disconnectWallet", count: 1)
+    advance(29999)
+    expect(!closable)
+    handle("closeButton")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(closable)
+    handle("closeButton")
+    expectCall("ui.done", count: 1)
+    expectCall("ui.ask", count: 1)
+}
+
+test "a late answer to disconnecting all apps ends it without a second request" {
+    scenario("confirmed")
+    tap("disconnectAll")
+    advance(30000)
+    tap("disconnectAll")
+    tap("1")
+    expectCall("payments.disconnectWallet", count: 1)
+    expectCall("app.presentModal", count: 0)
+    set(data: ["ready": true, "items": []])
+    handle("change", args: ["data"])
+    expectCall("ui.done", count: 0)
+    handle("disconnected", args: [true])
+    expectCall("payments.disconnectWallet", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a refused disconnect of all apps stops its wait, and the next one gets 30 seconds" {
+    scenario("confirmed")
+    tap("disconnectAll")
+    advance(20000)
+    handle("disconnected", args: [false])
+    expect(idle && closable)
+    tap("disconnectAll")
+    expectCall("payments.disconnectWallet", count: 2)
+    advance(29999)
+    expect(!closable)
+    advance(1)
+    expect(closable && !idle)
+    handle("disconnected", args: [false])
+    expect(idle && closable)
+}
+
+test "a refusal after the window was closed shows no alert" {
+    scenario("confirmed")
+    tap("disconnectAll")
+    advance(30000)
+    handle("closeButton")
+    handle("disconnected", args: [false])
+    tap("disconnectAll")
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("payments.disconnectWallet", count: 1)
+}
+
+test "a success after the window was closed doesn't finish it again" {
+    scenario("confirmed")
+    tap("disconnectAll")
+    advance(30000)
+    handle("close")
+    set(data: ["ready": true, "items": []])
+    handle("change", args: ["data"])
+    handle("disconnected", args: [true])
+    handle("closeButton")
+    expectCall("ui.done", args: [nil], count: 1)
+    expectCall("ui.ask", count: 1)
+}

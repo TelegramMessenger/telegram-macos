@@ -76,3 +76,56 @@ test "the network fee reads the raw nanograms with the Mac's separators from app
     set(locale: ["decimalSeparator": ",", "groupingSeparator": " "])
     expect(endsWith(depositFee(1234500000000), " 1 234,5 Grams"))
 }
+
+test "moving a gift without an answer can be closed after 30 seconds and isn't started twice" {
+    handle("primary")
+    advance(29999)
+    expect(!closable)
+    advance(1)
+    expect(closable && button.loading)
+    handle("primary")
+    expectCall("gifts.prepareDeposit", count: 1)
+    handle("cancel")
+    expectCall("ui.done", args: [false], count: 1)
+    expectCall("ui.ask", count: 0)
+}
+
+test "a gift isn't moved by an answer that comes after the window was closed" {
+    handle("primary")
+    advance(30000)
+    handle("close")
+    expectCall("ui.done", args: [false], count: 1)
+    handle("moved", args: [true])
+    handle("moved", args: [false, ["kind": "deposit"]])
+    expectCall("ui.done", count: 1)
+    expectCall("ui.ask", count: 0)
+}
+
+test "a late answer still ends the move in an open window, and a new move waits its own 30 seconds" {
+    handle("primary")
+    advance(30000)
+    handle("moved", args: [false, ["kind": "deposit"]])
+    expect(closable && !button.loading)
+    expectCall("ui.ask", count: 1)
+    handle("primary")
+    advance(20000)
+    handle("moved", args: [false])
+    handle("primary")
+    expectCall("gifts.prepareDeposit", count: 3)
+    advance(29999)
+    expect(!closable)
+    advance(1)
+    expect(closable)
+    handle("moved", args: [true])
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "a gift that was moved isn't answered again by closing the window" {
+    handle("primary")
+    advance(30000)
+    handle("moved", args: [true])
+    handle("cancel")
+    handle("close")
+    expectCall("ui.done", args: [true], count: 1)
+    expectCall("ui.done", count: 1)
+}
