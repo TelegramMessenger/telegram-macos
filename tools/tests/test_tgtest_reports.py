@@ -279,6 +279,47 @@ class ParallelReportTests(unittest.TestCase):
                                   listing=["ExampleTests.check()/ExampleTests/Panel.swift:12:3"])
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_selected_module_requires_swift_testing_results_alongside_xctest(self):
+        listing = [self.listing[0], "ExampleTests.check()", "ExampleTests.Outer/Inner/check(_:)"]
+        result, calls = self.run_tool({"main": [self.panel]}, names=("ExampleTests",), listing=listing)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("no reported Swift Testing results for ExampleTests.Outer/Inner/check(_:), ExampleTests.check()", result.stdout)
+        self.assertNotIn("All tests passed", result.stdout)
+        self.assertEqual(len(calls), 2)
+
+    def test_selected_swift_testing_suite_requires_each_distinct_function(self):
+        listing = ["ExampleTests.Outer/Inner/check(_:)", "ExampleTests.Outer/Inner/check(value:)/ExampleTests/T.swift:2:1",
+                   "ExampleTests.Outer/Inner/plain()", "ExampleTests.Outer/other()"]
+        check = ("ExampleTests.Outer.Inner", "check(_:)", "ok")
+        for missing, present in (("plain()", "check(value:)"), ("check(value:)", "plain()")):
+            with self.subTest(missing=missing):
+                result, _ = self.run_tool({"swift": [check, check, (check[0], present, "ok")]},
+                                          names=("Inner",), listing=listing)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("no reported Swift Testing results for ExampleTests.Outer/Inner/" + missing, result.stdout)
+                self.assertNotIn("other()", result.stdout)
+        result, _ = self.run_tool({"swift": [check, (check[0], "plain()", "skipped"), (check[0], "check(value:)", "ok")]},
+                                  names=("Inner",), listing=listing)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_swift_testing_overloads_share_the_name_visible_in_xunit(self):
+        listing = ["ExampleTests.Outer/check(_:)/T.swift:2:1", "ExampleTests.Outer/check(_:)/T.swift:3:1"]
+        check = ("ExampleTests.Outer", "check(_:)", "ok")
+        for records in ([check], [check, check]):
+            with self.subTest(records=records):
+                result, _ = self.run_tool({"swift": records}, names=("Outer",), listing=listing)
+                self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_swift_testing_class_filter_distinguishes_matching_suites_in_different_modules(self):
+        listing = ["ExampleTests.Outer/`two words`()", "MoreTests.Outer/`two words`()"]
+        first = ("ExampleTests.Outer", "`two words`()", "ok")
+        skipped = ("MoreTests.Outer", "`two words`()", "skipped")
+        result, _ = self.run_tool({"swift": [first]}, names=("Outer",), listing=listing)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("no reported Swift Testing results for MoreTests.Outer/`two words`()", result.stdout)
+        result, _ = self.run_tool({"swift": [first, skipped]}, names=("Outer",), listing=listing)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_nested_swift_testing_report_cannot_cover_unlisted_suite(self):
         result, _ = self.run_tool({"swift": [("ExampleTests.Outer.Inner", "wrong()", "ok")]},
                                   names=("Outer",), listing=["ExampleTests.Outer/Inner/check()"])
