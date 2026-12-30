@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import pathlib
 import subprocess
@@ -220,9 +222,12 @@ class GeneratorEncodingTests(unittest.TestCase):
 
 class GeneratorInputTests(unittest.TestCase):
     def run_main(self, methods, root):
-        with patch("sys.argv", ["generate.py", str(methods), str(root)]), self.assertRaises(SystemExit) as stop:
+        errors = io.StringIO()
+        with patch("sys.argv", ["generate.py", str(methods), str(root)]), contextlib.redirect_stderr(errors), \
+                self.assertRaises(SystemExit) as stop:
             generate.main()
-        return stop.exception.code
+        self.assertEqual(stop.exception.code, 2)
+        return errors.getvalue()
 
     def test_an_unusable_methods_file_is_named_in_one_line(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -237,7 +242,7 @@ class GeneratorInputTests(unittest.TestCase):
                 with self.subTest(data=data):
                     methods = root / "methods.json"
                     methods.write_bytes(data)
-                    self.assertEqual(self.run_main(methods, root), f"generate.py: {methods} {reason}")
+                    self.assertEqual(self.run_main(methods, root), f"generate.py: {methods} {reason}\n")
             missing = root / "missing.json"
             self.assertRegex(self.run_main(missing, root), f"^generate.py: {missing}: ")
 

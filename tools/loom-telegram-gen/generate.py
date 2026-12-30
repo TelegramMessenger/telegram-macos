@@ -374,13 +374,18 @@ def inventory(methods, bound, endpoints, introduction, writes=()):
     return "\n".join([*lines, ""])
 
 
+def fail(message):
+    sys.stderr.write(f"generate.py: {message}\n")
+    sys.exit(2)
+
+
 def read_input(path, name):
     try:
         return path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
-        sys.exit(f"generate.py: {name} is not UTF-8")
+        fail(f"{name} is not UTF-8")
     except OSError as error:
-        sys.exit(f"generate.py: {name}: {error.strerror}")
+        fail(f"{name}: {error.strerror}")
 
 
 def main():
@@ -392,9 +397,9 @@ def main():
     try:
         methods = json.loads(read_input(args.methods, args.methods))
     except ValueError:
-        sys.exit(f"generate.py: {args.methods} is not valid JSON")
+        fail(f"{args.methods} is not valid JSON")
     if not isinstance(methods, list) or not all(isinstance(method, dict) for method in methods):
-        sys.exit(f"generate.py: {args.methods} must hold a list of methods")
+        fail(f"{args.methods} must hold a list of methods")
     bound, endpoints = scan_bindings(methods)
     writes = bind_writes(methods)
     target = "packages/LoomTelegramAPI/Sources/LoomTelegramAPI"
