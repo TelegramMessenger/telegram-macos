@@ -110,7 +110,7 @@ on open(id) {
 
 on primary() {
     if submitted { return }
-    if utf16(trim(label)) > 64 {
+    if utf16(trim(label)) > 64 || (trim(label) == "" && contains(["url", "copyText", "userProfile"], actionKind)) {
         ui.shake("label")
     } else if hasActionText() && utf16(actionText) > actionLimit() {
         ui.shake("url")
