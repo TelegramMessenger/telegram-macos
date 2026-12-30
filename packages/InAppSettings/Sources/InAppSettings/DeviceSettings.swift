@@ -125,7 +125,7 @@ public enum DeviceSettings {
         let rounded = value.rounded()
         return rounded > 0 && Int(exactly: rounded) != nil ? CGFloat(rounded) : nil
     }
-    public static var leftColumnWidth: CGFloat { store.value("kLeftColumnWidth").flatMap(roundedWidth) ?? 300 }
+    public static var leftColumnWidth: CGFloat? { store.value("kLeftColumnWidth").flatMap(roundedWidth) }
     public static func updateLeftColumnWidth(_ width: CGFloat) {
         if let rounded = roundedWidth(Double(width)) { store.set(Double(rounded), for: "kLeftColumnWidth") }
     }
