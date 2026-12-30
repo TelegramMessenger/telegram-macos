@@ -529,9 +529,10 @@ Text(title).onTap { emit("Separator()") }''')
 
         def run_changed_layout(command, env):
             if "validate" in command:
+                self.assertIn("--json", command)
                 is_prior = command[command.index("--repo") + 1] == prior_root
                 issues = [] if is_prior else [{"rule": "clipping", "element": "Title", "detail": "overflow", "theme": "dark"}]
-                return 0, json.dumps(issues)
+                return 0, json.dumps({"ok": True, "findings": issues})
             is_prior = Path(command[1]).is_relative_to(prior_root)
             if is_prior:
                 self.assertEqual(command[command.index("--strings") + 1], prior_strings)

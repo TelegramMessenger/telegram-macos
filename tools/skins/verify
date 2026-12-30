@@ -376,8 +376,10 @@ def parse_validation_issues(output):
             continue
         if isinstance(parsed, list):
             return parsed
-        if isinstance(parsed, dict) and isinstance(parsed.get("issues"), list):
-            return parsed["issues"]
+        if isinstance(parsed, dict):
+            findings = parsed.get("findings", parsed.get("issues"))
+            if isinstance(findings, list):
+                return findings
         return None
     return None
 
@@ -412,7 +414,7 @@ def run_desktop_shots(runner, file, skin, profiles, folder, root=None):
         return [f"{skin}/{screen}: conflicting scenario shot names"]
     for scenario in scenarios:
         scenario_args = [] if scenario == "default" else ["--scenario", scenario]
-        command = loom_command("validate", file, *screen_arguments(file, profiles, root), *scenario_args)
+        command = loom_command("validate", file, *screen_arguments(file, profiles, root), *scenario_args, "--json")
         code, validate_out = run(command, env)
         if code:
             failures.append(f"{skin}/{screen}: loomc validate ({scenario}) failed\n{validate_out.strip()[-800:]}")
