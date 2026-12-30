@@ -308,9 +308,13 @@ class BuildTests(unittest.TestCase):
     def test_a_running_helper_finishes_while_new_launches_get_its_replacement(self):
         self.helpers()
         film = self.output / "FilmService"
-        shutil.copy2(shutil.which("cat"), film)
-        shutil.copy2(shutil.which("true"), self.ready / "FilmService/FilmService")
+        film.write_text("#!/bin/sh\nprintf 'ready\\n'\nIFS= read -r value\nprintf '%s' \"$value\"\n")
+        film.chmod(0o755)
+        replacement = self.ready / "FilmService/FilmService"
+        replacement.write_text("#!/bin/sh\nexit 0\n")
+        replacement.chmod(0o755)
         with subprocess.Popen([film], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
+            self.assertEqual(running.stdout.readline(), b"ready\n")
             build.place_helpers(self.output, self.ready)
             self.assertIsNone(running.poll())
             self.assertEqual(subprocess.check_output([film], input=b"new", timeout=5), b"")
