@@ -408,7 +408,7 @@ func chatSpoken(chat) {
 }
 
 func hasUnreadIcons(chat) = chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
-func avatarMark(chat) = chat.gram ? "gram" : chat.mention ? "icon.chatListMention" : chat.reaction ? "icon.chatListReaction" : chat.poll ? "icon.chatListPoll" : chat.assistant ? "assistant" : ""
+func avatarMark(chat) = chat.gram ? "gram" : chat.mention ? "mention" : chat.reaction ? "reaction" : chat.poll ? "poll" : chat.assistant ? "assistant" : ""
 func isUnread(chat) = chat.badge != "" || hasUnreadIcons(chat)
 func previewReserve(chat) =
     (chat.badge != "" ? rowFields.badgeWidth(chat.badge) + 5 : (chat.pinned ? 20 : 0)) +
@@ -429,14 +429,8 @@ component ChatAvatarBadge(chat, active, badge = chat.badge, side = 50, inset = 0
     ZStack(alignment: .bottomTrailing) {
         HStack(spacing: 0, alignment: .center) {
             if mark != "" {
-                ZStack {
-                    if mark == "gram" { marks.GramBadge(active: active, muted: rowFields.badgeMuted(chat)) }
-                    else if mark == "assistant" { marks.AssistantBadge(active: active, muted: chat.archived) }
-                    else {
-                        UnreadCount(variant: .avatar, text: " ", state: active ? .selected : chat.archived ? .muted : .unread)
-                        Icon(name: mark, size: 12).tint(active ? "chatBadgeSelectedText" : "card")
-                    }
-                }.frame(width: 20, height: 20).id("avatar-mark-" + chat.id)
+                ZStack { marks.AvatarMark(mark: mark, active: active, muted: mark == "gram" ? rowFields.badgeMuted(chat) : chat.archived) }
+                    .frame(width: 20, height: 20).id("avatar-mark-" + chat.id)
             }
             if badge != "" { UnreadCount(variant: .avatar, text: badge, state: rowFields.badgeState(chat, active)) }
         }

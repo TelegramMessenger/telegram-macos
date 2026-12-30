@@ -5994,9 +5994,9 @@
     },
     "ChatBadge": {
       "family": "chatList", "version": 1, "protected": false,
-      "summary": "Decorative star, gram or assistant mark for a chat row.",
+      "summary": "Decorative star, gram or assistant mark for a chat row; mention, reaction and poll are the unread marks on the avatar of a narrow row.",
       "parameters": ["active = false", "muted = false", "mutedInk = \"chatBadgeMutedIcon\"", "variant = \"star\""],
-      "allowedValues": {"variant": ["star", "gram", "assistant"]},
+      "allowedValues": {"variant": ["star", "gram", "assistant", "mention", "reaction", "poll"]},
       "events": {}, "ids": [], "roles": ["none"], "sizes": {},
       "sample": ""
     },

@@ -693,6 +693,9 @@ test "the narrow list keeps the mark of an unread mention, reaction or poll vote
     expect(element("avatar-mark-both").frame.x == element("avatar-mark-mention").frame.x - 20)
     expect(contains(element("both").text, "7") && contains(element("count").text, "7"))
     expect(!element("avatar-mark-count").exists && !element("avatar-mark-read").exists)
+    set(selected: "both")
+    expect(element("avatar-mark-both").visible && contains(element("both").text, "7"))
+    expect(element("avatar-mark-both").frame.x == element("avatar-mark-mention").frame.x - 20)
 }
 
 test "compact skin rows keep the mark in the narrow list" {
@@ -708,9 +711,9 @@ test "compact skin rows keep the mark in the narrow list" {
 }
 
 test "a narrow row shows one mark, a mention before a reaction and a reaction before a poll vote" {
-    expect(avatarMark(["mention": true, "reaction": true, "poll": true]) == "icon.chatListMention")
-    expect(avatarMark(["reaction": true, "poll": true]) == "icon.chatListReaction")
-    expect(avatarMark(["poll": true, "assistant": true]) == "icon.chatListPoll")
+    expect(avatarMark(["mention": true, "reaction": true, "poll": true]) == "mention")
+    expect(avatarMark(["reaction": true, "poll": true]) == "reaction")
+    expect(avatarMark(["poll": true, "assistant": true]) == "poll")
     expect(avatarMark(["gram": true, "mention": true]) == "gram")
     expect(avatarMark(["assistant": true]) == "assistant")
     expect(avatarMark(["mention": false]) == "")
