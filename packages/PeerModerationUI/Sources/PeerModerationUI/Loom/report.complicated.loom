@@ -58,10 +58,11 @@ on link(url) { navigate.link(url) }
 
 on primary() {
     if page.kind == "comment" && !finished {
-        if utf16(comment) > 128 || (!page.optional && isEmpty(trim(comment))) {
+        let text = trim(comment)
+        if utf16(text) > 128 || (!page.optional && isEmpty(text)) {
             ui.shake("comment")
         } else {
-            emit("choose", ["id": page.id, "text": comment])
+            emit("choose", ["id": page.id, "text": text])
         }
     }
 }
