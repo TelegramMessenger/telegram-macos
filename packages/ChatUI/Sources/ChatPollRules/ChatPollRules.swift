@@ -74,6 +74,7 @@ public struct ChatPollRules {
     public var total: Int { Int(poll.results.totalVoters ?? 0) }
     public var hidesResults: Bool { poll.hideResultsUntilClose && !poll.isClosed }
     public var hasSelected: Bool { options.contains(where: \.isSelected) }
+    public var isAnsweredRight: Bool { poll.results.voters?.allSatisfy { $0.selected == $0.isCorrect } == true }
     public var solution: TelegramMediaPollResults.Solution? { hasSelected || poll.isClosed ? poll.results.solution : nil }
     private var absoluteDeadline: Int32? { poll.deadlineDate.flatMap { $0 > 0 ? $0 : nil } }
     public var showsTimeLeft: Bool { (poll.deadlineTimeout != nil || absoluteDeadline != nil) && !poll.isClosed && (poll.hideResultsUntilClose || !hasSelected) }

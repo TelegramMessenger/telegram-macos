@@ -757,7 +757,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
             "closed": .bool(poll.isClosed),
             "quiz": .bool(poll.isQuiz),
             "voted": .bool(poll.results.voters?.contains(where: { $0.selected }) == true),
-            "revotingDisabled": .bool(poll.revotingDisabled),
+            "revotingDisabled": .bool(poll.revotingDisabled || (poll.isQuiz && poll.pollHash == 0)),
             "canStop": .bool(data.message.forwardInfo == nil && canEditMessage(data.message, chatInteraction: data.chatInteraction, context: context, ignorePoll: true)),
             "canViewStats": .bool(poll.results.canViewStats),
             "canDeleteOption": .bool(canDeleteOption),

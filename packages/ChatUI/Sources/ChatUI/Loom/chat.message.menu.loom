@@ -132,10 +132,10 @@ func firstBlock(m) = present([
 ])
 
 func pollItems(m, p) = present([
-    !p.closed && published(m) && p.voted && !p.quiz && !p.revotingDisabled ? entry(l10n("Chat.Poll.Unvote"), "menu_retract_vote", "unvote") : nil,
+    !p.closed && published(m) && p.voted && !p.revotingDisabled ? entry(l10n("Chat.Poll.Unvote"), "menu_retract_vote", "unvote") : nil,
     !p.closed && published(m) && p.canStop ? entry(p.quiz ? l10n("Chat.Quiz.Stop") : l10n("Chat.Poll.Stop"), "menu_stop_poll", "stopPoll") : nil,
     p.canViewStats ? entry(l10n("ChatMessageMenuItems.ViewStats"), "menu_statistics", "pollStats") : nil,
-    p.canDeleteOption && !m.scheduled ? entry(l10n("ChatMenu.DeleteOption"), "menu_delete", "deleteOption") : nil
+    !p.closed && p.canDeleteOption && !m.scheduled ? entry(l10n("ChatMenu.DeleteOption"), "menu_delete", "deleteOption") : nil
 ])
 
 func pollBlock(m) = m.poll == nil ? [] : pollItems(m, m.poll)
