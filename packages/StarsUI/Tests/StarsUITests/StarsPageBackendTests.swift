@@ -79,14 +79,16 @@ final class StarsPageBackendTests: XCTestCase {
         let offer = GiftOfferRequest()
         XCTAssertNil(LoomWriteRequest(.sendGiftOffer, ["1", "slug", ["currency": "XTR", "amount": 250, "duration": .int(Int(Int32.max) + 1), "fee": .null]]))
         let failed = expectation(description: "offerFailed")
-        var offerError: Value?
-        let valid = try XCTUnwrap(LoomWriteRequest(.sendGiftOffer, ["1", "slug", ["currency": "XTR", "amount": 250, "duration": 86400, "fee": .null]]))
-        XCTAssertTrue(offer.write(valid, makeCall {
-            if case let .failure(error) = $0 { offerError = error.value }
-            failed.fulfill()
-        }, backend))
+        var errors: [Value?] = []
+        for amount in [250, 250, 300] {
+            let request = try XCTUnwrap(LoomWriteRequest(.sendGiftOffer, ["1", "slug", ["currency": "XTR", "amount": .int(amount), "duration": 86400, "fee": .null]]))
+            XCTAssertTrue(offer.write(request, makeCall {
+                if case let .failure(error) = $0 { errors.append(error.value) }
+                if errors.count == 3 { failed.fulfill() }
+            }, backend))
+        }
         wait(for: [failed], timeout: 5)
-        XCTAssertEqual(offerError, "failed")
+        XCTAssertEqual(errors, ["pending", "failed", "failed"])
         XCTAssertFalse(offer.write(try XCTUnwrap(LoomWriteRequest(.fulfilStarsSubscription, ["sub-1"])), makeCall(), backend))
     }
 

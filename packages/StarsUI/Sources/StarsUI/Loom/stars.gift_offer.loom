@@ -19,6 +19,7 @@ import ui
 
 import amounts from "telegram:amounts"
 import "./stars.amounts.loom"
+import "telegram:refusals"
 import timer from "telegram:timer"
 
 state currency = "XTR"
@@ -41,6 +42,7 @@ state button = ["enabled": false]
 state pending = nil
 state sending = false
 state canClose = true
+state limit = nil
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state appLocale = nil from app.locale()
@@ -178,22 +180,26 @@ on offerConfirmed() {
         } else {
             sending = true
             canClose = false
+            limit = after(saveReplyTimeout / 1000) { canClose = true }
             button = buttonFor(amount(amountText, currency))
             try {
                 await gifts.sendOffer(details.peerId, details.slug, offer)
+                limit.cancel()
                 ui.done()
             } catch err {
-                sending = false
+                limit.cancel()
+                sending = err == "pending"
                 canClose = true
                 button = buttonFor(amount(amountText, currency))
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                if sending { ui.info(l10n("Monetization.Transaction.Pending")) }
+                else if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
         }
     }
 }
 
 on close() {
-    if !sending { ui.done() }
+    if canClose { ui.done() }
 }
 
 Screen {

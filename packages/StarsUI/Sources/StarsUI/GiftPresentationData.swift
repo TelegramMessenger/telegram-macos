@@ -12,19 +12,15 @@ import TelegramEngineBackend
 final class GiftOfferRequest: LoomScreenLibrary, LoomPageBackend {
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .sendGiftOffer(inputPeerId, inputSlug, inputCurrency, inputAmount, inputDuration, inputFee) = write.fields else { return false }
-        guard let id = Int64(inputPeerId).map(EnginePeer.Id.init), let duration = Int32(exactly: inputDuration) else {
-            call.fail("invalid")
-            return true
+        let engine = backend.engine, ton = inputCurrency == "TON"
+        guard let id = Int64(inputPeerId).map(EnginePeer.Id.init), let duration = Int32(exactly: inputDuration), !ton || !StarGift.UniqueGift.resaleOnlyForStars else { call.fail("failed"); return true }
+        let offer = CurrencyAmount(amount: StarsAmount(value: Int64(inputAmount), nanos: 0), currency: ton ? .ton : .stars)
+        let key = PendingPurchases.Key(engine.account, offer: inputSlug, terms: [id.toInt64(), ton ? 1 : 0, Int64(inputAmount), Int64(duration)])
+        let request: Signal<Never, Value> = PendingPurchases.shared.payment(key, blocked: .fail("pending")) {
+            engine.payments.sendStarGiftOffer(peerId: id, slug: inputSlug, amount: offer, duration: duration, allowPaidStars: inputFee.map(Int64.init)) |> mapError { _ in "failed" }
         }
-        let currency: CurrencyAmount.Currency = inputCurrency == "TON" ? .ton : .stars
-        if StarGift.UniqueGift.resaleOnlyForStars, currency == .ton {
-            call.fail("failed")
-            return true
-        }
-        let offer = CurrencyAmount(amount: StarsAmount(value: Int64(inputAmount), nanos: 0), currency: currency)
         call.waiveTimeout()
-        _ = (backend.engine.payments.sendStarGiftOffer(peerId: id, slug: inputSlug, amount: offer, duration: duration, allowPaidStars: inputFee.map(Int64.init))
-        |> deliverOnMainQueue).startStandalone(error: { _ in call.fail("failed") }, completed: { call.reply(.null) })
+        _ = request.startStandalone(error: { call.fail($0) }, completed: { call.reply(.null) })
         return true
     }
 }

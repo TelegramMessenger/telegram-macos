@@ -19,6 +19,7 @@ public final class PendingPurchases {
         public init(_ account: Account, _ source: BotPaymentInvoiceSource, quantity: Int = 1) {
             self.init(accountID: account.id.int64, source, quantity: quantity)
         }
+        public init(_ account: Account, offer slug: String, terms: [Int64]) { (identity, selection) = ("\(account.id.int64)/offer/\(slug)", terms) }
         init(accountID: Int64, _ source: BotPaymentInvoiceSource, quantity: Int = 1) {
             var selection: [Int64] = []
             let id: String

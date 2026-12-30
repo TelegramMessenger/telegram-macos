@@ -211,3 +211,30 @@ test "an offer in grams keeps the decimal mark of another keyboard and the group
     handle("input", args: ["amount", "۶٫۵"])
     expect(state("amountText") == "6")
 }
+
+test "an offer without an answer can be closed after its own 30 seconds and is not sent twice" {
+    scenario("silent")
+    advance(20000)
+    expect(canClose && !sending)
+    handle("primary")
+    advance(25)
+    advance(29974)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(sending && button.loading)
+    handle("primary")
+    expectCall("gifts.sendOffer", count: 2)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "an offer for a gift that still waits for an earlier offer says so and can be closed" {
+    scenario("waiting")
+    expectCall("gifts.sendOffer", count: 1)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("ui.info", count: 1)
+    expect(sending && canClose && button.loading)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}

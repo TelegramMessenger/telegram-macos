@@ -1,5 +1,29 @@
 {
   "scenarios": {
+    "silent": {
+      "libraries": {
+        "account.stars": {"ready": true, "balance": 1000, "nanos": 0},
+        "ui.confirmTable": {"reply": {"handler": "$event", "args": []}},
+        "gifts.sendOffer": {"sequence": [{"error": "failed", "delayMs": 20000}, {"value": null, "delayMs": 45000}]}
+      },
+      "state": {
+        "details": {"giftTitle": "Desk Calendar", "giftNumber": 234, "peerTitle": "Amira Hassan", "compactPeerTitle": "Amira", "peerId": "42", "slug": "DeskCalendar-234"},
+        "amountText": "250"
+      },
+      "actions": [{"handle": "appear"}, {"handle": "primary"}, {"advance": 25}]
+    },
+    "waiting": {
+      "libraries": {
+        "account.stars": {"ready": true, "balance": 1000, "nanos": 0},
+        "ui.confirmTable": {"reply": {"handler": "$event", "args": []}},
+        "gifts.sendOffer": {"error": "pending"}
+      },
+      "state": {
+        "details": {"giftTitle": "Desk Calendar", "giftNumber": 234, "peerTitle": "Amira Hassan", "compactPeerTitle": "Amira", "peerId": "42", "slug": "DeskCalendar-234"},
+        "amountText": "300"
+      },
+      "actions": [{"handle": "appear"}, {"handle": "primary"}, {"advance": 25}, {"advance": 25}]
+    },
     "german": {
       "strings": {
         "Edit.PostSuggestion.Action.Offer": "%1$@ anbieten"
