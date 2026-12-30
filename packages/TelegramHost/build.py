@@ -801,7 +801,8 @@ def place_helper_file(source, target):
         old, new = target.stat(), source.stat()
         if (old.st_size, old.st_mode, old.st_mtime_ns) == (new.st_size, new.st_mode, new.st_mtime_ns):
             with source.open("rb") as ready, target.open("rb") as placed:
-                a, b = bytearray(256 * 1024), bytearray(256 * 1024)
+                chunk = min(new.st_size, 256 * 1024) or 1
+                a, b = bytearray(chunk), bytearray(chunk)
                 while size := ready.readinto(a):
                     if placed.readinto(b) != size or a != b:
                         break
@@ -1075,11 +1076,10 @@ def place(file, output):
     elif file == OFFICIAL_SKINS:
         place_windows_skins(file, output)
     elif file.is_dir():
-        shutil.copytree(file, output / file.name, dirs_exist_ok=True)
-    elif file.suffix.lower() == ".dll":
-        place_helper_file(file, output / file.name)
+        shutil.copytree(file, output / file.name, dirs_exist_ok=True,
+                        copy_function=lambda src, dst: place_helper_file(Path(src), Path(dst)))
     else:
-        shutil.copy2(file, output / file.name)
+        place_helper_file(file, output / file.name)
 
 
 def copy_plane(output):
@@ -1161,6 +1161,12 @@ def native_link_inputs(cargo_folder=None, *, library="client_native", value=None
         except OSError:
             return False
     return [str(folder), files] if files else False
+
+
+def app_link_inputs(native, window):
+    if SYSTEM == "Windows" and native is not False:
+        return [native, window_link_input(window.as_posix())]
+    return native
 
 
 def override_changed(record, current):
@@ -1297,7 +1303,7 @@ def build_client(options, engine, scratch):
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     native_record = scratch / f"client-native-{options.configuration}.json"
     test_record = scratch / f"client-native-tests-{options.configuration}.json"
-    linked = native_link_inputs(native_library) if override is None else override
+    linked = app_link_inputs(native_link_inputs(native_library) if override is None else override, library)
     relink = override_changed(native_record, linked)
     relink_tests = options.test and override_changed(test_record, linked)
     with short_folder(scratch) as short:
@@ -1316,7 +1322,7 @@ def build_client(options, engine, scratch):
                     (target / "TelegramHostPackageTests.xctest.exe").unlink(missing_ok=True)
         build_app("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
     output = products(options.configuration, "--scratch-path", scratch, **folders)
-    if linked is False or native_link_inputs(native_library) != linked:
+    if linked is False or app_link_inputs(native_link_inputs(native_library), library) != linked:
         # A concurrent replacement must not certify this build's link inputs.
         linked = False
         before = None

@@ -155,3 +155,39 @@ test "Done shows that the name is being saved until the answer or its timeout" {
     advance(30000)
     expect(!progress.loading && progress.enabled)
 }
+
+test "a username check that never finishes stops spinning" {
+    set(name: "")
+    type("name", "ada_news")
+    expectCall("account.checkUsername", args: ["ada_news"], count: 1)
+    set(check: ["username": "ada_news", "kind": "checking"])
+    advance(29999)
+    expect(current().state == "progress")
+    advance(1)
+    expect(name == "ada_news" && !canSave)
+    expect(element("retryUsername").exists && current().state != "progress")
+    tap("retryUsername")
+    expectCall("account.checkUsername", args: ["ada_news"], count: 2)
+    expectCall("account.setUsername", count: 0)
+    set(check: ["username": "ada_news", "kind": "availability", "availability": "available"])
+    advance(30000)
+    expect(current().state == "success" && !element("retryUsername").exists)
+}
+
+test "a previous username check cannot time out the next one" {
+    set(name: "")
+    type("name", "ada_news")
+    set(check: ["username": "ada_news", "kind": "checking"])
+    advance(20000)
+    set(name: "")
+    type("name", "ada_next")
+    set(check: ["username": "ada_next", "kind": "checking"])
+    advance(10000)
+    expect(current().state == "progress" && !element("retryUsername").exists)
+    set(check: ["username": "ada_news", "kind": "availability", "availability": "available"])
+    expect(current().state == "pending" && !canSave)
+    set(name: "")
+    type("name", "ada")
+    advance(30000)
+    expect(current().state == "none" && !canSave && !element("retryUsername").exists)
+}

@@ -196,6 +196,14 @@ test "click, menu and keyboard share the rendered event" {
     expectCall("scroll.to", args: ["history", "bottom", false], count: 2)
 }
 
+test "End releases the previously focused event link" {
+    scenario("history")
+    key("up")
+    key("end")
+    key("return")
+    expectCall("recentActions.openPeer", args: ["10"], count: 0)
+}
+
 test "the default and explicit event filters keep overlapping permission bits" {
     expect(filterBits(nil) == 786431 && state("flags") == 786431)
     expect(filterBits(["restrictions", "newMembers"]) == 125)

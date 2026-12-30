@@ -16,6 +16,8 @@ import account
 import navigate
 import stories
 import ui
+import time
+import "telegram:refusals"
 
 state mode = "settings"
 state initialSender = ""
@@ -81,6 +83,20 @@ func pickerTitle(id) = l10n(id == "friends" ? "StoryPrivacy.Select.Title.CloseFr
 func captionLimit() = limits.current.storyCaptionLength ?? account.captionLimit
 func captionFits(limit) = utf16(caption) <= limit && all(batchCaptions, (text, index) => index == 0 || utf16(text ?? "") <= limit)
 
+state requests = 0
+
+func limited(waiting) {
+    requests = requests + 1
+    let own = requests
+    after(saveReplyTimeout / 1000) {
+        if own == requests && pending == waiting {
+            pending = ""
+            if waiting == "submit" { button = ["title": buttonTitle(), "enabled": true] }
+            ui.info(refusal("timeout"))
+        }
+    }
+}
+
 on appear() {
     openingCaption = caption
     openingEntities = entities
@@ -126,6 +142,7 @@ on senderPicked(id) {
             emit("setSender", id)
         } else {
             pending = "sender"
+            limited("sender")
             stories.checkSender(id)
         }
     }
@@ -134,7 +151,10 @@ on senderPicked(id) {
 on senderChecked(id, result) {
     if pending == "sender" {
         if result == "boost" {
-            try { await stories.showSenderBoost(id) } catch err {
+            requests = requests + 1
+            try {
+                if await race(stories.showSenderBoost(id), time.sleep(saveReplyTimeout)) == true { ui.info(refusal("timeout")) }
+            } catch err {
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
         }
@@ -185,9 +205,9 @@ on link(target) {
     if target == "select_people" && pending == "" {
         pending = "loadBlocked"
         try {
-            let ids = await stories.blockedAudience()
+            let ids = await race(stories.blockedAudience(), time.sleep(saveReplyTimeout))
             pending = ""
-            emit("pick", "blocked", ids)
+            if ids == true { ui.info(refusal("timeout")) } else { emit("pick", "blocked", ids) }
         } catch err {
             pending = ""
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
@@ -206,24 +226,37 @@ on peoplePicked(ids) {
         if ids != nil {
             let updated = ids + filter(hiddenPeople, id => !contains(ids, id))
             if list == "friends" || list == "blocked" {
-                pending = "save." + list
+                let waiting = "save." + list
+                pending = waiting
+                let chosen = privacy.selected
+                limited(waiting)
+                let own = requests
+                var failure = nil
+                var saved = false
                 try {
                     if list == "friends" {
                         let current = await stories.friendsAudience()
-                        if current == nil { ui.info(l10n("UnknownError")) } else {
+                        if own != requests || pending != waiting { return }
+                        if current == nil { failure = "failed" } else {
                             let kept = filter(current, id => !contains(opened, id) || contains(updated, id))
                             let added = filter(updated, id => !contains(opened, id) && !contains(current, id))
                             if count(kept) != count(current) || count(added) > 0 {
                                 await stories.saveAudience(list, kept + added)
                             }
-                            privacy.selected = list
-                            emit("preferences")
+                            saved = true
                         }
                     } else { await stories.saveAudience(list, updated) }
-                } catch err {
-                    if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                } catch err { failure = err }
+                if own == requests {
+                    if saved && privacy.selected == chosen {
+                        privacy.selected = list
+                        emit("preferences")
+                    }
+                    if pending == waiting {
+                        pending = ""
+                        if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+                    }
                 }
-                pending = ""
             } else {
                 audiences[list] = updated
                 privacy.selected = list
@@ -263,6 +296,7 @@ on send() {
             button = ["title": buttonTitle(), "enabled": !creating()]
             let submission = preferences(personal() ? "" : senderId())
             let folders = privacy.pin ? filter(pickedAlbums, id => any(availableAlbums(), album => album.id == id)) : []
+            if !posting() { limited("submit") }
             stories.post(submission, caption, entities, period, folders)
         }
     }

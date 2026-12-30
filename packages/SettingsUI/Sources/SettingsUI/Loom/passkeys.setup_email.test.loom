@@ -11,6 +11,17 @@ test "a URL is not an email" {
     expect(validEmail("ada@example.test") && !validEmail("mailto:ada@example.test") && !validEmail("//ada@example.test") && !validEmail("ada@example"))
 }
 
+test "an address with an apostrophe in the name is an email" {
+    expect(validEmail("o'brien@example.test"))
+    expect(validEmail("Miles.O'Brien@mail.example.test"))
+    expect(!validEmail("ada@exam'ple.test"))
+    expect(!validEmail("'@"))
+    set(email: "o'brien@example.test")
+    handle("primary")
+    expect(error == "")
+    expectCall("account.sendLoginEmailCode", args: ["o'brien@example.test"], count: 1)
+}
+
 test "too many addresses are named" {
     scenario("sendTooOften")
     handle("primary")

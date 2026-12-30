@@ -311,3 +311,34 @@ test "craft backdrop names preserve the pattern file id, colors and item center"
     expect(backdropNames(["backdrop": ["center": 255, "edge": 16711680, "pattern": 65535]]).face == "uniqueGiftBackdrop:ff,ff0000,ffff,0,,i,90,0,0")
     expect(backdropNames([:]).dust == "")
 }
+
+test "crafting without an answer can be closed after its own 30 seconds and is not asked twice" {
+    tap("craft.button")
+    advance(20000)
+    handle("crafted", args: [["outcome": "error", "kind": "generic"]])
+    tap("craft.button")
+    advance(29999)
+    handle("tick", args: [0.016])
+    tap("craft.close")
+    handle("close")
+    expect(!canClose)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    handle("tick", args: [0.016])
+    expect(canClose && requesting)
+    tap("craft.button")
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("gifts.craft", count: 2)
+    tap("craft.close")
+    expectCall("ui.done", count: 1)
+}
+
+test "a craft answered after 30 seconds plays to its end before the window can be closed" {
+    tap("craft.button")
+    advance(30000)
+    handle("crafted", args: [["outcome": "fail"]])
+    handle("tick", args: [0.016])
+    handle("close")
+    expect(!canClose && phase != "idle")
+    expectCall("ui.done", count: 0)
+}

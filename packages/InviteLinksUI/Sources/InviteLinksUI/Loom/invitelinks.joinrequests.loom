@@ -25,6 +25,7 @@ state bar = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hid
 
 func searchQuery() = searching ? query : ""
 func hasRequests() = data != nil && (data.count > 0 || count(data.requests) > 0)
+func reviewsEveryone() = hasRequests() && searchQuery() == ""
 func currentRequests() = searchQuery() == "" ? (data?.requests ?? []) : (matches?.query == query ? matches.requests : [])
 func pendingRequests() = count(reviewed) == 0 ? currentRequests()
     : count(reviewed) > 512 && count(currentRequests()) >= 256 ? pendingFromHistory(currentRequests())
@@ -58,10 +59,11 @@ on rightButton() {
     if hasRequests() {
         ui.menu("pickAction", [
             ["id": "search", "title": l10n("Context.Menu.Search"), "icon": "menu_search"],
-            ["id": "inviteLinks", "title": l10n("ManageLinks.TitleNew"), "icon": "menu_copy_link"],
+            ["id": "inviteLinks", "title": l10n("ManageLinks.TitleNew"), "icon": "menu_copy_link"]
+        ] + (reviewsEveryone() ? [
             ["id": "approveAll", "title": l10n("RequestJoin.List.Approve.All"), "icon": "menu_add"],
             ["id": "dismissAll", "title": l10n("RequestJoin.List.Dismiss.All"), "icon": "menu_clear_history"]
-        ])
+        ] : []))
     }
 }
 
@@ -70,9 +72,9 @@ on pickAction(action) {
         emit("toggleSearch")
     } else if action == "inviteLinks" {
         ui.publish("inviteLinks")
-    } else if hasRequests() && (action == "approveAll" || action == "dismissAll") {
+    } else if reviewsEveryone() && (action == "approveAll" || action == "dismissAll") {
         let question = removals.question(l10n("RequestJoin.List.Dismiss.All"), l10n("Chat.Confirm.ActionUndonable"), l10n("RequestJoin.List.Approve.Dismiss"))
-        if action == "approveAll" || ((await ui.ask(question)).ok && hasRequests()) { peers.reviewAllJoinRequests(peerId, action == "approveAll") }
+        if action == "approveAll" || ((await ui.ask(question)).ok && reviewsEveryone()) { peers.reviewAllJoinRequests(peerId, action == "approveAll") }
     }
 }
 

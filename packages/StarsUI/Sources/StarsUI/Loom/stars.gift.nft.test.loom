@@ -1032,3 +1032,56 @@ test "a next upgrade that did not load says so and keeps the gift open" {
     expectCall("ui.done", count: 0)
     expect(!loadingNext)
 }
+
+test "an upgrade without an answer can be closed after its own 30 seconds and is not paid twice" {
+    scenario("upgrade-silent")
+    advance(20000)
+    expect(canClose && working == "")
+    handle("primary")
+    advance(29999)
+    handle("close")
+    handle("closeNow")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(button.loading)
+    handle("primary")
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("gifts.upgrade", count: 2)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "removing a gift from sale without an answer can be closed after 30 seconds" {
+    scenario("unlist-silent")
+    handle("unlistConfirmed")
+    advance(29999)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    handle("unlistConfirmed")
+    handle("confirmUnlist")
+    expectCall("gifts.unlist", count: 1)
+    expectCall("ui.confirm", count: 0)
+    expect(unlisting)
+    handle("close")
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expect(!unlisting && working == "")
+}
+
+test "buying a gift without an answer can be closed after its own 30 seconds" {
+    handle("resaleState", args: ["paying", nil])
+    advance(20000)
+    handle("resaleState", args: ["failed", "Failed"])
+    handle("resaleState", args: ["paying", nil])
+    advance(29999)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(resalePending)
+    handle("primary")
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("app.acceptGiftDetail", count: 0)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}

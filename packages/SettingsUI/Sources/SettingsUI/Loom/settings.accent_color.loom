@@ -64,6 +64,7 @@ async func tint() {
 on select(id, next) {
     if id == "mode" {
         if next != selected && (next == 0 || (next == 1 && messagesAvailable(data))) {
+            if parseAccentIncomplete() { ui.shake("colors.hex"); return }
             selected = next
             colors = next == 1 ? data.outgoing : [data.accent]
             index = 0

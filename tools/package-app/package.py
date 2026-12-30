@@ -133,8 +133,16 @@ desktop_try_exec() {
         END { if (groups == 1 && keys == 1) print value }
     ' "$1" 2>/dev/null
 }
+desktop_name() {
+    LC_ALL=C awk '
+        { sub(/\r$/, "") }
+        /^\[/ { desktop = ($0 == "[Desktop Entry]") }
+        desktop && sub(/^Name[[:blank:]]*=[[:blank:]]*/, "") { print; exit }
+    ' "$1" 2>/dev/null
+}
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
+    [ -e "$applications/$1" ] && [ ! -w "$applications" ] && return 1
     # Ярлык нужен, чтобы определить владельца при повторной попытке.
     for list in "$config/mimeapps.list" "$applications/mimeapps.list"; do
         forget_links "$1" "$list" || return $?
@@ -277,11 +285,22 @@ case ${1-} in
                 printf '%s%s\n' "$key" "$ending"
             done < "$entry"
         )
+        if ! : >> "$entry"; then exit 1; fi
         move_autostart
         printf '%s\n' "$updated" > "$entry"
         echo "Added $entry"
         exit 0 ;;
 esac
+if [ -e "$entry" ] || [ -L "$entry" ]; then
+    existing_try=$(desktop_try_exec "$entry")
+    existing_name=$(desktop_name "$entry")
+    if [ "$existing_try" != "$icon/Telegram" ]; then
+        case "$existing_name:$existing_try" in
+            Telegram:*|:*/Telegram) ;;
+            *) exit 0 ;;
+        esac
+    fi
+fi
 template=$(grep -v -e '^Exec=' -e '^TryExec=' -e '^Icon=' "$here/@ENTRY@")
 mkdir -p "$applications"
 printf '%s\nExec=%s"%s/Telegram" %%u\nTryExec=%s/Telegram\nIcon=%s/@ICON@\n' "$template" "$prefix" "$argument" "$icon" "$icon" > "$entry"

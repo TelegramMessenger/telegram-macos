@@ -57,8 +57,8 @@ public final class ChatInputSendProvider {
         case ("partSchedule", .send?):
             guard active == .send, facts["enabled"] == .bool(true) else { return }
             if isDictating || !ChatInputSendModel.schedule(chatInteraction) { ChatInputSendModel.activateSend(chatInteraction, dictating: isDictating) }
-        case ("partLong", .send?):
-            guard active == .send else { return }
+        case ("partLong", .send?), ("partLong", .paid?):
+            guard part == active else { return }
             showSendMenu(atPointer: true)
         case ("partLong", .voice?):
             guard active == .voice, screen.menuView != nil else { return }
@@ -67,7 +67,7 @@ public final class ChatInputSendProvider {
             chatInteraction.startRecording(locked: false, via: .longPress)
         case let ("partMenu", part?):
             guard part == active else { return }
-            if part == .send {
+            if part == .send || part == .paid {
                 showSendMenu(atPointer: false)
             } else if part == .voice, let anchor = actionRegion(for: .voice),
                       let event = ChatInputSendModel.menuEvent(screen.menuEvent, anchor: anchor, atPointer: false) {
@@ -90,7 +90,7 @@ public final class ChatInputSendProvider {
     }
 
     private func showSendMenu(atPointer: Bool) {
-        guard let anchor = actionRegion(for: .send), let event = ChatInputSendModel.menuEvent(atPointer ? nil : screen.menuEvent, anchor: anchor, atPointer: atPointer) else { return }
+        guard let anchor = currentActionRegion, let event = ChatInputSendModel.menuEvent(atPointer ? nil : screen.menuEvent, anchor: anchor, atPointer: atPointer) else { return }
         ChatInputSendModel.showSendMenu(chatInteraction, dictating: isDictating, event: event, anchor: anchor.view)
     }
 

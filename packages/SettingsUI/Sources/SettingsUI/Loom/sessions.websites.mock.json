@@ -6,6 +6,8 @@
   ]}},
   "height": 520,
   "scenarios": {
+    "silent": {"libraries": {"webSessions.remove": {"value": true, "delayMs": 45000}, "webSessions.removeAll": {"value": null, "delayMs": 45000}}},
+    "twoTries": {"libraries": {"webSessions.remove": {"sequence": [{"error": "failed", "delayMs": 45000}, {"value": true, "delayMs": 45000}]}}},
     "pending": {"state": {"pending": ["1"]}, "actions": [{"advance": 500}]},
     "logoutAllPending": {"theme": "dark", "state": {"pending": ["logoutAll"]}, "actions": [{"advance": 500}]},
     "removeFails": {"libraries": {"webSessions.remove": {"error": "failed"}}}

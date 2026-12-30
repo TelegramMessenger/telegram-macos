@@ -35,7 +35,9 @@ state members = [] from peers.get(peerIds)
 state username = ""
 state photo = ""
 state autoremove = nil
-state validation = nil from peers.checkPublicName(utf16(username) >= 5 ? username : "")
+state expiredName = ""
+state checkTimer = nil
+state validation = nil from peers.checkPublicName(utf16(username) >= 5 && expiredName != username ? username : "")
 state revokeTarget = ""
 state revoking = ""
 state revoked = false
@@ -53,7 +55,17 @@ func joinedNames(names) = count(names) < 2 ? "" : names[0] + " & " + join(slice(
 func suggestedName(names) = last(filter(map(range(count(names) + 1), n => joinedNames(slice(names, 0, n))), text => count(text) <= typedName.titleLimit()))
 
 func needsSlot() = requiresUsername && !revoked && count(options.channels) > 0
-func hasValidation() = hasPublicNameValidation(username, validation)
+func hasValidation() = expiredName != username && hasPublicNameValidation(username, validation)
+func checkingName() = hasValidation() && validation.kind == "checking" ? username : ""
+func watchCheck() {
+    checkTimer.cancel()
+    let checked = checkingName()
+    if checked != "" {
+        checkTimer = after(30) {
+            if checkingName() == checked { expiredName = checked }
+        }
+    }
+}
 func canEditUsername() = requiresUsername && !needsSlot()
 func timeout() = autoremove != nil ? autoremove : privacy.timeout
 func timerTitle(seconds) = (seconds ?? 0) == 0 ? l10n("PrivacySettings.GlobalTimer.Never") : timer.periodTitle(seconds)
@@ -241,6 +253,9 @@ SettingsPage(ready: options.ready, sections: [
             RevokeChannelsSection(channels: sortRevocableChannels(options.channels, linkPrefix), revoking: revoking)
         } else if s.id == "username" {
             PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), placeholder: l10n("CreateGroup.Requires.Username.Placeholder"))
+            if expiredName != "" && expiredName == username {
+                TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("retryUsername").onTap { expiredName = "" }
+            }
         } else {
             Card {
                 if remainingMembers() > 0 {
@@ -257,3 +272,5 @@ SettingsPage(ready: options.ready, sections: [
     }
     if options.ready { SectionGap() }
 }.busy(creating)
+    .onChange(of: username) { expiredName = "" }
+    .onChange(of: checkingName()) { watchCheck() }

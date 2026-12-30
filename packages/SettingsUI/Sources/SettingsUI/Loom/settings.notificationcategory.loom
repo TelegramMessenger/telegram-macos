@@ -23,6 +23,7 @@ state previousTone = "default"
 state me = nil from account.me()
 state barTitle = ""
 state menuId = ""
+state menuAutomatic = false
 state menuHidesContent = false
 state menuMute = nil
 state untilMute = nil
@@ -80,6 +81,7 @@ on menu(id) {
     let e = find(rows(), r => r.id == id)
     if e != nil {
         menuId = id
+        menuAutomatic = e.automatic ?? false
         menuMute = [id, e.mute, e.muteUntil]
         menuHidesContent = stories ? showName(e) : showPreview(e)
         ui.menu("exceptionMenu", exceptionMenu(e))
@@ -87,6 +89,7 @@ on menu(id) {
 }
 
 on exceptionMenu(value) {
+    if !any(rows(), e => e.id == menuId && (e.automatic ?? false) == menuAutomatic) { return }
     if value == "storyOn" { notifications.setExceptionStories(menuId, false) }
     if value == "storyOff" { notifications.setExceptionStories(menuId, true) }
     if value == "sender" { notifications.setExceptionSender(menuId, menuHidesContent) }

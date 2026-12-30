@@ -27,7 +27,7 @@ state button = ["title": "Login.Next", "enabled": true, "destructive": false]
 state titleKey = "LoginEmail.Title"
 
 func urlLike(address) = regexMatches(address, "^([A-Za-z][A-Za-z0-9+.-]*:|//)") == true
-func validEmail(address) = regexMatches(address, "^[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") == true && !urlLike(address)
+func validEmail(address) = regexMatches(address, "^[A-Z0-9a-z._%+'-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") == true && !urlLike(address)
 
 func titleFor() = stage == "code" ? "Login.Header.Code" : (hasPattern ? "Login.EnterNewEmailTitle" : "LoginEmail.Title")
 func buttonFor() = stage == "code"

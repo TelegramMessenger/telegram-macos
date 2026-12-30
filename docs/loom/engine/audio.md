@@ -62,9 +62,8 @@ The files are never decoded in the app. At import, each one is sent to `AudioDec
 
 At runtime the package's payloads are the view's `sounds` (`LoomAudioAssetSource`); a plugin without the `audio` grant gets no sound source, and its `audio.*` calls and `.sound` / `.audio` modifiers are rejected at validation.
 
-## Tests and benchmark
+## Tests
 
 - `swift test --filter LoomAudioTests` in `packages/Loom`: payload format and fuzzing, the engine in offline manual rendering (voices, limits, stealing, pan, pitch, 3D attenuation, crossfades, pause and hide, allocation-free updates, sessions created while the engine runs), the plugin (emitters, triggers, trust, listener, pause with the game loop), the compiler and the gallery pages.
 - `swift test --filter AudioDecodeXPCTests` in `packages/TelegramXPC`: real WAV, CAF and M4A files decode; malformed, truncated, mutated, oversized, non-audio and executable inputs are rejected without crashing.
-- `swift run -c release loomaudiobench` in `packages/Loom` renders an offline engine with N voices and reports the per-frame `update()` cost, the render cost and steady-state allocations.
 - Gallery: Audio section (Sound effects, Music, Positional 2D, Positional 3D, Pause with the game).

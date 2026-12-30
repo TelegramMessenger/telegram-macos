@@ -15,11 +15,11 @@
     ]
   },
   "libraries": {
+    "app.now": {"value": 1797508800},
     "messages.pollVoters": {
       "value": {
         "question": {"text": "Which route?", "entities": []},
         "canCopy": true,
-        "now": 1797508800,
         "dates": {"h12": false, "monthFirst": false, "separator": "."},
         "pages": {
           "AQ==": {
@@ -47,7 +47,6 @@
         "messages.pollVoters": {
           "value": {
             "question": {"text": "Which route?", "quiz": false, "total": 12, "options": [{"id": "AQ==", "text": "River trail", "votes": 12}]},
-            "now": 1797508800,
             "dates": {"h12": false, "monthFirst": false, "separator": "."},
             "pages": {
               "AQ==": {
@@ -84,7 +83,6 @@
         "messages.pollVoters": {
           "value": {
             "question": {"text": "Which route?", "entities": []},
-            "now": 1797508800,
             "dates": {"h12": false, "monthFirst": false, "separator": "."},
             "pages": {
               "AQ==": {

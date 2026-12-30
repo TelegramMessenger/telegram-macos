@@ -35,6 +35,7 @@ import amounts from "telegram:amounts"
 import counts from "telegram:counts"
 import "./stars.gift.craft.time.loom"
 import "./stars.shared.loom"
+import "telegram:refusals"
 
 state marketLink = [:]
 state linkCollections = nil
@@ -70,6 +71,7 @@ state fetchingUnlisted = false
 state unlistedError = false
 state purchaseListing = nil
 state closable = true
+state answerLimit = nil
 state reduceMotion = false from motion.reduced()
 state marketCountText = ""
 state listingFilters = nil
@@ -150,6 +152,8 @@ func buyForParts() = split(l10n("Star.Nft.BuyFor", craftPriceMarker), craftPrice
 on resaleState(phase, error) {
     resalePending = phase == "lookup" || phase == "paying"
     closable = phase != "paying"
+    answerLimit.cancel()
+    if !closable { answerLimit = after(saveReplyTimeout / 1000) { closable = true } }
     clearMissingCraftSelection()
     if phase == "failed" { ui.toast(error ?? l10n("UnknownError")) }
 }
@@ -689,7 +693,7 @@ component MarketplaceHeader() {
                 Spacer()
                 MarketplaceBalance(balanceWidth: balanceWidth, stars: stars, grams: grams)
             }.padding(top: 6, trailing: 10).fillWidth()
-            ZStack { ModalChromeButton(image: "icon.glassClose", glass: data.glass, action: "close") }.frame(width: 36, height: 36)
+            ModalChromeButton(image: "icon.glassClose", glass: data.glass, action: "close")
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("close").offset(x: 10, y: 10)
         }.frame(height: 50).fillWidth()
         if data.market && !offMarket {
