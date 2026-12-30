@@ -111,8 +111,8 @@ final class SkinDrawer {
             drawer?.dismiss()
             if info.account.id != context.account.id { context.sharedContext.switchToAccount(id: info.account.id, action: nil) }
         case "status":
-            guard let peer, peer.isPremium, let anchor = drawer?.content.popoverAnchor(id: "status") else { return }
-            LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": "status"], native: ["peer": peer])
+            guard peer?.isPremium == true, let anchor = drawer?.content.popoverAnchor(id: "status") else { return }
+            LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": "status"])
         case "open":
             if value == "saved" || value.hasPrefix("news") { drawer?.dismiss() } else { Queue.mainQueue().after(1) { [weak drawer] in drawer?.dismiss() } }
             defer { if let box = LoomModals.controllers(in: context.window).last { _ = box.modalWhenReady { [weak drawer] in drawer?.dismiss() }; drawer = nil } else { drawer?.dismiss() } }
