@@ -173,6 +173,11 @@ test "returning to the same day accepts only the latest zoom request" {
     expect(state("chartDetails").interactionsGraph.data.series[0].values == [30, 31])
 }
 
+test "a decline to zero remains in the overview" {
+    set(data: ["ready": true, "loading": false, "overview": ["sharesPerPost": ["current": 0, "previous": 2]], "charts": [:], "posts": []])
+    expect(contains(element("overviewTile0").text, "Shares Per Post 0 -2"))
+}
+
 test "fractional shares and growth remain visible" {
     set(data: ["ready": true, "loading": false, "overview": ["sharesPerPost": ["current": 0.75, "previous": 0.5]], "charts": [:], "posts": []])
     expect(element("overviewTile0").text == replace("Shares Per Post 0.75 +0.25 (50.00%)", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
