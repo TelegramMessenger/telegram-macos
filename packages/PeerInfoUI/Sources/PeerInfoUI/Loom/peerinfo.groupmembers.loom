@@ -47,6 +47,7 @@ func leftMark(row) = peerStatus.markWidth(row, true)
 func rightMark(row) = peerStatus.markWidth(row, false)
 func lastSeen(row) = row.botAccess == nil && row.presence != nil
     ? dates.userStatus(["status": row.presence, "timestamp": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], data.now ?? 0, data.timeDifference ?? 0) : nil
+func memberStoryName(title) = l10n("VoiceOver.Common.Stories") + ", " + title
 component MemberStory(row, opacity) {
     let story = row.story
     ZStack(alignment: .topLeading) {
@@ -56,6 +57,7 @@ component MemberStory(row, opacity) {
         Avatar(image: row.avatar + ":letters:10.8333", size: 30).margin(leading: 3, top: 3).id("storyAvatar:" + row.id)
     }.frame(width: 36, height: 36).opacity(opacity).pressScale(1.03)
         .id("story:" + row.id).onTap { ui.publish([row.id, "story"]) }
+        .accessibility(memberStoryName(row.title), role: "button")
 }
 
 component MemberRow(row) {
