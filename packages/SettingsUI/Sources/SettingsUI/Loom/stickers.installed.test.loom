@@ -73,3 +73,7 @@ test "the suggestions menu marks the current choice" {
     set(data: [...data, "suggest": "none"])
     expect(count(where(suggestMenu(), "checked", true)) == 1 && where(suggestMenu(), "checked", true)[0].id == "none")
 }
+
+test "the switch of looping stickers and the switch of the pack order each have an id to carry their name" {
+    expect(element("loopAnimatedStickers.switch").exists && element("dynamicPackOrder.switch").exists)
+}
