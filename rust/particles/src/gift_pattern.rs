@@ -10,7 +10,7 @@ pub const SYMBOL_SIDE: f64 = 21.0;
 const CELLS_LIMIT: f64 = 65_536.0;
 const INTEGER_LIMIT: f64 = 9_223_372_036_854_775_808.0;
 const BAND: f64 = 90.0;
-const MARGIN: f64 = BAND * 1.3;
+pub(crate) const MARGIN: f64 = BAND * 1.3;
 const FRONT_SPEED: f64 = 620.0;
 const DRIFT_VELOCITY: [f64; 2] = [-2.5, -4.0];
 const COVER: f64 = 0.66;
@@ -19,8 +19,9 @@ const LARGEST_COVER: f64 = MODEL_SIDE * COVER;
 const ROUNDED_TURN: f64 = 6.283;
 const SCATTER: [f64; 2] = [38.0, 32.0];
 
-const SYMBOLS: Lattice = Lattice { step: [44.0, 38.0], orbit: [2.0, 7.0], margin: MARGIN };
-const MODELS: Lattice = Lattice { step: [170.0, 150.0], orbit: [5.0, 12.0], margin: MARGIN + 60.0 };
+const SYMBOLS: Lattice = Lattice { step: [44.0, 38.0], velocity: DRIFT_VELOCITY, orbit: [2.0, 7.0], margin: MARGIN };
+const MODELS: Lattice =
+    Lattice { step: [170.0, 150.0], velocity: DRIFT_VELOCITY, orbit: [5.0, 12.0], margin: MARGIN + 60.0 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Moment {
@@ -88,13 +89,14 @@ pub struct StillPlacement {
     pub symbols: Vec<StillItem>,
 }
 
-struct Lattice {
-    step: [f64; 2],
-    orbit: [f64; 2],
-    margin: f64,
+pub(crate) struct Lattice {
+    pub step: [f64; 2],
+    pub velocity: [f64; 2],
+    pub orbit: [f64; 2],
+    pub margin: f64,
 }
 
-struct Cells {
+pub(crate) struct Cells {
     lattice: &'static Lattice,
     width: f64,
     time: f64,
@@ -103,10 +105,10 @@ struct Cells {
     past: [[f64; 2]; PAST],
 }
 
-struct Row {
-    index: i64,
+pub(crate) struct Row {
+    pub index: i64,
     shift: f64,
-    columns: [i64; 2],
+    pub columns: [i64; 2],
 }
 
 struct Spot {
@@ -127,6 +129,13 @@ struct Pose {
     degrees: f64,
     twinkle: f64,
     opacity: f64,
+}
+
+impl Motion {
+    pub(crate) fn is_finite(&self) -> bool {
+        let mut all = std::iter::once(&self.now).chain(&self.past);
+        all.all(|moment| moment.path.iter().chain(&moment.flow).all(|value| value.is_finite()))
+    }
 }
 
 pub fn past_times(time: f64, lag: [f64; 2]) -> [f64; PAST] {
@@ -202,17 +211,13 @@ pub fn still(size: [f64; 2]) -> Option<StillPlacement> {
 }
 
 fn is_usable(frame: &Frame) -> bool {
-    let moments = |motion: &Motion| {
-        let mut all = std::iter::once(&motion.now).chain(&motion.past);
-        all.all(|moment| moment.path.iter().chain(&moment.flow).all(|value| value.is_finite()))
-    };
     let pairs = [frame.size, frame.reveal_center, frame.offset, frame.tilt, [frame.time, frame.born_at]];
     pairs.as_flattened().iter().all(|value| value.is_finite())
         && frame.shown_at.is_none_or(f64::is_finite)
         && frame.size[0] > 0.0
         && frame.size[1] > 0.0
-        && moments(&frame.symbols)
-        && moments(&frame.models)
+        && frame.symbols.is_finite()
+        && frame.models.is_finite()
 }
 
 fn each_symbol(cells: &Cells, spots: &[Spot], mut found: impl FnMut(i64, f64, [f64; 2])) {
@@ -262,8 +267,8 @@ fn spots(cells: &Cells) -> Vec<Spot> {
 }
 
 impl Lattice {
-    fn cells(&'static self, size: [f64; 2], time: f64, offset: [f64; 2], motion: &Motion) -> Option<Cells> {
-        let [x, y] = black_box(DRIFT_VELOCITY);
+    pub fn cells(&'static self, size: [f64; 2], time: f64, offset: [f64; 2], motion: &Motion) -> Option<Cells> {
+        let [x, y] = black_box(self.velocity);
         let (speed, (sin, cos)) = (x.hypot(y), y.atan2(x).sin_cos());
         let shift = |moment: &Moment| {
             let [x, y] = moment.path;
@@ -285,7 +290,7 @@ impl Lattice {
 }
 
 impl Cells {
-    fn rows(&self) -> impl Iterator<Item = Row> {
+    pub fn rows(&self) -> impl Iterator<Item = Row> {
         let (step, margin) = (self.lattice.step[0], self.lattice.margin);
         (self.rows[0]..=self.rows[1]).filter_map(move |index| {
             let shift = if index % 2 == 0 { 0.0 } else { step / 2.0 };
@@ -294,7 +299,7 @@ impl Cells {
         })
     }
 
-    fn point(&self, row: &Row, column: i64, hash: f64) -> [f64; 2] {
+    pub fn point(&self, row: &Row, column: i64, hash: f64) -> [f64; 2] {
         let past = self.past[((fraction(hash * 29.3) * 8.0) as usize).min(PAST - 1)];
         let [least, most] = self.lattice.orbit;
         let radius = least + (most - least) * fraction(hash * 31.7);
@@ -328,7 +333,7 @@ impl Spot {
             scale: self.side * squeeze * enter / MODEL_SIDE,
             degrees: self.degrees,
             opacity: alpha as f32,
-            group: ((self.hash * 6.0) as u8).min(5),
+            group: group(self.hash),
         })
     }
 }
@@ -361,7 +366,7 @@ fn span(from: f64, to: f64, step: f64) -> Option<[i64; 2]> {
     (is_whole && first <= last && last - first < CELLS_LIMIT).then_some([first as i64, last as i64])
 }
 
-fn squeezed(point: [f64; 2], size: [f64; 2]) -> ([f64; 2], f64) {
+pub fn squeezed(point: [f64; 2], size: [f64; 2]) -> ([f64; 2], f64) {
     let (x, horizontal) = squeezed_axis(point[0], size[0]);
     let (y, vertical) = squeezed_axis(point[1], size[1]);
     ([x, y], if vertical < horizontal { vertical } else { horizontal })
@@ -380,20 +385,24 @@ fn squeezed_axis(value: f64, length: f64) -> (f64, f64) {
     }
 }
 
-fn visibility(squeeze: f64) -> f64 {
+pub fn visibility(squeeze: f64) -> f64 {
     smooth(clamp((squeeze - 0.08) / 0.17))
 }
 
-fn entrance(distance: f64, since: f64) -> f64 {
+pub(crate) fn entrance(distance: f64, since: f64) -> f64 {
     let local = (since - distance / FRONT_SPEED) / 0.45;
     if local >= 1.0 {
         1.0
     } else if local <= 0.0 {
         0.0
     } else {
-        let (back, rest) = (1.70158, local - 1.0);
-        1.0 + (back + 1.0) * rest * rest * rest + back * rest * rest
+        back_out(local)
     }
+}
+
+pub(crate) fn back_out(x: f64) -> f64 {
+    let (back, rest) = (1.70158, x - 1.0);
+    1.0 + (back + 1.0) * rest * rest * rest + back * rest * rest
 }
 
 fn flash(distance: f64, since: f64) -> f64 {
@@ -409,19 +418,34 @@ fn clamp(x: f64) -> f64 {
     x.clamp(0.0, 1.0)
 }
 
+pub fn group(hash: f64) -> u8 {
+    ((hash * 6.0) as u8).min(5)
+}
+
 fn fraction(x: f64) -> f64 {
     x - x as i64 as f64
 }
 
-fn key(row: i64, column: i64) -> i64 {
+pub(crate) fn key(row: i64, column: i64) -> i64 {
     row << 32 | i64::from(column as u32)
 }
 
-fn hash(row: i64, column: i64) -> f64 {
+pub(crate) fn hash(row: i64, column: i64) -> f64 {
     let mut hash =
         (row as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (column as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
     hash = (hash ^ hash >> 31).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     hash = (hash ^ hash >> 27).wrapping_mul(0x94D0_49BB_1331_11EB);
     hash ^= hash >> 31;
     (hash >> 11) as f64 / (1_u64 << 53) as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hash;
+
+    #[test]
+    fn a_place_keeps_its_hash_and_its_mirror_has_another() {
+        assert_eq!(hash(3, -7), hash(3, -7));
+        assert_ne!(hash(3, -7), hash(-7, 3));
+    }
 }

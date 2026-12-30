@@ -8,30 +8,11 @@ func qrStudioMeshImage(colors: [QrStudioColor], size: CGSize, time: Double = 0.0
     guard colors.count == 9, size.width > 0.0, size.height > 0.0 else { return nil }
     let span = 1.0 + qrStudioMeshOverscan * 2.0
     let width = Int(64.0 * span), height = Int(max(2, min(320, 64.0 * Double(size.height / size.width) * span)))
-    var mesh: [Double] = []
-    mesh.reserveCapacity(45)
-    for color in colors {
-        mesh.append(Double(color.r))
-        mesh.append(Double(color.g))
-        mesh.append(Double(color.b))
-    }
-    for point in QrStudioMesh.points(at: time, pull: .zero) {
-        mesh.append(Double(point.x))
-        mesh.append(Double(point.y))
-    }
+    let mesh = colors.flatMap { [Double($0.r), Double($0.g), Double($0.b)] } + [time]
     var bgra = [UInt8](repeating: 0, count: width * height * 4)
     let length = bgra.count
     guard telegram_qr_mesh_background(UInt64(height), mesh, mesh.count * 8, &bgra, length) == TELEGRAM_RUST_DONE else { return nil }
     return LoomBitmap.image(bgra, width: width, height: height, bytesPerRow: width * 4, space: qrStudioSRGB)
-}
-
-func qrStudioMeshFrame(_ size: CGSize, at time: Double, stretch: CGSize = .zero, tilt: SIMD2<Double> = .zero) -> CGRect {
-    let margin = CGSize(width: size.width * CGFloat(qrStudioMeshOverscan), height: size.height * CGFloat(qrStudioMeshOverscan))
-    let heading = QrStudioDrift.heading(time * 4.0)
-    let dx = size.width * 0.03 * CGFloat(sin(time * 0.19 + heading) + tilt.x) + stretch.width * 0.3
-    let dy = size.height * 0.02 * CGFloat(cos(time * 0.15 + heading * 0.5)) - CGFloat(tilt.y) * size.height * 0.03 + stretch.height * 0.3
-    return CGRect(origin: .zero, size: size).insetBy(dx: -margin.width, dy: -margin.height)
-        .offsetBy(dx: min(max(dx, -margin.width * 0.9), margin.width * 0.9), dy: min(max(dy, -margin.height * 0.9), margin.height * 0.9))
 }
 
 final class QrStudioMeshBackgroundView: QrStudioBackgroundContent {
@@ -67,7 +48,7 @@ final class QrStudioMeshBackgroundView: QrStudioBackgroundContent {
         guard self.size != size else { return }
         self.size = size
         guard size.width > 0.0, size.height > 0.0 else { return }
-        let frame = qrStudioMeshFrame(size, at: 0.0)
+        let frame = QrStudioPage().frame(at: 0.0, in: size)
         qrStudioNoActions {
             self.meshContainer.frame = frame
             for plane in [self.meshLayer, self.morphLayer] { plane.frame = CGRect(origin: .zero, size: frame.size) }
@@ -88,12 +69,11 @@ final class QrStudioMeshBackgroundView: QrStudioBackgroundContent {
         }
     }
 
-    func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {
+    func tick(time: Double, page: QrStudioPage) {
         guard self.isVisible, self.size.width > 0.0, self.size.height > 0.0 else { return }
-        let frame = qrStudioMeshFrame(self.size, at: time, stretch: pan.stretch(at: time), tilt: tilt)
         let morph = 0.5 - 0.5 * cos(2.0 * Double.pi * time / Self.morphPeriod)
         qrStudioNoActions {
-            self.meshContainer.frame.origin = frame.origin
+            self.meshContainer.frame.origin = page.mesh.origin
             self.morphLayer.opacity = Float(morph)
         }
     }

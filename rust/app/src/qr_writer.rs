@@ -53,11 +53,10 @@ fn fill(output: &mut [u8], bytes: &[u8]) -> Option<()> {
 }
 
 fn mesh_background(height: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
-    let values = doubles::<45>(input)?;
-    let (colors, points) = values.split_at(27);
+    let [colors @ .., time] = doubles::<28>(input)?;
     let colors: &[Rgb; 9] = colors.as_chunks().0.try_into().ok()?;
-    let points = points.as_chunks().0.try_into().ok()?;
-    fill(output, &telegram_qr_writer::mesh_background(&colors.map(oklab), points, height.try_into().ok()?)?)
+    let points = telegram_qr_writer::mesh_points(time);
+    fill(output, &telegram_qr_writer::mesh_background(&colors.map(oklab), &points, height.try_into().ok()?)?)
 }
 
 fn color(rule: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
@@ -121,13 +120,13 @@ mod tests {
     #[test]
     fn mesh_checks_dimensions_and_samples() {
         let mut out = [0; 79 * 2 * 4];
-        assert!(mesh_background(2, &[0; 360], &mut out).is_some());
+        assert!(mesh_background(2, &[0; 224], &mut out).is_some());
         assert_eq!(out, [0, 0, 0, 255].repeat(158).as_slice());
-        assert!(mesh_background(2, &[0; 360], &mut out[1..]).is_none());
-        assert!(mesh_background(2, &[0; 359], &mut out).is_none());
-        assert!(mesh_background(2, &[0; 361], &mut out).is_none());
-        assert!(mesh_background(u64::MAX, &[0; 360], &mut out).is_none());
-        assert!(mesh_background(2, &f64::NAN.to_ne_bytes().repeat(45), &mut out).is_none());
+        assert!(mesh_background(2, &[0; 224], &mut out[1..]).is_none());
+        assert!(mesh_background(2, &[0; 223], &mut out).is_none());
+        assert!(mesh_background(2, &[0; 225], &mut out).is_none());
+        assert!(mesh_background(u64::MAX, &[0; 224], &mut out).is_none());
+        assert!(mesh_background(2, &f64::NAN.to_ne_bytes().repeat(28), &mut out).is_none());
     }
 
     #[test]

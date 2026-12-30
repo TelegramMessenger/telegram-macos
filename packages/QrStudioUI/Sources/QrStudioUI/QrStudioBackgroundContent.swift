@@ -11,13 +11,13 @@ protocol QrStudioBackgroundContent: AnyObject {
     var wantsFullFrameRate: Bool { get }
 
     func update(size: CGSize, revealCenter: CGPoint)
-    func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>)
+    func tick(time: Double, page: QrStudioPage)
     func beginReveal(at time: Double)
     func setVisible(_ isVisible: Bool)
 }
 
 extension QrStudioBackgroundContent {
-    func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {}
+    func tick(time: Double, page: QrStudioPage) {}
     func beginReveal(at time: Double) {}
     func setVisible(_ isVisible: Bool) {}
 }

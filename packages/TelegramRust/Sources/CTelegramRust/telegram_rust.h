@@ -59,14 +59,6 @@ uint32_t telegram_movie_add(uint64_t id, const void *_Nonnull input, size_t coun
 TELEGRAM_RUST_ANSWER(telegram_qr_open);
 TELEGRAM_RUST_FILL(telegram_qr_add);
 TELEGRAM_RUST_ANSWER(telegram_qr_codes);
-TELEGRAM_RUST_ANSWER(telegram_qr_levels);
-TELEGRAM_RUST_ANSWER(telegram_qr_message);
-TELEGRAM_RUST_ANSWER(telegram_qr_modules);
-TELEGRAM_RUST_ANSWER(telegram_qr_corrected);
-TELEGRAM_RUST_ANSWER(telegram_qr_version);
-TELEGRAM_RUST_ANSWER(telegram_qr_tables);
-TELEGRAM_RUST_ANSWER(telegram_qr_divisor);
-TELEGRAM_RUST_FILL(telegram_qr_remainder);
 
 TELEGRAM_RUST_ANSWER(telegram_update_feed_read);
 TELEGRAM_RUST_ANSWER(telegram_encoding_page);
@@ -141,6 +133,20 @@ TELEGRAM_RUST_FILL(telegram_webp_levels);
 #define TELEGRAM_RUST_RAW_ANSWER(name) TelegramRustAnswer name(uint64_t id, const void *_Nonnull input, size_t count)
 #define TELEGRAM_RUST_RAW_FILL(name) uint32_t name(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length)
 TELEGRAM_RUST_RAW_FILL(telegram_qr_mesh_background);
+
+typedef struct { int64_t key; double x, y, scale, degrees; float opacity, light; uint32_t kind, set, index, group; } TelegramQrSprite;
+typedef struct { double canvas_width, canvas_height, screen_width, screen_height, x, y, width, height; uint64_t pattern, files; } TelegramQrExport;
+typedef struct { double x, y, width, height, scale, center_x, center_y; uint64_t count; } TelegramQrHead;
+typedef union { TelegramQrHead head; TelegramQrSprite sprite; } TelegramQrEntry;
+
+static const size_t TelegramQrEntrySize = sizeof(TelegramQrEntry);
+static const size_t TelegramQrExportSize = sizeof(TelegramQrExport);
+
+TELEGRAM_RUST_RAW_ANSWER(telegram_qr_page_open);
+TELEGRAM_RUST_RAW_FILL(telegram_qr_page_frame);
+uint32_t telegram_qr_page_pattern(uint64_t id, const uint64_t *_Nonnull input, size_t count, TelegramQrEntry *_Nonnull output, size_t length);
+TELEGRAM_RUST_RAW_FILL(telegram_qr_card);
+uint32_t telegram_qr_export(uint64_t id, const TelegramQrExport *_Nonnull input, size_t count, TelegramQrEntry *_Nonnull output, size_t length);
 TELEGRAM_RUST_RAW_FILL(telegram_qr_color);
 TELEGRAM_RUST_RAW_FILL(telegram_qr_palette);
 TELEGRAM_RUST_RAW_FILL(telegram_qr_swatch);
@@ -274,7 +280,6 @@ uint32_t telegram_particles_burst_read(uint64_t id, const void *_Nonnull input, 
 TelegramRustAnswer telegram_particles_confirm_open(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_particles_confirm_advance(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_particles_confirm_sprites(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-TelegramRustAnswer telegram_particles_gifts(uint64_t id, const void *_Nonnull input, size_t count);
 
 TELEGRAM_RUST_ANSWER(telegram_rain_open);
 uint32_t telegram_rain_draw(uint64_t id, const void *_Nonnull input, size_t count, uint8_t *_Nonnull output, size_t length);
