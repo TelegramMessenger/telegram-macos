@@ -1,11 +1,10 @@
-import ChatPermissions; import PlatformServices
+import PlatformServices
 import FoundationUtils
 import AppAnalytics
 import ChatCore
 import ChatHistoryModel
 import ChatInputPanel
 import ChatMessageContent
-import ColorPalette
 import Foundation
 import ImageDecodeXPC
 import InAppSettings
@@ -13,7 +12,6 @@ import InlineStickerLayer
 import FeatureNavigation
 import InputDataUI
 import InputTextView
-import InputView
 import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
@@ -21,14 +19,12 @@ import LoomUI
 import PreviewSenderRules
 import Strings
 import SwiftSignalKit
-import Colors
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMediaResources
 import TelegramMediaImages
-import TelegramMedia
 import ChatModeTypes
 import TelegramTheme
 import TelegramUtils
@@ -1178,8 +1174,10 @@ private final class PreviewSenderSession {
         if sendingState.payAmount == nil {
             let childAction = AnalyticsDecision(context: analyticsContext, endOnResolve: false, isCurrent: capturePendingAction())
             analyticsMediaJourney?.step(.openPrice)
-            guard let controller = LoomScreens.controller(
+            guard let controller = LoomScreens.open(
                 "media.paidprice", context: context,
+                native: ["analyticsContext": analyticsContext],
+                onClose: { childAction.dismissed() },
                 onResult: { [weak self] result in
                     childAction.resolve {
                         guard let self, !self.pendingActions.isClosed, !self.sent else { return }
@@ -1195,20 +1193,16 @@ private final class PreviewSenderSession {
                             self.analyticsMediaJourney?.step(.applyPrice)
                         }
                     }
-                },
-                onClose: { childAction.dismissed() }
-            ) as? LoomScreenModal else {
+                }
+            ) else {
                 childAction.dismissed()
                 return
             }
-            controller.analyticsContext = analyticsContext
-            controller.screen.analyticsContext = analyticsContext
             let onDeinit = controller.onDeinit
             controller.onDeinit = {
                 onDeinit?()
                 childAction.dismissed()
             }
-            LoomScreens.present(controller, for: context.window)
         } else {
             updateInteractiveState { $0.setPrice(nil) }
             analyticsMediaJourney?.step(.removePrice)
@@ -1241,7 +1235,6 @@ private final class PreviewSenderSession {
             defer { presentation.end() }
             let dimensions = media.dimensions?.size
             let resultAction = self.chat.captureDeferredSendAction()
-            let active = Atomic(value: true)
             let input = URL(fileURLWithPath: first)
             isolatedEditorImage(contentsOf: input) { [weak self] image in
                 guard let self, !self.pendingActions.isClosed, !self.sent, edit.isActive, resultAction.isAvailable, self._urls.contains(url) else {
@@ -1249,27 +1242,42 @@ private final class PreviewSenderSession {
                     return
                 }
                 let size: Value = dimensions.map { [.double($0.width), .double($0.height)] } ?? .null
-                let editor = image.flatMap { image in
-                    LoomScreens.open("avatar.editimage", context: self.context, state: ["fixedSize": size],
-                        native: ["url": input, "image": image, "analyticsContext": self.analyticsContext], style: .alert,
-                        onClose: { _ = active.swap(false); edit.discard() }) { [weak self] result in
-                        if result == "cancelled", edit.cancel(), resultAction.takeIfCurrent() { self?.analyticsMediaJourney?.step(.cancelEditor) }
-                        guard let self, let new = result.fileURL, active.swap(false) else { return }
-                        let presentation = self.analyticsContext.beginPresentation()
-                        defer { presentation.end() }
-                        guard !self.pendingActions.isClosed, !self.sent, edit.apply(), resultAction.takeIfCurrent(), self._urls.contains(url) else { return }
-                        if self.updateCustomPreview(url.path, new.path) { self.analyticsMediaJourney?.step(.applyCover) }
+                guard let image, self.openImageEditor(
+                    state: ["fixedSize": size],
+                    native: ["url": input, "image": image],
+                    edit: edit, action: resultAction, discardOnClose: true,
+                    apply: { session, new in
+                        guard session._urls.contains(url) else { return }
+                        if session.updateCustomPreview(url.path, new.path) { session.analyticsMediaJourney?.step(.applyCover) }
                     }
-                }
-                guard editor != nil else {
+                ) else {
                     edit.discard()
                     self.analyticsMediaJourney?.blocked(.preparation)
                     return
                 }
-                self.editorDisposable.set(ActionDisposable { _ = active.swap(false) })
-                self.analyticsMediaJourney?.step(.openEditor)
             }
         })
+    }
+
+    @discardableResult
+    private func openImageEditor(state: [String: Value], native: [String: Any], edit: PreviewSenderAttachmentEdit, action: ChatDeferredSendAction, discardOnClose: Bool = false, apply: @escaping (PreviewSenderSession, URL) -> Void) -> Bool {
+        let active = Atomic(value: true)
+        let values = native.merging(["analyticsContext": analyticsContext]) { $1 }
+        let editor = LoomScreens.open("avatar.editimage", context: context, state: state, native: values, style: .alert, onClose: {
+            _ = active.swap(false)
+            if discardOnClose { edit.discard() }
+        }) { [weak self] result in
+            if result == "cancelled", edit.cancel(), action.takeIfCurrent() { self?.analyticsMediaJourney?.step(.cancelEditor) }
+            guard let self, let new = result.fileURL, active.swap(false) else { return }
+            let presentation = self.analyticsContext.beginPresentation()
+            defer { presentation.end() }
+            guard !self.pendingActions.isClosed, !self.sent, edit.apply(), action.takeIfCurrent() else { return }
+            apply(self, new)
+        }
+        guard editor != nil else { return false }
+        editorDisposable.set(ActionDisposable { _ = active.swap(false) })
+        analyticsMediaJourney?.step(.openEditor)
+        return true
     }
 
     func removeVideoCover() {
@@ -1360,23 +1368,14 @@ private final class PreviewSenderSession {
                 self.analyticsMediaJourney?.step(.openEditor)
                 LoomScreens.present(editor, for: self.context.window, style: .alert)
             } else {
-                let active = Atomic(value: true)
                 let edits = Atomic<(any Equatable)?>(value: nil)
-                let editor = LoomScreens.open("avatar.editimage", context: self.context,
+                self.openImageEditor(
                     state: ["canCutOut": .bool(self.chat.photoStickerSender != nil), "allowsAnimation": true],
-                    native: ["url": originalUrl, "data": existingData?.unwrap(as: Any.self) as Any, "image": image, "analyticsContext": self.analyticsContext, "edits": edits],
-                    style: .alert, onClose: { _ = active.swap(false) }) { [weak self] result in
-                    if result == "cancelled", edit.cancel(), chatAction.takeIfCurrent() { self?.analyticsMediaJourney?.step(.cancelEditor) }
-                    guard let self, let new = result.fileURL, active.swap(false) else { return }
-                    let editedData = edits.swap(nil)
-                    let presentation = self.analyticsContext.beginPresentation()
-                    defer { presentation.end() }
-                    guard !self.pendingActions.isClosed, !self.sent, edit.apply(), chatAction.takeIfCurrent() else { return }
-                    self.applyEditedImage(new, editedData.map { OpaqueEditedImageData($0) }, for: url)
+                    native: ["url": originalUrl, "data": existingData?.unwrap(as: Any.self) as Any, "image": image, "edits": edits],
+                    edit: edit, action: chatAction
+                ) { session, new in
+                    session.applyEditedImage(new, edits.swap(nil).map { OpaqueEditedImageData($0) }, for: url)
                 }
-                guard editor != nil else { return }
-                self.editorDisposable.set(ActionDisposable { _ = active.swap(false) })
-                self.analyticsMediaJourney?.step(.openEditor)
             }
         }))
     }
@@ -1426,7 +1425,7 @@ private final class PreviewSenderSession {
     }
 
     func showEmoji(anchorId: String, call: LoomCall) {
-        guard let emoji, let view = (call.origin as? LoomView) ?? loomView, view.element(id: anchorId) != nil else { return }
+        guard let emoji, let view = call.ownerScreen?.loomView ?? loomView, view.element(id: anchorId) != nil else { return }
         LoomPopovers.show(emoji, in: view, element: anchorId)
     }
 
@@ -1441,7 +1440,7 @@ private final class PreviewSenderSession {
     }
 
     func openSendMenu(event: String, anchorId: String, entries: [Value], showEffects: Bool, effectsTitle: String, call: LoomCall) {
-        guard let view = (call.origin as? LoomView) ?? loomView, let anchorControl = view.popoverAnchor(id: anchorId) else { return }
+        guard let view = call.ownerScreen?.loomView ?? loomView, let anchorControl = view.popoverAnchor(id: anchorId) else { return }
         guard chat.peer != nil, chat.presentation.slowMode?.hasLocked != true, chat.presentation.state == .normal else { return }
 
         let triggerEvent: PlatformInputEvent?
@@ -2145,7 +2144,7 @@ private final class PreviewSenderSession {
     }
 
     func observeDraft(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
-        if let view = call.origin as? LoomView { attachLoomView(view) }
+        if let view = call.ownerScreen?.loomView { attachLoomView(view) }
         stateUpdate = emit
         publishStateIfReady()
         return { [weak self] in self?.stateUpdate = nil }
