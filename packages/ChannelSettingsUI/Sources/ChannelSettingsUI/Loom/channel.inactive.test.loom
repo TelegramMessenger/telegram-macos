@@ -129,6 +129,11 @@ test "inactive chat choices ask before dismissal" {
     expectCall("ui.unsaved", args: [true])
 }
 
+test "Two days without activity are not zero weeks" {
+    set(data: [...data, "now": 1700172800, "timeZone": "UTC"])
+    expect(activityStatus(["lastActivityDate": 1700000000]) == "2 days ago")
+}
+
 test "a premium user sees the reason instead of the limit" {
     scenario("premium")
     expect(element("_id_text").exists)
