@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import LoomTelegram
 
 public struct PreviewSenderFacts: Encodable {
