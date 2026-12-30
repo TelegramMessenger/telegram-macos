@@ -766,7 +766,7 @@ on peerMenuPicked(id, peerId) {
         calls.mutePeer(peerId, false)
     } else if id == "removeFromCall" || id == "stopCalling" {
         let inCall = () => any(data.callMembers, m => m.peerId == peerId && m.hasState)
-        let asks = id == "removeFromCall" && inCall()
+        let asks = inCall()
         if !asks || (await ui.ask([...removals.question(nil, l10n("AIConversation.ProfileController.RemoveAgent", member.title), l10n("VoiceChat.RemovePeer.Confirm.OK")), "palette": "call"])).ok && inCall() {
             calls.removeFromCall(peerId)
         }
