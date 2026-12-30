@@ -115,11 +115,7 @@ public enum PeerCallChromePrewarm {
         run(dark: dark, environment: environment)
     }
 
-    public static func run(dark: Bool, environment: LoomUIEnvironment? = nil) {
-        run(dark: dark, environment: environment, onLoaded: nil)
-    }
-
-    static func run(dark: Bool, environment: LoomUIEnvironment?, onLoaded: ((LoomScreenController, PeerCallMedia) -> Void)?) {
+    static func run(dark: Bool, environment: LoomUIEnvironment? = nil, onLoaded: ((LoomScreenController, PeerCallMedia) -> Void)? = nil) {
         autoreleasepool {
             _ = try? LoomScreenSource.bundled(id: "call.peer", bundle: .module).bundledDocument()
             LoomMaterialWarmup.warm("dark", dark: dark)

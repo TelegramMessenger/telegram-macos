@@ -353,6 +353,13 @@ test "The context menu offers attached stickers" {
     ]])
 }
 
+test "More and the context menu offer to report a profile photo" {
+    handle("prepareMoreMenu", args: [["protected": true, "report": true]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [["id": "report", "title": "Report", "icon": "menu_report"]]])
+    handle("prepareContextMenu", args: [["report"]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [["id": "report", "title": "Report", "icon": "menu_report"]]], count: 2)
+}
+
 test "the album strip clears the controls in a narrow viewer" {
     scenario("narrow")
     expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("zoomOut").frame.y)
