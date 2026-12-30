@@ -529,7 +529,7 @@ final class WindowsPasteboardTests: XCTestCase {
         let pixels = bytes.dropFirst(3).dropLast()
         let dib = try XCTUnwrap(WindowsClipboardCodec.encodeDIB(width: 2, height: 2, premultipliedRGBA: pixels))
         var expected = makeDIBHeader(size: 40, width: 2, height: 2, bitCount: 32, compression: 0)
-        writeUInt32LE(16, at: 20, in: &expected)
+        expected.replaceSubrange(20..<24, with: littleEndianBytes(16))
         expected.append(contentsOf: [
             0, 0, 0, 0, 255, 0, 255, 1,
             10, 42, 255, 255, 255, 128, 64, 128,
@@ -599,6 +599,9 @@ final class WindowsPasteboardTests: XCTestCase {
             transport.setExternal([])
             XCTAssertEqual(convert(), expected)
         }
+        transport.setExternal([.init(format: .dibV5, data: badMasks), plain])
+        transport.duringRead = { board, _ in board.setExternal([plain]) }
+        XCTAssertNil(try XCTUnwrap(pasteboard.deferredPNG())())
         transport.setExternal([plain, .init(format: .png, data: png24)])
         XCTAssertNil(pasteboard.deferredPNG())
     }
@@ -635,7 +638,7 @@ final class WindowsPasteboardTests: XCTestCase {
         for (offset, value) in [(0, 41), (0, 124), (4, 0), (8, 0), (8, 0x8000_0000),
                                 (4, 8193), (12, 0x0020_0002), (12, 0x0010_0001), (16, 1), (32, 257)] {
             var bad = dib
-            writeUInt32LE(UInt32(value), at: offset, in: &bad)
+            bad.replaceSubrange(offset..<offset + 4, with: littleEndianBytes(UInt32(value)))
             XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(bad), "offset \(offset), value \(value)")
         }
     }
@@ -722,16 +725,12 @@ final class WindowsPasteboardTests: XCTestCase {
                                masks: [UInt32] = [], pixels: [UInt8] = []) -> Data {
         let words: [UInt32] = [UInt32(size), UInt32(bitPattern: width), UInt32(bitPattern: height),
                                1 | UInt32(bitCount) << 16, compression, 0, 0, 0, 0, 0] + masks
-        var prefix = Data(count: words.count * 4)
-        for (index, word) in words.enumerated() { writeUInt32LE(word, at: index * 4, in: &prefix) }
+        let prefix = Data(words.flatMap(littleEndianBytes))
         return prefix + Data(count: max(0, size - prefix.count)) + Data(pixels)
     }
 
-    private func writeUInt32LE(_ value: UInt32, at offset: Int, in data: inout Data) {
-        data[offset] = UInt8(value & 0xFF)
-        data[offset + 1] = UInt8((value >> 8) & 0xFF)
-        data[offset + 2] = UInt8((value >> 16) & 0xFF)
-        data[offset + 3] = UInt8((value >> 24) & 0xFF)
+    private func littleEndianBytes(_ value: UInt32) -> [UInt8] {
+        [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: value >> $0) }
     }
 }
 
