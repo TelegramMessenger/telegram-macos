@@ -2,6 +2,7 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -17,6 +18,13 @@ final class GiftAlbums {
     private let albums: ProfileGiftsCollectionsContext
     private let subscriptions = DisposableDict<Int32>()
     private let jobs = DisposableSet()
+    private let fetching = MetaDisposable()
+    private lazy var pins = PinQueue<StarGiftReference>(fetch: { [weak self] done in
+        guard let self else { return }
+        let list = ProfileGiftsContext(account: engine.account, peerId: page.peerId)
+        fetching.set((list.state |> filter { $0.dataState != .loading } |> take(1) |> map { Optional($0.gifts.filter(\.pinnedToTop).compactMap(\.reference)) }
+            |> timeout(10, queue: .mainQueue(), alternate: .single(nil)) |> deliverOnMainQueue |> afterDisposed { withExtendedLifetime(list) {} }).start(next: done))
+    }, write: { [weak self] in self?.all.updatePinnedToTopStarGifts(references: $0) })
     private var peer: EnginePeer?
     private var items: [StarGiftCollection] = []
     private var states: [Int32: ProfileGiftsContext.State] = [:]
@@ -33,6 +41,7 @@ final class GiftAlbums {
     func start() {
         let user = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: page.peerId))
         jobs.add(subscriptions)
+        jobs.add(fetching)
         jobs.add(combineLatest(queue: .mainQueue(), all.state, user, albums.state, appearanceSignal).startStrict(next: { [weak self] gifts, peer, list, _ in
             guard let self else { return }
             states[-1] = gifts
@@ -153,9 +162,7 @@ final class GiftAlbums {
             page.transfer(gift, active, call) { [weak self] in self?.active.transferStarGift(prepaid: $0, reference: ref, peerId: $1) }
         case .togglePin(let key):
             guard let gift = shown[key], let ref = gift.reference else { break }
-            var pinned = states[-1]?.gifts.filter(\.pinnedToTop).compactMap(\.reference) ?? []
-            if gift.pinnedToTop { pinned.removeAll { $0 == ref } } else { pinned.insert(ref, at: 0) }
-            active.updatePinnedToTopStarGifts(references: pinned)
+            pins.toggle(ref, pin: !gift.pinnedToTop) { [weak self] in if !$0, let self { _ = page.context.sayIfRefused(Signal<Never, Void>.fail(())) } }
         default: return false
         }
         return true

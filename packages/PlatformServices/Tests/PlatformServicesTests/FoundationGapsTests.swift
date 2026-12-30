@@ -69,4 +69,20 @@ final class FoundationGapsTests: XCTestCase {
             XCTAssertEqual(pinnedList(current: c.0, shown: c.1, requested: c.2, newFirst: c.3), c.4)
         }
     }
+
+    func testPinQueueKeepsTwoQuickPinsAndFailsTheRestWhenAWriteIsNotConfirmed() {
+        for applied in [true, false] {
+            var server: [Int] = [], results: [Bool] = []
+            let queue = PinQueue<Int>(attempts: 3, delay: 0.01, fetch: { done in
+                let snapshot = server
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { done(snapshot) }
+            }, write: { list in if applied { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { server = list } } })
+            let finished = expectation(description: "both pins answered")
+            finished.expectedFulfillmentCount = 2
+            for ref in [1, 2] { queue.toggle(ref, pin: true) { results.append($0); finished.fulfill() } }
+            wait(for: [finished], timeout: 5)
+            XCTAssertEqual(results, [applied, applied])
+            XCTAssertEqual(server, applied ? [2, 1] : [])
+        }
+    }
 }

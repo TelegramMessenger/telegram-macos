@@ -172,3 +172,46 @@ public func pinnedList<T: Equatable>(current: [T], shown: [T], requested: [T], n
     let kept = current.filter { !shown.contains($0) || requested.contains($0) }, added = requested.filter { !shown.contains($0) && !current.contains($0) }
     return newFirst ? added + kept : kept + added
 }
+
+public final class PinQueue<Ref: Equatable> {
+    private var waiting: [(Ref, Bool, (Bool) -> Void)] = [], busy = false
+    private let fetch: (@escaping ([Ref]?) -> Void) -> Void, write: ([Ref]) -> Void, attempts: Int, delay: TimeInterval
+
+    public init(attempts: Int = 10, delay: TimeInterval = 1, fetch: @escaping (@escaping ([Ref]?) -> Void) -> Void, write: @escaping ([Ref]) -> Void) {
+        (self.attempts, self.delay, self.fetch, self.write) = (attempts, delay, fetch, write)
+    }
+
+    public func toggle(_ ref: Ref, pin: Bool, done: @escaping (Bool) -> Void) {
+        waiting.append((ref, pin, done))
+        next()
+    }
+
+    private func next() {
+        guard !busy, !waiting.isEmpty else { return }
+        busy = true
+        let (ref, pin, done) = waiting.removeFirst()
+        fetch { [self] current in
+            guard let current else { return finish(false, done) }
+            let list = pinnedList(current: current, shown: pin ? [] : [ref], requested: pin ? [ref] : [], newFirst: true)
+            write(list)
+            confirm(list, attempts, done)
+        }
+    }
+
+    private func confirm(_ list: [Ref], _ left: Int, _ done: @escaping (Bool) -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
+            fetch { [self] current in
+                if current == list { finish(true, done) } else if left > 1, current != nil { confirm(list, left - 1, done) } else { finish(false, done) }
+            }
+        }
+    }
+
+    private func finish(_ confirmed: Bool, _ done: (Bool) -> Void) {
+        done(confirmed)
+        busy = false
+        let rest = confirmed ? [] : waiting
+        if !confirmed { waiting = [] }
+        rest.forEach { $0.2(false) }
+        next()
+    }
+}
