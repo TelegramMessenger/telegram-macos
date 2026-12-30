@@ -27,7 +27,7 @@ ZStack(alignment: .topLeading) {
     .pressOpacity(1)
     .onTap { emit("toggle") }
     .keyframes(opacity: [0, 1], duration: 0.25, curve: "easeOut")
-    .accessibility(l10n("Gallery.PageController.Live"), role: "button")
+    .accessibility(l10n("Gallery.PageController.Live"), role: "button", value: l10n(playing ? "VoiceOver.Common.On" : "VoiceOver.Common.Off"))
     .id("livePhotoBadge")
 }
 .opacity(leaving ? 0 : 1)
