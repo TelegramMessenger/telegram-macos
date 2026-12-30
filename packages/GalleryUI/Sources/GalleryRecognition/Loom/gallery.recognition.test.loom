@@ -84,6 +84,22 @@ test "Translation hides the codes' controls and draws one text per translated bl
     expect(element("translated-0").exists && !element("translated-1").exists)
 }
 
+test "A translation leans with its line in either direction and stays level on a level line" {
+    scenario("slant")
+    expect(abs(translatedItems(state("translation"), size)[0].angle * 180 / 3.141592653589793 - 20) < 0.1)
+    expect(abs(translatedItems(state("translation"), size)[1].angle * 180 / 3.141592653589793 + 20) < 0.1)
+    expect(translatedItems(state("translation"), size)[2].angle == 0 && translatedItems(state("translation"), size)[3].angle == 0)
+}
+
+test "The plate behind a leaning translation keeps the size of its line" {
+    scenario("slant")
+    expect(abs(translatedItems(state("translation"), size)[0].rect[2] - 260) < 0.1 && abs(translatedItems(state("translation"), size)[0].rect[3] - 40) < 0.1)
+    expect(abs(translatedItems(state("translation"), size)[1].rect[2] - 260) < 0.1 && abs(translatedItems(state("translation"), size)[1].rect[3] - 40) < 0.1)
+    expect(abs(translatedItems(state("translation"), size)[2].rect[2] - 260) < 0.1 && abs(translatedItems(state("translation"), size)[2].rect[3] - 40) < 0.1)
+    expect(abs(translatedItems(state("translation"), size)[2].rect[0] - 320) < 0.1 && abs(translatedItems(state("translation"), size)[2].rect[1] - 310) < 0.1)
+    expect(abs(element("translated-4").frame.width - 300) < 0.1 && abs(element("translated-4").frame.height - 60) < 0.1)
+}
+
 test "Recognition progress fills the bottom line and finishing hides it" {
     scenario("progress")
     expect(element("progressLine").frame.width == 405 && element("progressLine").frame.height == 2)
