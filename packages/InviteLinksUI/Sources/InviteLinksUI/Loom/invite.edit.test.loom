@@ -503,3 +503,21 @@ test "adding padding to a clean invite name needs no edit" {
     set(name: " Friends ")
     expect(edits(false, uses).title == nil)
 }
+
+test "spaces added around the name of a link are not an unsaved change" {
+    set(chat: ["id": "100", "kind": "channel", "username": ""], name: "")
+    handle("appear")
+    set(name: "   ")
+    expect(!hasDraft())
+    set(name: " Spring ")
+    expect(hasDraft())
+}
+
+test "spaces added around the name of an opened link are not an unsaved change" {
+    set(clock: 1765800000, invite: ["url": "test-url", "title": "Friends", "approval": false, "joined": 0])
+    handle("appear")
+    set(name: " Friends ")
+    expect(!hasDraft() && edits(false, uses).title == nil)
+    set(name: "Friends 2")
+    expect(hasDraft())
+}
