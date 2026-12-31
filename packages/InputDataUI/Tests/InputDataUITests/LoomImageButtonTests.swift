@@ -11,11 +11,6 @@ final class LoomImageButtonTests: XCTestCase {
     override func setUp() {
         UITestBootstrap.install()
     }
-    private func click(_ loom: LoomView, id: String) throws {
-        loom.updateNow()
-        let el = try XCTUnwrap(loom.element(id: id))
-        if try !XCTUnwrap(loom.visualStyle(ofElement: id)).disabled, let action = el.style.onTap { loom.runtime.perform(action: action, on: el) }
-    }
     func testAnIconKeepsItsSizeWhenTheScreenChangesItsScaleBeforeTheThemeFollows() throws {
         defer { System.updateScaleFactor(2) }
         for scale in [1, 2] as [CGFloat] {
@@ -64,7 +59,12 @@ final class LoomImageButtonTests: XCTestCase {
         XCTAssertEqual(try field().maxX + 10, try cancel().minX)
         XCTAssertGreaterThan(try cancel().width, 0); XCTAssertEqual(try cancel().maxX, 290)
         let point = band.view.convert(CGPoint(x: try cancel().midX, y: try cancel().midY), to: nil)
+        #if os(macOS)
+        band.view.mouseDown(with: UITestBootstrap.event(.mouseDown, in: window, at: point).native()!); XCTAssertEqual(cancelled, 0)
+        band.view.mouseUp(with: UITestBootstrap.event(.mouseUp, in: window, at: point).native()!); XCTAssertEqual(cancelled, 1)
+        #else
         window.mouse(.mouseDown, at: point); XCTAssertEqual(cancelled, 0); window.mouse(.mouseUp, at: point); XCTAssertEqual(cancelled, 1)
+        #endif
         band.view.setFrameSize(NSSize(width: 420, height: 40)); band.view.layoutSubtreeIfNeeded(); band.view.updateNow()
         XCTAssertEqual(try field().minY, 5); XCTAssertEqual(try field().maxX + 10, try cancel().minX)
     }

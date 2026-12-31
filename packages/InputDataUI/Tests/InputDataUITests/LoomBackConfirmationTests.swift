@@ -162,7 +162,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                 let newsSource = try String(contentsOf: LoomTestFixtures.packages.appendingPathComponent("NewsUI/Sources/NewsUI/Loom/news.pane.loom"), encoding: .utf8)
                 let newsPane = try LoomScreenController(.screen(id: "news.pane", bundled: newsSource), environment: environment), chatPane = LoomNavigationHost(LoomScreenHost(), window)
                 chatPane.pushInterceptor = { LoomSkinHost.routePush($0, in: window) }; chatPane.push(newsPane, false)
-                newsPane.set("ready", .bool(true)); newsPane.loomView?.updateNow()
+                newsPane.set("ready", .bool(true)); newsPane.platformView?.updateNow()
                 XCTAssertTrue(chatPane.controller === newsPane, "News pane"); XCTAssertTrue(modal.isClosing, "Dismiss settings")
                 XCTAssertFalse(LoomModals.controllers(in: window).contains { ($0 as? LoomNavigationHost)?.controller === newsPane })
             }
