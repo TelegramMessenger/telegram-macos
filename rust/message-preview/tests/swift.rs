@@ -110,6 +110,49 @@ fn same_as_swift() {
 }
 
 #[test]
+fn a_blank_table_title_falls_back_to_the_cells() {
+    let table = [Text("\u{a0}"), Blocks(&[Text("Name"), Emoji(7, "😀")])];
+    let result = preview(&[First(&table)], true, true);
+    assert_eq!(result.text, "Name 😀");
+    assert_eq!(result.emoji[0].range, 5..7);
+}
+
+#[test]
+fn first_skips_blank_bodies_and_captions() {
+    let body = [Text(" "), Text("\u{a0}")];
+    for blank in ["\t\r\n", "\u{200b}", "\u{200c}", "\u{200d}", "\u{2060}", "\u{feff}"] {
+        let post = [Blocks(&body), Text(blank), Text("Alice")];
+        assert_eq!(preview(&[First(&post)], true, false).text, "Alice");
+    }
+}
+
+#[test]
+fn first_keeps_whitespace_in_real_text_and_the_original_emoji_range() {
+    let caption = [Text("  A\u{a0} "), Emoji(7, "🧑‍💻"), Text("  ")];
+    let choices = [Emoji(1, "\u{200b}"), Concat(&caption), Text("unused")];
+    let blocks = [Text("Go"), First(&choices), Text("End")];
+    let result = preview(&blocks, false, true);
+    assert_eq!(result.text, "Go A\u{a0} 🧑‍💻 End");
+    assert_eq!(result.emoji.len(), 1);
+    assert_eq!(result.emoji[0].file, 7);
+    assert_eq!(result.emoji[0].range, 6..11);
+}
+
+#[test]
+fn first_discards_the_last_blank_alternative_inside_a_list() {
+    let blank = [Text(" "), Emoji(1, "\u{a0}")];
+    let items = [
+        Item { number: None, checked: None, body: First(&blank) },
+        Item { number: None, checked: None, body: Emoji(2, "🚀") },
+    ];
+    let result = preview(&[List { ordered: true, items: &items }], false, true);
+    assert_eq!(result.text, "1. 🚀");
+    assert_eq!(result.emoji.len(), 1);
+    assert_eq!(result.emoji[0].file, 2);
+    assert_eq!(result.emoji[0].range, 3..5);
+}
+
+#[test]
 fn keep_the_whole_crossing_block_without_counting_separators() {
     let line = "x".repeat(139);
     let r = preview(&[Text(&line), Text("y"), Emoji(9, "🙂"), Text("later")], false, true);
