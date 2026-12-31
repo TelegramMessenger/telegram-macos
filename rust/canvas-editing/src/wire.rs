@@ -1,5 +1,5 @@
 use crate::element::{Bubble, Content, Item, Look, Shape, Text, Vector};
-use crate::session::{Ask, Command, Handle, Outcome, Session, Setup, StrokeEffect, Touch, flag};
+use crate::session::{Ask, Command, Handle, Outcome, Session, Setup, StrokeEffect, Touch, flag, topmost};
 use crate::{Color, Element, Tool, ToolSettings};
 use std::sync::Arc;
 
@@ -111,6 +111,15 @@ impl<'a> Reader<'a> {
         })
     }
 
+    fn items(&mut self) -> Option<Vec<Item>> {
+        let count = self.count(ITEM_WORDS)?;
+        let mut items = Vec::with_capacity(count);
+        for _ in 0..count {
+            items.push(self.item()?);
+        }
+        Some(items)
+    }
+
     fn item(&mut self) -> Option<Item> {
         let id = self.id()?;
         let payload = self.word()?;
@@ -145,12 +154,17 @@ pub fn open(input: &[u8]) -> Option<Session> {
     for _ in 0..count {
         touches.push(Touch { number: reader.word()?, action: reader.below(9)? });
     }
-    let count = reader.count(ITEM_WORDS)?;
-    let mut items = Vec::with_capacity(count);
-    for _ in 0..count {
-        items.push(reader.item()?);
-    }
+    let items = reader.items()?;
     reader.words.is_empty().then(|| Session::new(Setup { view, image, settings, max_links, max_reactions, touches, items }))
+}
+
+pub fn hit(input: &[u8], output: &mut [u8]) -> bool {
+    let Some(mut reader) = Reader::new(input) else { return false };
+    let (Some(point), Some(items)) = (reader.pair(), reader.items()) else { return false };
+    let found = topmost(&items, point).filter(|_| reader.words.is_empty());
+    let (Some(index), Some(word)) = (found, output.first_chunk_mut::<8>()) else { return false };
+    *word = (index as u64).to_ne_bytes();
+    true
 }
 
 pub fn command(input: &[u8]) -> Option<Command> {

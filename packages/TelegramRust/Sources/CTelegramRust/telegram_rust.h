@@ -392,6 +392,7 @@ TELEGRAM_RUST_RAW_FILL(telegram_canvas_strokes_marker_stamps);
 TELEGRAM_RUST_RAW_ANSWER(telegram_canvas_session_open);
 TELEGRAM_RUST_RAW_FILL(telegram_canvas_session_step);
 TELEGRAM_RUST_RAW_FILL(telegram_canvas_session_list);
+TELEGRAM_RUST_RAW_FILL(telegram_canvas_session_hit);
 uint32_t telegram_profile_text_pieces(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_shared_links_ranges(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_studio_rank_scores(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
