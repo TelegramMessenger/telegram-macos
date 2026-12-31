@@ -13,7 +13,7 @@ import XCTest
 
 final class StickerPreviewPlacementTests: XCTestCase {
     private func view(_ frame: NSRect) -> LoomView {
-        LoomView(document: Document(nodes: [Node(kind: .spacer)]), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: frame, trust: .app)
+        LoomView(document: Document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: frame, trust: .app)
     }
 
     func testThePreviewGrowsOutOfItsStickerWhereverTheWindowCountsFrom() {

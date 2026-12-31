@@ -13,7 +13,7 @@ final class PortableTextFocusTests: XCTestCase {
     private let nowhere = NSRange(location: NSNotFound, length: 0)
 
     private func makeEditor(in window: PortableWindow) -> (LoomTypesetEditor, LoomView) {
-        let view = LoomView(document: Document(nodes: [Node(kind: .spacer)]), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app), editor = LoomTypesetEditor()
+        let view = LoomView(document: Document(), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app), editor = LoomTypesetEditor()
         editor.attach(to: view)
         window.root.addSubview(view)
         return (editor, view)

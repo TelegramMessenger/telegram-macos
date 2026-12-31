@@ -35,7 +35,7 @@ final class EditableEmojiOverlay {
         }
     }
 
-    private static let document = EditableLoom.document("input.editable.emoji") ?? Document(nodes: [Node(kind: .spacer)])
+    private static let document = EditableLoom.document("input.editable.emoji") ?? Document()
 
     var emojiFrameProvider: ((TextInputTextCustomEmojiAttribute, CGSize, InputViewTheme) -> InputEmojiFrame?)?
 

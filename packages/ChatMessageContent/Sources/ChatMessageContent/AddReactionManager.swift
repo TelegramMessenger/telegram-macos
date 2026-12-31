@@ -75,7 +75,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     private static func document(_ id: String) -> Document {
         if let document = try? LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument() { return document }
         assertionFailure("Missing \(id)")
-        return Document(nodes: [Node(kind: .spacer)])
+        return Document()
     }
 
     private static let panelDocument = document("chat.reactions.panel")

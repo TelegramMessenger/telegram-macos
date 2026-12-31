@@ -171,7 +171,7 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
         editor = LoomTextKitEditor(attributes: attributes, textContainer: container)
         textLayout = MacTextLayout(storage: editor.textStorage, manager: editor.layoutManager, container: container)
         (caretColor, selectionColor) = (PlatformColor(editor.caretColor), PlatformColor(editor.selectionColor))
-        super.init(editor, contents: editor.textStorage, view: LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app, usesContextInk: true))
+        super.init(editor, contents: editor.textStorage, view: LoomView(document: Document(), trust: .app, usesContextInk: true))
         textLayout.editor = self
         view.wantsLayer = true
         editor.acceptsTextServices = false

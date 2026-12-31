@@ -43,7 +43,7 @@ final class ChatListShell {
     private static let bundled: Document = {
         if let document = try? source.bundledDocument() { return document }
         assertionFailure("Missing chatlist.shell")
-        return Document(nodes: [Node(kind: .spacer)])
+        return Document()
     }()
 
     #if DEBUG

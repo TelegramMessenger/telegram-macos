@@ -41,7 +41,7 @@ final class ChatTextLinkHoverTests: ChatUITestCase {
     }
 
     func testThePreviewStartsOnceAndEndsWhenThePointerLeavesTheLink() {
-        let hover = ChatTextLinkHover(), label = makeLabel(), view = LoomView(document: Document(nodes: [.init(kind: .spacer)]), frame: .zero)
+        let hover = ChatTextLinkHover(), label = makeLabel(), view = LoomView(document: Document(), frame: .zero)
         move(hover, over: "first", in: label, view: view)
         wait(1.2)
         XCTAssertEqual(started, ["first"])
@@ -61,7 +61,7 @@ final class ChatTextLinkHoverTests: ChatUITestCase {
     }
 
     func testALeftOrReplacedLinkNeverOpensItsPreview() {
-        let hover = ChatTextLinkHover(), label = makeLabel(), view = LoomView(document: Document(nodes: [.init(kind: .spacer)]), frame: .zero)
+        let hover = ChatTextLinkHover(), label = makeLabel(), view = LoomView(document: Document(), frame: .zero)
         move(hover, over: "first", in: label, view: view)
         hover.cancel()
         var isShown = true

@@ -8,7 +8,7 @@ import XCTest
 final class PeerInfoPatternMountTests: XCTestCase {
     func testPatternMovesBetweenItsMountsAndFollowsTheirSize() throws {
         let own = PeerInfoPatternMount(source: "own"), cover = PeerInfoPatternMount(source: "cover")
-        let host = LoomLayerHost(document: try XCTUnwrap(try? Document(nodes: [Node(kind: .spacer)])), trust: .app, startsSources: false)
+        let host = LoomLayerHost(document: try XCTUnwrap(try? Document()), trust: .app, startsSources: false)
         let element = try XCTUnwrap(host.runtime.root), space = try XCTUnwrap(LoomColorSpace(name: LoomColorSpace.sRGB))
         own.update(element, size: CGSize(width: 180, height: 180), scale: 2, space: space, theme: .light)
         cover.update(element, size: CGSize(width: 400, height: 600), scale: 2, space: space, theme: .light)

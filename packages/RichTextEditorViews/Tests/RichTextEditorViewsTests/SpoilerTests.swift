@@ -75,7 +75,7 @@ final class SpoilerTests: AppKitTestCase {
 @available(macOS 12, *)
 final class SpoilerOverlayTests: AppKitTestCase {
     private final class Effect: SpoilerEffect {
-        let surface = LoomView(document: LoomCore.Document(nodes: [.init(kind: .spacer)]), trust: .app)
+        let surface = LoomView(document: LoomCore.Document(), trust: .app)
         var isRevealed = false
         var updates = 0
         var lines: [CGRect] = []
