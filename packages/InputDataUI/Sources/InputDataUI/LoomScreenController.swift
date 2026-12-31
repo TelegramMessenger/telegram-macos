@@ -913,7 +913,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "peermedia.polls", "peermedia.savedmessages",
         "plugin.details", "plugin.settings", "qr.studio",
         "sidebar.folders", "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
-        "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stats.sections", "storage.usage",
+        "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stats.sections",
         "stories.viewer.chrome", "stories.viewers", "wallet.giftReview",
         "wallet.home", "wallet.send", "webapp.webpage", "calls.groupcall", "poll.new", "poll.newtodo", "peer.info.page", "chat.instant_video_pip", "stars.marketplace.picker", "stars.onchain_offer", "stickers.set",
         "chat.history.unsupported-warning", "chat.history.content-fallback", "chat.history.list.drawn", "chat.agent-glow", "chat.input.rich-draft", "chat.input.rich-draft.readonly", "chat.input.accessory", "chat.input.chips",
