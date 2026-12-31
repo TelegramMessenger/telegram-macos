@@ -674,7 +674,14 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private func peer(_ id: EnginePeer.Id, _ records: LoomAppDataRecords) -> AppDataSignal {
         engine.data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Peer.Presence(id: id)) |> map { peer, presence in
             guard let peer else { return .emptyUpdate }
-            return LoomAppDataUpdate(records.peer(peer, presence: presence), native: [peer._asPeer()])
+            let raw = peer._asPeer()
+            return LoomAppDataUpdate(records.peer(peer, presence: presence) { fields in
+                fields["emojiStatusId"] = raw.emojiStatus.map { .string(String($0.fileId)) }
+                fields["verificationIconId"] = raw.verificationIconFileId.map { .string(String($0)) }
+                if case let .starGift(_, _, _, _, _, innerColor, _, _, _)? = raw.emojiStatus?.content {
+                    fields["emojiStatusGiftColor"] = .int(Int(innerColor))
+                }
+            }, native: [raw])
         }
     }
     func scoped<T: AnyObject>(_ path: ReferenceWritableKeyPath<LoomAppDataAccountBackend, T?>, _ make: @escaping (LoomAppDataAccountBackend) -> T,
