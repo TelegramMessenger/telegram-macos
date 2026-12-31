@@ -114,7 +114,9 @@ public enum QrCard {
         let analyticsContext: AnalyticsContext
 
         var modalSize = CGSize(width: 400, height: 740)
-        let stage = QrStudioBackgroundStage()
+        private var stages: [(run: Int, content: QrStudioBackgroundContent)] = []
+        private var backdrops: [String: QrStudioBackdrop] = [:]
+        private var scene: (key: String, animates: Bool)?
         private var code: QrStudioCode?, codeLink = ""
         private let plane = FrameSource.shared?.register(FrameSourceDescriptor(contentId: "qr/plane", tintable: true)) { done in
             done(LoomAssets.data("PlaneLogoPlain").map { FrameSourceLoaded(data: $0) })
@@ -186,19 +188,6 @@ public enum QrCard {
             self.canEdit = editable
             self.analyticsContext = analyticsContext
 
-            self.stage.makeContent = { [weak self] backdrop in
-                guard let self else { return QrStudioMeshBackgroundView(palette: .fallback) }
-                switch backdrop {
-                case let .color(palette): return QrStudioMeshBackgroundView(palette: palette)
-                case let .emoji(files, palette): return QrStudioEmojiPatternView(context: self.context, files: files, palette: palette)
-                case let .gift(gift): return QrStudioGiftPatternView(context: self.context, gift: gift)
-                }
-            }
-            self.stage.updateContent = { content, backdrop in
-                if case let .emoji(files, _) = backdrop, let content = content as? QrStudioEmojiPatternView {
-                    content.updateFiles(files, at: QrStudioClock.now)
-                }
-            }
             let colors = context.peerNameColors
             let ids = colors.profileDisplayOrder.isEmpty ? colors.profileColors.keys.sorted() : colors.profileDisplayOrder
             profilePalettes = ids.compactMap { id in
@@ -474,12 +463,16 @@ public enum QrCard {
         func makeLayers() -> LoomHostedLayerFactory {
             { [weak self] element in
                 guard let self else { return nil }
-                switch element.style.image {
-                case "qrStudio.stage":
-                    return QrStudioHostedLayer(self.stage.layer) { [weak self] size, scale, _ in
+                let name = element.style.image.split(separator: ":", maxSplits: 3)
+                switch name.first {
+                case "qrStudio.backdrop":
+                    guard name.count == 4, let run = Int(name[1]), let content = self.backdropContent(run: run, reveals: name[2] == "1", key: String(name[3])) else { return nil }
+                    let layer = qrStudioMakeRootLayer(masksToBounds: true)
+                    layer.addSublayer(content.layer)
+                    return QrStudioHostedLayer(layer) { [weak self] size, scale, _ in
                         guard let self, size.width > 0, size.height > 0 else { return }
-                        qrStudioEnsureTopDown(self.stage.layer)
-                        self.stage.layer.contentsScale = scale
+                        qrStudioEnsureTopDown(layer)
+                        layer.contentsScale = scale
                         if self.modalSize != size {
                             self.modalSize = size
                             self.publish(animated: false)
@@ -489,6 +482,38 @@ public enum QrCard {
                     return Bundle.module.url(forResource: "QrStudioNoGifts", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }.map { LottieLoomLayer(name: "qr_studio_no_gifts", data: $0, loops: true, colors: { [] }) }
                 default: return nil
                 }
+            }
+        }
+
+        private func backdropContent(run: Int, reveals: Bool, key: String) -> QrStudioBackgroundContent? {
+            if !reveals {
+                for stage in self.stages where stage.run < run { stage.content.setVisible(false) }
+                self.stages.removeAll { $0.run < run }
+            }
+            if let stage = self.stages.first(where: { $0.run == run }) { return stage.content }
+            let content: QrStudioBackgroundContent
+            switch self.backdrops[key] {
+            case let .color(palette): content = QrStudioMeshBackgroundView(palette: palette)
+            case let .emoji(files, palette): content = QrStudioEmojiPatternView(context: self.context, files: files, palette: palette)
+            case let .gift(gift): content = QrStudioGiftPatternView(context: self.context, gift: gift)
+            case nil: return nil
+            }
+            self.stages.append((run, content))
+            self.updateStages()
+            content.setVisible(self.isVisible)
+            if reveals { content.beginReveal(at: QrStudioClock.now) }
+            return content
+        }
+
+        private func updateStages() {
+            let size = self.modalSize, ink = self.activeInk.platformColor
+            let card = QrStudioPage.card(on: size, showsUsername: !(self.peer.addressName ?? "").isEmpty)
+            qrStudioNoActions {
+                for stage in self.stages { stage.content.layer.frame = CGRect(origin: .zero, size: size) }
+            }
+            for stage in self.stages {
+                stage.content.update(size: size, revealCenter: CGPoint(x: card.midX, y: card.midY))
+                (stage.content as? QrStudioEmojiPatternView)?.templateTintColor = ink
             }
         }
 
@@ -578,7 +603,7 @@ public enum QrCard {
             let visible = screen != nil
             guard self.isVisible != visible else { return }
             self.isVisible = visible
-            self.stage.setVisible(visible)
+            for stage in self.stages { stage.content.setVisible(visible) }
             if visible {
                 self.installTiltMonitor()
                 if temporary { sendEvent?("resumeLink", []) }
@@ -633,13 +658,15 @@ public enum QrCard {
                 self.displayLink = nil
                 return
             }
-            let isFullRate = self.page.isActive || self.stage.isRevealing || self.stage.wantsFullFrameRate
+            let isFullRate = self.page.isActive || self.stages.last?.content.wantsFullFrameRate == true
             guard self.displayLink == nil || self.displayLinkIsFullRate != isFullRate else { return }
             self.displayLink?.invalidate()
             self.displayLinkIsFullRate = isFullRate
             self.displayLink = LoomScreenFrames.shared.link(maxFps: isFullRate ? 60 : 30, { [weak self] _ in
                 guard let self else { return }
-                self.stage.tick(time: QrStudioClock.now, page: self.page)
+                let time = QrStudioClock.now
+                self.page.frame(at: time, in: self.modalSize)
+                for stage in self.stages { stage.content.tick(time: time, page: self.page) }
                 self.updateDisplayLink()
             })
         }
@@ -757,7 +784,6 @@ public enum QrCard {
 
         private func publish(animated: Bool) {
             let size = self.modalSize
-            let animates = animated && self.isRevealed
             let backdrop = self.activeBackdrop
             let ink = self.activeInk
             let codeLink = self.link.isEmpty && self.temporary ? "https://t.me/contact/aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0zC" : self.link
@@ -765,9 +791,13 @@ public enum QrCard {
 
             let card = QrStudioPage.card(on: size, showsUsername: username != nil)
             if self.stagedStyle != nil {
-                self.stage.update(backdrop: backdrop, size: size, revealCenter: CGPoint(x: card.midX, y: card.midY), animated: animates)
-                let inkColor = ink.platformColor
-                self.stage.forEachContent { ($0 as? QrStudioEmojiPatternView)?.templateTintColor = inkColor }
+                if self.scene?.key != backdrop.key {
+                    self.scene = (backdrop.key, animated && self.isRevealed)
+                } else if case let .emoji(files, _) = backdrop, let content = self.stages.last?.content as? QrStudioEmojiPatternView {
+                    content.updateFiles(files, at: QrStudioClock.now)
+                }
+                self.backdrops[backdrop.key] = backdrop
+                self.updateStages()
             }
 
             if self.codeLink != codeLink {
@@ -791,6 +821,8 @@ public enum QrCard {
                 "stillGifts": .bool(context.isLite(.stickers)),
                 "code": self.code.map { .record(["rows": $0.rows, "shape": $0.shape, "logo": .double($0.logoDiameter)]) } ?? .null,
                 "plane": .string(self.plane?.key ?? ""),
+                "backdrop": self.scene.map { .record(["key": .string($0.key), "animated": .bool($0.animates)]) } ?? .null,
+                "revealTime": .double(Double(LoomSkinHost.token("qrReveal", screen: "qr.motion") ?? 900) / 1000.0),
             ]))
             self.updateDisplayLink()
         }

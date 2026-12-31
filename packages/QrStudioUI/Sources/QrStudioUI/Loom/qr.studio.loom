@@ -24,6 +24,7 @@ import "./qr.username.place.loom"
 import "./qr.ink.loom"
 import "./qr.sweep.loom"
 import "./qr.ash.loom"
+import "./qr.wave.loom"
 
 state modalSize = nil
 state screenScale = 2 from theme.scale()
@@ -57,7 +58,9 @@ state data = [
     "gifts": [],
     "stillGifts": false,
     "code": nil,
-    "plane": ""
+    "plane": "",
+    "backdrop": nil,
+    "revealTime": 0.9
 ] from app.cardSurface()
 
 state pill = [
@@ -95,6 +98,8 @@ state appliedStyle = nil
 state appliedLocal = false
 state revealTimer = nil
 state revealed = false
+state scenes = []
+state sceneRun = 0
 state giftsLoaded = false
 state codeRemoveFee = false
 state codeExpires = false
@@ -496,6 +501,7 @@ func syncCode() {
 on change(slot) {
     let choice = [codeRemoveFee, codeExpires]
     if slot == "address" || slot == "data" || slot == "screenScale" { syncUsernameLine() }
+    if slot == "data" { syncScene() }
     if slot == "data" && lastBounceToken == nil { syncCardBounce(false) }
     if style != nil && (slot == "style" || slot == "inventory") {
         applyArtwork(slot == "style" || editedArtwork || artworkKind != "gift")
@@ -570,6 +576,26 @@ func fadeCode(old) {
     codeFadeTimer.cancel()
     codeFade = inkFade(old, cardInk())
     codeFadeTimer = after(0.5) { codeFade = nil }
+}
+
+func settleScene(run) {
+    scenes = map(filter(scenes, scene => scene.run >= run), scene => scene.run == run ? [...scene, "wave": nil] : scene)
+}
+
+func syncScene() {
+    let next = data.backdrop
+    if next != nil && next.key != last(scenes)?.key {
+        let run = sceneRun + 1
+        sceneRun = run
+        let waves = next.animated && count(scenes) > 0
+        let scene = ["run": run, "key": next.key, "wave": waves ? wavePlan([200, cardCenterY()], [400, screenHeight()], data.revealTime ?? 0.9) : nil]
+        if waves {
+            scenes = scenes + [scene]
+            after(data.revealTime ?? 0.9) { settleScene(run) }
+        } else {
+            scenes = [scene]
+        }
+    }
 }
 
 on saveArtwork() { peers.saveShareStyle() }
@@ -921,7 +947,17 @@ component QrCard() {
 }
 
 QrStudioCanvas(color: cardBaseColor()) {
-    Media("qrStudio.stage")
+    ZStack(alignment: .topLeading) {
+        for scene in scenes key scene.run {
+            if scene.wave != nil {
+                QrStudioBackdropWave(plan: scene.wave) {
+                    Media("qrStudio.backdrop:\(scene.run):1:\(scene.key)").fillWidth().fillHeight()
+                }.id("scene-\(scene.run)-wave")
+            } else {
+                Media("qrStudio.backdrop:\(scene.run):0:\(scene.key)").fillWidth().fillHeight().id("scene-\(scene.run)")
+            }
+        }
+    }
         .fillWidth()
         .fillHeight()
         .id("stage")

@@ -477,8 +477,18 @@ component QrStudioCanvas(color) {
 component QrStudioSelectionRing(size, radius, curve, ink) {
     Rect().color(.clear).frame(width: size, height: size).cornerRadius(radius, curve: curve).border(ink, 2)
 }
-component QrStudioRevealMask(side) {
-    Rect().frame(width: side, height: side).gradient(type: "radial", colors: ["#ffffffff", "#ffffffff", "#ffffff00"], stops: [0, 0.72, 1], start: [0.5, 0.5], end: [1, 1])
+component QrStudioBackdropWave(plan) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) { content }.fillWidth().fillHeight().mask {
+            Rect().fillWidth().fillHeight()
+                .gradient(type: "radial", colors: ["#ffffffff", "#ffffffff", "#ffffff00"], stops: last(plan.edge), start: plan.start, end: plan.edgeEnd)
+                .keyframes(gradientStops: plan.edge, duration: plan.duration, curve: "linear")
+        }
+        Rect().fillWidth().fillHeight()
+            .gradient(type: "radial", colors: ["#ffffff00", "#ffffff80", "#ffffff00"], stops: last(plan.ring), start: plan.start, end: plan.ringEnd)
+            .opacity(0).blend("plusL")
+            .keyframes(opacity: plan.glow, gradientStops: plan.ring, duration: plan.duration, curve: "linear")
+    }.fillWidth().fillHeight()
 }
 component QrStudioGiftGradient(colors, side) {
     Circle().gradient(colors: colors, type: "radial").frame(width: side, height: side)

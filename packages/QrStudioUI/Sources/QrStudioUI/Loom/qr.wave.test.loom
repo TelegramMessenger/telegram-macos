@@ -1,0 +1,10 @@
+test "the background wave covers the far corner and its feather, the ring goes dark" {
+    expect(count(wavePlan([100, 100], [400, 500], 0.9).edge) == 31 && count(wavePlan([100, 100], [400, 500], 0.9).ring) == 31 && wavePlan([100, 100], [400, 500], 0.9).duration == 0.9)
+    expect(wavePlan([100, 100], [400, 500], 0.9).start == [0.25, 0.2])
+    expect(abs(wavePlan([100, 100], [400, 500], 0.9).edgeEnd[0] - 1.675) < 0.00001 && abs(wavePlan([100, 100], [400, 500], 0.9).edgeEnd[1] - 1.34) < 0.00001)
+    expect(abs(wavePlan([100, 100], [400, 500], 0.9).ringEnd[0] - (100 + 547) / 400) < 0.00001)
+    expect(last(wavePlan([100, 100], [400, 500], 0.9).edge)[2] == 1 && abs(last(wavePlan([100, 100], [400, 500], 0.9).edge)[1] - 500 / 570) < 0.00001)
+    expect(last(wavePlan([100, 100], [400, 500], 0.9).ring)[2] == 1 && abs(last(wavePlan([100, 100], [400, 500], 0.9).ring)[1] - 535 / 547) < 0.00001)
+    expect(first(wavePlan([100, 100], [400, 500], 0.9).edge)[2] < 0.0001 && first(wavePlan([100, 100], [400, 500], 0.9).glow) == 0 && abs(last(wavePlan([100, 100], [400, 500], 0.9).glow)) < 0.00001)
+    expect(max(wavePlan([100, 100], [400, 500], 0.9).glow) > 0.99)
+}
