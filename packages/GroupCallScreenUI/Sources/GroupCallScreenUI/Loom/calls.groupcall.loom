@@ -330,6 +330,12 @@ func captionLines(call, members) = call.captionStatus == "active" ? map(call.cap
 
 func messageStyle() = ["bold": ["weight": "bold"], "code": ["code": true, "color": "accent"], "pre": ["code": true], "link": ["color": "accent"], "quote": [:]]
 func messageRuns(m) = entities.spans(m.text, m.entities, messageStyle())
+func messageEmojiKey(message, fileId) = call.reactionFrames[fileId] ?? call.messageFrames[message][fileId]
+func callEmojiSource(key, mode) = key == nil ? "" : "frames:" + key + ":" + mode + ":tint"
+func messageEmojiSpan(message, span) {
+    let key = span.emoji == nil ? nil : messageEmojiKey(message, span.emoji)
+    return key == nil ? span : mergeRecord(span, ["emoji": callEmojiSource(key, "once:end=last")])
+}
 func messageReaction(m) = m.entityCount == 1 && count(messageRuns(m)) == 1 ? messageRuns(m)[0].emoji : nil
 func messageFacts(m) = mergeRecord(m, ["reactionFileId": messageReaction(m), "isReaction": messageReaction(m) != nil])
 
@@ -894,7 +900,7 @@ on playerControlsIdle() {
     }
 }
 
-func reactionEffectName(f) = f.custom ? "effect:" + f.fileId : (f.effectFileId != nil ? "around:" + f.effectFileId : "")
+func reactionEffectName(f) = f.custom ? "effect:" + f.fileId : callEmojiSource(call.reactionFrames[f.effectFileId], "once:end=first")
 
 func flyNewReactions() {
     if count(reactionFlights) > 0 {
@@ -906,7 +912,7 @@ func flyNewReactions() {
                     let f = flights[i]
                     flights = removeAt(flights, i)
                     landingReactions = landingReactions + [["id": m.id, "effect": reactionEffectName(f), "size": f.custom ? 160 : 80]]
-                    effects.fly("sticker:" + f.fileId, f.from, "message-text-" + m.id, ["size": 26, "then": "reactionLanded"])
+                    effects.fly(callEmojiSource(messageEmojiKey(m.id, f.fileId), "still"), f.from, "message-text-" + m.id, ["size": 26, "then": "reactionLanded"])
                 }
             }
         }
@@ -1652,7 +1658,7 @@ func messageRow(m) {
     let author = dotted(m.authorName, 30)
     let inline = author != "" && !m.isReaction
     return mergeRecord(m, ["authorName": author, "inlineAuthor": inline,
-        "spans": (inline ? [["text": author + " ", "weight": "medium"]] : []) + messageRuns(m)])
+        "spans": (inline ? [["text": author + " ", "weight": "medium"]] : []) + map(messageRuns(m), s => messageEmojiSpan(m.id, s))])
 }
 
 func messageRows(messages) = map(messages, m => messageRow(m))

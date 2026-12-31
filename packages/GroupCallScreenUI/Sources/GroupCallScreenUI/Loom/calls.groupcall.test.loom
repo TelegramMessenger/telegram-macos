@@ -2776,6 +2776,25 @@ test "a sent reaction flies once to the next outgoing message with its file and 
     expect(count(state("reactionFlights")) == 1)
 }
 
+test "call messages keep the reaction ID and render their registered emoji once" {
+    set(call: ["reactionFrames": ["77": "builtin"], "messageFrames": ["6": ["77": "earlier", "78": "custom"]]])
+    set(call: mergeRecord(call, ["messages": [["id": "6", "authorName": "", "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]]]))
+    expect(messageFacts(call.messages[0]).reactionFileId == "77")
+    expect(messageRow(messageFacts(call.messages[0])).spans[0].emoji == "frames:builtin:once:end=last:tint")
+    set(call: mergeRecord(call, ["messages": [["id": "6", "authorName": "", "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "78"]]]]]))
+    expect(messageFacts(call.messages[0]).reactionFileId == "78")
+    expect(messageRow(messageFacts(call.messages[0])).spans[0].emoji == "frames:custom:once:end=last:tint")
+    expect(messageEmojiSpan("6", ["text": "x", "weight": "bold"]).weight == "bold")
+}
+
+test "call reaction flights use the first frame and builtin bursts return to it" {
+    set(call: ["reactionFrames": ["88": "around"], "messageFrames": ["6": ["77": "flight"]]])
+    expect(callEmojiSource(messageEmojiKey("6", "77"), "still") == "frames:flight:still:tint")
+    expect(reactionEffectName(["fileId": "77", "effectFileId": "88", "custom": false]) == "frames:around:once:end=first:tint")
+    expect(reactionEffectName(["fileId": "77", "custom": true]) == "effect:77")
+    expect(reactionEffectName(["fileId": "77", "custom": false]) == "")
+}
+
 test "at most eight reactions wait for their messages" {
     handle("reactionSent", args: ["0", [0, 0, 26, 26], nil, false])
     handle("reactionSent", args: ["1", [0, 0, 26, 26], nil, false])
