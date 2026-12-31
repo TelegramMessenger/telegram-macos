@@ -46,6 +46,70 @@ fn the_rule_with_the_most_weight_wins() {
 }
 
 #[test]
+fn a_rule_may_name_the_elements_around() {
+    let body = |rules: &str| {
+        let rect = "<rect class='e' fill='red'/>";
+        format!("<style>{rules}</style><g class='a x' id='d'><g class='b'><g>{rect}</g></g></g>")
+    };
+    for (rules, expected) in [
+        (".a rect{fill:blue}", BLUE),
+        ("#d .b\n\t.e{fill:blue}", BLUE),
+        ("svg>g.a.x#d > .b>g> *{fill:blue}", BLUE),
+        (".a > g rect{fill:blue}", BLUE),
+        (".a g>.e{fill:blue}.b .e{fill:lime}.e{fill:lime}", BLUE),
+        ("#d *{fill:blue}.a .b .e{fill:lime}", BLUE),
+        (".a .e{fill:lime}.b .e{fill:blue}", BLUE),
+        (".a>.e{fill:lime}.b .a .e{fill:lime}g g g g .e{fill:lime}rect .e{fill:lime}.a.b .e{fill:lime}", RED),
+        (">.e{fill:lime}.a> >.e{fill:lime}.e>{fill:lime}.a+.e{fill:lime}.a:hover .e{fill:lime}", RED),
+    ] {
+        assert_eq!(fill(&body(rules)), Ink::Tint(expected), "{rules}");
+    }
+}
+
+#[test]
+fn rules_for_a_linked_element_end_at_the_link() {
+    for (selector, expected) in [
+        (".b path", BLUE),
+        ("#b>path", BLUE),
+        ("g path", BLUE),
+        ("path", BLUE),
+        (".a path", RED),
+        (".a>.b>path", RED),
+        ("defs path", RED),
+        (".c path", RED),
+    ] {
+        let file = format!(
+            "<svg width='9' height='9'><style>{selector}{{fill:blue}}</style><defs><g class='a'>\
+            <g class='b' id='b'><path d='M0 0H9V9H0' fill='red'/></g></g></defs><use class='c' href='#b'/></svg>"
+        );
+        let image = ColorPicture::read(file.into_bytes()).and_then(|picture| picture.image(1.0)).expect("an image");
+        assert_eq!(image.pixels[..4], expected.map(|part| (part * 255.0) as u8), "{selector}");
+    }
+}
+
+#[test]
+fn inherit_brings_back_the_look_of_the_element_around() {
+    let read = |rules: &str| {
+        let rect = "<rect fill='red' stroke='red' font-size='3'/>";
+        let tree =
+            tree(&format!("<style>{rules}</style><g class='a' fill='blue' font-size='9'><g class='b'>{rect}</g></g>"));
+        let look = look(&tree, 4);
+        (look.fill.ink, look.stroke.map(|paint| paint.ink), look.font_size)
+    };
+    let blue = Ink::Tint(BLUE);
+    for (rules, expected) in [
+        (".a rect{fill:none;stroke:tan}.a .b rect{fill:inherit;stroke:none}", (blue, Some(Ink::None), 3.0)),
+        (
+            "rect{fill:lime!important}.b rect{fill:INHERIT!important;stroke:inherit;font-size:inherit}",
+            (blue, None, 9.0),
+        ),
+        (".b rect{fill:inherit}.a .b rect{fill:lime}", (Ink::Tint(LIME), Some(Ink::Tint(RED)), 3.0)),
+    ] {
+        assert_eq!(read(rules), expected, "{rules}");
+    }
+}
+
+#[test]
 fn a_style_wins_over_rules_that_are_not_important() {
     let body =
         |style: &str| format!("<style>#c{{fill:lime;stroke:tan!important}}</style><rect id='c' style='{style}'/>");
@@ -114,16 +178,19 @@ fn what_is_too_large_is_refused() {
 
 #[test]
 fn no_declarations_are_given_over_the_limit() {
-    let tree = tree("<style>.a{fill:red}</style><rect class='a'/>");
-    let mut asked = Vec::new();
-    let ask = |cost| {
-        asked.push(cost);
-        true
-    };
-    assert!(tree.declarations(2, ask).is_some());
-    assert_eq!(asked, [14, 8, 18]);
-    for refused in asked {
-        assert!(tree.declarations(2, |cost| cost != refused).is_none());
+    for (selector, costs) in [(".a", &[14, 8, 18][..]), (".b .a", &[14, 8, 18, 8])] {
+        let tree = tree(&format!("<style>{selector}{{fill:red}}</style><g class='b'><rect class='a'/></g>"));
+        let mut asked = Vec::new();
+        let ask = |cost| {
+            asked.push(cost);
+            true
+        };
+        assert!(tree.declarations(3, ask).is_some());
+        assert_eq!(asked, costs);
+        for refused in 0..costs.len() {
+            let mut places = 0..;
+            assert!(tree.declarations(3, |_| places.next() != Some(refused)).is_none());
+        }
     }
 }
 

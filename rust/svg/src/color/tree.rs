@@ -215,7 +215,16 @@ impl Tree {
         self.element(link.strip_prefix(b"#")?)
     }
 
-    pub fn declarations(&self, index: usize, mut allows: impl FnMut(usize) -> bool) -> Option<Cow<'_, [Declaration]>> {
+    pub fn declarations(&self, index: usize, allows: impl FnMut(usize) -> bool) -> Option<Cow<'_, [Declaration]>> {
+        self.declarations_below(0, index, allows)
+    }
+
+    pub(super) fn declarations_below(
+        &self,
+        top: usize,
+        index: usize,
+        mut allows: impl FnMut(usize) -> bool,
+    ) -> Option<Cow<'_, [Declaration]>> {
         let element = &self.elements[index];
         if !allows(element.cost as usize) {
             return None;
@@ -243,8 +252,7 @@ impl Tree {
         if !allows(classes.len() * COST_OF_A_CLASS) {
             return None;
         }
-        let id = self.attribute(index, Name::Id);
-        let bodies = self.rules.of(&self.texts, self.text_of(index), id, &classes, allows)?;
+        let bodies = self.rules.of(&self.texts, self, top, index, &classes, allows)?;
         Some(self.cascade(index, own, bodies.iter().copied()))
     }
 
