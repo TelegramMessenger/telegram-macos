@@ -1,7 +1,7 @@
 import Foundation
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomPlugins
 import LoomTelegramAPI
 import TelegramRust

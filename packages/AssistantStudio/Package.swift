@@ -15,7 +15,7 @@ let studioCore: Target = .target(name: "StudioCore", dependencies: [
     .product(name: "LoomAssetWire", package: "Loom"),
     .product(name: "LoomAudioPayload", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
-    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomModelPayload", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
@@ -25,12 +25,12 @@ let studioCore: Target = .target(name: "StudioCore", dependencies: [
 
 let studioCoreTests: Target = .testTarget(name: "StudioCoreTests", dependencies: [
     "StudioCore",
-    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
 ], linkerSettings: [windowsStack])
 
 let studioStack: [Target.Dependency] = [
-    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomTools", package: "Loom"),
