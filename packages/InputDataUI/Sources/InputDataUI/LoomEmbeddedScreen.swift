@@ -68,20 +68,19 @@ public final class LoomEmbeddedScreen {
         if let slot = resolved.document.meta["heightState"]?.asString { initialState[slot] = .int(Int(frame.height)) }
 
         let accountContext = account as? LoomUIContextProviding
-        let hosted = LoomApplicationPage(id: source.id, document: resolved.document, context: source.viewContext(base, document: resolved.document, origin: resolved.origin, libraries: libraries, resolver: resolver), initialState: initialState, frame: frame, images: images ?? accountContext?.loomImages, media: LoomScreens.media(media, fallback: accountContext?.loomMedia), layers: layers, trust: source.trust(for: resolved.origin, resolver: resolver), hostTextRegistry: hostTextRegistry, mountsPlatformView: mountsPlatformView)
+        let hosted = LoomApplicationPage(id: source.id, document: resolved.document, context: source.viewContext(base, document: resolved.document, origin: resolved.origin, libraries: libraries, resolver: resolver), initialState: initialState, frame: frame, images: images ?? accountContext?.loomImages, media: LoomScreens.media(media, fallback: accountContext?.loomMedia), mediaMeasure: mediaMeasure, layers: layers, trust: source.trust(for: resolved.origin, resolver: resolver), hostTextRegistry: hostTextRegistry, mountsPlatformView: mountsPlatformView)
         let view = hosted.view
         guard hosted.platformView != nil, view != nil || hosted.page != nil else { return nil }
         (application, legacyView, self.account) = (hosted, view, account)
         Self.live.add(self)
         if let view {
             view.adoptBacking(of: nil)
-            if let mediaMeasure { view.mediaMeasure = mediaMeasure }
-            view.applyScreenDefaults(from: resolved.document)
             view.hostedViewsFollowScroll = true
-            view.shouldScroll = { [weak self, weak view] event in
-                if (view?.window as? HandlerWindow)?.inLiveSwiping == true { return false }
-                return event.platformEvent.flatMap { self?.externalScroll?($0) } != true
-            }
+        }
+        platformView.applyScreenDefaults(from: resolved.document)
+        platformView.shouldScroll = { [weak self] event in
+            if (self?.platformView.window as? HandlerWindow)?.inLiveSwiping == true { return false }
+            return event.platformEvent.flatMap { self?.externalScroll?($0) } != true
         }
 
         appearanceDisposable.set((appearance |> deliverOnMainQueue).start(next: { [weak self] appearance in

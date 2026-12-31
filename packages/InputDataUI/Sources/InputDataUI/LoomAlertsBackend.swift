@@ -121,7 +121,7 @@ enum LoomAlertsBackend {
         controller.loadViewIfNeeded(CGRect(origin: .zero, size: maxSize))
         guard let view = controller.platformView else { request.closed?(); return nil }
         controller.viewDidResized(maxSize); view.updateNow()
-        guard let measured = view.pageRect(id: "toast").flatMap({ $0.isEmpty ? nil : $0.size }) ?? controller.loomView?.measurePage(in: maxSize) else { request.closed?(); return nil }
+        let measured = view.pageRect(id: "toast").flatMap { $0.isEmpty ? nil : $0.size } ?? view.measurePage(in: maxSize)
         let size = CGSize(width: ceil(measured.width), height: ceil(measured.height))
         controller.view.setFrameSize(size)
         let notice = NoticeModal(controller, size: size, clickable: request.button != nil || request.callback != nil); modal = notice

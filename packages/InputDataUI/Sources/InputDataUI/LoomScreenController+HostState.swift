@@ -22,7 +22,7 @@ extension LoomScreenController {
     private var focusSlot: String? { meta["focusState"]?.asString }
     private var pressFocusSlot: String? { meta["pressFocusState"]?.asString }
 
-    private func writeHostState(_ slot: String, _ value: Value) {
+    func writeHostState(_ slot: String, _ value: Value) {
         if isLoaded(), slotValue(slot) != value { set(slot, value) }
     }
 
@@ -34,7 +34,7 @@ extension LoomScreenController {
     }
 
     func syncInsetsState() {
-        guard let slot = meta["insetsState"]?.asString, let scroll = loomView?.firstScroll() else { return }
+        guard let slot = meta["insetsState"]?.asString, let scroll = platformView?.pageScroll else { return }
         writeHostState(slot, .record(["top": .double(Double(scroll.contentInsetTop)), "bottom": .double(Double(scroll.contentInsetBottom))]))
     }
 

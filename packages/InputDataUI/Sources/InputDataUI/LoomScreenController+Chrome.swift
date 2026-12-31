@@ -153,9 +153,9 @@ extension LoomScreenController {
         handle(name, arguments)
         loomMenuAnchor = nil
     }
-    public func passKey() { loomView?.passEvent() }
+    public func passKey() { platformView?.passEvent() }
     func runKey(_ name: String, send: Bool = false) -> Bool {
-        guard takesKeys, let view = loomView else { return false }
+        guard takesKeys, let view = platformView else { return false }
         if view.fieldKey(name, send: send) { return true }
         let event = Platform.current.input.currentEvent
         return view.handleTaking("key", [.string(name), LoomView.keyModifiers(event?.modifiers ?? []), .bool(event?.isARepeat ?? false)])
@@ -165,7 +165,7 @@ extension LoomScreenController {
         if let previous = swipeHandlerWindow, previous !== window { previous.remove(.swipe, of: self) }
         swipeHandlerWindow = window
         window.set(.swipe, with: self, priority: .modal) { [weak self] event in
-            guard let self, let direction = Self.swipeDirection(deltaX: event.deltaX), let view = self.loomView else { return .rejected }
+            guard let self, let direction = Self.swipeDirection(deltaX: event.deltaX), let view = self.platformView else { return .rejected }
             return view.handleTaking("swipe", [.int(direction)]) ? .invoked : .rejected
         }
     }
@@ -198,7 +198,7 @@ extension LoomScreenController {
         keyHandlerWindow = window
         for (key, name) in installedNavigationKeys {
             window.set(key, nil, with: self, priority: .modal, LoomModals.pageKey(in: window, of: self) { [weak self] _ in
-                guard let self, let view = self.loomView else { return .rejected }
+                guard let self, let view = self.platformView else { return .rejected }
                 if view.reservesNavigationKey(name) { return .invokeNext }
                 if self.runKey(name) { return .invoked }
                 return view.keyFieldTakes(key.rawValue) ? .invokeNext : .rejected
