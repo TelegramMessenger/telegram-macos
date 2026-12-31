@@ -256,10 +256,10 @@ enum ModalAlertHostBackend {
         }
         func apply(_ region: ModalAlertData.LoomRegion) {
             var dirty = false; let ctx = region.account as? LoomUIContextProviding, imgs = region.images ?? ctx?.loomImages
-            if screen.view.images !== imgs { screen.view.images = imgs; dirty = true }
-            if region.media != nil || hadMedia { screen.view.media = LoomScreens.media(region.media, fallback: ctx?.loomMedia); hadMedia = region.media != nil; dirty = true }
-            if region.mediaMeasure != nil || hadMediaMeasure { screen.view.mediaMeasure = region.mediaMeasure; hadMediaMeasure = region.mediaMeasure != nil; dirty = true }
-            if region.layers != nil || hadLayers { screen.view.hostedLayers = region.layers; hadLayers = region.layers != nil; dirty = true }
+            if screen.platformView.images !== imgs { screen.platformView.images = imgs; dirty = true }
+            if region.media != nil || hadMedia { screen.platformView.media = LoomScreens.media(region.media, fallback: ctx?.loomMedia); hadMedia = region.media != nil; dirty = true }
+            if region.mediaMeasure != nil || hadMediaMeasure { screen.platformView.mediaMeasure = region.mediaMeasure; hadMediaMeasure = region.mediaMeasure != nil; dirty = true }
+            if region.layers != nil || hadLayers { screen.platformView.hostedLayers = region.layers; hadLayers = region.layers != nil; dirty = true }
             for k in appliedState.keys where region.state[k] == nil { screen.view.set(k, .null); dirty = true }
             for (k, v) in region.state where appliedState[k] != v { screen.view.set(k, v); dirty = true }
             appliedState = region.state; screen.onEvent = region.onEvent; if dirty { screen.platformView.updateNow() }
