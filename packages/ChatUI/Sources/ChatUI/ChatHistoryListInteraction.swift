@@ -6,7 +6,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramCore

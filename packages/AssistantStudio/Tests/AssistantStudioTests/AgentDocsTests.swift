@@ -82,10 +82,10 @@ final class AgentDocsTests: XCTestCase {
     }
 
     func testExamplesExtractionLookupAndSize() throws {
-        let source = "import navigate\nstate rows = nil from chats.dialogRows()\non open(id) { navigate.chat(id) }\nScreen { Card { Row(id: \"a\") { RowTitle(text: \"A\") }.transition(\"softGrow\").glass(radius: 10); Text(\"\\(count)\").counter() } }"
+        let source = "import navigate\nstate rows = nil from chats.folders()\non open(id) { navigate.chat(id) }\nScreen { Card { Row(id: \"a\") { RowTitle(text: \"A\") }.transition(\"softGrow\").glass(radius: 10); Text(\"\\(count)\").counter() } }"
         let vocabulary = LoomScreenExampleVocabulary(components: ["Screen", "Card", "Row", "RowTitle", "Text"], libraries: ["navigate", "chats"])
         let keys = Set(LoomScreenExamples.uses(in: source, vocabulary: vocabulary).map(\.key))
-        for key in ["navigate.chat", "chats.dialogRows", "on open", "Screen", "Card", "Row", "RowTitle", "Text", ".transition", ".glass", ".counter"] {
+        for key in ["navigate.chat", "chats.folders", "on open", "Screen", "Card", "Row", "RowTitle", "Text", ".transition", ".glass", ".counter"] {
             XCTAssertTrue(keys.contains(key), key)
         }
         XCTAssertFalse(keys.contains(".rows") || keys.contains(".chat"))
@@ -130,7 +130,7 @@ final class AgentDocsTests: XCTestCase {
         let themes: [(name: String, theme: LoomTheme)] = [("Day", .light), ("Night", .dark)]
         let okSource = """
         import chats
-        state rows = nil from chats.dialogRows()
+        state rows = nil from chats.folders()
         Screen {
             SectionGap()
             Header(text: "Section")
@@ -156,10 +156,10 @@ final class AgentDocsTests: XCTestCase {
         XCTAssertEqual(first(["sequence": [["value": "a"], ["value": "b"]]]), .string("a"))
         XCTAssertEqual(first(["publish": [["value": 1, "delayMs": 10]]]), .int(1))
         XCTAssertNil(first(["error": "offline"]))
-        let doc = try LoomCompilation.document("import chats\nstate rows = nil from chats.dialogRows()\nstate other = 1\nScreen { Text(\"x\") }",
+        let doc = try LoomCompilation.document("import chats\nstate rows = nil from chats.folders()\nstate other = 1\nScreen { Text(\"x\") }",
                                                prelude: LoomPrelude.telegram, libraries: LoomDesignReview.offlineLibraries(), trust: .app)
         var scenario = LoomScenario()
-        scenario.libraries = ["chats.dialogRows": Value(json: ["value": ["a", "b"]])]
+        scenario.libraries = ["chats.folders": Value(json: ["value": ["a", "b"]])]
         scenario.state = ["other": .int(2)]
         let state = LoomDesignReview.mockState(doc, scenario: scenario)
         XCTAssertEqual(state["rows"], Value(json: ["a", "b"]))

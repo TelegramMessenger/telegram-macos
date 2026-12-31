@@ -18,7 +18,7 @@ import TelegramIconsTheme
 @testable import TelegramThemeShare
 import Colors; import FoundationUtils
 import LoomNavigation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomCompiler
 import LoomUI
 

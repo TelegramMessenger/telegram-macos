@@ -1,6 +1,6 @@
 import Foundation
 import LockdownMode
-import LoomCore
+import LoomApp; import LoomCore
 import TelegramTheme
 import WidgetRenderXPC
 import WidgetSandbox

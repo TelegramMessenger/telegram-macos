@@ -320,6 +320,7 @@ dependencies = [
  "loom-gltf",
  "loom-mockups",
  "loom-model-payload",
+ "loom-motion",
  "loom-numbers",
  "loom-regex",
  "loom-render",
@@ -493,10 +494,6 @@ dependencies = [
  "telegram-characters",
  "telegram-host-names",
 ]
-
-[[package]]
-name = "telegram-clipboard-pictures"
-version = "0.1.0"
 
 [[package]]
 name = "telegram-compact-rows"
@@ -1110,7 +1107,6 @@ dependencies = [
  "telegram-chat-position",
  "telegram-clipboard-format",
  "telegram-clipboard-links",
- "telegram-clipboard-pictures",
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",
@@ -1228,7 +1224,6 @@ dependencies = [
  "telegram-webp-writer",
  "telegram-widget-render-wire",
  "telegram-windows-capture-devices",
- "telegram-windows-clipboard",
  "telegram-windows-sound",
  "telegram-zip-archive",
  "update-delta",
@@ -1460,14 +1455,6 @@ name = "telegram-windows-capture-devices"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
-]
-
-[[package]]
-name = "telegram-windows-clipboard"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
- "telegram-export-text",
 ]
 
 [[package]]

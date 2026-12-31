@@ -2287,11 +2287,11 @@ int main(int argc, char **argv) {
         self.assertFalse(entry.exists())
 
     def test_the_start_entry_the_app_writes_is_the_one_uninstall_removes(self):
-        source = (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux/DesktopAutostart.swift").read_text("utf-8")
-        self.assertEqual(re.search(r'static let name = "([^"]+)"', source).group(1), package.AUTOSTART_ENTRY)
+        source = (REPOSITORY / "packages/TelegramHost/Sources/TelegramDesktop/Launcher.swift").read_text("utf-8")
+        self.assertEqual(re.search(r'autostartEntry = "([^"]+)"', source).group(1), package.AUTOSTART_ENTRY)
 
     def test_the_list_of_entries_to_remove_holds_every_entry_the_app_writes(self):
-        sources = "".join(path.read_text() for path in (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux").glob("*.swift"))
+        sources = "".join(path.read_text() for path in (REPOSITORY / "packages/TelegramHost/Sources/TelegramDesktop").glob("*.swift"))
         written = set(re.findall(r'"(org\.telegram\.[A-Za-z]+\.desktop)"', sources))
         written.add(re.search(r'"(org\.telegram\.LinkHandler)\.\\\(scheme\)\.desktop"', sources).group(1) + ".tg.desktop")
         self.assertEqual(written, set(package.OWN_ENTRIES))

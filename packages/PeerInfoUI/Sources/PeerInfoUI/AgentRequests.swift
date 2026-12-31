@@ -33,8 +33,6 @@ extension AgentIconDelivery: LoomPageBackend {
         return (updates |> deliverOnMainQueue |> afterDisposed { withExtendedLifetime(context) {} }).start(next: { emit(LoomAppDataUpdate($0)) }).dispose
     }
 
-    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard [.configureAgent, .connectAgent].contains(write.operation) else { return false }
         let context = backend.agentSettings, state = context.state |> take(1) |> castError(EngineAgentError.self)

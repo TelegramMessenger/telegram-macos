@@ -6,7 +6,7 @@ import TelegramContext
 import InlineStickerLayer
 import TelegramMediaImages
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 
 final class PeerInfoLoomRowsImages: LoomImageSource {

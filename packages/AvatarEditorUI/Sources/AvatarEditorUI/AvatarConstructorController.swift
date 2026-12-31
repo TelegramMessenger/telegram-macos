@@ -3,7 +3,7 @@ import FeatureNavigation
 import Foundation
 import InlineStickerLayer
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit

@@ -187,10 +187,10 @@ final class LeakTests: XCTestCase {
         }
 
         try assertViewFreed("state revealed = false\nZStack { Rect().frame(width: 200, height: 120) ZStack { Rect().frame(width: 80, height: 30).cornerRadius(15) }.particles(style: \"spoiler\", revealed: revealed).fillWidth().fillHeight().id(\"d\") }", prelude: nil) { v, _ in
+            let page = try XCTUnwrap(v.rustPage)
+            let dust = try XCTUnwrap(v.element(id: "d"))
             v.setAndUpdate("revealed", .bool(true))
-            let dust = (v.element(id: "d")?.renderObject as? CALayer)?.sublayers?.first { $0 is LoomMediaDustLayer }
-            XCTAssertNotNil(dust)
-            return [WeakBox(dust, "LoomMediaDustLayer")]
+            return [WeakBox(page, "media dust page"), WeakBox(dust, "media dust element")]
         }
 
         try assertViewFreed("VStack { Rect().cornerRadius(4).gradient(type: \"shimmer\", colors: [\"#74839133\", \"#748391@0.35\", \"clear\"], outside: \"#00000099\").frame(width: 200, height: 24).id(\"s\") Rect().cornerRadius(4).gradient(type: \"shimmer\", colors: [\"clear\", \"#ffffff@0.3\"], static: true).frame(width: 100, height: 40).id(\"g\") }", prelude: nil, size: NSSize(width: 300, height: 100)) { v, _ in
@@ -579,20 +579,24 @@ final class LeakTests: XCTestCase {
         """
         for dropped in [true, false] {
             try assertViewFreed(reorderSource, prelude: nil, size: NSSize(width: 300, height: 400)) { v, w in
+                let button = LoomView.primaryButtonDown
+                defer { LoomView.primaryButtonDown = button; v.onEmit = nil }
+                LoomView.primaryButtonDown = { true }
                 v.onEmit = { _, _ in _ = v.metrics }
                 v.mouseDown(with: self.mouse(.leftMouseDown, in: v, window: w, at: CGPoint(x: 100, y: 20)))
                 v.mouseDragged(with: self.mouse(.leftMouseDragged, in: v, window: w, at: CGPoint(x: 100, y: 50)))
                 v.mouseDragged(with: self.mouse(.leftMouseDragged, in: v, window: w, at: CGPoint(x: 100, y: 100)))
-                let refs = [WeakBox(v.reorder?.lift?.host, "lift"), WeakBox(v.renderer.reorderGap, "gap")]
-                XCTAssertNotNil(refs[0].value)
-                XCTAssertNotNil(refs[1].value)
+                self.drain { v.rustPage?.liftHost != nil }
+                XCTAssertTrue(v.isReordering)
+                let lift = WeakBox(v.rustPage?.liftHost, "lift")
+                XCTAssertNotNil(lift.value)
                 if dropped {
+                    LoomView.primaryButtonDown = { false }
                     v.mouseUp(with: self.mouse(.leftMouseUp, in: v, window: w, at: CGPoint(x: 100, y: 100)))
-                    self.drain { v.reorder == nil }
-                    XCTAssertNil(v.reorder)
+                    self.drain { v.rustPage?.liftHost == nil }
+                    XCTAssertFalse(v.isReordering)
                 }
-                v.onEmit = nil
-                return refs
+                return [lift]
             }
         }
 

@@ -1,6 +1,6 @@
 import PlatformServices
 import HostedRows
-import Foundation; import LoomCore; import FoundationUtils
+import Foundation; import LoomApp; import FoundationUtils
 import InputDataUI
 import LoomUI
 import TelegramContext

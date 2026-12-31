@@ -2,7 +2,7 @@ import Foundation
 import PlatformServices
 import ChatCore
 import InputTextView
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramCore
 import TelegramMedia; import OnDeviceSpeech

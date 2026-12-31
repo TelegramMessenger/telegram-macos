@@ -14,7 +14,7 @@ import InputDataUI
 import ChatHistoryModel
 import ChatModeTypes
 import AppAnalytics; import Strings
-import LoomCore
+import LoomApp
 import LoomUI
 
 typealias PeerListSelectionKey = (key: KeyboardKey, modifiers: PlatformModifierFlags, direction: Int, wraps: Bool, priority: HandlerPriority)
@@ -63,7 +63,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
         }
         page.hostedTransition = { [weak self] other, style, next in
             guard let self, next == (style == .push) else { return }
-            swipeState = nil
             if next { completeUndefiedStates(animated: true) }
             appearMode.set(next && other.stake.keepLeft > 0 ? .short : .normal)
         }
@@ -697,7 +696,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             if let searchSection, let self, self.searchSection === searchSection {
                 let tabs = makePeerSearchTabs(context: self.context, section: searchSection.pager, frame: self.pane.searchViewRect)
                 let slot = LoomHostedControl(tabs?.view ?? searchSection.pager.view, opacity: true, motion: self.searchOverlay)
-                let ids = LoomCore.Value.list(tags.map { .string(String($0.rawValue)) })
+                let ids = LoomApp.Value.list(tags.map { .string(String($0.rawValue)) })
                 let moveTab: ((Bool, Int) -> Void)? = tabs.map { panel in { [weak panel] back, page in _ = panel?.handle("moveTab", [.bool(back), ids, .int(page)]) } }
                 var mounted = false
                 tabs?.onEvent = { [weak self, weak searchSection, weak slot] action, args in
@@ -908,18 +907,10 @@ public class PeerListSession<Context: AccountContextProtocol> {
         contactsList?.set("visible", .bool(true))
     }
 
-    public private(set) var swipeState: LoomSwipeTracker?
-
-    public func getSwipeProgress() -> CGFloat? {
-        guard let swipeState, swipeState.phase != .cancelled else { return nil }
-        return pane.shell.swipeProgress(swipeState.distance, width: frame.width)
-    }
-
     public func updateSwipingState(_ state: LoomSwipeTracker, controller: LoomScreenHost, isPrevious: Bool) -> Void {
 
         guard isPrevious, controller.stake.keepLeft > 0 else { return }
         pane.updateSwipingState(state, controller: controller)
-        swipeState = state
     }
 
     let storyReveal = StoryRevealModel()
@@ -951,8 +942,8 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     public var canStoryOverscroll: Bool { pane.shell.panels["overscroll"] }
 
-    func processScroll() {
-        if storyRevealAllowed { storyRevealDriver.tableDidScroll() }
+    func processScroll(to offset: CGFloat) {
+        if storyRevealAllowed { storyRevealDriver.tableDidScroll(to: offset) }
     }
 
     public func processScroll(_ event: PlatformInputEvent) -> Bool {

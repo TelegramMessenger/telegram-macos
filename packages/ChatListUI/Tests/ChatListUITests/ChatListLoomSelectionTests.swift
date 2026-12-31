@@ -54,8 +54,9 @@ final class ChatListLoomSelectionTests: XCTestCase {
 
     func testARowOpenedByItsNumberStandsAboveTheBottomBar() throws {
         let list = try KeyboardList(selected: 1, height: 420)
-        list.scroll.contentInsetBottom = 90
+        list.view.setScrollInsets(top: 0, bottom: 90)
         list.view.updateNow()
+        XCTAssertEqual(list.scroll.contentInsetBottom, 90)
         list.expectReveal(4, offset: 0)
         list.expectReveal(9, offset: 300)
         list.expectReveal(6, offset: 300)

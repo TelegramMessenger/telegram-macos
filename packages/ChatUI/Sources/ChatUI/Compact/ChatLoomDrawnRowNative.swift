@@ -3,7 +3,7 @@ import PlatformServices
 import ChatCore
 import HostedRows
 import Foundation; import Colors; import FoundationUtils
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit

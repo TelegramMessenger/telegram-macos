@@ -1,9 +1,9 @@
-import Colors; import Foundation; import LoomUI
+import Colors; import Foundation
 import InputTextView
 import ChatInputText
 import InstantPageRendering
 import LinkPreviewLayout
-import LoomCore
+import LoomApp
 import TelegramCore
 import TelegramUtils
 
@@ -157,7 +157,7 @@ extension InstantPageV2Layout {
         return found
     }
 
-    func blocks(theme: InstantPageTheme, formula: (LoomImage) -> String) -> (blocks: [Value], tables: [Value]) {
+    func blocks(theme: InstantPageTheme, formula: (InstantPageMathAttachment) -> String) -> (blocks: [Value], tables: [Value]) {
         var blocks: [Value] = []
         var tables: [Value] = []
         for (index, item) in items.enumerated() {
@@ -212,7 +212,7 @@ extension InstantPageV2Layout {
                 tables.append(t.frame.articleFrame(table))
                 continue
             case let .formula(b):
-                fields = ["kind": "formula", "index": .int(index), "image": .string(formula(b.attachment.rendered.image)),
+                fields = ["kind": "formula", "index": .int(index), "image": .string(formula(b.attachment)),
                           "placement": b.imageFrame.articleFrame(), "clip": .bool(b.isScrollable)]
             case .text, .unsupported, .buttonRow, .anchor: continue
             }

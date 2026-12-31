@@ -1,7 +1,7 @@
 import Foundation
 import Colors; import FoundationUtils
 import LoomUI
-import LoomCore
+import LoomApp
 
 final class QrStudioPillEffects {
     private static let heatLevels = 3

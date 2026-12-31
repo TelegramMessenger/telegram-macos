@@ -9,7 +9,7 @@ import TelegramMedia
 
 import InputDataUI
 import InlineStickerLayer
-import LoomCore
+import LoomApp
 import LoomUI
 
 public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSidebarRowsContent {

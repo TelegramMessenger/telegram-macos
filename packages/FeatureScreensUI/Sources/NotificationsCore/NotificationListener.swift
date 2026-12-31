@@ -1,6 +1,6 @@
 import Emoji
 import Foundation
-import LoomCore
+import LoomApp
 import Colors
 import PlatformServices
 import HiddenChats

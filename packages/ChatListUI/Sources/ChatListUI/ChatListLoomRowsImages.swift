@@ -2,7 +2,7 @@ import ChatModeTypes
 import Foundation
 import InlineStickerLayer
 import InputDataUI
-import LoomCore; import LoomUI
+import LoomApp; import LoomCore; import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

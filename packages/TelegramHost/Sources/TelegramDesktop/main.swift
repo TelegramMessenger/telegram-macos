@@ -110,6 +110,7 @@ do {
     #if os(Windows)
     WindowsTimeZone.repairCurrent()
     #elseif os(Linux)
+    LinuxPlatform.makeSharePreview = StartFilms.shareSurface
     LinuxPlatform.install(searchProvider: (busName: StartSearch.busName, objectPath: StartSearch.objectPath))
     LoomHostProgram.filmEncoders = StartServices.filmEncoders()
     #endif

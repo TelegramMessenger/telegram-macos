@@ -1,5 +1,5 @@
 import ChatListRules
-import LoomUI; import Foundation; import LoomCore; import InputDataUI
+import LoomUI; import Foundation; import LoomApp; import InputDataUI
 import PlatformServices
 
 final class ChatListFolderDropSurface {

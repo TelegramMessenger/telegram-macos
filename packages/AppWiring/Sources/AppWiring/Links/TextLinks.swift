@@ -1,5 +1,5 @@
 import ChatCore; import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import InputTextView
 import OnDeviceSpeech

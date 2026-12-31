@@ -1,7 +1,7 @@
-import TelegramCore; import Foundation; import LoomUI; import PlatformServices
+import TelegramCore; import Foundation; import PlatformServices
 import TelegramContext
 import HiddenChats
-import LoomCore
+import LoomApp
 import InputDataUI
 
 public protocol UIChatListTextAction {

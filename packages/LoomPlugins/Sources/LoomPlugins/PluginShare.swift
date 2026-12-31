@@ -1,6 +1,6 @@
 import PlatformServices
 import Foundation
-import LoomCore
+import LoomApp
 @_spi(LoomTools) import LoomUI
 
 public struct LoomPluginShareRequest {

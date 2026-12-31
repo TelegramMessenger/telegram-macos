@@ -51,7 +51,7 @@ final class PortableAudioDecoderTests: XCTestCase {
         return (data, planes.flatMap { $0 })
     }
 
-    private func samples(_ payload: Data) -> [Float] { LoomWireBytes.floats(payload, in: 16..<payload.count) }
+    private func samples(_ payload: Data) -> [Float] { LoomWireBytes.words32(payload, in: 16..<payload.count).map(Float.init(bitPattern:)) }
 
     func testKnownWaveformMatchesItsSamplesAndAudioToolbox() throws {
         for (bits, float) in [(8, false), (16, false), (24, false), (32, false), (32, true), (64, true)] {

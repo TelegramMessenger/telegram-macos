@@ -94,7 +94,7 @@ public struct MediaExport {
                         guard !isBlocked else { return }
                         let success = (try? destination.copy(from: data.storagePath)) != nil
                         Queue.mainQueue().async {
-                            success ? delay(0.3, closure: { FeatureFilePanelsHooks.showSavedPathSuccess(url.path) }) : fail()
+                            success ? delay(0.3, closure: { FeatureFilePanelsHooks.showSavedPathSuccess(url.path, window) }) : fail()
                         }
                     }
                 }

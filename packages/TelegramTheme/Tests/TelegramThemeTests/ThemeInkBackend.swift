@@ -1,6 +1,6 @@
 #if !os(macOS)
 import Foundation
-import LoomCore; import LoomGeometry; import LoomUI
+import LoomApp; import LoomCore; import LoomGeometry; import LoomUI
 @testable import TelegramTheme
 
 final class ThemeInkBackend: LoomInkBackend {

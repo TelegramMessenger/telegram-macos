@@ -1,6 +1,6 @@
 import ImageDecodeXPC
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import TelegramTheme
 import TelegramCore

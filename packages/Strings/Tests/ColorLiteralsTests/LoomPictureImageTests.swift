@@ -1,7 +1,7 @@
 #if !canImport(CoreGraphics)
 import Colors
 import Foundation
-import LoomCore
+import LoomApp
 import PlatformServices
 import XCTest
 

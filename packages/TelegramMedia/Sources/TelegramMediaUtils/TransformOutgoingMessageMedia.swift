@@ -3,7 +3,7 @@ import Foundation
 import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
-import LoomCore
+import LoomApp
 import TelegramMediaResources
 import TelegramUtils
 

@@ -1,4 +1,4 @@
-import AccountTestSupport
+import LoomApp; import AccountTestSupport
 import ImageDecodeTransport
 import ImageDecodeXPC
 import InputDataUI

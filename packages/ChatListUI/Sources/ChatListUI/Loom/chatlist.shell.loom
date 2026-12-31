@@ -11,7 +11,6 @@ import amounts from "telegram:amounts"
 import previews from "telegram:preview"
 
 state panels = ["navigation": 50, "underButtons": 50, "downloads": true, "undo": true]
-state frames = [:]
 state titleText = ""
 state sections = []
 state target = ""
@@ -30,8 +29,6 @@ on title(forum) {
         panels.mode == "archive" ? l10n("PeerList.Title.Archive") :
         panels.mode == "forum" ? l10n("PeerList.Title.Forum") : l10n("PeerList.Title.Chats")
 }
-
-on arrange(w, buttons, sidebar, header, stories, scale) { frames = headerFrames(panels, foldedSpan(w, headerFold(panels, w)), buttons, sidebar, header, stories, scale) }
 
 func messageSections() = [256, 512, 8, 4, 16, 128, 2, -7, -6, -5]
 
@@ -82,16 +79,6 @@ on listState(s) {
 
 state decision = nil
 
-func forumRail() = panels.railWidth ?? 70
-
-on swipeProgress(delta, width, short) {
-    decision = delta == nil ? (short ? 0 : nil) : width <= forumRail() ? 1 : min(1, max(0, delta / (width - forumRail())))
-}
-
-on swipe(phase, value, width, keep) {
-    let end = max(0, width - keep)
-    decision = keep <= 0 ? nil : phase == "success" ? end : max(0, min(value, end))
-}
 state scopes = []
 
 func scope(tag) = [

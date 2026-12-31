@@ -1,6 +1,6 @@
 import PlatformServices; import Foundation; import LoomCore
 import InputDataUI
-import LoomUI
+import LoomApp; import LoomUI
 
 final class ChatListFolderLoomSurface {
     private(set) weak var view: LoomView?

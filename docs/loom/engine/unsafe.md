@@ -27,7 +27,7 @@ Outside the engine's guarantee: the implementations of host library functions; M
 
 ## Inventory
 
-Lines of Swift in `Sources/` that use an unsafe API or touch a raw base address, counted by `scripts/unsafe-inventory.sh` ([Reproducing the inventory](#reproducing-the-inventory)). A line is one use site; a site with separate Swift 6.2 and 6.4 forms counts twice. The counts are pinned in `docs/unsafe-inventory.json`, and `UnsafeInventoryTests` fails when a module grows, when a new module appears, or when a module shrinks without this table and the JSON being lowered too.
+Lines of Swift in `Sources/` that use an unsafe API or touch a raw base address, counted by `packages/Loom/scripts/unsafe-inventory.sh` ([Reproducing the inventory](#reproducing-the-inventory)). A line is one use site; a site with separate Swift 6.2 and 6.4 forms counts twice. The counts are pinned in `packages/Loom/docs/unsafe-inventory.json`, and `UnsafeInventoryTests` fails when a module grows, when a new module appears, or when a module shrinks without this table and the JSON being lowered too.
 
 | Module | Lines | What they are |
 |---|---:|---|
@@ -44,7 +44,7 @@ Lines of Swift in `Sources/` that use an unsafe API or touch a raw base address,
 | `LoomCMSVerifierServer` | 2 | Passing signature bytes to the Security framework |
 | Historical: `LoomFuzz` and former Swift benchmarks | 4 + 5 + 8 | Test and benchmark harnesses |
 
-No unsafe API is used in `LoomCompiler`, `LoomGLTF`, `LoomModelPayload`, `LoomAudioPayload`, `LoomAssetClient`, `LoomAssetWire`, `LoomPayloadTransport`, `LoomServiceSandbox`, `LoomNavigation`, `LoomDeformables`, `LoomCommandLine` or `loomc`.
+No unsafe API is used in `LoomCompiler`, `LoomGLTF`, `LoomModelPayload`, `LoomAssetClient`, `LoomAssetWire`, `LoomPayloadTransport`, `LoomServiceSandbox`, `LoomNavigation`, `LoomDeformables`, `LoomCommandLine` or `loomc`.
 
 ## Document execution
 

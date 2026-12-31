@@ -2,7 +2,7 @@ import AppWiring
 import BuildConfig
 import CallsUI
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit

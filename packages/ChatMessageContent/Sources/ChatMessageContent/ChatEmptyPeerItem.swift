@@ -1,4 +1,4 @@
-import LoomUI
+import LoomApp; import LoomUI
 import ChatCore
 import Foundation
 import HostedRows

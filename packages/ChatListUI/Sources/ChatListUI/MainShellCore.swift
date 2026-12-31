@@ -4,7 +4,7 @@ import FoundationUtils
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -247,7 +247,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         updateChatListBottomOverlays()
     }
 
-    private func tabBarHidden(_ state: SplitViewState) -> Bool {
+    private func tabBarHidden(_ state: LoomSplitState) -> Bool {
         shell?.handle("split", [.bool(state == .minimisize), .bool(state == .single), MainSplitLoomLayout.current.navigationTabHeight.map { .double(Double($0)) } ?? .null])
         return shell?.currentState["tabHidden"]?.isTruthy == true
     }

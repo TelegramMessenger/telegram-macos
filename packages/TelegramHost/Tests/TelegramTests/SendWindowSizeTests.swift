@@ -2,7 +2,7 @@ import ChatCore
 import Foundation
 import InAppSettings
 @testable import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import Strings

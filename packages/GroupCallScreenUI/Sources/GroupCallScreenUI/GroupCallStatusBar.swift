@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp; import LoomCore
 @_spi(LoomTools) import LoomUI
 import PlatformServices
 import TelegramContext

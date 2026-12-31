@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 
 final class AgentIconDelivery: LoomBoundLibrary {

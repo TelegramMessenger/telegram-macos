@@ -12,7 +12,7 @@ import TelegramContext
 import TelegramMedia
 import FeatureNavigation
 import HiddenChats
-import LoomCore
+import LoomApp
 
 typealias SettingsRootAccountPicker = SettingsAccounts<AccountWithInfo, AccountRecordId>
 

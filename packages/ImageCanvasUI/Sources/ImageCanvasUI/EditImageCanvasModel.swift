@@ -1,4 +1,4 @@
-import LoomCore; import LoomGeometry; import Colors
+import LoomApp; import LoomCore; import LoomGeometry; import Colors
 import Foundation; import PlatformServices
 import TelegramCore
 import TelegramTheme

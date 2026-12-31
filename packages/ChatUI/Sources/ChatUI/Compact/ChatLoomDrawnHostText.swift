@@ -6,7 +6,7 @@ import InlineStickers
 import InlineText
 import InputTextView
 import InputView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit

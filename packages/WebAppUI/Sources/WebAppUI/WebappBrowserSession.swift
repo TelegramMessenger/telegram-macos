@@ -6,7 +6,7 @@ import InputDataUI
 import Strings
 import LockdownMode
 import LocalAnimations
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit

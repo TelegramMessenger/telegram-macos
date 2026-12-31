@@ -2,3 +2,13 @@ export func columnFold(width, rail) = width <= 0 ? 0 : clamp((240 - rail - width
 export func foldFade(fold) = max(0, 1 - 2 * fold)
 export func foldRise(fold) = max(0, 2 * fold - 1)
 export func foldedSpan(width, fold) = width + 150 * fold
+
+export func forumDelta(phase, value, width, keep) {
+    let end = max(0, width - keep)
+    return keep <= 0 ? nil : phase == "success" ? end : max(0, min(value, end))
+}
+
+export func forumProgress(delta, width, short, railWidth) {
+    let rail = railWidth ?? 70
+    return delta == nil ? (short ? 0 : nil) : width <= rail ? 1 : clamp(delta / (width - rail), 0, 1)
+}

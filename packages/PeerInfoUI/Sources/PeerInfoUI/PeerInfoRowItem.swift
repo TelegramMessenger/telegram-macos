@@ -3,7 +3,7 @@ import FeatureNavigation
 import PlatformServices
 import Foundation; import PeerInfoLayout
 import HostedRows
-import LoomCore
+import LoomApp
 import LoomUI
 import Colors; import FoundationUtils
 import SwiftSignalKit

@@ -31,11 +31,9 @@ extension XCTestCase {
 
 public func pluginSoundPayload(seconds: Double, rate: Int, channels: Int, seed: Int) -> Data {
     let frames = Int(seconds * Double(rate))
-    var samples = [Float](repeating: 0, count: frames * channels)
-    for i in 0..<samples.count { samples[i] = Float(sin(Double(i + seed) * 0.01)) * 0.3 }
     var data = Data()
     LoomWireBytes.appendWords([0x3141_4754, 1 | UInt32(channels) << 16, UInt32(rate), UInt32(frames)], to: &data)
-    LoomWireBytes.appendWords(samples, to: &data)
+    for i in 0..<(frames * channels) { LoomWireBytes.append((Float(sin(Double(i + seed) * 0.01)) * 0.3).bitPattern, to: &data) }
     return data
 }
 

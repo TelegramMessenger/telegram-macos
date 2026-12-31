@@ -8,7 +8,7 @@ import TelegramTheme
 import Localization
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import LoomTelegram
 import ChatHistoryModel

@@ -1,6 +1,6 @@
 import Colors; import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import TelegramRust
 

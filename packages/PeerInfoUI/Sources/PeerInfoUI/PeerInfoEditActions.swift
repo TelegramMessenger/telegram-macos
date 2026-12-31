@@ -2,7 +2,7 @@ import ChatCore; import PlatformServices
 import Foundation; import PeerInfoLayout
 import InputDataUI
 import InputView
-import LoomCore
+import LoomApp
 import TelegramCore
 import TelegramTheme
 import TelegramUtils

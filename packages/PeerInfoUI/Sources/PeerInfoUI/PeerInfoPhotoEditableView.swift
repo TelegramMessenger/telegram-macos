@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public final class PeerInfoUpdatingPhotoState : Equatable {
     public let progress: Float

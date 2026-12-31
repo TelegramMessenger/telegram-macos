@@ -1,6 +1,6 @@
 import Foundation
 import LoomCompiler
-import LoomCore
+import LoomApp
 import LoomNavigation
 import LoomUI
 import PlatformServices

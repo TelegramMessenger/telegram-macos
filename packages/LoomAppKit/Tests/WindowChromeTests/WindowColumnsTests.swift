@@ -1,4 +1,4 @@
-import LoomUI
+import LoomApp; import LoomUI
 @testable import WindowChrome
 import XCTest
 
@@ -62,17 +62,17 @@ final class WindowColumnsTests: XCTestCase {
 
     func testTheDividerSavesAWidthThatLeavesRoomForTheContent() {
         start()
-        for (point, expected) in [(420.4, 420), (100, 300), (900, 620)] as [(CGFloat, CGFloat)] {
-            columns.splitViewShouldResize(at: CGPoint(x: point, y: 0))
-            XCTAssertEqual(width, expected)
+        for (x, saved, narrow) in [(420.4, 420, false), (900, 620, false), (100, 300, true), (500, 300, false)] as [(CGFloat, CGFloat, Bool)] {
+            split.view.onEmit?("grab", [.double(0), .double(0), .double(5), .double(100)])
+            split.view.onEmit?("drag", [.double(Double(x - list.view.frame.maxX)), .double(0)])
+            split.view.onEmit?("release", [])
+            if narrow { columns.resizeList() }
+            split.layout()
+            XCTAssertEqual(width, saved)
+            XCTAssertEqual(split.state, narrow ? .minimisize : .dual)
+            XCTAssertEqual(isNarrow, narrow)
+            XCTAssertEqual(list.view.frame.width, narrow ? 90 : saved)
         }
-        split.needMinimisize()
-        columns.resizeList()
-        split.layout()
-        XCTAssertTrue(isNarrow)
-        XCTAssertEqual(list.view.frame.width, 90)
-        columns.splitViewShouldResize(at: CGPoint(x: 500, y: 0))
-        XCTAssertEqual(width, 620)
     }
 
     func testANarrowListIsRememberedForTheNextStart() {

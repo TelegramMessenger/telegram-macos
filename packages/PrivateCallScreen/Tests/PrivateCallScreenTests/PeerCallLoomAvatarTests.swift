@@ -3,7 +3,7 @@ import TelegramCore
 import Colors
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp; import LoomCore
 @_spi(LoomTools) import LoomUI
 @testable import CallVideoLayer
 @testable import PrivateCallScreen

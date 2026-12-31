@@ -15,7 +15,7 @@ import FeatureNavigation
 import HiddenChats
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp
 import DraftSaves
 private struct ComposerAnalyticsScopeReference {
     weak var scope: AnalyticsScope?

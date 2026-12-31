@@ -1,5 +1,5 @@
 import AppKit
-import LoomUI
+import LoomApp; import LoomUI
 
 extension MacHosts {
     func morphLayer(of host: PlatformHost) -> LoomHostLayer? { (host as? LoomHost)?.appKitView?.layer }

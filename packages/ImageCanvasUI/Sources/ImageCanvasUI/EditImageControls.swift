@@ -1,7 +1,7 @@
 import ImageDecodeXPC
 import FoundationUtils
 import Foundation; import LoomCore
-import LoomUI
+import LoomApp; import LoomUI
 import PhotoEditing
 import PlatformServices
 import SwiftSignalKit

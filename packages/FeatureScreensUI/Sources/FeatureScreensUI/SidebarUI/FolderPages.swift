@@ -49,7 +49,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
             let isPremium = context.isPremium
             let rows: [Value] = counted.0.filter { isPremium || !$0.0.isAllChats }.map { filter, count in
                 let icon = FolderIcon(filter)
-                return ["id": .string(String(filter.folderId)), "icon": .string(icon.settingsImage), "iconWidth": .int(Int(sidebarFolderImage(icon.emoticon.iconName).size.width)),
+                return ["id": .string(String(filter.folderId)), "icon": .string(icon.settingsImage), "iconWidth": .int(Int(TelegramVectorIcons.named(icon.emoticon.iconName)!.size.width)),
                         "tagColor": .string(filter.data?.color.map { theme.colors.peerColors(Int($0.rawValue)).bottom.hexString } ?? ""),
                         "all": .bool(filter.isAllChats), "shared": .bool(filter.data?.isShared == true), "count": .int(count),
                         "title": .optionalString(filter.customTitle?.text), "animated": .bool(filter.enableAnimations), "entities": .list(filter.entities.compactMap(SidebarEmoji.init).map(sidebarLoomValue))]

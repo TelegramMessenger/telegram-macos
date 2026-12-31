@@ -1,4 +1,3 @@
-import LoomCore
 import TelegramCore
 import XCTest
 @testable import ChatListRules
@@ -14,17 +13,16 @@ final class ChatListPageRequestTests: XCTestCase {
         let paged = EngineChatList(items: items, groupItems: [], additionalItems: [], hasEarlier: true, hasLater: true, isLoading: false)
         let complete = EngineChatList(items: items, groupItems: [], additionalItems: [], hasEarlier: false, hasLater: false, isLoading: false)
 
-        XCTAssertEqual(chatListPageDirection(view: paged, offset: 0, remaining: 0), .top)
-        XCTAssertEqual(chatListPageDirection(view: paged, offset: 950, remaining: 100), .bottom)
-        XCTAssertEqual(chatListPageDirection(view: paged, offset: 1600, remaining: 1500), .none)
-        XCTAssertEqual(chatListPageDirection(view: complete, offset: 0, remaining: 0), .none)
-        let bottom = nextChatListPageRequest(direction: .bottom, view: paged)
+        let bottom = nextChatListPageRequest(after: "last", last: "last", view: paged)
         XCTAssertEqual(bottom.index, items.first?.index)
         XCTAssertFalse(bottom.isTop)
-        let top = nextChatListPageRequest(direction: .top, view: paged)
+        let top = nextChatListPageRequest(after: nil, last: "last", view: paged)
         XCTAssertEqual(top.index, items.last?.index)
         XCTAssertFalse(top.isTop)
-        XCTAssertNil(nextChatListPageRequest(direction: .bottom, view: complete).index)
-        XCTAssertTrue(nextChatListPageRequest(direction: .none, view: paged).isTop)
+        XCTAssertNil(nextChatListPageRequest(after: "last", last: "last", view: complete).index)
+        let stale = nextChatListPageRequest(after: "old", last: "last", view: paged)
+        XCTAssertNil(stale.index)
+        XCTAssertTrue(stale.isTop)
+        XCTAssertTrue(nextChatListPageRequest(after: nil, last: nil, view: complete).isTop)
     }
 }

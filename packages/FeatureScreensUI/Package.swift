@@ -49,7 +49,7 @@ let rules: [Target] = [
     .testTarget(name: "AppRecoveryTests", dependencies: ["AppRecovery", "SharedCore"] + markerChild),
     .target(name: "NotificationRules", dependencies: ["PlatformServices", "SharedCore"]),
     .testTarget(name: "NotificationRulesTests", dependencies: ["NotificationRules", .product(name: "AccountTestSupport", package: "TelegramContext"), "PlatformServices", "SharedCore"]),
-    .target(name: "NotificationsCore", dependencies: ["NotificationRules", "PlatformServices", .product(name: "LoomCore", package: "Loom")] + notificationDeps.map { .product(name: $0, package: $0) }),
+    .target(name: "NotificationsCore", dependencies: ["NotificationRules", "PlatformServices", .product(name: "LoomApp", package: "Loom")] + notificationDeps.map { .product(name: $0, package: $0) }),
     .testTarget(name: "NotificationsCoreTests", dependencies: ["NotificationsCore", .product(name: "AccountTestSupport", package: "TelegramContext"), "PlatformServices"] + ["HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme"].map { .product(name: $0, package: $0) }),
 ]
 let screens: [Target] = [
@@ -73,7 +73,7 @@ let screens: [Target] = [
             "FeatureScreensUI",
             .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "LoomCompiler", package: "Loom"),
-            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
@@ -101,7 +101,7 @@ package = Package(
 )
 } else {
 package = Package(name: "FeatureScreensUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: crashSignalMarker + [
-    .target(name: "FeatureScreensUI", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/FeatureScreensUI/Portable"),
-    .testTarget(name: "FeatureScreensUITests", dependencies: ["FeatureScreensUI"], path: "Tests/FeatureScreensUITests/Portable"),
+    .target(name: "FeatureScreensUI", dependencies: [.product(name: "LoomApp", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/FeatureScreensUI/Portable"),
+    .testTarget(name: "FeatureScreensUITests", dependencies: [.product(name: "LoomApp", package: "Loom"), "FeatureScreensUI"], path: "Tests/FeatureScreensUITests/Portable"),
 ])
 }

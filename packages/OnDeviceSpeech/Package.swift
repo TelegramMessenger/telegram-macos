@@ -24,9 +24,6 @@ let macPackages: [Package.Dependency] = portableOnly ? [] : [
 let macProducts: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS])),
 ]
-let portablePackages: [Package.Dependency] = portableOnly ? [
-    .package(name: "Loom", path: "../Loom"),
-] : []
 let portableProducts: [Target.Dependency] = portableOnly ? [
     .product(name: "Colors", package: "Strings"),
     .product(name: "LoomCore", package: "Loom"),
@@ -61,11 +58,11 @@ let package = Package(
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
-        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
+        .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Strings", path: "../Strings"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
-    ] + documentPackages + macPackages + portablePackages,
+    ] + documentPackages + macPackages,
     targets: [
         languages,
         languagesTests,
@@ -76,7 +73,7 @@ let package = Package(
         .target(
             name: "OnDeviceSpeech",
             dependencies: [
-                "SpeechNative",
+                .product(name: "LoomApp", package: "Loom"), "SpeechNative",
                 "TranslationLanguages",
                 "SpeechRoutingCore",
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -92,7 +89,7 @@ let package = Package(
         .testTarget(
             name: "OnDeviceSpeechTests",
             dependencies: [
-                "OnDeviceSpeech", .product(name: "AccountTestSupport", package: "TelegramContext"),
+                .product(name: "LoomApp", package: "Loom"), "OnDeviceSpeech", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "NamedPipeFixtures", package: "PlatformServices"),
             ] + documentProducts + macTestProducts + portableProducts,

@@ -20,7 +20,7 @@ import LocalAnimations
 import Localization
 @testable import LockdownDialogs
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import LottiePlayer

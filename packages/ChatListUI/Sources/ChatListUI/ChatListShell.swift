@@ -74,7 +74,6 @@ final class ChatListShell {
         if let built, built.generation == Self.generation { return built.session }
         let session = LoomRule(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
         built = (session, Self.generation)
-        placement = Layout()
         viewportLayout = Layout()
         dockLayout = Layout()
         bottomLayout = Layout()
@@ -104,7 +103,6 @@ final class ChatListShell {
         }
     }
 
-    private var placement = Layout()
     private var viewportLayout = Layout()
     private var dockLayout = Layout()
     private var bottomLayout = Layout()
@@ -128,7 +126,6 @@ final class ChatListShell {
         configuration = input
         session.handle("configure", [input])
         panels = ChatListSlots(session.value(of: "panels"))
-        placement.input.removeAll()
         viewportLayout.input.removeAll()
         dockLayout.input.removeAll()
     }
@@ -170,17 +167,9 @@ final class ChatListShell {
         session.run("title", [forum.map(Value.string) ?? .null], reading: "titleText")?.asString ?? ""
     }
 
-    func arrange(width: CGFloat, buttons: CGFloat, sidebar: CGFloat, header: CGFloat, stories: CGFloat = 0, scale: CGFloat) -> ChatListSlots {
-        placement.resolve(session, "arrange", "frames", [width, buttons, sidebar, header, stories, scale])
-    }
-
     func viewport(_ size: CGSize, sidebar: CGFloat, stories: CGFloat) -> ChatListSlots {
         let session = self.session
         return viewportLayout.resolve(session, "measureViewport", "viewport", [size.width, size.height, sidebar, stories])
-    }
-
-    func swipeProgress(_ delta: CGFloat?, width: CGFloat, short: Bool = false) -> CGFloat? {
-        decide("swipeProgress", delta.map { .double(Double($0)) } ?? .null, .double(Double(width)), .bool(short)).asFiniteDouble.map { CGFloat($0) }
     }
 
     func dock(_ size: CGSize, inset: CGFloat, downloads: Bool, undo: Bool) -> ChatListSlots {

@@ -4,7 +4,7 @@ import DataUsageUI
 import FeatureNavigation
 import Foundation
 import InputDataUI; import InputTextView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI

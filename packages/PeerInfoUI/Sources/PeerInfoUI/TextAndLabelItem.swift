@@ -113,13 +113,11 @@ class TextAndLabelItem: PeerInfoRowItem {
         return true
     }
 
-    func openSelectionMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
-        guard request.link == nil, let range = view.selectedTextRange, view.selectedText == request.text else { return false }
-        let translation = view.hostWindow.flatMap { linkInteractions.translate?(request.text, $0) }
-        view.showMenu(LoomMenuHost.copyItems(linkTitle: nil, resolved: false, translation: translation) {
-            if !self.copySelection(range, matching: request.text) { Platform.current.pasteboard.copy(request.text) }
-        })
-        return true
+    func selectionItems(_ range: NSRange, text: String, window: PlatformWindow?) -> [ContextMenuItem] {
+        let translation = window.flatMap { linkInteractions.translate?(text, $0) }
+        return LoomMenuHost.copyItems(linkTitle: nil, resolved: false, translation: translation) {
+            if !self.copySelection(range, matching: text) { Platform.current.pasteboard.copy(text) }
+        }
     }
 
     func updateProfileText(_ appearance: PeerInfoCardAppearance?) {

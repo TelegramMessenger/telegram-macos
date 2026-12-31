@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomTelegram; import PlatformServices
+import Colors; import Foundation; import LoomTelegram; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -82,13 +82,14 @@ extension DocumentCanvasSession {
 
     func prepareDecorations(in viewport: CGRect) {
         var quotes = DocumentDecorations(layer: "quotes"), code = DocumentDecorations(layer: "code", dark: mapper.appearance.isDark)
-        var marks = DocumentDecorations(layer: "marks"), hints = DocumentDecorations(layer: "hints"), fonts: [String: LoomFont] = [:]
+        var marks = DocumentDecorations(layer: "marks"), hints = DocumentDecorations(layer: "hints"), markTheme = documentTheme
+        markTheme.nativeFonts = [:]
         decoratedBoxes = []
         func block(_ box: CanvasBlock, _ kind: String) -> DocumentDecorations.Block {
             .init(id: Self.id(box), kind: kind, frame: DocumentFrame(box.frame))
         }
         func addPullQuote(_ box: PullQuoteBox, clip: CGRect? = nil) {
-            fonts["author"] = box.authorFont
+            markTheme.nativeFonts["author"] = box.authorFont
             let rect = box.authorHintRect
             hints.hints.append(.init(text: quoteAuthorPlaceholderText, font: "author", x: rect.minX + max(0, rect.width - box.authorHintWidth) / 2,
                                      y: rect.minY, length: box.authorLength, ownerLength: box.textLength,
@@ -106,7 +107,7 @@ extension DocumentCanvasSession {
                 if !quote.collapsed { quote.children.boxes.forEach { collect($0, clip: clip) } }
             } else if let box = box as? CodeBlockBox {
                 code.blocks.append(block(box, "code"))
-                fonts["captionBlockHeader"] = CodeBlockBox.languageFont
+                markTheme.nativeFonts["captionBlockHeader"] = StyleSheet.codeLanguageFont
                 let origin = box.languageOrigin
                 hints.hints.append(.init(text: editorLocalized("RichTextEditor.Placeholder.CodeLanguage", "Language"), font: "captionBlockHeader",
                                          x: origin.x, y: origin.y, length: box.languageLength, clip: clipFrame))
@@ -128,7 +129,7 @@ extension DocumentCanvasSession {
             } else if let paragraph = boxes[index] as? BlockBox {
                 guard let list = paragraph.listMembership else { continue }
                 let font = mapper.styleSheet.font(for: paragraph.style, attributes: .plain), name = "marker-\(paragraph.style.rawValue)"
-                fonts[name] = font
+                markTheme.nativeFonts[name] = font
                 var next = block(paragraph, "marker")
                 next.marker = .init(kind: list.marker.rawValue, level: list.level, ordinal: ordinals[index], checked: list.checked == true,
                                     font: name, inset: paragraph.topInset, baseline: paragraph.layout.firstLineBaselineFromTop,
@@ -142,12 +143,11 @@ extension DocumentCanvasSession {
         }
         for draw in placeholderDraws(in: viewport) {
             let name = "hint-\(draw.style.rawValue)"
-            fonts[name] = mapper.styleSheet.font(for: draw.style, attributes: .plain)
+            markTheme.nativeFonts[name] = mapper.styleSheet.font(for: draw.style, attributes: .plain)
             hints.hints.append(.init(text: draw.text, font: name, x: draw.origin.x, y: draw.origin.y))
         }
-        var quoteTheme = documentTheme, markTheme = documentTheme
+        var quoteTheme = documentTheme
         for key in ["editorBlockAccent", "editorBlockBody"] { quoteTheme.colors[key] = documentTheme.colors["systemBlue"] }
-        markTheme.nativeFonts = fonts
         var hintTheme = markTheme
         hintTheme.colors["text"] = documentTheme.colors["placeholder"]
         decorations.quotes.prepare(quotes, size: bounds.size, theme: quoteTheme)

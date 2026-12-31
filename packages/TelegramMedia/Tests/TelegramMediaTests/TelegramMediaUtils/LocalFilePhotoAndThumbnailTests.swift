@@ -2,7 +2,7 @@ import Foundation
 #if os(macOS)
 import ImageIO
 #endif
-import LoomCore
+import LoomApp
 import LoomUI
 import XCTest
 @testable import TelegramMediaImages

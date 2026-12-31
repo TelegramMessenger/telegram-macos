@@ -3,7 +3,7 @@ import ColorPalette
 import ImageDecodeXPC
 import InputDataUI
 import Strings
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramContext

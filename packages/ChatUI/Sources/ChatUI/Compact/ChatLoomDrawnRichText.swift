@@ -2,7 +2,7 @@ import Foundation; import PlatformServices
 import ChatCore
 import InlineText
 import InstantPageRendering
-import LoomCore
+import LoomApp; import LoomCore
 import Colors; import FoundationUtils
 import InputView
 import LoomUI

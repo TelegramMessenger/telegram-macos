@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore; import LoomUI; import FoundationUtils
+import LoomApp; import LoomUI; import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import TelegramUtils

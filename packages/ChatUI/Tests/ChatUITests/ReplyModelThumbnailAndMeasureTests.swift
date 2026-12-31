@@ -1,4 +1,4 @@
-import Foundation
+import LoomApp; import Foundation
 import InputDataUI
 import TelegramCore
 import XCTest

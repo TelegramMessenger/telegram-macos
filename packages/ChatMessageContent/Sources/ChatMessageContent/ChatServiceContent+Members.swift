@@ -2,7 +2,7 @@ import Foundation
 import ChatCore
 import ChatModeTypes
 import TelegramCore
-import LoomCore
+import LoomApp
 import Strings
 import TelegramTheme
 import TelegramUtils
@@ -10,7 +10,7 @@ import TelegramUtils
 extension ChatServiceContent {
     mutating func memberText(_ action: TelegramMediaActionType) {
         let byAccount = authorId == context.peerId
-        let font = LoomFont.normal(theme.fontSize)
+        let font = presentation.fonts.normal(theme.fontSize)
         switch action {
         case let .communityChanged(communityId):
             let community = communityId.flatMap { message.peers[$0] as? TelegramCommunity }

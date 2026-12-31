@@ -6,7 +6,7 @@ import Foundation
 import Localization
 import LockdownMode
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices

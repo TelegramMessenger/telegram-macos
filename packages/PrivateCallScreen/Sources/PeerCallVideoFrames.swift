@@ -1,6 +1,6 @@
 import CallVideoLayer
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 
 final class PeerCallVideoFrames: LoomImageSource {

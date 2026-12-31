@@ -1,6 +1,6 @@
 import BuildConfig
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramCore

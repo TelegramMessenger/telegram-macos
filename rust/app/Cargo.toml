@@ -17,7 +17,7 @@ telegram-avatar-video = { path = "../avatar-video" }
 loom-compiler = { path = "../../packages/Loom/rust/compiler" }
 loom-runtime = { path = "../../packages/Loom/rust/runtime" }
 loom-audio-payload = { path = "../../packages/Loom/rust/audio-payload" }
-loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
+loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false, features = ["page-tests"] }
 loom-model-payload = { path = "../../packages/Loom/rust/model-payload" }
 loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }
@@ -55,8 +55,6 @@ telegram-plugin-rules = { path = "../plugin-rules" }
 telegram-document-text = { path = "../document-text" }
 telegram-speech-features = { path = "../speech-features" }
 telegram-jpeg-writer = { path = "../jpeg-writer" }
-telegram-clipboard-pictures = { path = "../clipboard-pictures" }
-telegram-windows-clipboard = { path = "../windows-clipboard" }
 telegram-windows-capture-devices = { path = "../windows-capture-devices" }
 telegram-assistant-motion = { path = "../assistant-motion" }
 telegram-sticker-colors = { path = "../sticker-colors" }

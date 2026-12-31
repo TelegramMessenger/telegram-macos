@@ -11,7 +11,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomCore; import PlatformServices; import Colors; import FoundationUtils
+import LoomApp; import PlatformServices; import Colors; import FoundationUtils
 
 enum ChatServiceClockIcons {
     private static let cache = MemoryCache<UInt32, (face: LoomPixelImage, hour: LoomPixelImage, minute: LoomPixelImage)>(maximumCount: 16)

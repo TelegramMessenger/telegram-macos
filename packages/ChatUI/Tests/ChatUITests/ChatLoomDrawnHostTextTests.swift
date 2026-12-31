@@ -1,4 +1,4 @@
-import ChatCore
+import LoomApp; import ChatCore
 import InputTextView
 import TelegramCore
 @testable import ChatUI

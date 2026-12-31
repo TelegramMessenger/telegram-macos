@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import LoomUI
+import LoomApp; import Foundation; import LoomCore; import LoomUI
 import PlatformServices
 import SwiftSignalKit
 #if os(macOS)

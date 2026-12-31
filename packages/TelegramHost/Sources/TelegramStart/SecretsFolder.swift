@@ -6,7 +6,7 @@ enum WalletSecrets {
     static func open(in folder: URL) {
         #if os(Linux) || os(Android)
         var limit = rlimit(rlim_cur: 0, rlim_max: 0)
-        #if os(Android)
+        #if os(Android) || canImport(Musl)
         setrlimit(RLIMIT_CORE, &limit)
         #else
         setrlimit(__rlimit_resource_t(RLIMIT_CORE.rawValue), &limit)
