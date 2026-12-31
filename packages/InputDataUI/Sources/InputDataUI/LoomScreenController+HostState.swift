@@ -72,9 +72,7 @@ extension LoomScreenController {
     func followFocus() {
         guard let window = view.window as? HandlerWindow else { return }
         if focusSlot != nil {
-            hostState.focus = window.observeFocus { [weak self] in
-                DispatchQueue.main.async { self?.syncFocusState() }
-            }
+            hostState.focus = window.observeFocus { [weak self] in DispatchQueue.main.async { self?.syncFocusState() } }
             syncFocusState()
         }
         hostState.pressWindow?.removeAllHandlers(for: hostState)
@@ -84,10 +82,8 @@ extension LoomScreenController {
     }
 
     func pressFocus(in window: PlatformWindow?) {
-        guard let loomView else { return }
-        let focused = window === loomView.window ? loomView.focusedFieldId : nil
-        if window === loomView.window, let page = Self.typingPage(in: loomView) { (hostState.page, hostState.field) = (page, page.focusedFieldId) }
-        if let slot = pressFocusSlot { writeHostState(slot, .string(focused ?? "")) }
+        if let loomView, window === loomView.window, let page = Self.typingPage(in: loomView) { (hostState.page, hostState.field) = (page, page.focusedFieldId) }
+        if let slot = pressFocusSlot, let platformView { writeHostState(slot, .string(window === platformView.window ? platformView.focusedFieldId ?? "" : "")) }
     }
 
     private static func typingPage(in host: LoomPlatformView) -> LoomView? {
@@ -100,7 +96,7 @@ extension LoomScreenController {
     }
 
     func releaseFocus() {
-        guard let slot = pressFocusSlot, loomView != nil else { return }
+        guard let slot = pressFocusSlot, platformView != nil else { return }
         DispatchQueue.main.async { [weak self] in self?.writeHostState(slot, .string("")) }
     }
 
@@ -113,6 +109,6 @@ extension LoomScreenController {
     }
 
     private func syncFocusState() {
-        if let slot = focusSlot, hostState.focus != nil, let loomView { writeHostState(slot, .string(loomView.focusedFieldId ?? "")) }
+        if let slot = focusSlot, hostState.focus != nil, let platformView { writeHostState(slot, .string(platformView.focusedFieldId ?? "")) }
     }
 }
