@@ -47,9 +47,7 @@ final class ChatListLoomFolders {
                 }
             }
             screen.loadViewIfNeeded()
-            if let view = screen.loomView {
-                attach(screen, view: view, context: context)
-            }
+            attach(screen, context: context)
         }
         if let view = screen?.loomView, view.window != nil, view.bounds.width > 0 { didLayout = true }
         let colors = item.presentation.colors
@@ -69,7 +67,8 @@ final class ChatListLoomFolders {
         screen?.handle("folders", [facts[0], facts[1], .bool(didLayout), facts[2]])
     }
 
-    private func attach(_ screen: LoomScreenController, view: LoomView, context: any AccountContextProtocol) {
+    private func attach(_ screen: LoomScreenController, context: any AccountContextProtocol) {
+        guard let view = screen.loomView else { return }
         folderDrop = ChatListFolderDropTarget(context: context, screen: screen, scrollId: "folderStrip", horizontal: true, targets: { [weak self, weak screen] in
             guard let self, let page = screen?.platformView, let item = self.item else { return [] }
             return ChatListFolderDropTarget.stripTargets(item.tabs, in: page)
