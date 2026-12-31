@@ -86,10 +86,25 @@ pub(crate) fn lowercased(text: &str) -> String {
 }
 
 pub(crate) fn decoded(text: &str) -> String {
-    decoded_bytes(text)
+    decoded_or(text, text)
+}
+
+pub(crate) fn decoded_value(value: &str) -> String {
+    let mut parts = value.split('%');
+    let mut codes = parts.next().unwrap_or("").to_owned();
+    for part in parts {
+        let is_code = part.starts_with(|next: char| next.is_ascii_alphanumeric());
+        codes.push_str(if is_code { "%" } else { "%25" });
+        codes.push_str(part);
+    }
+    decoded_or(&codes, value)
+}
+
+fn decoded_or(codes: &str, otherwise: &str) -> String {
+    decoded_bytes(codes)
         .and_then(|bytes| String::from_utf8(bytes).ok())
         .map(|value| value.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(value))
-        .unwrap_or_else(|| text.to_owned())
+        .unwrap_or_else(|| otherwise.to_owned())
 }
 
 fn decoded_bytes(text: &str) -> Option<Vec<u8>> {
