@@ -425,8 +425,8 @@ final class WebappBrowserSession: LoomPageBackend {
                 peers.append(webapp.peer)
                 var record: [String: Value] = ["id": .string(id), "peer": WebAppLoomPeer.model(webapp.peer)]
                 if let count = user.subscriberCount { record["subscribers"] = .int(Int(count)) }
-                if let size = PremiumStatusControl.controlSize(user, false, left: false) {
-                    record["status"] = .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
+                if user.isVerified || user.isScam || user.isFake || user.isPremium || user.emojiStatus != nil {
+                    record["nameMarks"] = .record(LoomPeerRecord.marks(user))
                 }
                 return .record(record)
             }

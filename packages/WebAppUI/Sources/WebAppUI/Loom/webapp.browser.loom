@@ -161,20 +161,20 @@ on openMenu() {
 
 func closeTabItem() = ["title": l10n("WebApp.Close"), "id": "browser.close", "icon": "menu_clear_history"]
 
-func appMenuItem(app) = [
+func appMenuItem(app, still) = [
     "title": webAppPeerTitle(app.peer),
     "id": "browser.app:" + app.id,
     "image": "peer:" + app.id,
-    "nameMark": app.status != nil ? ["source": "peerStatus:" + app.id, "width": app.status.width, "height": app.status.height] : nil,
+    "nameMark": app.nameMarks == nil ? nil : peerStatus.nameBadge(app.nameMarks, false, false, true, false, still),
     "spans": app.subscribers != nil ? [["text": webAppPeerTitle(app.peer)], ["text": " " + formatCompactNumber(app.subscribers), "color": "secondary"]] : nil
 ]
 
 func tabMenuItems(menu) = menu.page + (menu.fullscreen ? [] : [closeTabItem()])
 
 func moreMenuItems(menu) {
-    let apps = map(menu.recent, app => appMenuItem(app))
+    let apps = map(menu.recent, app => appMenuItem(app, menu.stillEmoji == true))
         + (count(menu.recent) > 0 && count(menu.recommended) > 0 ? [["separator": true]] : [])
-        + map(menu.recommended, app => appMenuItem(app))
+        + map(menu.recommended, app => appMenuItem(app, menu.stillEmoji == true))
     let base = menu.page + (menu.hasSelected && !menu.fullscreen ? [closeTabItem()] : [])
         + (count(apps) > 0 ? [["separator": true], ["title": l10n("ChatList.Apps.Popular"), "icon": "menu_apps", "items": apps]] : [])
     return base + (count(base) > 0 && menu.tabCount > 1 ? [["title": l10n("ChatList.Apps.CloseAll"), "id": "browser.closeAll", "destructive": true, "icon": "menu_close_multiple"]] : [])
@@ -191,7 +191,7 @@ on tabMenu(menu) {
 }
 
 on moreMenu(menu) {
-    let items = moreMenuItems(menu)
+    let items = moreMenuItems([...menu, "stillEmoji": env.reduceMotion || data.liteEmoji == true])
     if count(items) > 0 {
         menuTab = menu.selectedId
         ui.menu("browserMenuPicked", items)

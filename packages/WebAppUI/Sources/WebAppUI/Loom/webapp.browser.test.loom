@@ -25,19 +25,27 @@ test "a fullscreen tab without page items shows no menu" {
 
 test "the more menu adds popular apps and Close All" {
     expect(moreMenuItems(["page": [["title": "Copy Link", "id": "copy", "icon": "menu_copy"]], "selectedId": "t1", "hasSelected": true, "fullscreen": false,
-        "recent": [["id": "11", "peer": ["user": ["firstName": "Wallet"]], "subscribers": 10000, "status": ["width": 16, "height": 16]]],
+        "recent": [["id": "11", "peer": ["user": ["firstName": "Wallet"]], "subscribers": 10000, "nameMarks": ["isVerified": true]]],
         "recommended": [["id": "12", "peer": ["user": ["firstName": "Games", "lastName": nil]]]], "tabCount": 2]) == [
         ["title": "Copy Link", "id": "copy", "icon": "menu_copy"],
         ["title": "Close", "id": "browser.close", "icon": "menu_clear_history"],
         ["separator": true],
         ["title": "GROSSING APPS", "icon": "menu_apps", "items": [
-            ["title": "Wallet", "id": "browser.app:11", "image": "peer:11", "nameMark": ["source": "peerStatus:11", "width": 16, "height": 16], "spans": [["text": "Wallet"], ["text": " 10K", "color": "secondary"]]],
+            ["title": "Wallet", "id": "browser.app:11", "image": "peer:11", "nameMark": ["source": "", "width": 16, "height": 16,
+                "icon": "icon.peerVerified", "premium": false, "tint": "accent", "frameId": "@16x16", "gift": nil, "playing": true,
+                "overlap": 7, "starsSide": 25, "starsOffset": -2.5, "label": "Verified"], "spans": [["text": "Wallet"], ["text": " 10K", "color": "secondary"]]],
             ["separator": true],
             ["title": "Games", "id": "browser.app:12", "image": "peer:12", "nameMark": nil, "spans": nil]
         ]],
         ["title": "Close All", "id": "browser.closeAll", "destructive": true, "icon": "menu_close_multiple"]
     ])
     expect(moreMenuItems(["page": [], "selectedId": "", "hasSelected": false, "fullscreen": false, "recent": [], "recommended": [], "tabCount": 3]) == [])
+}
+
+test "the browser app menu uses status frames and gift color" {
+    expect(appMenuItem(["id": "11", "nameMarks": ["emojiStatusId": "44", "emojiStatusGiftColor": 1122867]], true).nameMark.source == "frames:status.44:still:tint")
+    expect(appMenuItem(["id": "11", "nameMarks": ["emojiStatusId": "44", "emojiStatusGiftColor": 1122867]], false).nameMark.gift == "#112233")
+    expect(appMenuItem(["id": "11", "nameMarks": ["isFake": true, "emojiStatusId": "44"]], false).nameMark.icon == "icon.peerFake")
 }
 
 test "more menu picks open an app, close all, or reach the selected page" {
