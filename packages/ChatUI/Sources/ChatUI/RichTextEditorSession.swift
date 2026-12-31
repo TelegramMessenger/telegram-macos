@@ -829,7 +829,7 @@ private enum RichMediaControls {
             "blockID": .string(context.blockID),
         ]
         let page = LoomApplicationPage(id: "chat.richtext.mediacontrols", document: document, context: LoomImageButton.makeContext(for: presentation), initialState: state,
-                                       frame: CGRect(origin: .zero, size: context.areaSize), images: images, trust: .app, mountsPlatformView: false)
+                                       frame: CGRect(origin: .zero, size: context.areaSize), images: images, trust: .app)
         guard let view = page.platformView else { return nil }
         (view.backgroundToken, view.acceptsFocus) = ("clear", false)
         view.passesThroughUnpainted = true
