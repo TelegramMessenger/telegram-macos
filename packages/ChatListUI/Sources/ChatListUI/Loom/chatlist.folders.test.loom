@@ -121,7 +121,7 @@ test "the menu waits on its folder and returns after loading" {
     expectEvent("pickFolderAction", count: 1)
 }
 
-test "the selected folder reveals only after layout and when its own presentation changes" {
+test "the selected folder reveals after layout for appearance changes" {
     handle("folders", args: [[["id": "11", "title": "Work", "matchesSelection": true, "unreadCount": 1]],
         true, false, ["day"]])
     expect(state("revealTab") == "folder.start")
@@ -130,10 +130,10 @@ test "the selected folder reveals only after layout and when its own presentatio
     expect(state("revealTab") == "")
     handle("folders", args: [[["id": "11", "title": "Work", "matchesSelection": true, "unreadCount": 2],
         ["id": "12", "title": "Travel", "unreadCount": 2]], true, true, ["day"]])
-    expect(state("revealTab") == "folder.center.11")
+    expect(state("revealTab") == "")
     handle("folders", args: [[["id": "11", "title": "Work", "matchesSelection": true, "unreadCount": 2]],
         true, true, ["night"]])
-    expect(state("revealTab") == "folder.11")
+    expect(state("revealTab") == "folder.center.11")
     handle("folders", args: [[["id": "11", "title": "Work", "unreadCount": 2]],
         true, true, ["night"]])
     expect(state("revealTab") == "")
@@ -178,7 +178,7 @@ test "folder title entities keep the same emoji and size through selection" {
 test "a crowded strip reveals the selected title and large unread badge together" {
     scenario("longFolderBadge")
     handle("folders", args: [tabs, false, true, nil])
-    expect(selected == 1 && selectionKey[0] == "21" && selectionKey[3] == 999)
+    expect(selected == 1 && selectionKey[0] == "21")
     expect(revealTab == "folder.center.21")
     expect(element("folder.21").text == "Project discussions 999")
     expect(element("folder.badge.21").exists)
@@ -194,4 +194,21 @@ test "revealing the last folder preserves its absolute index" {
     expect(element("folder.49").text == "Weekend plans")
     tap("folder.49")
     expectEvent("openFolder", args: [3])
+}
+
+test "unread updates keep the folders the user scrolled to in view" {
+    scenario("selectedLast")
+    handle("folders", args: [tabs, false, true, nil])
+    expect(element("folder.0").frame.x < 0)
+    scroll(to: 0, id: "folderStrip")
+    expect(element("folder.0").frame.x == 0)
+    handle("folders", args: [[tabs[0], tabs[1], tabs[2], [...tabs[3], "unreadCount": 1]], false, true, nil])
+    expect(element("folder.0").frame.x == 0)
+    expect(element("folder.49").text == "Weekend plans 1")
+    handle("folders", args: [[tabs[0], tabs[1], tabs[2], [...tabs[3], "hasUnmutedUnread": true, "badgeFilterRevision": 1]], false, true, nil])
+    expect(element("folder.0").frame.x == 0)
+    tap("folder.0")
+    expectEvent("openFolder", args: [0])
+    handle("folders", args: [[[...tabs[0], "matchesSelection": true], tabs[1], tabs[2], [...tabs[3], "matchesSelection": false]], false, true, nil])
+    expect(selected == 0 && revealTab == "folder.0")
 }

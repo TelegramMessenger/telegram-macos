@@ -41,7 +41,7 @@ on folders(incoming, premium, hasLayout, appearance) {
     let matches = filter(range(count(list)), i => list[i].matchesSelection)
     let firstIndex = first(matches)
     let folder = firstIndex == nil ? nil : list[firstIndex]
-    let key = folder == nil ? nil : [folder.id, firstIndex, folder.title, folder.unreadCount, folder.hasUnmutedUnread, folder.badgeFilterRevision, appearance]
+    let key = folder == nil ? nil : [folder.id, firstIndex, folder.title, appearance]
     let shouldReveal = hasLayout && key != nil && key != selectionKey
     selectionKey = key
     let index = last(matches) ?? 0
