@@ -48,7 +48,7 @@ final class ChatListLoomFolders {
             }
             screen.loadViewIfNeeded()
             if let view = screen.loomView {
-                attach(view, context: context)
+                attach(screen, view: view, context: context)
             }
         }
         if let view = screen?.loomView, view.window != nil, view.bounds.width > 0 { didLayout = true }
@@ -69,12 +69,12 @@ final class ChatListLoomFolders {
         screen?.handle("folders", [facts[0], facts[1], .bool(didLayout), facts[2]])
     }
 
-    private func attach(_ view: LoomView, context: any AccountContextProtocol) {
-        let drop = ChatListFolderDropTarget(context: context, view: view, scrollId: "folderStrip", horizontal: true, targets: { [weak self, weak view] in
-            guard let self, let view, let item = self.item else { return [] }
-            return ChatListFolderDropTarget.stripTargets(item.tabs, in: view)
+    private func attach(_ screen: LoomScreenController, view: LoomView, context: any AccountContextProtocol) {
+        folderDrop = ChatListFolderDropTarget(context: context, screen: screen, scrollId: "folderStrip", horizontal: true, targets: { [weak self, weak screen] in
+            guard let self, let page = screen?.platformView, let item = self.item else { return [] }
+            return ChatListFolderDropTarget.stripTargets(item.tabs, in: page)
         })
-        (folderDrop, folderDropHost) = (drop, Hosts.current.acceptDrops(drop, on: view))
+        folderDropHost = folderDrop.flatMap { Hosts.current.acceptDrops($0, on: view) }
         view.shouldScroll = { [weak self] event in
             event.platformEvent.flatMap { self?.handleStripScroll($0) } != true
         }

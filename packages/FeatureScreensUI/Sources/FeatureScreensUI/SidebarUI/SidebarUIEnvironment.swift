@@ -1,3 +1,4 @@
+import InputDataUI
 import PlatformServices
 import Foundation
 import LoomApp
@@ -27,7 +28,7 @@ public protocol SidebarUIEnvironment: AnyObject {
     func showComposeMenu()
     var communityCategories: Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> { get }
     func navigateToFilter(_ id: Int32)
-    func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget
+    func makeFolderDropTarget(screen: LoomScreenController, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> (any SidebarFolderDropTarget)?
     func openPeerInfo(_ id: EnginePeer.Id)
     func shareFolder(_ filter: ChatListFilter)
     func deleteSharedFolder(_ filter: ChatListFilter)

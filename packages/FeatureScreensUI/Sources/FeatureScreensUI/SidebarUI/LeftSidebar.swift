@@ -163,14 +163,10 @@ public final class LeftSidebar {
         if let view = screen.loomView {
             view.preferLayerBackedListRendering()
             let drop = environment.makeFolderDropTarget(
-                view: view, targets: { [weak self, weak view] in view.map { self?.session.folderDropTargets(in: $0) ?? [] } ?? [] },
-                appearance: { [weak self, weak view] id, snapshots in
-                    guard let view else { return nil }
-                    return self?.folderDropAppearance(id, view: view, snapshots: snapshots)
-                },
-                selectionFrame: { [weak self, weak view] in view.flatMap { self?.session.selectedFolderFrame(in: $0) } }
+                screen: screen, targets: { [weak self, weak view] in view.map { self?.session.folderDropTargets(in: $0) ?? [] } ?? [] },
+                appearance: { [weak self] id, snapshots in self?.folderDropAppearance(id, snapshots: snapshots) }, selectionFrame: { [weak self, weak view] in view.flatMap { self?.session.selectedFolderFrame(in: $0) } }
             )
-            (folderDrop, folderDropHost) = (drop, Hosts.current.acceptDrops(drop, on: view))
+            (folderDrop, folderDropHost) = (drop, drop.flatMap { Hosts.current.acceptDrops($0, on: view) })
             view.onHostHide = { [weak drop] in drop?.exit() }
             view.onWindowChange = { [weak drop] change in if case .attachment(nil) = change { drop?.exit() } }
         }
@@ -192,12 +188,13 @@ public final class LeftSidebar {
         disposable.dispose()
         folderDrop?.exit()
     }
-    private func folderDropAppearance(_ id: String, view: LoomView, snapshots: () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance? {
-        if dropWidth != view.bounds.width {
-            dropWidth = view.bounds.width
+    private func folderDropAppearance(_ id: String, snapshots: () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance? {
+        guard let width = controller.loomView?.bounds.width else { return nil }
+        if dropWidth != width {
+            dropWidth = width
             dropArtwork.removeAll()
         }
-        if dropArtwork[id] == nil { dropArtwork[id] = SidebarFolderDropArtwork(id: id, view: view, snapshots: snapshots) }
+        if dropArtwork[id] == nil { dropArtwork[id] = SidebarFolderDropArtwork(id: id, screen: controller, snapshots: snapshots) }
         guard let artwork = dropArtwork[id] else { return nil }
         return (artwork, artwork.selected, { artwork.images })
     }
