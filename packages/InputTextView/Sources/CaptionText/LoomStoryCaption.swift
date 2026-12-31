@@ -76,7 +76,7 @@ open class LoomStoryCaptionState {
     public private(set) var serial = 0
     public private(set) var appear = false
     public private(set) var links: [String: LoomCaptionContent.Link] = [:]
-    public private(set) var emojis: [String: Any] = [:]
+    public private(set) var emojis: [AnyObject] = []
     public var width: CGFloat = -1
     public var repost: LoomStoryCaptionRepost?
     private var lineCount = -1
@@ -103,7 +103,7 @@ open class LoomStoryCaptionState {
     public func removeTargets() {
         links = [:]
         headers = []
-        emojis = [:]
+        emojis = []
     }
 
     public func settle(_ shape: TextSystem.AttributedParagraphShape) {
@@ -114,22 +114,22 @@ open class LoomStoryCaptionState {
     }
 
     public func layout(_ content: LoomCaptionContent, surface: LoomCaptionSurface, tint: LoomColor,
-                       spoilerColor: LoomColor, snap: (CGRect) -> CGRect, isEmoji: (Any) -> Bool) -> LoomHostTextLayout? {
+                       spoilerColor: LoomColor, snap: (CGRect) -> CGRect, emoji: (Any) -> (source: String, registration: AnyObject)?) -> LoomHostTextLayout? {
         var links: [String: LoomCaptionContent.Link] = [:]
         for (index, link) in content.links.enumerated() {
             links[String(index)] = link
         }
         self.links = links
         headers = surface.codeHeaders
-        emojis = [:]
-        guard let hosted = surface.hosted, content.shaped.length > 0 else { return nil }
+        guard let hosted = surface.hosted, content.shaped.length > 0 else { emojis = []; return nil }
         var placed: [(range: NSRange, id: String, rect: CGRect)] = []
+        var registrations: [AnyObject] = []
         for mark in content.marks {
-            guard isEmoji(mark.value), let rect = hosted.embeddedRect(for: mark.range).map(snap), rect.width > 10 else { continue }
-            let id = "storyCaption.emoji.\(serial).\(placed.count)"
-            emojis[id] = mark.value
-            placed.append((mark.range, id, rect))
+            guard let rect = hosted.embeddedRect(for: mark.range).map(snap), rect.width > 10, let frame = emoji(mark.value) else { continue }
+            registrations.append(frame.registration)
+            placed.append((mark.range, frame.source, rect))
         }
+        emojis = registrations
         let paint = self.paint
         return LoomHostTextLayout(lines: hosted.lines, origins: hosted.origins, size: hosted.size, lineHeight: hosted.lineHeight,
                                   string: content.shaped.string, paletteIdentity: 0, supported: true, links: content.hitLinks, fills: hosted.fills,

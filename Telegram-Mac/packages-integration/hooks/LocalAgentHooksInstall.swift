@@ -1715,14 +1715,14 @@ enum LoomAgentScreens {
     private static func shownDocuments(in window: NSWindow) -> [ShownDocument] {
         var shown: [ShownDocument] = []
         for controller in LoomScreenController.visible {
-            guard let id = controller.screenId, let view = controller.loomView, view.window === window, !view.isHiddenOrHasHiddenAncestor else { continue }
+            guard let id = controller.screenId, let view = controller.platformView, view.window === window, !view.isHiddenOrHasHiddenAncestor else { continue }
             var overridden = false
             if case .override = controller.origin { overridden = true }
             shown.append(ShownDocument(id: id, view: view, controller: controller, chrome: controller.document.meta["chrome"]?.isTruthy == true, sensitive: controller.document.meta["sensitive"]?.isTruthy == true, title: controller.titleText ?? controller.defaultBarTitle, overridden: overridden))
         }
-        for embedded in LoomEmbeddedScreen.visible where embedded.view.window === window {
-            guard let id = embedded.source.id, !shown.contains(where: { $0.view === embedded.view }) else { continue }
-            shown.append(ShownDocument(id: id, view: embedded.view, controller: nil, chrome: embedded.document.meta["chrome"]?.isTruthy == true, sensitive: embedded.document.meta["sensitive"]?.isTruthy == true, title: "", overridden: embedded.isOverridden))
+        for embedded in LoomEmbeddedScreen.visible where embedded.platformView.window === window {
+            guard let id = embedded.source.id, !shown.contains(where: { $0.view === embedded.platformView }) else { continue }
+            shown.append(ShownDocument(id: id, view: embedded.platformView, controller: nil, chrome: embedded.document.meta["chrome"]?.isTruthy == true, sensitive: embedded.document.meta["sensitive"]?.isTruthy == true, title: "", overridden: embedded.isOverridden))
         }
         return shown
     }

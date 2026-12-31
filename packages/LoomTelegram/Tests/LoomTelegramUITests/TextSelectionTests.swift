@@ -145,10 +145,11 @@ final class TextSelectionTests: XCTestCase {
         _ = window
     }
 
-    func testSelectableTextIsNotFlattenedAndElementSizeHolds() throws {
+    func testOnlySelectableTextIsATargetAndElementSizeHolds() throws {
         let (view, window) = try makeView()
-        XCTAssertFalse(Flattener.isFlattenable(try text(view, prefix: "First")))
-        XCTAssertTrue(Flattener.isFlattenable(try text(view, prefix: "Plain")))
+        let selectable = try text(view, prefix: "First"), plain = try text(view, prefix: "Plain")
+        XCTAssertTrue(view.selectableText(at: try point(view, selectable, index: 1))?.0 === selectable)
+        XCTAssertNil(view.selectableText(at: try point(view, plain, index: 1)))
         XCTAssertLessThanOrEqual(class_getInstanceSize(Element.self), 600)
         _ = window
     }

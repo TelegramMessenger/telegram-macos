@@ -76,7 +76,7 @@ package = Package(
                 "ChatListRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomAssetClient", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),

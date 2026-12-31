@@ -124,11 +124,15 @@ public struct FrameSourceLoaded: Equatable, Sendable {
 
 public typealias FrameSourceLoader = (@escaping (FrameSourceLoaded?) -> Void) -> (() -> Void)?
 
+public typealias FrameSourceOutline = (@escaping (Data?, CGSize) -> Void) -> (() -> Void)?
+
 public struct FrameSourceResolved {
+    public let outline: FrameSourceOutline?
     public let descriptor: FrameSourceDescriptor
     public let load: FrameSourceLoader
 
-    public init(descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) {
+    public init(descriptor: FrameSourceDescriptor, outline: FrameSourceOutline? = nil, load: @escaping FrameSourceLoader) {
+        self.outline = outline
         self.descriptor = descriptor
         self.load = load
     }
@@ -142,6 +146,8 @@ public protocol FrameSourceSink: AnyObject {
 }
 
 public protocol FrameSourceProviding: AnyObject {
+    func register(_ source: FrameSourceResolved) -> FrameSourceRegistration?
+    func outline(_ key: String) -> FrameSourceOutline?
     func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration?
     func resolve(_ prefix: String, _ resolver: @escaping (String) -> FrameSourceResolved?)
     func open(_ key: String)
@@ -154,6 +160,8 @@ public protocol FrameSourceProviding: AnyObject {
 }
 
 public extension FrameSourceProviding {
+    func register(_ source: FrameSourceResolved) -> FrameSourceRegistration? { register(source.descriptor, load: source.load) }
+    func outline(_ key: String) -> FrameSourceOutline? { nil }
     func frames(_ request: UInt64, key: String, first: Int, count: Int, step: Int, width: Int32, height: Int32, cache: Bool) {
         frames(request, key: key, first: first, count: count, step: step, width: width, height: height)
     }

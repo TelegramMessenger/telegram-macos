@@ -236,10 +236,10 @@ final class BackgroundsTests: WindowTestCase {
         let view = try mountTestView(testView(source, 400, 600, context: plainContext(patternTheme(.light))), windows: &windows)
         let wp = try wallpaper(view, "w")
         XCTAssertTrue(wp.masksToBounds)
-        XCTAssertTrue(wp.tiles.allSatisfy { $0.animation(forKey: "bounds") == nil })
+        XCTAssertTrue(try paperTiles(view).allSatisfy { $0.animation(forKey: "bounds") == nil })
         view.runtime.set("w", .int(360))
         view.setAndUpdate("h", .int(600))
-        let tiles = wp.tiles
+        let tiles = try paperTiles(view)
         XCTAssertFalse(tiles.isEmpty)
         for tile in tiles {
             let bounds = try XCTUnwrap(tile.animation(forKey: "bounds") as? CABasicAnimation)

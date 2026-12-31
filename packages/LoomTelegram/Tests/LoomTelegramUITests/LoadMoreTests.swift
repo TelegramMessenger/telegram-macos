@@ -124,14 +124,19 @@ final class LoadMoreTests: WindowTestCase {
         XCTAssertEqual(calls(view), 2)
     }
 
-    func testGate() {
-        var gate = LoomLoadMoreGate()
-        let page = LoomLoadMore(id: "a", threshold: 100, token: .int(1))
-        XCTAssertFalse(gate.fire(page, remaining: 101))
-        XCTAssertTrue(gate.fire(page, remaining: 100))
-        XCTAssertFalse(gate.fire(page, remaining: 0))
-        XCTAssertTrue(gate.fire(LoomLoadMore(id: "a", threshold: 100, token: .int(2)), remaining: 0))
-        XCTAssertFalse(gate.fire(LoomLoadMore(id: "a", threshold: 100, hasMore: false, token: .int(3)), remaining: 0))
+    func testGate() throws {
+        let view = try makeView(Self.source(threshold: 100))
+        try scrollToEnd(view, leaving: 101)
+        XCTAssertEqual(calls(view), 0)
+        try scrollToEnd(view, leaving: 100)
+        XCTAssertEqual(calls(view), 1)
+        try scrollToEnd(view, leaving: 0)
+        XCTAssertEqual(calls(view), 1)
+        view.setAndUpdate("rows", .int(51))
+        XCTAssertEqual(calls(view), 2)
+        view.set("hasMore", .bool(false))
+        view.setAndUpdate("rows", .int(52))
+        XCTAssertEqual(calls(view), 2)
     }
 
     func testRejectsUnknownLabel() {

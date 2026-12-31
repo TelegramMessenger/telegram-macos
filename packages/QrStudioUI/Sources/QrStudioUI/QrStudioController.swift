@@ -1,6 +1,5 @@
 import AppAnalytics
 import ColorPalette
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -10,6 +9,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
+import TelegramUtils
 import Foundation
 import PlatformServices; import Colors; import FoundationUtils
 import ThemeSettings
@@ -37,7 +37,7 @@ public func showQrStudio(context: any AccountContextProtocol, peerId: EnginePeer
 
 private func qrStudioRGB(_ value: Int32) -> UInt32 { UInt32(bitPattern: value) & 0xffffff }
 
-private func qrStudioGift(_ gift: StarGift.UniqueGift, reference: StarGiftReference?) -> QrStudioGift? {
+private func qrStudioGift(_ gift: StarGift.UniqueGift, context: any AccountContextProtocol) -> QrStudioGift? {
     var model: TelegramMediaFile?
     var pattern: TelegramMediaFile?
     var colors: (QrStudioColor, QrStudioColor, QrStudioColor, QrStudioColor)?
@@ -51,7 +51,7 @@ private func qrStudioGift(_ gift: StarGift.UniqueGift, reference: StarGiftRefere
         }
     }
     guard let model, let pattern, let colors else { return nil }
-    return QrStudioGift(id: gift.id, gift: gift, reference: reference, model: model, pattern: pattern, inner: colors.0, outer: colors.1, patternColor: colors.2, text: colors.3)
+    return QrStudioGift(id: gift.id, gift: gift, model: model, frame: EmojiFrames.register(file: model, context: context), pattern: pattern, inner: colors.0, outer: colors.1, patternColor: colors.2, text: colors.3)
 }
 
 public struct QrStudioEmojiPicker {
@@ -245,7 +245,9 @@ public enum QrCard {
                     codeState.pourFrom = 0
                 }
             }
-            look.gifts = style.gifts.compactMap(shareGift).compactMap { qrStudioGift($0.0, reference: $0.1) }
+            if !look.gifts.elementsEqual(style.gifts, by: { $0.id == $1 }) {
+                look.gifts = style.gifts.compactMap { shareGift($0).flatMap { qrStudioGift($0.0, context: context) } }
+            }
             look.giftId = style.giftId
             look.colorId = style.colorId
             look.backdropId = style.backdropId
@@ -506,8 +508,7 @@ public enum QrCard {
         func makeLayers() -> LoomHostedLayerFactory {
             { [weak self] element in
                 guard let self else { return nil }
-                let key = element.style.image
-                switch key {
+                switch element.style.image {
                 case "qrStudio.stage":
                     return QrStudioHostedLayer(self.stage.layer) { [weak self] size, scale, _ in
                         guard let self, size.width > 0, size.height > 0 else { return }
@@ -536,12 +537,7 @@ public enum QrCard {
                             self.screen?.loomView?.artworkImage(source: "pill-burn-ink", scale: scale)
                         }
                     }
-                default:
-                    if let gift = self.gift(for: key, prefix: "qrStudio.giftSticker:") {
-                        let sticker = InlineStickerItemLayer(account: self.context.account, file: gift.model, size: element.frame.size, playPolicy: .onceEnd)
-                        return LoomAnimatedEmoji(sticker, respectsLiteMode: false)
-                    }
-                    return nil
+                default: return nil
                 }
             }
         }
@@ -884,7 +880,7 @@ public enum QrCard {
                 return .record(["id": .int(Int(value)), "colors": .list(palette.colors.map { .string($0.hex) })])
             }
             let gifts: [Value] = self.look.gifts.map { gift in
-                .record(["id": .string(String(gift.id)), "ringColor": .string(gift.outer.hex), "label": .string(gift.gift.title)])
+                .record(["id": .string(String(gift.id)), "ringColor": .string(gift.outer.hex), "label": .string(gift.gift.title), "model": .string(gift.frame?.key ?? "")])
             }
 
             var state: [String: Value] = [
@@ -918,6 +914,7 @@ public enum QrCard {
             state["palettes"] = .list(palettes)
             state["giftsLoaded"] = .bool(self.areGiftsLoaded)
             state["gifts"] = .list(gifts)
+            state["stillGifts"] = .bool(context.isLite(.stickers))
             self.statePromise.set(.record(state))
 
             self.updateDisplayLink()

@@ -23,8 +23,9 @@ extension SecretRedactionTests {
     func testAccessibilityValueOfSecureFieldIsHidden() throws {
         let view = LoomView(document: try document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: ["show": .bool(true), "pwd": .string("hunter22")], frame: CGRect(x: 0, y: 0, width: 300, height: 400))
         view.updateNow()
-        let field = try XCTUnwrap(view.elements { $0.kind == .textField && $0.style.secure }.first)
-        XCTAssertNil(view.accessibilityInfo(for: field, prefix: "").value)
+        let rows = try XCTUnwrap(view.spokenTree(at: nil, sensitive: false)).rows
+        let password = try XCTUnwrap(rows.first { $0.0.kind == .textField && $0.0.style.secure })
+        XCTAssertNil(password.2.value)
     }
 
     func testRenderToolRedactsStateEventsAndTree() throws {

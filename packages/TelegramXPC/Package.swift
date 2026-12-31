@@ -47,14 +47,13 @@ let package = Package(
         .target(
             name: "AudioDecodeCore",
             dependencies: [
-                .product(name: "LoomAudioPayload", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/AudioDecodeCore"),
         .target(
             name: "AudioDecodeHelperCore",
             dependencies: [
-                .product(name: "LoomAudioPayload", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "TelegramRust", package: "TelegramRust"),
             ],
@@ -71,7 +70,6 @@ let package = Package(
             dependencies: [
                 "AudioDecodeCore",
                 "AudioDecodeHelperCore",
-                .product(name: "LoomAudioPayload", package: "Loom"),
                 .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
                 .product(name: "PlatformAudioMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
                 .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows, .android])),
@@ -88,7 +86,7 @@ let package = Package(
                 "AudioDecodeCore",
                 "AudioDecodeHelperCore",
                 .target(name: "AudioDecodeServer", condition: .when(platforms: [.macOS])),
-                .product(name: "LoomAudioPayload", package: "Loom"),
+                .product(name: "LoomWireBytes", package: "Loom"),
             ],
             path: "Tests/AudioDecodeHelperCoreTests"),
         .testTarget(
@@ -101,7 +99,8 @@ let package = Package(
                 .target(name: "AudioDecodeServiceRunner", condition: .when(platforms: [.linux, .windows, .android])),
                 .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows, .android])),
                 .product(name: "IsolatedServiceChecks", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows, .android])),
-                .product(name: "LoomAudioPayload", package: "Loom"),
+                .product(name: "LoomWireBytes", package: "Loom"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/AudioDecodeXPCTests",
@@ -246,7 +245,7 @@ let package = Package(
             dependencies: [
                 "WidgetEngineContract",
                 .product(name: "ContentDigest", package: "BoundedInflate"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomWireBytes", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),

@@ -1,14 +1,9 @@
 import Foundation
 
-public typealias PlatformModelMesh = (positions: [Float], normals: [Float], texcoords: [Float], indices: [UInt32], material: Int32)
-public typealias PlatformModelMaterial = (color: SIMD4<Float>, metalness: Float, roughness: Float, texture: Int32, lighting: PlatformModelLightingModel, isDoubleSided: Bool)
-public typealias PlatformModelTexture = (width: Int, height: Int, pixels: Data)
-public typealias PlatformModelSceneData = (meshes: [PlatformModelMesh], materials: [PlatformModelMaterial], textures: [PlatformModelTexture], center: SIMD3<Float>)
-public enum PlatformModelLightingModel: UInt32 { case blinn, physicallyBased, lambert, phong, constant }
 public enum PlatformModelLighting: Int { case studio, soft, dramatic }
 
 public protocol PlatformModelPreview: AnyObject {
-    func makeModel(_ data: PlatformModelSceneData) -> AnyObject
+    func makeModel(_ payload: Data) -> AnyObject?
     func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot?
     func makeInteractiveView() -> PlatformModelPreviewView
 }

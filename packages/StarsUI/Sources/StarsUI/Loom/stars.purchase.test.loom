@@ -1,6 +1,7 @@
 test "shows a whole balance" {
     set(checkout: ["kind": "bot", "balance": 500, "balanceNanos": 0])
     expect(endsWith(element("balance").text, "500"))
+    expect(balanceSpans(state("checkout"))[1].emoji == "frames:app.star_currency_new:once:end=last")
 }
 
 test "shows a fractional balance" {

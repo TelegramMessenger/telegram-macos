@@ -2,7 +2,7 @@
 
 > Mirrored to the engine repo as [docs/audio.md](https://github.com/TelegramMessenger/Loom/blob/main/docs/audio.md). Edit it there first, then copy the change here.
 
-Sound effects, music and positional sound for Loom documents and games. `LoomAudio` is a SwiftPM target in `packages/Loom` built on `AVAudioEngine`; `LoomAudioPayload` is the dependency-free PCM payload format that untrusted audio is decoded into (see Plugin audio below). The host installs it once with `LoomAudio.install()`, next to `Loom2D.install()` and `Loom3D.install()`.
+Sound effects, music and positional sound for Loom documents and games. `LoomAudio` is a SwiftPM target in `packages/Loom` built on `AVAudioEngine`; TGA1 is the PCM payload that untrusted audio is decoded into (see Plugin audio below). The host installs it once with `LoomAudio.install()`, next to `Loom2D.install()` and `Loom3D.install()`.
 
 ## Syntax
 
@@ -48,17 +48,17 @@ on key(code, down) { if code == "space" && down { audio.play("builtin:jump", 0.8
 | Music | no | yes | yes |
 | Sources | builtins | builtins, package sounds | builtins, package sounds, registered, loader |
 
-Decoded payload limits (`LoomAudioLimits`): `standard` 32 MiB file, 600 s, 240 MiB PCM; `plugin` 2 MiB file, 60 s, 24 MiB PCM; `untrusted` 512 KiB, 8 s, 4 MiB. Names are 1–200 bytes without `/`, `\` or a leading dot; names that failed to load are remembered so a missing sound costs one lookup.
+Decoded payload limits (`Limits` of the crate `loom-audio-payload`): `standard` 32 MiB file, 600 s, 240 MiB PCM; `plugin` 2 MiB file, 60 s, 24 MiB PCM; `untrusted` 512 KiB, 8 s, 4 MiB. Names are 1–200 bytes without `/`, `\` or a leading dot; names that failed to load are remembered so a missing sound costs one lookup.
 
 ## Payload format
 
-`LoomAudioPayload` (TGA1) is the only audio data the engine accepts from outside the app: a 16-byte little-endian header (magic `TGA1`, version 1, 1 or 2 channels, a zero byte, sample rate 8000–48000, frame count) followed by planar Float32 samples. `decode(_:limits:)` rejects bad magic, versions, formats, truncated or trailing bytes, payloads over the limits and any sample that is not finite or exceeds ±4. The container helpers (`LoomAudioContainer.sniff`, `matches(_:fileExtension:)`, `looksExecutable`) recognise WAV, CAF, M4A (`ftyp` with an audio brand) and ADTS AAC by their bytes.
+TGA1 is the only audio data the engine accepts from outside the app: a 16-byte little-endian header (magic `TGA1`, version 1, 1 or 2 channels, a zero byte, sample rate 8000–48000, frame count) followed by planar Float32 samples. `Pcm::parse` of the crate `loom-audio-payload` rejects bad magic, versions, formats, truncated or trailing bytes, payloads over the limits and any sample that is not finite or exceeds ±4. `Container` of the same crate recognises WAV, CAF, M4A (`ftyp` with an audio brand) and ADTS AAC by their bytes.
 
 ## Plugin audio
 
 A plugin package may contain `.wav`, `.caf`, `.m4a` and `.aac` files under `assets/`. Each file must be at most 2 MiB, sniff as its extension's container and not look executable; a package carries at most 32 sounds and 6 MiB of audio (48 MiB decoded), or 64 sounds and 12 MiB (96 MiB decoded) when it declares plugin engine 1.8.0. Using sounds needs the `audio` permission in the manifest.
 
-The files are never decoded in the app. At import, each one is sent to `AudioDecodeService.xpc` (`packages/TelegramXPC/Sources/AudioDecodeXPC`), a sandboxed XPC service with no network and no file access, which opens it from memory with AudioToolbox (`AudioFileOpenWithCallbacks` + `ExtAudioFile`), accepts only PCM, AAC and ALAC streams, checks the declared length before decoding, converts to at most two channels of Float32 at up to 48 kHz and replies with a TGA1 payload. The app decodes that reply again with `LoomAudioPayload.decode(_, limits: .plugin)` before storing it, so a compromised service can only produce a valid, bounded PCM buffer. The service decodes one file at a time over the shared `IsolatedService` frames, with a 10 s time limit that ends the process. On Linux and Windows the same helper is a sandboxed process of `PlatformIsolation`; it decodes WAV and refuses the other formats.
+The files are never decoded in the app. At import, each one is sent to `AudioDecodeService.xpc` (`packages/TelegramXPC/Sources/AudioDecodeXPC`), a sandboxed XPC service with no network and no file access, which opens it from memory with AudioToolbox (`AudioFileOpenWithCallbacks` + `ExtAudioFile`), accepts only PCM, AAC and ALAC streams, checks the declared length before decoding, converts to at most two channels of Float32 at up to 48 kHz and replies with a TGA1 payload. The app checks that reply again with `telegram_sound_check` (`Pcm::parse`, plugin limits) before storing it, and keeps it as bytes, so a compromised service can only produce a valid, bounded PCM buffer. The service decodes one file at a time over the shared `IsolatedService` frames, with a 10 s time limit that ends the process. On Linux and Windows the same helper is a sandboxed process of `PlatformIsolation`; it decodes the same four formats in Rust.
 
 At runtime the package's payloads are the view's `sounds` (`LoomAudioAssetSource`); a plugin without the `audio` grant gets no sound source, and its `audio.*` calls and `.sound` / `.audio` modifiers are rejected at validation.
 

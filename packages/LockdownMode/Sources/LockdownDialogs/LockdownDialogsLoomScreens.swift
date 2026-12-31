@@ -2,7 +2,7 @@ import Foundation
 import ImageDecodeXPC
 import InputDataUI
 import LockdownMode
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit

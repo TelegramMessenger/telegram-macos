@@ -16,7 +16,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
 ]
 
-let scene: [Target.Dependency] = ["Loom3D", "LoomCore", "LoomModelPayload", "LoomUI"].map { .product(name: $0, package: "Loom") }
+let scene: [Target.Dependency] = ["Loom3D", "LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
 let services = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 #if os(Linux) || os(Windows)
 let isolation: [Target.Dependency] = [.product(name: "IsolatedProcess", package: "PlatformIsolation")]

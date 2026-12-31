@@ -90,9 +90,10 @@ final class RichTextTests: XCTestCase {
         XCTAssertTrue((view.textBox(plain))?.links.isEmpty ?? false)
 
         let footer = try text(view, prefix: "Read")
-        XCTAssertEqual(view.label(for: footer), "Read the terms or open the link please")
+        let rows = try XCTUnwrap(view.spokenTree(at: nil, sensitive: false)).rows
+        XCTAssertEqual(rows.first { $0.0.node == footer.node }?.2.label, "Read the terms or open the link please")
         let raw = try text(view, prefix: "Same")
-        XCTAssertEqual(view.label(for: raw), "Same **text**")
+        XCTAssertEqual(rows.first { $0.0.node == raw.node }?.2.label, "Same **text**")
         _ = window
     }
 

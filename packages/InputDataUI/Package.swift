@@ -25,6 +25,7 @@ let package = Package(
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "AppAnalytics", package: "AppAnalytics"),
+            .product(name: "LoomApp", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "LoomNavigation", package: "Loom"),

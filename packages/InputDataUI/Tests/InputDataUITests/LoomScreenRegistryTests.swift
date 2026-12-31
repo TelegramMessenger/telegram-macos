@@ -36,10 +36,14 @@ final class LoomScreenRegistryTests: XCTestCase {
     }
 
     func testControllerOpensRegisteredScreenWithState() throws {
-        try register("test.registry.page", "state focus = \"\"\nScrollView { Text(focus).id(\"label\") }")
+        try register("test.registry.page", "state focus = \"\"\nstate rows = []\non more() { emit(\"needRows\", \"rows\", nil, 10) }\nScrollView { Text(focus).id(\"label\") }")
         let controller = try XCTUnwrap(LoomScreens.controller("test.registry.page", environment: environment, account: nil, state: ["focus": .string("lockdown")]) as? LoomScreenController)
         _ = controller.view
         XCTAssertEqual(controller.loomView?.runtime.value(of: "focus")?.asString, "lockdown")
+        var demand: [[Value]] = []
+        controller.onEvent = { if $0 == "needRows" { demand.append($1) } }
+        for _ in 0..<2 { XCTAssertTrue(controller.handle("more")) }
+        XCTAssertEqual(demand, [[.string("rows"), .null, .int(10)]])
         XCTAssertNil(LoomScreens.controller("test.registry.missing", environment: environment, account: nil))
     }
 

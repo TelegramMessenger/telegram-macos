@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod common;
+
 use telegram_photo_editing::{PhotoCut, Rect, Size, Turn};
 
 struct Reader<'a> {
@@ -133,7 +135,7 @@ fn replay(data: &[u8]) -> Vec<u8> {
                     w.f64_bits(fr.y);
                     w.f64_bits(fr.width);
                     w.f64_bits(fr.height);
-                    if let Some(out) = cut.pixels(source) {
+                    if let Some(out) = common::drawn(&cut, source, width as usize, height as usize) {
                         w.u8(1);
                         w.u32(out.len() as u32);
                         w.raw(&out);

@@ -47,7 +47,7 @@ let package = Package(
             dependencies: [
                 "TelegramEngineBackend",
                 "TelegramScreenBackend",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             ] + ["DocumentXPC", "LocalAgent", "LoomTelegramAPI", "PlatformServices", "SharedCore", "TelegramContext"].map { .product(name: $0, package: $0) }
         ),
         .testTarget(

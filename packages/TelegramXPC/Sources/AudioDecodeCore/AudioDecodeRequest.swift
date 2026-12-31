@@ -1,18 +1,19 @@
 import Foundation
-import LoomAudioPayload
 import PlatformServices
+import TelegramRust
 
 public struct AudioDecodeRequest {
     static let maximumExtensionBytes = 8
-    public static let limits = LoomAudioLimits.plugin
+    static let extensions: Set<String> = ["wav", "caf", "m4a", "aac"]
+    public static let maximumFileBytes = 2 << 20
+    static let maximumReplyBytes = 24 << 20
 
     public let data: Data
     public let fileExtension: String
 
     public init?(_ data: Data, fileExtension: String) {
         let fileExtension = fileExtension.lowercased()
-        guard fileExtension.utf8.count <= Self.maximumExtensionBytes, LoomAudioContainer(fileExtension: fileExtension) != nil,
-              !data.isEmpty, data.count <= Self.limits.maxFileBytes else { return nil }
+        guard Self.extensions.contains(fileExtension), !data.isEmpty, data.count <= Self.maximumFileBytes else { return nil }
         self.data = data
         self.fileExtension = fileExtension
     }
@@ -37,8 +38,11 @@ public extension IsolatedOperationID {
 
 public extension IsolatedOperation {
     static let audioDecode = IsolatedOperation(
-        id: .audioDecode, maximumRequestBytes: 1 + AudioDecodeRequest.maximumExtensionBytes + AudioDecodeRequest.limits.maxFileBytes,
-        maximumReplyBytes: AudioDecodeRequest.limits.maxPayloadBytes, timeLimit: 10,
+        id: .audioDecode, maximumRequestBytes: 1 + AudioDecodeRequest.maximumExtensionBytes + AudioDecodeRequest.maximumFileBytes,
+        maximumReplyBytes: AudioDecodeRequest.maximumReplyBytes, timeLimit: 10,
         validateRequest: { AudioDecodeRequest(payload: $0) != nil },
-        validateReply: { reply, _ in (try? LoomAudioPayload.validateEncoded(reply, limits: AudioDecodeRequest.limits)) != nil })
+        validateReply: { reply, _ in
+            var verdict: UInt8 = 1
+            return telegram_sound_check(0, [UInt8](reply), reply.count, &verdict, 1) == TELEGRAM_RUST_DONE && verdict == 0
+        })
 }

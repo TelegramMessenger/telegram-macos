@@ -46,3 +46,31 @@ test "reopening search during its close keeps the band" {
     handle("present", args: [false, false, false])
     expectEvent("hidden", count: 1)
 }
+
+test "the band reports each query, hands escape over as a cancel and forgets the query when it goes" {
+    handle("present", args: [true, false, false])
+    type("editor", "note")
+    expectEvent("query", args: ["note"])
+    handle("fieldKey", args: ["return"])
+    expectEvent("cancel", count: 0)
+    handle("fieldKey", args: ["escape"])
+    expectEvent("cancel", count: 1)
+    handle("present", args: [false, false, false])
+    expect(query == "")
+}
+
+test "the cross clears the query, reports it once and leaves the field open" {
+    set(shown: true)
+    expect(!element("search-clear").exists && element("search-placeholder").visible)
+    focus("editor")
+    expect(open && element("search-clear").exists)
+    expect(element("search-clear").frame.width == fieldFacts().clearW + 8 && element("search-clear").frame.height == fieldFacts().clearH + 8)
+    type("editor", "note")
+    expect(query == "note" && open && !element("search-placeholder").visible)
+    expectEvent("query", count: 2)
+    tap("search-clear")
+    expect(query == "" && open && element("search-clear").exists && element("search-placeholder").visible)
+    expectEvent("query", count: 3)
+    set(loading: true)
+    expect(element("search-clear").frame.width == 18 && element("search-clear").frame.height == 18)
+}

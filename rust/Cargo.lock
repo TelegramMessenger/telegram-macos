@@ -51,7 +51,6 @@ dependencies = [
  "loom-glass",
  "loom-gltf",
  "loom-model-payload",
- "loom-model-poses",
  "loom-motion",
  "loom-page-rules",
  "loom-physics",
@@ -277,6 +276,9 @@ version = "0.1.0"
 [[package]]
 name = "loom-spelling"
 version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
 
 [[package]]
 name = "loom-strings"
@@ -866,6 +868,11 @@ version = "0.1.0"
 [[package]]
 name = "telegram-models"
 version = "0.1.0"
+dependencies = [
+ "loom-gltf",
+ "loom-model-payload",
+ "telegram-model-wireframe",
+]
 
 [[package]]
 name = "telegram-morph-plan"
@@ -1067,9 +1074,11 @@ name = "telegram-rust"
 version = "0.1.0"
 dependencies = [
  "code-highlight",
+ "loom-audio-payload",
  "loom-bridge",
  "loom-compiler",
  "loom-mini-app-rules",
+ "loom-model-payload",
  "loom-motion",
  "loom-runtime",
  "loom-wire-bytes",
@@ -1185,7 +1194,6 @@ dependencies = [
  "telegram-selection-copy",
  "telegram-skin-folder",
  "telegram-sound",
- "telegram-sound-speed",
  "telegram-source-diff",
  "telegram-speech-features",
  "telegram-speech-routing",
@@ -1211,6 +1219,7 @@ dependencies = [
  "telegram-webp-writer",
  "telegram-widget-render-wire",
  "telegram-windows-capture-devices",
+ "telegram-windows-sound",
  "telegram-zip-archive",
  "update-delta",
  "video-captions",
@@ -1441,6 +1450,14 @@ name = "telegram-windows-capture-devices"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+]
+
+[[package]]
+name = "telegram-windows-sound"
+version = "0.1.0"
+dependencies = [
+ "loom-bridge",
+ "telegram-sound-speed",
 ]
 
 [[package]]

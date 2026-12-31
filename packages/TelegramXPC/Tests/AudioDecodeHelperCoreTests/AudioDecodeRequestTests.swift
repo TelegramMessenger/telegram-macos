@@ -1,6 +1,5 @@
 import AudioDecodeCore
 import Foundation
-import LoomAudioPayload
 import XCTest
 
 final class AudioDecodeRequestTests: XCTestCase {
@@ -14,7 +13,7 @@ final class AudioDecodeRequestTests: XCTestCase {
         XCTAssertNotNil(AudioDecodeRequest(payload: file("wav")))
         let refused = [Data(), Data([0]), Data([3]), file("wav", []), file("wavwavwav", count: 9), file("WAV"), file("mp3"), file("wav", count: 255), Data([3, 0xff, 0xff, 0xff, 1])]
         for payload in refused { XCTAssertNil(AudioDecodeRequest(payload: payload)) }
-        let largest = Data(count: LoomAudioLimits.plugin.maxFileBytes)
+        let largest = Data(count: AudioDecodeRequest.maximumFileBytes)
         XCTAssertNotNil(AudioDecodeRequest(largest, fileExtension: "caf").flatMap { AudioDecodeRequest(payload: $0.payload) })
         XCTAssertNil(AudioDecodeRequest(payload: file("wav", []) + largest + [0]))
         XCTAssertNil(AudioDecodeRequest(largest + [0], fileExtension: "wav"))

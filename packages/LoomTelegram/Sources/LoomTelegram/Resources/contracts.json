@@ -8474,7 +8474,7 @@
     },
     "SearchFieldFrame": {
       "family": "chatList", "version": 1, "protected": false,
-      "summary": "The inline role places the editor inside the surrounding search pill. Everything a list search field draws around its native text input: the fill, outline or divider, the search glyph, the placeholder and their slide when the field focuses. facts is the field's live record: focused, hasText, leftOriented, loading, inset, leftInset, tokensWidth, background (hex fill), radius, icon and placeholder (image names drawn by the app, with iconW, iconH, placeholderW, placeholderH) and clearW. role header is the chat list's own field, box the search row of a list in a box (Contacts). The native input arrives through slot editor(rect): the implementation passes [x, y, width, height] for the typed text and caret inside the field; the trailing clear button and spinner stay with the caller. motion animates the focus slide, resize a change of the field's size.",
+      "summary": "The inline role places the editor inside the surrounding search pill. Everything a list search field draws around its native text input: the fill, outline or divider, the search glyph, the placeholder and their slide when the field focuses. facts is the field's live record: focused, hasText, leftOriented, loading, inset, leftInset, tokensWidth, background (hex fill), radius, icon (an image name drawn by the app, with iconW and iconH), hint (the placeholder text, with placeholderW and placeholderH), clearW and ink (an optional colour of the glyph and the placeholder). role header is the chat list's own field, box the search row of a list in a box (Contacts). The native input arrives through slot editor(rect): the implementation passes [x, y, width, height] for the typed text and caret inside the field; the trailing clear button and spinner stay with the caller. motion animates the focus slide, resize a change of the field's size.",
       "parameters": ["facts", "width", "height", "motion = 0", "resize = 0", "role = \"header\""],
       "allowedValues": {"role": ["header", "box", "inline"]},
       "events": {}, "ids": ["search-holder", "search-icon", "search-placeholder"], "roles": [], "sizes": {},
@@ -10009,9 +10009,9 @@
     "AuctionMetric": {
       "family": "stars", "version": 1, "protected": true,
       "summary": "A centred auction statistic with a gift, a star or a time value.",
-      "parameters": ["icon", "value"],
+      "parameters": ["icon", "value", "gift"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "icon: \"gift\", value: \"3\""
+      "sample": "icon: \"gift\", value: \"3\", gift: \"frames:app.premium_gift_3:still\""
     },
     "AuctionBidAmount": {
       "family": "stars", "version": 1, "protected": true,
@@ -10023,9 +10023,9 @@
     "AuctionAcquiredLink": {
       "family": "stars", "version": 1, "protected": true,
       "summary": "Gift link to the items won, with a highlight while the destination opens.",
-      "parameters": ["title", "pending"],
+      "parameters": ["title", "pending", "gift"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "title: \"2 items\", pending: false"
+      "sample": "title: \"2 items\", pending: false, gift: \"frames:app.premium_gift_3:still\""
     },
     "AuctionBalance": {
       "family": "stars", "version": 1, "protected": true,

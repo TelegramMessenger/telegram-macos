@@ -1197,11 +1197,18 @@ class TelegramPackageTests(unittest.TestCase):
 
     def test_the_engine_is_staged_and_the_build_script_runs(self):
         app = package.App(HOST)
-        with patch.object(package, "SYSTEM", "Linux"), patch.object(package, "run") as run, patch.dict(os.environ, {"TELEGRAM_ENGINE": ""}):
+        with tempfile.TemporaryDirectory() as folder, patch.object(package, "SYSTEM", "Linux"), patch.dict(os.environ, {"TELEGRAM_ENGINE": ""}), \
+                patch.object(package, "run") as run, patch.object(subprocess, "Popen") as start, contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO())):
+            program = Path(folder).resolve() / "Telegram"
+            program.touch()
+            process = start.return_value.__enter__.return_value
+            process.stdout = io.BytesIO(os.fsencode(f"{program}\n"))
+            process.wait.return_value = 0
             products = app.build("release")[0]
         engine = (HOST / ".build/engine").resolve()
-        self.assertEqual(products, HOST / ".build/release")
-        self.assertEqual([call.args[2:] for call in run.call_args_list], [(app.engine, engine), (app.script, "--configuration", "release", "--engine", engine)])
+        self.assertEqual(products, program.parent)
+        run.assert_called_once_with(sys.executable, "-B", app.engine, engine)
+        self.assertEqual(start.call_args.args[0], [sys.executable, "-B", str(app.script), "--configuration", "release", "--engine", str(engine)])
 
     def test_foreign_cargo_target_is_rejected_before_building(self):
         build = package.load(HOST / "build.py")
@@ -1563,6 +1570,55 @@ class LinuxPackageTests(unittest.TestCase):
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.symlink_to(self.root / target, target_is_directory=(self.root / target).is_dir())
+
+    def test_linux_packs_the_products_reported_by_telegram_host(self):
+        tree = self.root / "Café build/packages/TelegramHost"
+        products = tree / ".build/x86_64-unknown-linux-gnu/debug"
+        alias, old = tree / ".build/debug", tree / ".build/old/debug"
+        self.put(tree / "package.json", json.dumps({"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "licenses": {}, "smoke": []}))
+        log = f"Nothing changed since the last build\n{products / 'Telegram'}\n"
+        self.put(tree / "build.py", f"""import sys
+HELPERS = {{"Code": ["Helper"]}}
+def helper_files():
+    return []
+if __name__ == "__main__":
+    sys.stdout.buffer.write("✓".encode())
+    print({log!r}, end="")
+""")
+        for folder, data in ((products, b"current"), (old, b"old")):
+            for name in ("Telegram", "Helper", "Some.bundle/screen.loomb"):
+                self.put(folder / name, data).chmod(0o755)
+        for case in ("missing", "healthy", "stale", "copy"):
+            stdout = io.TextIOWrapper(io.BytesIO(), encoding="ascii" if case == "healthy" else "utf-8")
+            with self.subTest(case=case), patch.object(package, "SYSTEM", "Linux"), patch.object(package, "run"), \
+                    patch.object(sys, "path", sys.path.copy()), patch.dict(os.environ, PYTHONIOENCODING="latin-1"), contextlib.redirect_stdout(stdout):
+                if alias.is_symlink():
+                    alias.unlink()
+                if case == "copy":
+                    shutil.copytree(old, alias)
+                elif case != "missing":
+                    alias.symlink_to(products if case == "healthy" else old)
+                app = package.App(tree, jobs=2)
+                output = self.output / case
+                output.mkdir()
+                app.collect(output, *app.build("debug"))
+                for name in ("Telegram.bin", "Helper", "Some.bundle/screen.loomb"):
+                    self.assertEqual((output / name).read_bytes(), b"current")
+                self.assertEqual(stdout.buffer.getvalue(), ("✓" + log).encode())
+
+    def test_linux_requires_a_successful_telegram_host_build_and_program(self):
+        tree = self.root / "packages/TelegramHost"
+        self.put(tree / "package.json", json.dumps({"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "licenses": {}, "smoke": []}))
+        stale = self.put(tree / ".build/release/Telegram")
+        for status, message in ((0, "no products"), (7, str(stale))):
+            self.put(tree / "build.py", f"HELPERS = {{}}\nif __name__ == '__main__':\n    print({message!r})\n    raise SystemExit({status})\n")
+            with self.subTest(status=status), patch.object(package, "SYSTEM", "Linux"), patch.object(package, "run"), \
+                    patch.object(sys, "path", sys.path.copy()), contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO())) as stdout:
+                with self.assertRaises(subprocess.CalledProcessError if status else SystemExit) as error:
+                    package.App(tree).build()
+                if status:
+                    self.assertEqual(error.exception.returncode, status)
+                self.assertEqual(stdout.buffer.getvalue(), os.fsencode(message + "\n"))
 
     def test_a_missing_data_link_is_reported_before_copying_any_matches(self):
         self.put("data/first.res", b"resource")

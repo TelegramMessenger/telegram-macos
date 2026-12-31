@@ -1,7 +1,7 @@
 import Foundation
 import LoomAssetClient
 import LoomAssetWire
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 

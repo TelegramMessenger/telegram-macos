@@ -1,3 +1,10 @@
+test "the auction gift respects sticker playback" {
+    expect(auctionGift(["giftKey": "model", "still": false]) == "frames:model:loop")
+    expect(auctionGift(["giftKey": "model", "still": true]) == "frames:model:still")
+    expect(auctionGift(["sticker": "sticker:42"]) == "sticker:42")
+    expect(auctionGift([:]) == "auctionBidGift")
+}
+
 test "an empty auction uses the original limit" {
     set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 0, "accountPeer": "7",
                "top": [],

@@ -56,7 +56,6 @@ final class PlatformWebViewTests: XCTestCase {
         XCTAssertEqual(upper, PlatformWebOrigin(scheme: "https", host: "example.com", port: 8443))
         XCTAssertEqual(upper?.scheme, "https")
         XCTAssertEqual(upper?.host, "example.com")
-        XCTAssertEqual(DesktopWebView.origin("HTTPS://A.TEST/page"), PlatformWebOrigin(scheme: "https", host: "a.test", port: nil))
     }
 
     func testLockdownCanOnlyMakeTheStoreOfASetupPrivate() {

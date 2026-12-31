@@ -28,17 +28,19 @@ private final class StickerSilhouetteSource: LoomImageSource {
     }
 }
 
-private func shimmerHost(_ id: String, images: LoomImageSource) -> LoomLayerHost? {
-    bundledStatusDocument(id).map { LoomLayerHost(document: $0, theme: loomAppTheme(), images: images, trust: .app, startsSources: false, rendersInitially: false) }
-}
+public final class StickerShimmer {
+    let silhouette: Bool
+    private let images = StickerSilhouetteSource()
+    public private(set) lazy var host = bundledStatusDocument(silhouette ? "inline.sticker.silhouette" : "inline.sticker.shimmer").map {
+        LoomLayerHost(document: $0, theme: loomAppTheme(), images: images, trust: .app, startsSources: false, rendersInitially: false)
+    }
+    private var area: (CGRect, CGSize)?
+    private var spec: [String: Value] = [:]
 
-public protocol StickerPlaceholder: AnyObject {
-    var host: LoomLayerHost? { get }
-}
+    public convenience init() { self.init(silhouette: false) }
+    init(silhouette: Bool) { self.silhouette = silhouette }
 
-public extension StickerPlaceholder {
-
-    func place(in parent: SimpleLayer, at origin: CGPoint) {
+    public func place(in parent: SimpleLayer, at origin: CGPoint) {
         guard let layer = host?.layer else { return }
         withoutLayerActions {
             if layer.superlayer !== parent { parent.addSublayer(layer) }
@@ -46,7 +48,7 @@ public extension StickerPlaceholder {
         }
     }
 
-    func fadeOut() {
+    public func fadeOut() {
         guard let host else { return }
         host.onEmit = { [self] name, _ in
             guard name == "gone" else { return }
@@ -60,18 +62,9 @@ public extension StickerPlaceholder {
         host.updateNow()
     }
 
-    func remove() {
+    public func remove() {
         host?.layer.removeFromSuperlayer()
     }
-}
-
-public final class StickerShimmer: StickerPlaceholder {
-    private let images = StickerSilhouetteSource()
-    public private(set) lazy var host: LoomLayerHost? = shimmerHost("inline.sticker.shimmer", images: images)
-    private var area: (CGRect, CGSize)?
-    private var spec: [String: Value] = [:]
-
-    public init() {}
 
     public func updateAbsoluteRect(_ rect: CGRect, within containerSize: CGSize) {
         guard area?.0 != rect || area?.1 != containerSize else { return }
@@ -81,18 +74,21 @@ public final class StickerShimmer: StickerPlaceholder {
         publish()
     }
 
-    public func update(backgroundColor: PlatformColor?, foregroundColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.35), data: Data?, size: CGSize, imageSize: CGSize, cornerRadius: CGFloat? = nil, gift: Bool = false) {
-        spec["gift"] = .bool(gift)
+    public func update(backgroundColor: PlatformColor? = nil, foregroundColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.35), data: Data?, size: CGSize, imageSize: CGSize, cornerRadius: CGFloat? = nil, gift: Bool = false) {
         spec["width"] = .double(Double(size.width))
         spec["height"] = .double(Double(size.height))
-        spec["foreground"] = .string(foregroundColor.loomSRGBHex(uppercase: true))
-        spec["shine"] = .string(shimmeringColor.loomSRGBHex(uppercase: true))
-        spec["background"] = .string(backgroundColor?.loomSRGBHex(uppercase: true) ?? "")
-        spec["silhouette"] = .string(images.name(data: data, imageSize: imageSize))
         spec["radius"] = cornerRadius.map { .double(Double($0)) } ?? .null
-        if spec["area"] == nil {
-            spec["area"] = .null
-            spec["at"] = .null
+        spec[silhouette ? "image" : "silhouette"] = .string(images.name(data: data, imageSize: imageSize))
+        if silhouette {
+            spec["foreground"] = .string(foregroundColor.withAlphaComponent(1).loomSRGBHex(uppercase: true))
+            spec["baseAlpha"] = .double(Double(foregroundColor.alphaComponent))
+            spec["shineAlpha"] = .double(Double(shimmeringColor.alphaComponent))
+        } else {
+            spec["gift"] = .bool(gift)
+            spec["foreground"] = .string(foregroundColor.loomSRGBHex(uppercase: true))
+            spec["shine"] = .string(shimmeringColor.loomSRGBHex(uppercase: true))
+            spec["background"] = .string(backgroundColor?.loomSRGBHex(uppercase: true) ?? "")
+            if area == nil { spec["area"] = .null; spec["at"] = .null }
         }
         host?.size = size
         publish()
@@ -101,32 +97,7 @@ public final class StickerShimmer: StickerPlaceholder {
     private func publish() {
         guard let host, spec["width"] != nil else { return }
         host.theme = loomAppTheme()
-        host.set("shimmer", .record(LoomRecord(spec)))
-        host.updateNow()
-    }
-}
-
-final class StickerSilhouetteShimmer: StickerPlaceholder {
-    static let maxWidth: CGFloat = 48
-
-    private let images = StickerSilhouetteSource()
-    private(set) lazy var host: LoomLayerHost? = shimmerHost("inline.sticker.silhouette", images: images)
-
-    init() {}
-
-    func update(foregroundColor: PlatformColor, shimmeringColor: PlatformColor, data: Data?, size: CGSize, imageSize: CGSize, blankCornerRadius: CGFloat? = nil) {
-        guard let host else { return }
-        host.theme = loomAppTheme()
-        host.size = size
-        host.set("silhouette", .record(LoomRecord([
-            "width": .double(Double(size.width)),
-            "height": .double(Double(size.height)),
-            "foreground": .string(foregroundColor.withAlphaComponent(1).loomSRGBHex(uppercase: true)),
-            "baseAlpha": .double(Double(foregroundColor.alphaComponent)),
-            "shineAlpha": .double(Double(shimmeringColor.alphaComponent)),
-            "image": .string(images.name(data: data, imageSize: imageSize)),
-            "radius": blankCornerRadius.map { .double(Double($0)) } ?? .null,
-        ])))
+        host.set(silhouette ? "silhouette" : "shimmer", .record(LoomRecord(spec)))
         host.updateNow()
     }
 }

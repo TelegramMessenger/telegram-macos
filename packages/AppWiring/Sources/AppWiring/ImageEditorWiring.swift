@@ -1,7 +1,7 @@
 import ChatHistoryModel
 import Foundation
-import FoundationUtils
 import ImageCanvasUI
+import ImageDecodeXPC
 import InputDataUI
 import PreviewSenderUI
 import SwiftSignalKit
@@ -37,7 +37,7 @@ private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> Loo
             request.setDisposable(subscription)
             request.startRendering { if request.retryEditing() { completion(false) } }
             if editedData.hasAnimatedStickers {
-                let preview = Signal<_, NoError>.single(editedData) |> deliverOn(resourcesQueue) |> map { data in
+                let preview = Signal<_, NoError>.single(editedData) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data in
                     data.originalImage.map { data.makeImage($0, interface: false) }
                 } |> deliverOnMainQueue
                 subscription.add(preview.start(next: { if !finished { request.updatePreview($0) } }))

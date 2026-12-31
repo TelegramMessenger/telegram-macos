@@ -984,6 +984,20 @@ test "the subject's presence, kind and members name the default status" {
     expect(headerTitlePlan(["mode": "topic", "connection": "", "name": "Topic", "peer": "Forum", "replies": 4, "subject": ["kind": "channel", "title": "Forum", "broadcast": false, "members": 10]]) == ["title": "Topic", "status": "4 Messages", "plain": false, "ink": "secondary"])
 }
 
+test "connection changes replace the group status in its own line" {
+    set(width: 380, doc: ["on": true, "height": 62, "pill": ["shown": true, "x": 12, "y": 12, "w": 258, "h": 40]],
+        title: ["title": "Group", "baseX": 44, "avatar": 32, "layoutScale": 2, "lock": "", "statusColor": "secondary", "status": "42 members"])
+    expect(element("title|status").text == "42 members")
+    set(title: [...title, "status": headerTitlePlan(["mode": "history", "connection": "connecting", "subject": ["kind": "group", "members": 42]]).status])
+    expect(element("title|status").text == "connecting")
+    advance(50)
+    set(title: [...title, "status": headerTitlePlan(["mode": "history", "connection": "updating", "subject": ["kind": "group", "members": 42]]).status])
+    expect(element("title|status").text == "updating")
+    advance(50)
+    set(title: [...title, "status": headerTitlePlan(["mode": "history", "connection": "", "subject": ["kind": "group", "members": 42]]).status])
+    expect(element("title|status").text == "42 members" && !element("title|activities").exists)
+}
+
 test "working dots start, cycle and stop" {
     handle("statusDots", args: [true])
     expect(state("dots") == 1)

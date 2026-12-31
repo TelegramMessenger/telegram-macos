@@ -4,31 +4,25 @@ import LoomCore
 @testable import LoomUI
 @testable import ChatListUI
 import InputDataUI
+import TelegramTheme
 
 final class ChatListSearchFieldTests: ChatListTestCase {
     private lazy var field = ChatListSearchField(frame: CGRect(x: 10, y: 0, width: 280, height: 30))
 
     func testTheHeaderSlotIsTheLoomDrawnFieldAroundTheNativeEditor() {
-        XCTAssertTrue(field.searchView is LoomView)
-        #if canImport(AppKit)
-        XCTAssertNil(field.loom.host)
-        #endif
+        field.searchView.updateNow()
+        XCTAssertNotNil(field.searchView.element(id: "search"))
         XCTAssertEqual(field.searchView.frame, CGRect(x: 10, y: 0, width: 280, height: 30))
         field.searchView.frame = CGRect(x: 10, y: 0, width: 300, height: 30)
         XCTAssertEqual(field.searchView.frame, CGRect(x: 10, y: 0, width: 300, height: 30))
     }
 
-    func testEmbeddingTheFieldPreservesTheQueryAndRestoresTheStyle() throws {
-        let view = field.loom
-        let background = view.style.background
+    func testEmbeddingTheFieldPreservesTheQuery() {
         field.setString("hello")
-        field.place(2, hint: "Search")
-        XCTAssertTrue(view.isLeftOriented)
-        XCTAssertEqual(view.style.background.alpha, 0)
-        field.place(1, hint: "Search")
-        XCTAssertFalse(view.isLeftOriented)
-        XCTAssertEqual(view.style.background, background)
-        XCTAssertEqual(field.query, "hello")
+        for placement in [2.0, 1] {
+            field.place(placement, hint: "Search")
+            XCTAssertEqual(field.query, "hello")
+        }
     }
 
     func testTheFieldReportsQueryAndFocusThroughLoom() {
@@ -43,12 +37,36 @@ final class ChatListSearchFieldTests: ChatListTestCase {
         XCTAssertEqual(field.state, .None)
     }
 
+    #if canImport(AppKit)
+    func testTheMagnifierKeepsItsPointSizeAtEveryBackingScale() throws {
+        for scale in [1, 2] as [CGFloat] {
+            defer { TestTheme.install(scale: 2) }
+            TestTheme.install(scale: scale)
+            var look = LoomTheme.light
+            look.images = TelegramLoomImages.resolver(theme, host: .init())
+            look.imageScale = scale
+            field.attach(LoomUIEnvironment { LoomUIContext(theme: look, localize: { $0 }) })
+            field.setString("a")
+            field.searchView.updateNow()
+            XCTAssertEqual(field.searchView.element(id: "search-icon")?.frame.size, themeImage(.iconSearchField).size)
+            let clear = try XCTUnwrap(field.searchView.element(id: "search-clear")), size = themeImage(.iconSearchClear).size
+            XCTAssertEqual(clear.frame.size, CGSize(width: size.width + 8, height: size.height + 8))
+        }
+    }
+    #endif
+
+    func testTheCrossNeedsAPressAndAReleaseOnIt() {
+        let window = TestWindow.hosting(field.searchView)
+        defer { window.close() }
+        XCTAssertEqual(window.wrongPressesOnSearchCross(in: field.searchView), [])
+        XCTAssertTrue(window.firstResponder === field.input)
+    }
+
     func testTheBoxPlacementReachesTheChromeDocument() throws {
-        let chrome = try XCTUnwrap(field.searchView as? LoomView)
         for placement in [3.0, 1] {
             field.place(placement, hint: "Search \(placement)")
-            XCTAssertEqual(chrome.runtime.value(of: "placement"), .double(placement))
-            XCTAssertEqual(field.loom.style.placeholder, "Search \(placement)")
+            XCTAssertEqual(field.searchView.runtime.value(of: "placement"), .double(placement))
+            XCTAssertEqual(field.searchView.runtime.value(of: "words"), .string("Search \(placement)"))
         }
     }
 

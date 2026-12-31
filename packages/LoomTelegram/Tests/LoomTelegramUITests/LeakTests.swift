@@ -179,10 +179,11 @@ final class LeakTests: XCTestCase {
         state picked = 0
         VStack { Segments(titles: ["A", "B", "C"], selected: picked).frame(width: 300).onChange { picked = newValue }.id("s") }
         """, size: NSSize(width: 400, height: 100)) { v, _ in
-            let l = try XCTUnwrap(v.element(id: "s")?.renderObject as? SegmentsLayer)
-            l.press(at: CGPoint(x: l.slotFrames[2].midX, y: 20))
-            _ = l.release(at: CGPoint(x: l.slotFrames[2].midX, y: 20))
-            return [WeakBox(l, "SegmentsLayer"), WeakBox(l.lens.layers, "LoomLensLayers")]
+            let page = try XCTUnwrap(v.rustPage)
+            let layers = paintLayers(v, "s")
+            XCTAssertFalse(layers.isEmpty)
+            v.setAndUpdate("picked", .int(2))
+            return [WeakBox(page, "segmentsPage")] + layers.map { WeakBox($0, "segmentLayer") }
         }
 
         try assertViewFreed("state revealed = false\nZStack { Rect().frame(width: 200, height: 120) ZStack { Rect().frame(width: 80, height: 30).cornerRadius(15) }.particles(style: \"spoiler\", revealed: revealed).fillWidth().fillHeight().id(\"d\") }", prelude: nil) { v, _ in
@@ -201,8 +202,7 @@ final class LeakTests: XCTestCase {
         }
 
         try assertViewFreed("VStack { Text(\"+12.5 GRAM\").roll(pending: true, at: 0).id(\"t\") }", prelude: nil, size: NSSize(width: 200, height: 60)) { v, _ in
-            let roll = try XCTUnwrap((v.element(id: "t")?.renderObject as? TextLayer)?.roll)
-            return [WeakBox(roll, "TextRoll")]
+            [WeakBox(try XCTUnwrap(v.rustPage), "rollPage")]
         }
 
         try assertViewFreed("VStack { ZStack {}.frame(width: 80, height: 40).backdrop(material: \"window\", tint: \"#00000040\").cornerRadius(10).id(\"m\") }", prelude: nil, size: NSSize(width: 200, height: 100)) { v, _ in
@@ -450,7 +450,7 @@ final class LeakTests: XCTestCase {
         weak var weakEditor: LoomCodeEditorView?
         weak var weakPane: LoomPreviewPane?
         weak var weakPreview: LoomView?
-        weak var weakIndex: LoomCompletionIndex?
+        weak var weakIndex: AnyObject?
         autoreleasepool {
             let config = LoomEditorConfiguration(title: "t", source: source, context: LoomUIContext(theme: .light, localize: { $0 }), completion: LoomCompletionData(colorTokens: ["accent"]), save: { _ in })
             let editor = LoomCodeEditorView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
@@ -462,8 +462,8 @@ final class LeakTests: XCTestCase {
             editor.setText(source, language: .loom)
             editor.insert(".col")
             pane.apply(Result { try EditorCompilation(source, configuration: config) })
-            _ = LoomCompletion.complete("Tex", cursor: 3, data: config.completion)
-            weakIndex = LoomCompletionIndex.cachedIndex
+            XCTAssertTrue(editor.completions("Tex", cursor: 3).items.contains { $0.label == "Text" })
+            weakIndex = editor.completion.editor.object
             XCTAssertNotNil(weakIndex)
             weakEditor = editor
             weakPane = pane
@@ -472,7 +472,7 @@ final class LeakTests: XCTestCase {
             w.contentView = nil
             w.close()
         }
-        drain { weakEditor == nil && weakPane == nil && weakPreview == nil && weakIndex == nil && LoomCompletionIndex.cachedIndex == nil }
+        drain { weakEditor == nil && weakPane == nil && weakPreview == nil && weakIndex == nil }
         XCTAssertNil(weakEditor)
         XCTAssertNil(weakPane)
         XCTAssertNil(weakPreview)
@@ -634,23 +634,13 @@ final class LeakTests: XCTestCase {
         }
         XCTAssertEqual(shown, ["Some"])
 
-        var fieldRefs: [WeakBox] = []
-        autoreleasepool {
-            let w = makeWindow(NSSize(width: 400, height: 200))
-            w.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
-            let image = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
-            let sStyle = LoomSearchField.Style(background: CGColor(gray: 0.9, alpha: 1), searchImage: image, clearImage: image, placeholder: "Search", textColor: .black, placeholderColor: NSColor.gray.cgColor)
-            let idle = LoomSearchField(frame: NSRect(x: 10, y: 10, width: 300, height: 30), style: sStyle)
-            let focused = LoomSearchField(frame: NSRect(x: 10, y: 50, width: 300, height: 30), style: sStyle)
-            idle.install(in: w.contentView!); focused.install(in: w.contentView!)
-            focused.onText = { [weak focused] _ in _ = focused }
-            focused.change(state: .focus, animated: true); focused.setString("query"); focused.cancel(true)
-            fieldRefs = [WeakBox(idle, "idleSearch"), WeakBox(focused, "focusedSearch"), WeakBox(focused.input, "searchInput"), WeakBox(w, "win")]
-            drainMainQueue()
-            w.contentView = nil; w.close()
+        for typed in [false, true] {
+            try assertViewFreed("state q = \"\"\nSearchField(\"Search\", text: $q).id(\"q\")", size: NSSize(width: 400, height: 200)) { v, _ in
+                let field = try XCTUnwrap(SearchFieldTests().search(v))
+                if typed { field.change(state: .focus, animated: true); field.setString("query"); field.cancel(true) }
+                return [WeakBox(field, "search"), WeakBox(field.input, "searchInput")]
+            }
         }
-        drain { fieldRefs.allSatisfy { $0.value == nil } }
-        for box in fieldRefs { XCTAssertNil(box.value, "\(box.label) leaked") }
 
         let people = (0..<20).map { Value.record(["id": .int($0), "title": .string("Peer \($0)")]) }
         try assertViewFreed("""
@@ -674,7 +664,7 @@ final class LeakTests: XCTestCase {
             let (w, view) = try SearchFieldTests().make("state q = \"\"\nSearchField(\"Find\", text: $q).id(\"q\")")
             let s = try XCTUnwrap(SearchFieldTests().search(view))
             s.change(state: .focus, animated: true); s.setString("abc"); view.updateNow()
-            refs += [WeakBox(view, "searchView"), WeakBox(s, "LoomSearchField")]
+            refs += [WeakBox(view, "searchView"), WeakBox(s, "searchField")]
             w.makeFirstResponder(nil); w.contentView = nil; w.close()
         }
         try autoreleasepool {
@@ -690,8 +680,8 @@ final class LeakTests: XCTestCase {
             let view = try t.makeView("state side = true\nVStack { ZStack { if side { Rect().frame(width: 40, height: 40) } else { Rect().frame(width: 30, height: 30) } }.frame(width: 40, height: 40).contentTransition(\"flip\").id(\"c\") }")
             let host = try layer(view, "c")
             view.runtime.set("side", .bool(false)); view.updateNow()
-            XCTAssertNotNil(LoomCardFlip.running(on: host))
-            refs += [WeakBox(view, "flipView"), WeakBox(host, "flipHost"), WeakBox(host.superlayer?.superlayer, "flipOverlay")]
+            XCTAssertEqual(view.value(of: "side"), .bool(false))
+            refs += [WeakBox(view, "flipView"), WeakBox(host, "flipHost"), WeakBox(try XCTUnwrap(view.rustPage), "flipPage")]
             t.tearDown()
         }
         drain { refs.allSatisfy { $0.value == nil } }

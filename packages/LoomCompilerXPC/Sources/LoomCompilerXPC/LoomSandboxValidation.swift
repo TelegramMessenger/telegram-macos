@@ -6,9 +6,14 @@ extension LoomSandboxViews {
     public static var effectsGuide: String { LoomSandboxEffects.guide }
 
     public static func violation(_ document: Document, profile: Profile) -> String? {
-        if let views = viewViolation(document, profile: profile) { return views }
-        if profile == .plugin, let effects = LoomSandboxEffects.violation(document) { return effects }
-        return surfaceViolation(document, profile: profile)
+        refusal(document, profile: profile)?.reason
+    }
+
+    public static func refusal(_ document: Document, profile: Profile) -> (reason: String, overBudget: Bool)? {
+        guard profile == .plugin || profile == .pluginBackground else {
+            return (viewViolation(document, profile: profile) ?? surfaceViolation(document, profile: profile)).map { ($0, false) }
+        }
+        return LoomPageRules.violation(document.encoded(), set: profile == .plugin ? "plugin" : "pluginBackground")
     }
 }
 

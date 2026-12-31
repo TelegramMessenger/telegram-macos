@@ -585,18 +585,17 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         installScrollHandling()
         installScheduledModeInteractions()
         if mode == .history, case .peer = initialChatLocation {
-            let initial = uiState.header.peer.map { Signal<EngineRawPeerView, NoError>.single($0) } ?? peerView.get()
-            page.presentWhen(initial |> take(1) |> deliverOnMainQueue |> map { [weak self] view in
-                guard let self, !self.appliedInitialHistory else { return true }
+            let initial = uiState.header.peer.map { Signal<EngineRawPeerView, NoError>.single($0) } ?? (peerView.get() |> take(1) |> deliverOnMainQueue)
+            page.presentWhen(initial |> afterNext { [weak self] view in
+                guard let self, !self.appliedInitialHistory else { return }
                 if self.currentPeerView == nil { self.mutateState { $0.header.peer = view } }
                 self.updateBackgroundColor(self.uiState.history.presentation.controllerBackgroundMode)
                 self.genericView.layoutOnce {
                     self.applyHeader(animated: false)
                     self.genericView.inputView.updateInterface(with: self.chatInteraction)
                 }
-                ChatHistoryTrace.mark("Loom chat ready for navigation")
-                return true
-            })
+                ChatHistoryTrace.mark("Loom chat header and composer ready")
+            } |> map { _ in true })
         }
     }
 

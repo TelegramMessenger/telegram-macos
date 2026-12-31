@@ -327,9 +327,9 @@ final class ShareThemeConstructionTests: BlankInkTestCase {
         registerThemeHooks(image: { _ in red })
         let original = presentation
         defer { updateTheme(original) }
-        updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .none, fonts: original.fonts))
+        updateTheme(PresentationTheme(colors: original.colors, inputTheme: original.inputTheme, contentFilter: .none, fonts: original.fonts))
         XCTAssertEqual(themeImage(.iconStarCurrency), red)
-        updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .monochrome, fonts: original.fonts))
+        updateTheme(PresentationTheme(colors: original.colors, inputTheme: original.inputTheme, contentFilter: .monochrome, fonts: original.fonts))
         XCTAssertEqual(themeImage(.iconChatAttach), red)
         let star = themeImage(.iconStarCurrency)
         XCTAssertNotEqual(star, red)
@@ -406,7 +406,7 @@ final class ShareThemeConstructionTests: BlankInkTestCase {
              .average(of: [getAverageColor(image), pattern]), PlatformColor(rgb: 0xffffff)),
         ]
         for (mode, bubbled, fill, text) in cases {
-            let fixture = BackgroundFixture(colors: palette, cloudTheme: nil, search: template.search, chatList: template.chatList,
+            let fixture = BackgroundFixture(colors: palette, cloudTheme: nil, chatList: template.chatList,
                                             tabBar: template.tabBar, icons: template.icons, bubbled: bubbled, fontSize: 13, wallpaper: ThemeWallpaper())
             fixture.mode = mode
             XCTAssertEqual(fixture.chatServiceItemColor, fill)

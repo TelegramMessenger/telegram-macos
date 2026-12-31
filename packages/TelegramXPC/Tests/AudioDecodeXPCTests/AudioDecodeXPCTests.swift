@@ -1,7 +1,6 @@
 import AudioDecodeCore
 @testable import AudioDecodeServer
 import AudioDecodeXPC
-import LoomAudioPayload
 import PlatformServices
 import XCTest
 
@@ -39,23 +38,29 @@ final class AudioDecodeXPCTests: XCTestCase {
         files += [(CompressedFiles.aacStereoM4A, "m4a"), (CompressedFiles.monoADTS, "aac"), (CompressedFiles.pcmMonoCAF, "caf"), (CompressedFiles.alacStereoCAF, "CAF")]
         #endif
         for (data, ext) in files {
-            XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try AudioDecoder.decode(data, fileExtension: ext).encoded())
+            XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try AudioDecoder.decode(data, fileExtension: ext))
         }
         assertFailure(client, Fixtures.wav, "caf", is: .rejected(.unsupportedInput))
         assertFailure(client, Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(repeating: 0x41, count: 200), "m4a", is: .rejected(.malformedInput))
         assertFailure(client, Fixtures.wavHeader(dataBytes: 976_000) + Data(count: 976_000), is: .rejected(.resourceLimit))
         XCTAssertEqual(helpers.launchCount(of: IsolatedHelper.audioDecode.name), 1)
         assertFailure(client, Fixtures.wav, "mp3", is: .invalidRequest)
-        assertFailure(client, Data(count: LoomAudioLimits.plugin.maxFileBytes + 1), is: .invalidRequest)
+        assertFailure(client, Data(count: AudioDecodeRequest.maximumFileBytes + 1), is: .invalidRequest)
         XCTAssertEqual(helpers.receivedPayloads(of: IsolatedHelper.audioDecode.name).count, files.count + 3)
     }
 
     func testRepliesOfACompromisedHelperAreRefused() throws {
-        let valid = LoomAudioPayload(sampleRate: 48000, channels: 1, frames: 10, samples: [Float](repeating: 0.1, count: 10)).encoded()
+        let valid = SoundBytes.payload(rate: 48000, [Float](repeating: 0.1, count: 10))
         var nan = valid
         nan.replaceSubrange(16..<20, with: Data(bytes: [Float.nan.bitPattern], count: 4))
-        let long = LoomAudioPayload(sampleRate: 8000, channels: 1, frames: 8000 * 61, samples: [Float](repeating: 0, count: 8000 * 61)).encoded()
-        for reply in [Data([1, 2, 3]), nan, long, valid + [0], Data()] { assertFailure(client { [self] in $1(replyFrame(reply)) }, is: .invalidReply) }
+        let long = SoundBytes.payload(rate: 8000, [Float](repeating: 0, count: 8000 * 61))
+        var replies = [Data([1, 2, 3]), nan, long, valid + [0], valid.dropLast(), Data()]
+        for (offset, byte) in [(0, 0), (4, 2), (6, 0), (6, 2), (6, 3), (7, 1), (9, 0), (10, 1), (12, 0), (12, 9), (12, 11), (15, 255)] as [(Int, UInt8)] {
+            var reply = valid
+            reply[offset] = byte
+            replies.append(reply)
+        }
+        for reply in replies { assertFailure(client { [self] in $1(replyFrame(reply)) }, is: .invalidReply) }
         XCTAssertEqual(try client { [self] in $1(replyFrame(valid)) }.decodeSync(Fixtures.wav, fileExtension: "wav"), valid)
     }
 

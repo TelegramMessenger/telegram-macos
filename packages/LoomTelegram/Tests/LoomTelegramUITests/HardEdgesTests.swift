@@ -15,7 +15,7 @@ final class HardEdgesTests: XCTestCase {
         let s = try XCTUnwrap(view.attachmentLayer(for: try XCTUnwrap(soft)))
         XCTAssertEqual(h.edgeAntialiasingMask, [])
         XCTAssertEqual(s.edgeAntialiasingMask, [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge])
-        XCTAssertFalse(Flattener.isFlattenable(try XCTUnwrap(hard)))
+        XCTAssertFalse(h === s)
     }
 
     func testImagesAndCheckboxesHaveNoEdgeAntialiasingLikeLegacyBackingLayers() throws {

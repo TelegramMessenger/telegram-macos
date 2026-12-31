@@ -1174,7 +1174,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         document.functions.contains { $0.hasPrefix("telegram.") }
     }
 
-    fileprivate var usesImages: Bool { document.nodes.contains { $0.kind == .image } }
+    fileprivate var usesImages: Bool { document.has(.image) }
 
     public var liveView: LoomView? { view }
 

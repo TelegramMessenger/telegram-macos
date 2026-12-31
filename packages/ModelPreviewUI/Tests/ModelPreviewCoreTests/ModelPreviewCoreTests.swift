@@ -15,10 +15,7 @@ final class ModelPreviewCoreTests: XCTestCase {
     }
 
     private func load(_ url: URL) throws -> ModelPreviewModel {
-        let payload = try ModelPreviewImporter.importPayload(url: url, limits: .standard)
-        let decoded = try ModelPreviewPayload.decode(payload.encoded(), limits: .standard)
-        XCTAssertEqual(decoded, payload)
-        return try ModelPreviewModel(payload: decoded)
+        try ModelPreviewModel(data: ModelPreviewImporter.importPayload(url: url, limits: .standard))
     }
 
     private func write(_ text: String, name: String) throws -> URL {

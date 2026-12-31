@@ -6,8 +6,8 @@
 | --- | --- |
 | Contract | [PlatformWebView.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformWebView.swift), [PlatformReply.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformReply.swift) |
 | macOS engine | [MacWebView.swift](../packages/PlatformMac/Sources/PlatformMac/MacWebView.swift) |
-| Windows engine | [WindowsWebView.swift](../packages/PlatformServices/Sources/PlatformWindows/WindowsWebView.swift), the rules over [WindowsWebHost](../packages/PlatformServices/Sources/PlatformWindows/WindowsWebHost.swift), which the program supplies with a WebView2 control |
-| Linux engine | [LinuxWebView.swift](../packages/PlatformServices/Sources/PlatformLinux/LinuxWebView.swift), the rules over [LinuxWebHost](../packages/PlatformServices/Sources/PlatformLinux/LinuxWebHost.swift), which the program supplies with a WebKitGTK page |
+| Windows engine | `HostWebViews` of LoomDesktop over WebView2, its rules in `Devkit/gpui/src/desktop/web_visits.rs` of Loom |
+| Linux engine | `HostWebViews` of LoomDesktop over WebKitGTK, its rules in `Devkit/gpui/src/desktop/webkit/visits.rs` of Loom |
 | Headless engine for tests | [HeadlessWebView.swift](../packages/PlatformServices/Sources/PlatformServices/HeadlessWebView.swift), installed with `Platform.headless(webViews:)` |
 
 ## Use one in a feature
@@ -67,7 +67,7 @@ Measured with WebKit on macOS 27.2. `MacWebViewTests` keeps this table, except f
 
 ### Windows
 
-`WindowsWebViews` turns what a `WindowsWebHost` reports into the order above. Where WebView2 can't do the same:
+`web_visits.rs` turns what WebView2 reports into the order above. Where WebView2 can't do the same:
 
 - WebView2 needs the answer to a navigation at once. When the feature answers later, the navigation is refused and started again after a yes. A sent form can't be repeated, so a late yes refuses it. A late yes to a reload or a history item makes a new entry. Frames and new windows need the answer at once.
 - A new part after `#` brings `address` only.
@@ -81,7 +81,7 @@ The host opens a private store in InPrivate mode or returns no page. It sends `a
 
 ### Linux
 
-`LinuxWebViews` turns what a `LinuxWebHost` reports into the order above. The signals were measured with WebKitGTK 2.52.6. It mostly follows the table by itself, late answers included. The rest:
+`webkit/visits.rs` turns what WebKitGTK reports into the order above. The signals were measured with WebKitGTK 2.52.6. It mostly follows the table by itself, late answers included. The rest:
 
 - WebKitGTK doesn't tell which frame sent a message, so the host asks a script the page can't reach (see below). The origin of the main frame is given only when it is the origin of the shown page, so a sandboxed page has none.
 - A question doesn't tell which frame goes to the address, so it is reported as the main frame.
@@ -94,7 +94,6 @@ The host opens a private store in InPrivate mode or returns no page. It sends `a
 
 The host:
 
-- holds its client weakly, or the view never closes its page.
 - registers the message handler in a script world of its own, never in the world of the page or of `call`. A script in that world, in every frame, passes on the text the page sends as a `CustomEvent` and adds `window === window.top` and `self.origin`. A frame of another origin can't send an event to the main frame. A frame of the same origin can act as the main frame, as it can on macOS.
 - answers every policy decision, also a late one: WebKitGTK takes a dropped decision for a yes.
 - refuses a file that the page can't show, which ends the load with `.failed(.interrupted)`. WebKitGTK would show an empty page.

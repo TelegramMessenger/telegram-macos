@@ -15,8 +15,8 @@ package enum LoomPluginDocumentRules {
 
     package static func validate(_ doc: Document, manifest: LoomPluginManifest, background: Bool = false, overlay: Bool = false, trust: LoomTrust = .user) throws {
         let profile: LoomSandboxViews.Profile = background ? .pluginBackground : (overlay ? .overlay : .plugin)
-        if let violation = LoomSandboxViews.violation(doc, profile: profile) {
-            throw LoomPluginError.denied(violation)
+        if let found = LoomSandboxViews.refusal(doc, profile: profile) {
+            throw found.overBudget ? LoomPluginError.budget(found.reason) : LoomPluginError.denied(found.reason)
         }
         if overlay, !background { try LoomPluginOverlayProfile.validate(doc) }
         let budget = LoomPluginBudget.engine(manifest.minimumEngineVersion)
@@ -34,7 +34,7 @@ package enum LoomPluginDocumentRules {
             throw LoomPluginError.denied(diagnostic)
         }
         let grant = manifest.requestedGrants
-        if LoomPluginReview.usesModelAssets(doc), !grant.contains(LoomPluginManifest.modelAssetsPermission) {
+        if doc.usesModelAssets, !grant.contains(LoomPluginManifest.modelAssetsPermission) {
             throw LoomPluginError.denied("Declare assets.3d to use Model")
         }
         if LoomPluginReview.usesAudio(doc), !grant.contains(LoomPluginManifest.audioPermission) {

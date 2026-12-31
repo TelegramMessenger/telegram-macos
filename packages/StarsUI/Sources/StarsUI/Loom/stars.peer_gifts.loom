@@ -35,7 +35,6 @@ state data = [
     "profileCardColor": nil,
     "profileLabelColor": nil,
     "cardInk": nil,
-    "themeTextColor": nil,
     "collections": [],
     "wornGiftId": nil,
     "filter": nil,
@@ -278,7 +277,7 @@ component CollectionStrip() {
     let access = hasAccess()
     let ink = profileTextColor()
     let fill = chipSelectionFill()
-    let addEmoji = "giftCollAdd." + (data.profileLabelColor == nil ? rgba(data.themeTextColor, 1) : "ffffffff")
+    let addEmoji = "frames:menu.menu_add:still:tint"
     PeerGiftsCollectionStrip(width: width) {
         for chip in chips key chip.id {
             CollectionChip(chip: chip, selected: chip.kind != "add" && chip.id == data.selectedCollection, ink: ink, fill: fill, addEmoji: addEmoji)

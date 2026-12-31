@@ -78,7 +78,7 @@ final class LoomNativeShimmerTests: XCTestCase {
 
     func testPlacingAgainMovesTheSameLayerInsteadOfAddingOne() throws {
         let first = SimpleLayer(), second = SimpleLayer()
-        let placeholder = StickerSilhouetteShimmer()
+        let placeholder = StickerShimmer(silhouette: true)
         let size = CGSize(width: 24, height: 18)
         placeholder.update(foregroundColor: .black, shimmeringColor: .white, data: nil, size: size, imageSize: size)
         let layer = try XCTUnwrap(placeholder.host?.layer)
@@ -96,9 +96,9 @@ final class LoomNativeShimmerTests: XCTestCase {
     }
 
     func testSilhouetteShimmerPublishesItsSizeAndBothAlphas() throws {
-        let shimmer = StickerSilhouetteShimmer()
+        let shimmer = StickerShimmer(silhouette: true)
         let size = CGSize(width: 40, height: 20)
-        shimmer.update(foregroundColor: PlatformColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: PlatformColor(rgb: 0x748391, alpha: 0.35), data: nil, size: size, imageSize: size, blankCornerRadius: 6)
+        shimmer.update(foregroundColor: PlatformColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: PlatformColor(rgb: 0x748391, alpha: 0.35), data: nil, size: size, imageSize: size, cornerRadius: 6)
         let state = try XCTUnwrap(shimmer.host).value(of: "silhouette")
         XCTAssertEqual(field(state, "width")?.asDouble, 40)
         XCTAssertEqual(field(state, "height")?.asDouble, 20)

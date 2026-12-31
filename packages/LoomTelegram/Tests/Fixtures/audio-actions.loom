@@ -1,0 +1,16 @@
+import audio
+
+state seconds = 0.0
+on key(code) {
+    if code == "p" { audio.play("builtin:coin", 0.5, -1, 1) }
+    if code == "s" { audio.start("eng", "builtin:engine", 0.4) }
+    if code == "q" { seconds = audio.duration("builtin:coin") ?? 0 }
+    if code == "x" { audio.stop("eng", 0) }
+    if code == "m" { audio.music("builtin:hum", 0) }
+    if code == "v" { audio.volume("master", 0.25) }
+    if code == "z" { audio.pause() }
+    if code == "r" { audio.resume() }
+    if code == "a" { audio.stopAll() }
+    if code == "f" { audio.stop("eng", 2) }
+}
+Text("x")

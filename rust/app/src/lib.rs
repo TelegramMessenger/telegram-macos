@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+use telegram_windows_sound as _;
+
 mod screen_folder;
 mod blur;
 mod checkout;
@@ -29,7 +31,6 @@ mod qr;
 mod code_highlight;
 mod sound;
 mod portable_sound_queue;
-mod sound_speed;
 mod voice_pcm;
 mod svg;
 mod webp_writer;
@@ -104,7 +105,6 @@ mod currency_format;
 mod duck_wire;
 mod emoji_glyphs;
 mod menu_icons;
-mod model_wireframe;
 mod news_avatars;
 mod news_changes;
 mod news_reader_plan;
@@ -129,7 +129,7 @@ mod chart_columns;
 mod gift_background;
 mod formulas;
 mod storage_order;
-mod wav_pcm;
+mod sound_files;
 mod formula_raster;
 mod plugin_contrast;
 mod draft_format;
@@ -158,7 +158,7 @@ mod update_feed;
 pub use loom_bridge;
 
 loom_bridge::border! {
-    answer telegram_wav_pcm_decode = wav_pcm::decode;
+    answer telegram_sound_payload = sound_files::payload;
     answer telegram_movie_start = movie::start;
     answer telegram_movie_media = movie::media;
     answer telegram_movie_space = movie::space;
@@ -177,6 +177,9 @@ loom_bridge::border! {
     answer telegram_models_read = models::read_sync;
     answer telegram_models_start = models::start;
     answer telegram_models_step = models::step;
+    answer telegram_model_picture = models::picture;
+    answer telegram_model_shown = models::shown;
+    answer telegram_model_wireframe = models::wireframe;
     answer telegram_svg_prepare = svg::prepare_svg;
     answer telegram_svg_monochrome_render = svg::monochrome_render;
     answer telegram_svg_slots_layout = svg::slots_layout;
@@ -268,7 +271,7 @@ loom_bridge::border! {
     fill telegram_code_highlight_validate = code_highlight::validate;
     fill telegram_code_highlight_language = code_highlight::language;
     fill telegram_document_text_inline_check = document_text::inline_check;
-    fill telegram_wav_pcm_copy = wav_pcm::copy;
+    fill telegram_sound_check = sound_files::check;
     fill telegram_movie_is_format = movie::is_format;
     fill telegram_movie_add = movie::add;
     fill telegram_qr_add = qr::add;

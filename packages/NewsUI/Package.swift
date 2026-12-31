@@ -80,7 +80,7 @@ let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.
             name: "NewsUI",
             dependencies: ["NewsRules", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },

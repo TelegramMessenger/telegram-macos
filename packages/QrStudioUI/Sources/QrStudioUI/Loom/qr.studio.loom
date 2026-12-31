@@ -603,13 +603,16 @@ component SwatchCell(item, selected) {
         }
 }
 
+func giftSource(key, still) = "frames:" + key + (still || env.reduceMotion ? ":still" : ":once:end=last")
+
 component GiftTile(g, selected) {
     ZStack {
         ContentTile(variant: .theme) {
             Picture(name: "qrStudio:giftBg:\(g.id)")
                 .frame(width: 112, height: 112)
-            Media("qrStudio.giftSticker:\(g.id)")
-                .frame(width: 81, height: 81)
+            if (g.model ?? "") != "" {
+                Media(giftSource(g.model, data.stillGifts)).frame(width: 81, height: 81)
+            }
         }
             .scale(selected ? 0.928 : 1)
             .animation(duration: 0.2, curve: "easeInOut")

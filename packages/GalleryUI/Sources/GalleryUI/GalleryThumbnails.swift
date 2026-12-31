@@ -1,6 +1,6 @@
 import InputDataUI
 import TelegramMediaImages
-import LoomCore
+import LoomApp
 
 final class GalleryThumbnails {
     let images = LoomMediaImages()
@@ -8,8 +8,7 @@ final class GalleryThumbnails {
     private var keys: [AnyHashable: String] = [:]
     private var itemsByKey: [String: MGalleryItem] = [:]
     private var imageKeys: Set<String> = []
-    private static let selectionDocument = try? LoomScreenSource.bundled(id: "gallery.thumbnail-selection", bundle: .module).bundledDocument()
-    private lazy var selectionRuntime = Self.selectionDocument.map { LoomRule(document: $0, trust: .app) }
+    private let policy = GalleryInteractionPolicy()
     private var nextKey = 0
     private var revision = 0
     private var selectedKey: String?
@@ -40,24 +39,16 @@ final class GalleryThumbnails {
     }
 
     private func updateItems(_ visibleItems: [MGalleryItem]) {
-        let changes = LoomListMerge.mergeSorted(left: items, right: visibleItems, id: \.stableId, isEqual: { $0 === $1 }, comesBefore: { $0.entry < $1.entry })
-            ?? LoomListMerge.mergeKeyed(left: items, right: visibleItems, id: \.stableId, isEqual: { $0 === $1 })
-        for (_, item, _) in changes.inserted {
-            if item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem {
-                item.fetch()
-            }
-        }
+        for item in visibleItems where keys[item.stableId] == nil && (item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem) { item.fetch() }
         items = visibleItems
 
-        if !changes.removed.isEmpty {
-            let liveIds = Set(items.map(\.stableId))
-            let obsoleteKeys = keys.filter { !liveIds.contains($0.key) }
-            images.remove(Array(obsoleteKeys.values))
-            for (id, key) in obsoleteKeys {
-                keys[id] = nil
-                itemsByKey[key] = nil
-                imageKeys.remove(key)
-            }
+        let liveIds = Set(items.map(\.stableId))
+        let obsoleteKeys = keys.filter { !liveIds.contains($0.key) }
+        images.remove(Array(obsoleteKeys.values))
+        for (id, key) in obsoleteKeys {
+            keys[id] = nil
+            itemsByKey[key] = nil
+            imageKeys.remove(key)
         }
 
         var newImages: [String: LoomMediaImages.Item] = [:]
@@ -83,9 +74,8 @@ final class GalleryThumbnails {
     }
 
     func thumbnailSelection(count: Int, requested: Int, entry: (Int) -> GalleryEntry) -> (index: Int, range: Range<Int>) {
-        guard let selectionRuntime else { return (requested, 0 ..< 0) }
         let facts = (0 ..< count).map { Self.thumbnailFacts(entry($0)) }
-        guard case let .record(selection) = selectionRuntime.run("select", [.list(facts), .int(requested)], reading: "selection"),
+        guard case let .record(selection) = policy.decide("thumbnails", .list(facts), .int(requested)),
               let index = selection["index"]?.asInt,
               let start = selection["start"]?.asInt, let end = selection["end"]?.asInt,
               start >= 0, start <= end, end <= count else { return (requested, 0 ..< 0) }

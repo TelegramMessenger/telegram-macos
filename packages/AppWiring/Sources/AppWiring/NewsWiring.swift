@@ -75,7 +75,7 @@ private let newsPresentations = Atomic<[CGFloat: (theme: TelegramPresentationThe
 private func newsPresentation(fontSize: CGFloat) -> TelegramPresentationTheme {
     let current = theme
     if let cached = newsPresentations.with({ $0[fontSize] }), cached.theme === current { return cached.presentation }
-    let made = TelegramPresentationTheme(colors: current.colors, cloudTheme: current.cloudTheme, search: current.search, chatList: current.chatList, tabBar: current.tabBar, icons: current.icons, bubbled: false, fontSize: fontSize, wallpaper: current.wallpaper, emoticonThemes: current.emoticonThemes, backgroundSize: current.backgroundSize)
+    let made = TelegramPresentationTheme(colors: current.colors, cloudTheme: current.cloudTheme, chatList: current.chatList, tabBar: current.tabBar, icons: current.icons, bubbled: false, fontSize: fontSize, wallpaper: current.wallpaper, emoticonThemes: current.emoticonThemes, backgroundSize: current.backgroundSize)
     _ = newsPresentations.modify { value in
         var value = value.filter { $0.value.theme === current }
         value[fontSize] = (current, made)

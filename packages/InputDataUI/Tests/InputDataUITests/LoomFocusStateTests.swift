@@ -1,4 +1,4 @@
-import InputDataUI
+@testable import InputDataUI
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -24,6 +24,17 @@ final class LoomFocusStateTests: XCTestCase {
         let screen = try LoomScreenController(.binary(LoomCompiler.compile(source, trust: .app).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
         if let window { screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200)); window.contentView?.addSubview(screen.view) }
         return screen
+    }
+
+    func testAClosedSearchGivesTheKeyboardUp() throws {
+        let window = UITestBootstrap.window(300, 200, titled: true)
+        defer { window.close() }
+        let page = try screen("meta search = \"searching\"\nstate searching = false\nSpacer()", in: window)
+        for shown in [true, false] {
+            page.set("searching", .bool(shown)); page.loomView?.updateNow()
+            let input = try XCTUnwrap(page.searchBand?.input)
+            XCTAssertEqual(window.firstResponder === input, shown)
+        }
     }
 
     func testAClosedPanelGivesTheKeyboardBackToTheFieldThatHadIt() throws {

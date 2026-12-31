@@ -49,7 +49,7 @@ let rules: [Target] = [
     .target(name: "PeerInfoRules", dependencies: [.product(name: "LoomCore", package: "Loom")]),
     .testTarget(name: "PeerInfoRulesTests", dependencies: ["PeerInfoRules", "LoomTelegram", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
                 linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
-    .target(name: "PeerInfoHeaderActions", dependencies: [.product(name: "LoomCore", package: "Loom")]),
+    .target(name: "PeerInfoHeaderActions", dependencies: [.product(name: "LoomApp", package: "Loom")]),
     .testTarget(name: "PeerInfoHeaderActionsTests", dependencies: ["PeerInfoHeaderActions", .product(name: "LoomCore", package: "Loom")]),
 ]
 let screens: [Target] = [
@@ -60,7 +60,7 @@ let screens: [Target] = [
             "PeerInfoLayout", "PeerInfoRules", "PeerInfoHeaderActions", .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "ProfileMusicAnalysis", package: "TelegramMedia"),
-            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),

@@ -5,7 +5,6 @@ import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 import LoomTelegramAddons
-import LoomAudioPayload
 import LoomModelPayload
 @_spi(LoomTools) import LoomUI
 import PlatformServices
@@ -49,7 +48,7 @@ public struct LoomPluginPackage {
         check(files.values.reduce(0) { $0 + $1.count }, limits.packageBytes, "bytes in the package")
         check(files.keys.filter(Self.isModelAsset).count, limits.modelAssets, "3D models")
         for (name, payload) in importedModels.sorted(by: { $0.key < $1.key }) {
-            if let clips = try? ModelPreviewPayload.decode(payload, limits: .plugin).animations.count {
+            if let clips = try? ModelPreviewSummary(payload, limits: .plugin).clips {
                 check(clips, limits.modelClips, "animation clips in \(name)")
             }
         }
@@ -74,9 +73,9 @@ public struct LoomPluginPackage {
     public static let maxTotalModelAssetBytes = 6 * 1024 * 1024
     public static let maxImportedModelPayloadBytes = ModelPreviewLimits.plugin.maxPayloadBytes
     public static let maxTotalImportedModelPayloadBytes = 32 * 1024 * 1024
-    public static let audioAssetExtensions = LoomAudioContainer.pluginExtensions
-    public static let maxAudioAssetBytes = LoomAudioLimits.plugin.maxFileBytes
-    public static let maxImportedAudioPayloadBytes = LoomAudioLimits.plugin.maxPayloadBytes
+    public static let audioAssetExtensions = Set(["wav", "caf", "m4a", "aac"])
+    public static let maxAudioAssetBytes = 2 << 20
+    public static let maxImportedAudioPayloadBytes = 24 << 20
 
     public static func compileIsolated(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> Document {
         guard LoomCompilerClient.isServiceBundled else { throw LoomPluginError.unavailable("Loom compiler service is missing") }
@@ -421,7 +420,7 @@ public struct LoomPluginPackage {
             totalBytes += payloadData.count
             guard totalBytes <= maxTotalImportedModelPayloadBytes else { throw LoomPluginError.budget("Total imported 3D payloads exceed size limit") }
             let clips: Int
-            do { clips = try ModelPreviewPayload.decode(payloadData, limits: .plugin).animations.count }
+            do { clips = try ModelPreviewSummary(payloadData, limits: .plugin).clips }
             catch ModelPreviewPayloadError.limitExceeded { throw LoomPluginError.budget("Imported 3D model \(asset.path) exceeds complexity limits") }
             catch { throw LoomPluginError.invalid("Imported 3D payload for \(asset.path) is invalid") }
             guard clips <= budget.modelClips else {
@@ -441,7 +440,7 @@ public struct LoomPluginPackage {
             maxFileBytes: maxAudioAssetBytes, label: "sound",
             checkTotal: { guard $0 <= budget.audioBytes else { throw budget.refusal("Sounds take \($0) bytes (limit \(budget.audioBytes))", fitsDoubled: $0 <= LoomPluginBudget.doubled.audioBytes) } },
             checkBytes: { data, ext, path in
-                guard !LoomAudioContainer.looksExecutable(data), LoomAudioContainer.matches(data, fileExtension: ext) else {
+                guard LoomPluginSoundCache.check(1, [UInt8(ext.utf8.count)] + ext.utf8 + data.prefix(12)) > 4 else {
                     throw LoomPluginError.invalid("Sound \(path) is not a valid \(ext) file")
                 }
             }
@@ -459,9 +458,11 @@ public struct LoomPluginPackage {
             guard totalPayload <= budget.decodedAudioBytes else {
                 throw budget.refusal("Decoded sounds take \(totalPayload) bytes (limit \(budget.decodedAudioBytes))", fitsDoubled: totalPayload <= LoomPluginBudget.doubled.decodedAudioBytes)
             }
-            do { try LoomAudioPayload.validateEncoded(payload, limits: .plugin) }
-            catch LoomAudioPayloadError.limitExceeded { throw LoomPluginError.budget("Sound \(asset.path) exceeds the duration limit") }
-            catch { throw LoomPluginError.invalid("Decoded sound \(asset.path) is invalid") }
+            switch LoomPluginSoundCache.check(0, [UInt8](payload)) {
+            case 0: break
+            case 4: throw LoomPluginError.budget("Sound \(asset.path) exceeds the duration limit")
+            default: throw LoomPluginError.invalid("Decoded sound \(asset.path) is invalid")
+            }
             result[String(asset.path.dropFirst("assets/".count))] = payload
         }
         return result

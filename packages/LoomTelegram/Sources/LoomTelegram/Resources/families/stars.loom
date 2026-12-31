@@ -1668,13 +1668,13 @@ component LimitedProgressBadge(badge, shape) {
 component GiftPreviewUpgradeSweep(spans, active) {
     GiftPreviewUpgradeNote(spans: spans).mask(active ? "pending" : "")
 }
-component AuctionMetric(icon, value) {
+component AuctionMetric(icon, value, gift = "") {
     ZStack {
         if icon == "time" {
             Text(value).font(size: 15, weight: .bold, design: .rounded).lineLimit(1).textAlign(.center).accessibility(role: "none")
         } else {
             Text {
-                Span("🤡").emoji(icon == "gift" ? "auctionBidGift" : "auctionBidStars")
+                Span("🤡").emoji(icon == "gift" ? gift : "frames:app.star_currency_new:loop")
                 Span("  " + value)
             }.font(size: 15, weight: .bold, design: .rounded).lineLimit(1).textAlign(.center).accessibility(role: "none")
         }
@@ -1682,13 +1682,13 @@ component AuctionMetric(icon, value) {
 }
 component AuctionBidAmount(amount) {
     Text {
-        Span("🤡").emoji("auctionBidStars").fontSize(13)
+        Span("🤡").emoji("frames:app.star_currency_new:loop").fontSize(13)
         Span("  " + amount)
     }.font(.footnote).color(.secondary).lineLimit(1)
 }
-component AuctionAcquiredLink(title, pending) {
+component AuctionAcquiredLink(title, pending, gift = "") {
     Text {
-        Span("🤡").emoji("auctionBidGift").link("acquired").color(.accent)
+        Span("🤡").emoji(gift).link("acquired").color(.accent)
         Span("  " + title + " >").weight("medium").link("acquired").color(.accent)
     }.font(.body).color(.accent).textAlign(.center).fillWidth().padding(horizontal: 34, vertical: 15)
         .mask(pending ? "pending" : "")
@@ -1696,7 +1696,7 @@ component AuctionAcquiredLink(title, pending) {
 component AuctionBalance(caption, amount) {
     Text {
         Span(caption)
-        Span("🤡").emoji("auctionBidBalance")
+        Span("🤡").emoji("frames:app.star_currency_new:once:end=last")
         Span("  " + amount)
     }.font(.body).textAlign(.trailing)
 }

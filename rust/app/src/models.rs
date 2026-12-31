@@ -1,10 +1,12 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
+use loom_model_payload::Limits as ViewerLimits;
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, Condvar, LazyLock, Mutex, PoisonError},
     thread,
 };
-use telegram_models::{Error, Limits, NoResources, Payload, Resources, Texture};
+use telegram_model_wireframe::DEFAULT_MOST_TRIANGLES;
+use telegram_models::{Error, Limits, NoResources, Payload, Resources, Texture, viewer};
 
 const LIMITS_BYTES: usize = 120;
 const IDLE_POOL_LIMIT: usize = 4;
@@ -105,6 +107,56 @@ pub fn read_sync(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
             return Some(vec![TAG_NEED_SESSION]);
         }
         Some(encode_result(telegram_models::read(data, format, limits, &NoResources)))
+    })
+}
+
+fn viewer_limits(limits: &Limits) -> ViewerLimits {
+    ViewerLimits {
+        file_bytes: usize::try_from(limits.max_file_size).unwrap_or(usize::MAX),
+        meshes: limits.max_meshes,
+        materials: limits.max_materials,
+        textures: limits.max_textures,
+        vertices: limits.max_vertices,
+        triangles: limits.max_triangles,
+        texture_dimension: limits.max_texture_dimension,
+        texture_bytes: limits.max_texture_bytes,
+        payload_bytes: limits.max_payload_bytes,
+        joints: limits.max_joints,
+        clips: limits.max_animation_clips,
+        keys_per_track: limits.max_keyframes_per_track,
+        total_keys: limits.max_total_keyframes,
+        name_bytes: limits.max_name_bytes,
+        duration: limits.max_animation_duration,
+        ..ViewerLimits::STANDARD
+    }
+}
+
+pub fn picture(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        let (_, limits, image) = parse_input(format_code, input)?;
+        let texture = telegram_models::picture(image, viewer_limits(&limits))?;
+        let mut out = Vec::with_capacity(16 + texture.pixels.len());
+        out.extend((texture.width as u64).to_le_bytes());
+        out.extend((texture.height as u64).to_le_bytes());
+        out.extend(texture.pixels);
+        Some(out)
+    })
+}
+
+pub fn shown(_: u64, payload: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        let shown = viewer::shown(payload, ViewerLimits::STANDARD).ok()?;
+        let mut out = shown.solid;
+        out.extend(shown.unit.to_bits().to_le_bytes());
+        out.extend([u8::from(shown.is_physical), u8::from(shown.is_clear)]);
+        Some(out)
+    })
+}
+
+pub fn wireframe(half_width: u64, solid: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        let half_width = f32::from_bits(u32::try_from(half_width).ok()?);
+        viewer::wireframe(solid, half_width, DEFAULT_MOST_TRIANGLES).ok()
     })
 }
 

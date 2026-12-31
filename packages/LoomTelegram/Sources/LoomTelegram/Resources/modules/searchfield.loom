@@ -1,4 +1,20 @@
-func searchContains(p, r, inset) = p[0] >= r[0] - inset && p[1] >= r[1] - inset && p[0] < r[0] + r[2] + inset && p[1] < r[1] + r[3] + inset
+import text
+
+export func facts(hint, query, focused, loading) {
+    let size = text.measure(hint, 13, 0, 1)
+    let icon = imageSize("icon.searchField") ?? [20, 20]
+    let clear = imageSize("icon.searchClear") ?? [16, 16]
+    return ["focused": focused, "hasText": query != "", "loading": loading, "hint": hint, "placeholderW": ceil(size[0]) + 4, "placeholderH": ceil(size[1]),
+            "icon": "icon.searchField", "iconW": icon[0], "iconH": icon[1], "clearW": clear[0], "clearH": clear[1]]
+}
+
+export func trailing(w, h, f) {
+    let inset = f.inset ?? 10
+    let spinner = f.loading && f.focused
+    let clear = (f.hasText || (f.focused && !f.clearWhenFilled)) && !spinner
+    let size = spinner ? [18, 18] : [f.clearW ?? 0, f.clearH ?? 0]
+    return ["clear": clear, "spinner": spinner, "rect": [w - inset - (spinner ? 16 : size[0]), round((h - size[1]) / 2), size[0], size[1]]]
+}
 
 export func resultStep(name, editing, height, rowHeight) {
     let page = max(1, floor(height / rowHeight))

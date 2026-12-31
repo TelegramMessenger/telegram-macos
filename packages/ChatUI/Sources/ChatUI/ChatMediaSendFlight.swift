@@ -1,7 +1,6 @@
 import ChatModeTypes
 import Foundation
-import InlineStickerLayer
-import PlatformServices; import Colors
+import PlatformServices
 import LoomCore
 import LoomUI
 import TelegramCore
@@ -27,7 +26,7 @@ public struct ChatMediaSendFlightSource {
         guard let window = view.hostWindow, rect.width >= 1, rect.height >= 1 else { return nil }
         var image = GifPlayerBuffer.snapshot(for: sourceLayer)
         if image == nil, !isOwnLayer, let sourceLayer {
-            image = LoomLayerSnapshot.image(of: sourceLayer, native: sourceLayer is InlineStickerItemLayer ? (window.backingScaleFactor, deviceColorSpace) : nil)
+            image = LoomLayerSnapshot.image(of: sourceLayer)
         }
         self.init(rect: view.rect(rect, toHost: nil), snapshot: image ?? capture(), sourceLayer: sourceLayer, window: window)
     }

@@ -392,49 +392,38 @@ final class MenuPresenterTests: XCTestCase {
     func testHoverFiresOnceThePointerRestsOnARowWithItsPath() throws {
         let (window, view) = host()
         let menu = presenter([entry("Mute"), entry("Sound", submenu: [hoverEntry("Default"), hoverEntry("None"), hoverEntry("Off", enabled: false), entry("Plain")])])
-        var hovered: [([Int], String)] = []
-        menu.onHover = { hovered.append(($0, $1.title)) }
+        var hovered: [([Int], String, Date)] = []
+        let rested = expectation(description: "The pointer rested on None")
+        menu.onHover = { path, item in
+            hovered.append((path, item.title, Date()))
+            rested.fulfill()
+        }
         let root = try open(menu, in: window, from: view)
         menu.presentSubmenu(from: root, row: 1)
         let sub = try XCTUnwrap(menu.levels.last)
-        menu.arm(sub, 0)
-        let firstTimer = try XCTUnwrap(sub.hoverTimer)
-        XCTAssertTrue(firstTimer.isValid)
-        let beforeArm = Date()
-        menu.arm(sub, 1)
-        let afterArm = Date()
-        XCTAssertFalse(firstTimer.isValid)
-        let secondTimer = try XCTUnwrap(sub.hoverTimer)
-        XCTAssertTrue(secondTimer !== firstTimer)
-        XCTAssertTrue(secondTimer.isValid)
-        XCTAssertGreaterThanOrEqual(secondTimer.fireDate.timeIntervalSince(beforeArm), LoomMenuPresenter.hoverDelay - 0.01)
-        XCTAssertLessThanOrEqual(secondTimer.fireDate.timeIntervalSince(afterArm), LoomMenuPresenter.hoverDelay + 0.01)
+        sub.content.updateNow()
+        hover(menu, sub, 0)
+        XCTAssertEqual(sub.hovered, 0)
+        let moved = Date()
+        hover(menu, sub, 1)
+        menu.wakeUp()
         XCTAssertTrue(hovered.isEmpty)
-        secondTimer.fire()
-        XCTAssertNil(sub.hoverTimer)
+        wait(for: [rested], timeout: 2)
         XCTAssertEqual(hovered.map { $0.0 }, [[1, 1]])
         XCTAssertEqual(hovered.map { $0.1 }, ["None"])
-        menu.arm(sub, 1)
-        XCTAssertNil(sub.hoverTimer)
-        XCTAssertEqual(hovered.count, 1)
-        for row in [2, 3] {
-            menu.arm(sub, row)
-            XCTAssertNil(sub.hoverTimer)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(hovered.first).2.timeIntervalSince(moved), 0.49)
+        for row in [1, 2, 3] {
+            hover(menu, sub, row)
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.55))
+            XCTAssertEqual(hovered.count, 1)
         }
+        hover(menu, sub, 0)
+        hover(menu, sub, nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.55))
         XCTAssertEqual(hovered.count, 1)
-        menu.arm(sub, 0)
-        let cancelledTimer = try XCTUnwrap(sub.hoverTimer)
-        XCTAssertTrue(cancelledTimer.isValid)
-        menu.arm(sub, nil)
-        XCTAssertNil(sub.hoverTimer)
-        XCTAssertFalse(cancelledTimer.isValid)
-        XCTAssertEqual(hovered.count, 1)
-        menu.arm(sub, 0)
-        let closedTimer = try XCTUnwrap(sub.hoverTimer)
-        XCTAssertTrue(closedTimer.isValid)
+        hover(menu, sub, 0)
         menu.close()
-        XCTAssertNil(sub.hoverTimer)
-        XCTAssertFalse(closedTimer.isValid)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.55))
         XCTAssertEqual(hovered.count, 1)
     }
 
@@ -442,23 +431,21 @@ final class MenuPresenterTests: XCTestCase {
         let (window, view) = host()
         let menu = presenter([hoverEntry("Default"), hoverEntry("None")])
         let level = try open(menu, in: window, from: view)
-        menu.arm(level, 0)
-        XCTAssertNil(level.hoverTimer)
+        hover(menu, level, 0)
+        XCTAssertEqual(level.hovered, 0)
         var hovered = 0
-        var picked: [[Int]] = []
-        let other = presenter([hoverEntry("Default"), hoverEntry("None")])
-        other.onHover = { _, _ in hovered += 1 }
-        other.onPick = { picked.append($0) }
-        let otherLevel = try open(other, in: window, from: view)
-        other.arm(otherLevel, 1)
-        let timer = try XCTUnwrap(otherLevel.hoverTimer)
-        XCTAssertTrue(timer.isValid)
-        other.activate(otherLevel, row: 1, byMouse: true)
-        XCTAssertNil(otherLevel.hoverTimer)
-        XCTAssertFalse(timer.isValid)
-        XCTAssertEqual(picked, [[1]])
+        menu.onHover = { _, _ in hovered += 1 }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.55))
         XCTAssertEqual(hovered, 0)
-        menu.close()
+        var picked: [[Int]] = []
+        menu.onPick = { picked.append($0) }
+        hover(menu, level, 1)
+        XCTAssertEqual(level.hovered, 1)
+        menu.activate(level, row: 1, byMouse: true)
+        XCTAssertEqual(picked, [[1]])
+        XCTAssertTrue(menu.isClosed)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.55))
+        XCTAssertEqual(hovered, 0)
     }
 
     func testSpansTitlesDrawRichTextAndKeepTheTitleForVoiceOver() throws {

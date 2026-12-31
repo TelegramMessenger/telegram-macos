@@ -101,39 +101,6 @@ final class CaptionPanelTests: XCTestCase {
         XCTAssertEqual(repost.record, .record(["name": .string("Name"), "channel": .bool(true), "group": .bool(false), "text": .string("text"), "textVisible": .bool(false)]))
     }
 
-    func testFoldKeepsOnlyItsLastGeneration() {
-        var fold = LoomCaptionPanelFold()
-        XCTAssertFalse(fold.cancel())
-        let first = fold.begin(), target = CGRect(x: 1, y: 2, width: 3, height: 4)
-        fold.move(to: target)
-        XCTAssertEqual(fold.box((12, 3)), .record(["top": .double(12), "bottom": .double(3)]))
-        XCTAssertEqual(fold.boxTop, 12)
-        XCTAssertEqual(fold.target, target)
-        let second = fold.begin()
-        XCTAssertFalse(fold.isCurrent(first))
-        XCTAssertTrue(fold.isCurrent(second) && fold.isActive)
-        XCTAssertTrue(fold.cancel())
-        XCTAssertFalse(fold.isCurrent(second) || fold.isActive)
-    }
-
-    func testFadesWaitForTheAnimationAndDropStaleOnes() throws {
-        var fades = LoomCaptionPanelFades()
-        XCTAssertNil(fades.refresh(collapsed: [0, 2], animated: false))
-        XCTAssertEqual(fades.shown, [0, 2])
-        XCTAssertNil(fades.refresh(collapsed: [0], animated: true))
-        XCTAssertEqual(fades.shown, [0])
-        let stale = try XCTUnwrap(fades.refresh(collapsed: [0, 1], animated: true))
-        XCTAssertEqual(fades.shown, [0])
-        let current = try XCTUnwrap(fades.refresh(collapsed: [1], animated: true))
-        XCTAssertEqual(fades.shown, [])
-        XCTAssertFalse(fades.settle(stale, collapsed: [0, 1]))
-        XCTAssertTrue(fades.settle(current, collapsed: [1]))
-        XCTAssertEqual(fades.shown, [1])
-        fades.reset()
-        XCTAssertFalse(fades.settle(current, collapsed: [1]))
-        XCTAssertEqual(fades.shown, [])
-    }
-
     func testKeysNeverComeBackAndFindTheirSection() {
         var keys = LoomCaptionPanelKeys()
         keys.renew(2)
@@ -164,12 +131,12 @@ final class CaptionPanelTests: XCTestCase {
     func testCollapsedSectionRecordsItsBlockAndFade() throws {
         let section = quoted(words("folded", 60)), plain = LoomCaptionSection(content("plain"), font: font)
         for item in [plain, section] { item.measure(width: 200) }
-        XCTAssertEqual([plain, section].collapsedIndices, [1])
-        func record(_ item: LoomCaptionSection, fades: Bool) throws -> LoomRecord {
-            try XCTUnwrap(item.panelRecord(serial: 7, index: 1, text: [], headers: [(CGRect(x: 1, y: 2, width: 3, height: 4), NSRange(location: 0, length: 1))], fades: fades,
+        XCTAssertEqual([plain, section].map(\.collapsed), [false, true])
+        func record(_ item: LoomCaptionSection) throws -> LoomRecord {
+            try XCTUnwrap(item.panelRecord(serial: 7, index: 1, text: [], headers: [(CGRect(x: 1, y: 2, width: 3, height: 4), NSRange(location: 0, length: 1))],
                                            spoken: "spoken") { _ in ["main": .string("ink")] }.asRecord)
         }
-        let folded = try record(section, fades: true)
+        let folded = try record(section)
         XCTAssertEqual(folded["height"]?.asDouble, Double(section.size.height))
         XCTAssertEqual(folded["fadeLineBottom"]?.asDouble, Double(section.shape.lines[0].frame.maxY))
         XCTAssertEqual(folded["textId"], .string("caption.7"))
@@ -178,7 +145,7 @@ final class CaptionPanelTests: XCTestCase {
         XCTAssertEqual(block["main"], .string("ink"))
         XCTAssertEqual(block["header"], .null)
         XCTAssertEqual(block["width"]?.asDouble, Double(section.shape.blocks[0].frame.width))
-        let open = try record(plain, fades: false)
+        let open = try record(plain)
         XCTAssertEqual(open["fadeLineBottom"], .null)
         XCTAssertEqual(open["disclosureBlocks"], .list([]))
     }
@@ -194,9 +161,9 @@ final class CaptionPanelTests: XCTestCase {
         state.settle(fold.shape)
         let surface = LoomCaptionSurface(content: content, shape: fold.shape, includesLinks: true, ruler: clusterRuler, plain: { (self.font, self.ink) }) { _, _ in { _, _, glyphs in glyphs() } }
         func layout() throws -> LoomHostTextLayout {
-            try XCTUnwrap(state.layout(content, surface: surface, tint: ink, spoilerColor: ink, snap: { $0 }, isEmoji: { _ in true }))
+            try XCTUnwrap(state.layout(content, surface: surface, tint: ink, spoilerColor: ink, snap: { $0 }, emoji: { _ in ("frames:story:loop:rate=30:tint", NSObject()) }))
         }
-        XCTAssertEqual(try layout().emojis.map(\.id), ["storyCaption.emoji.1.0"])
+        XCTAssertEqual(try layout().emojis.map(\.id), ["frames:story:loop:rate=30:tint"])
         XCTAssertEqual(try layout().spoilers.map(\.range), [(text as NSString).range(of: "secret")])
         guard case let .link(link)? = state.target("0"), case .date? = state.target("1") else { return XCTFail("wrong targets") }
         XCTAssertEqual(link.value as? String, "a")

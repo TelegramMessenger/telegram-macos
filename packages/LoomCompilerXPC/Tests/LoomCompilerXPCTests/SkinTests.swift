@@ -152,7 +152,7 @@ extension LoomCompilerXPCTests {
 
     func testSkinContractAndLockPrecedeReplacement() throws {
         let input = try LoomCompiler.compile("state name = \"\"\nTextField($name)")
-        XCTAssertFalse(LoomSkinPackage.permits(input, replacing: false))
+        XCTAssertNotNil(LoomPageRules.violation(input.encoded(), set: "skin"))
         let baseline = try LoomCompiler.compile("state text = \"\"\non select(id) {}\nText(text).id(\"label\")")
         let resolver = LoomScreenResolver(directory: nil, prelude: nil)
         defer { LoomScreenResolver.activeSkin = nil }

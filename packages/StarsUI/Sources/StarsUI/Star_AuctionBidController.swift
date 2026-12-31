@@ -1,4 +1,3 @@
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
@@ -8,6 +7,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
+import TelegramUtils
 
 public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
     private let auction: GiftAuctionContext
@@ -22,14 +22,6 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
             .starGiftAuctionBid(update: update, hideName: hideName, peerId: peerId, giftId: gift.id, bidAmount: amount, text: text, entities: entities)
         }
         let artwork = LoomImagePipeline(), account = context.account
-        let star = starsBundleStickerFile("star_currency_new")
-        for (name, file, once) in [("emoji:auctionBidStars", star, false), ("emoji:auctionBidBalance", star, true), ("emoji:auctionBidGift", gift.file, false)] {
-            artwork.register(name) { _, size, _, update in
-                let sticker = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: once ? .onceEnd : .loop, contentDidUpdate: { update($0, false) })
-                sticker.isPlayable = true
-                return { sticker.isPlayable = false }
-            }
-        }
         artwork.register("auctionBidInputStar") { _, _, _, update in
             update(themeImage(.iconStarCurrency).precomposed(), true); return nil
         }
@@ -50,6 +42,7 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case let .bidding(custom) = read.fields else { return nil }
         let gift = self.gift, account = context.account.peerId
+        let frame = custom ? nil : EmojiFrames.register(file: gift.file, context: context)
         func bidder(_ peer: EnginePeer, _ amount: Int64, _ place: Int32, outbid: Bool = false) -> Value {
             ["id": .peerKey(peer.id), "name": .string(peer._asPeer().displayTitle), "avatar": .string(peer.id.avatarName),
              "amount": .int(Int(amount)), "place": .int(Int(place)), "outbid": .bool(outbid)]
@@ -60,7 +53,8 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
         let state = combineLatest(LoomAppDataAccountHooks.balance(context.starsContext), auction.state, accountPeer) |> deliverOnMainQueue
         return state.start(next: { [weak context] stars, latest, peer in
             var record: LoomRecord = ["ready": true, "finished": false, "balance": .int(Int(stars?.balance.value ?? 0)),
-                                      "giftId": .integer(gift.id), "giftTitle": .string(gift.title ?? ""), "sticker": .string(gift.file.stickerName)]
+                                      "giftId": .integer(gift.id), "giftTitle": .string(gift.title ?? ""), "sticker": .string(gift.file.stickerName),
+                                      "giftKey": .string(frame?.key ?? ""), "still": .bool(context?.isLite(.stickers) ?? true)]
             var peers = [peer].compactMap { $0 }
             defer { emit(LoomAppDataUpdate(.record(record), native: LoomAppDataNatives(items: [peers.map { $0._asPeer() }, [gift.file]]))) }
             guard let latest else { return }

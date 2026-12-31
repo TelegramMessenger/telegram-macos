@@ -300,8 +300,8 @@ func models() {
         return answers.wait(1, seconds: 40).first
     }
     func vertices(_ result: Model?, _ limits: ModelPreviewLimits = .standard) -> Int {
-        guard case let .success(data)? = result, let payload = try? ModelPreviewPayload.decode(data, limits: limits) else { return 0 }
-        return payload.meshes.reduce(0) { $0 + $1.positions.count / 3 }
+        guard case let .success(data)? = result, let summary = try? ModelPreviewSummary(data, limits: limits) else { return 0 }
+        return summary.vertices
     }
     func grid(_ side: Int) -> String {
         let points = (0 ... side).flatMap { y in (0 ... side).map { x in "v \(x) \(y) \((x * y) % 7)" } }

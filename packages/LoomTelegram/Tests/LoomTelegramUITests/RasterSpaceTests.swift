@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
-@testable import LoomUI
+@_spi(LoomTools) @testable import LoomUI
 import LoomTelegram
 
 final class RasterSpaceTests: XCTestCase {
@@ -33,12 +33,8 @@ final class RasterSpaceTests: XCTestCase {
         let grey = RasterSpaceTests.icon(0.5, 0.5, 0.5)
         theme.images = { $0 == "icon.orange" ? orange : $0 == "icon.grey" ? grey : nil }
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        return mountTestView(view, windows: &windows, space: space)
-    }
-
-    private func all(_ view: LoomView, _ match: (Element) -> Bool) -> [Element] {
-        view.elements(where: match)
+        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300), rendersInitially: false)
+        return mountTestView(view, windows: &windows, space: space, adoptingBacking: true)
     }
 
     func testTextIsRasterisedInTheWindowColourSpace() throws {
@@ -61,53 +57,45 @@ final class RasterSpaceTests: XCTestCase {
         XCTAssertEqual(layer.contents.flatMap { ($0 as! CGImage).colorSpace?.name }, CGColorSpace.displayP3)
     }
 
-    func testChromaticRowIconsAreDeepAndOtherIconsAreUntouched() throws {
-        let view = try makeView("Screen { Card { Row(id: \"a\") { RowIcon(name: \"icon.orange\"); RowIcon(name: \"icon.grey\"); Image(\"icon.orange\") } }; HStack { Image(\"icon.orange\") } }", space: .displayP3)
-        let images = all(view) { $0.kind == .image }.compactMap { view.attachmentLayer(for: $0) }
-        XCTAssertEqual(images.count, 4)
-        for plain in images.dropFirst(2) {
-            let image = plain.contents.map { $0 as! CGImage }
-            XCTAssertEqual(image?.bitsPerComponent, 8)
-            XCTAssertEqual(image?.colorSpace?.name, CGColorSpace.sRGB)
+    func testRowAndPlainIconsKeepTheirSRGBColours() throws {
+        let view = try makeView("Screen { Card { Row(id: \"a\") { RowIcon(name: \"icon.orange\"); RowIcon(name: \"icon.grey\"); Image(\"icon.orange\") } }; HStack { Image(\"icon.orange\") }.id(\"outside\") }", space: .displayP3)
+        let images = paintLayers(view, "a") + paintLayers(view, "outside")
+        let names = ["icon.orange", "icon.grey", "icon.orange", "icon.orange"]
+        XCTAssertEqual(view.renderSpace.name, CGColorSpace.displayP3)
+        XCTAssertEqual(images.count, names.count)
+        for (layer, name) in zip(images, names) {
+            let image = try XCTUnwrap(layer.contents.map { $0 as! CGImage })
+            XCTAssertEqual(image.bitsPerComponent, 8)
+            XCTAssertEqual(image.colorSpace?.name, CGColorSpace.sRGB)
+            let source = try XCTUnwrap(view.theme.images?(name))
+            XCTAssertEqual(try XCTUnwrap(image.dataProvider?.data) as Data, try XCTUnwrap(source.dataProvider?.data) as Data)
         }
-        let orange = try XCTUnwrap(images.first).contents.map { $0 as! CGImage }
-        let grey = try XCTUnwrap(images.dropFirst().first).contents.map { $0 as! CGImage }
-        XCTAssertEqual(orange?.bitsPerComponent, 16)
-        XCTAssertEqual(orange?.colorSpace?.name, CGColorSpace.displayP3)
-        XCTAssertEqual(grey?.bitsPerComponent, 8)
-        XCTAssertEqual(grey?.colorSpace?.name, CGColorSpace.sRGB)
     }
 
-    func testRowWithAColouredIconRendersAsAGroupOverTheCardColour() throws {
+    func testColouredAndGreyRowsMeetAtTheCardEdges() throws {
         let view = try makeView("""
-        Screen { Card { Row(id: "a") { RowIcon(name: "icon.orange"); RowTitle(text: "A") }; Row(id: "b") { RowIcon(name: "icon.grey"); RowTitle(text: "B") } } }
+        Screen { VStack { Card { Row(id: "a") { RowIcon(name: "icon.orange"); RowTitle(text: "A") }; Row(id: "b") { RowIcon(name: "icon.grey"); RowTitle(text: "B") } } }.background("#000000") }
         """)
-        let rows = all(view) { $0.style.mask == LoomRasterSpace.group }
-        XCTAssertEqual(rows.count, 2)
-        let coloured = try XCTUnwrap(rows[0].renderObject as? LoomLayer)
-        let grey = try XCTUnwrap(rows[1].renderObject as? LoomLayer)
-        XCTAssertTrue(coloured.mask is LoomGroupMask)
-        let band = try XCTUnwrap(coloured.sublayers?.first { $0 is LoomGroupBand })
-        XCTAssertEqual(band.frame, CGRect(x: 0, y: coloured.bounds.height, width: coloured.bounds.width, height: 1))
-        XCTAssertTrue(coloured.sublayers?.first === band)
-        XCTAssertEqual(coloured.backgroundColor, view.theme.color(.token("card"), default: "card"))
-        XCTAssertNil(grey.mask)
-        XCTAssertNil(grey.backgroundColor)
+        let a = try XCTUnwrap(view.pageRect(id: "a")), b = try XCTUnwrap(view.pageRect(id: "b"))
+        XCTAssertEqual(a, CGRect(x: 20, y: 0, width: 360, height: 40))
+        XCTAssertEqual(b, a.offsetBy(dx: 0, dy: a.height))
+        _ = snapshot(view, checking: [
+            (21, 1, 0x000000), (200, 1, 0xffffff), (19, 39, 0x000000), (20, 39, 0xffffff),
+            (379, 40, 0xffffff), (380, 40, 0x000000), (190, 20, 0xff9500), (190, 60, 0x808080)
+        ])
     }
 
-    func testGroupEndsWhenTheIconLosesItsColour() throws {
-        let view = try makeView("""
+    func testReusedRowMatchesFreshGreyCard() throws {
+        let source = """
         state icon = "icon.orange"
         Screen { Card { Row(id: "a") { RowIcon(name: icon); RowTitle(text: "A") } } }
-        """)
-        let row = try XCTUnwrap(all(view) { $0.style.mask == LoomRasterSpace.group }.first)
-        XCTAssertTrue((row.renderObject as? LoomLayer)?.mask is LoomGroupMask)
+        """
+        let view = try makeView(source)
+        let orange = snapshot(view, checking: [(190, 20, 0xff9500)])
         view.setAndUpdate("icon", .string("icon.grey"))
-        let layer = try XCTUnwrap(row.renderObject as? LoomLayer)
-        XCTAssertNil(layer.mask)
-        XCTAssertNil(layer.backgroundColor)
-        XCTAssertNil(layer.groupBackground)
-        XCTAssertFalse(layer.sublayers?.contains { $0 is LoomGroupBand } == true)
+        let grey = snapshot(view, checking: [(190, 20, 0x808080)])
+        XCTAssertNotEqual(grey, orange)
+        XCTAssertEqual(grey, snapshot(try makeView(source.replacingOccurrences(of: "icon.orange", with: "icon.grey"))))
     }
 
     func testColouredSingleInkTextDrawsLikeATextViewLayer() throws {
@@ -146,11 +134,12 @@ final class RasterSpaceTests: XCTestCase {
         let text = try XCTUnwrap(glyphs(view).first)
         XCTAssertTrue(text.sublayers?.contains { $0 is LiveTextLayer } != true)
         XCTAssertNotNil(text.contents)
-        let icon = try XCTUnwrap(all(view) { $0.style.mask == LoomRasterSpace.thumb }.first?.renderObject as? ImageLayer)
-        XCTAssertEqual(icon.contents.map { ($0 as! CGImage).bitsPerComponent }, 8)
-        let row = try XCTUnwrap(all(view) { $0.style.mask == LoomRasterSpace.group }.first?.renderObject as? LoomLayer)
-        XCTAssertNil(row.mask)
-        XCTAssertNil(row.groupBackground)
+        let images = paintLayers(view, "a").compactMap { $0.contents.map { $0 as! CGImage } }
+        let icon = try XCTUnwrap(images.first { $0.width == 30 && $0.height == 30 })
+        let orange = try XCTUnwrap(view.theme.images?("icon.orange"))
+        XCTAssertEqual(try XCTUnwrap(icon.dataProvider?.data) as Data, try XCTUnwrap(orange.dataProvider?.data) as Data)
+        XCTAssertEqual(icon.bitsPerComponent, 8)
+        XCTAssertEqual(icon.colorSpace?.name, CGColorSpace.sRGB)
     }
 
     func testAttachingToAnSRGBWindowKeepsTheRenderedLayers() throws {
@@ -213,8 +202,8 @@ final class RasterSpaceTests: XCTestCase {
             Text("Summarize unread messages and include sources, then keep going for a second line").color(.red).padding(h: 14, v: 12).fillWidth().id("text3")
         } }
         """)
-        view.renderer.scale = 2
-        view.forceFullRender()
+        view.setDeveloperRasterScale(2)
+        view.updateNow()
         let texts = glyphs(view)
         XCTAssertEqual(texts.count, 4)
         let before = snapshot(view)
@@ -222,6 +211,8 @@ final class RasterSpaceTests: XCTestCase {
         var references: [CALayer] = []
         for (index, t) in texts.enumerated() {
             let live = try XCTUnwrap(t.sublayers?.first { $0 is LiveTextLayer } as? LiveTextLayer)
+            XCTAssertEqual(live.contentsScale, 2)
+            XCTAssertNotNil(live.contents)
             let box = try XCTUnwrap(live.box)
             let padded = try XCTUnwrap(view.rustPage?.rect(of: "text\(index)", skipHidden: false))
             XCTAssertLessThan(live.bounds.height, padded.height - 16)
@@ -245,12 +236,18 @@ final class RasterSpaceTests: XCTestCase {
         XCTAssertNotEqual(before, snapshot(view))
     }
 
-    private func snapshot(_ view: LoomView) -> Data {
+    private func snapshot(_ view: LoomView, checking points: [(Int, Int, Int)] = []) -> Data {
         CATransaction.flush()
         let size = view.bounds.size
         let ctx = CGContext(data: nil, width: Int(size.width) * 2, height: Int(size.height) * 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
         ctx.scaleBy(x: 2, y: 2)
         view.layer!.render(in: ctx)
-        return Data(bytes: ctx.data!, count: ctx.bytesPerRow * ctx.height)
+        let pixels = Data(bytes: ctx.data!, count: ctx.bytesPerRow * ctx.height)
+        for (x, y, color) in points {
+            let i = (ctx.height - 1 - y * 2) * ctx.bytesPerRow + x * 8
+            XCTAssertEqual(pixels[i + 3], 255)
+            XCTAssertEqual(Int(pixels[i]) | Int(pixels[i + 1]) << 8 | Int(pixels[i + 2]) << 16, color, "at \(x), \(y)")
+        }
+        return pixels
     }
 }

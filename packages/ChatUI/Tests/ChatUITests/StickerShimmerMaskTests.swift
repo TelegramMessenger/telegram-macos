@@ -31,8 +31,8 @@ final class StickerShimmerMaskTests: XCTestCase {
             return try XCTUnwrap(image)
         }
 
-        let blank = StickerSilhouetteShimmer()
-        blank.update(foregroundColor: .black, shimmeringColor: .white, data: nil, size: size, imageSize: size, blankCornerRadius: 10)
+        let blank = StickerShimmer(silhouette: true)
+        blank.update(foregroundColor: .black, shimmeringColor: .white, data: nil, size: size, imageSize: size, cornerRadius: 10)
         let blankHost = try XCTUnwrap(blank.host)
         XCTAssertTrue(blankHost.element(id: "silhouette") == nil)
         try check(blankHost, id: "blank", size: size, radius: 10)
@@ -40,8 +40,8 @@ final class StickerShimmerMaskTests: XCTestCase {
         try check(blankHost, id: "blank", size: size, radius: 4)
 
         let thumbnail = Data([0, 128, 203, 40, 128, 203, 40, 168, 203, 0, 168])
-        let rounded = StickerSilhouetteShimmer(), inline = StickerSilhouetteShimmer()
-        rounded.update(foregroundColor: .black, shimmeringColor: .white, data: thumbnail, size: size, imageSize: size, blankCornerRadius: 10)
+        let rounded = StickerShimmer(silhouette: true), inline = StickerShimmer(silhouette: true)
+        rounded.update(foregroundColor: .black, shimmeringColor: .white, data: thumbnail, size: size, imageSize: size, cornerRadius: 10)
         inline.update(foregroundColor: .black, shimmeringColor: .white, data: thumbnail, size: size, imageSize: size)
         let rHost = try XCTUnwrap(rounded.host), iHost = try XCTUnwrap(inline.host)
         XCTAssertNil(rHost.element(id: "blank")); XCTAssertNotNil(rHost.element(id: "silhouette"))
