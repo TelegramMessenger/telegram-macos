@@ -1,4 +1,5 @@
 import Foundation
+import InputDataUI
 import LoomCompiler
 import LoomApp; import LoomCore
 import LoomUI
@@ -33,7 +34,7 @@ final class LocationMapEventsTests: FeaturePageTestCase {
     private func update(_ control: LocationMapView, _ source: String, theme: LoomTheme = .dark, animated: Bool = true) throws {
         let document = try LoomCompiler.compile("state source = \"\"\nMedia(source).cornerRadius(20).accessibility(\"Location\", role: \"image\")")
         let runtime = LoomRustSession(document: document, initialState: ["source": .string(source)], trust: .app)
-        control.update(runtime.root, theme: theme, animated: animated)
+        try XCTUnwrap(LoomScreenView(map.surface, changed: control.update)).update(runtime.root, theme: theme, animated: animated)
     }
 
     private func point(_ latitude: Double, _ longitude: Double) -> PlatformCoordinate? { PlatformCoordinate(latitude: latitude, longitude: longitude) }
