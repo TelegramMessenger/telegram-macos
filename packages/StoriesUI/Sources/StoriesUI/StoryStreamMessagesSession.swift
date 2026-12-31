@@ -9,8 +9,7 @@ import TelegramUtils
 import Strings
 import InputDataUI
 import ChatModeTypes
-import LoomCore
-import LoomUI
+import LoomApp
 
 final class StoryStreamSession {
     private typealias Message = GroupCallMessagesContext.Message

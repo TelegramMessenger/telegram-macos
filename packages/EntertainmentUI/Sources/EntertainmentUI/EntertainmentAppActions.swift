@@ -1,6 +1,5 @@
 import Foundation
 import AppAnalytics
-import LoomUI
 import PlatformServices
 import TelegramCore
 import TelegramContext
