@@ -227,6 +227,33 @@ fn default_font_zero_and_ansi_fallback() {
 }
 
 #[test]
+fn a_link_keeps_the_place_in_its_page() {
+    let page = "https://example.org/a";
+    let longest = "b".repeat(8192 - page.len() - 1);
+    for (field, link) in [
+        (r#"HYPERLINK "https://example.org/a" \\l "b""#, Some("#b")),
+        (r#" hyperlink  https://example.org/a  \\n \\o "a \\l b" \\L "!/b/c" {\*\datafield 00}"#, Some("#!/b/c")),
+        (&format!(r#"HYPERLINK "https://example.org/a" \\l "{longest}""#), Some(&format!("#{longest}"))),
+        (&format!(r#"HYPERLINK "https://example.org/a" \\l "{longest}b""#), Some("")),
+        (r#"HYPERLINK "https://example.org/a#b" \\l "c""#, Some("#b")),
+        (r#"HYPERLINK "https://example.org/a" \\l """#, Some("")),
+        (r#"HYPERLINK "https://example.org/a" \\l \\o "b""#, Some("")),
+        (r#"HYPERLINK "https://example.org/a" \\o "b""#, Some("")),
+        (r#"HYPERLINK \\l "b""#, None),
+    ] {
+        let data = document(&format!(r"{{\field{{\*\fldinst {field}}}{{\fldrslt text}}}}"));
+        for sanitized in [false, true] {
+            let text = rtf::read(&data, sanitized, |_| panic!("unexpected address")).unwrap();
+            assert_eq!(text.text, "text");
+            assert_eq!(text.links, Vec::from_iter(link.map(|place| format!("{page}{place}"))), "{field}");
+            assert_eq!(text.runs[0].link, link.map(|_| 0));
+        }
+    }
+    let data = document(r#"{\field{\*\fldinst HYPERLINK "https://example.org/a" \\l "b c"}{\fldrslt text}}"#);
+    assert_eq!(rtf::read(&data, true, |_| false).unwrap().links, [page]);
+}
+
+#[test]
 fn single_byte_text_tracks_fonts_fallbacks_and_groups() {
     let mut data = br"{\rtf1\ansicpg1251{\fonttbl{\f0\fcharset204 \'c0;}{\f1\fcharset161 B;}}\f0 \'c0 ".to_vec();
     data.push(0xe1);
