@@ -1,7 +1,7 @@
 import CallVideoLayer
 import Foundation
 import LoomApp
-import LoomUI
+import InputDataUI
 
 final class PeerCallVideoFrames: LoomImageSource {
     struct Video {

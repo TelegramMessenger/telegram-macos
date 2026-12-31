@@ -1,6 +1,6 @@
 import Cocoa
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTools
 import SettingsUI
 

@@ -2,7 +2,7 @@ import BoundedInflate
 import Foundation
 import LoomAssetClient
 import LoomAssetWire
-import LoomUI
+import LoomApp
 
 public struct LoomPluginExport {
     public let archive: Data
@@ -116,7 +116,7 @@ public enum LoomPluginArchive {
             }
             return files
         } catch let error as LoomAssetClient.Failure where error != .malformed {
-            throw LoomCompilation.Failure(message: "Loom asset service is temporarily unavailable", transient: true)
+            throw LoomCompilationFailure(message: "Loom asset service is temporarily unavailable", transient: true)
         } catch {
             throw LoomPluginError.invalid("Invalid or unsupported plugin package")
         }

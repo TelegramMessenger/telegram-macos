@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public enum LoomWidgetProfile {
     public static let maximumSourceBytes = 64 << 10

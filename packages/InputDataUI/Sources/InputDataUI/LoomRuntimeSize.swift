@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public extension Value {
     var positivePointSize: CGSize? {

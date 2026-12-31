@@ -1,8 +1,7 @@
 import Foundation
-import LoomCore
+import LoomApp
 import LoomDeveloperBridge
 import LoomPlugins
-import LoomUI
 import PlatformServices
 
 public protocol LoomDeveloperRunHost: AnyObject {
@@ -469,7 +468,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     static func describe(_ error: Error) -> String {
-        if let failure = error as? LoomCompilation.Failure { return failure.message }
+        if let failure = error as? LoomCompilationFailure { return failure.message }
         if let studio = error as? StudioError { return studio.description }
         return (error as? LocalizedError)?.errorDescription ?? "\(error)"
     }
