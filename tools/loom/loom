@@ -21,9 +21,9 @@ run_loom_binary() {
             exec "$swift" "$@" ;;
         docs)
             if [[ $# == 2 && $2 == loom-dev-mcp ]]; then exec "$swift" "$@"; fi ;;
-        test|tree|run|budget)
+        test|tree|run|budget|profile)
             if [[ "$OSTYPE" == darwin* ]]; then key="$(desktop_key)"; fi ;;
-        validate|shot|profile|bench|query|record|task|previews|tool|tools|help|--help|-h|lsp|fuzz|fuzz-run|fuzz-input)
+        validate|shot|bench|query|record|task|previews|tool|tools|help|--help|-h|lsp|fuzz|fuzz-run|fuzz-input)
             if [[ "$OSTYPE" == darwin* ]]; then exec "$swift" "$@"; fi ;;
         compile)
             shift

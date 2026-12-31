@@ -40,7 +40,7 @@ class NativeCliLaunchTests(unittest.TestCase):
                     self.assertEqual(compiler.main("swift", build, "key", name), 0)
                     self.assertEqual(run.call_args.args[0][0].stem, "loomc")
                 self.assertEqual(builds.call_count, 1)
-                for name in ("test", "tree", "run", "budget"):
+                for name in ("test", "tree", "run", "budget", "profile"):
                     self.assertEqual(compiler.main("swift", build, "key", name), 0)
                     command = run.call_args.args[0]
                     self.assertEqual((command[0].stem, command[1]), ("loom-tools", name))
