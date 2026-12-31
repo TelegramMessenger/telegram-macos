@@ -13,7 +13,7 @@ final class LoomModelPreview: PlatformModelPreview {
         self.document = document
     }
 
-    func makeModel(_ data: PlatformModelSceneData) -> AnyObject { ModelPreviewScene(data) }
+    func makeModel(_ payload: Data) -> AnyObject? { ModelPreviewScene(payload) }
 
     func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? {
         (model as? ModelPreviewScene)?.picture(document, orbit: orbit, isDark: isDark, size: size, scale: scale)

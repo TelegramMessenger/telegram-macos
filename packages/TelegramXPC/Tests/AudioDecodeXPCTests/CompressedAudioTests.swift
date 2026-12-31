@@ -1,6 +1,5 @@
 import AudioDecodeHelperCore
 import Foundation
-import LoomAudioPayload
 import XCTest
 
 final class CompressedAudioTests: XCTestCase {
@@ -33,22 +32,20 @@ final class CompressedAudioTests: XCTestCase {
         return (real * real + imaginary * imaginary).squareRoot() / Double(samples.count)
     }
 
-    private func assertFailure(_ data: Data, _ ext: String, _ failure: AudioDecodeFailure, limits: LoomAudioLimits = .plugin, _ message: String = "", line: UInt = #line) {
-        XCTAssertThrowsError(try PortableAudioDecoder.decode(data, fileExtension: ext, limits: limits), message, line: line) { XCTAssertEqual($0 as? AudioDecodeFailure, failure, message, line: line) }
+    private func assertFailure(_ data: Data, _ ext: String, _ failure: AudioDecodeFailure, _ message: String = "", line: UInt = #line) {
+        XCTAssertThrowsError(try PortableAudioDecoder.decode(data, fileExtension: ext), message, line: line) { XCTAssertEqual($0 as? AudioDecodeFailure, failure, message, line: line) }
     }
 
     func testRealFilesGiveTheSamplesOfLoomAndTheirTones() throws {
         for sound in sounds {
-            let payload = try PortableAudioDecoder.decode(sound.data, fileExtension: sound.fileExtension)
-            XCTAssertEqual(payload, try LoomAudioPayload.decodeFile(sound.data, limits: .plugin), sound.name)
+            let bytes = try PortableAudioDecoder.decode(sound.data, fileExtension: sound.fileExtension), payload = try XCTUnwrap(SoundBytes(bytes), sound.name)
             XCTAssertEqual(payload.sampleRate, sound.sampleRate, sound.name)
             XCTAssertEqual(payload.channels, sound.tones.count, sound.name)
             XCTAssertTrue(sound.frames.contains(payload.frames), "\(sound.name) \(payload.frames)")
-            XCTAssertNoThrow(try payload.validate(limits: .plugin))
-            XCTAssertEqual(try PortableAudioDecoder.decode(sound.data, fileExtension: sound.fileExtension.uppercased()), payload)
+            XCTAssertEqual(try PortableAudioDecoder.decode(sound.data, fileExtension: sound.fileExtension.uppercased()), bytes)
             for (channel, tone) in sound.tones.enumerated() {
-                let own = level(payload.channel(channel), hertz: tone, rate: sound.sampleRate)
-                let other = level(payload.channel(channel), hertz: 1000, rate: sound.sampleRate)
+                let own = level(payload.samples[(channel * payload.frames)..<((channel + 1) * payload.frames)], hertz: tone, rate: sound.sampleRate)
+                let other = level(payload.samples[(channel * payload.frames)..<((channel + 1) * payload.frames)], hertz: 1000, rate: sound.sampleRate)
                 XCTAssertGreaterThan(own, 0.02, "\(sound.name) \(channel)")
                 XCTAssertGreaterThan(own, other * 8, "\(sound.name) \(channel)")
             }
@@ -73,7 +70,8 @@ final class CompressedAudioTests: XCTestCase {
             assertFailure(sound.data.dropLast(), sound.fileExtension, .malformed, "\(sound.name) minus one byte")
             for length in [1, 11, 12, 13, 20, 40, 100, sound.data.count / 4, sound.data.count / 2, sound.data.count * 3 / 4] {
                 do {
-                    try PortableAudioDecoder.decode(sound.data.prefix(length), fileExtension: sound.fileExtension).validate(limits: .plugin)
+                    let payload = try PortableAudioDecoder.decode(sound.data.prefix(length), fileExtension: sound.fileExtension)
+                    XCTAssertNotNil(SoundBytes(payload))
                 } catch {
                     XCTAssertNotNil(error as? AudioDecodeFailure, "\(sound.name) \(length)")
                 }
@@ -95,7 +93,7 @@ final class CompressedAudioTests: XCTestCase {
                 }
                 do {
                     let payload = try PortableAudioDecoder.decode(data, fileExtension: sound.fileExtension)
-                    XCTAssertNoThrow(try payload.validate(limits: .plugin), sound.name)
+                    XCTAssertNotNil(SoundBytes(payload), sound.name)
                     accepted += 1
                 } catch {
                     XCTAssertNotNil(error as? AudioDecodeFailure, sound.name)
@@ -109,8 +107,6 @@ final class CompressedAudioTests: XCTestCase {
 
     func testTooLongSoundsAndWrongRatesOrChannelsAreRefused() {
         assertFailure(CompressedFiles.longStream, "aac", .tooLong)
-        let tight = LoomAudioLimits(maxFileBytes: 2 << 20, maxSeconds: 0.05, maxPayloadBytes: 24 << 20)
-        for sound in sounds { assertFailure(sound.data, sound.fileExtension, .tooLong, limits: tight, sound.name) }
         let rate96k: [UInt8] = [0x40, 0xf7, 0x70, 0, 0, 0, 0, 0], rate7k: [UInt8] = [0x40, 0xbb, 0x58, 0, 0, 0, 0, 0]
         assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8, rate96k), "caf", .malformed)
         assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8, rate7k), "caf", .malformed)

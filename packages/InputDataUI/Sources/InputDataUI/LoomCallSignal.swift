@@ -7,7 +7,7 @@ extension LoomCall {
     public var hostWindow: PlatformWindow? { (origin as? PlatformHost)?.hostWindow }
 
     public var ownerScreen: LoomScreenController? {
-        (origin as? LoomView).flatMap { LoomScreenController.owner(of: $0) }
+        (origin as? PlatformHost).flatMap { LoomScreenController.owner(of: $0) }
     }
 
     public func complete<T, E>(_ signal: Signal<T, E>, value: @escaping (T) -> Value = { _ in .null }, error: @escaping (E) -> Value = { _ in .string("failed") }) {

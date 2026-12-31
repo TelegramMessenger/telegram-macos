@@ -2137,7 +2137,7 @@ AudioDecodeService uses AudioToolbox. Task 17 ([#639](https://github.com/Telegra
 **Acceptance criteria**
 
 - [ ] Extract the container and sample policy into a portable helper core. Add a portable decode path for allowed input, starting with WAV. Keep AudioToolbox in the Mac adapter and reject unsupported formats explicitly.
-- [ ] Encode the extension, bounded bytes and request ID. Reuse `LoomAudioPayload` checks for sample rate, channels, frame count, finite samples and total PCM size. Bound errors separately.
+- [ ] Encode the extension, bounded bytes and request ID. Reuse the TGA1 checks of the crate `loom-audio-payload` for sample rate, channels, frame count, finite samples and total PCM size. Bound errors separately.
 - [ ] Compare a known waveform across adapters. Reject mismatched headers, truncated samples and an inconsistent reply frame count. Show that a valid request still succeeds.
 
 <a id="task-128"></a>

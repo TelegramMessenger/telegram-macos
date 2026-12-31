@@ -1,5 +1,6 @@
 import Foundation
 import TelegramCore
+import TelegramUtils
 
 enum QrStudioClock {
     private static let epoch = ProcessInfo.processInfo.systemUptime
@@ -21,8 +22,8 @@ struct QrStudioEmojiItem: Equatable {
 struct QrStudioGift: Equatable {
     let id: Int64
     let gift: StarGift.UniqueGift
-    let reference: StarGiftReference?
     let model: TelegramMediaFile
+    let frame: EmojiFrameRegistration?
     let pattern: TelegramMediaFile
     let inner: QrStudioColor
     let outer: QrStudioColor

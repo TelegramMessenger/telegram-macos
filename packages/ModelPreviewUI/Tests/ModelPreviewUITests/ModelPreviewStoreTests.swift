@@ -25,7 +25,7 @@ final class ModelPreviewStoreTests: XCTestCase {
         }
 
         init() {
-            let payload = ModelPreviewPayload(meshes: [ModelPreviewPayload.Mesh(positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [], texcoords: [], indices: [0, 1, 2], material: -1)], materials: [], textures: []).encoded()
+            let payload = modelBytes([0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2])
             helpers.handle(IsolatedHelper.modelPreview.name) { [weak self] _, answer in
                 self?.arrive { error in answer(error.map { .failure($0) } ?? .reply(payload)) }
             }

@@ -1,7 +1,7 @@
 import Foundation
 import LoomAppsCore
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomTools
 import LoomUI
 

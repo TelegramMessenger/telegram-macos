@@ -89,7 +89,7 @@ func installLoomEngines() {
     AppScenes.install()
     #if DEBUG
     Loom3D.modelLoader = { name, completion in
-        if name == "hero.usdz" { return completion(DemoCharacter3D.payload().encoded()) }
+        if name == "hero.usdz" { return completion(DemoCharacter3D.payload()) }
         guard name == DemoGLTF3D.name else { return AppScenes.load(name, completion: completion) }
         let demo = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("loom-demo-" + DemoGLTF3D.name)
         do { try DemoGLTF3D.glb().write(to: demo, options: .atomic) } catch { return completion(nil) }

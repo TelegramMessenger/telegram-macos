@@ -260,13 +260,12 @@ public struct LoomPluginPublisher {
         let limits = ModelPreviewLimits.plugin
         guard Int64(data.count) <= limits.maxFileSize else { throw LoomPluginError.budget("The model is over \(limits.maxFileSize) bytes") }
         let payload = try GLTFImporter.payload(from: data, options: GLTFImportOptions(limits: limits))
-        try payload.validate(limits: limits)
-        let encoded = payload.encoded()
-        guard encoded.count <= limits.maxPayloadBytes else { throw LoomPluginError.budget("The imported model is over \(limits.maxPayloadBytes) bytes") }
-        return encoded
+        _ = try ModelPreviewSummary(payload, limits: limits)
+        guard payload.count <= limits.maxPayloadBytes else { throw LoomPluginError.budget("The imported model is over \(limits.maxPayloadBytes) bytes") }
+        return payload
     }
 
     public static func decodeAudio(_ data: Data, _ fileExtension: String, _ sha256: String) throws -> Data {
-        try AudioDecoder.decode(data, fileExtension: fileExtension).encoded()
+        try AudioDecoder.decode(data, fileExtension: fileExtension)
     }
 }

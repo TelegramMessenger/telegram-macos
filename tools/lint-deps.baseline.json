@@ -148,7 +148,7 @@
     "PremiumUI": ["AppAnalytics", "ChatModeTypes", "InlineStickerLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SceneEffects", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "PreviewSenderUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "PrivateCallScreen": ["AppAnalytics", "CallVideoLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore"],
-    "QrStudioUI": ["AppAnalytics", "InlineStickerLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramTheme"],
+    "QrStudioUI": ["AppAnalytics", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramTheme"],
     "RichTextEditorViews": ["LoomCore", "LoomUI", "PlatformServices", "ThemeInk"],
     "SceneEffects": ["InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "MetalEngine", "SharedCore", "TelegramContext", "TelegramTheme"],
     "SettingsUI": ["ApiCredentials", "AppAnalytics", "AssistantStudio", "ChatModeTypes", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomAssetWire", "LoomCompiler", "LoomCompilerXPC", "LoomCore", "LoomDeveloperBridge", "LoomPlugins", "LoomTelegram", "LoomTelegramAPI", "LoomTools", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],

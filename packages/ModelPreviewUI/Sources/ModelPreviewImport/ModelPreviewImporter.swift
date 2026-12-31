@@ -7,7 +7,7 @@ import PlatformRasterMac
 typealias ModelPreviewImportError = ModelPreviewGLTF.Failure
 
 enum ModelPreviewImporter {
-    static func importPayload(url: URL, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
+    static func importPayload(url: URL, limits: ModelPreviewLimits) throws -> Data {
         let ext = url.pathExtension.lowercased()
         guard ModelPreviewFormat.importExtensions.contains(ext) else {
             throw ModelPreviewImportError.unsupportedFormat
@@ -25,16 +25,16 @@ enum ModelPreviewImporter {
         }
     }
 
-    static func importGLTF(url: URL, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
+    static func importGLTF(url: URL, limits: ModelPreviewLimits) throws -> Data {
         try importGLTF(data: read(url, limits: limits), limits: limits)
     }
 
-    static func importGLTF(data: Data, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
+    static func importGLTF(data: Data, limits: ModelPreviewLimits) throws -> Data {
         try ModelPreviewGLTF.payload(data: data, limits: limits)
     }
 
-    private static func texture(from data: Data, maximumDimension: Int) -> ModelPreviewPayload.Texture? {
-        MacRaster.thumbnail(of: data, maximumDimension: maximumDimension).map { ModelPreviewPayload.Texture(width: $0.width, height: $0.height, pixels: $0.pixels) }
+    private static func texture(from data: Data, maximumDimension: Int) -> ModelReaderResources.Picture? {
+        MacRaster.thumbnail(of: data, maximumDimension: maximumDimension).map { ($0.width, $0.height, $0.pixels) }
     }
 
     private static func read(_ url: URL, limits: ModelPreviewLimits) throws -> Data {

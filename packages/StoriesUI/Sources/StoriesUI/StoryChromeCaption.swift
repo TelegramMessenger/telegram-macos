@@ -9,7 +9,7 @@ import LoomUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
+import InlineText
 import InputView
 import Foundation; import InputTextView
 import ChatModeTypes
@@ -142,8 +142,11 @@ extension StoryChromeView {
         }
         state.settle(fold.shape)
         let surface = LoomCaptionSurface(content: content, shape: fold.shape, presentation: state.paint)
-        let layout = state.layout(content, surface: surface, tint: color.cgColor, spoilerColor: color.withAlphaComponent(1).cgColor,
-                                  snap: { $0.toScreenPixel }, isEmoji: { ($0 as? InlineStickerItem)?.customEmojiAttribute != nil })
+        let layout = state.layout(content, surface: surface, tint: color.cgColor, spoilerColor: color.withAlphaComponent(1).cgColor, snap: { $0.toScreenPixel }) { value in
+            guard let emoji = (value as? InlineStickerItem)?.customEmojiAttribute,
+                  let frame = EmojiFrames.register(fileId: emoji.fileId, file: emoji.file, context: context) else { return nil }
+            return (frame.source(.loop, still: context.isLite(.emoji) || Platform.current.accessibility.reduceMotion) + ":rate=30:tint", frame.registration)
+        }
         view.nativeParagraphText = content.shaped
         applyCaptionContentFilter()
         return state.fields(fold, text: captionSpans("caption", text: content.text, layout: layout), more: more, spoken: String.spokenLabel(content.spokenText))
@@ -198,11 +201,6 @@ extension StoryChromeView {
 
     func captionLinkValue(_ target: String) -> Any? {
         captionState.links[target]?.value
-    }
-
-    func captionEmoji(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        guard let item = captionState.emojis[id] as? InlineStickerItem else { return nil }
-        return LoomAnimatedEmoji.make(item, size: size, tint: tint, context: context)
     }
 
     func copyCaption(_ text: String) -> Bool {

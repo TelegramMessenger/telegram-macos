@@ -559,7 +559,7 @@ public final class ChatInputView {
             "keyboardVisibility": .bool(!keyboardMessageChanged && ChatInputReplyKeyboardAppearance(value, document: document).shown != ChatInputReplyKeyboardAppearance(oldValue, document: document).shown),
             "effect": .bool(lhs.messageEffect != rhs.messageEffect)
         ]
-        let plan = ChatInputRootPlanner.shared.resolve("root", [["presentationChanges": changes]], document: nil)
+        let plan = ChatInputRootPlanner.shared.resolve("root", [["presentationChanges": changes]], document: document)
         if plan["rebindLocation"] == .bool(true) {
             bindIncomingTypingDraft(for: value.chatLocation, animated: animated)
             if plan["switchLocation"] == .bool(true) {

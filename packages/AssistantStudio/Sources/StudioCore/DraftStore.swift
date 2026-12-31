@@ -1,13 +1,12 @@
 import Foundation
 import LoomAssetWire
 import TelegramRust
-import LoomAudioPayload
 import LoomModelPayload
 import PlatformServices
 
 package final class DraftStore {
     static let maxFileBytes = 128 * 1024
-    package static let maxAssetBytes = max(2 * 1024 * 1024, Int(ModelPreviewLimits.plugin.maxFileSize), LoomAudioLimits.plugin.maxFileBytes)
+    package static let maxAssetBytes = max(2 * 1024 * 1024, Int(ModelPreviewLimits.plugin.maxFileSize))
     static let maxFiles = 192
     static let maxTotalBytes = LoomAssetArchivePayload.maximumInputBytes
     static let maxDrafts = 32
@@ -69,7 +68,7 @@ package final class DraftStore {
         return String(out.prefix(40))
     }
 
-    static let assetExtensions = Set(["png", "jpg", "jpeg"]).union(ModelPreviewLimits.pluginExtensions).union(LoomAudioContainer.pluginExtensions)
+    static let assetExtensions = Set(["png", "jpg", "jpeg"]).union(ModelPreviewLimits.pluginExtensions).union(["wav", "caf", "m4a", "aac"])
 
     package static func fileLimit(for path: String) -> Int {
         path.hasPrefix("assets/") ? maxAssetBytes : maxFileBytes

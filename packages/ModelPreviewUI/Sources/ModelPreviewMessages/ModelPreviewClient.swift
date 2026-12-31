@@ -21,10 +21,10 @@ public final class ModelPreviewClient {
     }
 
     public func load(_ file: URL, fileExtension: String? = nil, trust: ModelPreviewTrust = .standard,
-                     completion: @escaping (ModelPreviewPayload?) -> Void) -> PlatformObservation {
+                     completion: @escaping (Data?) -> Void) -> PlatformObservation {
         let transfer = Transfer()
         load(file, format: fileExtension ?? file.pathExtension, trust: trust, deadline: nil, transfer: transfer) { result, release in
-            let payload = (try? result.get()).flatMap { try? ModelPreviewPayload.decode($0, limits: trust.limits) }
+            let payload = (try? result.get()).flatMap { (try? ModelPreviewSummary($0, limits: trust.limits)) == nil ? nil : $0 }
             DispatchQueue.main.async {
                 defer { release() }
                 if !transfer.cancelled { completion(payload) }

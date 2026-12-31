@@ -52,7 +52,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
     }
 
     private func load(_ data: Data, as format: String, trust: ModelPreviewTrust = .plugin,
-                      using backend: IsolatedBackend) throws -> ModelPreviewPayload? {
+                      using backend: IsolatedBackend) throws -> Data? {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(format)
         try data.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -60,7 +60,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
         let client = ModelPreviewClient(timeout: 8) { platform.isolatedService(ModelPreviewRequest.helper) }
         let done = expectation(description: "Received one complete model or failed")
         done.assertForOverFulfill = true
-        var result: ModelPreviewPayload?
+        var result: Data?
         let observation = client.load(file, trust: trust) {
             result = $0
             done.fulfill()
@@ -82,12 +82,19 @@ final class ModelPreviewMessagesTests: XCTestCase {
         XCTAssertNil(try load(Data(repeating: 0, count: (4 << 20) + 1), as: "glb", using: backend))
         XCTAssertEqual(backend.launchCount(of: ModelPreviewRequest.helper.name), 0)
         let payload = try XCTUnwrap(load(model.glb, as: "GLB", using: backend))
-        XCTAssertEqual(payload.meshes.first?.indices, [0, 1, 2])
+        XCTAssertEqual(payload.suffix(12), words([0, 1, 2]))
         XCTAssertEqual(try load(model.gltf, as: "gltf", trust: .standard, using: backend), payload)
         XCTAssertNil(try load(model.glb.dropLast(), as: "glb", using: backend))
         XCTAssertNil(try load(model.gltf, as: "glb", using: backend))
         XCTAssertNil(try load(model.glb, as: "gltf", using: backend))
         XCTAssertNil(try load(gltf(uri: "sidecar.bin"), as: "gltf", using: backend))
+    }
+
+    private func word(_ data: Data, _ offset: Int) -> Int { data[offset ..< offset + 4].reversed().reduce(0) { $0 << 8 | Int($1) } }
+
+    private func textured(_ payload: Data, width: Int, height: Int) -> Data {
+        let end = (word(payload, 4) == 1 ? 20 : 32) + 36 * word(payload, 8)
+        return payload[..<12] + words([1]) + payload[16 ..< end] + words([UInt32(width), UInt32(height)]) + Data(count: 4 * width * height) + payload[end...]
     }
 
     private func samples() throws -> [(format: String, data: Data)] {
@@ -110,16 +117,16 @@ final class ModelPreviewMessagesTests: XCTestCase {
 
     private func checkReaderFormats(_ backend: IsolatedBackend) throws {
         for (format, data) in try samples() {
-            let resources = ModelReaderResources(texture: { image, _ in ModelPreviewGLTF.texture(image, limits: .standard) })
+            let resources = ModelReaderResources(texture: { image, _ in ModelReader.picture(from: image, limits: .standard) })
             let direct = try ModelReader.payload(from: data, format: format, limits: .standard, resources: resources)
             let payload = try XCTUnwrap(load(data, as: format, trust: .standard, using: backend), format)
             XCTAssertEqual(payload, direct, format)
             guard format == "usdz" else { continue }
-            let texture = try XCTUnwrap(payload.textures.first)
-            XCTAssertEqual([texture.width, texture.height], [64, 64])
-            XCTAssertEqual([UInt8](texture.pixels.prefix(4)), [245, 206, 172, 255])
-            XCTAssertEqual([UInt8](texture.pixels.suffix(4)), [54, 134, 245, 255])
-            XCTAssertTrue(payload.materials.contains { $0.texture == 0 })
+            let materials = word(payload, 8), texture = 32 + 36 * materials, pixels = payload[(texture + 8)...].prefix(64 * 64 * 4)
+            XCTAssertEqual([word(payload, 4), word(payload, texture), word(payload, texture + 4)], [2, 64, 64])
+            XCTAssertEqual([UInt8](pixels.prefix(4)), [245, 206, 172, 255])
+            XCTAssertEqual([UInt8](pixels.suffix(4)), [54, 134, 245, 255])
+            XCTAssertTrue((0 ..< materials).contains { word(payload, 32 + 36 * $0 + 24) == 0 })
         }
     }
 
@@ -138,15 +145,16 @@ final class ModelPreviewMessagesTests: XCTestCase {
         }
         let dense = Data(("v 0 0 0\nv 1 0 0\nv 0 1 0\n" + String(repeating: "f 1 2 3\n", count: ModelPreviewLimits.plugin.maxTriangles + 1)).utf8)
         XCTAssertNil(try load(dense, as: "obj", using: backend))
-        XCTAssertEqual(try load(dense, as: "obj", trust: .standard, using: backend)?.meshes.first?.triangleCount, ModelPreviewLimits.plugin.maxTriangles + 1)
+        let whole = try XCTUnwrap(load(dense, as: "obj", trust: .standard, using: backend))
+        XCTAssertEqual(try ModelPreviewSummary(whole, limits: .standard).triangles, ModelPreviewLimits.plugin.maxTriangles + 1)
     }
 
     private func checkMultiplePages(_ backend: IsolatedBackend) throws {
         let data = triangle(23_000).glb
         XCTAssertGreaterThan(data.count, ModelPreviewPages.size)
         let payload = try XCTUnwrap(load(data, as: "glb", using: backend))
-        XCTAssertEqual(payload.meshes.first?.triangleCount, 23_000)
-        XCTAssertGreaterThan(payload.encoded().count, ModelPreviewPages.size)
+        XCTAssertEqual(try ModelPreviewSummary(payload, limits: .plugin).triangles, 23_000)
+        XCTAssertGreaterThan(payload.count, ModelPreviewPages.size)
         XCTAssertEqual(try ModelPreviewGLTF.payload(data: data, limits: .plugin), payload)
     }
 
@@ -202,32 +210,27 @@ final class ModelPreviewMessagesTests: XCTestCase {
     func testClientRevalidatesMeshesAndTextures() throws {
         let glb = triangle().glb
         let valid = try ModelPreviewGLTF.payload(data: glb, limits: .plugin)
-        func result(_ payload: ModelPreviewPayload) throws -> ModelPreviewPayload? {
-            try load(glb, as: "glb", using: responding([ModelPreviewPages.page(payload.encoded(), at: 0)]))
+        func result(_ payload: Data) throws -> Data? {
+            try load(glb, as: "glb", using: responding([ModelPreviewPages.page(payload, at: 0)]))
         }
         XCTAssertEqual(try result(valid), valid)
+        XCTAssertNil(try result(valid.dropLast(4) + words([3])))
         var invalid = valid
-        invalid.meshes[0].indices[2] = 3
+        let positions = try XCTUnwrap(valid.range(of: words([0, 0, 0, Float(1).bitPattern])))
+        invalid.replaceSubrange(positions.lowerBound + 4 ..< positions.lowerBound + 8, with: words([Float.infinity.bitPattern]))
         XCTAssertNil(try result(invalid))
-        invalid = valid
-        invalid.meshes[0].positions[1] = .infinity
-        XCTAssertNil(try result(invalid))
-        invalid = valid
-        let width = ModelPreviewLimits.plugin.maxTextureDimension + 1
-        invalid.textures = [.init(width: width, height: 1, pixels: Data(count: 4 * width))]
-        XCTAssertNoThrow(try invalid.validate(limits: .standard))
+        invalid = textured(valid, width: ModelPreviewLimits.plugin.maxTextureDimension + 1, height: 1)
+        XCTAssertNoThrow(try ModelPreviewSummary(invalid, limits: .standard))
         XCTAssertNil(try result(invalid))
     }
 
     func testMissingRepeatedReorderedOrTruncatedPageNeverDeliversAMesh() throws {
         let glb = triangle().glb
-        var payload = try ModelPreviewGLTF.payload(data: glb, limits: .plugin)
-        payload.textures = [.init(width: 512, height: 512, pixels: Data(count: 512 * 512 * 4))]
-        let data = payload.encoded()
+        let data = try textured(ModelPreviewGLTF.payload(data: glb, limits: .plugin), width: 512, height: 512)
         let first = ModelPreviewPages.page(data, at: 0)
         let last = ModelPreviewPages.page(data, at: ModelPreviewPages.size)
         let changed = ModelPreviewPages.page(data + Data([0]), at: ModelPreviewPages.size)
-        XCTAssertEqual(try load(glb, as: "glb", using: responding([first, last])), payload)
+        XCTAssertEqual(try load(glb, as: "glb", using: responding([first, last])), data)
         for pages in [[first], [last, first], [first, first], [first, last.dropLast()], [first, changed], [first, last + Data([0])]] {
             XCTAssertNil(try load(glb, as: "glb", using: responding(pages)))
         }

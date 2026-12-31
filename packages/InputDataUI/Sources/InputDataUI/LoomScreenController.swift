@@ -2,6 +2,7 @@ import AppAnalytics; import PlatformServices
 import Foundation
 import ColorPalette
 import InAppSettings
+import class LoomApp.Page
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -126,7 +127,7 @@ public enum LoomScreenSource {
     }
     private static let decoded = documentCache(UInt64?.self, limit: 8 << 20), compiledSources = documentCache(Void.self, limit: 1 << 20)
     private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
-    private static var exportedDefaults = Set<String>(), imageNames: [String: [String]] = [:]
+    private static var exportedDefaults: [URL: Set<String>] = [:], imageNames: [String: [String]] = [:]
     static func forgetImageNames(_ ids: Set<String>) { imageNames = imageNames.filter { !ids.contains($0.key) } }
     static func prefetchImages(_ id: String?, _ document: Document, asyncInDebug: Bool, prefetch: @escaping ([String]) -> Void) {
         #if DEBUG
@@ -140,15 +141,13 @@ public enum LoomScreenSource {
         if let id { imageNames[id] = names }
         prefetch(names)
     }
-    func resolveInitial(with resolver: LoomScreenResolver, exportAsync: Bool, bundledFallback: Document? = nil, step: (String) -> Void = { _ in }) throws -> (document: Document, origin: LoomScreenOrigin, watched: (id: String, bundled: Document)?) {
+    func resolveInitial(with resolver: LoomScreenResolver, bundledFallback: Document? = nil, step: (String) -> Void = { _ in }) throws -> (document: Document, origin: LoomScreenOrigin, watched: (id: String, bundled: Document)?) {
         guard let id else { return (try document(), .bundled, nil) }
         let bundled: Document = if let fallback = bundledFallback { (try? bundledDocument()) ?? fallback } else { try bundledDocument() }
         step("decode")
         guard bundled.meta["sensitive"]?.isTruthy != true else { return (bundled, .bundled, nil) }
-        if resolver.directory != nil {
-            if exportAsync {
-                if Self.exportedDefaults.insert(id).inserted { let source = self; Self.exportQueue.async { if let text = source.bundledSource { resolver.exportDefault(id: id, source: text) } } }
-            } else if let text = bundledSource { resolver.exportDefault(id: id, source: text) }
+        if let directory = resolver.directory, Self.exportedDefaults[directory, default: []].insert(id).inserted {
+            Self.exportQueue.async { if let text = self.bundledSource { resolver.exportDefault(id: id, source: text) } }
         }
         step("export")
         let (document, origin) = resolver.resolve(id: id, bundled: bundled, opening: true)
@@ -498,16 +497,16 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         navigationSession?.windowKeyChanged(false)
     }
     open override func updateFrame(_ frame: NSRect, inset: CGFloat, curve: LoomCurve?) {
-        let previous = navigationSession == nil ? nil : loomView?.frame
+        let previous = navigationSession == nil ? nil : platformView?.frame
         super.updateFrame(frame, inset: inset, curve: curve)
         navigationSession?.pageLayout(frame, previous: previous, inset: inset, curve: curve)
     }
     static let live = NSHashTable<LoomScreenController>.weakObjects()
     public static var front: LoomScreenController? {
         let visible = LoomScreenController.visible
-        return visible.last { $0.loomView?.window?.isKeyWindow == true } ?? visible.last { $0.loomView?.window?.isMainWindow == true } ?? visible.last
+        return visible.last { $0.platformView?.window?.isKeyWindow == true } ?? visible.last { $0.platformView?.window?.isMainWindow == true } ?? visible.last
     }
-    public static var visible: [LoomScreenController] { live.allObjects.filter { $0.noticeLifetime == nil && $0.loomView?.window?.isVisible == true } }
+    public static var visible: [LoomScreenController] { live.allObjects.filter { $0.noticeLifetime == nil && $0.platformView?.window?.isVisible == true } }
     public var screenId: String? { source.id }
     public private(set) lazy var stickerFiles = LoomStickerFiles()
     private var hostObjects: [String: AnyObject] = [:]
@@ -563,7 +562,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private let titleKey: String
     private let hostTextRegistry: LoomHostText?
     var pending: [String: Value]
+    private var application: LoomApplicationPage?
     public private(set) var loomView: LoomView?
+    public var platformView: LoomPlatformView? { application?.platformView }
+    public var appPage: Page? { application?.page }
     private let statePublisher = Atomic<((String, Value) -> Void)?>(value: nil)
     public var onEvent: ((String, [Value]) -> Void)?
     public var images: LoomImageSource? { didSet { loomView?.images = images } }
@@ -801,7 +803,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private func openedMeta() -> LoomRecord {
         document.openingMeta(state: openingState, environment: environment.context.makeEnvironment()).reduce(into: document.meta) { $0[$1.key] = $1.value.isNull ? nil : $1.value }
     }
-    public static func owner(of view: PlatformHost) -> LoomScreenController? { live.allObjects.first { $0.loomView === view } }
+    public static func owner(of view: PlatformHost) -> LoomScreenController? { live.allObjects.first { $0.platformView === view } }
     #if DEBUG
     public static var initTrace: ((String, String, TimeInterval) -> Void)?
     #endif
@@ -818,7 +820,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         #else
         let traceStep: (String) -> Void = { _ in }
         #endif
-        let resolved = try source.resolveInitial(with: environment.resolver, exportAsync: true, step: traceStep)
+        let resolved = try source.resolveInitial(with: environment.resolver, step: traceStep)
         (self.document, self.meta, self.openingState) = (resolved.document, resolved.document.meta, state)
         self.origin = resolved.origin
         self.environment = environment
@@ -885,9 +887,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         loadBarButtons()
         if let sections = makeSectionsBar() { return NavigationBarSlots(center: LoomHostedControl(sections), trailing: trailingBarFactory?(self)) }
         guard let center = centerBarFactory?(self) else { return NavigationBarSlots(trailing: trailingBarFactory?(self)) }
-        center.view.passesThroughUnpainted = true
-        var slots = NavigationBarSlots(center: LoomHostedControl(center.view), trailing: trailingBarFactory?(self))
-        slots.updateCenter = { center.view.set("navigation", $0) }
+        center.legacyView?.passesThroughUnpainted = true
+        var slots = NavigationBarSlots(center: LoomHostedControl(center.platformView), trailing: trailingBarFactory?(self))
+        slots.updateCenter = { center.legacyView?.set("navigation", $0) ?? center.application.set(["navigation": $0]) }
         return slots
     }
     open override func viewDidLoad() {
@@ -895,85 +897,86 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
-        let view = LoomView(document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, layers: viewLayers, trust: trust, startsSources: false, rendersInitially: false, hostTextRegistry: hostTextRegistry)
-        view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
-        view.hostedLayerFilter = viewLayerFilter
-        if let mediaMeasure { view.mediaMeasure = mediaMeasure }
-        if let sounds { view.sounds = sounds }
-        loomView = view
+        let hosted = LoomApplicationPage(id: source.id, document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, layers: viewLayers, trust: trust, hostTextRegistry: hostTextRegistry)
+        guard let mount = hosted.platformView, hosted.view != nil || hosted.page != nil else { return }
+        (application, loomView) = (hosted, hosted.view)
         self.view.assistantContextProvider = self
-        view.assistantContextProvider = self
-        _ = statePublisher.swap(view.statePublisher)
         LoomScreenController.live.add(self)
-        appliedAppearance = appAppearance
-        appliedTheme = appAppearance.presentation
-        appliedLanguage = appAppearance.language
-        appliedTimeZone = appAppearance.timeZone
+        (appliedAppearance, appliedTheme, appliedLanguage, appliedTimeZone) = (appAppearance, appAppearance.presentation, appAppearance.language, appAppearance.timeZone)
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
             guard let self, !self.isModalScreen, self.hostModal == nil, self.appliedAppearance != appearance else { return }
             self.appliedAppearance = appearance
             self.applyAppearance(appearance.presentation)
         }))
-        view.onEmit = { [weak self] in self?.onEvent?($0, $1) }
-        view.onUpdate = { [weak self] metrics in
-            guard let self else { return }
-            self.syncDoneEnabled()
-            self.syncStateTitle()
-            self.syncChrome(animated: true)
-            self.applyDoneState()
-            self.notifyObservers()
-            self.onStateUpdate?()
-            self.syncScrollElasticity()
-            self.syncInsetsState()
-            self.pageHost?.screenChromeDidUpdate(self)
-            self.readyIfLoaded()
-            self.syncScrollAfterUpdate()
-            self.onContentHeight?(self.listHeight)
-            self.guardLimits(metrics)
-        }
-        view.startSources()
+        hosted.onEvent = { [weak self] in self?.onEvent?($0, $1) }
+        if let view = loomView {
+            view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
+            view.hostedLayerFilter = viewLayerFilter
+            if let mediaMeasure { view.mediaMeasure = mediaMeasure }
+            if let sounds { view.sounds = sounds }
+            view.assistantContextProvider = self
+            _ = statePublisher.swap(view.statePublisher)
+            view.onUpdate = { [weak self] metrics in
+                guard let self else { return }
+                self.syncDoneEnabled()
+                self.syncStateTitle()
+                self.syncChrome(animated: true)
+                self.applyDoneState()
+                self.notifyObservers()
+                self.onStateUpdate?()
+                self.syncScrollElasticity()
+                self.syncInsetsState()
+                self.pageHost?.screenChromeDidUpdate(self)
+                self.readyIfLoaded()
+                self.syncScrollAfterUpdate()
+                self.onContentHeight?(self.listHeight)
+                self.guardLimits(metrics)
+            }
+        } else { hosted.onReady = { [weak self] in self?.readyOnce() } }
+        hosted.startSources()
         pending = [:]
-        view.autoresizingMask = [.width, .height]
-        view.applyScreenDefaults(from: document, defaultFocus: !isPopoverScreen)
+        mount.autoresizingMask = [.width, .height]
         if hasClearBackground { self.backgroundColor = .clear }
-        syncScrollElasticity()
-        view.scrollElasticity = scrollElasticity
-        view.shouldScroll = { [weak self, weak view] event in
-            if (view?.window as? HandlerWindow)?.inLiveSwiping == true { return false }
-            return event.platformEvent.flatMap { self?.pageExternalScroll?($0) } != true
+        if let view = loomView {
+            view.applyScreenDefaults(from: document, defaultFocus: !isPopoverScreen)
+            syncScrollElasticity()
+            view.scrollElasticity = scrollElasticity
+            view.shouldScroll = { [weak self, weak view] event in
+                if (view?.window as? HandlerWindow)?.inLiveSwiping == true { return false }
+                return event.platformEvent.flatMap { self?.pageExternalScroll?($0) } != true
+            }
+            view.hostedViewsFollowScroll = true
+            view.nativesFollowPaintOrder = meta["nativesFollowPaintOrder"]?.isTruthy == true
+            if document.handlers.contains(where: { $0.name == "hostResized" }) {
+                view.onFrameSizeChange = { [weak view] _, _ in _ = view?.handle("hostResized") }
+            }
+            view.aboveNativesInScrolls = aboveNativesInScrolls || meta["aboveNativesInScrolls"]?.isTruthy == true
+            if meta["liftsContentOverMedia"]?.isTruthy == true { (view.mediaFollowsScroll, view.liftsContentOverMedia) = (true, true) }
+            view.onScroll = { [weak self] scroll in
+                guard let self else { return }
+                self.pageHost?.screenDidScroll(self, scroll: scroll)
+                self.onScroll?(scroll.scrollOffset.y, scroll.frame.height)
+                self.syncScrollState(scroll)
+                self.checkScrollEnd(scroll)
+            }
         }
-        view.hostedViewsFollowScroll = true
-        view.nativesFollowPaintOrder = meta["nativesFollowPaintOrder"]?.isTruthy == true
-        if document.handlers.contains(where: { $0.name == "hostResized" }) {
-            view.onFrameSizeChange = { [weak view] _, _ in _ = view?.handle("hostResized") }
-        }
-        view.aboveNativesInScrolls = aboveNativesInScrolls || meta["aboveNativesInScrolls"]?.isTruthy == true
-        if meta["liftsContentOverMedia"]?.isTruthy == true {
-            view.mediaFollowsScroll = true
-            view.liftsContentOverMedia = true
-        }
-        view.onScroll = { [weak self] scroll in
-            guard let self else { return }
-            self.pageHost?.screenDidScroll(self, scroll: scroll)
-            self.onScroll?(scroll.scrollOffset.y, scroll.frame.height)
-            self.syncScrollState(scroll)
-            self.checkScrollEnd(scroll)
-        }
-        self.view.addSubview(view)
+        self.view.addSubview(mount)
         applyInsets()
-        view.updateNow()
-        syncDoneEnabled()
-        syncChrome(animated: false)
-        if hostsSections { installSections() }
-        if sections == nil {
-            if readySlot == nil { readyOnce() } else { readyIfLoaded() }
-            if readySlot != nil, meta["readyWithoutTimeout"]?.isTruthy != true {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                    if let self, self.sections == nil { self.readyOnce() }
+        if let view = loomView {
+            view.updateNow()
+            syncDoneEnabled()
+            syncChrome(animated: false)
+            if hostsSections { installSections() }
+            if sections == nil {
+                if readySlot == nil { readyOnce() } else { readyIfLoaded() }
+                if readySlot != nil, meta["readyWithoutTimeout"]?.isTruthy != true {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                        if let self, self.sections == nil { self.readyOnce() }
+                    }
                 }
             }
         }
-        view.handle("appear")
+        hosted.handle("appear")
         applyDoneState()
         pageSession?.pageLoaded()
     }
@@ -982,7 +985,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         appearanceAnimated = animated
         super.viewWillAppear(animated)
         sectionsWillAppear(animated)
-        _ = loomView?.handle("willAppear")
+        application?.handle("willAppear")
         followOpening()
     }
     open override func viewDidAppear(_ animated: Bool) {
@@ -992,7 +995,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         let first = !appearedOnce
         if appearedOnce, hiddenSinceAppear {
             hiddenSinceAppear = false
-            _ = loomView?.handle("reappear")
+            application?.handle("reappear")
         }
         appearedOnce = true
         installKeyHandlers()
@@ -1001,7 +1004,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         followFocus()
         shortenOpening()
         LoomScreenOverlayHooks.didAppear?(self)
-        if first { _ = loomView?.handle("appeared") }
+        if first { application?.handle("appeared") }
     }
     open override func viewWillDisappear(_ animated: Bool) {
         appearanceAnimated = animated
@@ -1012,14 +1015,14 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         stopFollowingFocus()
         shortenOpening(closing: true)
         sectionsWillDisappear(animated)
-        _ = loomView?.handle("willDisappear")
+        application?.handle("willDisappear")
     }
     open override func viewDidDisappear(_ animated: Bool) {
         appearanceAnimated = animated
         super.viewDidDisappear(animated)
         sections?.send("hidden", nil, animated)
         hiddenSinceAppear = appearedOnce
-        _ = loomView?.handle("disappear")
+        application?.handle("disappear")
         LoomScreenOverlayHooks.didDisappear?(self)
     }
     private var widthSlot: String? { meta["widthState"]?.asString }
@@ -1035,7 +1038,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     static func relocalizeLiveScreens() {
         for screen in live.allObjects {
-            screen.loomView?.update(context: screen.viewContext(screen.environment.context))
+            screen.application?.update(context: screen.viewContext(screen.environment.context))
             screen.barTitle = screen.defaultBarTitle
         }
     }
@@ -1071,7 +1074,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         barTitle = defaultBarTitle
         #endif
         loomView.trust = trust
-        loomView.reload(context: viewContext(environment.currentContext), document: doc)
+        application?.reload(context: viewContext(environment.currentContext), document: doc)
         _ = statePublisher.swap(loomView.statePublisher)
     }
     private let appearanceDisposable = MetaDisposable()
@@ -1107,7 +1110,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if case .userPrelude = origin { origin = .userPreludeFallback(url, reason) }
         else { origin = .rejectedOverride(url, reason) }
         loomView?.trust = trust
-        loomView?.update(context: viewContext(environment.context), document: bundled)
+        application?.reload(context: viewContext(environment.context), document: bundled, preservingInteraction: false)
         _ = statePublisher.swap(loomView?.statePublisher)
         loomView?.updateNow()
     }
@@ -1148,9 +1151,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     open override func viewDidResized(_ size: NSSize) {
         super.viewDidResized(size)
-        if let slot = widthSlot { loomView?.set(slot, .int(Int(size.width))) }
-        if let slot = heightSlot { loomView?.set(slot, .int(Int(size.height))) }
-        loomView?.frame = NSRect(origin: .zero, size: size)
+        if let slot = widthSlot { loomView?.set(slot, .int(Int(size.width))) ?? application?.set([slot: .int(Int(size.width))]) }
+        if let slot = heightSlot { loomView?.set(slot, .int(Int(size.height))) ?? application?.set([slot: .int(Int(size.height))]) }
+        platformView?.frame = NSRect(origin: .zero, size: size)
         layoutSections(size)
         layoutSearchBand()
         applyPageClip()
@@ -1164,7 +1167,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     var contentTopInset: CGFloat { isModalScreen ? modalTopInset : boxHeaderHeight ?? (modal == nil && barHeight > 0 ? ContainerLayout.metric("top") : 0) }
     private func applyInsets() {
-        loomView?.setScrollInsets(top: embeddedInsets?.top ?? contentTopInset, bottom: embeddedInsets?.bottom ?? (isModalScreen ? modalBottomInset : bottomInset))
+        application?.setScrollInsets(top: embeddedInsets?.top ?? contentTopInset, bottom: embeddedInsets?.bottom ?? (isModalScreen ? modalBottomInset : bottomInset))
         if embeddedInsets == nil { layoutSearchBand() }
     }
     private var embeddedInsets: NSEdgeInsets?
@@ -1346,7 +1349,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public func set(_ name: String, _ value: Value) {
         if Thread.isMainThread {
-            if let view = loomView { view.set(name, value) } else { pending[name] = value }
+            if let view = loomView { view.set(name, value) }
+            else if let application { application.set([name: value]) }
+            else { pending[name] = value }
             return
         }
         if let publish = statePublisher.with({ $0 }) { publish(name, value) }
@@ -1358,7 +1363,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var presentationOverride: TelegramPresentationTheme? {
         didSet {
             guard presentationOverride !== oldValue else { return }
-            loomView?.update(theme: styled(environment.currentContext))
+            application?.update(context: styled(environment.currentContext), themeOnly: true)
             LoomEmbeddedScreen.releaseUnusedOverrideContext()
         }
     }
@@ -1374,21 +1379,17 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
     }
     @discardableResult
-    public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? false }
+    public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? application?.handle(name, arguments) ?? false }
     open override func applyAppearance(_ theme: AnyObject) {
         guard let theme = (theme as? PresentationTheme).map({ navigationSession?.pageTheme ?? $0 }) else { return }
         defer { navigationSession?.pageThemeChanged() }
         let language = appAppearance.language, timeZone = appAppearance.timeZone
         let refreshesContext = appliedLanguage !== language || appliedTimeZone != timeZone
-        if appliedTheme === theme, !refreshesContext, loomView != nil { return }
+        if appliedTheme === theme, !refreshesContext, application != nil { return }
         (appliedTheme, appliedLanguage, appliedTimeZone) = (theme, language, timeZone)
         super.applyAppearance(theme)
         if hasClearBackground { self.backgroundColor = .clear }
-        if refreshesContext {
-            loomView?.update(context: viewContext(environment.refresh()))
-        } else {
-            loomView?.update(theme: styled(environment.refreshTheme()))
-        }
+        application?.update(context: refreshesContext ? viewContext(environment.refresh()) : styled(environment.refreshTheme()), themeOnly: !refreshesContext)
         barTitle = defaultBarTitle
         doneStateTitle = nil
         applyDoneState()

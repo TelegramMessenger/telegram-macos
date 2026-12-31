@@ -37,17 +37,22 @@ func getEffectiveStarConfig(for value: Int64) -> StoryLiveStreamStarConfig {
 }
 
 struct StoryStreamBodyText {
-    static let rasterOutset = LoomCaptionBody.rasterOutset
-
     let layout: LoomHostTextLayout
+    let registrations: [FrameSourceRegistration]
+    let ink: PlatformColor?
 
-    init?(content: LoomCaptionContent, width: CGFloat, cutout: CGSize?, emojiIdentifier: ((Int, InlineStickerItem, PlatformColor) -> String?)? = nil) {
-        let emojis = emojiIdentifier.map { identify in
-            content.marks.compactMap { mark -> LoomCaptionBody.Emoji? in
-                guard let item = mark.value as? InlineStickerItem, case let .attribute(emoji) = item.source else { return nil }
-                return .init(range: mark.range) { index, color in identify(index, item, emoji.color ?? color.map { PlatformColor($0) } ?? theme.colors.text) }
+    init?(content: LoomCaptionContent, width: CGFloat, cutout: CGSize?, context: any AccountContextProtocol) {
+        var frames: [FrameSourceRegistration] = []
+        var ink: PlatformColor?
+        let emojis = content.marks.compactMap { mark -> LoomCaptionBody.Emoji? in
+            guard let emoji = (mark.value as? InlineStickerItem)?.customEmojiAttribute else { return nil }
+            return .init(range: mark.range) { _, color in
+                guard let frame = EmojiFrames.register(fileId: emoji.fileId, file: emoji.file, context: context) else { return nil }
+                frames.append(frame.registration)
+                ink = emoji.color ?? color.map { PlatformColor($0) } ?? theme.colors.text
+                return frame.source(.onceEnd, still: context.isLite(.emoji) || Platform.current.accessibility.reduceMotion) + ":rate=30:tint"
             }
-        } ?? []
+        }
         let text = presentation.colors.text
         guard let body = LoomCaptionBody(content: content, width: width, cutout: cutout,
                                          style: .init(font: .normal(.text), color: text.cgColor, spoilerColor: text.withAlphaComponent(1).cgColor),
@@ -57,6 +62,8 @@ struct StoryStreamBodyText {
                                              }
                                          }) else { return nil }
         layout = body.layout
+        registrations = frames
+        self.ink = ink
     }
 }
 

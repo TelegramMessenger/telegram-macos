@@ -109,6 +109,8 @@ final class ChatInputAccessoryProvider {
     func update(with state: ChatPresentationInterfaceState, context: any AccountContextProtocol, animated: Bool) {
         guard let chatInteraction else { return }
         let interface = state.interfaceState
+        if publication == nil, interface.suggestPost == nil, state.urlPreview == nil, interface.editState == nil,
+           interface.forwardMessages.isEmpty, interface.replyMessageId == nil { return nodeReady.set(.single(animated)) }
         func id(_ value: EngineMessage.Id) -> Value { [.string(String(value.peerId.toInt64())), .int(Int(value.namespace)), .int(Int(value.id))] }
         guard let policy, policy.handle("selectPanel", [[
             "mode": .string(ChatInputView.stateKind(state.state)), "suggested": .bool(interface.suggestPost != nil),
@@ -130,9 +132,7 @@ final class ChatInputAccessoryProvider {
                 }
                 return animated
             })
-        } else {
-            nodeReady.set(.single(animated))
-        }
+        } else { nodeReady.set(.single(animated)) }
         publish()
     }
 

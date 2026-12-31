@@ -18,8 +18,8 @@ impl Menu {
         self.store.begin(1, time, true, false);
         let rows = [play, 0].map(|count| format!("{ICON}{count}"));
         let shown = [
-            self.store.show(1, 1, &rows[0], 36, 36),
-            self.store.show(1, 2, &rows[1], 36, 36),
+            self.store.show(1, 1, &rows[0], 36, 36, true),
+            self.store.show(1, 2, &rows[1], 36, 36, true),
         ];
         self.store.end(1);
         while let Some(ask) = self.store.take_ask() {

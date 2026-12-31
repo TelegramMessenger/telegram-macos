@@ -11,7 +11,7 @@ public final class HeadlessWebViews: PlatformWebViews {
 
     public func makeView(_ setup: PlatformWebViewSetup, _ handler: @escaping (PlatformWebEvent) -> Void) -> PlatformWebView {
         let view = HeadlessWebView(setup, handler)
-        view.host = host
+        view.host = setup.isLockedDown && !opensLockedDownPages ? nil : host
         views.append(view)
         return view
     }

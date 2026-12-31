@@ -97,7 +97,7 @@ final class ModelPreviewLoaderTests: XCTestCase {
     }
 
     private final class Previews: PlatformModelPreview {
-        func makeModel(_ data: PlatformModelSceneData) -> AnyObject { self }
+        func makeModel(_ payload: Data) -> AnyObject? { self }
         func makeInteractiveView() -> PlatformModelPreviewView { fatalError() }
         func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? { nil }
     }

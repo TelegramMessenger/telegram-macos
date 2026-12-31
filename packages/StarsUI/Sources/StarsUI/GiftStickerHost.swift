@@ -185,66 +185,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
         GiftStickerHost.layers(context, stillPolicy: stillPolicy) { [weak self] in self?.cards[$0]?.file }
     }
 
-    public var images: LoomImageSource {
-        GiftLoomImages(owner: self, fallback: backdrops, handles: { $0.handles($1) },
-                       load: { $0.image($1, size: $2, update: $3) },
-                       inlineMedia: { $0.inlineMarker($1, size: $2) })
-    }
-
-    private func inlineMarker(_ id: String, size: CGSize) -> LoomInlineMedia? {
-        guard id.hasPrefix(Self.starPrefix), size.width > 10, let context, let tint = Self.hexColor(id.dropFirst(Self.starPrefix.count)) else { return nil }
-        let file = starsBundleStickerFile("star_currency_mono")
-        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                             tintedEmoji: file, size: size, playPolicy: .loop, tint: tint)
-        return LoomAnimatedEmoji(sticker)
-    }
-
-    fileprivate func image(_ name: String, size: CGSize, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        let prefix = "emoji:" + Self.starPrefix
-        guard name.hasPrefix(prefix), let context, let tint = Self.hexColor(name.dropFirst(prefix.count)) else { return nil }
-        let file = starsBundleStickerFile("star_currency_mono")
-        let holder = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, tintedEmoji: file, size: size, playPolicy: .loop, tint: tint, contentDidUpdate: { image in
-            update(image, false)
-        })
-        return playingStickerRequest(holder)
-    }
-
-    fileprivate func handles(_ name: String) -> Bool { name.hasPrefix("emoji:" + Self.starPrefix) }
-
-    private static let starPrefix = "giftStar."
-
-    static func hexColor(_ hex: Substring) -> LoomColor? {
-        LoomSkinMenuStyle.color("#" + hex)
-    }
-}
-
-final class GiftLoomImages<Owner: AnyObject>: LoomLayeredImageSource {
-    private(set) weak var owner: Owner?
-    let fallback: LoomImageSource?
-    private let handlesImage: (Owner, String) -> Bool
-    private let loadImage: (Owner, String, CGSize, @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest?
-    private let makeInlineMedia: (Owner, String, CGSize) -> LoomInlineMedia?
-
-    init(owner: Owner, fallback: LoomImageSource?, handles: @escaping (Owner, String) -> Bool, load: @escaping (Owner, String, CGSize, @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest?,
-         inlineMedia: @escaping (Owner, String, CGSize) -> LoomInlineMedia? = { _, _, _ in nil }) {
-        self.owner = owner
-        self.fallback = fallback
-        self.handlesImage = handles
-        self.loadImage = load
-        self.makeInlineMedia = inlineMedia
-    }
-
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        if let owner, let media = makeInlineMedia(owner, id, size) { return media }
-        return fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    func owns(_ name: String) -> Bool { owner.map { handlesImage($0, name) } == true }
-    func ownSize(_ name: String, scale: CGFloat) -> CGSize? { nil }
-
-    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        owner.flatMap { loadImage($0, name, size, update) }
-    }
+    public var images: LoomImageSource { backdrops }
 }
 
 public final class GiftStickerHost: LoomHostedPlaybackLayer, LoomSlotLayer {

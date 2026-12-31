@@ -10009,9 +10009,9 @@
     "AuctionMetric": {
       "family": "stars", "version": 1, "protected": true,
       "summary": "A centred auction statistic with a gift, a star or a time value.",
-      "parameters": ["icon", "value"],
+      "parameters": ["icon", "value", "gift"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "icon: \"gift\", value: \"3\""
+      "sample": "icon: \"gift\", value: \"3\", gift: \"frames:app.premium_gift_3:still\""
     },
     "AuctionBidAmount": {
       "family": "stars", "version": 1, "protected": true,
@@ -10023,9 +10023,9 @@
     "AuctionAcquiredLink": {
       "family": "stars", "version": 1, "protected": true,
       "summary": "Gift link to the items won, with a highlight while the destination opens.",
-      "parameters": ["title", "pending"],
+      "parameters": ["title", "pending", "gift"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "title: \"2 items\", pending: false"
+      "sample": "title: \"2 items\", pending: false, gift: \"frames:app.premium_gift_3:still\""
     },
     "AuctionBalance": {
       "family": "stars", "version": 1, "protected": true,

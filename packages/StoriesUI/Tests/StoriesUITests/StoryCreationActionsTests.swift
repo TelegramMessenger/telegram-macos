@@ -161,7 +161,7 @@ final class StoryCreationActionsTests: XCTestCase {
             XCTAssertLessThan(field.inputView.selectionColor.lightness, 0.7, palette.name)
             XCTAssertTrue(field.theme.fontSize == 14 && field.theme.grayTextColor == PlatformColor.white.withAlphaComponent(0.72), palette.name)
             let comment = GroupCallMessagesContext.Message(id: .init(space: .remote, id: 1), stableId: 1, isIncoming: true, author: nil, isFromAdmin: false, text: "told\nlet a", entities: entities, date: 0, lifetime: 10, paidStars: nil)
-            for spans in [StoryChromeView.captionValue(text: comment.text, entities: entities, context: context, anchor: nil, arguments: nil), StoryStreamRowFactory(context: context, registry: LoomHostText(limit: 8), images: StoryStreamImages(context: context)).makeRow(comment, id: "1", position: nil).copyText] {
+            for spans in [StoryChromeView.captionValue(text: comment.text, entities: entities, context: context, anchor: nil, arguments: nil), StoryStreamRowFactory(context: context, registry: LoomHostText(limit: 8)).makeRow(comment, id: "1", position: nil).copyText] {
                 let caption = LoomCaptionContent(spans.captionSpans()), inks = (caption.runs.compactMap(\.ink) + caption.blockData.map(\.colors.main)).map { PlatformColor($0) }
                 XCTAssertTrue(inks.count > 4 && inks.allSatisfy { $0.lightness > 0.35 }, "\(palette.name) \(inks.map(\.hexString))")
             }

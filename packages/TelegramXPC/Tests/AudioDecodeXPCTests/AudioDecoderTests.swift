@@ -1,8 +1,8 @@
 #if os(macOS)
 import AVFoundation
+import AudioDecodeCore
 import AudioDecodeHelperCore
 import AudioDecodeServer
-import LoomAudioPayload
 import XCTest
 
 extension Fixtures {
@@ -58,20 +58,18 @@ final class AudioDecoderTests: XCTestCase {
             (Fixtures.m4a, "m4a", 44100, 2, 0.6), (Fixtures.alac, "caf", 48000, 2, 0.3), (Fixtures.surround, "wav", 48000, 2, 0.2),
         ]
         for (data, ext, rate, channels, seconds) in cases {
-            let p = try AudioDecoder.decode(data, fileExtension: ext)
+            let p = try XCTUnwrap(SoundBytes(AudioDecoder.decode(data, fileExtension: ext)))
             XCTAssertEqual(p.sampleRate, rate, ext)
             XCTAssertEqual(p.channels, channels, ext)
             XCTAssertEqual(p.duration, seconds, accuracy: 0.06, ext)
-            XCTAssertNoThrow(try p.validate(limits: .plugin))
             XCTAssertGreaterThan(p.samples.map(abs).max() ?? 0, 0.2, ext)
-            XCTAssertEqual(try LoomAudioPayload.decode(p.encoded(), limits: .plugin), p)
         }
     }
 
     func testDecodesAdtsWhenTheSystemCanWriteIt() throws {
         guard let adts = try? Fixtures.make("f.aac", settings: Fixtures.aac(channels: 1), seconds: 0.5, rate: 44100, channels: 1),
-              LoomAudioContainer.sniff(adts) == .aac else { throw XCTSkip("AVAudioFile does not write ADTS here") }
-        let p = try AudioDecoder.decode(adts, fileExtension: "aac")
+              (try? PortableAudioDecoder.container(adts, fileExtension: "aac")) != nil else { throw XCTSkip("AVAudioFile does not write ADTS here") }
+        let p = try XCTUnwrap(SoundBytes(AudioDecoder.decode(adts, fileExtension: "aac")))
         XCTAssertEqual(p.channels, 1)
         XCTAssertEqual(p.duration, 0.5, accuracy: 0.08)
     }
@@ -80,7 +78,7 @@ final class AudioDecoderTests: XCTestCase {
         let rejected: [(Data, String, AudioDecodeFailure)] = [
             (Fixtures.wav, "mp3", .unsupported), (Fixtures.wav, "caf", .unsupported),
             (Fixtures.caf, "wav", .unsupported), (Fixtures.m4a, "aac", .unsupported),
-            (Data(), "wav", .tooLarge), (Data(count: LoomAudioLimits.plugin.maxFileBytes + 1), "wav", .tooLarge),
+            (Data(), "wav", .tooLarge), (Data(count: AudioDecodeRequest.maximumFileBytes + 1), "wav", .tooLarge),
             (Data([0xcf, 0xfa, 0xed, 0xfe]) + Fixtures.wav.dropFirst(4), "wav", .unsupported),
             (Data("#!/bin/sh\n".utf8) + Data(count: 64), "wav", .unsupported),
             (Fixtures.wavHeader(format: 7, bits: 8, dataBytes: 8000) + Data(repeating: 0x7f, count: 8000), "wav", .unsupported),
@@ -95,12 +93,10 @@ final class AudioDecoderTests: XCTestCase {
 
     func testRejectsTooLongBeforeDecoding() {
         let long = Fixtures.wavHeader(rate: 8000, dataBytes: UInt32(8000 * 2 * 61)) + Data(count: 8000 * 2 * 61)
-        XCTAssertLessThan(long.count, LoomAudioLimits.plugin.maxFileBytes)
+        XCTAssertLessThan(long.count, AudioDecodeRequest.maximumFileBytes)
         XCTAssertThrowsError(try AudioDecoder.decode(long, fileExtension: "wav")) { XCTAssertEqual($0 as? AudioDecodeFailure, .tooLong) }
-        var tight = LoomAudioLimits.plugin
-        tight.maxSeconds = 0.1
-        XCTAssertThrowsError(try AudioDecoder.decode(Fixtures.m4a, fileExtension: "m4a", limits: tight)) { XCTAssertEqual($0 as? AudioDecodeFailure, .tooLong) }
-        if let p = try? AudioDecoder.decode(Fixtures.wavHeader(rate: 8000, dataBytes: 0xffff_fff0) + Data(count: 16000), fileExtension: "wav") {
+        XCTAssertThrowsError(try AudioDecoder.decode(Fixtures.make("g.m4a", settings: Fixtures.aac(channels: 1), seconds: 61.5, rate: 44100, channels: 1), fileExtension: "m4a")) { XCTAssertEqual($0 as? AudioDecodeFailure, .tooLong) }
+        if let p = (try? AudioDecoder.decode(Fixtures.wavHeader(rate: 8000, dataBytes: 0xffff_fff0) + Data(count: 16000), fileExtension: "wav")).flatMap(SoundBytes.init) {
             XCTAssertLessThanOrEqual(p.duration, 1.01)
         }
     }
@@ -129,10 +125,9 @@ final class AudioDecoderTests: XCTestCase {
                 data.replaceSubrange(o..<(o + n), with: Data((0..<n).map { _ in UInt8(truncatingIfNeeded: next()) }))
             }
             do {
-                let p = try AudioDecoder.decode(data, fileExtension: ext)
+                let payload = try AudioDecoder.decode(data, fileExtension: ext)
+                XCTAssertLessThanOrEqual(SoundBytes(payload)?.duration ?? .infinity, 60)
                 accepted += 1
-                XCTAssertNoThrow(try p.validate(limits: .plugin))
-                XCTAssertLessThanOrEqual(p.duration, LoomAudioLimits.plugin.maxSeconds)
             } catch {
                 XCTAssertNotNil(error as? AudioDecodeFailure)
                 rejected += 1
