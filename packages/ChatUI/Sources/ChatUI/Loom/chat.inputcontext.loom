@@ -233,7 +233,9 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable, toS
     let displayed = displayRows(arranged, newKind)
     let appendingSearchResults = newKind == "searchMessages" && kind == newKind && !resetToTop
         && count(displayed) > count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
-    let sameRows = outdated && newKind != "emoji" && kind == newKind && count(displayed) == count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
+    let refreshingMentions = newKind == "mentions" && !resetToTop && selectIndex < 0 && !dismissed && escapedText == nil
+    let sameRows = (refreshingMentions || (outdated && newKind != "emoji")) && kind == newKind
+        && count(displayed) == count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
     let key = returned
     outdated = false
     forgetKey()
