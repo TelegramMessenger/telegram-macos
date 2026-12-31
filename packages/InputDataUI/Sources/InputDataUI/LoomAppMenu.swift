@@ -418,7 +418,7 @@ extension LoomMenuPresenter {
         }
         if let event = event.loomEvent { show(event: event, from: anchor) }
         if morph { LoomMenuPanel.motion = motion }
-        if let surface, let menuView, !isClosed { presentSurface(in: surface, anchor: glassAnchor, buttonSource: button, view: menuView, entries: entries) }
+        if let surface, let menuView, !isClosed { presentSurface(in: surface, anchor: glassAnchor, buttonSource: button, view: menuView) }
         if menuFrame == nil { LoomModalMorphContext.clearOwner(anchor) }
         return menuFrame != nil
     }
