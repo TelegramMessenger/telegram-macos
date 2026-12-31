@@ -68,8 +68,9 @@ final class CrashRecoveryView {
         if #available(macOS 10.14, *) { hasGlow = true } else { hasGlow = false }
         page = LoomApplicationPage(id: "recovery.window", document: document, context: context, initialState: [
             "hasGlow": .bool(hasGlow), "appearance": .string(palette.isDark ? "dark" : "light")
-        ], frame: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), trust: .app, mountsPlatformView: false)
+        ], frame: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), trust: .app)
         guard let view = page.platformView else { return nil }
+        page.startSources()
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.autoresizingMask = [.width, .height]
