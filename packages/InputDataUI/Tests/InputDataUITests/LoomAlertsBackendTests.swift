@@ -91,6 +91,6 @@ final class LoomAlertsBackendTests: XCTestCase {
         LoomAppUI.ask("Delete this story?", for: window)
         let boxes = LoomModals.controllers(in: window).compactMap { $0 as? LoomScreenModal }, question = try XCTUnwrap(boxes.last)
         XCTAssertEqual(boxes.map { $0.presentation != nil }, [false, true])
-        XCTAssertEqual([question.screen.loomView?.theme.isDark, ModalChromeState.context(controller: question, interactions: nil).theme.isDark], [true, true])
+        XCTAssertEqual([question.screen.platformView?.theme.isDark, ModalChromeState.context(controller: question, interactions: nil).theme.isDark], [true, true])
     }
 }

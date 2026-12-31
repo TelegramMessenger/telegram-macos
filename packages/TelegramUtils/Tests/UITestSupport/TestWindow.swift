@@ -64,20 +64,20 @@ public extension TestWindow {
         sendEvent(mouseEvent(kind, at: point, clicks: clicks, modifiers: modifiers))
     }
 
-    func wrongPressesOnSearchCross(in view: LoomView) -> [String] {
+    func wrongPressesOnSearchCross(in view: any LoomPageView) -> [String] {
         func press(_ name: String, clears: Bool, loading: Bool = false, _ places: (CGRect, CGFloat) -> (from: CGFloat, to: CGFloat)) -> String? {
-            for (state, value) in ["loading": .bool(loading), "query": "note", "open": true] as [String: Value] { view.set(state, value) }
+            for (state, value) in ["loading": .bool(loading), "query": "note", "open": true] as [String: Value] { view.publish(state, value) }
             view.updateNow()
-            guard let mark = view.element(id: "search-clear").map({ view.rect(of: $0).insetBy(dx: loading ? 0 : 4, dy: loading ? 0 : 4) }), let glass = view.element(id: "search-icon").map(view.rect) else { return name + ": not shown" }
+            guard let mark = view.pageRect(id: "search-clear").map({ $0.insetBy(dx: loading ? 0 : 4, dy: loading ? 0 : 4) }), let glass = view.pageRect(id: "search-icon") else { return name + ": not shown" }
             let (from, to) = places(mark, glass.midX)
             #if canImport(AppKit) && !LOOM_PORTABLE
             for (kind, x, send) in [(PlatformEventKind.mouseDown, from, view.mouseDown), (.mouseDragged, to, view.mouseDragged), (.mouseUp, to, view.mouseUp)] as [(PlatformEventKind, CGFloat, (NSEvent) -> Void)] { send(mouseEvent(kind, at: view.convert(CGPoint(x: x, y: mark.midY), to: nil)).native()!) }
             #else
             guard from == to else { return nil }
-            view.click(at: CGPoint(x: to, y: mark.midY))
+            (view as? LoomView)?.click(at: CGPoint(x: to, y: mark.midY))
             #endif
             view.updateNow()
-            return view.value(of: "query") == (clears ? "" : "note") ? nil : name
+            return view.hasEnteredText != clears ? nil : name
         }
         return [
             press("across the cross and its 4 points", clears: true) { mark, _ in (mark.minX - 3, mark.maxX + 3) },
