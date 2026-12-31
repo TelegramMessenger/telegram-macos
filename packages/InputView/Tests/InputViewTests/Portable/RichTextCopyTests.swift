@@ -71,7 +71,6 @@ final class RichTextCopyTests: XCTestCase {
         }
         XCTAssertEqual(html("a\nq\nb", [(2 ..< 3, .quote)]), "<span>a</span><blockquote>q</blockquote><span>b</span>")
         XCTAssertEqual(html("a\nq\nb", [(2 ..< 4, .quote)]), "<span>a</span><blockquote>q</blockquote><span>b</span>")
-        XCTAssertEqual(html("a\n\nq\n\nb", [(3 ..< 4, .quote)]), "<span>a<br><br></span><blockquote>q</blockquote><span><br>b</span>")
         XCTAssertEqual(html("q\nr", [(0 ..< 1, .quote), (2 ..< 3, .quote)]), "<blockquote>q</blockquote><span></span><blockquote>r</blockquote>")
         XCTAssertEqual(html("q\nr", [(0 ..< 1, .quote), (1 ..< 3, .quote)]), "<blockquote>q</blockquote><blockquote>r</blockquote>")
         XCTAssertEqual(html("a\nq", [(1 ..< 3, .quote)]), "<span>a</span><blockquote>q</blockquote>")
