@@ -28,7 +28,7 @@ final class EngineFrames: LoomFrameSource, FrameSourceSink {
     var providesOutlines: Bool { true }
 
     func outline(_ key: String, size: CGSize, color: LoomColor, reply: @escaping (LoomPixelImage?) -> Void) -> LoomImageRequest? {
-        guard let outline = source.outline(key), let rgba = LoomTheme.srgbComponents(color) else { return nil }
+        guard let outline = source.outline(ContentFilter.marked(key).frames), let rgba = LoomTheme.srgbComponents(color) else { return nil }
         var task: ImageDecodeTask?
         let cancel = outline { data, dimensions in
             guard let data, !data.isEmpty, data.count <= 16 * 1024 else { return reply(nil) }
@@ -44,8 +44,9 @@ final class EngineFrames: LoomFrameSource, FrameSourceSink {
             opens[key] = reply
             return held.insert(key).inserted
         }
-        source.open(key)
-        if !isNew { source.close(key) }
+        let frames = ContentFilter.marked(key).frames
+        source.open(frames)
+        if !isNew { source.close(frames) }
     }
 
     func frames(_ key: String, first: Int, count: Int, step: Int, width: Int, height: Int, reply: @escaping @Sendable (LoomFrameBytes?) -> Void) {
@@ -54,7 +55,7 @@ final class EngineFrames: LoomFrameSource, FrameSourceSink {
             requests[last] = (key, reply)
             return last
         }
-        source.frames(request, key: key, first: first, count: count, step: step, width: Int32(width), height: Int32(height))
+        source.frames(request, key: ContentFilter.marked(key).frames, first: first, count: count, step: step, width: Int32(width), height: Int32(height))
     }
 
     func close(_ key: String) {
@@ -63,7 +64,7 @@ final class EngineFrames: LoomFrameSource, FrameSourceSink {
             requests = requests.filter { $0.value.key != key }
             return held.remove(key) != nil
         }
-        if isHeld { source.close(key) }
+        if isHeld { source.close(ContentFilter.marked(key).frames) }
     }
 
     func opened(_ key: String, info: FrameSourceInfo) {
@@ -73,17 +74,22 @@ final class EngineFrames: LoomFrameSource, FrameSourceSink {
     func openFailed(_ key: String, reason: FrameSourceFailure) { answer(key, nil) }
 
     private func answer(_ key: String, _ info: LoomFrameInfo?) {
-        guard let (reply, isLost) = lock.withLock({
-            opens.removeValue(forKey: key).map { ($0, info == nil && held.remove(key) != nil) }
-        }) else { return }
-        if isLost { source.close(key) }
-        reply(info)
+        let answers = lock.withLock {
+            opens.filter { ContentFilter.marked($0.key).frames == key }.map { name, reply in
+                opens[name] = nil
+                return (reply, info == nil && held.remove(name) != nil)
+            }
+        }
+        for (reply, isLost) in answers {
+            if isLost { source.close(key) }
+            reply(info)
+        }
     }
 
     func frames(_ request: UInt64, pixels: FrameSourcePixels) {
-        guard let reply = lock.withLock({ requests.removeValue(forKey: request) })?.reply else { return }
+        guard let (key, reply) = lock.withLock({ requests.removeValue(forKey: request) }) else { return }
         var data = Array(pixels.bytes)
-        if pixels.rowBytes > 0 { ContentFilter.current.applyBGRA(&data, width: pixels.rowBytes / 4, height: data.count / pixels.rowBytes, bytesPerRow: pixels.rowBytes) }
+        if pixels.rowBytes > 0 { ContentFilter.marked(key).filter.applyBGRA(&data, width: pixels.rowBytes / 4, height: data.count / pixels.rowBytes, bytesPerRow: pixels.rowBytes) }
         reply(LoomFrameBytes(rowBytes: pixels.rowBytes, data: data))
     }
 

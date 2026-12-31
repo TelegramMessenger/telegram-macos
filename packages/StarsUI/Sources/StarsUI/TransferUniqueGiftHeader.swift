@@ -50,7 +50,7 @@ public enum TransferUniqueGiftHeader {
         let frame = EmojiFrames.register(file: gift.file, context: context)
         var artwork = gift.loomRecord
         if case let .record(fields) = artwork {
-            artwork = .record(fields.merging(["sticker": .optionalString(frame?.source(context.autoplayMedia.loopAnimatedStickers ? .loop : .onceEnd))]))
+            artwork = .record(fields.merging(["sticker": .optionalString(frame?.themedSource(context.autoplayMedia.loopAnimatedStickers ? .loop : .onceEnd))]))
         }
         let header: Value = [
             "kind": .string(kind), "title": title.map(Value.string) ?? .null, "gift": artwork,

@@ -39,6 +39,14 @@ public struct ContentFilter: Hashable, Codable {
     }
     public var isIdentity: Bool { saturation >= 1 && tint == nil }
 
+    public func marking(_ frames: String) -> String { isIdentity ? frames : "\(frames)~\(saturation)~" + (tint.map(String.init) ?? "") }
+
+    public static func marked(_ key: String) -> (frames: String, filter: ContentFilter) {
+        let parts = key.components(separatedBy: "~")
+        guard parts.count == 3, let saturation = Double(parts[1]) else { return (key, .none) }
+        return (parts[0], ContentFilter(saturation: saturation, tint: UInt32(parts[2])))
+    }
+
     @inline(__always)
     private func scalarMatrix() -> (Double, Double, Double, Double, Double, Double, Double, Double, Double) {
         let s = saturation, inv = 1 - s

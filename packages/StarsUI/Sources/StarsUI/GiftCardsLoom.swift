@@ -99,7 +99,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     public func record(_ option: GiftCardAsset, key: String, surface: LoomColor? = nil) -> Value {
         let frame = context.flatMap { EmojiFrames.register(file: option.file, context: $0) }
         cards[key] = (frame, option.peer)
-        var fields = CardFields(asset: key, model: frame?.key ?? "", key: key, id: "gift." + key, giftId: option.gift.map { String($0.id) } ?? key,
+        var fields = CardFields(asset: key, model: frame?.themedKey ?? "", key: key, id: "gift." + key, giftId: option.gift.map { String($0.id) } ?? key,
                                 decimal: walletDecimalSeparator, grouping: walletGroupingSeparator, liquid: Platform.current.glass.enabled,
                                 animated: option.file?.isAnimatedSticker == true, payment: option.payment != nil, market: option.nativeStarUniqueGift != nil,
                                 bare: option.nativeStarUniqueGift != nil && !option.showNumber, profile: option.nativeProfileGift != nil,

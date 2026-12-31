@@ -76,7 +76,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
 
         if option.nativeStarGift != nil {
             fields["preview"] = .bool(option.preview)
-            fields["model"] = .optionalString(frame?.key)
+            fields["model"] = .optionalString(frame?.themedKey)
             fields["disallowsUnique"] = .bool(disallowedGifts.contains(.unique))
             fields["ribbonGlass"] = .bool(Platform.current.glass.enabled)
             fields["decimalSeparator"] = .string(SystemLanguage.formats.decimalSeparator ?? ".")

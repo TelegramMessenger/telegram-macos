@@ -5,6 +5,7 @@ import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
+import TelegramTheme
 import TelegramUtils
 
 final class StarLedger {
@@ -94,7 +95,7 @@ extension StarsScreenContext {
         }
         let prices = Signal<Value, NoError>.single(.null) |> then(combineLatest(queue: .mainQueue(), options, products) |> map(ledger.prices))
         let history = ledger.transactions.state |> map { $0.transactions } |> distinctUntilChanged
-        let media = combineLatest(queue: .mainQueue(), history, plans.state, visibility) |> map { [weak self, context] items, subscriptions, visibility -> (LoomRecord, LoomAppDataNatives) in
+        let media = combineLatest(queue: .mainQueue(), history, plans.state, visibility, appearanceSignal) |> map { [weak self, context] items, subscriptions, visibility, _ -> (LoomRecord, LoomAppDataNatives) in
             var peers: [EnginePeer] = [], previews: [Int64: EmojiFrameRegistration] = [:]
             var photos: [String: TelegramMediaWebFile] = [:], images: [String: ImageMediaReference] = [:], videos: [String: FileMediaReference] = [:]
             if let peer, source == "gift" { peers.append(peer) }
@@ -121,7 +122,7 @@ extension StarsScreenContext {
                 if let file, previews[file.fileId.id] == nil { previews[file.fileId.id] = EmojiFrames.register(file: file, context: context) }
                 return Self.transaction(tx, context.peerId, ["key": .string(key), "source": .string(kind),
                     "peerTitle": .optionalString(sender?._asPeer().displayTitle),
-                    "preview": .optionalString(file.flatMap { previews[$0.fileId.id]?.source(.onceEnd) }),
+                    "preview": .optionalString(file.flatMap { previews[$0.fileId.id]?.themedSource(.onceEnd) }),
                     "paidImage": .optionalString(paid ? "media:" + media : nil),
                     "photo": .optionalString(photos[photo] == nil ? nil : "media:" + photo),
                     "avatar": .optionalString(sender?.id.avatarName)])

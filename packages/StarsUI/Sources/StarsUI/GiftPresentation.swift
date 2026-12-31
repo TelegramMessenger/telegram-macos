@@ -899,6 +899,6 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     private func play(_ file: TelegramMediaFile) -> String {
         let frame = frames[file.fileId.id] ?? EmojiFrames.register(file: file, context: context)
         frames[file.fileId.id] = frame
-        return frame?.source(.loop) ?? ""
+        return frame?.themedSource(.loop) ?? ""
     }
 }
