@@ -13,9 +13,8 @@ import InputDataUI
 import TelegramMedia
 import InputView
 import AppAnalytics
-import LoomCore
+import LoomApp
 import LoomTelegram
-import LoomUI
 
 func giftPurchaseMessage(_ message: Updated_ChatTextInputState?) -> (String?, [MessageTextEntity]?) {
     guard let message, !message.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
