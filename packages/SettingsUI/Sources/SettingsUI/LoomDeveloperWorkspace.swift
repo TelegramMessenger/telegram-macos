@@ -5,6 +5,7 @@ import InputDataUI
 import AssistantStudio
 import Localization
 import LoomCompiler
+import LoomApp
 import LoomCore
 import LoomTelegramAPI
 import LoomPlugins
@@ -48,8 +49,7 @@ public enum LoomDeveloperHooks {
     public static var appTool: ((String, [String: Any], @escaping ([String: Any]) -> Void) -> Void)?
     public static var root: () -> URL = {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        let profile = ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"].map { "-" + $0 } ?? ""
-        return support.appendingPathComponent((Bundle.main.bundleIdentifier ?? "Telegram") + profile, isDirectory: true)
+        return support.appendingPathComponent((Bundle.main.bundleIdentifier ?? "Telegram") + (ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"].map { "-" + $0 } ?? ""), isDirectory: true)
             .appendingPathComponent("Loom Developer", isDirectory: true)
     }
 }
@@ -98,7 +98,7 @@ final class LoomDeveloperWorkspace {
     let history: LoomDeveloperHistory
     private static let feedbackDocument = try? LoomScreenSource.bundled(id: "developer.workspace.feedback", bundle: .module).bundledDocument()
     private lazy var feedbackRuntime = Self.feedbackDocument.map {
-        LoomRule(document: $0, environment: LoomStrings.shared, trust: .app)
+        Rules(document: $0, environment: LoomStrings.shared, trust: .app)
     }
     private var toast: Value = .null
     private var toastRevision = 0

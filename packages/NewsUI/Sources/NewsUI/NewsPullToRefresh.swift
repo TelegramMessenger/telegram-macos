@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import PlatformServices
 
@@ -10,7 +10,7 @@ final class NewsPullToRefresh {
     }
 
     private static let source = LoomScreenSource.bundled(id: "news.refresh.gesture", bundle: .module)
-    private let session: LoomRule
+    private let session: Rules
     private var pages: [Int: PageReference] = [:]
     private var nextPage = 0
     private let loadingDisposable = MetaDisposable()
@@ -22,7 +22,7 @@ final class NewsPullToRefresh {
 
     init?() {
         guard let document = try? Self.source.bundledDocument() else { return nil }
-        session = LoomRule(document: document, trust: .app)
+        session = Rules(document: document, trust: .app)
         session.onEmit = { [weak self] in self?.receive($0, $1) }
     }
 
