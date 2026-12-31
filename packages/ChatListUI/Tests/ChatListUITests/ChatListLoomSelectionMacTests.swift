@@ -59,7 +59,9 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
     private func makePane() throws -> (DownloadsContext, PeerListPane, LoomScreenController, LoomView, TestWindow) {
         TestTheme.scaledOnce
         let context = DownloadsContext(), host = PeerListPane()
-        let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: context.loomUI, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
+        var original = LoomUIContext(theme: .light, localize: { $0 })
+        original.platform.directPage = "off"
+        let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: LoomUIEnvironment { [original] in original }, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
         page.loadViewIfNeeded(frame)
         let pane = try XCTUnwrap(page.loomView)
         return (context, host, page, pane, TestWindow.hosting(pane))
