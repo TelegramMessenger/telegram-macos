@@ -51,6 +51,7 @@ mod sticker;
 mod document_records;
 mod pdf;
 mod pdf_budget;
+mod pdf_writer;
 mod open_type;
 mod installed_fonts;
 mod zip_archive;
@@ -327,8 +328,6 @@ loom_bridge::border! {
 
     fill telegram_pixel_rows = pixel::rows;
     fill telegram_pixel_mirror = pixel::mirror;
-    fill telegram_open_type_font_glyph = open_type::font_glyph;
-    fill telegram_open_type_font_advance = open_type::font_advance;
     fill telegram_open_type_font_shape = open_type::font_shape;
     fill telegram_open_type_formula_glyph_named = open_type::formula_glyph_named;
     fill telegram_open_type_formula_glyph_index = open_type::formula_glyph_index;

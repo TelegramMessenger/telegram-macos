@@ -45,6 +45,7 @@ impl Random {
         TestFont {
             characters: distinct(&characters),
             name: "Test",
+            style: "",
             is_composite,
             angle,
             advance: self.of(&[500, 500, 333, 1000, 7, 65_000]),

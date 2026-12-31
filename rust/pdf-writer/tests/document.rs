@@ -153,14 +153,15 @@ fn scripts_that_need_shaping_are_refused() {
 
 #[test]
 fn an_italic_text_is_slanted_unless_the_font_is() {
-    let is_drawn_slanted = |angle, is_slanted| {
-        let mut case = Case::new("a", &[TestFont { angle, ..TestFont::new("a") }]);
-        (case.runs[0].style.is_italic, case.is_slanted) = (true, is_slanted);
+    let is_drawn_slanted = |angle, style| {
+        let mut case = Case::new("a", &[TestFont { angle, style, ..TestFont::new("a") }]);
+        case.runs[0].style.is_italic = true;
         text_of(&case).contains(" 1 0 0.2 1 ")
     };
-    assert!(is_drawn_slanted(0, false));
-    assert!(!is_drawn_slanted(0, true));
-    assert!(!is_drawn_slanted(-786_432, false));
+    assert!(is_drawn_slanted(0, "Bold"));
+    assert!(!is_drawn_slanted(0, "Bold Italic"));
+    assert!(!is_drawn_slanted(0, "Oblique"));
+    assert!(!is_drawn_slanted(-786_432, ""));
 }
 
 #[test]
