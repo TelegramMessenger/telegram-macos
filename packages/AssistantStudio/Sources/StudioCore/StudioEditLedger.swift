@@ -1,5 +1,5 @@
 import Foundation
-import LoomUI
+import LoomApp
 
 public struct StudioEdit: Codable, Equatable {
     public let seq: Int
@@ -30,7 +30,7 @@ package final class StudioEditLedger {
         for id in folders.sorted() where DraftStore.validPluginID(id) {
             do {
                 prepared[id] = .success(try read(root: root, id: id, metadata: metadata))
-            } catch let error as LoomCompilation.Failure where error.transient {
+            } catch let error as LoomCompilationFailure where error.transient {
                 throw error
             } catch let error where metadata.pendingInputs(error) != nil {
                 throw error

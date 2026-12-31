@@ -8,7 +8,7 @@ import WidgetRenderXPC
 import LockdownMode
 import LoomAssetClient
 import LoomAssetWire
-import LoomCore
+import LoomApp
 
 public protocol HTMLBubbleVisibility: AnyObject {
     var isHTMLBubbleVisible: Bool { get }
