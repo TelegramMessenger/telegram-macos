@@ -17,3 +17,34 @@ test "a pattern without a registered sticker still completes" {
     advance(20)
     expectEvent("finished", count: 1)
 }
+
+test "a cold pattern has its full duration after the first frame" {
+    set(width: 160, height: 160, reaction: ["kind": "pattern", "mirrored": true, "duration": 1.5, "copies": [["id": "copy-0", "x": [0, 80], "y": [0, 40], "sx": [0.25, 0.25], "sy": [0.25, 0.25], "opacity": [0, 1]]]])
+    handle("start", args: [true, 1, "cold"])
+    expect(since == 1 && !patternReady)
+    advance(900)
+    expect(!patternReady)
+    handle("patternFrame", args: ["cold", "load"])
+    expect(patternReady)
+    advance(1490)
+    expectEvent("finished", count: 0)
+    advance(20)
+    expectEvent("finished", count: 1)
+}
+
+test "stale and late frames cannot start a replaced, closed or expired pattern" {
+    set(width: 160, height: 160, reaction: ["kind": "pattern", "mirrored": false, "duration": 1.5, "copies": [["id": "copy-0", "x": [0, 80], "y": [0, 40], "sx": [0.25, 0.25], "sy": [0.25, 0.25], "opacity": [0, 1]]]])
+    handle("start", args: [false, 1, "old"])
+    handle("start", args: [false, 2, "new"])
+    handle("patternFrame", args: ["old", "load"])
+    expect(!patternReady)
+    handle("leave")
+    handle("patternFrame", args: ["new", "load"])
+    expect(!patternReady)
+    advance(200)
+    expectEvent("left", count: 1)
+    advance(1500)
+    handle("patternFrame", args: ["new", "load"])
+    expect(!patternReady && !element("copy-0").exists)
+    expectEvent("finished", count: 0)
+}
