@@ -24,7 +24,6 @@ let studioCore: Target = .target(name: "StudioCore", dependencies: [
 ] + studioValues, resources: [.copy("StudioResources")])
 
 let studioCoreTests: Target = .testTarget(name: "StudioCoreTests", dependencies: [
-    .product(name: "LoomCore", package: "Loom"),
     "StudioCore"
 ] + studioValues, linkerSettings: [windowsStack])
 
