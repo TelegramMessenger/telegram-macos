@@ -133,6 +133,17 @@ fn cases() -> Vec<Case> {
 }
 
 #[test]
+fn hidden_and_tracked_deleted_text_is_not_imported() {
+    let data = document(concat!(
+        r"Price {\deleted\revauthdel1 100}{\revised\revauth1 120} EUR{\v  cost 60}\par ",
+        r"{\deleted old line\par }\v note\'e9\u233?\par\v0 a\v b\plain c",
+    ));
+    for sanitized in [false, true] {
+        assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().text, "Price 120 EUR\nac");
+    }
+}
+
+#[test]
 fn rich_text_matches_swift() {
     let (wide, shared): (Vec<_>, Vec<_>) =
         cases().into_iter().partition(|(_, d)| d.windows(9).any(|p| p == br"\ansicpg9"));
