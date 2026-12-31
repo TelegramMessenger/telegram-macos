@@ -164,3 +164,26 @@ fn a_spanning_cell_stretches_the_last_row() {
         }
     }
 }
+
+#[test]
+fn ending_spans_share_the_final_row_height() {
+    let widths = [30.0, 40.0, 50.0];
+    for mode in [Mode::Reader, Mode::RichMessage] {
+        let table = Table::place(&[3, 1], &[cell(1, 2), cell(1, 2), cell(1, 1), cell(1, 1)]).unwrap();
+        for (a, b) in [(20.0, 80.0), (80.0, 20.0)] {
+            let mut layout = table.layout(&widths, &[Some(a), Some(b), Some(10.), Some(10.)], 2., mode).unwrap();
+            layout.frames.sort_by_key(|frame| frame.cell);
+            let frames: Vec<_> = layout.frames.iter().map(|f| (f.x, f.y, f.width, f.height)).collect();
+            assert_eq!(layout.height, 82.0);
+            assert_eq!(frames, [(1., 1., 30., 80.), (31., 1., 40., 80.), (71., 1., 50., 10.), (71., 11., 50., 70.)], "{mode:?} {a} {b}");
+        }
+        let table = Table::place(&[2, 2, 1], &[cell(1, 3), cell(1, 1), cell(1, 2), cell(1, 1), cell(1, 1)]).unwrap();
+        for (a, c) in [(30.0, 80.0), (90.0, 20.0)] {
+            let mut layout = table.layout(&widths, &[Some(a), Some(10.), Some(c), Some(10.), Some(10.)], 2., mode).unwrap();
+            layout.frames.sort_by_key(|frame| frame.cell);
+            let frames: Vec<_> = layout.frames.iter().map(|f| (f.x, f.y, f.width, f.height)).collect();
+            assert_eq!(layout.height, 92.0);
+            assert_eq!(frames, [(1., 1., 30., 90.), (31., 1., 40., 10.), (31., 11., 40., 80.), (71., 11., 50., 10.), (71., 21., 50., 70.)], "{mode:?} {a} {c}");
+        }
+    }
+}
