@@ -232,8 +232,8 @@ public enum LoomInterfaceActions {
         viewAction("ui.structuralAnimation") { view, args, _ in
             if let seconds = args.first?.asDouble, seconds.isFinite { view.structuralAnimation = min(max(seconds, 0), 2) }
         }
-        viewAction("ui.focus", count: 1) { view, args, _ in
-            view.focusField(id: args[0].text, selectAll: args.count > 1 && args[1].isTruthy)
+        libraries.implementAction("ui.focus") { args, call in
+            if let id = text(args, 0) { (call.origin as? any LoomPageView)?.focusField(id: id, selectAll: args.count > 1 && args[1].isTruthy) }
         }
         viewAction("ui.unfocus") { view, _, _ in
             DispatchQueue.main.async { [weak view] in if let view, view.focusedFieldId != nil { _ = view.window?.makeFirstResponder(nil) } }

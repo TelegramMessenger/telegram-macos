@@ -192,9 +192,9 @@ public enum AppLibrary {
         libraries.implementAction("ui.focusVisible") { args, call in
             guard let id = args.first?.asString else { return }
             DispatchQueue.main.async { [weak screen = call.ownerScreen] in
-                guard let view = screen?.loomView, view.window != nil else { return }
+                guard let view = screen?.platformView, view.window != nil else { return }
                 view.reveal(id: id, animated: false, flash: false)
-                view.focusField(id: id)
+                view.focusField(id: id, selectAll: false)
             }
         }
         accountAction("ui.pickPeers") { context, args, call in
