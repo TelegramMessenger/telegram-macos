@@ -8,7 +8,6 @@ import TelegramEngineBackend
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
-import InlineStickerLayer
 import TelegramUtils
 import InputDataUI
 import TelegramMedia
@@ -42,7 +41,6 @@ extension StarGiftNftSource {
 public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["detailWidth"] = .int(LoomSkinHost.token("giftDetailWidth", screen: "stars.gift.nft") ?? 0)
-        screen.layers = { [weak self] in self?.makeHostedLayer($0.style.image) }
         screen.images = backdrops
         screen.meta["analytics"] = .string(state.source.screenPresentation.analytics.rawValue)
     }
@@ -143,7 +141,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     private var started = false
     private var removingOriginalInfo = false
     var observers: [UUID: () -> Void] = [:]
-    private let files = LoomStickerFiles()
+    private var frames: [Int64: EmojiFrameRegistration] = [:]
     private let seed = Int.random(in: 1...0x3fffffff)
     private var modelRev = 0
     private var prefetchedModelIds: Set<Int64> = []
@@ -194,16 +192,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         self.state = initial
 
 
-        let fallback = (context as? LoomUIContextProviding)?.loomImages
-        self.avatars = LoomPeerAvatars.make(account: context.account, fallback: fallback)
-        avatars.inlineEmoji = { [weak context, files] id, size, tint in
-            guard let context else { return nil }
-            guard let file = files.file(id) else { return LoomAnimatedEmoji.make(id, size: size, tint: tint, context: context) }
-            let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: nil), size: size, playPolicy: .loop, textColor: .white)
-            return LoomAnimatedEmoji(sticker, respectsLiteMode: false)
-        }
-
+        self.avatars = giftPeerAvatars(context: context)
         updateAvatarCache()
     }
 
@@ -296,7 +285,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         for attribute in state.attributes {
             switch attribute {
             case let .model(_, file, _, _):
-                assets.models.append(files.register(file))
+                assets.models.append(play(file))
                 if prefetchedModelIds.insert(file.fileId.id).inserted {
                     _ = freeMediaFileInteractiveFetched(context: context, fileReference: .standalone(media: file)).start()
                 }
@@ -901,19 +890,15 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             "tintLightness": .double(Double(tint?.sRGB.lightness ?? 1)),
             "backdropLightness": backdrop?.first.map { .double(Double($0.lightness)) } ?? .null]
         if let generic = state.gift.generic, generic.upgradeVariantsCount != nil, upgradePreview != nil {
-            assets["variants"] = ["emoji": .string(files.register(generic.file))]
+            assets["variants"] = ["emoji": .string(play(generic.file))]
         }
         if case let .giftUpgrade(peer, _, _) = state.source { assets["infoPeerName"] = .string(peer._asPeer().compactDisplayTitle) }
         return assets
     }
 
-    func makeHostedLayer(_ name: String) -> LoomHostedLayer? {
-        if let file = files.file(name) {
-            return GiftStickerHost(account: context.account, file: file, playPolicy: .loop)
-        }
-        if name.hasPrefix("starGiftNft:status:"), let raw = Int64(name.dropFirst(19)), let peer = avatars.peer(EnginePeer.Id(raw)) {
-            return LoomEmojiStatusLayer(peer: peer, account: context.account, context: context, isBig: false, selected: false)
-        }
-        return nil
+    private func play(_ file: TelegramMediaFile) -> String {
+        let frame = frames[file.fileId.id] ?? EmojiFrames.register(file: file, context: context)
+        frames[file.fileId.id] = frame
+        return frame?.themedSource(.loop) ?? ""
     }
 }

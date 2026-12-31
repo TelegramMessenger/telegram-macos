@@ -6,7 +6,6 @@ import SwiftSignalKit
 import TelegramTheme
 import Localization
 import TelegramContext
-import InlineStickerLayer
 import TelegramUtils
 import TelegramMedia
 import CurrencyFormat
@@ -19,7 +18,7 @@ import TelegramEngineBackend
 
 public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     private weak var context: (any AccountContextProtocol)?
-    private var cards: [String: (file: TelegramMediaFile?, peer: EnginePeer?)] = [:]
+    private var cards: [String: (frame: EmojiFrameRegistration?, peer: EnginePeer?)] = [:]
     private var inventory: ProfileGiftsContext?
     var profileGifts: [String: ProfileGiftsContext.State.StarGift] = [:]
     private let records = GiftRecordCache<Value>()
@@ -65,7 +64,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
         self.backdrops = UniqueGiftLoomImages(context: context, fallback: senders ?? fallback)
     }
 
-    public func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = (layers, images) }
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = images }
 
     public func reset() {
         cards = [:]
@@ -84,8 +83,8 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     }
 
     private struct CardFields: Encodable {
-        let asset, key, id, giftId, decimal, grouping: String
-        let liquid, media, animated, payment, market, bare, profile, preview, transfer, grid: Bool
+        let asset, model, key, id, giftId, decimal, grouping: String
+        let liquid, animated, payment, market, bare, profile, preview, transfer, grid: Bool
         let scale: Double
         let now: Int
         var surface, title, emoji, backdropKey, glassTint, sender, senderAvatar: String?
@@ -98,10 +97,11 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     }
 
     public func record(_ option: GiftCardAsset, key: String, surface: LoomColor? = nil) -> Value {
-        cards[key] = (option.file, option.peer)
-        var fields = CardFields(asset: key, key: key, id: "gift." + key, giftId: option.gift.map { String($0.id) } ?? key,
+        let frame = context.flatMap { EmojiFrames.register(file: option.file, context: $0) }
+        cards[key] = (frame, option.peer)
+        var fields = CardFields(asset: key, model: frame?.themedKey ?? "", key: key, id: "gift." + key, giftId: option.gift.map { String($0.id) } ?? key,
                                 decimal: walletDecimalSeparator, grouping: walletGroupingSeparator, liquid: Platform.current.glass.enabled,
-                                media: option.file != nil, animated: option.file?.isAnimatedSticker == true, payment: option.payment != nil, market: option.nativeStarUniqueGift != nil,
+                                animated: option.file?.isAnimatedSticker == true, payment: option.payment != nil, market: option.nativeStarUniqueGift != nil,
                                 bare: option.nativeStarUniqueGift != nil && !option.showNumber, profile: option.nativeProfileGift != nil,
                                 preview: option.preview, transfer: option.transferable, grid: option.profileGrid,
                                 scale: Double(System.backingScale), now: Int(Date().timeIntervalSince1970))
@@ -168,130 +168,11 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
             "accent": .string(LoomColorHex.clampedSRGB(colors.accent)),
             "background": .string(LoomColorHex.clampedSRGB(colors.background)),
             "text": .string(LoomColorHex.clampedSRGB(colors.text)),
-            "filter": .record(["saturation": .double(theme.contentFilter.saturation), "tint": theme.contentFilter.tint.map { .int(Int($0)) } ?? .null]),
+            "filter": giftColorFilter(),
         ])
         palette = (theme, value)
         return value
     }
 
-    static func prepareGrid(_ modal: LoomScreenModal) {
-        guard let view = modal.screen.loomView else { return }
-        view.pacesHostedStartsWhileScrolling = true
-        view.prioritizesScrollFrames = true
-    }
-    public var layers: LoomHostedLayerFactory { layers(stillPolicy: .framesCount(2)) }
-    var gridLayers: LoomHostedLayerFactory { layers(stillPolicy: .framesCount(1)) }
-    private func layers(stillPolicy: LottiePlayPolicy) -> LoomHostedLayerFactory {
-        GiftStickerHost.layers(context, stillPolicy: stillPolicy) { [weak self] in self?.cards[$0]?.file }
-    }
-
     public var images: LoomImageSource { backdrops }
-}
-
-public final class GiftStickerHost: LoomHostedPlaybackLayer, LoomSlotLayer {
-    static func layers(_ context: (any AccountContextProtocol)?, stillPolicy: LottiePlayPolicy = .framesCount(2), file: @escaping (String) -> TelegramMediaFile?) -> LoomHostedLayerFactory {
-        { [weak context] element in
-            let name = element.style.image
-            let once = name.hasPrefix("giftStickerOnce:")
-            let end = name.hasPrefix("giftStickerEnd:")
-            let prefix = once ? "giftStickerOnce:" : end ? "giftStickerEnd:" : "giftSticker:"
-            guard name.hasPrefix(prefix), let context, let asset = file(String(name.dropFirst(prefix.count))) else { return nil }
-            return GiftStickerHost(account: context.account, file: asset, playPolicy: once ? .onceEnd : end ? .toEnd(from: .max) : stillPolicy)
-        }
-    }
-
-    public let nativeContent: LoomHostLayer = SimpleLayer()
-    private let account: Account
-    private var file: TelegramMediaFile?
-    private let playPolicy: LottiePlayPolicy
-    private var sticker: InlineStickerItemLayer?
-    private var placeholder: StickerShimmer?
-    private weak var view: PlatformHost? { didSet { sticker?.superview = view } }
-    private var didReportReady = false
-    private var model: (() -> TelegramMediaFile?)?
-    private var reportsLoaded = false
-    public var onPlaybackEvent: ((Value) -> Void)?
-
-    public func attached(to view: LoomHost?) { self.view = view as? PlatformHost }
-
-    public init(account: Account, file: TelegramMediaFile?, playPolicy: LottiePlayPolicy) {
-        self.account = account
-        self.file = file
-        self.playPolicy = playPolicy
-    }
-
-    convenience init(account: Account, reportsLoaded: Bool = false, model: @escaping () -> TelegramMediaFile?) {
-        self.init(account: account, file: nil, playPolicy: .loop)
-        self.model = model
-        self.reportsLoaded = reportsLoaded
-    }
-
-    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        let file = model == nil ? self.file : model?()
-        let sameFile = self.file?.fileId == file?.fileId
-        self.file = file
-        guard let file, size.width > 0, size.height > 0 else {
-            if !sameFile || file == nil {
-                sticker?.removeFromSuperlayer()
-                sticker = nil
-                removePlaceholder()
-            }
-            return
-        }
-        guard !sameFile || sticker?.frame.size != size else { return }
-        sticker?.removeFromSuperlayer()
-        let still = playPolicy == .framesCount(1)
-        let current = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, shimmerColor: still ? .init() : .init(color: .clear))
-        current.superview = view
-        current.frame = CGRect(origin: .zero, size: size)
-        layer.addSublayer(current)
-        sticker = current
-        if still { return }
-        didReportReady = false
-        current.triggerNextState = { [weak current, weak self] state in
-            current?.ignorePreview = true
-            if state == .playing {
-                self?.removePlaceholder()
-                if let current, self?.sticker === current { self?.reportReady() }
-            }
-        }
-        current.isPlayable = true
-        if current.contents == nil && current.playerState != .playing {
-            showPlaceholder(file: file, size: size)
-            current.contentDidUpdate = { [weak self, weak current] image in
-                guard let self, self.placeholder != nil, GiftStickerAlphaProbe.drawsSomething(PlatformImage(image)) else { return }
-                self.removePlaceholder()
-                current?.contentDidUpdate = nil
-                if let current, self.sticker === current { self.reportReady() }
-            }
-        } else {
-            removePlaceholder()
-            reportReady()
-        }
-    }
-
-    private func reportReady() {
-        guard reportsLoaded, !didReportReady, onPlaybackEvent != nil else { return }
-        didReportReady = true
-        DispatchQueue.main.async { [weak self] in
-            self?.onPlaybackEvent?(LoomMediaPlaybackEvent.loaded(frames: 0))
-        }
-    }
-
-    private func showPlaceholder(file: TelegramMediaFile, size: CGSize) {
-        let current = placeholder ?? StickerShimmer()
-        current.update(backgroundColor: nil, data: file.immediateThumbnailData, size: size, imageSize: CGSize(width: 512, height: 512), gift: true)
-        if let shimmer = current.host?.layer {
-            withoutLayerActions {
-                if shimmer.superlayer !== layer { layer.insertSublayer(shimmer, at: 0) }
-                shimmer.position = .zero
-            }
-        }
-        placeholder = current
-    }
-
-    private func removePlaceholder() {
-        placeholder?.remove()
-        placeholder = nil
-    }
 }

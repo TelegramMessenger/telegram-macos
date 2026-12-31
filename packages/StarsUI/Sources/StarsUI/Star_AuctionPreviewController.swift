@@ -6,6 +6,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
+import TelegramUtils
 
 public func openGiftAuctionPreview(_ gift: StarGift, context: any AccountContextProtocol, preparesSelfGift: Bool = false, window: PlatformWindow, onResult: @escaping (Value) -> Void) {
     var prepared: LoomScreenModal?
@@ -21,6 +22,7 @@ public func openGiftAuctionPreview(_ gift: StarGift, context: any AccountContext
 
 public final class GiftUpgradePreview: LoomScreenLibrary, LoomPageBackend {
     private let fixedId: Int64?
+    private var frames: [EmojiFrameRegistration] = []
     private(set) var auction: GiftAuctionContext?
     var id: Int64? { fixedId ?? auction?.gift.giftId }
     private let prepare: ([StarGift.UniqueGift.Attribute]) -> Bool
@@ -36,11 +38,21 @@ public final class GiftUpgradePreview: LoomScreenLibrary, LoomPageBackend {
             emit(LoomAppDataUpdate(["ready": true, "isLoading": true, "attributes": []]))
             return (backend.engine.payments.getStarGiftUpgradeAttributes(giftId: Int64(giftId)) |> deliverOnMainQueue).start(next: { [self] traits in
                 guard let traits, id == Int64(giftId), prepare(traits) else { return }
-                emit(LoomAppDataUpdate(["ready": true, "isLoading": false, "attributes": .list(traits.map(LoomAppDataAccountBackend.variant))]))
+                emit(LoomAppDataUpdate(["ready": true, "isLoading": false, "attributes": .list(variants(traits, backend.hooks.context))]))
             }).dispose
         case let .auction(giftId):
             return observeGiftAuction(Int64(giftId), backend, emit)
         default: return nil
+        }
+    }
+
+    private func variants(_ traits: [StarGift.UniqueGift.Attribute], _ context: (any AccountContextProtocol)?) -> [Value] {
+        frames = []
+        return traits.map { trait in
+            guard case .model = trait, let context, let frame = EmojiFrames.register(file: trait.file, context: context),
+                  case let .record(fields) = LoomAppDataAccountBackend.variant(trait) else { return LoomAppDataAccountBackend.variant(trait) }
+            frames.append(frame)
+            return .record(fields.merging(["model": .string(frame.source(.loop))]))
         }
     }
 

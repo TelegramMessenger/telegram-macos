@@ -49,7 +49,7 @@ extension GiftAlbumAssets {
         guard let context = arguments.context, let peerId = arguments.peer("peerId") else { return nil }
         self.init(context: context, peerId: peerId, profile: arguments.native("profile"), embedded: arguments.state["embedded"] == true)
     }
-    public func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = (giftCards.layers, giftCards.images) }
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = giftCards.images }
     public func attach(_ screen: LoomScreenController) { (screen.isEmbeddedPage, self.screen) = (true, screen) }
 }
 

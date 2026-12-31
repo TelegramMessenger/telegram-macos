@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 import UniqueGiftBackground
 import TelegramContext
 import TelegramCore
@@ -32,5 +32,5 @@ public func giftSelfAuction(_ gift: StarGift, _ attributes: [StarGift.UniqueGift
         "artwork": gift.generic.map { .string(LoomStickerFiles.name($0.file)) } ?? .null,
         "seed": .int(Int.random(in: 0...Int(Int32.max)))
     ]
-    return LoomScreens.modal("stars.selfauction", context: context, state: state, native: ["page": GiftUpgradePreview(id: gift.giftId) { _ in false }, "stickers": attributes.compactMap(\.file) + [gift.generic?.file].compactMap { $0 }, "layers": cards.layers, "images": images])
+    return LoomScreens.modal("stars.selfauction", context: context, state: state, native: ["page": GiftUpgradePreview(id: gift.giftId) { _ in false }, "stickers": attributes.compactMap(\.file) + [gift.generic?.file].compactMap { $0 }, "images": images])
 }
