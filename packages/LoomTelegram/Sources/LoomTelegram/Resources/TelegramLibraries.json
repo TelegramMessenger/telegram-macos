@@ -157,7 +157,6 @@
       {"name": "readingEdge","kind": "source","access": "app","summary": "Source: where the reading channel's row of the channel list is while it is out of the list's visible area: \"above\" (scrolled under the header) or \"below\" (under the bottom inset), or nil while it is visible or there is no reading channel.", "appData":"newsHomeReadingEdge", "host":"news","route":"scoped"},
       {"name": "viewedVersion","kind": "source","access": "app","summary": "Source: an int that grows whenever the viewed store marks a post read (at least 1 s at the reading line) or skimmed (scrolled past sooner); the document re-reads unreadCounts when it changes.", "appData":"newsHomeViewedVersion", "host":"news","route":"scoped"},
       {"name": "unreadCounts","parameters": ["runs"],"kind": "pure","access": "app","summary": "Takes a list of [key, [post identities]] and returns a list with, for each entry in the same order, the number of its posts that the viewed store does not have as read (skimmed and new posts count as unread)."},
-      {"name": "channelsReplaced","kind": "action","access": "app","summary": "Preserves the visible reading position while the channel list changes.", "appData":"newsHomeChannelsReplaced", "host":"news"},
       {"name": "revealReading","kind": "action","access": "app","summary": "Scrolls the channel list smoothly so the reading channel's row is centred in its visible area; the only programmatic list scroll besides the first-frame placement on open, return and tab switch.", "appData":"newsHomeRevealReading", "host":"news"}
     ]
   },
