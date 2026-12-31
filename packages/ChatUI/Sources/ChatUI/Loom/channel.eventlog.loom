@@ -44,6 +44,8 @@ state messages = []
 state rows = []
 state ix = [:]
 state live = [:]
+state audioPlaying = 0
+state audioFrame = 0 from time.now(1000, audioPlaying > 0)
 state chromeHover = -1
 state cursor = ""
 state awaitingLatest = true
@@ -285,7 +287,7 @@ RecentActionsPanel(title: l10n("Channel.EventFilter.Filters"), settings: l10n("A
                 List(spacing: 0) {
                     for row in displayRows(plan, rows) key (row.id ?? row.k ?? row % 4294967296) {
                         if row.id == nil {
-                            PeerMediaDrawnRow(row: row, ix: ix, live: live, hover: chromeHover, retracting: [])
+                            PeerMediaDrawnRow(row: row, ix: ix, live: live, hover: chromeHover, audioFrame: audioFrame, audioPlaying: $audioPlaying, retracting: [])
                         } else if row.events != nil {
                             let service = serviceRow(row.events)
                             RecentActionRow(id: service.id, summary: service.summary, block: service.block, photo: service.photo, focus: focusedEvent == service.id ? focusedLink : "")

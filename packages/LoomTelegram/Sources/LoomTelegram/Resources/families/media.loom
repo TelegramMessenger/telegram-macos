@@ -1077,7 +1077,8 @@ component VideoMessageFrame(shape, side, progress = nil, tint = nil, outside = f
                 shape == 2 ? "M\(d*0.5) \(d*0.005+inset)Q\(d*0.55-inset*0.25) \(d*0.005+inset) \(d*0.6-inset*0.5) \(d*0.03+inset*0.866)L\(d*0.86-inset*0.5) \(d*0.18+inset*0.866)Q\(d*0.95-inset) \(d*0.23+inset*0.58) \(d*0.95-inset) \(d*0.34)V\(d*0.66)Q\(d*0.95-inset) \(d*0.77-inset*0.58) \(d*0.86-inset*0.5) \(d*0.82-inset*0.866)L\(d*0.6-inset*0.5) \(d*0.97-inset*0.866)Q\(d*0.5) \(d*1.02-inset*1.134) \(d*0.4+inset*0.5) \(d*0.97-inset*0.866)L\(d*0.14+inset*0.5) \(d*0.82-inset*0.866)Q\(d*0.05+inset) \(d*0.77-inset*0.58) \(d*0.05+inset) \(d*0.66)V\(d*0.34)Q\(d*0.05+inset) \(d*0.23+inset*0.58) \(d*0.14+inset*0.5) \(d*0.18+inset*0.866)L\(d*0.4+inset*0.5) \(d*0.03+inset*0.866)Q\(d*0.45+inset*0.25) \(d*0.005+inset) \(d*0.5) \(d*0.005+inset)Z" :
                 "M\(d*0.5) \(inset)C\(d*0.92-inset*0.58) \(inset) \(d-inset) \(d*0.08+inset*0.58) \(d-inset) \(d*0.5)C\(d-inset) \(d*0.92-inset*0.58) \(d*0.92-inset*0.58) \(d-inset) \(d*0.5) \(d-inset)C\(d*0.08+inset*0.58) \(d-inset) \(inset) \(d*0.92-inset*0.58) \(inset) \(d*0.5)C\(inset) \(d*0.08+inset*0.58) \(d*0.08+inset*0.58) \(inset) \(d*0.5) \(inset)Z"
             Path(ring).contentMode("original").border(tint, 4).lineCap("round").lineJoin("round")
-                .stroke(start: 0, end: clamp(progress, 0, 1)).frame(width: d, height: d).hitThrough()
+                .stroke(start: 0, end: clamp(progress.value ?? progress, 0, 1)).frame(width: d, height: d).hitThrough()
+                .keyframes(strokeEnd: progress.timeline ? [0, 1] : [], duration: progress.timeline.duration, curve: "linear", since: progress.timeline.since, repeat: progress.timeline.loop)
         }
     }.frame(width: d, height: d).cornerRadius(blend == nil && shape == 0 ? d / 2 : 0, curve: "continuous").clip(!outside).mask(path: outside ? nil : path)
 }

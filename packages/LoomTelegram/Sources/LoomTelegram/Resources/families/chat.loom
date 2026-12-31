@@ -1442,6 +1442,7 @@ component VoiceWaveform(a, v) {
         ZStack(alignment: .topLeading) {
             VoiceWaveformInk(a: a, bars: bars, color: v.cur ? a.wfc : base)
         }.frame(width: v.w != nil ? v.w : a.ww, height: a.wh).clip().animation(duration: v.sc ? 0 : 0.2, curve: "easeOut")
+            .keyframes(width: v.timeline ? [0, a.ww] : [], duration: v.timeline.duration, curve: "linear", since: v.timeline.since)
     }.frame(width: a.ww, height: a.wh).layoutDirection(.leftToRight)
 }
 component LevelAudioBarInk(i) {
@@ -1501,7 +1502,8 @@ component TranscribeButton(a, m = null) {
 }
 component AudioDurationPill(a, v) {
     HStack(spacing: 2, alignment: .center) {
-        Text(v.d).contentTransition("textMorph").font(size: 10).color("emptyChatServiceText").offset(y: a.pty)
+        Text(v.d).contentTransition("textMorph").monospaced(v.timeline ? "digits" : false).lineLimit(1).font(size: 10).color("emptyChatServiceText").offset(y: a.pty)
+            .keyframes(text: v.timeline.labels ?? [], times: v.timeline.times, duration: v.timeline.duration, since: v.timeline.since, repeat: v.timeline.loop)
         if v.unread {
             Circle().fill("emptyChatServiceText").frame(width: 6, height: 6)
         }
@@ -1562,11 +1564,18 @@ component RoundVideoPlayer(a, v, ins = 0, m = null) {
             }.frame(width: side, height: side).offset(x: a.mx, y: a.my).aboveNatives()
         }
         if v.ring != nil {
-            if shape == 0 {
+            if shape == 0 && v.timeline {
+                let half = a.cw / 2
+                let r = half - 3
+                Path("M\(half) 3A\(r) \(r) 0 1 1 \(half) \(a.cw - 3)A\(r) \(r) 0 1 1 \(half) 3")
+                    .contentMode("original").border(a.rc, 3).lineCap("round").stroke(start: 0, end: v.ring)
+                    .frame(width: a.cw, height: a.ch).aboveNatives().hitThrough()
+                    .keyframes(strokeEnd: [0, 1], duration: v.timeline.duration, curve: "linear", since: v.timeline.since, repeat: v.timeline.loop)
+            } else if shape == 0 {
                 RadialProgress("impossible", progress: v.ring, lineWidth: 3, twist: false, animated: false, force: v.ringForce == true).background("clear").color(a.rc)
                     .frame(width: a.cw - 3, height: a.ch - 3).offset(x: 1.5, y: 1.5).aboveNatives()
             } else {
-                VideoMessageFrame(shape: shape, side: a.cw, progress: v.ring, tint: a.rc).aboveNatives().hitThrough()
+                VideoMessageFrame(shape: shape, side: a.cw, progress: v.timeline ? ["value": v.ring, "timeline": v.timeline] : v.ring, tint: a.rc).aboveNatives().hitThrough()
             }
         }
         if v.st {
@@ -2360,7 +2369,8 @@ component VoiceMessage(a, m = null, v) {
         }
         HStack(spacing: 3, alignment: .top) {
             if v.d {
-                Text(v.d).contentTransition("textMorph").font(size: 13).color(a.gc)
+                Text(v.d).contentTransition("textMorph").monospaced(v.timeline ? "digits" : false).lineLimit(1).font(size: 13).color(a.gc)
+                    .keyframes(text: v.timeline.labels ?? [], times: v.timeline.times, duration: v.timeline.duration, since: v.timeline.since, repeat: v.timeline.loop)
             } else {
                 Text(spans: a.du)
             }

@@ -1475,6 +1475,7 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         }
         #endif
         guard decision.registration != nil else {
+            if case let .audio(audio) = candidate { audio.live?.forget(key: presentation.key) }
             images.release(names)
             return Lease(presentation: presentation, decision: decision)
         }
@@ -1503,6 +1504,7 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         stale.remove(key)
         rejected.remove(key)
         if let row = lease.decision.registration {
+            if case let .record(value) = row.value, value["audio"] != nil { ChatLoomDrawnAudioLive.live(for: self)?.forget(key: key) }
             committedEntries -= row.registrations.count
             committedCost -= row.cost
         }

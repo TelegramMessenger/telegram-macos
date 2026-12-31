@@ -439,13 +439,21 @@ struct ChatLoomDrawnAudio {
                 audio["mk"] = ChatLoomDrawnElement.values(inlineKeyboard.buttons, names: [String]()[...], key: key)
                 audio["mkt"] = .list(inlineKeyboard.textSuffixes.map { spans[$0] ?? .null })
             }
-            if case let .list(slots)? = audio["slots"] {
-                audio["slots"] = .list(slots.enumerated().map { index, slot in
-                    guard case var .record(fields) = slot else { return slot }
+            if case var .list(slots)? = audio["slots"] {
+                for index in slots.indices {
+                    guard case var .record(fields) = slots[index] else { return .unsupported }
                     fields["k"] = .int(key)
                     fields["id"] = .string("\(key)/\(index)")
-                    return .record(fields)
-                })
+                    if let live, let item {
+                        guard tracks.indices.contains(index), let status = live.track(tracks[index], key: key, prefix: prefix, item: item) else { return .imagesRejected }
+                        fields["l"] = status
+                    }
+                    slots[index] = .record(fields)
+                }
+                audio["slots"] = .list(slots)
+            } else if let live, let item, let track = tracks.first {
+                guard let status = live.track(track, key: key, prefix: prefix, item: item) else { return .imagesRejected }
+                audio["l"] = status
             }
 
             let audioValue: Value = .record(LoomRecord(audio))
@@ -476,11 +484,6 @@ struct ChatLoomDrawnAudio {
                 rowRecord = LoomRecord(shape: Self.rowShape, values: [audioValue, boxesValue, marksValue, textsValue])
             }
             if let stamp { rowRecord["pill"] = stamp.value }
-            if let item {
-                for track in tracks {
-                    live?.track(key: key, slot: track.slot, prefix: prefix, kind: track.kind, item: item, parameters: track.parameters, message: track.message, file: track.file)
-                }
-            }
             var registered = admitted.registered(.record(rowRecord), chrome: attachedChrome, links: links,
                                                  regions: (chrome?.regions ?? []) + regions, families: families)
             registered.textRuns = textRuns

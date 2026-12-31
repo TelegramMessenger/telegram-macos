@@ -84,14 +84,17 @@ extension MediaPlayerStatus {
 
 public class APItem {
     public internal(set) var status = MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: 0, dimensions: .zero, timestamp: 0, baseRate: 1, volume: 1, seekId: 0, status: .paused)
-    private var phase: APState = .waiting { didSet { tick() } }
+    private var phase: APState = .waiting { didSet { changes.set(.single((state, nil))) } }
     public internal(set) var state: APState {
         get { if case .playing = phase { status.advanced(to: PlatformClock.now).audioState } else { phase } }
         set { phase = newValue }
     }
-    func tick() { changes.set(.single(state)) }
-    private let changes = Promise<APState>()
-    public var stateValue: Signal<APState, NoError> { changes.get() }
+    func tick() {
+        let current = state
+        if case let .playing(time, _, _) = current { changes.set(.single((current, time))) }
+    }
+    private let changes = Promise<(state: APState, interpolatedTime: TimeInterval?)>()
+    public var stateValue: Signal<(state: APState, interpolatedTime: TimeInterval?), NoError> { changes.get() }
     public internal(set) var entry: APEntry
     public let account: Account
     public var stableId: APEntryId { entry.stableId }
@@ -152,11 +155,8 @@ public final class APSongItem: APItem {
     }
 
     func updateMetadata(from item: APSongItem) {
-        self.entry = item.entry
-        self.songName = item.songName
-        self.performerName = item.performerName
-        self.resource = item.resource
-        self.ext = item.ext
+        (entry, resource, ext) = (item.entry, item.resource, item.ext)
+        (songName, performerName) = (item.songName, item.performerName)
     }
 
     public var fileReference: FileMediaReference? {
@@ -167,9 +167,7 @@ public final class APSongItem: APItem {
         }
     }
 
-    public var reference: MediaResourceReference {
-        fileReference?.resourceReference(resource) ?? .standalone(resource: resource)
-    }
+    public var reference: MediaResourceReference { fileReference?.resourceReference(resource) ?? .standalone(resource: resource) }
 
     public var mediaFile: TelegramMediaFile? { entry.file }
 

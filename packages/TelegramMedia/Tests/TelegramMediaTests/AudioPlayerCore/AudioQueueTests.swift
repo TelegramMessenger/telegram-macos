@@ -53,6 +53,9 @@ final class AudioQueueTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let account = try OfflineAccount.open(at: root.path).account
         let item = APItem(.single(APSingleWrapper(resource: LocalFileMediaResource(fileId: 1), name: nil, performer: nil, duration: 100, id: 1)), account)
+        var interpolations: [TimeInterval?] = []
+        let updates = item.stateValue.start(next: { interpolations.append($0.interpolatedTime) })
+        defer { updates.dispose() }
         func state(_ status: MediaPlayerPlaybackStatus, since: Double) -> APState {
             item.status = MediaPlayerStatus(generationTimestamp: since, duration: 100, dimensions: .zero, timestamp: 10, baseRate: 2, volume: 1, seekId: 0, status: status)
             item.state = item.status.audioState
@@ -63,7 +66,9 @@ final class AudioQueueTests: XCTestCase {
         XCTAssertEqual(current, 20, accuracy: 1)
         XCTAssertEqual(state(.playing, since: now - 500), .playing(current: 100, duration: 100, progress: 1))
         XCTAssertEqual(state(.playing, since: 0), .playing(current: 10, duration: 100, progress: 0.1))
+        item.tick()
         XCTAssertEqual(state(.paused, since: now - 5), .paused(current: 10, duration: 100, progress: 0.1))
+        XCTAssertEqual(interpolations, [nil, nil, nil, 10, nil])
     }
 
     func testShufflePreviousSkipsTheReselectedSong() {

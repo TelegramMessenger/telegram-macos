@@ -34,11 +34,7 @@ enum ChatLoomDrawnAudioGroup {
                 ok = false
             }
             guard ok else { return false }
-            var slot = drawn.body
-            if let live = drawn.live {
-                slot["l"] = .record(live.initial(kind: kind, parameters: parameters, item: item, message: message, file: file))
-            }
-            slots.append(.record(slot))
+            slots.append(.record(drawn.body))
             drawn.families.insert(kind.family)
         }
         drawn.content = content

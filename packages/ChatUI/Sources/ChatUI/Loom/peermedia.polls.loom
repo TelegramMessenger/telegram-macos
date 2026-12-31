@@ -7,6 +7,7 @@ meta heightState = "height"
 meta structuralAnimation = 0
 
 import peerMediaPolls
+import time
 import ui
 import "./peermedia.drawn.rows.loom"
 
@@ -18,6 +19,8 @@ state firstRow = nil
 state chromeHover = -1
 state ix = [:]
 state live = [:]
+state audioPlaying = 0
+state audioFrame = 0 from time.now(1000, audioPlaying > 0)
 state retracting = []
 
 on pollRetraction(key, pending) {
@@ -53,7 +56,7 @@ ZStack {
     ScrollView(offset: $scrollY) {
         VStack(spacing: 0) {
             if count(rows) > 0 { SectionGap() }
-            PeerMediaDrawnRows(rows: rows, ix: ix, live: live, hover: chromeHover, retracting: retracting)
+            PeerMediaDrawnRows(rows: rows, ix: ix, live: live, hover: chromeHover, audioFrame: audioFrame, audioPlaying: $audioPlaying, retracting: retracting)
                 .id("history.rows")
             if count(rows) > 0 { SectionGap() }
         }.fillWidth()

@@ -11,5 +11,6 @@ component VoiceWaveform(a, v) {
         ZStack(alignment: .topLeading) {
             Waveform(bars, width: a.ww, height: a.wh, color: a.wfc, bars: metrics).frame(width: a.ww, height: a.wh)
         }.frame(width: played, height: a.wh).clip().animation(duration: v.sc ? 0 : 0.2, curve: "easeOut")
+            .keyframes(width: v.timeline ? [0, a.ww] : [], duration: v.timeline.duration, curve: "linear", since: v.timeline.since)
     }.frame(width: a.ww, height: a.wh).layoutDirection(.leftToRight)
 }

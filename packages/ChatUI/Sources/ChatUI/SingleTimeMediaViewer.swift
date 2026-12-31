@@ -71,8 +71,8 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: EngineRaw
             audio.start()
             audio.onCompletion = { publish(.finished) }
             if let song = audio.currentSong { publish(.ready(song.duration ?? 0)) }
-            let timing = audio.currentSong?.stateValue.start(next: { state in
-                switch state {
+            let timing = audio.currentSong?.stateValue.start(next: { change in
+                switch change.state {
                 case let .playing(current, duration, _): publish(.playing(current, duration))
                 case let .paused(current, duration, _): publish(.paused(current, duration, Date()))
                 default: break
