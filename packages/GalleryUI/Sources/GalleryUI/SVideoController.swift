@@ -7,7 +7,6 @@ import TelegramCore
 import SwiftSignalKit
 import RangeSet
 import LoomApp
-import LoomGeometry
 import MediaPlayerCore
 import TelegramMedia
 import TelegramTheme
@@ -508,8 +507,8 @@ public final class SVideoController {
     public func toggleFullScreen() {
         guard let screen = Platform.current.screens.main else { return }
         if let state = fullScreenRestoreState {
-            let layout = GalleryVideoLayout.restoring(video: LoomRect(state.rect), screen: LoomRect(screen.frame), topInset: screen.safeAreaInsets.top)
-            fullScreenWindow?.setFrame(layout.frame.cgRect, display: true, animate: true)
+            let layout = GalleryVideoLayout.restoring(video: state.rect, screen: screen.frame, topInset: screen.safeAreaInsets.top)
+            fullScreenWindow?.setFrame(layout.frame, display: true, animate: true)
             fullScreenWindow?.orderOut(nil)
             window?.removeAllHandlers(for: self)
             view.autoresizingMask = []
@@ -525,11 +524,11 @@ public final class SVideoController {
             fullScreenRestoreState = nil
         } else {
             guard let parent = view.superview else { return }
-            let layout = GalleryVideoLayout.entering(video: LoomRect(view.frame), screenHeight: screen.frame.height)
+            let layout = GalleryVideoLayout.entering(video: view.frame, screenHeight: screen.frame.height)
             mediaPlayer.view.setVideoGravity(layout.gravity)
             fullScreenRestoreState = (rect: view.frame, restore: { parent.addSubview($0) })
             let viewer = window as? StageWindow, covering = viewer?.isFullScreen == true ? viewer : nil
-            let stage = covering ?? Hosts.current.playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: viewer)
+            let stage = covering ?? Hosts.current.playbackWindow(layout.frame, on: screen, routingKeysTo: viewer)
             window?.removeAllHandlers(for: self)
             setHandlersOn(window: stage)
             stage.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
