@@ -11,7 +11,7 @@ import InputDataUI
 import AppAnalytics
 import TelegramContext
 import TelegramTheme
-import LoomCore
+import LoomApp
 import LoomUI
 
 struct ChatDictationEnhanceStyle {

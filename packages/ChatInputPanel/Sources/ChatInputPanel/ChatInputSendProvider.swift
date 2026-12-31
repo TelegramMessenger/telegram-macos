@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import ChatCore
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramTheme
 

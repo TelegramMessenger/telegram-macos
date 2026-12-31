@@ -8,7 +8,7 @@ import TelegramUtils
 import InAppSettings
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp
 import LoomUI
 import LoomTelegram
 
