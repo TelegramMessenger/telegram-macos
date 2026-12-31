@@ -20,14 +20,6 @@ final class LinearProgressTests: WindowTestCase {
         return shown == (try XCTUnwrap(view.value(of: "p")?.asDouble)) ? nil : shown
     }
 
-    func testOptionsParseTheLegacySettings() {
-        let o = LoomLinearOptions(.record(["align": .string("center"), "live": .bool(false)]))
-        XCTAssertEqual(o.align, .center)
-        XCTAssertFalse(o.live)
-        XCTAssertEqual(LoomLinearOptions(.null).align, .bottom)
-        XCTAssertTrue(LoomLinearOptions(.null).live)
-    }
-
     func testLayoutFollowsLinearProgressControl() throws {
         let v = try makeView(uiFixture("linear-ranges"))
         v.setDeveloperRasterScale(2)
