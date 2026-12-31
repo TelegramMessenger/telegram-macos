@@ -23,6 +23,17 @@ func read<T>(_ signal: Signal<T, NoError>) throws -> T {
     return try XCTUnwrap(value)
 }
 
+extension XCTestCase {
+    func values<T>(_ signal: Signal<T, NoError>, timeout: TimeInterval = 20) -> [T] {
+        let done = expectation(description: "signal")
+        var values: [T] = []
+        let request = signal.start(next: { values.append($0) }, completed: { done.fulfill() })
+        defer { request.dispose() }
+        wait(for: [done], timeout: timeout)
+        return values
+    }
+}
+
 func makeTestFile(id: Int64 = 1, namespace: Int32 = 0, mimeType: String = "application/octet-stream", size: Int64? = 1024, preview: [TelegramMediaImageRepresentation] = [], attributes: [TelegramMediaFileAttribute] = [], alternatives: [TelegramMediaFile] = []) -> TelegramMediaFile {
     TelegramMediaFile(fileId: EngineMedia.Id(namespace: namespace, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: preview, videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: size, attributes: attributes, alternativeRepresentations: alternatives)
 }

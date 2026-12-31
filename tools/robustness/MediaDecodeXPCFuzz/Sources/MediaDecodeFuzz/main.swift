@@ -173,8 +173,8 @@ func makeSeeds(_ directory: String, assets: String) {
     emit(0, 0, MediaDecodeWire.encode(info), directory: directory, name: "info-64")
     emit(0, 0, MediaDecodeWire.encode(info + [Int64](repeating: 0, count: 8)), directory: directory, name: "info-128")
     emit(1, 0, MediaDecodeWire.encode([1, Int64(bitPattern: UInt64(0.0.bitPattern)), Int64(bitPattern: UInt64(1.5.bitPattern)), 1, 0, Int64(bitPattern: UInt64(2.0.bitPattern)), 2]), directory: directory, name: "timing")
-    let records = [MediaDecodeAudioRecord(data: Data(repeating: 1, count: 400), pts: CMTime(value: 0, timescale: 48000), sampleCount: 100)]
-    if let batch = MediaDecodeAudioBatch.encode(records, channels: 2) { emit(3, 5, batch, directory: directory, name: "audio-batch") }
+    let packets = [MediaDecodeAudioBatch.Packet(data: Data(repeating: 1, count: 400), sampleCount: 100, ptsValue: 0, ptsTimescale: 48000)]
+    if let batch = MediaDecodeAudioBatch.encodePackets(packets, channels: 2) { emit(3, 5, batch, directory: directory, name: "audio-batch") }
     emit(4, 0, MediaDecodeReply(.opened, info: info + [Int64](repeating: 0, count: 8), values: [1, 0], bytes: Data([1])).data, directory: directory, name: "open-reply")
     emit(4, 0, MediaDecodeCommand.supply(stream: 1, offset: 2, bytes: Data([3])).data, directory: directory, name: "supply")
     emit(5, 0, Data([32, 16, 0]), directory: directory, name: "surface-bgra")

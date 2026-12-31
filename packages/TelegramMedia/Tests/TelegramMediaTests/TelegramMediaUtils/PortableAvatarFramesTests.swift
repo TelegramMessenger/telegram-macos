@@ -2,6 +2,7 @@
 import Foundation
 import LoomApp
 import PlatformServices
+import PlatformTestSupport
 import SwiftSignalKit
 import XCTest
 @testable import TelegramMedia
@@ -38,30 +39,15 @@ final class PortableAvatarFramesTests: XCTestCase {
         func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { nil }
     }
 
-    private final class Screen: PlatformVideoSurface {
-        func show(_ frame: PlatformVideoFrame) {}
-        func clear() {}
-        func setAspectFill(_ fill: Bool) {}
-    }
-
     private func session() throws -> (session: PortableVideoEditSession, composition: AnyObject) {
         let session = try XCTUnwrap(PortableVideoEditSession(url: URL(fileURLWithPath: "/fixture/film.mp4"), decoder: Film(), pictures: Platform.headless().pictures,
-                                                             player: PortableMediaPlayer(surface: Screen(), open: { _, _, _, _ in nil })))
+                                                             player: PortableMediaPlayer(surface: StandInScreen(), open: { _, _, _, _ in nil })))
         return (session, try XCTUnwrap(session.composition(size: CGSize(width: 32, height: 16), transform: AffineTransform())))
     }
 
     private func light(_ image: LoomPixelImage) -> Int { Int(image.pixels[(image.height / 2) * image.bytesPerRow + (image.width / 2) * 4 + 1]) }
 
     private func shade(_ frame: Int) -> Int { Int((Double(40 + frame * 8 - 16) * 255 / 219).rounded()) }
-
-    private func values<Value>(_ signal: Signal<Value, NoError>) -> [Value] {
-        let done = expectation(description: "signal")
-        var values: [Value] = []
-        let disposable = signal.start(next: { values.append($0) }, completed: { done.fulfill() })
-        wait(for: [done], timeout: 20)
-        disposable.dispose()
-        return values
-    }
 
     func testTheStripFillsFromTheFirstFrameToTheLast() throws {
         let film = try session()
