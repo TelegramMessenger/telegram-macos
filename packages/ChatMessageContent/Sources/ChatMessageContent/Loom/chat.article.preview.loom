@@ -6,7 +6,7 @@ meta pixelSnap = false
 state blocks = []
 state paragraphs = []
 state thinkingAttached = false
-state emojiSession = 0
+state liteEmoji = false
 state tableText = []
 state tables = []
 state attachments = []
@@ -119,9 +119,13 @@ component ArticleRowButton(b) {
     }.frame(width: b.w, height: b.h).offset(x: b.x, y: b.y)
 }
 
+func articleEmojiSource(e, reduced) = e.key == nil ? nil
+    : "frames:" + e.key + (liteEmoji || reduced ? ":still" : ":loop") + ":rate=30" + (e.ink == nil ? "" : ":tint")
+
 component ArticleEmoji(e, alpha = 1) {
-    if emojiSession != 0 {
-        Media(e.source + ":" + str(emojiSession)).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).opacity(alpha)
+    let source = articleEmojiSource(e, env.reduceMotion)
+    if source != nil {
+        TintedMedia(name: source, ink: e.ink ?? "text").frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).opacity(alpha)
             .pixelSnap(false).id(e.source).accessibility(role: "none").hitThrough()
     }
 }
