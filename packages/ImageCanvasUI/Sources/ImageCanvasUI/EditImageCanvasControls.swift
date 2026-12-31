@@ -16,7 +16,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
     private(set) var data: EditedImageData
     private var preview: LoomPixelImage
     private var saves = PhotoEditSession<Value?>()
-    private let output = MetaDisposable(), clipboard = MetaDisposable()
+    private let output = MetaDisposable()
     private weak var screen: LoomScreenController?
     private var context: (any AccountContextProtocol)?
     private var cutout = false
@@ -56,7 +56,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         render()
     }
 
-    deinit { output.dispose(); clipboard.dispose() }
+    deinit { output.dispose() }
 
     private func render() {
         let choice = saves.choose()
@@ -161,20 +161,16 @@ final class ImageCanvasHost: LoomBoundLibrary {
     }
 
     private func paste() {
-        let request = AppAction<PlatformPasteboard, Signal<[URL], NoError>>("avatarEditor.pasteboardUrls")
-        guard let context, let urls = AppActions.perform(request, context, Platform.current.pasteboard) else { return }
-        clipboard.set((urls |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { urls in
-            urls.compactMap { url in isolatedEditorImage(contentsOf: url).map { (url, $0) } }
-        } |> deliverOnMainQueue).start(next: { [weak self] decoded in
-            guard let self, !self.saves.isClosed else { return }
-            let items = decoded.map { url, image -> Value in
-                let key = String(arc4random64())
-                self.data.layers[key] = .init(url: url, image: image)
-                return ["id": .string(key), "image": .string("canvas:item:" + key), "width": .int(image.width), "height": .int(image.height),
-                        "tx": .double(.random(in: 0..<1)), "ty": .double(.random(in: 0..<1))]
-            }
-            self.surface.handle("insertImages", [.list(items)])
-        }))
+        let pasteboard = Platform.current.pasteboard, files = pasteboard.pasteboardItems.compactMap(\.fileURL)
+        let insert: (URL?, LoomPixelImage?) -> Void = { [weak self] url, image in
+            guard let self, !self.saves.isClosed, let image else { return }
+            let key = String(arc4random64())
+            self.data.layers[key] = .init(url: url, image: image)
+            self.surface.handle("insertImages", [[["id": .string(key), "image": .string("canvas:item:" + key), "width": .int(image.width), "height": .int(image.height),
+                                                   "tx": .double(.random(in: 0..<1)), "ty": .double(.random(in: 0..<1))]]])
+        }
+        for file in files { isolatedEditorImage(contentsOf: file) { insert(file, $0) } }
+        if files.isEmpty { isolatedImage(pasteboard: pasteboard) { insert(nil, $0) } }
     }
 
     private func attach(_ next: HandlerWindow?) {
@@ -224,7 +220,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
             guard event == "canvasOutput", args.count == 2, case let .record(edit) = args[1], let (crop, size) = self.read(edit) else { return }
             switch args[0] {
             case "copy":
-                if let layer = self.data.layers[self.data.history["selectedItem"]?.text ?? ""] { Platform.current.pasteboard.write(fileURLs: [layer.url], images: [PlatformImage(layer.image)]) }
+                if let layer = self.data.layers[self.data.history["selectedItem"]?.text ?? ""] { Platform.current.pasteboard.write(fileURLs: [layer.url].compactMap { $0 }, images: [PlatformImage(layer.image)]) }
             case "save": self.export(crop, size)
             case "openDraw": self.present("openDraw", crop: crop)
             case "openCutout" where self.cutout: self.present("openCutout", crop: crop)
@@ -239,7 +235,6 @@ final class ImageCanvasHost: LoomBoundLibrary {
     func close() {
         guard saves.close() else { return }
         output.dispose()
-        clipboard.dispose()
         attach(nil)
     }
 }
