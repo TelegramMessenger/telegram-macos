@@ -105,6 +105,33 @@ fn a_mirrored_transform_keeps_front_faces() {
     }
 }
 
+const OPENUSD_Z_UP: &str = include_str!("openusd_z_up.usda");
+
+#[test]
+fn openusd_z_up_rotates_geometry_and_normals() {
+    let payload = model(OPENUSD_Z_UP, "usda");
+    let mesh = &payload.meshes[0];
+    assert_eq!(mesh.positions, [0.0, 10.0, -7.0, 1.0, 10.0, -7.0, 0.0, 13.0, -7.0]);
+    assert_eq!(mesh.normals, [0.0, 0.0, 1.0].repeat(3));
+    assert_eq!(mesh.indices, [0, 1, 2]);
+}
+
+#[test]
+fn openusd_z_up_applies_after_reset_xform_stack() {
+    let payload = model(OPENUSD_Z_UP, "usda");
+    let mesh = &payload.meshes[1];
+    assert_eq!(mesh.positions, [0.0, 3.0, -2.0, 1.0, 3.0, -2.0, 0.0, 6.0, -2.0]);
+    assert_eq!(mesh.indices, [0, 1, 2]);
+}
+
+#[test]
+fn openusd_y_up_and_default_keep_their_coordinates() {
+    for text in [OPENUSD_Z_UP.replace("\"Z\"", "\"Y\""), OPENUSD_Z_UP.replace("    upAxis = \"Z\"\n", "")] {
+        let payload = model(&text, "usda");
+        assert_eq!(payload.meshes[0].positions, [0.0, 7.0, 10.0, 1.0, 7.0, 10.0, 0.0, 7.0, 13.0]);
+    }
+}
+
 #[test]
 fn a_door_in_a_flat_usd_wall_stays_open() {
     let wall = ["0, 0", "2, 0", "2, 2", "3, 2", "3, 0", "5, 0", "5, 3", "2.5, 5", "0, 3"];
