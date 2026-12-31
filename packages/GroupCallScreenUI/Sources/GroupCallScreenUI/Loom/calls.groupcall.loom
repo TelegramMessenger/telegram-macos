@@ -901,24 +901,46 @@ on playerControlsIdle() {
 }
 
 func reactionEffectName(f) = f.custom ? "effect:" + f.fileId : callEmojiSource(call.reactionFrames[f.effectFileId], "once:end=first")
+func reactionFlightSource(f) = callEmojiSource(messageEmojiKey(f.message, f.fileId), "still")
+func reactionLanding(f) = ["id": f.message, "effect": reactionEffectName(f), "size": f.custom ? 160 : 80]
 
 func flyNewReactions() {
     if count(reactionFlights) > 0 {
-        var flights = reactionFlights
+        let visible = map(data.messages, m => m.id)
+        var flights = filter(reactionFlights, f => f.message == nil || indexOf(visible, f.message) >= 0)
         for m in data.messages {
             if m.outgoing && m.reactionFileId != nil && indexOf(seenMessageIds, m.id) < 0 {
-                let i = indexOf(map(flights, f => f.fileId), m.reactionFileId)
+                let i = findIndex(flights, f => f.message == nil && f.fileId == m.reactionFileId)
                 if i >= 0 {
-                    let f = flights[i]
+                    let f = [...flights[i], "message": m.id]
                     flights = removeAt(flights, i)
-                    landingReactions = landingReactions + [["id": m.id, "effect": reactionEffectName(f), "size": f.custom ? 160 : 80]]
-                    effects.fly(callEmojiSource(messageEmojiKey(m.id, f.fileId), "still"), f.from, "message-text-" + m.id, ["size": 26, "then": "reactionLanded"])
+                    if env.reduceMotion {
+                        playReactionLanding(reactionLanding(f))
+                    } else {
+                        flights = flights + [f]
+                    }
                 }
             }
         }
         reactionFlights = flights
     }
     seenMessageIds = map(data.messages, m => m.id)
+}
+
+on reactionFrame(message, source, event) {
+    if event != "load" && event != "failed" { return }
+    let i = findIndex(reactionFlights, f => f.message == message)
+    if i < 0 { return }
+    let f = reactionFlights[i]
+    if source != reactionFlightSource(f) { return }
+    reactionFlights = removeAt(reactionFlights, i)
+    let landing = reactionLanding(f)
+    if event == "failed" || env.reduceMotion {
+        playReactionLanding(landing)
+    } else {
+        landingReactions = landingReactions + [landing]
+        effects.fly(source, f.from, "message-text-" + message, ["size": 26, "then": "reactionLanded"])
+    }
 }
 
 let reactionStripLimit = 7
@@ -968,9 +990,13 @@ on reactionLanded() {
     if count(landingReactions) > 0 {
         let landed = landingReactions[0]
         landingReactions = removeAt(landingReactions, 0)
-        if landed.effect != "" {
-            effects.play(landed.effect, "message-" + landed.id, ["size": landed.size, "anchor": "trailing", "inset": 14, "duration": 10])
-        }
+        playReactionLanding(landed)
+    }
+}
+
+func playReactionLanding(landed) {
+    if landed.effect != "" {
+        effects.play(landed.effect, "message-" + landed.id, ["size": landed.size, "anchor": "trailing", "inset": 14, "duration": 10])
     }
 }
 
@@ -1842,6 +1868,17 @@ ZStack(alignment: .topLeading) {
             }.fillWidth().margin(bottom: height - messageBottom)
             ControlsBar(viewportWidth: controlsViewportWidth)
         }.frame(width: controlsViewportWidth).fillHeight()
+
+        let waiting = filter(reactionFlights, f => f.message != nil)
+        for f in waiting key f.message {
+            let source = reactionFlightSource(f)
+            if source != "" {
+                TintedMedia(name: source, ink: "accent").frame(width: 26, height: 26)
+                    .offset(x: f.from[0] + (f.from[2] ?? 0) / 2 - 13, y: f.from[1] + (f.from[3] ?? 0) / 2 - 13)
+                    .onChange { emit("reactionFrame", f.message, source, newValue.event) }
+                    .accessibility(role: "none").aboveNatives().hitThrough()
+            }
+        }
 
         if data.messageInputOpen {
             SendMessageOverlay(sidebar: showSidebar)
