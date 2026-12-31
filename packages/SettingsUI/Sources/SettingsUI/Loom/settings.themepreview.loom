@@ -15,7 +15,7 @@ state preview = ["status": "loading", "wallpaper": nil, "slug": "", "linkPrefix"
 
 func themeLink(preview) = preview.linkPrefix + "addtheme/" + preview.slug
 
-func previewStatus() = preview.prepared == nil ? preview.status : preview.prepared ? "ready" : preview.finished ? "failed" : "loading"
+func previewStatus(value) = value.prepared == nil ? value.status : value.prepared ? "ready" : value.finished ? "failed" : "loading"
 func previewRevision() = preview.revision ?? (preview.prepared ? 1 : 0)
 func rgbHex(rgb) = "#" + padStart(hex(rgb), 6, "0")
 func patternInverted() = preview.dark == true
@@ -25,14 +25,14 @@ func shownChat() = [bubbled, chatPreview.sample()]
 
 on change(name) {
     if name == "preview" { ui.publish(shownChat()) }
-    if name == "preview" && previewStatus() == "failed" {
+    if name == "preview" && previewStatus(preview) == "failed" {
         ui.done()
         ui.info(l10n("UnknownError"))
     }
 }
 
 on apply() {
-    if previewStatus() == "ready" {
+    if previewStatus(preview) == "ready" {
         account.applyThemePreview(bubbled)
         ui.done()
     }
@@ -49,17 +49,23 @@ component PreviewBubbles() {
 
 FillScreen(bottom: 0) {
     ZStack(alignment: .topLeading) {
-        if preview.wallpaper != nil {
-            let wallpaper = bubbled ? preview.wallpaper : ["colors": [preview.chatBackground]]
-            let colors = map(wallpaper.colors ?? [], rgb => rgbHex(rgb))
-            let pattern = wallpaper.hasPattern ? previewImageName("pattern") : ""
-            let fill = count(colors) == 0 && pattern == "" ? ["card"] : colors
-            Wallpaper(colors: fill, rotation: wallpaper.rotation ?? 0, pattern: pattern, intensity: wallpaper.intensity ?? 50, invert: patternInverted())
-                .frame(height: 350).fillWidth()
-                .accessibility("", role: "none")
-            Media(previewImageName(bubbled ? "bubbles" : "list"), state: chatPreview.sample()).frame(height: 286).fillWidth()
+        let status = previewStatus(preview)
+        if status == "loading" {
+            LoadingState().frame(height: 350).fillWidth().id("themeLoading")
+                .accessibility(l10n("VoiceOver.Common.Loading"), role: "progressIndicator")
+        } else if status == "ready" {
+            if preview.wallpaper != nil {
+                let wallpaper = bubbled ? preview.wallpaper : ["colors": [preview.chatBackground]]
+                let colors = map(wallpaper.colors ?? [], rgb => rgbHex(rgb))
+                let pattern = wallpaper.hasPattern ? previewImageName("pattern") : ""
+                let fill = count(colors) == 0 && pattern == "" ? ["card"] : colors
+                Wallpaper(colors: fill, rotation: wallpaper.rotation ?? 0, pattern: pattern, intensity: wallpaper.intensity ?? 50, invert: patternInverted())
+                    .frame(height: 350).fillWidth()
+                    .accessibility("", role: "none")
+                Media(previewImageName(bubbled ? "bubbles" : "list"), state: chatPreview.sample()).frame(height: 286).fillWidth()
+            }
+            HStack { PreviewBubbles() }.justify(.center).pixelCenter("round").fillWidth().padding(top: 16).aboveNatives()
         }
-        HStack { PreviewBubbles() }.justify(.center).pixelCenter("round").fillWidth().padding(top: 16).aboveNatives()
         HStack {
             IconAction(variant: .sheet, image: "icon.glassClose")
                 .onTap { ui.done() }.accessibility(l10n("VoiceOver.Common.Close")).id("close")
@@ -69,7 +75,9 @@ FillScreen(bottom: 0) {
                     .onTap { ui.share(themeLink(preview)) }.accessibility(l10n("VoiceOver.Common.Share")).id("share")
             }
         }.padding(h: 12, top: 12).fillWidth().aboveNatives()
-        ActionButton(variant: .primary, title: l10n("Modal.Set")).id("apply").onTap { emit("apply") }
-            .margin(h: 12, bottom: 12).alignSelf(.bottom).aboveNatives()
+        if status == "ready" {
+            ActionButton(variant: .primary, title: l10n("Modal.Set")).id("apply").onTap { emit("apply") }
+                .margin(h: 12, bottom: 12).alignSelf(.bottom).aboveNatives()
+        }
     }.frame(height: 350).fillWidth().accessibility(l10n("VoiceOver.Common.Theme"), role: "groupWithChildren")
 }
