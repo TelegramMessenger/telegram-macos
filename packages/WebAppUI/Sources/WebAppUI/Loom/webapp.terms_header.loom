@@ -35,7 +35,7 @@ VStack(spacing: 0, alignment: .center) {
         Label(text: title, role: .heading).textAlign(.center).id("title")
         let badge = termsBadge(peer ?? initialPeer)
         if badge.width > 0 {
-            PeerNameBadge(badge: badge, images: peerStatus.nameBadgeImages(badge, shownBadge), id: "mark").margin(leading: 4).id("mark")
+            PeerNameBadgeSwap(badge: badge, images: peerStatus.nameBadgeImages(badge, shownBadge), id: "mark").margin(leading: 4).id("mark")
         }
     }.padding(h: infoInset)
     Spacer().frame(height: 5)

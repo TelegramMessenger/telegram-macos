@@ -121,7 +121,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
         case "opened": opened = Self.settings(args.first, args.dropFirst().first, args.last)
         case "pick":
             guard args.count == 3, let event = args[0].asString, let anchor = args[1].asString,
-                  let view = call.origin as? LoomView, view.element(id: anchor) != nil else { return }
+                  let view = call.origin as? any LoomPageView, view.pageRect(id: anchor) != nil else { return }
             if picker == nil {
                 picker = AppActions.perform(.featureEmojiPicker, context, ("channelReactions", peerId, selectedIds(args[2]), { [weak self] sticker, _ in
                     guard let self else { return }
@@ -141,7 +141,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
             guard args.count == 4, let field = args[0].asString, let id = args[1].asString, let emoji = args[2].asString,
                   let fileId = Int64(id) else { return }
             let prepend = args[3].isTruthy
-            guard let view = call.origin as? LoomView,
+            guard let view = call.origin as? any LoomPageView,
                   let input = LoomRichInputControl.find(in: view, id: field) else {
                 return call.send("toggleFallback", [.string(field), .string(id), .string(emoji), .bool(prepend)])
             }

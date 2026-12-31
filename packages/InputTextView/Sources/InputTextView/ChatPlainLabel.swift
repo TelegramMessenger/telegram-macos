@@ -1,7 +1,7 @@
 import Foundation
 import InlineText
 import InputDataUI
-import LoomCore
+import LoomApp
 import PlatformServices; import FoundationUtils; import TelegramTheme
 import InputView
 import LoomUI

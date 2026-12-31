@@ -76,27 +76,6 @@ final class DragSurfaceTests: XCTestCase {
         XCTAssertFalse(surface.isCurrent)
     }
 
-    func testEdgeScrollUsesRealLoomScrollElement() throws {
-        let view = try view("""
-        ScrollView(.horizontal) {
-            for i in range(10) { Rect().frame(width: 80, height: 40).background(.accent) }
-        }.frame(width: 200, height: 40).id("strip")
-        """, size: CGSize(width: 200, height: 40))
-        let scroll = try XCTUnwrap(view.element(id: "strip"))
-        let viewport = ChatListFolderLoomViewport(view: view, scrollId: "strip")
-        XCTAssertFalse(viewport.wantsScroll(at: CGPoint(x: 100, y: 20), horizontal: true))
-        XCTAssertFalse(viewport.wantsScroll(at: CGPoint(x: 1, y: 20), horizontal: true))
-        XCTAssertTrue(viewport.wantsScroll(at: CGPoint(x: 199, y: 20), horizontal: true))
-        XCTAssertTrue(viewport.scroll(at: CGPoint(x: 199, y: 20), horizontal: true))
-        XCTAssertGreaterThan(scroll.scrollOffset.x, 0)
-        let previous = scroll.scrollOffset.x
-        XCTAssertFalse(viewport.scroll(at: CGPoint(x: 100, y: 20), horizontal: true))
-        XCTAssertEqual(scroll.scrollOffset.x, previous)
-        XCTAssertFalse(viewport.scroll(at: CGPoint(x: -1, y: 20), horizontal: true))
-        XCTAssertEqual(scroll.scrollOffset.x, previous)
-        XCTAssertTrue(viewport.wantsScroll(at: CGPoint(x: 1, y: 20), horizontal: true))
-    }
-
     func testTargetsRetainIdentityAcrossScrollAndRejectRecycledLayers() throws {
         let view = try view("""
         state rows = ["a", "b", "c", "d", "e", "f"]

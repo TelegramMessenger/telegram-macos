@@ -5204,7 +5204,8 @@
       "summary": "The selected tab of the in-app browser: icon, title with the peer's marks, and the subtitle or the page address as tone spans, within the host's measured widths. The caller adds the id, selection, menu and shake.",
       "parameters": ["tab", "title", "initial = \"\"", "ink = \"text\"", "badge = \"\"", "url = []", "maxTextWidth = 1", "maxTitleWidth = 1"],
       "events": {"peerBadgeLoaded": [2]}, "ids": [], "roles": [], "sizes": {},
-      "sample": "tab: [\"selected\": true, \"subtitle\": \"mini app\", \"isSite\": false, \"siteIcon\": \"\", \"origin\": [\"kind\": \"bot\"], \"loadingState\": \"none\", \"peer\": [\"id\": \"1\", \"emojiStatus\": false, \"scam\": false, \"fake\": false]], title: \"Example\", maxTextWidth: 200, maxTitleWidth: 200"
+      "sample": "tab: [\"selected\": true, \"subtitle\": \"mini app\", \"isSite\": false, \"siteIcon\": \"\", \"origin\": [\"kind\": \"bot\"], \"loadingState\": \"none\", \"peer\": [\"id\": \"1\", \"emojiStatus\": false, \"scam\": false, \"fake\": false]], title: \"Example\", maxTextWidth: 200, maxTitleWidth: 200",
+      "variants": ["tab: [\"selected\": true, \"subtitle\": \"mini app\", \"isSite\": false, \"siteIcon\": \"\", \"origin\": [\"kind\": \"bot\"], \"loadingState\": \"none\", \"peer\": [\"id\": \"1\", \"emojiStatus\": false, \"scam\": false, \"fake\": false], \"nameStatus\": [\"before\": [\"width\": 0], \"after\": [\"icon\": \"\", \"premium\": false, \"source\": \"peerStatus:1\", \"frameId\": \"1\", \"width\": 16, \"height\": 16, \"overlap\": 0, \"tint\": \"accent\", \"label\": \"\"], \"afterImages\": [[\"icon\": \"\", \"premium\": false, \"source\": \"peerStatus:1\", \"frameId\": \"1\", \"width\": 16, \"height\": 16, \"overlap\": 0, \"tint\": \"accent\", \"label\": \"\"]], \"afterId\": \"tab:1.after\"]], title: \"Example\", maxTextWidth: 200, maxTitleWidth: 200"]
     },
     "BrowserButton": {
       "family": "webapp", "version": 1, "protected": false,

@@ -24,7 +24,7 @@ final class MainTabContainerLoomBar {
         guard let chrome, let container else { return }
         laidOut = Layout(hidden: container.tabBarHidden, empty: container.isEmpty)
         chrome.update(size: size)
-        chrome.screen.loomView?.updateNow()
+        chrome.screen.platformView?.updateNow()
     }
 
     func reload() {

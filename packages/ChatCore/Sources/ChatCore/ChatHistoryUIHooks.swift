@@ -11,6 +11,7 @@ import TelegramUtils
 import TelegramLinks
 import TelegramMedia
 import LoomApp
+import Foundation; import LoomApp
 import ChatHistoryModel
 import RichTextEditorCore
 import ChatModeTypes

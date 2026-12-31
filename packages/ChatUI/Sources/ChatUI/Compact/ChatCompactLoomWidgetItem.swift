@@ -6,7 +6,7 @@ import HostedRows
 import InputDataUI
 import Localization
 import LocalAnimations
-import LoomCore
+import LoomApp
 import LoomUI
 import LoomWidgets
 import SwiftSignalKit

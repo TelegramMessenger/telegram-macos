@@ -94,7 +94,7 @@ public final class PeerListPane: LoomScreenLibrary {
     private let title = ChatListHeaderTitle()
     private var downloads: DownloadsControl?
     private var visibleRemovalUndo: PendingChatRemovalToast?
-    private var dockScreen: LoomEmbeddedScreen?
+    private var dockScreen: LoomEmbeddedScreen?, placedDock: Value = .null
     private var forum: (peerId: EnginePeer.Id, caption: Value)?
 
     var scrolledAway: Bool = false {
@@ -480,9 +480,9 @@ public final class PeerListPane: LoomScreenLibrary {
         if dockScreen == nil, dock["stacked"], let context = pendingDownloads?.context ?? pendingRemovalUndo?.context,
            let environment = (context as? LoomUIContextProviding)?.loomUI,
            let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.dock", bundle: .module), environment: environment,
-                                           account: context, frame: size.bounds) {
+                                           account: context, frame: size.bounds, mountsPlatformView: true) {
             dockScreen = screen
-            screen.platformView.allowsHitTest = { [weak screen] point in ["downloads-panel", "undo-panel"].contains { screen?.platformView.pageRect(id: $0)?.contains(point) == true } }
+            screen.platformView.passesThroughUnpainted = true
             screen.onEvent = { [weak self] event, arguments in
                 switch event {
                 case "undo": self?.pendingRemovalUndo?.undo()
@@ -498,7 +498,7 @@ public final class PeerListPane: LoomScreenLibrary {
             page?.set("dock", .bool(true))
         }
         guard let screen = dockScreen else { return }
-        guard downloadsChanged || undoChanged || screen.slotValue("dock") != dock.value || screen.platformView.frame.size != size else { return }
+        guard downloadsChanged || undoChanged || placedDock != dock.value || screen.platformView.frame.size != size else { return }
         if dock["showDownloads"], let pending = pendingDownloads {
             if downloads == nil || downloadsChanged {
                 let source = downloads ?? DownloadsControl()
@@ -520,7 +520,7 @@ public final class PeerListPane: LoomScreenLibrary {
         }
         downloadsChanged = false
         undoChanged = false
+        placedDock = dock.value
         screen.handle("place", [dock.value, .string(move)])
-        screen.platformView.updateNow()
     }
 }

@@ -90,11 +90,21 @@ pub(crate) struct Body<'a> {
     pub stand_alone: bool,
 }
 
+pub(crate) fn ranking_key(text: &str) -> Cow<'_, str> {
+    let key = normalized(text);
+    if key.contains('ς') { Cow::Owned(key.replace('ς', "σ")) } else { key }
+}
+
 impl<'a> Body<'a> {
-    pub fn new(text: &'a str, buffer: &'a mut String) -> Self {
-        match lowered(text, buffer) {
+    pub fn new(text: &'a str, buffer: &'a mut String, has_sigma: bool) -> Self {
+        let key = if has_sigma { lowered::<true>(text, buffer) } else { lowered::<false>(text, buffer) };
+        match key {
             Some(lowered) => Self { text: lowered.text.into(), stand_alone: lowered.stand_alone },
-            None => Self { text: normalized(&lower(text)).into_owned().into(), stand_alone: false },
+            None => {
+                let text = lower(text);
+                let key = if has_sigma { ranking_key(&text) } else { normalized(&text) };
+                Self { text: key.into_owned().into(), stand_alone: false }
+            }
         }
     }
 
@@ -140,7 +150,7 @@ fn matches_start_and_end_on_character_boundaries() {
     ] {
         let needle = normalized(needle);
         assert_eq!(
-            Body::new(text, &mut String::new()).position(&Needle::new(&needle)),
+            Body::new(text, &mut String::new(), false).position(&Needle::new(&needle)),
             expected,
             "{needle:?} in {text:?}"
         );

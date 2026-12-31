@@ -79,25 +79,21 @@ final class PortableDeliveryTests: XCTestCase {
         return window
     }
 
-    func testFileDragPassesThePictureWithoutKeepingItsOwner() throws {
+    func testFileDragPassesThePicture() throws {
         LoomView.makeSurface = { ScrollingSurface($0) }
         defer { LoomView.makeSurface = nil }
         let window = makeWindow(), view = try makeView(in: window.root), down = event(.mouseDown, in: window)
         let image = try XCTUnwrap(LoomPixelImage(width: 1, height: 1, bytesPerRow: 4, pixels: [0, 0, 0, 255]))
-        weak var owner: NSObject?
         func start(_ path: String) -> AnyObject? {
-            let source = NSObject()
-            owner = source
-            return Hosts.current.dragFile(path, from: view, owner: source, event: down, frame: view.bounds, image: image, ended: {})
+            Hosts.current.dragFile(path, from: view, event: down, frame: view.bounds, image: image, ended: {})
         }
-        let session = try XCTUnwrap(start("photo.jpg"))
-        withExtendedLifetime(session) { XCTAssertNil(owner) }
+        XCTAssertNotNil(start("photo.jpg"))
         let preview = (view.surface as? ScrollingSurface)?.preview
         XCTAssertEqual(preview?.image.width, image.width)
         XCTAssertEqual(preview?.frame, view.bounds)
         XCTAssertNil(start("missing"))
         view.removeFromSuperview()
-        XCTAssertNil(Hosts.current.dragToken("chat", PlatformPasteboardType("chat"), from: view, owner: view, event: down, frame: view.bounds, image: image,
+        XCTAssertNil(Hosts.current.dragToken("chat", from: view, event: down, frame: view.bounds, image: image,
                                            size: view.bounds.size, moved: { _ in }, ended: { _, _ in }))
     }
 

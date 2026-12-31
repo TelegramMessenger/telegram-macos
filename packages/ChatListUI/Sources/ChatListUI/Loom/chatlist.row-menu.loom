@@ -48,15 +48,12 @@ func pinItem(pinned) = pinned ? entry(l10n("ChatList.Context.Unpin"), "menu_unpi
 
 func muteToggle(muted) = muted ? entry(l10n("ChatList.Context.Unmute"), "menu_unmuted", ["mute"]) : entry(l10n("ChatList.Context.Mute"), "menu_mute", ["mute"])
 
-func folderTitle(folder, records) {
-    let runs = entities.spans(folder.title, records, ["only": ["customEmoji"], "base": ["color": "text"]])
-    return folder.animated == false ? map(runs, run => run.emoji == nil ? run : [...run, "emoji": run.emoji + ":still"]) : runs
-}
+func folderTitle(folder, records) = entities.spans(folder.title, records, ["only": ["customEmoji"], "base": ["color": "text"]])
 
 func folderItem(folder) {
     let runs = folderTitle(folder, folder.entities)
     let rich = folder.searchEntities != nil ? folderTitle(folder, folder.searchEntities) : runs
-    let prefix = folder.templateId != nil && first(rich).emoji == folder.templateId + (folder.animated == false ? ":still" : "")
+    let prefix = folder.templateId != nil && first(rich).emoji == folder.templateId
     return ["title": folder.title, "spans": runs, "icon": folder.icon, "id": ["folder", folder.id],
         "folderMark": folder.folderIcon == nil ? nil : ["icon": folder.folderIcon, "color": folder.tagColor,
             "runs": rich, "emoticon": folder.emoticon, "prefix": prefix],

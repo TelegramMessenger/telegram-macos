@@ -42,13 +42,15 @@ func chatListFolderDragPeer(_ entry: UIChatListEntry, savedMessages: Bool, isFro
 final class ChatListFolderDragSource {
     let context: any AccountContextProtocol
     let peer: EnginePeer
+    private(set) static weak var current: ChatListFolderDragSource?
     let token = UUID().uuidString
     private(set) var isActive = true
+    var point = CGPoint.zero
+    weak var follower: ChatListFolderDropSurface?
     let validSurface: () -> Bool
     private var membership: (peer: EnginePeer, folders: SearchPeerFolderState, filters: [ChatListFilter])?
     private let membershipDisposable = MetaDisposable()
     private(set) var revision = 1
-    var verifiedSequence: Int?
     let presentation: ChatListFolderDragPresentation
     private var session: AnyObject?
 
@@ -57,17 +59,22 @@ final class ChatListFolderDragSource {
         self.peer = peer
         self.validSurface = validSurface
         self.presentation = presentation
+        Self.current = self
         let state = combineLatest(searchPeerContextMenuSnapshot(peer: peer, context: context, canPin: false), context.engine.peers.updatedChatListFilters())
         membershipDisposable.set((state |> deliverOnMainQueue).start(next: { [weak self] snapshot, filters in
             guard let self, self.isActive else { return }
             self.membership = (snapshot.peer, snapshot.folders, filters)
             self.revision += 1
+            self.follower?.update(self)
         }))
     }
 
     func begin(from view: LoomView, event: PlatformInputEvent, frame: CGRect) -> Bool {
-        session = Hosts.current.dragToken(token, ChatListFolderDrop.pasteboardType, from: view, owner: self, event: event, frame: frame, image: presentation.image, size: presentation.imageSize, moved: { [weak self] point in
-            self?.presentation.move(to: point)
+        session = Hosts.current.dragToken(token, from: view, event: event, frame: frame, image: presentation.image, size: presentation.imageSize, moved: { [weak self] point in
+            guard let self else { return }
+            self.point = point
+            self.presentation.move(to: point)
+            self.follower?.update(self)
         }, ended: { [weak self] point, frame in
             self?.stopObserving()
             if let frame { self?.presentation.dragFrame = frame }
@@ -84,7 +91,7 @@ final class ChatListFolderDragSource {
     }
 
     private func stopObserving() {
-        isActive = false
+        (isActive, follower) = (false, nil)
         membershipDisposable.dispose()
         membership = nil
     }
@@ -105,44 +112,15 @@ final class ChatListFolderDragSource {
 }
 
 enum ChatListFolderDrop {
-    static let pasteboardType = PlatformPasteboardType("org.telegram.chat-folder-peer")
-
-    private static func source(_ drop: PlatformDrop, context: any AccountContextProtocol, filter: ChatListFilter?) -> ChatListFolderDragSource? {
-        guard let source = drop.source as? ChatListFolderDragSource, source.isActive, source.validSurface(),
-              source.context.account === context.account, !context.isFrozen, !source.context.isFrozen,
-              drop.allowsCopy,
-              source.peer.id.namespace != Namespaces.Peer.SecretChat,
-              source.peer._asPeer() is TelegramUser || source.peer._asPeer() is TelegramGroup || source.peer._asPeer() is TelegramChannel || source.peer._asPeer() is TelegramCommunity else {
-            return nil
-        }
-        if source.verifiedSequence != drop.sequence {
-            guard drop.pasteboard.string(forType: pasteboardType) == source.token else {
-                return nil
-            }
-            source.verifiedSequence = drop.sequence
-        }
-        if let filter, !source.isEligible(for: filter) {
-            return nil
-        }
-        return source
+    static func accepts(_ source: ChatListFolderDragSource, context: any AccountContextProtocol, filter: ChatListFilter? = nil) -> Bool {
+        let peer = source.peer._asPeer()
+        return source.isActive && source.validSurface() && source.context.account === context.account && !context.isFrozen && !source.context.isFrozen
+            && peer.id.namespace != Namespaces.Peer.SecretChat && (peer is TelegramUser || peer is TelegramGroup || peer is TelegramChannel || peer is TelegramCommunity)
+            && filter.map(source.isEligible) != false
     }
 
-    static func revision(_ drop: PlatformDrop) -> Int {
-        return (drop.source as? ChatListFolderDragSource)?.revision ?? 0
-    }
-
-    static func canScroll(_ drop: PlatformDrop, context: any AccountContextProtocol) -> Bool {
-        return source(drop, context: context, filter: nil) != nil
-    }
-
-    static func validate(_ drop: PlatformDrop, context: any AccountContextProtocol, filter: ChatListFilter) -> Bool {
-        return source(drop, context: context, filter: filter) != nil
-    }
-
-    static func perform(_ drop: PlatformDrop, context: any AccountContextProtocol, filter: ChatListFilter, destinationFrame: @escaping () -> CGRect?, completed: @escaping (Bool) -> Void) -> Bool {
-        guard let source = source(drop, context: context, filter: filter) else {
-            return false
-        }
+    static func perform(_ source: ChatListFolderDragSource, context: any AccountContextProtocol, filter: ChatListFilter, destinationFrame: @escaping () -> CGRect?, completed: @escaping (Bool) -> Void) -> Bool {
+        guard accepts(source, context: context, filter: filter) else { return false }
         source.accept(destination: destinationFrame)
         if filter == .allChats {
             _ = (searchPeerContextMenuSnapshot(peer: source.peer, context: context, canPin: false)

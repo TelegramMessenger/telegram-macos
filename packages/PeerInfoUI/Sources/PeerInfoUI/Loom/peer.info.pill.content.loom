@@ -56,7 +56,7 @@ component PillContent(d, key) {
     }
     for m in d.media ?? [] key m.id {
         if m.nameBadge != nil {
-            PeerNameBadge(badge: m.nameBadge, images: m.images, id: key + ":status")
+            PeerNameBadgeSwap(badge: m.nameBadge, images: m.images, id: key + ":status")
                 .margin(leading: m.x, top: m.y).id(key + ":status")
         } else {
             Media(m.source ?? m.name).frame(width: m.w, height: m.h).margin(leading: m.x, top: m.y)

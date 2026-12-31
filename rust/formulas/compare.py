@@ -443,6 +443,13 @@ def build_swift(out, revision):
                             "let first = displays[start]\n        if displays.count == start + [upper, lower].compactMap({ $0 }).count { return width + spacing }\n")
             text = replaced(text, "for character in atom.nucleus {", "for word in words(atom.nucleus, font.typeface) {")
             text = replaced(text, "text: String(character),", "text: word,")
+            text = replaced(text, "if let glyph = displays[start...].first as? MTGlyphDisplay {",
+                            "if let base = displays[start...].first, !(base is MTCTLineDisplay) {")
+            text = replaced(text, "glyph.ascent - scriptFont", "base.ascent - scriptFont")
+            text = replaced(text, "glyph.descent + scriptFont", "base.descent + scriptFont")
+            text = replaced(text, "if upper != nil {", "if upper != nil, let glyph = base as? MTGlyphDisplay {")
+            text = replaced(text, "first.ascent = ascent",
+                            "if first is MTRadicalDisplay || first is MTBoxDisplay { return width + spacing }\n        first.ascent = ascent")
         names.append(path.rpartition("/")[2])
         (folder / names[-1]).write_text(text, encoding="utf-8")
     for name in resources:

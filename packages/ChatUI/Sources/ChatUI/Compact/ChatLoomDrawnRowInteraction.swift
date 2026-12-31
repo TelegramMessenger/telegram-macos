@@ -1,5 +1,5 @@
 import LoomUI
-import LoomCore; import Foundation
+import Foundation
 import PlatformServices
 import InputDataUI
 import InputView

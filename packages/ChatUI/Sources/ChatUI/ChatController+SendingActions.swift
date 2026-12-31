@@ -16,7 +16,7 @@ import TelegramUtils
 import InputView
 import HTMLBubbles
 import AppAnalytics
-import LoomCore
+import LoomApp
 
 private extension AnalyticsMessageSend {
     func complete(expectedCount: Int, ids: [EngineMessage.Id?]) {

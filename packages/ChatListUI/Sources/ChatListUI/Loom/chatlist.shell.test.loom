@@ -485,31 +485,31 @@ test "drafts needing native mark normalization or an extended preview budget tak
 }
 
 test "previews colour media labels, draft labels and folder names by ink, keep emoji fallbacks and leave media labels plain when the theme gives no service ink" {
-    handle("previewSpans", args: [["text": "Photo, caption", "marks": [["offset": 0, "length": 7, "kind": "service"]]], false])
+    handle("previewSpans", args: [["text": "Photo, caption", "marks": [["offset": 0, "length": 7, "kind": "service"]]]])
     expect(state("decision") == [["text": "Photo, ", "color": "chatListService"], ["text": "caption"]])
-    handle("previewSpans", args: [["text": "Draft: hi 🤡!", "marks": [["offset": 0, "length": 7, "kind": "draft"], ["offset": 10, "length": 2, "kind": "emoji", "id": "42", "fallback": "🎉"]]], true])
+    handle("previewSpans", args: [["text": "Draft: hi 🤡!", "marks": [["offset": 0, "length": 7, "kind": "draft"], ["offset": 10, "length": 2, "kind": "emoji", "id": "42", "fallback": "🎉"]]]])
     expect(state("decision") == [
         ["text": "Draft: ", "color": "draftLabel"],
         ["text": "hi "],
-        ["text": "🎉", "emoji": "42:still", "color": nil, "italic": nil, "mono": nil, "strike": nil],
+        ["text": "🎉", "emoji": "42", "color": nil, "italic": nil, "mono": nil, "strike": nil],
         ["text": "!"],
     ])
-    handle("previewSpans", args: [["text": "Chat\rhello", "marks": [["offset": 0, "length": 5, "kind": "peer"], ["offset": 5, "length": 5, "kind": "italic"], ["offset": 7, "length": 3, "kind": "strike"]]], false])
+    handle("previewSpans", args: [["text": "Chat\rhello", "marks": [["offset": 0, "length": 5, "kind": "peer"], ["offset": 5, "length": 5, "kind": "italic"], ["offset": 7, "length": 3, "kind": "strike"]]]])
     expect(state("decision") == [
         ["text": "Chat\r", "color": "text"],
         ["text": "he", "italic": true],
         ["text": "llo", "italic": true, "strike": true],
     ])
-    handle("previewSpans", args: [["text": "Photo, caption", "marks": [["offset": 0, "length": 7, "kind": "service"]], "serviceInk": false], false])
+    handle("previewSpans", args: [["text": "Photo, caption", "marks": [["offset": 0, "length": 7, "kind": "service"]], "serviceInk": false]])
     expect(state("decision") == [["text": "Photo, caption"]])
 }
 
 test "an emoji without fallback text drops its run and a plain preview is one run" {
-    handle("previewSpans", args: [["text": "a🤡", "marks": [["offset": 1, "length": 2, "kind": "emoji", "id": "7", "fallback": ""]]], false])
+    handle("previewSpans", args: [["text": "a🤡", "marks": [["offset": 1, "length": 2, "kind": "emoji", "id": "7", "fallback": ""]]]])
     expect(state("decision") == [["text": "a"]])
-    handle("previewSpans", args: [["text": "plain", "marks": []], false])
+    handle("previewSpans", args: [["text": "plain", "marks": []]])
     expect(state("decision") == [["text": "plain"]])
-    handle("previewSpans", args: [["text": "", "marks": []], false])
+    handle("previewSpans", args: [["text": "", "marks": []]])
     expect(state("decision") == [])
 }
 
@@ -682,10 +682,10 @@ test "synthetic chats override inherited titles and disable folder controls" {
 }
 
 test "folder tags keep the original emoji and animate on selection" {
-    handle("folderTag", args: ["work 🎯", [["offset": 5, "length": 2, "emoji": "42"]], 2, false, false])
+    handle("folderTag", args: ["work 🎯", [["offset": 5, "length": 2, "emoji": "frames:a:loop:rate=30:tint"]], 2, false, false])
     expect(decision.text == "WORK 🎯" && decision.color == "chatListFolderTagInk.2" && decision.fill == "chatListFolderTagFill.2")
-    expect(decision.spans[1].emoji == "42:still" && decision.spans[1].text == "🎯" && decision.spans[0].weight == "bold")
-    expect(decision.selectedSpans[1].emoji == "42" && decision.width > 0)
+    expect(decision.spans[1].emoji == "frames:a:still:rate=30:tint" && decision.spans[1].text == "🎯" && decision.spans[0].weight == "bold")
+    expect(decision.selectedSpans[1].emoji == "frames:a:loop:rate=30:tint" && decision.width > 0)
     handle("folderTag", args: ["home", [], 0, true, true])
     expect(decision.singleLayout && decision.text == "HOME" && count(decision.spans) == 0 && decision.selectedSpans == nil)
     handle("folderTag", args: ["", [], 7, false, true])
@@ -830,14 +830,22 @@ test "the reminder about missing Stars writes their number with a thousands sepa
 }
 
 test "a folder tag with ß keeps its emoji in place" {
-    handle("folderTag", args: ["Spaß 🎯", [["offset": 5, "length": 2, "emoji": "42"]], 2, false, false])
+    handle("folderTag", args: ["Spaß 🎯", [["offset": 5, "length": 2, "emoji": "frames:a:loop:rate=30:tint"]], 2, false, false])
     expect(decision.text == "SPASS 🎯")
     expect(count(decision.spans) == 2)
     expect(decision.spans[0].text == "SPASS " && decision.spans[0].weight == "bold")
-    expect(decision.spans[1].text == "🎯" && decision.spans[1].emoji == "42:still")
-    expect(decision.selectedSpans[1].text == "🎯" && decision.selectedSpans[1].emoji == "42")
+    expect(decision.spans[1].text == "🎯" && decision.spans[1].emoji == "frames:a:still:rate=30:tint")
+    expect(decision.selectedSpans[1].text == "🎯" && decision.selectedSpans[1].emoji == "frames:a:loop:rate=30:tint")
     handle("folderTag", args: ["🎯 Fußball", [["offset": 0, "length": 2, "emoji": "42"]], 2, false, true])
     expect(decision.spans[0].emoji == "42" && decision.spans[1].text == " FUSSBALL")
     handle("folderTag", args: ["Grüße 🎯", [["offset": 6, "length": 2, "emoji": "42"]], 2, false, true])
     expect(decision.spans[0].text == "GRÜSSE " && decision.spans[1].text == "🎯" && decision.spans[1].emoji == "42")
+}
+
+test "a folder's frame key stays the same when selected" {
+    handle("folderTag", args: ["work 🎯", [["offset": 5, "length": 2, "emoji": "frames:badge:loop:rate=30:tint"]], 2, false, false])
+    expect(decision.spans[1].emoji == "frames:badge:still:rate=30:tint")
+    expect(decision.selectedSpans[1].emoji == "frames:badge:loop:rate=30:tint")
+    handle("folderTag", args: ["work 🎯", [["offset": 5, "length": 2, "emoji": "frames:badge:still:rate=30:tint"]], 2, false, false])
+    expect(decision.spans[1].emoji == decision.selectedSpans[1].emoji)
 }

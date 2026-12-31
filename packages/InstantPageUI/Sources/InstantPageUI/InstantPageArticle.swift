@@ -241,7 +241,7 @@ final class InstantPageSession {
     }
 
     func leave(_ details: LoomRecord) {
-        guard let top = screen?.loomView?.scrollPosition(), let block = Int32(top.key.text.dropFirst("block_".count)) else { return }
+        guard let top = screen?.platformView?.rowPosition(in: "articleScroll"), let block = Int32(top.key.text.dropFirst("block_".count)) else { return }
         let details = details.compactMap { key, expanded in Int32(key).map { InstantPageStoredState.Details(index: $0, expanded: expanded.isTruthy, details: []) } }
         context.engine.storeArticleState(InstantPageStoredState(block: block, offset: Double(-top.offset), details: details), webPage.webpageId.id)
     }
@@ -317,7 +317,7 @@ final class InstantPageSession {
         refreshCodeHighlights()
         publishDocument()
         if !source.embeds.isEmpty {
-            screen?.loomView?.invalidateMedia { $0.hasPrefix(Self.itemPrefix) }
+            screen?.platformView?.invalidateMedia { $0.hasPrefix(Self.itemPrefix) }
         }
     }
 

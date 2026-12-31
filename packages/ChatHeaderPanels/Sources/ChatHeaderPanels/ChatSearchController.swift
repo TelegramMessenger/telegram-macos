@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import LoomUI
 import LoomApp
 import TelegramCore
 import SwiftSignalKit
@@ -17,7 +16,7 @@ struct ChatSearchControllerButton: Equatable {
     var enabled: Bool = true
     var image: LoomPixelImage?
 
-    var width: CGFloat { image?.backingSize.width ?? 0 }
+    var width: CGFloat { image?.pointSize(scale: System.backingScale).width ?? 0 }
 }
 
 final class ChatSearchController {
@@ -132,27 +131,28 @@ final class ChatSearchController {
     }
 
     private func initialize(_ state: ChatHeaderState, document: ChatHeaderDocumentView) {
-        searchView.searchInteractions = SearchInteractions({ [weak self] state, _ in
-            if state.state == .None {
-                self?.parentInteractions.loadingMessage.set(.single(false))
-                self?.parentInteractions.updateSearchRequest(SearchMessagesResultState(state.request, []))
-                self?.inputInteraction.update {
+        searchView.onSearch = { [weak self] event, state in
+            guard let self else { return }
+            switch event {
+            case "searchState":
+                guard state.state == .None else { return }
+                parentInteractions.loadingMessage.set(.single(false))
+                parentInteractions.updateSearchRequest(SearchMessagesResultState(state.request, []))
+                inputInteraction.update {
                     $0.clearResults()
                     $0.searchState = state
                 }
+            case "searchText":
+                inputInteraction.update {
+                    $0.setToken(self.searchView.tokenState)
+                    $0.clearResults()
+                    $0.searchState = state
+                }
+                updateSearchState()
+                applyEditedQuery(state.request, token: searchView.tokenState)
+            default: inputInteraction.update { $0.searchState = state }
             }
-        }, { [weak self] state in
-            guard let self else { return }
-            self.inputInteraction.update {
-                $0.setToken(self.searchView.tokenState)
-                $0.clearResults()
-                $0.searchState = state
-            }
-            self.updateSearchState()
-            self.applyEditedQuery(state.request, token: self.searchView.tokenState)
-        }, responderModified: { [weak self] state in
-            self?.inputInteraction.update { $0.searchState = state }
-        })
+        }
 
         let apply = query.get() |> mapToSignal { [weak self] state -> Signal<([EngineRawMessage], SearchMessagesState?, String, Int), NoError> in
             guard let self, let query = state.query else { return .single(([], nil, "", 0)) }
@@ -248,7 +248,7 @@ final class ChatSearchController {
         calendar.image = theme.icons[.chat_search_calendar]
         cancel.image = theme.icons[.chat_search_cancel]
         from.image = theme.icons[.chat_search_from]
-        if let context = InputDataUIHooks.loomEnvironment(theme)?.context { searchView.presentationView.update(theme: context) }
+        searchView.updateTheme(theme)
         updateSearchState(refreshCounter: true)
     }
 
@@ -279,7 +279,7 @@ final class ChatSearchController {
     func remove() {
         guard !isRemoved else { return }
         isRemoved = true
-        searchView.searchInteractions = nil
+        searchView.onSearch = nil
         disposable.set(nil)
         contextQueryState?.1.dispose()
         contextQueryState = nil

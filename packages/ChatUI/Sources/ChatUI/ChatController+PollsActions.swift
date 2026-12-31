@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomUI
+import Foundation
 import TelegramCore
 import SwiftSignalKit
 import ChatHistoryModel
@@ -34,7 +34,7 @@ extension ChatController {
                 
                 self.run(.poll(messageId), signal.start(next: { [weak self] poll in
                     self?.mutateState { $0.pollAnswers.removeValue(forKey: messageId) }
-                    delay(0.1) { [weak self] in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                         if let self, let poll { ChatPollVoteFeedback.give(poll, for: messageId, interaction: self.chatInteraction) }
                     }
                 }, error: { [weak self] error in

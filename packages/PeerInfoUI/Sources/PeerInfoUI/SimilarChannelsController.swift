@@ -83,7 +83,7 @@ final class RecommendationPage: LoomBoundLibrary {
             } else if self.rowTheme != colors {
                 self.rowTheme = colors
                 screen.set("hasProfileTheme", .bool(colors != nil))
-                DispatchQueue.main.async { [weak screen] in screen.map { $0.loomView?.theme = $0.environment.refresh().theme } }
+                DispatchQueue.main.async { [weak screen] in screen.map { $0.application?.update(context: $0.environment.refresh(), themeOnly: true) } }
             }
         }))
     }

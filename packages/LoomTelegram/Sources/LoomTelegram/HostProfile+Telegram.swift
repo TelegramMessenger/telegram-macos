@@ -27,6 +27,5 @@ extension LoomHostTooling {
         cliGuidePaths: ["docs/loom/tools/cli.md", "docs/tools/cli.md"],
         docSearchPaths: ["docs/START_HERE.md", "docs/loom"],
         exampleScreenID: "settings.archive",
-        browserSectionIcons: [LoomSectionIcon("telegram", symbol: "paperplane")],
         completion: .telegram)
 }

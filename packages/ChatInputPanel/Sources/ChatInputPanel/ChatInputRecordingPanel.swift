@@ -609,7 +609,7 @@ final class ChatInputRecordingPanel {
     }
 
     static func containsNavigationHit(in view: LoomView, at point: CGPoint) -> Bool {
-        view.interactiveElement(at: point)?.style.id.hasPrefix("nav.") == true
+        view.hitID(at: point) { $0.hasPrefix("nav.") } != nil
     }
 
     private func shouldPassMouseEvent(includeNavigation: Bool) -> Bool {

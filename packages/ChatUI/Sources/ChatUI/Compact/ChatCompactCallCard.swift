@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import Foundation; import LoomApp; import LoomUI; import PlatformServices
+import Foundation; import LoomApp; import PlatformServices
 import ChatModeTypes
 
 struct ChatCompactCallCard {
@@ -90,7 +90,7 @@ struct ChatCompactCallCard {
               let subtitleLine = subtitle.host.lines.last else { return nil }
         return Self(message: message, kind: kind, titleSource: titleSource, subtitleSource: subtitleSource,
                     title: title, subtitle: subtitle, button: button, arrow: arrow,
-                    subtitleWidth: subtitleLine.width + arrow.backingSize.width + arrowGap,
+                    subtitleWidth: subtitleLine.width + arrow.pointSize(scale: System.backingScale).width + arrowGap,
                     canCall: plan["canCall"]?.isTruthy == true)
     }
 
@@ -121,7 +121,7 @@ struct ChatCompactCallCard {
     }
 
     func contentSize(blockWidth: CGFloat) -> CGSize? {
-        guard blockWidth > Self.textX + arrow.backingSize.width + Self.arrowGap else { return nil }
+        guard blockWidth > Self.textX + arrow.pointSize(scale: System.backingScale).width + Self.arrowGap else { return nil }
         return CGSize(width: min(blockWidth, max(title.layoutSize.width, subtitleWidth) + Self.textX), height: Self.height)
     }
 
@@ -163,11 +163,11 @@ enum ChatLoomDrawnCall {
         let origin = chrome.content.origin
         let container = CGRect(origin: origin, size: size)
         guard ChatLoomDrawnChrome.valid(container) else { return nil }
-        let buttonSize = card.button.backingSize
+        let buttonSize = card.button.pointSize(scale: System.backingScale)
         let button = CGRect(x: origin.x, y: origin.y + floor((size.height - buttonSize.height) / 2), width: buttonSize.width, height: buttonSize.height)
         guard chrome.mark(card.button, frame: button) else { return nil }
         let textX = origin.x + ChatCompactCallCard.textX
-        let arrowSize = card.arrow.backingSize
+        let arrowSize = card.arrow.pointSize(scale: System.backingScale)
         let titleWidth = size.width - ChatCompactCallCard.textX
         let subtitleWidth = titleWidth - arrowSize.width - ChatCompactCallCard.arrowGap
         let title = card.title.layoutSize.width <= titleWidth ? card.title : ChatHostSelectableText(card.titleSource, width: titleWidth, lines: 1)

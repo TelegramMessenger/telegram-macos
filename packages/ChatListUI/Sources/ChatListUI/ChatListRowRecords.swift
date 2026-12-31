@@ -124,12 +124,6 @@ enum ChatListLoomRows {
         return .record(fields)
     }
 
-    private static let topicFiles = Atomic(value: LoomPreviewMedia<TelegramMediaFile>())
-
-    static func topicFile(for id: String) -> TelegramMediaFile? {
-        topicFiles.with { $0[id] }
-    }
-
     private static let communityDropdownCache = Atomic<(key: String, image: LoomPixelImage)?>(value: nil)
 
     static func communityDropdownKey(_ palette: ColorPalette, scale: CGFloat = System.backingScale) -> String {
@@ -157,27 +151,16 @@ enum ChatListLoomRows {
         return r << 24 | g << 16 | b << 8 | a
     }
 
-    static func bundledTopicEmojiID(_ file: TelegramMediaFile, resourceId: String? = nil) -> String {
-        let id = "topic." + (resourceId ?? file.resource.id.stringRepresentation)
-        topicFiles.with { $0.register(file, id: id) }
-        return id
-    }
-
-    private static func topicEmojiID(_ topic: EngineChatList.ForumTopicData, message: EngineRawMessage, avatarDecrease: Int, cache: TopicPreviewCache?) -> String? {
+    static func topicEmojiID(_ topic: EngineChatList.ForumTopicData, message: EngineRawMessage, avatarDecrease: Int, emoji: (Int64, TelegramMediaFile?) -> String) -> String? {
         if let threadPeer = topic.threadPeer {
             return avatarEmojiPrefix + "\(avatarDecrease).\(threadPeer.id.toInt64())"
         }
         if let fileId = topic.iconFileId {
             let file = message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
-            if (file?.resource as? LocalBundleResource)?.name == XTR_ICON { return nil }
-            if let file, file.mimeType.hasPrefix("bundle/") { return bundledTopicEmojiID(file) }
-            return String(fileId)
+            return (file?.resource as? LocalBundleResource)?.name == XTR_ICON ? nil : emoji(fileId, file)
         }
-        if topic.id == 1 {
-            return bundledTopicEmojiID(TopicIcon.file(title: topic.title, iconColor: topic.iconColor, isGeneral: true))
-        }
-        let icon = cache?.letterIcon(title: topic.title, color: topic.iconColor) ?? TopicIcon.letterFile(title: topic.title, iconColor: topic.iconColor)
-        return bundledTopicEmojiID(icon.file, resourceId: icon.resourceId)
+        return topic.id == 1 ? "chatlist-topic:0:0:\(Int32(bitPattern: rgba(theme.chatList.badgeMutedBackgroundColor))):1:"
+            : "chatlist-topic:0:0:\(topic.iconColor):0:" + topic.title.prefix(1)
     }
 
     private static func isFastTrack(_ topic: EngineChatList.ForumTopicData, displaysAsTabs: Bool?) -> Bool {
@@ -200,36 +183,16 @@ enum ChatListLoomRows {
         LoomTextMetrics.lineFrames(title + "\n", font: font, width: width, lineLimit: 2).first ?? .zero
     }
 
-    final class TopicPreviewCache {
-        private struct IconKey: Hashable {
-            let initial: [UInt8]
-            let color: Int32
-        }
-
-        private var icons: [IconKey: (file: TelegramMediaFile, resourceId: String)] = [:]
-        var titles = TopicTitleLayout()
-
-        func letterIcon(title: String, color: Int32) -> (file: TelegramMediaFile, resourceId: String) {
-            let initial: String = title.prefix(1)
-            guard initial.utf8.count <= 64 else { return TopicIcon.letterFile(title: title, iconColor: color) }
-            let key = IconKey(initial: Array(initial.utf8), color: color)
-            if let icon = icons[key] { return icon }
-            let icon = TopicIcon.letterFile(title: initial, iconColor: color)
-            if icons.count < 64 { icons[key] = icon }
-            return icon
-        }
-    }
-
-    struct TopicTitleLayout {
+    final class TopicTitleLayout {
         private var metrics = LoomPreviewMetrics()
 
-        mutating func frame(_ title: String, font: FontSpec, width: CGFloat) -> CGRect {
+        func frame(_ title: String, font: FontSpec, width: CGFloat) -> CGRect {
             metrics.frame(title, font: font, revision: LoomTextMetrics.fontsRevision, width: width) {
                 topicTitleFrame(title, font: font, width: width)
             }
         }
 
-        mutating func width(_ title: String, font: FontSpec) -> CGFloat {
+        func width(_ title: String, font: FontSpec) -> CGFloat {
             metrics.frame(title, font: font, revision: LoomTextMetrics.fontsRevision) {
                 CGRect(origin: .zero, size: LoomTextMetrics.containerSize(title, font: font))
             }.width
@@ -284,7 +247,7 @@ enum ChatListLoomRows {
         }
     }
 
-    private static func topicPreview(message: EngineRawMessage, first: EngineChatList.ForumTopicData, remaining: ArraySlice<EngineChatList.ForumTopicData>, draft: EngineChatList.Draft?, width: CGFloat, context: any AccountContextProtocol, cache: TopicPreviewCache?) -> TopicPreview {
+    private static func topicPreview(message: EngineRawMessage, first: EngineChatList.ForumTopicData, remaining: ArraySlice<EngineChatList.ForumTopicData>, draft: EngineChatList.Draft?, width: CGFloat, context: any AccountContextProtocol, cache: TopicTitleLayout?, emoji: (Int64, TelegramMediaFile?) -> String) -> TopicPreview {
         let colors = theme.colors
         let font = previewFont
         let displaysAsTabs = message.peers[message.id.peerId]?.displayForumAsTabs
@@ -292,15 +255,15 @@ enum ChatListLoomRows {
         let primary = ColorRef.rgba(rgba(colors.text))
         let topicIconGap = String(repeating: " ", count: LoomSkinHost.tokens["chatRowTopicIconSpaces"] ?? 1)
         let title = clown + topicIconGap + first.effectiveTitle
-        let titleWidth = cache?.titles.width(title, font: font) ?? LoomTextMetrics.containerSize(title, font: font).width
+        let titleWidth = cache?.width(title, font: font) ?? LoomTextMetrics.containerSize(title, font: font).width
         let limit = max(0, Int((width - 10) / (titleWidth / CGFloat(title.utf16.count)) - 3))
         let shortened = title.prefixWithDots(limit)
         let hasIcon = shortened.hasPrefix(clown)
         let titleText = (hasIcon && first.threadPeer != nil ? " " : "") + (hasIcon ? String(shortened.dropFirst()) : shortened)
 
         var main = LoomInlinePreview()
-        if hasIcon, let emoji = topicEmojiID(first, message: message, avatarDecrease: 0, cache: cache) {
-            main.append(clown, emoji: fastTrack ? ShiftedTopicInlineMedia.prefix + emoji : emoji)
+        if hasIcon, let emoji = topicEmojiID(first, message: message, avatarDecrease: 0, emoji: emoji) {
+            main.append(clown, emoji: emoji)
         }
         main.append(titleText, color: primary)
         main.append("\n")
@@ -315,7 +278,7 @@ enum ChatListLoomRows {
         main.append(authorPrefix, color: primary)
         let text = chatListPreviewText(context: context, for: message, draft: draft)
         let preview = topicPreviewText(ChatListLockdownPreview.text(text, message: message, draft: draft))
-        if case let .spans(spans) = previewSpans(preview) { main.append(spans, emojiPrefix: fastTrack ? ShiftedTopicInlineMedia.prefix : nil) }
+        if case let .spans(spans) = previewSpans(preview, emoji: emoji) { main.append(spans) }
 
         let textWidth = max(1, width - 20)
         var result = TopicPreview(chips: main.value(), active: main.value(selected: true), block: fastTrack,
@@ -338,7 +301,7 @@ enum ChatListLoomRows {
                 ])
             }
         } else {
-            firstLine = cache?.titles.frame(heading, font: font, width: textWidth) ?? topicTitleFrame(heading, font: font, width: textWidth)
+            firstLine = cache?.frame(heading, font: font, width: textWidth) ?? topicTitleFrame(heading, font: font, width: textWidth)
         }
 
         if !remaining.isEmpty, width - firstLine.width > 40 {
@@ -346,7 +309,7 @@ enum ChatListLoomRows {
             let chipMark = LoomView.interfaceRightToLeft ? "\u{200F}" : ""
             more.append(chipMark)
             for topic in remaining {
-                let icon: Void? = topicEmojiID(topic, message: message, avatarDecrease: 5, cache: cache).map { more.append(clown, emoji: $0) }
+                let icon: Void? = topicEmojiID(topic, message: message, avatarDecrease: 5, emoji: emoji).map { more.append(clown, emoji: $0) }
                 more.append((icon == nil ? "" : topicIconGap) + topic.effectiveTitle, color: topic.isUnread ? primary : nil)
                 more.append(chipMark + " ", color: .rgba(0x000000ff))
             }
@@ -407,13 +370,13 @@ enum ChatListLoomRows {
     }
 
     private struct TagKey: Equatable {
-        let title: String, entities: [MessageTextEntity], color: Int, single: Bool, animated: Bool, fonts: Int
+        let title: String, entities: [MessageTextEntity], color: Int, single: Bool, animated: Bool, fonts: Int, still: Bool, account: EnginePeer.Id
         #if DEBUG
         var generation = ChatListShell.generation
         #endif
     }
 
-    private static let tags = Atomic(value: LoomMediaCache<Int32, (TagKey, Value)>(capacity: 256))
+    private static let tags = Atomic(value: LoomMediaCache<Int32, (TagKey, Value, [EmojiFrameRegistration])>(capacity: 256))
     private static let folderTagOverflowColor = 7
 
     private static let rowTokens = Atomic<(palette: ColorPalette, tokens: [String: LoomColor])?>(value: nil)
@@ -468,14 +431,17 @@ enum ChatListLoomRows {
         let single = context.layout == .single
         let revision = LoomTextMetrics.fontsRevision
         func record(_ id: Int32, _ title: String, _ entities: [MessageTextEntity], _ color: Int, _ animated: Bool) -> Value {
-            let key = TagKey(title: title, entities: entities, color: color, single: single, animated: animated, fonts: revision)
+            let still = !entities.isEmpty && (context.isLite(.emoji) || Platform.current.accessibility.reduceMotion)
+            let key = TagKey(title: title, entities: entities, color: color, single: single, animated: animated, fonts: revision, still: still, account: context.peerId)
             if let cached = tags.with({ $0.peek(id) }), cached.0 == key { return cached.1 }
+            var frames: [EmojiFrameRegistration] = []
             let marks: [Value] = entities.compactMap { entity in
-                guard case let .CustomEmoji(_, id) = entity.type, !entity.range.isEmpty else { return nil }
-                return ["offset": .int(entity.range.lowerBound), "length": .int(entity.range.count), "emoji": .string(String(id))]
+                guard case let .CustomEmoji(_, id) = entity.type, !entity.range.isEmpty, let frame = EmojiFrames.register(fileId: id, context: context) else { return nil }
+                frames.append(frame)
+                return ["offset": .int(entity.range.lowerBound), "length": .int(entity.range.count), "emoji": .string(frame.source(.loop, still: still) + ":rate=30:tint")]
             }
             let value = rowPresentation.with { $0.decide("folderTag", .string(title), .list(marks), .int(color), .bool(single), .bool(animated)) }
-            tags.with { _ = $0.store((key, value), for: id) }
+            tags.with { _ = $0.store((key, value, frames), for: id) }
             return value
         }
         let items = folders.compactMap { tab -> Value? in
@@ -585,7 +551,7 @@ enum ChatListLoomRows {
         return .none
     }
 
-    static func directPreview(_ message: EngineRawMessage) -> Value? {
+    static func directPreview(_ message: EngineRawMessage, emoji: (Int64, TelegramMediaFile?) -> String = { id, _ in String(id) }) -> Value? {
         guard message.media.isEmpty, message.attributes.count <= 1, !message.text.isEmpty,
               message.id.peerId != servicePeerId, message.id.peerId != verifyCodePeerId else { return nil }
         let attribute = message.attributes.first as? TextEntitiesMessageAttribute
@@ -597,7 +563,7 @@ enum ChatListLoomRows {
         return LoomInlinePreview.line(text, entities: attribute.entities) { entity in
             guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
             let file = message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
-            return file?.resource is LocalBundleResource ? nil : (entity.range, fileId)
+            return file?.resource is LocalBundleResource ? nil : (entity.range, emoji(fileId, file))
         }
     }
 
@@ -608,11 +574,11 @@ enum ChatListLoomRows {
     private static let previewCharacterLimit = 2 * ChatListPreviewText.previewCharactersPerLine
     static let rowPresentation = Atomic(value: ChatListShell())
 
-    static func draftCaption(_ draft: EngineChatList.Draft) -> Value? {
+    static func draftCaption(_ draft: EngineChatList.Draft, emoji: (Int64, TelegramMediaFile?) -> String = { id, _ in String(id) }) -> Value? {
         guard !draft.text.isEmpty, draft.text.utf16.count <= previewCharacterLimit else { return nil }
         let label = translate(key: "ChatList.Draft", [])
         let body = ChatListPreviewText(draft: draft)
-        let model: Value = ["preview": body.loomModel(), "length": .int(body.length),
+        let model: Value = ["preview": body.loomModel(emoji: emoji), "length": .int(body.length),
                             "nativeText": .bool(needsNativeDraftText(label) || needsNativeDraftText(body.text))]
         let result = rowPresentation.with { $0.decide("draftCaption", .string(label), model, .int(previewCharacterLimit), .string("red"), .null) }
         return result.isNull ? nil : .spans(LoomParsedSpans(LoomSpans.parse(result)))
@@ -653,7 +619,7 @@ enum ChatListLoomRows {
         var label = LoomSpans.plainText(preview)
         if case let .spans(spans) = preview, spans.hasEmoji, let message, message.text.isEmpty,
            let action = message.extendedMedia as? TelegramMediaAction,
-           let emoji = spans.rich.emojis.first, let range = Range(emoji.range, in: label), label[range] == "~~\(emoji.id)~~" {
+           let emoji = spans.rich.emojis.first, let range = Range(emoji.range, in: label), label[range].hasPrefix("~~") {
             switch action.action {
             case .topicCreated, .topicEdited: label.replaceSubrange(range, with: "\u{2026}")
             default: break
@@ -662,10 +628,10 @@ enum ChatListLoomRows {
         return .string(label.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    static func previewSpans(_ preview: ChatListPreviewText, still: Bool = false) -> Value {
+    static func previewSpans(_ preview: ChatListPreviewText, emoji: (Int64, TelegramMediaFile?) -> String = { id, _ in String(id) }) -> Value {
         guard !preview.isEmpty else { return .spans(.empty) }
         if preview.marks.isEmpty { return .spans(LoomParsedSpans(plain: preview.text)) }
-        let result = rowPresentation.with { $0.decide("previewSpans", preview.loomModel(), .bool(still)) }
+        let result = rowPresentation.with { $0.decide("previewSpans", preview.loomModel(emoji: emoji)) }
         return result.isNull ? .spans(.empty) : .spans(LoomParsedSpans(LoomSpans.parse(result)))
     }
 
@@ -675,12 +641,13 @@ enum ChatListLoomRows {
     }
 
     static func record(_ entry: UIChatListEntry, key: String, next: String = "", groupId: EngineChatList.Group, savedMessages: Bool = false, context: any AccountContextProtocol, width: CGFloat = 0, dates: DateCache, topicsOverride: Bool? = nil,
-                       previousFolderTagTopicWidth: CGFloat = 0, topicCache: @autoclosure () -> TopicPreviewCache? = nil,
+                       previousFolderTagTopicWidth: CGFloat = 0, topicCache: @autoclosure () -> TopicTitleLayout? = nil,
                        activityCache: @autoclosure () -> ActivityCache? = nil, ignoresDraft: Bool = false, frames: RowFrames? = nil) -> Value? {
         guard case let .chat(item, activities, addition, _, _, selectedForum, appearMode, hideContent, _, _, canPreview, assistantReply) = entry else { return nil }
         let renderedPeer = item.renderedPeer
+        let emoji = frames?.preview(row: key, context: context) ?? { id, _ in String(id) }
         guard let peer = renderedPeer.chatMainPeer?._asPeer() else {
-            return peerlessRecord(entry, key: key, groupId: groupId, context: context, dates: dates)
+            return peerlessRecord(entry, key: key, groupId: groupId, context: context, dates: dates, emoji: emoji)
         }
         var thread: (id: Int64, data: MessageHistoryThreadData)?
         if case let .forum(threadId) = item.id, let data = item.threadData {
@@ -807,13 +774,13 @@ enum ChatListLoomRows {
         let preview: Value
         if addition != nil, message == nil {
             preview = previewSpans(previewText(ChatListPreviewText(adText ?? "")))
-        } else if let draft, let caption = draftCaption(draft) {
+        } else if let draft, let caption = draftCaption(draft, emoji: emoji) {
             preview = caption
-        } else if draft == nil, !isSecret, let message, let direct = directPreview(message), theme.chatList.grayTextColor == colors.grayText {
+        } else if draft == nil, !isSecret, let message, theme.chatList.grayTextColor == colors.grayText, let direct = directPreview(message, emoji: emoji) {
             preview = direct
         } else {
             let text = chatListPreviewText(context: context, for: message, album: messages, renderedPeer: renderedPeer, draft: draft)
-            preview = previewSpans(previewText(ChatListLockdownPreview.text(text, message: message, draft: draft)))
+            preview = previewSpans(previewText(ChatListLockdownPreview.text(text, message: message, draft: draft)), emoji: emoji)
         }
 
         let channel = peer as? TelegramChannel
@@ -941,7 +908,7 @@ enum ChatListLoomRows {
             reserved += previewMarkWidth(mentionOrGram: mention || hasGram, reaction: reaction, poll: poll, assistantReply: assistantReply)
             if miniApp { reserved += miniAppWidth + 28 }
             let previewWidth = max(200, width) - 27 - reserved - (inset - 20)
-            let preview = topicPreview(message: message, first: first, remaining: item.topForumTopicItems.dropFirst(), draft: draft, width: previewWidth, context: context, cache: topicCache())
+            let preview = topicPreview(message: message, first: first, remaining: item.topForumTopicItems.dropFirst(), draft: draft, width: previewWidth, context: context, cache: topicCache(), emoji: emoji)
             fields = preview.applying(to: fields)
         }
         if folderTagTopicWidth > 0 {
@@ -958,7 +925,7 @@ enum ChatListLoomRows {
         return .record(fields)
     }
 
-    static func peerlessRecord(_ entry: UIChatListEntry, key: String, groupId: EngineChatList.Group, context: any AccountContextProtocol, dates: DateCache) -> Value? {
+    static func peerlessRecord(_ entry: UIChatListEntry, key: String, groupId: EngineChatList.Group, context: any AccountContextProtocol, dates: DateCache, emoji: (Int64, TelegramMediaFile?) -> String) -> Value? {
         guard case let .chat(item, _, _, _, _, _, appearMode, hideContent, _, _, _, _) = entry else { return nil }
         let messages = item.messages.map { $0._asMessage() }
         let message = messages.first
@@ -966,8 +933,8 @@ enum ChatListLoomRows {
         if let message {
             date = dates.label(Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference)))
         }
-        let caption = item.draft.flatMap { draftCaption($0) }
-        let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, album: messages, renderedPeer: item.renderedPeer, draft: item.draft), message: message, draft: item.draft)))
+        let caption = item.draft.flatMap { draftCaption($0, emoji: emoji) }
+        let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, album: messages, renderedPeer: item.renderedPeer, draft: item.draft), message: message, draft: item.draft)), emoji: emoji)
         let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId))
         let swipes = entry.revealData(groupId, context: context)
         return .record([
@@ -1002,7 +969,7 @@ enum ChatListLoomRows {
         }
     }
 
-    static func archiveRecord(_ entry: UIChatListEntry, key: String, item legacyItem: ChatListRow, context: any AccountContextProtocol, dates: DateCache) -> Value? {
+    static func archiveRecord(_ entry: UIChatListEntry, key: String, item legacyItem: ChatListRow, context: any AccountContextProtocol, dates: DateCache, frames: RowFrames? = nil) -> Value? {
         guard case let .group(_, group, _, hideStatus, _, hideContent, storyState) = entry, group.id != .root else { return nil }
         guard let row = legacyItem as? ChatListRowItem else { return nil }
         if row.isAutohidden { return autohiddenRecord(key: key) }
@@ -1018,7 +985,7 @@ enum ChatListLoomRows {
         var peers: [Value] = []
         if group.items.count == 1 {
             let topMessage = group.topMessage?._asMessage()
-            text = previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: topMessage, folder: true), message: topMessage)))
+            text = previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: topMessage, folder: true), message: topMessage)), emoji: frames?.preview(row: key, context: context) ?? { id, _ in String(id) })
         } else {
             peers = group.items.compactMap { item in
                 guard let title = item.peer.chatMainPeer?._asPeer().compactDisplayTitle else { return nil }

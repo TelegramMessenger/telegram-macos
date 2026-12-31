@@ -70,7 +70,7 @@ export func folderTag(title, marks, color, single, animated) {
     let still = !animated && count(runs) > 0
     return ["text": label, "color": "chatListFolderTagInk." + str(color), "fill": "chatListFolderTagFill." + str(color),
         "singleLayout": single, "width": label == "" ? 0 : ceil(text.size(visible, ["size": 10, "weight": "semibold"])[0]),
-        "spans": still ? map(runs, r => r.emoji == nil ? r : [...r, "emoji": r.emoji + ":still"]) : runs,
+        "spans": still ? map(runs, r => r.emoji == nil ? r : [...r, "emoji": replace(r.emoji, ":loop:", ":still:")]) : runs,
         "selectedSpans": still ? runs : nil]
 }
 

@@ -46,7 +46,7 @@ final class PeerInfoPageMediaPaneControl: LoomSlotControl {
         if !attachedPage {
             attachedPage = true
             block.setAccessibilityHost(page.screen?.view)
-            block.mainTable?.loomView?.updateNow()
+            block.mainTable?.platformView?.updateNow()
         }
     }
 

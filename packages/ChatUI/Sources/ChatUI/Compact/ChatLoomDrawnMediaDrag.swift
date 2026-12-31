@@ -71,7 +71,7 @@ final class ChatLoomDrawnMediaDrag {
             guard let self, self.dragging, let root, root.window === event.hostWindow, Platform.current.input.pressedMouseButtons & 1 != 0,
                   let path, let image = LoomModalMorph.controlImage(root, rect: frame) else { return }
             if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never { return }
-            self.session = Hosts.current.dragFile(path, from: root, owner: self, event: event, frame: frame, image: image) { [weak self] in self?.cancel() }
+            self.session = Hosts.current.dragFile(path, from: root, event: event, frame: frame, image: image) { [weak self] in self?.cancel() }
             if self.session == nil { self.cancel() }
         }))
         return true

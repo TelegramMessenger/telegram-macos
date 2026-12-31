@@ -1,6 +1,5 @@
 import Foundation
-import LoomCore
-import LoomUI
+import LoomApp
 
 struct ChatLoomHistoryRows {
     let offsets: [CGFloat]

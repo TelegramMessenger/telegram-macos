@@ -1,11 +1,11 @@
 import Foundation
 import ChatCore
 import LocalAnimations
-import LoomCore
+import LoomApp
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomUI; import PlatformServices; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import ChatModeTypes
 
 struct ChatCompactGiftCodeCard {

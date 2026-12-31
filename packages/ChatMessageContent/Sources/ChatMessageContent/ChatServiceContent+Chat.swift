@@ -2,7 +2,6 @@ import ChatCore
 import Foundation
 import LoomApp; import LoomUI
 import TelegramCore
-import LoomCore
 import ChatModeTypes
 import Strings
 import TelegramContext
