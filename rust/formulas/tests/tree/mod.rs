@@ -76,6 +76,10 @@ fn atom(bytes: &mut Vec<u8>, formula: &Formula, atom: &Atom) {
             list(bytes, formula, Some(radicand));
         }
         Content::Operator { limits, .. } => write!(bytes, "O{}0-", u8::from(limits != Limits::Side)).unwrap(),
+        Content::Arrow { character, .. } => {
+            bytes.push(b'X');
+            quoted(bytes, &character.to_string());
+        }
         Content::Stack { base, spacing, limits } => {
             write!(bytes, "O{}{}", u8::from(limits != Limits::Side), i32::from(spacing) * 10).unwrap();
             list(bytes, formula, Some(base));

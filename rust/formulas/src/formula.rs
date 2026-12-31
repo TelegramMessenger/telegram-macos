@@ -238,6 +238,7 @@ pub enum Content {
     Text(Span),
     Operator { name: Span, limits: Limits },
     Stack { base: List, spacing: i8, limits: Limits },
+    Arrow { character: char, minimum: u16 },
     Fraction { numerator: List, denominator: List, has_rule: bool, brackets: Brackets, continued: Option<Alignment> },
     Radical { radicand: List, degree: Option<List> },
     Inner { list: List, left: Delimiter, right: Delimiter, size: DelimiterSize },

@@ -183,6 +183,7 @@ impl Typesetter<'_> {
             Content::Radical { radicand, degree } => self.radical(index, radicand, degree, line),
             Content::Operator { name, .. } => self.operator(index, name, line),
             Content::Stack { base, spacing, .. } => self.stack(index, base, spacing, line)?,
+            Content::Arrow { character, minimum } => self.arrow(index, character, minimum, line),
             Content::Inner { list, left, right, size } => self.inner(list, [left, right], size, line),
             Content::Overline(list) => self.overline(list, line),
             Content::Underline(list) => self.underline(list, line),
@@ -201,7 +202,9 @@ impl Typesetter<'_> {
         self.nodes.append(&mut row.chain, base, Point { x: row.x, y: 0.0 });
         let mut width = self.nodes[base].width;
         match atom.content {
-            Content::Stack { .. } if atom.has_scripts() && !self.formula.atoms[index].has_scripts() => {
+            Content::Stack { .. } | Content::Arrow { .. }
+                if atom.has_scripts() && !self.formula.atoms[index].has_scripts() =>
+            {
                 width -= self.units(Constant::SpaceAfterScript, line.size);
             }
             Content::Operator { .. } if self.formula.atoms[index].subscript.is_some() => {

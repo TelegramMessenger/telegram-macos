@@ -294,3 +294,8 @@ L = \mathop{\text{lcm}}[a,b]
 \textnormal{units}
 {\small a}{\large b}{\Large c}
 \small AB \normalsize C
+A \xmapsto[f]{g} B
+\xlongequal{abc}
+\xhookrightarrow[below]{above}
+\xleftrightharpoons{abc}
+\xtwoheadrightarrow{abcdefghijklmnopqrstuvwxyz}
