@@ -16,7 +16,6 @@ import TelegramUtils
 import ChatModeTypes
 import ChatPermissions
 import ChatHistoryModel
-import LocalAnimations
 import TelegramMediaImages
 import InputDataUI; import LoomUI; import LoomGeometry
 
@@ -26,7 +25,7 @@ import HiddenChats
 import AppAnalytics
 import Strings
 import LoomTelegram
-import LoomCore
+import LoomApp
 
 public final class GalleryInteractions {
     public var dismiss: (PlatformInputEvent) -> KeyHandlerResult = { _ in .rejected }
@@ -916,9 +915,8 @@ public class GalleryViewer {
                 showInFinder(file, account: context.account)
                 self?.close(false)
             }
-            _ = saveNotice(after: copyToDownloads(file, engine: context.engine, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: kind, onReveal: reveal, delay: 3.0), failure: {
-                LoomAppUI.toast(L.unscoped.unknownError, for: window)
-            }).start()
+            saveNotice(after: copyToDownloads(file, engine: context.engine, saveAnyway: true), success: { showSaveModal(for: window, context: context, kind: kind, onReveal: reveal) },
+                       failure: { LoomAppUI.toast(L.unscoped.unknownError, for: window) })
         }
         guard let file = item.entry.file ?? (item as? MGalleryGIFItem)?.media else {
             operationDisposable.set(item.export(for: window)?.fetchPhoto { resource in

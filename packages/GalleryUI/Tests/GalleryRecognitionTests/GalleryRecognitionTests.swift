@@ -5,7 +5,7 @@ import Foundation
 import FoundationUtils
 import GalleryRecognition
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
 import OnDeviceSpeech
