@@ -173,7 +173,6 @@ state reportingAd = false
 state disablingAds = false
 state scrubbing = false
 state scrubTime = nil
-state restingHover = nil
 state panelDragBaseX = 0
 state panelDragBaseY = 0
 state panelOffsetX = 0
@@ -548,11 +547,9 @@ on sliderScrub(id, phase, value) {
         } else if phase == "end" {
             scrubbing = false
             scrubTime = nil
-            restingHover = data.previewFraction
             ui.publish(["scrubEnd", true])
         } else if phase == "hover" {
-            if !scrubbing && (value == nil || fraction(value) != restingHover) {
-                restingHover = nil
+            if !scrubbing {
                 if value != nil {
                     data = [...data, "previewFraction": fraction(value)]
                     ui.publish(["scrub", data.duration * fraction(value), false])
@@ -571,21 +568,20 @@ on sliderScrub(id, phase, value) {
 
 ZStack(alignment: .topLeading) {
     for place in ["scrubFrame", "stepFrame"] {
-        if data[place] != nil {
-            let shown = videoFrame(data[place])
-            MediaPlate(kind: place == "scrubFrame" ? "strong" : "clear") {
-                if data[place].sequence != nil {
-                    Picture(name: "galleryVideo:\(place):\(data[place].sequence)")
-                        .frame(width: shown.w, height: shown.h)
-                        .contentMode(data.isFullscreen ? "fit" : "stretch")
-                        .id("\(place)Picture")
-                }
-            }
-            .frame(width: shown.w, height: shown.h)
-            .clip()
-            .margin(leading: floor((viewWidth - shown.w) / 2), top: floor((viewHeight - shown.h) / 2))
-            .id(place)
+        let frame = data[place] ?? ["sequence": nil, "width": 0, "height": 0, "quarterTurn": false]
+        let shown = videoFrame(frame)
+        MediaPlate(kind: place == "scrubFrame" ? "strong" : "clear") {
+            Picture(name: frame.sequence == nil ? "" : "galleryVideo:\(place):\(frame.sequence)")
+                .frame(width: shown.w, height: shown.h)
+                .contentMode(data.isFullscreen ? "fit" : "stretch")
+                .hidden(frame.sequence == nil)
+                .id("\(place)Picture")
         }
+        .frame(width: shown.w, height: shown.h)
+        .clip()
+        .hidden(data[place] == nil)
+        .margin(leading: floor((viewWidth - shown.w) / 2), top: floor((viewHeight - shown.h) / 2))
+        .id(place)
     }
     if (data.captionFrame != nil || data.captionDownloading) && !data.isPipMode && !data.isPip {
         if data.captionFrame != nil && (data.captionInset ?? 0) <= viewHeight * 0.6 {
