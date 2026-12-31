@@ -124,6 +124,57 @@ fn size_declarations_end_at_their_group_and_keep_separate_runs() {
 }
 
 #[test]
+fn labeled_arrows_have_their_own_glyphs_and_two_centered_labels() {
+    let names = [
+        "xleftarrow",
+        "xrightarrow",
+        "xLeftarrow",
+        "xRightarrow",
+        "xleftrightarrow",
+        "xLeftrightarrow",
+        "xmapsto",
+        "xhookleftarrow",
+        "xhookrightarrow",
+        "xlongequal",
+        "xleftharpoonup",
+        "xleftharpoondown",
+        "xrightharpoonup",
+        "xrightharpoondown",
+        "xleftrightharpoons",
+        "xrightleftharpoons",
+        "xtofrom",
+        "xtwoheadleftarrow",
+        "xtwoheadrightarrow",
+    ];
+    let mut glyphs = std::collections::BTreeSet::new();
+    for name in names {
+        let layout = laid_out(&format!(r"\{name}[g]{{abc}}"));
+        assert!(!layout.pieces.is_empty() && layout.pieces.iter().all(|piece| piece.glyph != 0), "{name}");
+        let drawing = layout.drawing.unwrap();
+        let [upper, lower, arrow, ..] = &drawing.shapes[..] else { panic!("{name}") };
+        let (Shape::Text { at: upper, .. }, Shape::Text { at: lower, .. }, Shape::Sign { at: arrow, .. }) =
+            (upper, lower, arrow)
+        else {
+            panic!("{name}")
+        };
+        assert!(upper.y > arrow.y && arrow.y > lower.y, "{name}");
+        assert!(is_near(drawing.width / 2.0 - upper.x, drawn("abc").width * 0.7 / 2.0), "{name}");
+        assert!(glyphs.insert(layout.pieces.iter().map(|piece| piece.glyph).collect::<Vec<_>>()), "{name}");
+    }
+}
+
+#[test]
+fn labeled_arrows_grow_to_fit_long_labels_without_stretching_the_heads() {
+    for name in ["xrightarrow", "xmapsto", "xlongequal", "xhookrightarrow"] {
+        let short = laid_out(&format!(r"\{name}{{x}}"));
+        let long = laid_out(&format!(r"\{name}[abcdefghijklmnop]{{x}}"));
+        assert!(long.pieces.len() > short.pieces.len(), "{name}");
+        assert!(long.drawing.unwrap().width > short.drawing.unwrap().width * 2.0, "{name}");
+    }
+    assert!(!signs(r"\overset{p}{\xmapsto{f}}").is_empty());
+}
+
+#[test]
 fn a_script_without_a_base_is_drawn_whole() {
     let alone = drawn("7");
     for latex in ["_7", "{}_7", "\\,_7", "^7", "{}^7", "{}^7_7"] {

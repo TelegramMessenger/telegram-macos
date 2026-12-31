@@ -976,7 +976,9 @@ impl<'a> Reader<'a> {
                 let limit = Some(self.read()?);
                 let base = self.read_list(Until::One)?;
                 let spacing = match self.atom(base.first) {
-                    Some(atom) if base.first == base.last => atom.kind.operator_spacing(),
+                    Some(atom) if base.first == base.last && matches!(atom.content, Content::Text(_)) => {
+                        atom.kind.operator_spacing()
+                    }
                     _ => 0,
                 };
                 let stack = self.stack(base, spacing);
@@ -986,12 +988,10 @@ impl<'a> Reader<'a> {
                     Atom { subscript: limit, ..stack }
                 }
             }
-            Command::Arrow(arrow) => {
-                let arrow = self.sign(Kind::Relation, arrow);
-                let base = self.single(arrow);
-                let stack = self.stack(base, Kind::Relation.operator_spacing());
+            Command::Arrow { character, minimum } => {
                 let subscript = self.read_optional_list()?;
-                Atom { subscript, superscript: Some(self.read()?), ..stack }
+                let superscript = Some(self.read()?);
+                Atom { subscript, superscript, ..Atom::new(Kind::Relation, Content::Arrow { character, minimum }) }
             }
             Command::BinaryMod => {
                 let base = self.read_mod();
