@@ -1339,6 +1339,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func installPlugin(_ id: String = "test.clock") throws {
+        try needs("LoomCompileService")
         let helpers = useHelpers()
         helpers.handle(IsolatedHelper.loomCompile.name) { request, answer in
             switch LoomCompileService.answer(request) {
@@ -1545,7 +1546,6 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testTheHeaderOfAPluginPanelCarriesItsWindow() throws {
-        try needs("LoomCompileService")
         try installPlugin("test.panel")
         let presenter = ShownWindows(), former = LoomPresentedWindow.presenter, runtime = try plugins(pluginContext().context).runtime
         LoomPresentedWindow.presenter = presenter
@@ -1565,7 +1565,6 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAnInstalledPluginReadsAChatAndNothingOfItWhenItIsHidden() throws {
-        try needs("LoomCompileService")
         try installPlugin()
         let runtime = try plugins(pluginContext().context).runtime, chats = HiddenChatsContext.context(for: Self.account), space = HiddenSpace()
         XCTAssertTrue(Self.wait { !runtime.contributions(LoomPluginPoint.settings).isEmpty }, "\(runtime.registry.records.map(\.notice)) \(runtime.available)")
