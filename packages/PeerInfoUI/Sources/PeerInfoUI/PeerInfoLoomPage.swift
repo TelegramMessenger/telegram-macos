@@ -1086,7 +1086,7 @@ extension PeerInfoLoomPage {
         }
     }
 
-    private func openHeaderIdentityMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
+    private func openHeaderIdentityMenu(_ request: LoomTextMenu, in view: any LoomPageView) -> Bool {
         let point = view.convert(request.event.locationInWindow, from: nil)
         let onName = view.pageRect(id: Self.headerIdentityNameID)?.contains(point) == true
         let onStatus = view.pageRect(id: Self.headerIdentityStatusID)?.contains(point) == true
@@ -1095,7 +1095,7 @@ extension PeerInfoLoomPage {
         let selected = view.selectedPageText.flatMap { $0.id == (onName ? Self.headerIdentityNameID : Self.headerIdentityStatusID) ? $0.text : nil }
         guard onName || selected != nil else { return false }
         let text = selected ?? {
-            guard case let .record(source)? = view.value(of: "headerIdentitySource"),
+            guard case let .record(source)? = view.pageValue("headerIdentitySource"),
                   case let .record(fields)? = source["text"] else { return nil }
             return fields["title"]?.asString
         }()
@@ -1110,7 +1110,7 @@ extension PeerInfoLoomPage {
         return true
     }
 
-    private func selectionItems(_ request: LoomTextMenu, in view: LoomView) -> [ContextMenuItem]? {
+    private func selectionItems(_ request: LoomTextMenu, in view: any LoomPageView) -> [ContextMenuItem]? {
         func items(linkValue: Any?, selection: ChatTextCopy?, sourceText: String) -> [ContextMenuItem] {
             let executor: TextViewInteractions = LinkHooks.globalLinkExecutor()
             let resolved = linkValue.flatMap(executor.resolveLink)
@@ -1123,7 +1123,7 @@ extension PeerInfoLoomPage {
         }
         let point = view.convert(request.event.locationInWindow, from: nil)
         for card in orderedCards {
-            guard let index = card.item.rows.indices.first(where: { view.placement(id: card.item.elementId(at: $0))?.frame.contains(point) == true }) else { continue }
+            guard let index = card.item.rows.indices.first(where: { view.pageRect(id: card.item.elementId(at: $0))?.contains(point) == true }) else { continue }
             if let row = card.item.rows[index] as? TextAndLabelItem {
                 if request.text == request.linkText { return row.menu(in: view.hostWindow) }
                 if let part = view.selectedPageText, part.id == card.item.textID(row, index: index), part.text == request.text {
@@ -1136,10 +1136,7 @@ extension PeerInfoLoomPage {
         }
         guard request.selectionOnly else { return nil }
         for card in orderedEditCards where !card.item.footers.isEmpty {
-            let ids = Dictionary(uniqueKeysWithValues: card.item.footers.keys.map { (card.ns + Self.editFooterTextID + "\($0)", $0) })
-            let found = view.placements(Set(ids.keys))
-            guard let entry = found.first(where: { $0.value.frame.contains(point) }), let index = ids[entry.key],
-                  let footer = card.item.footers[index] else { continue }
+            guard let footer = card.item.footers.first(where: { view.pageRect(id: card.ns + Self.editFooterTextID + "\($0.key)")?.contains(point) == true })?.value else { continue }
             return items(linkValue: request.link.flatMap(card.item.linkValue),
                          selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.text.string)
         }

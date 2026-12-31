@@ -137,8 +137,9 @@ public extension LoomUIContext {
             if LoomText.isValidEmail(target) || URL(string: target)?.scheme?.isEmpty == false { return inAppLink.external(link: target, false) }
             return inAppLink.callback(target, { _ in })
         }
-        textMenu = { view, menu in view.showTextMenu(menu, nativeLink: native) }
+        let copy: LoomAttributedTextCopier = { copyWithFormat($0) { (native($0) as? inAppLink)?.copied } }
+        textMenu = { view, menu in view.showTextMenu(menu, nativeLink: native, copyAttributed: copy) }
         copyText = { LoomView.copyTextToPasteboard($0) }
-        copyAttributedText = { copyWithFormat($0) { (native($0) as? inAppLink)?.copied } }
+        copyAttributedText = copy
     }
 }
