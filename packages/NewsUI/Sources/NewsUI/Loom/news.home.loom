@@ -679,7 +679,7 @@ on dismiss() {
 }
 
 on warm(level) {
-    deferred = level
+    if level < deferred { deferred = level }
 }
 
 on pagesGone(value) {

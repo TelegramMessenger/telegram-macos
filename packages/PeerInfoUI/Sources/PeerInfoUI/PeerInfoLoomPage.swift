@@ -379,7 +379,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     func setHeaderDropFacts(_ facts: Value) {
-        _ = screen?.loomView?.handle("headerDropFacts", [facts])
+        screen?.handle("headerDropFacts", [facts])
     }
 
     var headerAvatarEditable: Bool {

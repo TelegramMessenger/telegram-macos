@@ -372,7 +372,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         item.noteHeightOfRow(animated: true)
         item.arguments.avatarExpandedDidChange?()
         delay(settle) { [weak self, weak item] in
-            _ = self?.page?.screen?.loomView?.handle("headerAvatarSettled")
+            self?.page?.screen?.handle("headerAvatarSettled")
             self?.updateSpawnerFraction()
             item?.arguments.avatarExpandedDidChange?()
         }
@@ -380,8 +380,8 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
 
     private func notePhotoExpanded(_ expanded: Bool, animated: Bool) {
         guard let event = structure("photoShown", [.bool(expanded), .bool(animated)])?.asString,
-              let view = headerItem()?.scrollHost?.screen?.loomView else { return }
-        _ = view.handle(event, [.double(PlatformClock.now)])
+              let screen = headerItem()?.scrollHost?.screen else { return }
+        screen.handle(event, [.double(PlatformClock.now)])
     }
 
     private func frame(_ value: Value?) -> CGRect {
