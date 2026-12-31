@@ -39,6 +39,23 @@ impl Transform {
         self.m11 == 1.0 && self.m12 == 0.0 && self.m21 == 0.0 && self.m22 == 1.0
     }
 
+    pub(crate) fn keeps_rows(&self) -> bool {
+        let is_upright = self.m12 == 0.0 && self.m21 == 0.0 && self.m11.abs() == 1.0 && self.m22.abs() == 1.0;
+        is_upright && self.x.fract() == 0.0 && self.y.fract() == 0.0
+    }
+
+    pub(crate) fn straightened(self) -> Self {
+        const ROUNDING: f64 = 1e-9;
+        let whole = |part: f64| if (part - part.round()).abs() < ROUNDING { part.round() } else { part };
+        let [m11, m12, m21, m22] = [self.m11, self.m12, self.m21, self.m22].map(whole);
+        match [m11, m12, m21, m22].map(f64::abs) {
+            [1.0, 0.0, 0.0, 1.0] | [0.0, 1.0, 1.0, 0.0] => {
+                Self { m11, m12, m21, m22, x: whole(self.x), y: whole(self.y) }
+            }
+            _ => self,
+        }
+    }
+
     pub(crate) fn bounds(&self, area: Rect) -> Rect {
         let area = area.normalized();
         let (left, right, bottom, top) = (area.x, area.max_x(), area.y, area.max_y());
