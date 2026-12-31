@@ -130,6 +130,19 @@ fn random_wire_packets() {
 }
 
 #[test]
+fn python_3_labels_use_python_syntax() {
+    let mut tokenizer = tokenizer();
+    let code = "for i in range(5):\n    print(i)";
+    let diff = "@@ -0,0 +1,2 @@\n+for i in range(5):\n+    print(i)\n";
+    for (label, canonical, source) in [("python3", "python", code), ("Py3", "python", code), ("diff-python3", "diff-python", diff)] {
+        let expected = spans(&mut tokenizer, canonical, source);
+        assert!(!expected.is_empty(), "{canonical}");
+        let actual = tokenizer.tokenize(label, source).and_then(|reply| decode(&reply, source));
+        assert_eq!(actual, Some(expected), "{label}");
+    }
+}
+
+#[test]
 fn punctuation_in_labels_and_diff() {
     let mut tokenizer = tokenizer();
     for (label, id, code) in [("C++", "cpp", "int answer = 42;"), ("C#", "csharp", "int answer = 42;"), ("F#", "fsharp", "let answer = 42")]
