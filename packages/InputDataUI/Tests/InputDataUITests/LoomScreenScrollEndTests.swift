@@ -72,6 +72,12 @@ final class LoomScreenScrollEndTests: XCTestCase {
         XCTAssertEqual(try type("two", afterClickAt: 280, 60), ["WWWWWWWWWW", "two"]); XCTAssertEqual(page.focusedFieldId, "second")
         let typed = try type("x", afterClickAt: 60, 20)
         XCTAssertTrue(typed[0].contains("x") && !typed[0].hasPrefix("x") && !typed[0].hasSuffix("x"), typed[0]); XCTAssertEqual(typed[1], "two")
+        for id in ["second", "first"] {
+            XCTAssertTrue(page.focusField(id: id, selectAll: false))
+            screen.pressFocus(in: window)
+            XCTAssertTrue(window.makeFirstResponder(nil) && window.makeFirstResponder(screen.firstResponder()))
+            XCTAssertEqual(page.focusedFieldId, id)
+        }
     }
     #endif
 
