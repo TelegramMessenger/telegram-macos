@@ -1,6 +1,6 @@
 import ImageDecodeXPC
 import FoundationUtils
-import Foundation; import LoomCore
+import Foundation
 import LoomApp; import LoomUI
 import PhotoEditing
 import PlatformServices

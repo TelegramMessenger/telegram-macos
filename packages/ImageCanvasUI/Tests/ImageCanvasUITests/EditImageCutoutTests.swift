@@ -1,7 +1,6 @@
 import DocumentXPC
 import InputDataUI
 import LoomTelegram
-import LoomUI
 import SwiftSignalKit
 import XCTest
 @testable import ImageCanvasUI

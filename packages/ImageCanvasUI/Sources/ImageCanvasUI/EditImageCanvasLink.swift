@@ -1,5 +1,5 @@
 import Foundation
-import LoomApp; import LoomCore
+import LoomApp
 import TelegramCore
 
 public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppearance {

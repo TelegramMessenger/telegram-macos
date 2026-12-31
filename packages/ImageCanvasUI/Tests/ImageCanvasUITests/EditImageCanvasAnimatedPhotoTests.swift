@@ -1,5 +1,4 @@
 import LoomApp
-import LoomUI
 import LottiePlayer
 import SwiftSignalKit
 import TelegramTheme
